@@ -13,16 +13,57 @@ import { LONGEST } from "./yaml-keys.mjs";
  *  whose parser builds a token for each mark before anything of the core's runs (#864). Where the package is not
  *  installed, it throws, saying so. A text that is no YAML throws parseFault's form (guards.mjs), its kind the package's
  *  code in words and its place, with the code and place kept as `code` and `linePos`; never the package's message, which
- *  quotes the text's lines. */
-export function parseYaml(text) {
+ *  quotes the text's lines. Given `{ strict: true }`, what the package only warns of, a tag the core schema does not
+ *  resolve say, which other readers may read otherwise, throws as a fault does, and so does a key of the top mapping that
+ *  is no text (an alias, a mapping, a number), which the check of a key given twice does not see. */
+export function parseYaml(text, { strict = false } = {}) {
   // (where the package is not installed it throws, never stops the process, so a reader that asks, as the steps do,
   // reports the file as not read and goes on)
   if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, the steps it repeats moved to a script or a workflow of their own`);
-  const { parse } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
+  if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
+  const { parse, parseDocument, isMap } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
   // (an error throws, for the caller to say; a warning prints nothing, since it would print the workflow's own line)
-  try { return parse(text, { schema: "core", uniqueKeys: true, logLevel: "error" }) ?? {}; } catch (e) {
+  const options = { schema: "core", uniqueKeys: true, logLevel: "error" };
+  try {
+    if (!strict) return parse(text, options) ?? {};
+    const doc = parseDocument(text, options), fault = doc.errors[0] ?? doc.warnings[0];
+    if (fault) throw fault;
+    keysText(doc, isMap);
+    return doc.toJS(options) ?? {};
+  } catch (e) {
     const code = typeof e?.code === "string" && /^[A-Z_]+$/u.test(e.code) ? e.code : null, at = e?.linePos?.[0] ?? e?.pos?.[0];
     throw Object.assign(parseFault(code ? code.toLowerCase().replaceAll("_", " ") : "not valid YAML", text, at ?? null), { code, linePos: e?.linePos });
   }
+}
+
+/** The first mark of a YAML text that readers resolve each their own way, as { kind, token }, or null: a tag, an anchor
+ *  or an alias (kind as the package names it); a tab outside quotes (kind "tab"), which some readers refuse; a plain
+ *  value "=" or "<<" alone, which readers of YAML 1.1 take for a type of their own and refuse (kind "value"); or, where
+ *  the text reads otherwise as YAML 1.1 than as 1.2's core schema (a date, a number in another base, yes, no, on or off,
+ *  say), or a plain value starts as a date, kind "1.1", with no token. Read by the package's lexer, so a mark inside a quoted value is none. A text longer
+ *  than LONGEST is never given to the package, and so throws, as does one where the package is not installed. */
+export function yamlMark(text) {
+  if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
+  if (String(text).length > LONGEST) throw new Error(`the text is longer than ${LONGEST} characters, past what this reader reads`);
+  const { Lexer, CST, parse } = loadSync("yaml");
+  for (const token of new Lexer().lex(String(text))) {
+    const kind = CST.tokenType(token);
+    if (["tag", "anchor", "alias"].includes(kind)) return { kind, token };
+    if (token.includes("\t") && !/^(?:single|double)-quoted-scalar$/u.test(kind)) return { kind: "tab", token };
+    if (token === "=" || token === "<<") return { kind: "value", token };
+    // (a plain value that starts as a date, which some readers of YAML 1.1 take for one and refuse where it is none)
+    if (kind === null && /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}/u.test(token)) return { kind: "1.1", token: null };
+  }
+  // (each read whole, as plain values; one that throws reads otherwise too)
+  const read = version => { try { return JSON.stringify(parse(String(text), { ...(version === "1.1" ? { version } : { schema: "core" }), logLevel: "error" })); } catch { return null; } };
+  return read("1.1") === read("core") ? null : { kind: "1.1", token: null };
+}
+
+// Throws, in the YAML package's form, where a key of the document's top mapping is no text: such a key, an alias or a
+// mapping say, is turned into one only by toJS, after the check of a key given twice has passed it, so two can stand for
+// one.
+function keysText(doc, isMap) {
+  // (the package gives each key a node, even one left out, which is a scalar with no value)
+  const odd = isMap(doc.contents) && doc.contents.items.find(p => typeof p.key.value !== "string");
+  if (odd) throw { code: "KEY_NOT_TEXT", pos: odd.key.range };
 }

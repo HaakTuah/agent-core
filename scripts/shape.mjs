@@ -80,7 +80,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODE, append, cycles, lyingUnder, nameTree, resolve } from "./code-shape.mjs";
-import { manifestText } from "./core-path.mjs";
+import { manifestRead, manifestText } from "./core-path.mjs";
 import { inProject, logged, loggedAlone } from "./guards.mjs";
 import { didNotRun, installStep, installed, notInstalled } from "./packages.mjs";
 import { shapeFaults } from "./schemas.mjs";
@@ -1059,9 +1059,17 @@ function pathKept(named, base) {
   if (was !== KIT) refuse(`the manifest's *shape check* row says \`none\` and no longer names the config at ${was}, which ${base.name}'s names, so the config's other readers (the selection, the strength, the mutation) would read the starter kit's at ${KIT}`, `keep the path in the row after the reason: | *shape check* | \`none\`: <the owner's reason>; config \`${was}\` |`);
 }
 
+// Where no config is named, the manifest places it and may turn the check off: one that stands but was not read is
+// refused, never read as none, which would read the starter kit's config in the project's place.
+function manifestRefused(named) {
+  const { unread } = named ? { unread: null } : manifestRead("core-manifest.md");
+  if (unread) throw new Refused(unread);
+}
+
 function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/"); // (as a mend names it)
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, rest = named ? argv.slice(1) : argv;
+  manifestRefused(named);
   const base = baseOf();
   pathKept(named, base);
   if (isOff(named, rest, base)) return 0;

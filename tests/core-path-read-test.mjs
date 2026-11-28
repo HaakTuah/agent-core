@@ -6,7 +6,7 @@
 //   node tests/core-path-read-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { manifestText, ownText, regularText } from "../scripts/core-path.mjs";
+import { manifestRead, manifestText, ownText, regularText } from "../scripts/core-path.mjs";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -31,8 +31,15 @@ const { ok, done } = tally();
   if (process.platform !== "win32") { // (a link needs a right Windows may not give)
     fs.symlinkSync("core-manifest.md", path.join(one, "linked.md")); fs.symlinkSync("nowhere.md", path.join(one, "dangling.md"));
     ok(manifestText(path.join(one, "linked.md")) === copied("vendor/core/") && manifestText(path.join(one, "linked.md"), { linked: false }) === ""
-      && manifestText(path.join(one, "dangling.md")) === null && manifestText(path.join(one, "dangling.md"), { linked: false }) === "",
+      && manifestText(path.join(one, "dangling.md"), { linked: false }) === "",
       "a link is followed where the reader follows one, and is read as no regular file, leading anywhere or nowhere, where it refuses one");
+    const dangling = manifestRead(path.join(one, "dangling.md"));
+    ok(dangling.text === "" && / Mend: /u.test(dangling.unread ?? ""),
+      "a link that leads nowhere, where the reader follows one, is a manifest that stands but was not read, never none", JSON.stringify(dangling));
+    const away = path.join(scratchDir("core-path-read-away-"), "core-manifest.md"), inner = path.join(scratchDir("core-path-read-in-"), "core-manifest.md");
+    fs.writeFileSync(away, copied("vendor/core/")); fs.symlinkSync(away, inner);
+    const out = manifestRead(inner);
+    ok(out.text === "" && / Mend: /u.test(out.unread ?? ""), "and so is a link that leads out of the folder that holds it, which is never read through", JSON.stringify(out));
   }
 }
 

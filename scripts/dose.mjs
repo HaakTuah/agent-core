@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
-import { manifestText } from "./core-path.mjs";
+import { manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
@@ -201,7 +201,11 @@ function audited(r, at) {
 
 function main(args) {
   const at = new Date().toISOString();
-  const { rules, home } = rulesOf(manifestText("core-manifest.md"), ".");
+  // (a manifest that stands but was not read is never read as none, which would read the starter kit's config, and
+  // record an audit in its baseline, in the project's place)
+  const { text, unread } = manifestRead("core-manifest.md");
+  if (unread) throw new Error(unread);
+  const { rules, home } = rulesOf(text, ".");
   const r = reading(rules);
   if (!r) return `No config of the shape check at \`${where(rules)}\` yet, so no dose is read (${home}setup/sync-notes/, "how code is put together").`;
   if (args[0] === "--audited") return audited(r, at);

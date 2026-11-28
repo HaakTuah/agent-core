@@ -3,11 +3,13 @@
 // runs it on every pull request here. Git and Node's own modules.
 //
 //   node tests/entry-files-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ENTRY, lacking, verdict } from "../scripts/entry-files.mjs";
+import { yamlMark } from "../scripts/parse-yaml.mjs";
+import { LONGEST } from "../scripts/yaml-keys.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { followLinks, ruleFiles } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -15,7 +17,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = path.join(root, "scripts/entry-files.mjs");
+const SCRIPT = path.join(root, "scripts/entry-files.mjs"), SCRIPT_URL = pathToFileURL(SCRIPT).href;
 const reader = files => f => (f in files ? files[f] : null);
 const AGENTS = "# p\n\nRead these (Claude Code imports them):\n\n@core-manifest.md\n@core/floor/security.md\n\nMore text, `core/tasks/roles.md` named in passing.\n";
 const KIRO = "---\ninclusion: always\n---\n#[[file:core-manifest.md]]\n#[[file:core/floor/security.md]]\n";
@@ -49,6 +51,149 @@ ok(lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": "#[[file:core
   "a steering file with no front matter loads always, as Kiro's documentation says; an Antigravity rule with none does not");
 l = lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": "#[[file:core-manifest.md]]\n```\n#[[file:core/floor/security.md]]\n```\n<!-- #[[file:core/floor/security.md]] -->\n" }));
 ok(l.length === 1 && l[0].missing.join() === "core/floor/security.md", "a line inside a fenced block or an HTML comment pulls in nothing");
+// (#1584: the key read as YAML reads it, whatever form states it, and a failure where it cannot be told)
+const kiro = fm => lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("---\ninclusion: always\n---\n", fm) }));
+const ag = fm => lacking(reader({ "AGENTS.md": AGENTS, ".agents/rules/core.md": AG.replace("---\ntrigger: always_on\n---\n", fm) }));
+// (the key that decides is sure only as the line key: word, which every reader of lines and of YAML reads alike)
+const keyLined = (x, key) => x.length === 1 && x[0].off.includes(`its ${key} is not written once as the line ${key}: <a word>`) && x[0].off.includes(`Mend: write ${key} once, as the line ${key}: <a word>`) && mended(`FAIL: ${x[0].off}`);
+ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "---\r\ninclusion: manual # x\r\n---\r\n", "---\ninclusion : always\n---\n", "---\n\"inclusion\": \"always\"\n---\n"]
+  .every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": always_on\n---\n", "---\ntrigger: \"always_on\"\n---\n", "---\ntrigger: always_on # x\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a deciding key with a space before its colon, quoted, or with a comment or quotes after its value, fails as unsure, its mend to write it as key: word, since a reader of lines would not read it as YAML does");
+ok(["---\ninclusion: >-\n  always\n---\n", "---\ndescription: |\n  inclusion: manual\n---\n", "---\ninclusion: always\ndescription: |\n  inclusion: manual\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\ntrigger: >-\n  always_on\n---\n", "---\ntrigger: always_on\ndescription: |\n  trigger: manual\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a deciding key whose value is a block, or a line that names it inside another key's block value, fails as unsure for either tool");
+ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\n? inclusion\n: manual\n---\n", "---\na: &w always\ninclusion: *w\n---\n", "---\ninclusion: always\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n{trigger: always_on}\n---\n", "---\n\"trig\\u0067er\": always_on\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key, an alias and a key given twice each fail as unsure; where YAML finds the key on no line of the sure form, it is unsure too");
+ok(["---\r\ninclusion: manual\r\n---\r\n", "---\ndescription: \"set inclusion: manual by hand\"\ninclusion: manual\n---\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes('inclusion is "manual"'); })
+  && ["---\r\ntrigger: always_on\r\n---\r\n", "---\ntriggers: x\ndescription: >\n  two\n  lines\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 0)
+  && ["---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n", "---\n\"description\" : 'a'\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
+  "the deciding key as key: word reads, broken by CRLF too, while the other keys are read as YAML reads them, a quoted key or a folded value among them, and a key that only starts with its name, or the name inside a value, is no other line naming it");
+ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n", "---\nx: &a {inclusion: manual}\n<<: *a\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
+  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n", "---\n--- # c\ninclusion: manual\n---\n", "---\ninclusion: manual\n...\n---\n", "---\n# x\rinclusion: manual\n---\n", "---\n# x\u2028inclusion: manual\n---\n", "---\n# a\x0cinclusion: manual\n---\n", "---\n# a\x1cinclusion: manual\n---\n", "\x1c---\ninclusion: manual\n---\n", "\u0085---\ninclusion: manual\n---\n", "# T --- x\n\ntext\n\n---\ninclusion: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\ntrigger: always_on\ntrigger: manual\n---\n", "---\n--- !!map\ntrigger: always_on\n---\n", "---\n----: 1\ntrigger: always_on\n---\n", "---\nx: \"a\r---\r\"\ntrigger: always_on\n---\n", "---\nx: \"a\u2029...\u2029\"\ntrigger: always_on\n---\n", "---\nx: \"a\u0085\"\ntrigger: always_on\n---\n", "---\nd: |\n  ---\ntrigger: always_on\n---\n", "---\nd: a\n ---\ntrigger: always_on\n---\n", "---\n# a\x0b---\ntrigger: always_on\n---\n", "---\nd: |\n  \x1e---\ntrigger: always_on\n---\n", "---\nd: |\n  \u00a0---\ntrigger: always_on\n---\n", "---\nd: a\n  \u3000---\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 1),
+  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, a line among it that some readers end it at, a line break but LF or CRLF, no mapping) fails, with its mend");
+ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\ninclusion: always\n---\n", "---\nconstructor: x\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: !foo always_on\n---\n").length === 1,
+  "so does one whose readers may differ: a tag the core schema does not resolve, or a key every object already has");
+ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {inclusion: x}\n: manual\ninclusion: always\n---\n", "---\n1: x\ninclusion: always\n---\n", "---\n: manual\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("key not text") && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n")[0].off.includes("key not text at line 2, column 1")
+  && ["---\ndescription: a --- b ... c\ninclusion: always\n---\n", "---\ndescription: >\n  a\n  b --- c\ninclusion: always\n---\n", "---\ndescription: |\n  ... more\ninclusion: always\n---\n", "---\ndescription: \"caf\u00e9, \u6f22\u5b57\"\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0)
+  && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
+    .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
+  "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter with --- or ... inside a line reads");
+const under = body => kiro(`---\ninclusion: always\n${body}\n---\n`);
+ok(["d: a # c", "d: 'a' # c", "d: ?a", "d: :a", "d: |2\n   a", "d: x\n  - a", "d: |\n  a\n# c"].every(b => { const x = under(b); return x.length === 1 && x[0].off.includes("is not of the plain form's lines") && mended(`FAIL: ${x[0].off}`); })
+  && under("a:\n  - p\nb:\n    - q").length === 0
+  && (() => { try { yamlMark("a".repeat(LONGEST + 1)); return false; } catch (e) { return /longer than/u.test(e.message); } })(),
+  "a comment after a value, a plain value that starts with ? or :, a block with an indentation indicator, a list under a plain value and a line at the line's start after a block's are each not of the plain form's lines, while two lists each at an indent of its own read; a text past LONGEST is never lexed");
+ok(["---\na:\n  - inclusion: manual\n---\n", "---\na:\n  \"inclusion\": manual\n---\n", "---\ninclusion:  always\n---\n", "---\ninclusion: always\na:\n  ? inclusion\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\na: {inclusion: manual}\n---\n", "---\na:\n  {inclusion: manual}\n---\n", "---\na: [inclusion, manual]\ninclusion: always\n---\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\ndescription: \"x inclusion: manual\"\ninclusion: always\n---\n").length === 0,
+  "a line that starts with the deciding key past a list's mark, a quote or indentation, or the key with two spaces after its colon, is unsure, its mend to write it as key: word; the key in a flow collection is unsure too, while the key inside a quoted value names it on no line");
+ok(["---\ntrigger: always_on\nd:\n  : x\n---\n", "---\ntrigger: always_on\nd:\n  a:\n  :\n---\n", "---\ntrigger: always_on\nd: [x,?]\n---\n", "---\ntrigger: always_on\nd:\n  1: x\n---\n", "---\ntrigger: always_on\nd:\n  '': x\n---\n"]
+  .concat(["---\ntrigger: always_on\nd: 'x''\n---\n", "---\ntrigger: always_on\nd: \"x\\\"\n---\n", "---\ntrigger: always_on\nd: \"a \\\" b\"\n---\n", "---\ntrigger: always_on\nd: 'a\n  b'\n---\n", "---\ntrigger: always_on\nd: a\n  b\n---\n", "---\ntrigger: always_on\nd:\n  e: f\n---\n", "---\ntrigger: always_on\nd:\n  - a\n   - b\n---\n", "---\ntrigger: always_on\nd:\n- a\n---\n", "---\ntrigger: always_on\nd: a:\n---\n", "---\ntrigger: always_on\nd: `a`\n---\n", "---\ntrigger: always_on\nd: |x\n  a\n---\n", "---\ntrigger: always_on\nd: -a\n---\n", "---\ntrigger: always_on\nd:\n  - [a]\n---\n"])
+  .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: 'it''s'\ne: 'x'''\nf: \"a 'b' c\"\ng: a-b, c/d.e\nglobs:\n  - \"*.ts\"\n  - src/x\n---\n").length === 0,
+  "a key left out, empty or no text below the top, a nested mapping, a quoted text not closed on its line or with a backslash in double quotes, a plain value run onto a second line or starting with an indicator, and a list unindented, indented unalike or of no plain value, fail as unsure; quoted text closed, a doubled quote inside single quotes, and a list of plain or quoted values read");
+ok(["---\n[inclusion]: manual\n---\n", "---\n? [inclusion]\n: manual\n---\n", "---\ninclusion: always\n[inclusion]: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n!!omap [inclusion: manual]\n---\n", "---\n!!set {inclusion}\n---\n"]
+    .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("no mapping of keys") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n[trigger]: always_on\n---\n", "---\n!!omap [trigger: always_on]\n---\n", "---\n!!set {trigger}\n---\n"].every(fm => ag(fm).length === 1),
+  "a list as a key, and an ordered map or a set as the whole, which other readers read as the key, fail as unsure; for an Antigravity rule, where an unread trigger fails already, they fail too");
+ok(["\uFEFF---\ninclusion: always\n---\n", "\uFEFF---\r\ninclusion: always\r\n---\r\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("a byte-order mark stands before its first ---") && x[0].off.includes("not even a byte-order mark") && mended(`FAIL: ${x[0].off}`); })
+  && ag("\uFEFF---\ntrigger: always_on\n---\n").length === 1,
+  "front matter after a byte-order mark, as an editor on Windows may save it, fails for either tool, its mend to save the file without one");
+ok(["--- \ninclusion: always\n---\n", "---\t\ninclusion: always\n---\n", "---\ninclusion: always\n--- \n", "---\ninclusion: always\n---\t\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && /its (first|closing) line is more than ---/.test(x[0].off) && mended(`FAIL: ${x[0].off}`); })
+  && ["--- \ntrigger: always_on\n---\n", "---\ntrigger: always_on\n---\t\n"].every(fm => ag(fm).length === 1),
+  "a space or tab after either --- fails for either tool, as no plain form");
+ok(["= yaml =\ninclusion: manual\n= yaml =\n", "\uFEFF= yaml =\ninclusion: manual\n= yaml =\n", "# T = yaml = x\n\n= yaml =\ninclusion: manual\n= yaml =\n", "= yaml =\r\ninclusion: manual\r\n...\r\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("holds = yaml =") && mended(`FAIL: ${x[0].off}`); })
+  && ag("= yaml =\ntrigger: always_on\n= yaml =\n").length === 1
+  && ["+++\ninclusion = \"manual\"\n+++\n", "\uFEFF +++\ninclusion = \"manual\"\n+++\n", "+++\rinclusion = \"manual\"\r+++\r\n# x\n", "+++ \ninclusion = \"manual\"\n+++\n", "\x1c+++\ninclusion = \"manual\"\n+++\n", "+++ toml\ninclusion = \"manual\"\n+++\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("starts with +++") && mended(`FAIL: ${x[0].off}`); })
+  && ["# The yaml = sign\n\ntext\n", "# A\n\n= yaml =\ninclusion: manual\n= yaml =\n"].every(fm => kiro(fm).length === 0),
+  "a first line that holds = yaml =, or starts with +++, other fences some readers start front matter at, fails for either tool; one that only names yaml, or = yaml = past the first line, reads as no front matter");
+ok(["\uFFFD---\ninclusion: manual\n---\n", "\uFFFD\uFFFD-\0-\0-\0\n\0i\0n\0", "---\ndescription: a\uFFFDb\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\ninclusion: always\ndescription: a\u200db\n---\n")[0]?.off.includes("(U+200D, on the file's line 3)"),
+  "a byte that is no UTF-8 before or among the front matter, or a file in another encoding, fails; a character not allowed is named, with its line");
+ok(["---\ninclusion: always\n... x\n---\n", "---\ninclusion: always\n...\tx\n---\n", "---\ninclusion: always\n... \n---\n", "---\ninclusion: always\n...x: 1\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("starts with ...") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\n... x\n---\n").length === 1
+  && kiro("---\ndescription: |\n  ...more\ninclusion: always\n---\n").length === 0,
+  "a line among it that starts with ... at its start, whatever follows, fails for either tool; an indented ... with more after it reads");
+ok([" ---\ninclusion: manual\n---\n", "\n\n---\ninclusion: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("something stands before its first ---") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("# Rules\n\n---\n\nmore\n").length === 0
+  && kiro("---\nconstructor: x\ninclusion: always\n---\n")[0]?.off.includes("none every object already has"),
+  "one or more blanks before the first --- fail, while a --- in a file's body, past its first line, opens no front matter; the mend names keys every object has");
+ok(["---\ninclusion: always\n  ...\n---\n", "---\ninclusion: always\n  ... \n---\n", "---\ninclusion: always\n\t...\t\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("starts with --- or is ...") && mended(`FAIL: ${x[0].off}`); }),
+  "an indented line among it that is ... alone, spaces or tabs after it or not, fails");
+ok([Buffer.from("---\ninclusion: manual\n---\n", "utf16le").toString("utf8"), "# a\0b\n\ntext\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("holds a NUL or a byte that is no UTF-8") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("# R\uFFFDgles\n\ntext\n")[0]?.off.includes("Mend: save the file as UTF-8"),
+  "a file in UTF-16 with no byte-order mark, a NUL in the first line, or a first line in another encoding fails, its mend to save the file as UTF-8");
+ok(kiro("\uFEFF ---\ninclusion: always\n---\n")[0]?.off.includes("a byte-order mark stands before its first ---")
+  && kiro("\u200b---\ninclusion: always\n---\n")[0]?.off.includes("something stands before its first --- (U+200B)")
+  && kiro("---\ninclusion: always\ndescription: a\x0cb\n---\n")[0]?.off.includes("(U+000C, on the file's line 3)"),
+  "a byte-order mark before blanks and the first --- is named as one, and what else stands before it, or a character not allowed among it, is named by its code point");
+ok(["{\n\"inclusion\": \"manual\"\n}\n", "}\n\"inclusion\": \"manual\"\n{\n", " { \n\"inclusion\": \"manual\"\n}\n", "\n{\n\"inclusion\": \"manual\"\n}\n", " \n\t\r\n}\n\"inclusion\": \"manual\"\n{\n", "\n\n{\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("its first line, past any blank ones, is { or }") && mended(`FAIL: ${x[0].off}`); })
+  && ag("\n{\n\"trigger\": \"manual\"\n}\n").length === 1 && ["# A { b }\n\ntext\n", "\n{ a }\n\ntext\n", "# A\n{\n\"inclusion\": \"manual\"\n}\n"].every(fm => kiro(fm).length === 0),
+  "a first line of { or }, blank lines before it or not, which JSON front matter opens at for some readers, fails for either tool; one that only holds a brace, or a brace past the first line that is not blank, reads as no front matter");
+ok(["---\n---\n", "---\n\n---\n", "---\r\n\r\n---\r\n", "---\n \t\n\n---\n# T\n\n---\ninclusion: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("it is empty, which some readers do not end at its closing ---") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\n---\ntrigger: manual\n---\n").length === 1,
+  "front matter with no line but blank ones, which some readers read on past into the body, fails as unsure for either tool");
+ok(["---\ninclusion: always\nd: !!str x\n---\n", "---\ninclusion: always\nn: !!int 1\n---\n", "---\ninclusion: always\nm: !!map {a: 1}\n---\n", "---\n!!map\ninclusion: always\n---\n", "---\ninclusion: always\na: &x 1\n---\n", "---\ninclusion: always\na: &x 1\nb: *x\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && /it holds (a tag|an anchor) \((!!|&)/u.test(x[0].off) && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: !!str x\n---\n").length === 1
+  && ["---\ninclusion: always\nd: \"!!str &x *y\"\n---\n", "---\ninclusion: always\nd: a!b&c*d\n---\n"].every(fm => kiro(fm).length === 0)
+  && kiro("---\ninclusion: always\nd: =\n---\n")[0]?.off.includes("a value = alone") && ag("---\ntrigger: always_on\nd: =\n---\n").length === 1 && kiro("---\ninclusion: always\nd: \"=\"\n---\n").length === 0,
+  "a tag, even one the core schema resolves, an anchor or alias, on any key, and a value = alone, fail as unsure for either tool, as the mend says; the same marks inside a quoted value or a word read");
+ok(["---\n# only a comment\n---\n", "---\n# c\ninclusion: always\n---\n", "---\ninclusion: always\n# c\n---\n", "---\ninclusion: always\n? a\n---\n", "---\ninclusion: always\na.b: c\n---\n", "---\n\ninclusion: always\n---\n", "---\ninclusion: always\n#+key: x\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("is not of the plain form's lines") && x[0].off.includes("no comment, flow mapping or list, nested mapping") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\n# c\ninclusion: always\n---\n")[0].off.includes("the file's line 2 is not")
+  && ag("---\ntrigger: always_on\n# c\n---\n").length === 1
+  && ["---\ninclusion: always\n\"d\" : |\n  a\n\n  # b\nlist:\n  - x\n\n  - 'y'\nd2: z\ne: >-\n  f\n---\n", "---\ninclusion: always\nd:\n---\n"].every(fm => kiro(fm).length === 0),
+  "a line among the front matter that is not of the plain form's lines (a comment, a complex key, a key that is no word, a blank first line) fails as unsure for either tool, its line named; a quoted key, a block, an indented list, and an empty value read");
+ok(["---\ninclusion: always\nd:\tx\n---\n", "---\ninclusion: always\nd\t: x\n---\n", "---\ninclusion: always\nd: x \t\n---\n", "---\ninclusion: always\nd: a\t# c\n---\n", "---\ninclusion: always\nd:\n \tx\n---\n", "---\ninclusion: always\nd: a\n  \tb\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("it holds a tab outside quotes") && x[0].off.includes("tabs only inside quotes") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd:\tx\n---\n").length === 1 && ["---\ninclusion: always\nd: 'a\t#'\n---\n", "---\ninclusion: always\nd: \"a\tb\"\n---\n"].every(fm => kiro(fm).length === 0),
+  "a tab outside quotes, which some readers refuse, fails as unsure for either tool, while one inside quotes reads");
+ok(["---\ninclusion: always\nd: 2001-02-30\n---\n", "---\ninclusion: always\nd: 2001-01-01\n---\n", "---\ninclusion: always\nd:\n  - 2001-02-30\n---\n", "---\ninclusion: always\nd: [2001-02-30]\n---\n", "---\ninclusion: always\nd: 0b_\n---\n", "---\ninclusion: always\nd: 0o17\n---\n", "---\ninclusion: always\nd: yes\n---\n", "---\ninclusion: always\non: x\n---\n", "---\ninclusion: always\nYes: x\n---\n", "---\ninclusion: always\nd: 1:20\n---\n", "---\ninclusion: always\nd: 2001-12-14 21:59:43.10 +99:99\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("reads otherwise to readers of YAML 1.1") && x[0].off.includes("a date, a number in another base, yes, no, on or off only in quotes") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: 2001-02-30\n---\n").length === 1
+  && ["---\ninclusion: always\nd: <<\n---\n", "---\ninclusion: always\nd: =\n---\n"].every(fm => kiro(fm)[0]?.off.includes("alone, which readers of YAML 1.1 take for a type"))
+  && ["---\ninclusion: always\nd: \"2001-02-30\"\nm: 1\ne: '0b_'\nf: 'on'\n---\n"].every(fm => kiro(fm).length === 0)
+  && kiro(`---\ninclusion: always\nd: &${"a".repeat(100)} x\n---\n`)[0]?.off.includes(`(&${"a".repeat(39)}…)`),
+  "a value or key that YAML 1.1 reads otherwise (a date, a number in another base, yes, on), and << or = alone as a value, fail as unsure for either tool, while the same quoted, and a plain number, read; a long mark is shown cut short");
+ok(["---\nInclusion: manual\ninclusion: always\n---\n", "---\nINCLUSION: manual\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
+  && keyLined(ag("---\nTrigger: manual\ntrigger: always_on\n---\n"), "trigger"),
+  "a line that names the deciding key in another case, which a reader that ignores case reads as the key, fails as unsure for either tool");
+{
+  // (timed by the child's own limit: a run past 5 seconds is stopped, and fails the case)
+  const code = `import { lacking } from ${JSON.stringify(SCRIPT_URL)};
+const many = n => "---\\n" + Array.from({ length: n }, (_, i) => "k" + i + ": 1").join("\\n") + "\\ninclusion: always\\n---\\n#[[file:a.md]]\\n";
+const read = t => lacking(f => (f === "AGENTS.md" ? "@a.md\\n" : f === ".kiro/steering/core.md" ? t : null));
+const nest = "---\\ninclusion: always\\nx: " + "[".repeat(1900) + "]".repeat(1900) + "\\n---\\n#[[file:a.md]]\\n";
+const aliases = "---\\ninclusion: always\\na: &a [1, 2]\\nb: [" + Array(1300).fill("*a").join(",") + "]\\n---\\n#[[file:a.md]]\\n";
+console.log(JSON.stringify([many(380).length, read(many(380)), read(many(600)), [nest, aliases].map(t => t.length < 4096 && read(t).length)]));`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 5000 });
+  let got = null; try { got = JSON.parse(r.stdout); } catch { /* said below */ }
+  ok(r.status === 0 && got && got[0] < 4096 && got[1].length === 0 && got[2].length === 1 && got[2][0].off.includes("longer than 4096 characters") && got[2][0].off.includes("Mend: cut the front matter to under 4096 characters") && mended(`FAIL: ${got[2][0].off}`)
+    && got[3].every(n => n === 1),
+    "front matter is read up to 4096 characters, within 5 seconds, the forms that cost the YAML reader most (nesting, aliases) among it, and one past that fails, with a mend that cuts it", `${r.stdout}${r.stderr}${r.error ?? ""}`);
+}
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");
 
@@ -258,6 +403,34 @@ ok([".kiro/steering/core.md", ".kiro/steering/api.md", ".agents/rules/x.md", "GE
 ok(!rf.includes(".kiro/steering/out.md"), "and a file of a tool's folder that the reader cannot read, such as a link that leads out of the project, is none of them");
 ok(JSON.stringify(ruleFiles(rfRead, rfList).sort()) === JSON.stringify(["AGENTS.md", "SECURITY.md", "docs/t.md"]),
   "without them, the list is the floor's files and SECURITY.md's, as it was before the tools' files came");
+
+// (where the YAML package is not installed, a front matter is not read at all: that fails against a base whatever the
+// base held, since it says nothing of what the pull request did)
+{
+  const bare = scratchDir("entry-files-bare-");
+  try {
+    fs.cpSync(path.dirname(SCRIPT), path.join(bare, "core/scripts"), { recursive: true });
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(bare, f)), { recursive: true }); fs.writeFileSync(path.join(bare, f), t); };
+    for (const a of [["init", "-q"], ["config", "user.email", "x@example.invalid"], ["config", "user.name", "x"], ["config", "commit.gpgsign", "false"]]) execFileSync("git", a, { cwd: bare });
+    put("AGENTS.md", AGENTS); put(".kiro/steering/core.md", KIRO);
+    for (const a of [["add", "AGENTS.md", ".kiro"], ["commit", "-qm", "base"]]) execFileSync("git", a, { cwd: bare });
+    put(".kiro/steering/core.md", KIRO.replace("inclusion: always", "inclusion: manual"));
+    let r;
+    try { r = { status: 0, out: execFileSync(process.execPath, ["core/scripts/entry-files.mjs"], { cwd: bare, encoding: "utf8", env: { ...process.env, ENTRY_BASE: "HEAD" }, stdio: ["ignore", "pipe", "pipe"] }) }; }
+    catch (e) { r = { status: e.status, out: `${e.stdout}${e.stderr}` }; }
+    ok(r.status === 1 && /^FAIL: .*its front matter was not read: .*yaml.*Mend: /mu.test(r.out) && !/^note/mu.test(r.out),
+      "with the YAML package not installed, a front matter not read fails against a base that held one too, saying its mend", r.out);
+    // (where the job's install could not reach the registry, it is said as a warning and fails nothing by that alone,
+    // and what the file pulls in is still checked: #654, point 4)
+    const unreached = () => { try { return { status: 0, out: execFileSync(process.execPath, ["core/scripts/entry-files.mjs"], { cwd: bare, encoding: "utf8", env: { ...process.env, ENTRY_BASE: "HEAD", CORE_PACKAGES_UNREACHED: "1" }, stdio: ["ignore", "pipe", "pipe"] }) }; } catch (e) { return { status: e.status, out: `${e.stdout}${e.stderr}` }; } };
+    r = unreached();
+    ok(r.status === 0 && /^::warning::Whether \.kiro\/steering\/core\.md loads .* was not checked: .*Mend: /mu.test(r.out) && /was not checked \(the warning above\)$/mu.test(r.out),
+      "where the registry could not be reached, a front matter not read is a warning, and the run says the check did not fully run", r.out);
+    put(".kiro/steering/core.md", "---\ninclusion: manual\n---\n#[[file:core-manifest.md]]\n");
+    r = unreached();
+    ok(r.status === 1 && /^FAIL: .*pulls in none of `core\/floor\/security\.md`/mu.test(r.out), "and what the file pulls in is still checked, its lack failing", r.out);
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+}
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;
