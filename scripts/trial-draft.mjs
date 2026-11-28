@@ -140,9 +140,15 @@ export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   const waiting = waitingOf(then, now);
   if (waiting[0] + waiting[1]) return { why: `${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };
   const mainNow = alignedOf(then, now);
-  const after = Object.keys(now.said).some(n => now.said[n] === "skipped" && mainNow[n] === "passed" && !gates.includes(n));
+  return answerOf(repo, base, pull.base.repo.id, sha, mainNow, now.said, gates, ask);
+}
+
+// The answer of readDraft, `mainNow` (main's checks aligned) beside the draft's `said`: the counts, the names and, where a
+// check skipped on the draft after passing on main is to be told from a job no sync's pull request runs, the earlier sync's.
+function answerOf(repo, base, id, sha, mainNow, said, gates, ask) {
+  const after = Object.keys(said).some(n => said[n] === "skipped" && mainNow[n] === "passed" && !gates.includes(n));
   const earlier = after ? earlierRan(repo, base, ask) : {};
-  return { answer: { commit: sha, repo: repoHash(pull.base.repo.id), ...draftCounts(mainNow, now.said, gates, earlier.ran) }, ...namedOf(mainNow, now.said, gates, earlier.ran), earlier: earlier.why };
+  return { answer: { commit: sha, repo: repoHash(id), ...draftCounts(mainNow, said, gates, earlier.ran) }, ...namedOf(mainNow, said, gates, earlier.ran), earlier: earlier.why };
 }
 
 // The draft's checks by name, beside main's `active`: those `failed` that did not fail on main, those `gated`, failed
