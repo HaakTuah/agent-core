@@ -191,7 +191,7 @@ ok(run("--raise").status === 1 && run("--raise", same).status === 1 && run("--ra
   const steps = parseYaml(fs.readFileSync(path.join(root, ".github/workflows/size.yml"), "utf8")).jobs.size.steps;
   const tokened = steps.map((s, i) => [s, i]).filter(([s]) => Object.values(s.env ?? {}).some(v => /github\.token|secrets\./u.test(String(v)))).map(([, i]) => i);
   const ownCode = steps.map((s, i) => [s, i]).filter(([s]) => /(^|[\s"'])(\.\/)?scripts\//mu.test(s.run ?? "")).map(([, i]) => i);
-  const judge = steps.findIndex(s => /^node "\$RUNNER_TEMP\/raise\/base\/scripts\/size\.mjs" --raise .* "\$RUNNER_TEMP\/raise\/head\.mjs"$/u.test((s.run ?? "").trim()));
+  const judge = steps.findIndex(s => /^("\$\{printed\[@\]\}" )?node "\$RUNNER_TEMP\/raise\/base\/scripts\/size\.mjs" --raise .* "\$RUNNER_TEMP\/raise\/head\.mjs"$/mu.test((s.run ?? "").trim()));
   ok(tokened.length === 1 && ownCode.length >= 3 && judge >= 0 && [...tokened, judge].every(i => ownCode.every(j => i < j)),
     "size.yml: the step that holds the token, and the raise as the base's own script judges it, come before every step that runs the pull request's own code", JSON.stringify({ tokened, ownCode, judge }));
 }
