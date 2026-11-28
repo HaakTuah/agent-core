@@ -37,18 +37,26 @@ export function parseYaml(text, { strict = false } = {}) {
 }
 
 /** The first mark of a YAML text that readers resolve each their own way, as { kind, token }, or null: a tag, an anchor
- *  or an alias (kind as the package names it), or a plain value "=" alone, which readers of YAML 1.1 take for a type
- *  (kind "value"). Read by the package's lexer, so a mark inside a quoted value or a comment is none. Where the package
- *  is not installed, it throws, saying so. */
+ *  or an alias (kind as the package names it); a tab outside quotes (kind "tab"), which some readers refuse; a plain
+ *  value "=" or "<<" alone, which readers of YAML 1.1 take for a type of their own and refuse (kind "value"); or, where
+ *  the text reads otherwise as YAML 1.1 than as 1.2's core schema (a date, a number in another base, yes, no, on or off,
+ *  say), or a plain value starts as a date, kind "1.1", with no token. Read by the package's lexer, so a mark inside a quoted value is none. A text longer
+ *  than LONGEST is never given to the package, and so throws, as does one where the package is not installed. */
 export function yamlMark(text) {
   if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  const { Lexer, CST } = loadSync("yaml");
+  if (String(text).length > LONGEST) throw new Error(`the text is longer than ${LONGEST} characters, past what this reader reads`);
+  const { Lexer, CST, parse } = loadSync("yaml");
   for (const token of new Lexer().lex(String(text))) {
     const kind = CST.tokenType(token);
     if (["tag", "anchor", "alias"].includes(kind)) return { kind, token };
-    if (token === "=") return { kind: "value", token };
+    if (token.includes("\t") && !/^(?:single|double)-quoted-scalar$/u.test(kind)) return { kind: "tab", token };
+    if (token === "=" || token === "<<") return { kind: "value", token };
+    // (a plain value that starts as a date, which some readers of YAML 1.1 take for one and refuse where it is none)
+    if (kind === null && /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}/u.test(token)) return { kind: "1.1", token: null };
   }
-  return null;
+  // (each read whole, as plain values; one that throws reads otherwise too)
+  const read = version => { try { return JSON.stringify(parse(String(text), { ...(version === "1.1" ? { version } : { schema: "core" }), logLevel: "error" })); } catch { return null; } };
+  return read("1.1") === read("core") ? null : { kind: "1.1", token: null };
 }
 
 // Throws, in the YAML package's form, where a key of the document's top mapping is no text: such a key, an alias or a

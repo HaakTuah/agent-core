@@ -45,16 +45,17 @@ export const AGENTS = "AGENTS.md";
 // break but LF or CRLF, another space, a byte that is no UTF-8), at which some break a line, or which some trim or
 // refuse, named with its line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice
 // among it, a key that is no text, an alias say, or a tag the core schema does not resolve), one with a tag, an anchor,
-// an alias or a value "=" alone, which readers of YAML 1.1 refuse, no mapping (a list, or a typed collection such as an
-// ordered map or a set, which other readers read as one), or one with a merge key, which some readers merge and the
-// core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
-// of the mapping's own; a value that is no text; and the key that decides written otherwise than once as the line `key:
-// word` (the key at the line's start, one space after its colon and none before it, a word of letters, digits and _
-// with nothing after it), or named on any other line, in any case, even inside another key's value, or found by YAML on
-// no such line, since a reader of lines and a reader of YAML read it alike in that form alone. And a line that is no
-// key at its start, a word, quoted or not, then its colon and a space or nothing, nor, past the first, a line indented
-// under one or a blank one (a comment, a flow mapping or a list at the top), so that no form beyond these is left to
-// read. The other keys are read as YAML reads them.
+// an alias, a value "=" or "<<" alone, a tab outside quotes, or a value or key that reads otherwise as YAML 1.1 (a
+// date, a number in another base, yes, no, on or off), which readers of YAML 1.1 refuse or read otherwise, no mapping
+// (a list, or a typed collection such as an ordered map or a set, which other readers read as one), or one with a merge
+// key, which some readers merge and the core's does not, or a key every object already has (__proto__, constructor and
+// the like), which some take as no key of the mapping's own; a value that is no text; and the key that decides written
+// otherwise than once as the line `key: word` (the key at the line's start, one space after its colon and none before
+// it, a word of letters, digits and _ with nothing after it), or named on any other line, in any case, even inside
+// another key's value, or found by YAML on no such line, since a reader of lines and a reader of YAML read it alike in
+// that form alone. And a line that is no key at its start, a word, quoted or not, then its colon and a space or
+// nothing, nor, past the first, a line indented under one or a blank one (a comment, a flow mapping or a list at the
+// top), so that no form beyond these is left to read. The other keys are read as YAML reads them.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -85,11 +86,16 @@ const unmapped = read => {
 // (the plain form's lines: a key at the line's start, a word, quoted or not, then its colon and a space or nothing; past
 // the first, a line indented under a key, or a blank one)
 const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:[ \t].*)?$/u;
-// Why the front matter holds a tag, an anchor or an alias, which readers resolve each their own way, or null (front).
+// Why the front matter holds a mark readers resolve each their own way (parse-yaml.mjs, yamlMark), or null (front).
 const marked = yaml => {
   const mark = yamlMark(yaml), kinds = { tag: "a tag", anchor: "an anchor", alias: "an alias" };
   if (!mark) return null;
-  return kinds[mark.kind] ? `it holds ${kinds[mark.kind]} (${mark.token}), which readers resolve each their own way` : "it holds a value = alone, which readers of YAML 1.1 take for a type of their own and refuse";
+  // (a token is the front matter's own text, so it is shown short)
+  const shown = mark.token?.length > 40 ? `${mark.token.slice(0, 40)}…` : mark.token;
+  if (kinds[mark.kind]) return `it holds ${kinds[mark.kind]} (${shown}), which readers resolve each their own way`;
+  if (mark.kind === "tab") return "it holds a tab outside quotes, which some readers refuse";
+  if (mark.kind === "value") return `it holds a value ${shown} alone, which readers of YAML 1.1 take for a type of their own and refuse`;
+  return "a value or key among it reads otherwise to readers of YAML 1.1 (a date, a number in another base, yes, no, on or off, say)";
 };
 // Whether the key that decides stands in the one line form that a reader of lines and a reader of YAML read alike (front):
 // no line names it but those of that form, and YAML's value is the word of the one such line, or there is none and
@@ -135,7 +141,7 @@ const fenced = text => {
 // where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
 export const UNSURE = "its front matter cannot be read for certain: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no comment, flow mapping or list but indented under a key, no value = alone, no line that starts with --- or ..., indented or not, and no character but printable text, plain spaces and tabs, lines broken by LF or CRLF alone";
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no comment, flow mapping or list but indented under a key, no value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
 const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and name ${key} on no other line, not even inside another key's value`;
 const loadsBy = (text, key, loads, mend) => {
   const { value, unsure, unread, mend: own, line } = front(text, key);

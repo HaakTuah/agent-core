@@ -54,7 +54,7 @@ const kiro = fm => lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md
 const ag = fm => lacking(reader({ "AGENTS.md": AGENTS, ".agents/rules/core.md": AG.replace("---\ntrigger: always_on\n---\n", fm) }));
 // (the key that decides is sure only as the line key: word, which every reader of lines and of YAML reads alike)
 const keyLined = (x, key) => x.length === 1 && x[0].off.includes(`its ${key} is not written once as the line ${key}: <a word>`) && x[0].off.includes(`Mend: write ${key} once, as the line ${key}: <a word>`) && mended(`FAIL: ${x[0].off}`);
-ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "---\r\ninclusion:\tmanual # x\r\n---\r\n", "---\ninclusion : always\n---\n", "---\n\"inclusion\": \"always\"\n---\n"]
+ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "---\r\ninclusion: manual # x\r\n---\r\n", "---\ninclusion : always\n---\n", "---\n\"inclusion\": \"always\"\n---\n"]
   .every(fm => keyLined(kiro(fm), "inclusion"))
   && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": always_on\n---\n", "---\ntrigger: \"always_on\"\n---\n", "---\ntrigger: always_on # x\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
   "a deciding key with a space before its colon, quoted, or with a comment or quotes after its value, fails as unsure, its mend to write it as key: word, since a reader of lines would not read it as YAML does");
@@ -148,8 +148,19 @@ ok(["---\n# only a comment\n---\n", "---\n# c\ninclusion: always\n---\n", "---\n
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("is no key at the line's start, nor a line indented under one") && x[0].off.includes("no comment, flow mapping or list but indented under a key") && mended(`FAIL: ${x[0].off}`); })
   && kiro("---\n# c\ninclusion: always\n---\n")[0].off.includes("its line 2 is no key")
   && ag("---\ntrigger: always_on\n# c\n---\n").length === 1
-  && ["---\ninclusion: always\n\"d\" : |\n  a\n\n  b\nlist:\n  - x\n  # c\nd2: y # c\n---\n", "---\ninclusion: always\nd:\n---\n"].every(fm => kiro(fm).length === 0),
+  && ["---\ninclusion: always\n\"d\" : |\n  a\n\n  b\nlist:\n  - x\n  # c\nd2: z # c\n---\n", "---\ninclusion: always\nd:\n---\n"].every(fm => kiro(fm).length === 0),
   "a line among the front matter that is no key at its start, nor a line indented under one or a blank one past the first (a comment, a complex key, a key that is no word, a blank first line) fails as unsure for either tool, its line named; a quoted key, a block, an indented list and comment, and an empty value read");
+ok(["---\ninclusion: always\nd:\tx\n---\n", "---\ninclusion: always\nd\t: x\n---\n", "---\ninclusion: always\nd: x \t\n---\n", "---\ninclusion: always\nd: a\t# c\n---\n", "---\ninclusion: always\nd:\n \tx\n---\n", "---\ninclusion: always\nd: a\n  \tb\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("it holds a tab outside quotes") && x[0].off.includes("tabs only inside quotes") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd:\tx\n---\n").length === 1 && ["---\ninclusion: always\nd: 'a\t#'\n---\n", "---\ninclusion: always\nd: \"a\tb\"\n---\n"].every(fm => kiro(fm).length === 0),
+  "a tab outside quotes, which some readers refuse, fails as unsure for either tool, while one inside quotes reads");
+ok(["---\ninclusion: always\nd: 2001-02-30\n---\n", "---\ninclusion: always\nd: 2001-01-01\n---\n", "---\ninclusion: always\nd:\n  - 2001-02-30\n---\n", "---\ninclusion: always\nd: [2001-02-30]\n---\n", "---\ninclusion: always\nd: 0b_\n---\n", "---\ninclusion: always\nd: 0o17\n---\n", "---\ninclusion: always\nd: yes\n---\n", "---\ninclusion: always\non: x\n---\n", "---\ninclusion: always\nYes: x\n---\n", "---\ninclusion: always\nd: 1:20\n---\n", "---\ninclusion: always\nd: 2001-12-14 21:59:43.10 +99:99\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("reads otherwise to readers of YAML 1.1") && x[0].off.includes("a date, a number in another base, yes, no, on or off quoted") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: 2001-02-30\n---\n").length === 1
+  && ["---\ninclusion: always\nd: <<\n---\n", "---\ninclusion: always\nd: =\n---\n"].every(fm => kiro(fm)[0]?.off.includes("alone, which readers of YAML 1.1 take for a type"))
+  && ["---\ninclusion: always\nd: \"2001-02-30\"\nm: 1\ne: '0b_'\nf: 'on'\n---\n"].every(fm => kiro(fm).length === 0)
+  && kiro(`---\ninclusion: always\nd: &${"a".repeat(100)} x\n---\n`)[0]?.off.includes(`(&${"a".repeat(39)}…)`),
+  "a value or key that YAML 1.1 reads otherwise (a date, a number in another base, yes, on), and << or = alone as a value, fail as unsure for either tool, while the same quoted, and a plain number, read; a long mark is shown cut short");
 ok(["---\nInclusion: manual\ninclusion: always\n---\n", "---\nINCLUSION: manual\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
   && keyLined(ag("---\nTrigger: manual\ntrigger: always_on\n---\n"), "trigger"),
   "a line that names the deciding key in another case, which a reader that ignores case reads as the key, fails as unsure for either tool");
