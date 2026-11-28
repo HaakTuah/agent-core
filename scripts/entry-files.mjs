@@ -44,15 +44,15 @@ export const AGENTS = "AGENTS.md";
 // readers end it at, or a character that is no printable text, plain space or tab (a control, a format mark, a line
 // break but LF or CRLF, another space, a byte that is no UTF-8), at which some break a line, or which some trim or
 // refuse, named with its line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice
-// among it, a key that is no text, an alias say, or a tag the core schema does not resolve), one with a tag, an anchor,
-// an alias, a value "=" or "<<" alone, a tab outside quotes, or a value or key that reads otherwise as YAML 1.1 (a
+// among it, a key of any mapping that is no text or is empty, an alias or one left out say, or a tag the core schema does not resolve), one with a tag, an anchor,
+// an alias, a quoted value its quote does not close, a value "=" or "<<" alone, a tab outside quotes, or a value or key that reads otherwise as YAML 1.1 (a
 // date, a number in another base, yes, no, on or off), which readers of YAML 1.1 refuse or read otherwise, no mapping
 // (a list, or a typed collection such as an ordered map or a set, which other readers read as one), or one with a merge
 // key, which some readers merge and the core's does not, or a key every object already has (__proto__, constructor and
 // the like), which some take as no key of the mapping's own; a value that is no text; and the key that decides written
 // otherwise than once as the line `key: word` (the key at the line's start, one space after its colon and none before
-// it, a word of letters, digits and _ with nothing after it), or named on any other line, in any case, even inside
-// another key's value, or found by YAML on no such line, since a reader of lines and a reader of YAML read it alike in
+// it, a word of letters, digits and _ with nothing after it), or named at the start of any other line, in any case,
+// indented under another key or not, or found by YAML on no such line, since a reader of lines and a reader of YAML read it alike in
 // that form alone. And a line that is no key at its start, a word, quoted or not, then its colon and a space or
 // nothing, nor, past the first, a line indented under one or a blank one (a comment, a flow mapping or a list at the
 // top), so that no form beyond these is left to read. The other keys are read as YAML reads them.
@@ -93,6 +93,7 @@ const marked = yaml => {
   // (a token is the front matter's own text, so it is shown short)
   const shown = mark.token?.length > 40 ? `${mark.token.slice(0, 40)}…` : mark.token;
   if (kinds[mark.kind]) return `it holds ${kinds[mark.kind]} (${shown}), which readers resolve each their own way`;
+  if (mark.kind === "open") return `it holds a quoted value its quote does not close (${shown}), which some readers read and others refuse`;
   if (mark.kind === "tab") return "it holds a tab outside quotes, which some readers refuse";
   if (mark.kind === "value") return `it holds a value ${shown} alone, which readers of YAML 1.1 take for a type of their own and refuse`;
   return "a value or key among it reads otherwise to readers of YAML 1.1 (a date, a number in another base, yes, no, on or off, say)";
@@ -141,8 +142,8 @@ const fenced = text => {
 // where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
 export const UNSURE = "its front matter cannot be read for certain: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no comment, flow mapping or list but indented under a key, no value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
-const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and name ${key} on no other line, not even inside another key's value`;
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no key left out, each quoted value closed, no comment, flow mapping or list but indented under a key, no value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
+const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and start no other line with ${key}, not even one indented under another key`;
 const loadsBy = (text, key, loads, mend) => {
   const { value, unsure, unread, mend: own, line } = front(text, key);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)

@@ -85,6 +85,11 @@ ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {incl
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
   "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter with --- or ... inside a line reads");
+ok(["---\ntrigger: always_on\nd:\n  : x\n---\n", "---\ntrigger: always_on\nd:\n  a:\n  :\n---\n", "---\ntrigger: always_on\nd: [x,?]\n---\n", "---\ntrigger: always_on\nd:\n  1: x\n---\n", "---\ntrigger: always_on\nd:\n  '': x\n---\n"]
+  .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\ntrigger: always_on\nd: 'x''\n---\n", "---\ntrigger: always_on\nd: \"x\\\"\n---\n"].every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("quote does not close") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: 'it''s'\ne: 'x'''\nf: \"a \\\" b\"\ng:\n  h: 'a\n    b'\n---\n").length === 0,
+  "a key left out, empty or no text in a mapping below the top, and a quoted value its quote does not close, fail as unsure, while quotes closed, a doubled quote or an escaped one inside them included, read");
 ok(["---\n[inclusion]: manual\n---\n", "---\n? [inclusion]\n: manual\n---\n", "---\ninclusion: always\n[inclusion]: manual\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
   && ["---\n!!omap [inclusion: manual]\n---\n", "---\n!!set {inclusion}\n---\n"]
