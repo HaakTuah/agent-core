@@ -19,13 +19,14 @@ Each waits on release 8's cut too.
 | --- | --- | --- |
 | #692, points 1 to 6 and 8 to 12 | rule builder; release 9, one PR each, in order | |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; release 9, one PR each | |
-| #692, point 13, then 7 | rule builder; release 9; 7 as 13's trial finds | #1118's line; #692's 8 to 12 |
+| #1051 | rule builder; each pull request records its own cost | |
+| #692, point 13, then 7 | rule builder; release 9; 7 as 13's trial finds | #1118's line; #692's 8 to 12; #1051 |
+| #1124 | builder | |
 | #1098, #1133, #1356 | builder; release 9, one PR each | |
 | #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | #1133, #1356, on the same files |
 | #1472 | builder; release 9 | #1579, on the same files |
 | #1475, #1476 | builder; release 9, one PR each | #1472, on the same files |
-| #1180, #1181 | rule builder; release 9, one PR each | |
-| #1182 | rule builder; release 9 | |
+| #1180 to #1182 | rule builder; release 9, one PR each | |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result (point 4) | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
@@ -56,7 +57,6 @@ Each waits on release 8's cut too.
 | #913, #870, #943 | builder; one PR each; #913 a split of `tasks/choices.md`, #943 a split, each its meaning kept | |
 | #974 | rule builder; `roles/adviser.md` | |
 | #1046 | rule builder; #767's third kind, `AGENTS.md` | |
-| #1051 | rule builder; each pull request records its own cost | |
 | #1052 | rule builder; `AGENTS.md`, the workflow tries its own settings | #1051 (its point 6); #1046 (`AGENTS.md`, one at a time) |
 | #1185 | rule builder; release 9 | #1052 (its trial of when a builder hands over); #1505 (the hand-over mark) |
 | #1060 | rule builder; `roles/adviser.md` | #1052 (its record holds it in part); #974 (`roles/adviser.md`, one at a time) |
