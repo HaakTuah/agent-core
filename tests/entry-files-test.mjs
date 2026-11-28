@@ -102,9 +102,9 @@ ok(["--- \ninclusion: always\n---\n", "---\t\ninclusion: always\n---\n", "---\ni
 ok(["= yaml =\ninclusion: manual\n= yaml =\n", "\uFEFF= yaml =\ninclusion: manual\n= yaml =\n", "# T = yaml = x\n\n= yaml =\ninclusion: manual\n= yaml =\n", "= yaml =\r\ninclusion: manual\r\n...\r\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("holds = yaml =") && mended(`FAIL: ${x[0].off}`); })
   && ag("= yaml =\ntrigger: always_on\n= yaml =\n").length === 1
-  && ["+++\ninclusion = \"manual\"\n+++\n", "\uFEFF +++\ninclusion = \"manual\"\n+++\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("is +++") && mended(`FAIL: ${x[0].off}`); })
+  && ["+++\ninclusion = \"manual\"\n+++\n", "\uFEFF +++\ninclusion = \"manual\"\n+++\n", "+++\rinclusion = \"manual\"\r+++\r\n# x\n", "+++ \ninclusion = \"manual\"\n+++\n", "\x1c+++\ninclusion = \"manual\"\n+++\n", "+++ toml\ninclusion = \"manual\"\n+++\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("starts with +++") && mended(`FAIL: ${x[0].off}`); })
   && ["# The yaml = sign\n\ntext\n", "# A\n\n= yaml =\ninclusion: manual\n= yaml =\n"].every(fm => kiro(fm).length === 0),
-  "a first line that holds = yaml =, or is +++, other fences some readers start front matter at, fails for either tool; one that only names yaml, or = yaml = past the first line, reads as no front matter");
+  "a first line that holds = yaml =, or starts with +++, other fences some readers start front matter at, fails for either tool; one that only names yaml, or = yaml = past the first line, reads as no front matter");
 ok(["\uFFFD---\ninclusion: manual\n---\n", "\uFFFD\uFFFD-\0-\0-\0\n\0i\0n\0", "---\ndescription: a\uFFFDb\ninclusion: always\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && kiro("---\ninclusion: always\ndescription: a\u200db\n---\n")[0]?.off.includes("(U+200D, on the file's line 3)"),
@@ -119,6 +119,21 @@ ok([" ---\ninclusion: manual\n---\n", "\n\n---\ninclusion: manual\n---\n"]
   && kiro("# Rules\n\n---\n\nmore\n").length === 0
   && kiro("---\nconstructor: x\ninclusion: always\n---\n")[0]?.off.includes("none every object already has"),
   "one or more blanks before the first --- fail, while a --- in a file's body, past its first line, opens no front matter; the mend names keys every object has");
+ok(["---\ninclusion: always\n  ...\n---\n", "---\ninclusion: always\n  ... \n---\n", "---\ninclusion: always\n\t...\t\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("starts with --- or is ...") && mended(`FAIL: ${x[0].off}`); }),
+  "an indented line among it that is ... alone, spaces or tabs after it or not, fails");
+ok([Buffer.from("---\ninclusion: manual\n---\n", "utf16le").toString("utf8"), "# a\0b\n\ntext\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("holds a NUL or a byte that is no UTF-8") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("# R\uFFFDgles\n\ntext\n")[0]?.off.includes("Mend: save the file as UTF-8"),
+  "a file in UTF-16 with no byte-order mark, a NUL in the first line, or a first line in another encoding fails, its mend to save the file as UTF-8");
+ok(kiro("\uFEFF ---\ninclusion: always\n---\n")[0]?.off.includes("a byte-order mark stands before its first ---")
+  && kiro("\u200b---\ninclusion: always\n---\n")[0]?.off.includes("something stands before its first --- (U+200B)")
+  && kiro("---\ninclusion: always\ndescription: a\x0cb\n---\n")[0]?.off.includes("(U+000C, on the file's line 3)"),
+  "a byte-order mark before blanks and the first --- is named as one, and what else stands before it, or a character not allowed among it, is named by its code point");
+ok(["{\n\"inclusion\": \"manual\"\n}\n", "}\n\"inclusion\": \"manual\"\n{\n", " { \n\"inclusion\": \"manual\"\n}\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("its first line is { or }") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("# A { b }\n\ntext\n").length === 0,
+  "a first line of { or }, which JSON front matter opens at for some readers, fails; one that only holds a brace reads as no front matter");
 {
   // (timed by the child's own limit: a run past 5 seconds is stopped, and fails the case)
   const code = `import { lacking } from ${JSON.stringify(SCRIPT_URL)};
