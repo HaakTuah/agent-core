@@ -92,6 +92,9 @@ ok(not(of(`@@ -1 +1,2 @@\n+${row(10)}`, file(`@@ -1 +1,2 @@\n+${row(10)}`, { fil
   "nor where the progress file is a rule file, by its name or as the project's SECURITY.md lists it (floor rule 8)");
 ok(not(of(`@@ -1 +1,2 @@\n+${row(10)}`, file(`@@ -1 +1,2 @@\n+${row(10)}`, { filename: "docs/PLAN.md" }), pull, BASE, { progress: "docs/PLAN.md", rules: ["Docs/Plan.md"] }), "is a rule file"),
   "nor where the project's SECURITY.md lists it as the loosest host reads names");
+// (a dotless ı in place of an i, which a host that folds case reads as one)
+ok(not(of(`@@ -1 +1,2 @@\n+${row(10)}`, file(`@@ -1 +1,2 @@\n+${row(10)}`, { filename: "docs/GEMıNI.md" }), pull, BASE, { progress: "docs/GEMıNI.md" }), "is a rule file"),
+  "nor where the progress file is a rule file by its name only as the loosest host reads names");
 const queue = readFileSync(path.join(root, "QUEUE.md"), "utf8"), form = formOf(queue), off = linesOf(queue).filter((l) => formFault(l.text, form) !== null);
 ok(linesOf(queue).length > 0 && !off.length, "every line of the core's own QUEUE.md is in its form", off.map((l) => l.text).join("\n     "));
 // (the copies are taken from the lines that stand in the file, so that the case holds as the queue changes: each row of
