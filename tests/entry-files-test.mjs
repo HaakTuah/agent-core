@@ -64,10 +64,10 @@ ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n"
   && kiro("---\na: &w always\ninclusion: *w\n---\n").length === 0,
   "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key and an alias are each read as YAML reads them");
 ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n", "---\nx: &a {inclusion: manual}\n<<: *a\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
-  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n", "---\n--- # c\ninclusion: manual\n---\n", "---\ninclusion: manual\n...\n---\n"]
+  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n", "---\n--- # c\ninclusion: manual\n---\n", "---\ninclusion: manual\n...\n---\n", "---\n# x\rinclusion: manual\n---\n", "---\n# x\u2028inclusion: manual\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
-  && ["---\ntrigger: always_on\ntrigger: manual\n---\n", "---\n--- !!map\ntrigger: always_on\n---\n", "---\n----: 1\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 1),
-  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, a line among it that some readers end it at, no mapping) fails, with its mend");
+  && ["---\ntrigger: always_on\ntrigger: manual\n---\n", "---\n--- !!map\ntrigger: always_on\n---\n", "---\n----: 1\ntrigger: always_on\n---\n", "---\nx: \"a\r---\r\"\ntrigger: always_on\n---\n", "---\nx: \"a\u2029...\u2029\"\ntrigger: always_on\n---\n", "---\nx: \"a\u0085\"\ntrigger: always_on\n---\n", "---\nd: |\n  ---\ntrigger: always_on\n---\n", "---\nd: a\n ---\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 1),
+  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, a line among it that some readers end it at, a line break but LF or CRLF, no mapping) fails, with its mend");
 ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\ninclusion: always\n---\n", "---\nconstructor: x\ninclusion: always\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: !foo always_on\n---\n").length === 1,
@@ -75,7 +75,7 @@ ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\n
 ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {inclusion: x}\n: manual\ninclusion: always\n---\n", "---\n1: x\ninclusion: always\n---\n", "---\n: manual\ninclusion: always\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("key not text") && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
   && kiro("---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n")[0].off.includes("key not text at line 2, column 1")
-  && kiro("---\n# only a comment\n---\n").length === 0 && ["---\ndescription: a --- b ... c\ninclusion: always\n---\n", "---\ndescription: >\n  a\n  --- b\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0)
+  && kiro("---\n# only a comment\n---\n").length === 0 && ["---\ndescription: a --- b ... c\ninclusion: always\n---\n", "---\ndescription: >\n  a\n  b --- c\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0)
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
   "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter of a comment alone, or with --- or ... inside a line, reads");
