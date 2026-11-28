@@ -85,11 +85,15 @@ ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {incl
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
   "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter with --- or ... inside a line reads");
+ok(["---\na:\n  - inclusion: manual\n---\n", "---\na:\n  \"inclusion\": manual\n---\n", "---\ninclusion:  always\n---\n", "---\ninclusion: always\na:\n  ? inclusion\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\na: {inclusion: manual}\n---\n", "---\na:\n  {inclusion: manual}\n---\n", "---\na: [inclusion, manual]\ninclusion: always\n---\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\ndescription: \"x inclusion: manual\"\ninclusion: always\n---\n").length === 0,
+  "a line that starts with the deciding key past a list's mark, a quote or indentation, or the key with two spaces after its colon, is unsure, its mend to write it as key: word; the key in a flow collection is unsure too, while the key inside a quoted value names it on no line");
 ok(["---\ntrigger: always_on\nd:\n  : x\n---\n", "---\ntrigger: always_on\nd:\n  a:\n  :\n---\n", "---\ntrigger: always_on\nd: [x,?]\n---\n", "---\ntrigger: always_on\nd:\n  1: x\n---\n", "---\ntrigger: always_on\nd:\n  '': x\n---\n"]
-  .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
-  && ["---\ntrigger: always_on\nd: 'x''\n---\n", "---\ntrigger: always_on\nd: \"x\\\"\n---\n"].every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("quote does not close") && mended(`FAIL: ${x[0].off}`); })
-  && ag("---\ntrigger: always_on\nd: 'it''s'\ne: 'x'''\nf: \"a \\\" b\"\ng:\n  h: 'a\n    b'\n---\n").length === 0,
-  "a key left out, empty or no text in a mapping below the top, and a quoted value its quote does not close, fail as unsure, while quotes closed, a doubled quote or an escaped one inside them included, read");
+  .concat(["---\ntrigger: always_on\nd: 'x''\n---\n", "---\ntrigger: always_on\nd: \"x\\\"\n---\n", "---\ntrigger: always_on\nd: \"a \\\" b\"\n---\n", "---\ntrigger: always_on\nd: 'a\n  b'\n---\n", "---\ntrigger: always_on\nd: a\n  b\n---\n", "---\ntrigger: always_on\nd:\n  e: f\n---\n", "---\ntrigger: always_on\nd:\n  - a\n   - b\n---\n", "---\ntrigger: always_on\nd:\n- a\n---\n", "---\ntrigger: always_on\nd: a:\n---\n", "---\ntrigger: always_on\nd: `a`\n---\n", "---\ntrigger: always_on\nd: |x\n  a\n---\n", "---\ntrigger: always_on\nd: -a\n---\n", "---\ntrigger: always_on\nd:\n  - [a]\n---\n"])
+  .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: 'it''s'\ne: 'x'''\nf: \"a 'b' c\"\ng: a-b, c/d.e\nglobs:\n  - \"*.ts\"\n  - src/x\n---\n").length === 0,
+  "a key left out, empty or no text below the top, a nested mapping, a quoted text not closed on its line or with a backslash in double quotes, a plain value run onto a second line or starting with an indicator, and a list unindented, indented unalike or of no plain value, fail as unsure; quoted text closed, a doubled quote inside single quotes, and a list of plain or quoted values read");
 ok(["---\n[inclusion]: manual\n---\n", "---\n? [inclusion]\n: manual\n---\n", "---\ninclusion: always\n[inclusion]: manual\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
   && ["---\n!!omap [inclusion: manual]\n---\n", "---\n!!set {inclusion}\n---\n"]
@@ -146,15 +150,15 @@ ok(["---\n---\n", "---\n\n---\n", "---\r\n\r\n---\r\n", "---\n \t\n\n---\n# T\n\
 ok(["---\ninclusion: always\nd: !!str x\n---\n", "---\ninclusion: always\nn: !!int 1\n---\n", "---\ninclusion: always\nm: !!map {a: 1}\n---\n", "---\n!!map\ninclusion: always\n---\n", "---\ninclusion: always\na: &x 1\n---\n", "---\ninclusion: always\na: &x 1\nb: *x\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && /it holds (a tag|an anchor) \((!!|&)/u.test(x[0].off) && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: always_on\nd: !!str x\n---\n").length === 1
-  && ["---\ninclusion: always\nd: \"!!str &x *y\"\n---\n", "---\ninclusion: always\nd: x # !!str &x\n---\n", "---\ninclusion: always\nd: a!b&c*d\n---\n"].every(fm => kiro(fm).length === 0)
+  && ["---\ninclusion: always\nd: \"!!str &x *y\"\n---\n", "---\ninclusion: always\nd: a!b&c*d\n---\n"].every(fm => kiro(fm).length === 0)
   && kiro("---\ninclusion: always\nd: =\n---\n")[0]?.off.includes("a value = alone") && ag("---\ntrigger: always_on\nd: =\n---\n").length === 1 && kiro("---\ninclusion: always\nd: \"=\"\n---\n").length === 0,
-  "a tag, even one the core schema resolves, an anchor or alias, on any key, and a value = alone, fail as unsure for either tool, as the mend says; the same marks inside a quoted value, a comment or a word read");
+  "a tag, even one the core schema resolves, an anchor or alias, on any key, and a value = alone, fail as unsure for either tool, as the mend says; the same marks inside a quoted value or a word read");
 ok(["---\n# only a comment\n---\n", "---\n# c\ninclusion: always\n---\n", "---\ninclusion: always\n# c\n---\n", "---\ninclusion: always\n? a\n---\n", "---\ninclusion: always\na.b: c\n---\n", "---\n\ninclusion: always\n---\n", "---\ninclusion: always\n#+key: x\n---\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("is no key at the line's start, nor a line indented under one") && x[0].off.includes("no comment, flow mapping or list but indented under a key") && mended(`FAIL: ${x[0].off}`); })
-  && kiro("---\n# c\ninclusion: always\n---\n")[0].off.includes("its line 2 is no key")
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("is not of the plain form's lines") && x[0].off.includes("no comment, flow mapping or list, nested mapping") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\n# c\ninclusion: always\n---\n")[0].off.includes("the file's line 2 is not")
   && ag("---\ntrigger: always_on\n# c\n---\n").length === 1
-  && ["---\ninclusion: always\n\"d\" : |\n  a\n\n  b\nlist:\n  - x\n  # c\nd2: z # c\n---\n", "---\ninclusion: always\nd:\n---\n"].every(fm => kiro(fm).length === 0),
-  "a line among the front matter that is no key at its start, nor a line indented under one or a blank one past the first (a comment, a complex key, a key that is no word, a blank first line) fails as unsure for either tool, its line named; a quoted key, a block, an indented list and comment, and an empty value read");
+  && ["---\ninclusion: always\n\"d\" : |\n  a\n\n  # b\nlist:\n  - x\n\n  - 'y'\nd2: z\ne: >-\n  f\n---\n", "---\ninclusion: always\nd:\n---\n"].every(fm => kiro(fm).length === 0),
+  "a line among the front matter that is not of the plain form's lines (a comment, a complex key, a key that is no word, a blank first line) fails as unsure for either tool, its line named; a quoted key, a block, an indented list, and an empty value read");
 ok(["---\ninclusion: always\nd:\tx\n---\n", "---\ninclusion: always\nd\t: x\n---\n", "---\ninclusion: always\nd: x \t\n---\n", "---\ninclusion: always\nd: a\t# c\n---\n", "---\ninclusion: always\nd:\n \tx\n---\n", "---\ninclusion: always\nd: a\n  \tb\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("it holds a tab outside quotes") && x[0].off.includes("tabs only inside quotes") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: always_on\nd:\tx\n---\n").length === 1 && ["---\ninclusion: always\nd: 'a\t#'\n---\n", "---\ninclusion: always\nd: \"a\tb\"\n---\n"].every(fm => kiro(fm).length === 0),

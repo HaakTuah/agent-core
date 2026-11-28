@@ -52,10 +52,10 @@ export const AGENTS = "AGENTS.md";
 // the like), which some take as no key of the mapping's own; a value that is no text; and the key that decides written
 // otherwise than once as the line `key: word` (the key at the line's start, one space after its colon and none before
 // it, a word of letters, digits and _ with nothing after it), or named at the start of any other line, in any case,
-// indented under another key or not, or found by YAML on no such line, since a reader of lines and a reader of YAML read it alike in
-// that form alone. And a line that is no key at its start, a word, quoted or not, then its colon and a space or
-// nothing, nor, past the first, a line indented under one or a blank one (a comment, a flow mapping or a list at the
-// top), so that no form beyond these is left to read. The other keys are read as YAML reads them.
+// indented under another key or not, or found by YAML on no such line, since a reader of lines and a reader of YAML
+// read it alike in that form alone. And any line not of the plain form's (unplain: a comment, a flow collection, a
+// nested mapping, an escape, a plain value run onto a second line, say), so that no form beyond these is left to read.
+// The other keys are read as YAML reads them.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -67,13 +67,13 @@ const front = (text, key) => {
   if (!installed("yaml")) return { value: undefined, unread: notInstalled("yaml") };
   let read;
   try { read = parseYaml(yaml, { strict: true }); } catch (e) { return { value: undefined, unsure: String(e.message).split(". Mend: ")[0] }; }
-  const odd = unmapped(read) ?? marked(f.lines.join("\n"));
+  const odd = unmapped(read) ?? marked(yaml);
   if (odd) return { value: undefined, unsure: odd };
   const value = Object.hasOwn(read, key) ? read[key] : undefined;
   if (value !== undefined && typeof value !== "string") return { value: undefined, unsure: `its ${key} is no text` };
   if (!lined(f.lines, key, value)) return { value: undefined, unsure: `its ${key} is not written once as the line ${key}: <a word>, which readers of lines and readers of YAML read alike`, line: true };
-  const stray = f.lines.findIndex((l, i) => !KEY_LINE.test(l) && (i === 0 || !/^(?:[ \t]+\S|[ \t]*$)/u.test(l)));
-  if (stray >= 0) return { value: undefined, unsure: `its line ${stray + 2} is no key at the line's start, nor a line indented under one or a blank one past the first, the plain form's lines alone` };
+  const stray = unplain(f.lines);
+  if (stray >= 0) return { value: undefined, unsure: `the file's line ${stray + 2} is not of the plain form's lines: a key at the line's start, its value nothing, a plain word or words, a quoted text closed on its line or | or > alone; past the first, an item - <value> of a list under a key whose value is nothing, a line of a | or > block, or a blank line` };
   return { value, unsure: null };
 };
 // Why the YAML read is no plain mapping of keys of its own, or null where it is one (front).
@@ -83,9 +83,34 @@ const unmapped = read => {
   const inherited = Object.keys(read).find(k => k in Object.prototype);
   return inherited ? `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` : null;
 };
-// (the plain form's lines: a key at the line's start, a word, quoted or not, then its colon and a space or nothing; past
-// the first, a line indented under a key, or a blank one)
-const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:[ \t].*)?$/u;
+// The index of the first of the front matter's lines that is not of the plain form's, or -1 (front). A line is a key at
+// its start, a word, quoted or not, then its colon and its value: nothing, a plain scalar, a quoted text closed on its
+// line or a block's | or > alone. Past the first, a blank line; under a key whose value is nothing, an item "- <value>"
+// of a list, each at one indent, its value plain or quoted; under a | or >, a line of the block. Nothing else: no
+// nested mapping, comment, flow collection, escape or plain value run onto a second line, on which readers differ.
+const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:$|[ \t]+(.*)$)/u;
+// (a plain scalar starts with no YAML indicator, holds no " #", ": " or tab and ends in no ":"; a quoted text holds no
+// quote but a single one doubled, and a double-quoted one no backslash, whose escapes readers read each their own way)
+const SCALAR = /^(?:(?![-?:,[\]{}#&*!|>'"%@`])(?!.*(?: #|: |\t))(?!.*:[ ]*$)\S.*|'(?:[^']|'')*'[ ]*|"[^"\\]*"[ ]*)$/u;
+const BLOCK = /^[|>][-+]?[ ]*$/u, ITEM = /^( +)- (.*)$/u;
+const unplain = lines => {
+  let under = null, indent = null;
+  return lines.findIndex((l, i) => {
+    if (/^[ \t]*$/u.test(l)) return i === 0;
+    const key = KEY_LINE.exec(l);
+    if (key) {
+      const v = key[2] ?? "";
+      under = v === "" ? "list" : BLOCK.test(v) ? "block" : SCALAR.test(v) ? null : "odd", indent = null;
+      return under === "odd";
+    }
+    if (i === 0 || !l.startsWith(" ")) return true;
+    if (under === "block") return false;
+    const item = under === "list" && ITEM.exec(l);
+    if (!item || !SCALAR.test(item[2]) || (indent ?? item[1]) !== item[1]) return true;
+    indent = item[1];
+    return false;
+  });
+};
 // Why the front matter holds a mark readers resolve each their own way (parse-yaml.mjs, yamlMark), or null (front).
 const marked = yaml => {
   const mark = yamlMark(yaml), kinds = { tag: "a tag", anchor: "an anchor", alias: "an alias" };
@@ -120,7 +145,7 @@ const fenced = text => {
     if (/[\0\uFFFD]/u.test(lines[0])) return { unsure: "its first line holds a NUL or a byte that is no UTF-8, so a reader of another encoding may read front matter where this check reads none", mend: "save the file as UTF-8, without a byte-order mark, and write any front matter it has plainly" };
     if (lines[0].includes("---")) return { unsure: "its first line holds --- among other text, which some readers take for the start of front matter" };
     if (lines[0].includes("= yaml =")) return { unsure: "its first line holds = yaml =, which some readers take for the start of front matter" };
-    if (/^[\p{C}\p{Z}\uFFFD]*\+\+\+/u.test(t)) return { unsure: "its first line starts with +++, which some readers take for the start of front matter in TOML" };
+    if (/^[\p{C}\p{Z}\uFFFD]*\+\+\+/u.test(t)) return { unsure: "its first line, past any blank ones, starts with +++, which some readers take for the start of front matter in TOML" };
     if (/^[\p{C}\p{Z}\uFFFD]*[{}][ \t]*(?:\r?\n|$)/u.test(t)) return { unsure: "its first line, past any blank ones, is { or }, which some readers take for the start of front matter in JSON" };
     return { lines: [] };
   }
@@ -142,7 +167,7 @@ const fenced = text => {
 // where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
 export const UNSURE = "its front matter cannot be read for certain: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no key left out, each quoted value closed, no comment, flow mapping or list but indented under a key, no value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: value, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), each value plain text that starts with a letter, a digit or a mark no YAML indicator (none of - ? : , [ ] { } # & * ! | > ' \" % @ `), text in quotes closed on its line, with no backslash inside double quotes, | or > alone with its block indented below, or nothing, with a list below it only as lines - <value> indented alike, and no comment, flow mapping or list, nested mapping, value run onto a second line, merge key, value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
 const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and start no other line with ${key}, not even one indented under another key`;
 const loadsBy = (text, key, loads, mend) => {
   const { value, unsure, unread, mend: own, line } = front(text, key);
