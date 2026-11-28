@@ -72,6 +72,11 @@ ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\n
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: !foo always_on\n---\n").length === 1,
   "so does one whose readers may differ: a tag the core schema does not resolve, or a key every object already has");
+ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {inclusion: x}\n: manual\ninclusion: always\n---\n", "---\n1: x\ninclusion: always\n---\n", "---\n: manual\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
+    .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
+  "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key");
 ok(["\uFEFF---\ntrigger: always_on\n---\n", "--- \ntrigger: always_on\n---\n", "---\ntrigger: always_on\n---\t\n"]
   .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("a stricter reader would not take") && mended(`FAIL: ${x[0].off}`); })
   && ["\uFEFF---\ninclusion: always\n---\n", "--- \ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),

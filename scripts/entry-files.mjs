@@ -37,7 +37,7 @@ export const AGENTS = "AGENTS.md";
 // YAML skips it, save where `strict`. Unsure: front matter that is not closed, or has something before its first "---"
 // or after it on that line, or, where `strict`, a byte-order mark or a space after either "---", which a stricter
 // splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it,
-// or a tag the core schema does not resolve), no mapping, or one with a merge key, which some readers merge and the
+// a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping, or one with a merge key, which some readers merge and the
 // core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
 // of the mapping's own; and a value that is no text.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
