@@ -6,7 +6,7 @@
 //   .agents/rules/core.md     Antigravity: `@[<name>](<path>)`, from the rule's own folder
 // It fails an entry file that pulls in less than AGENTS.md names, saying the line to add, and one its tool would not
 // load at every session's start by its front matter (Kiro's `inclusion`, `always` where it is left out; Antigravity's
-// `trigger: always_on`). A line inside a fenced block or an HTML comment pulls in nothing. A tool that reads AGENTS.md
+// `trigger: always_on`), or whose front matter it cannot read for certain. A line inside a fenced block or an HTML comment pulls in nothing. A tool that reads AGENTS.md
 // alone (Codex) has no entry file, and an entry file the project does not hold is not looked for. It fails too a tool's
 // folder of instructions, or a tool's file, that a submodule holds (rule-files.mjs, inSubmodule), where no check reads.
 //
@@ -27,10 +27,43 @@ import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 
 export const AGENTS = "AGENTS.md";
-// A file's front matter (the lines between a first line "---" and the next "---"), as { key: value }, or {} where none.
-const front = text => {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(String(text));
-  return Object.fromEntries((m?.[1] ?? "").split(/\r?\n/u).map(l => /^([A-Za-z_]+):[ \t]*(.*?)[ \t]*$/u.exec(l)).filter(Boolean).map(x => [x[1], x[2].replace(/^(["'])(.*)\1$/u, "$2")]));
+// One key of a file's front matter (the lines between a first line "---" and the next "---"), read as YAML reads it:
+// { value, unsure }, value undefined where the file has no front matter or the key stands in none of its lines, and
+// unsure, where it cannot be told for certain what the tool reads, why (#1584). A byte-order mark before the first
+// "---" is skipped, as YAML skips it; a key is plain or quoted, a space may stand before its colon, a comment may follow
+// its value. Unsure: front matter that is not closed, or has something before its first "---"; a line at its top that is
+// no key and value (a flow mapping, a key with an escape, an anchor, a merge); a root indented; a key given twice; and
+// a value of the key read that is empty, runs onto the lines below, or is anything but one plain or quoted word.
+const front = (text, key) => {
+  const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u), none = { value: undefined, unsure: null };
+  const no = why => ({ value: undefined, unsure: why });
+  if (!/^---/u.test(lines[0])) return /^\s*---/u.test(t) ? no("something stands before its first ---") : none;
+  if (!/^---[ \t]*$/u.test(lines[0])) return no("its first line is more than ---");
+  const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
+  if (end < 0) return no("it has no closing ---");
+  const seen = new Set();
+  let raw = null, deep = false, last = null;
+  for (const l of lines.slice(1, end)) {
+    if (/^[ \t]*(?:#.*)?$/u.test(l)) continue;
+    if (/^[ \t]/u.test(l)) { if (last === null) return no("its first key is indented"); if (last === key) deep = true; continue; }
+    const m = /^(?:([A-Za-z_][\w.-]*(?: +[\w.-]+)*)|"([^"\\]*)"|'([^']*)')[ \t]*:(?:[ \t]+(.*))?$/u.exec(l);
+    if (!m) return no(`its line ${JSON.stringify(l)} is no plain key and value`);
+    last = m[1] ?? m[2] ?? m[3];
+    if (seen.has(last)) return no(`its key ${JSON.stringify(last)} is given twice`);
+    seen.add(last);
+    if (last === key) raw = (m[4] ?? "").trim();
+  }
+  if (raw === null) return none;
+  const word = /^(?:"([^"\\]*)"|'((?:[^']|'')*)'|([^\s"'|>&*!%@`{}[\],#?:-][^#]*?))(?:[ \t]+#.*)?$/u.exec(raw);
+  if (deep || !word) return no(`its ${key} is ${raw === "" ? "empty" : deep ? "on more than one line" : `${JSON.stringify(raw)}, no plain word`}`);
+  return { value: word[1] ?? word[2]?.replace(/''/gu, "'") ?? word[3], unsure: null };
+};
+// Why a tool would not load an entry file at every session's start by its front matter's `key`, with the mend, or null
+// where it would: `loads` says, of the key's value, whether it does.
+const loadsBy = (text, key, loads, mend) => {
+  const { value, unsure } = front(text, key);
+  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
+  return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
 const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
@@ -40,10 +73,10 @@ const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace
 export const ENTRY = [
   { file: ENTRY_FILES.claude, tool: "Claude Code", line: p => `@${p}`, pulls: text => [...live(text).matchAll(/^@(\S+)\s*$/gmu)].map(m => m[1]), off: () => null },
   { file: ENTRY_FILES.kiro, tool: "Kiro", line: p => `#[[file:${p}]]`, pulls: text => [...live(text).matchAll(/#\[\[file:([^\]:]+)\]\]/gu)].map(m => m[1].trim()), // (a line range pulls in part of a file, never the whole)
-    off: text => { const v = front(text).inclusion; return v === undefined || v === "always" ? null : `its front matter's inclusion is ${JSON.stringify(v)}. Mend: set "inclusion: always" in its front matter`; } },
+    off: text => loadsBy(text, "inclusion", v => v === undefined || v === "always", `open the file with the front matter ---, inclusion: always, --- on three lines`) },
   { file: ENTRY_FILES.antigravity, tool: "Antigravity", line: p => `@[${path.posix.basename(p)}](${path.posix.relative(path.posix.dirname(ENTRY_FILES.antigravity), p)})`,
     pulls: text => [...live(text).matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(m => path.posix.join(path.posix.dirname(ENTRY_FILES.antigravity), m[1])),
-    off: text => (front(text).trigger === "always_on" ? null : `its front matter has no "trigger: always_on". Mend: open the file with the front matter ---, trigger: always_on, --- on three lines`) },
+    off: text => loadsBy(text, "trigger", v => v === "always_on", `open the file with the front matter ---, trigger: always_on, --- on three lines`) },
 ];
 
 // The most bytes of an entry file or AGENTS.md read, here and at the base alike (SECURITY.md, the 1 MB of a tool's files).

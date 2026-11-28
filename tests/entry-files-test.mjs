@@ -49,6 +49,22 @@ ok(lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": "#[[file:core
   "a steering file with no front matter loads always, as Kiro's documentation says; an Antigravity rule with none does not");
 l = lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": "#[[file:core-manifest.md]]\n```\n#[[file:core/floor/security.md]]\n```\n<!-- #[[file:core/floor/security.md]] -->\n" }));
 ok(l.length === 1 && l[0].missing.join() === "core/floor/security.md", "a line inside a fenced block or an HTML comment pulls in nothing");
+// (#1584: the key read as YAML reads it, whatever form states it, and a failure where it cannot be told)
+const kiro = fm => lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("---\ninclusion: always\n---\n", fm) }));
+const ag = fm => lacking(reader({ "AGENTS.md": AGENTS, ".agents/rules/core.md": AG.replace("---\ntrigger: always_on\n---\n", fm) }));
+ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "\uFEFF---\ninclusion: manual\n---\n", "---\r\ninclusion:\tmanual # x\r\n---\r\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes('inclusion is "manual"') && x[0].off.includes("Mend:"); }),
+  "a steering file whose inclusion stands with a space before its colon, a quoted key, a byte-order mark before its ---, or a comment after it, is read as YAML reads it, and fails");
+ok(["---\ntrigger : model_decision\n---\n", "---\n\"trigger\": model_decision\n---\n", "\uFEFF---\ntrigger: model_decision\n---\n"].every(fm => ag(fm).length === 1)
+  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n", "\uFEFF---\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 0)
+  && ["---\ninclusion : always\n---\n", "\uFEFF---\n\"inclusion\": \"always\"\n---\n", "---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
+  "so is an Antigravity rule's trigger, and either key that reads as loading at every start, in any of those forms, passes");
+ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n",
+  "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
+  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\n? inclusion\n: manual\n---\n", "---\ninclusion:manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("Mend:"); })
+  && ag("---\n{trigger: always_on}\n---\n").length === 1,
+  "front matter whose key cannot be told for certain (a flow mapping, an escape in a key, a key given twice, a root indented, a block or multi-line value, an empty one or an alias, no closing ---, more than --- on its first line or anything before it, a complex key, no space after the colon) fails, with its mend");
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");
 
