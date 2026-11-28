@@ -24,13 +24,13 @@
 //                                     all passed, and the tests' hourly or hand-started runs in --full, its answer to
 //                                     repos/<core>/actions/workflows/tests.yml/runs?head_sha=<sha>&branch=main, are none
 //                                     unfinished, the newest passed (fullRun); without the three it cuts nothing
-//   node scripts/release.mjs --trial <sha> [<before> <after> --sync <reading> --draft <reading>]...
+//   node scripts/release.mjs --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...
 //                                     writes the trial's record for the commit <sha>: for each project tried, the file
 //                                     check.mjs --verdicts wrote before the update and the one after, each outside
 //                                     every repository, counted, and after them, with --sync, which each pair needs, the file with what
 //                                     pure-sync.mjs --trial <sha> printed of its sync, read as a reading that holds no
 //                                     cut, with the copy its runs before started from (#1261); none where no project that takes the core allowed a
-//                                     trial, which it refuses where scripts/state-report.mjs --projects finds one of
+//                                     trial, which it refuses where scripts/state-report.mjs --projects (given each --repo, for where gh lists none) finds one of
 //                                     the owner's own; where the trial holds the cut, it says how the runs are taken,
 //                                     the baseline from a clone of the core where the copy cannot (#1244); and after
 //                                     each pair, with --draft, the file with what trial-draft.mjs printed of the draft

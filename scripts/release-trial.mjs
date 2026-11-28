@@ -134,8 +134,8 @@ const trialSaid = r => (r.projects === 0
 
 // How many of the owner's own projects take the core, as scripts/state-report.mjs --projects lists them (a line each,
 // another owner's named as such), or null where it could not read them.
-function ownProjects() {
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), "--projects"], { encoding: "utf8" });
+function ownProjects(named = []) {
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), "--projects", ...named.flatMap(n => ["--repo", n])], { encoding: "utf8" });
   if (r.status !== 0) return null;
   return ownCount(r.stdout);
 }
@@ -173,13 +173,16 @@ function pairsOf(files) {
   return { pairs };
 }
 
-// --trial <sha> [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
+// --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
 // each pair one project's runs of check.mjs --verdicts, each `--sync` after it what pure-sync.mjs --trial printed of that
 // project's sync (#1261), and each `--draft` what trial-draft.mjs printed of its draft, or why none was opened (#1334).
-export function trial([sha, ...given], fail) {
+export function trial([sha, ...all], fail) {
+  // (--repo <owner>/<name>, as trial-brief.mjs and state-report.mjs take it: the repositories to read the owner's projects from where gh lists none; #1598)
+  const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
+  if (!named.every(n => /^[\w-]+\/[\w.-]+$/.test(n) && !/\/\.+$/.test(n)) || all.at(-1) === "--repo") return fail("--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash");
   const { rest: args, drafts, why: draftWhy } = draftsIn(given);
   const { files, syncs } = syncsIn(args ?? []);
-  const refused = draftWhy ?? argsRefused(sha, files, syncs, drafts) ?? (files.length ? null : noneRefused(ownProjects()));
+  const refused = draftWhy ?? argsRefused(sha, files, syncs, drafts) ?? (files.length ? null : noneRefused(ownProjects(named)));
   if (refused) return fail(refused);
   const { pairs, why: pairWhy } = pairsOf(files);
   if (pairWhy) return fail(pairWhy);
@@ -188,7 +191,7 @@ export function trial([sha, ...given], fail) {
   for (const line of unproved) console.log(line);
   const { readings, why: notRead } = draftReadingsOf(drafts, sha, pairs.length);
   if (notRead) return fail(notRead);
-  const own = pairs.length ? ownProjects() : 0, short = pairs.length ? draftsShort(own, readings) : null;
+  const own = pairs.length ? ownProjects(named) : 0, short = pairs.length ? draftsShort(own, readings) : null;
   if (short) return fail(short);
   const record = trialRecord(sha, new Date().toISOString().slice(0, 10), pairs, answers, readings, own);
   fs.writeFileSync(path.join(ROOT, TRIAL), `${JSON.stringify(record, null, 2)}\n`);
