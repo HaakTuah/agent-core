@@ -3,10 +3,10 @@
 // runs it on every pull request here. Git and Node's own modules.
 //
 //   node tests/entry-files-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ENTRY, lacking, verdict } from "../scripts/entry-files.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { followLinks, ruleFiles } from "../scripts/rule-files.mjs";
@@ -15,7 +15,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = path.join(root, "scripts/entry-files.mjs");
+const SCRIPT = path.join(root, "scripts/entry-files.mjs"), SCRIPT_URL = pathToFileURL(SCRIPT).href;
 const reader = files => f => (f in files ? files[f] : null);
 const AGENTS = "# p\n\nRead these (Claude Code imports them):\n\n@core-manifest.md\n@core/floor/security.md\n\nMore text, `core/tasks/roles.md` named in passing.\n";
 const KIRO = "---\ninclusion: always\n---\n#[[file:core-manifest.md]]\n#[[file:core/floor/security.md]]\n";
@@ -77,10 +77,15 @@ ok(["\uFEFF---\ntrigger: always_on\n---\n", "--- \ntrigger: always_on\n---\n", "
   && ["\uFEFF---\ninclusion: always\n---\n", "--- \ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
   "an Antigravity rule, which is not loaded where its trigger is not found, fails where only a lenient reader finds its front matter (a byte-order mark, a space after ---); a steering file, loaded where none is found, does not");
 {
-  const many = n => `---\n${Array.from({ length: n }, (_, i) => `k${i}: 1`).join("\n")}\ninclusion: always\n---\n`;
-  const near = many(380), past = many(600), start = Date.now(), x = [kiro(near), kiro(past)], took = Date.now() - start;
-  ok(near.length < 4200 && x[0].length === 0 && x[1].length === 1 && x[1][0].off.includes("longer than 4096 characters") && mended(`FAIL: ${x[1][0].off}`) && took < 5000,
-    "front matter is read up to 4096 characters, within 5 seconds, and one past that fails, with its mend", `${took} ms`);
+  // (timed by the child's own limit: a run past 5 seconds is stopped, and fails the case)
+  const code = `import { lacking } from ${JSON.stringify(SCRIPT_URL)};
+const many = n => "---\\n" + Array.from({ length: n }, (_, i) => "k" + i + ": 1").join("\\n") + "\\ninclusion: always\\n---\\n#[[file:a.md]]\\n";
+const read = t => lacking(f => (f === "AGENTS.md" ? "@a.md\\n" : f === ".kiro/steering/core.md" ? t : null));
+console.log(JSON.stringify([many(380).length, read(many(380)), read(many(600))]));`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 5000 });
+  let got = null; try { got = JSON.parse(r.stdout); } catch { /* said below */ }
+  ok(r.status === 0 && got && got[0] < 4096 && got[1].length === 0 && got[2].length === 1 && got[2][0].off.includes("longer than 4096 characters") && mended(`FAIL: ${got[2][0].off}`),
+    "front matter is read up to 4096 characters, within 5 seconds, and one past that fails, with its mend", `${r.stdout}${r.stderr}${r.error ?? ""}`);
 }
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");

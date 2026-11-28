@@ -117,6 +117,14 @@ async function chosen({ config, at, base, passed, select, unread }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
+// The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
+// not read (the whole suite then runs: chosen).
+function rulesRead(named) {
+  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
+  const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
+  return { text: read.text ?? "", unread: read.unread ? rules : null };
+}
+
 async function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/");
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, opts = options(named ? argv.slice(1) : argv, self);
@@ -124,11 +132,10 @@ async function main(argv) {
   // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
   // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
   // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
-  const rules = (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
-  const read = rules && !named ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
-  const at = named ?? where(read.text ?? ""), base = baseOf(), config = configOf(at);
+  const read = rulesRead(named);
+  const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread && rules });
+  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });
