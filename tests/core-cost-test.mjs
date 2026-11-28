@@ -59,6 +59,10 @@ const shares = priced([{ number: 1, session: "a", reading: r(100, 500) }, { numb
   { number: 3, session: "", reading: { ...r(9, 9), own: r(4, 8) } }, { number: 4, session: "a", reading: r(160, 800) }, { number: 5, session: "a", reading: { ...r(200, 900), own: { ...r(0, 0), answers: 0 } } }]);
 ok(shares.get(2)?.answers === 30 && shares.get(2)?.out === 90 && shares.get(2)?.into === 3301 && shares.get(3)?.answers === 4 && shares.get(4)?.answers === 10 && !shares.has(1) && !shares.has(5),
   "a pull request's own share prices it, whatever its session or the rise; the rest by the rise; a share of no answer prices none", JSON.stringify([...shares]));
+ok(reading(`${line({ answers: 5, sum: { input_tokens: 1, cache_creation_input_tokens: 1, cache_read_input_tokens: 1, output_tokens: 1 }, families: [] })} This pull request: 99999999999999999999 answers; tokens in 1, cache written 1, cache read 1, out 1.`).own === null,
+  "a share whose count is past a safe whole number is read as none");
+const fell = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: r(150, 400) }]);
+ok(!fell.has(2), "a line whose answers rose while another part dropped is not priced");
 const unmerged = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: r(150, 700) }, { number: 3, session: "a", reading: r(180, 900) }]);
 ok(unmerged.get(3)?.answers === 30, "given every pull request of a session, one left unmerged between two merged ones keeps the later from being charged for both (the program reads them all)");
 // the cap of a move (#515): what the pull requests merged in the 14 days up to the newest merge took

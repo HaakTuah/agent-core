@@ -185,7 +185,9 @@ ok(builderOf("Fixes #3 (a Sonnet builder session).\n\nWhat.") === "Sonnet" && bu
   && builderOf(`Fixes #3.\n\n${cost("Sonnet")}`) === "Sonnet" && builderOf(`Fixes #3.\n\n${cost("Haiku, Opus")}`) === "Opus",
   "the builder is the one model the first line names, else the one the cost line names alone");
 ok(builderOf(`Fixes #3.\n\n${cost("Opus, Sonnet")} This pull request: 4 answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.`) === "Sonnet"
-  && builderOf(`Fixes #3.\n\n${cost("Opus")} This pull request: 4 answers; tokens in 1, cache written 2, cache read 3, out 4.`) === "Opus",
+  && builderOf(`Fixes #3.\n\n${cost("Opus")} This pull request: 4 answers; tokens in 1, cache written 2, cache read 3, out 4.`) === "Opus"
+  && builderOf(`Fixes #3.\n\n${cost("Opus, Sonnet")} This pull request: 1,204 answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.`) === "Sonnet"
+  && builderOf("Fixes #3.\n\nSession so far: 9 answers; tokens in 1, cache written 2, cache read 3, out 4.") === null,
   "where the cost line gives the pull request's own share, the model is its share's, else the session's (#1051)");
 ok(builderOf(`Fixes #3.\n\n${cost("Opus, Sonnet")}`) === null && builderOf("Sonnet built it; Opus judged it.") === null && builderOf("Fixes #3.") === null
   && builderOf(`Fixes #3.\n\n> ${cost("Sonnet")}`) === null && builderOf("A Sonnets' thing.") === null,

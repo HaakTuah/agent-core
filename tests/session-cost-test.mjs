@@ -121,10 +121,25 @@ ok(JSON.stringify([...odd2.pulls]) === '[["x",["a"]]]' && splitIn("not json").pu
 ok(keptIn(JSON.stringify({ "#pulls": [1, 2, 3, 4, ""], a1: [1, 2, 3, 4, "Opus"] })).size === 1 && cost([answer("#pulls", "claude-opus-9", usage(1, 1, 1, 1))]).answers === 0,
   "an id that begins with # is no answer: the split's keys are never read as one");
 
+const odd3 = new Map();
+cost([JSON.stringify({ gitBranch: 5, message: { id: "g1", usage: usage(1, 1, 1, 1) } })], new Map(), odd3);
+ok(!odd3.has("g1") && pullBranch(5) === "" && !splitIn("{}").whole && !splitIn("null").whole && splitIn('"x"').pulls.size === 0
+  && splitIn(JSON.stringify({ "#pulls": [["w", ["a"], 1]] })).pulls.size === 0, "a branch that is no text is none, and a tally of no answers is no tally begun before the split");
+const gone = split(three.all, { pulls: new Map([["lane-a", ["gone", "p1"]]]), whole: false }, made, "lane-a");
+ok(gone.own.answers === 2 && gone.own.sum.output_tokens === 3, "an id the split names that the counts no longer hold adds nothing to the share", JSON.stringify(gone.own));
+ok(line(three, { answers: 1, sum: usage(1, 2, 3, 4), families: [] }) === `${line(three)} This pull request: 1 answers; tokens in 1, cache written 2, cache read 3, out 4.`, "a share of no known family names none");
+const keptFile = path.join(tmp, "kept", "t.json");
+keep(keptFile, three.all, Date.now(), { pulls: new Map([["lane-a", ["p1"]]]), whole: true });
+ok(JSON.stringify(JSON.parse(fs.readFileSync(keptFile, "utf8"))) === JSON.stringify({ ...Object.fromEntries(three.all), "#pulls": [["lane-a", ["p1"]]], "#whole": true })
+  && splitIn(fs.readFileSync(keptFile, "utf8")).whole && keptIn(fs.readFileSync(keptFile, "utf8")).size === 2, "the tally keeps the split and its mark, and both are read back");
+
 const clone = scratchDir("session-cost-clone-");
 const git = (...args) => spawnSync("git", args, { cwd: clone, encoding: "utf8", env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: path.dirname(clone), HOME: clone, GIT_CONFIG_NOSYSTEM: "1" } });
 git("init", "-q", "-b", "lane-a");
 ok(JSON.stringify(branches(clone)) === '{"branch":"lane-a","base":"main"}' && JSON.stringify(branches(nowhere)) === '{"branch":"","base":"main"}', "the branch checked out, and main for the default where origin names none", JSON.stringify(branches(clone)));
+git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+ok(branches(clone).base === "trunk", "the default branch is the one origin names", JSON.stringify(branches(clone)));
+git("update-ref", "-d", "--no-deref", "refs/remotes/origin/HEAD");
 const splitHome = path.join(tmp, "split"), splitProject = path.join(splitHome, "projects", "-f");
 fs.mkdirSync(splitProject, { recursive: true });
 fs.writeFileSync(path.join(splitProject, `${session}.jsonl`), answer("q1", "claude-opus-9", usage(1, 2, 3, 4), "lane-a"));
