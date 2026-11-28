@@ -176,12 +176,13 @@ export const inToolFolder = (name, folders) => {
   return folders.some(f => f === "" || at === folded(f) || at.startsWith(`${folded(f)}/`));
 };
 // A path as the loosest host may read it, so that two paths one of them reads as one compare equal: its compatibility
-// form (NFKC: macOS reads a name's composed and decomposed forms as one), with no character some hosts ignore in a name
-// (a default-ignorable one), no dot or space at a part's end (Windows drops them), and its case folded both ways, upper
-// then lower, as Windows' file systems compare names (ı and ſ meet i and s there, where a pattern's own folding misses
-// ı and toLowerCase misses both). It folds wider than any one host, which only reads more paths as rule files.
+// form (NFKC: macOS reads a name's composed and decomposed forms as one, and the compatibility form folds wider still),
+// with no character some hosts ignore in a name (a default-ignorable one), no dot or space at a part's end (Windows
+// drops them), and its case folded lower, upper, then lower, as Windows' file systems compare names (ı and ſ meet i and
+// s there, where a pattern's own folding misses ı and toLowerCase misses both; the first lower step makes ẞ meet ß). It
+// folds wider than any one host, which only reads more paths as rule files.
 export const folded = name => String(name).normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-  .split("/").map(part => part.replace(/[. ]+$/u, "")).join("/").toUpperCase().toLowerCase();
+  .split("/").map(part => part.replace(/[. ]+$/u, "")).join("/").toLowerCase().toUpperCase().toLowerCase();
 // A rule file or protected folder by its name alone (floor rule 3): what a tool takes its instructions from, wherever
 // it lies, the threat model, the manifest, the copy of the core, and the folders of what runs by itself, each agent
 // tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS), and a name Windows can read as one of those by its

@@ -157,7 +157,7 @@ ok(inToolFolder("docs/steer/x.md", ["Docs/Steer"]) && inToolFolder("DOCS/STEER",
     "a name the loosest host reads as a rule file is one by its name, and one it reads as no rule file is none");
   const nfd = "docs/re\u0300gles";
   ok(inToolFolder("docs/\u017fteer/x.md", ["docs/steer"]) && inToolFolder("docs/k\u0131ro/x.md", ["docs/kiro"]) && inToolFolder(`${nfd}/x.md`, [nfd.normalize("NFC")]) && inToolFolder("docs/steer./x.md", ["docs/steer"])
-    && !inToolFolder("docs/steerage.md", ["docs/steer"]) && folded("A/B") === "a/b",
+    && !inToolFolder("docs/steerage.md", ["docs/steer"]) && folded("A/B") === "a/b" && ruleByName("\uff23LAUDE.md") && folded("\u1e9e") === folded("\u00df"),
     "a path lies in a tool's folder wherever the loosest host reads it there");
 }
 

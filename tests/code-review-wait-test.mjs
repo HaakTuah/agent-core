@@ -199,6 +199,7 @@ ok([".k\u0131ro/steering/x.md", "REV\u0131EW.md", ".cl\u200caude/agents/x.md"].e
   && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/\u017fteer/x.md", { status: "added" })], [], true, undefined, null, { folders: ["docs/steer"] }), false, "no code review")
   && is(had([], line, [md("docs/re\u0300gles.md")], pull, ["docs/r\u00e8gles.md"]), false, "no code review")
   && is(had([], line, [md("Docs/steer/x.md", { status: "added" })], pull, ["docs"]), false, "no code review")
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/kit\u017f/x.md")], [], true, undefined, "docs/kits/"), false, "no code review")
   && is(had([], line, [md("docs/how.md")], pull, ["docs/rules.md"]), true, "no code review is running"),
   "and so does one the loosest host reads as one, while other docs still need none");
 const inCore = { ...pull, base: { repo: { full_name: CORE.toUpperCase() } } };
