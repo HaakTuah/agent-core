@@ -73,14 +73,14 @@ r = run(at);
 ok(r.stdout.trim() === whole(c), "a record that lost answers: the line does not drop", r.stdout);
 fs.appendFileSync(path.join(project, `${session}.jsonl`), `\n${answer("a3", "claude-sonnet-9", usage(5, 0, 0, 2))}`);
 r = run(at);
-ok(r.stdout.startsWith("Session so far: 5 answers (Haiku, Opus, Sonnet); tokens in 18, cache written 120, cache read 3,000, out 13. This pull request: not told apart"), "a new answer after the loss: the line rises from where it stood", r.stdout);
+ok(r.stdout.trim() === "Session so far: 5 answers (Haiku, Opus, Sonnet); tokens in 18, cache written 120, cache read 3,000, out 13. This pull request: not told apart, so the line gives the session's whole (run on no branch of a pull request's).", "a new answer after the loss: the line rises from where it stood", r.stdout);
 fs.rmSync(path.join(project, `${session}.jsonl`));
 r = run(at);
 ok(/^Session so far: 5 answers/.test(r.stdout), "no record left and a tally: the tally's line", r.stdout);
 fs.writeFileSync(tally, "{ not a tally");
 fs.writeFileSync(path.join(project, `${session}.jsonl`), own);
 r = run(at);
-ok(r.stdout.startsWith("Session so far: 2 answers (Opus); tokens in 11, cache written 100, cache read 3,000, out 10. This pull request: not told apart") && Object.keys(JSON.parse(fs.readFileSync(tally, "utf8"))).length === 3,
+ok(r.stdout.trim() === "Session so far: 2 answers (Opus); tokens in 11, cache written 100, cache read 3,000, out 10. This pull request: not told apart, so the line gives the session's whole (run on no branch of a pull request's)." && Object.keys(JSON.parse(fs.readFileSync(tally, "utf8"))).length === 3,
   "a tally that cannot be read: the record's line, and a tally written anew", r.stdout);
 const old = path.join(tmp, "session-cost", `${other}.json`), fresh = path.join(tmp, "session-cost", "22222222-2222-3333-4444-555555555555.json");
 fs.writeFileSync(old, "{}"); fs.writeFileSync(fresh, "{}");
