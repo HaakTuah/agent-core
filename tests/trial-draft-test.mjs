@@ -63,15 +63,19 @@ const flowSkipped = readDraft("o/p", "7", TRIED, [], host({ mainFlows: [W("night
 ok(heldJob.answer && pushOnly.answer && mainOnly.answer && heldBeside[0].skippedAfter.join() === "lint" && heldBeside[0].answer.draftSkippedAfter === 1 && heldBeside[1].answer?.draftFailedAfter === 1 && heldBeside[1].failed.includes("lint") && heldBeside[2].answer?.draftFailedBoth === 1 && heldBeside[2].answer.draftFailedAlone === 1 && heldBeside[2].failed.join() === "dependency review" && !lateSkip.answer && !twoJobs.answer && !flowSkipped.answer && twoRuns.every(r => /1 on main's newest commit have not finished/.test(r.why ?? "")),
   "  on main, a job held for a person, a workflow the draft did not run and a check it does not hold give an answer, a run held for a person beside a finished one of its name read as that one, in the counts and the failures named, while a check the draft skipped still running there, beside a run of its name held for a person or not, a workflow it skipped whole queued there, and a workflow it ran queued beside one held for a person in either order, give none", JSON.stringify([heldJob, pushOnly, mainOnly, heldBeside, lateSkip, twoJobs, flowSkipped, twoRuns]));
 ok(gate.answer?.draftGated === 1 && gate.gated.join() === "dependency review" && gate.failed.length === 0, "  a check the builder named as failing for being a draft is counted apart and named apart", JSON.stringify(gate));
-// (a check skipped on the draft that passed on main holds the cut where it ran on the earlier sync's pull request, or where
-// that cannot be read; one that was skipped or absent there never runs on a pure sync's pull request, and holds nothing)
-const R = (name, conclusion) => ({ name, status: "completed", conclusion });
-const earlierOf = earlier => readDraft("o/p", "7", TRIED, [], host({ skipReview: "after", earlier }));
-const [ranBefore, skippedBefore, absentBefore, noCommit, unmerged, unreadEarlier] = [[R("dependency review", "success")], [R("dependency review", "skipped")], [R("tests", "success")], "nocommit", "unmerged", undefined].map(earlierOf);
-ok(ranBefore.answer.draftSkippedAfter === 1 && ranBefore.skippedAfter.join() === "dependency review" && ranBefore.earlier === undefined
-  && [skippedBefore, absentBefore].every(r => r.answer.draftSkipped === 1 && r.answer.draftSkippedAfter === 0 && r.skipped.join() === "dependency review" && r.skippedAfter.length === 0)
-  && [noCommit, unmerged, unreadEarlier].every(r => r.answer.draftSkippedAfter === 1 && r.skippedAfter.join() === "dependency review" && /earlier sync/.test(r.earlier)),
-  "  a check skipped on the draft after passing on main holds the cut where it ran on the project's earlier sync's pull request or where that cannot be read, and is counted and named apart where it was skipped or absent there", JSON.stringify([ranBefore, skippedBefore, absentBefore, noCommit, unmerged, unreadEarlier]));
+// (a check skipped on the draft that passed on main holds the cut where it ran on the earlier sync's pull request, where
+// that cannot be read, or where it is tied to no workflow; one of a workflow's jobs that was skipped or absent there never
+// runs on a pure sync's pull request, and holds nothing)
+const R = (name, conclusion, suite) => ({ name, status: "completed", conclusion, check_suite: { id: suite } });
+const F = suite => ({ name: "ci", status: "completed", conclusion: "success", check_suite_id: suite });
+const tied = (earlier, earlierFlows) => readDraft("o/p", "7", TRIED, [], host({ mainRuns: [R("lint", "success", 5)], mainFlows: [F(5)], draftRuns: [R("lint", "skipped", 6)], draftFlows: [F(6)], earlier, earlierFlows }));
+const [ranBefore, skippedBefore, absentBefore, noCommit, unmerged, unreadEarlier] = [[R("lint", "success", 7)], [R("lint", "skipped", 7)], [R("other", "success", 7)], "nocommit", "unmerged", undefined].map(e => tied(e, [F(7)]));
+const untied = readDraft("o/p", "7", TRIED, [], host({ skipReview: "after", earlier: [R("tests", "success")] }));
+ok(ranBefore.answer.draftSkippedAfter === 1 && ranBefore.skippedAfter.join() === "ci: lint" && ranBefore.earlier === undefined
+  && [skippedBefore, absentBefore].every(r => r.answer.draftSkipped === 1 && r.answer.draftSkippedAfter === 0 && r.skipped.join() === "ci: lint" && r.skippedAfter.length === 0)
+  && [noCommit, unmerged, unreadEarlier].every(r => r.answer.draftSkippedAfter === 1 && r.skippedAfter.join() === "ci: lint" && /earlier sync/.test(r.earlier))
+  && untied.answer.draftSkippedAfter === 1 && untied.skippedAfter.join() === "dependency review",
+  "  a check skipped on the draft after passing on main holds the cut where it ran on the project's earlier sync's pull request, where that cannot be read or where it is tied to no workflow, and is counted and named apart where a workflow's job was skipped or absent there", JSON.stringify([ranBefore, skippedBefore, absentBefore, noCommit, unmerged, unreadEarlier, untied]));
 const gatedSkip = readDraft("o/p", "7", TRIED, ["dependency review"], host({ skipReview: "after" }));
 ok(gatedSkip.answer?.draftGated === 1 && gatedSkip.answer.draftSkippedAfter === 0 && gatedSkip.gated.join() === "dependency review" && gatedSkip.skippedAfter.length === 0,
   "  so is one it named as skipping after passing on main", JSON.stringify(gatedSkip));

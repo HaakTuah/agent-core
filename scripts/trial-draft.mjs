@@ -13,8 +13,8 @@
 //         or cannot be read. A workflow run that failed with no failed job of its own counts as a failed check, and two
 //         checks meeting on one name from two workflows or jobs, in one commit or across main's and the draft's, give
 //         none; one skipped on the draft is counted and named apart, and where it passed on main and ran on the project's earlier sync's
-//         pull request (or that could not be read), not run after, holds the cut: a job of a push alone, or of paths a pure sync does
-//         not change, ran on none, and holds nothing (#1590). `--gate` names a check its
+//         pull request (or that could not be read), not run after, holds the cut: a workflow's job of a push alone, or of paths a pure sync
+//         does not change, ran on none, and holds nothing (#1590); a status or an app's check, tied to no workflow, always holds. `--gate` names a check its
 //         builder read as failing, or skipping after passing on main, only for being a draft (setup/sync-notes/680):
 //         counted apart, holding nothing, named on its own line. A check run is named `<workflow>: <job>` where GitHub ties it
 //         to a workflow run, so the same job name in two workflows is two checks, and `--gate` takes that name; one GitHub ties
@@ -140,16 +140,21 @@ export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   const waiting = waitingOf(then, now);
   if (waiting[0] + waiting[1]) return { why: `${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };
   const mainNow = alignedOf(then, now);
-  return answerOf(repo, base, pull.base.repo.id, sha, mainNow, now.said, gates, ask);
+  return answerOf(repo, base, pull.base.repo.id, sha, mainNow, now, gates, ask);
 }
 
 // The answer of readDraft, `mainNow` (main's checks aligned) beside the draft's `said`: the counts, the names and, where a
 // check skipped on the draft after passing on main is to be told from a job no sync's pull request runs, the earlier sync's.
-function answerOf(repo, base, id, sha, mainNow, said, gates, ask) {
-  const after = Object.keys(said).some(n => said[n] === "skipped" && mainNow[n] === "passed" && !gates.includes(n));
-  const earlier = after ? earlierRan(repo, base, ask) : {};
-  return { answer: { commit: sha, repo: repoHash(id), ...draftCounts(mainNow, said, gates, earlier.ran) }, ...namedOf(mainNow, said, gates, earlier.ran), earlier: earlier.why };
+function answerOf(repo, base, id, sha, mainNow, now, gates, ask) {
+  const said = now.said, after = Object.keys(said).filter(n => said[n] === "skipped" && mainNow[n] === "passed" && !gates.includes(n));
+  const earlier = after.length ? earlierRan(repo, base, ask) : {};
+  const ran = earlier.ran && new Set([...earlier.ran, ...after.filter(n => !tiedOf(now, n))]);
+  return { answer: { commit: sha, repo: repoHash(id), ...draftCounts(mainNow, said, gates, ran) }, ...namedOf(mainNow, said, gates, ran), earlier: earlier.why };
 }
+
+// Whether the check `name` of the draft's reading `now` is tied to a workflow's job: a status, or a check run of an app
+// no workflow ran (CodeQL's, a scanner's), has no job whose own condition could skip it, so its skip is never read apart.
+const tiedOf = (now, name) => { const flow = now.pairOf.get(name)?.[0]; return typeof flow === "string" && flow !== "(status)"; };
 
 // The draft's checks by name, beside main's `active`: those `failed` that did not fail on main, those `gated`, failed
 // there or skipped after passing on main, and those `skipped`, `skippedAfter` those of them that passed on main and,

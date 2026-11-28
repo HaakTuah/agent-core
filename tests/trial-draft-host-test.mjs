@@ -26,7 +26,7 @@ export const host = (over = {}) => route => {
   if (over.earlier && route === "repos/o/p/commits?sha=main&path=core-manifest.md&per_page=1") return { body: over.earlier === "nocommit" ? [] : [{ sha: SYNCED }] };
   if (over.earlier && route === `repos/o/p/commits/${SYNCED}/pulls`) return { body: over.earlier === "unmerged" ? [{ merged_at: null, base: { ref: "main" }, head: { sha: PRIOR } }] : [{ merged_at: "2026-11-20T00:00:00Z", base: { ref: "main" }, head: { sha: PRIOR } }] };
   if (Array.isArray(over.earlier) && route.startsWith(`repos/o/p/commits/${PRIOR}/check-runs`)) return page(route, "check_runs", over.earlier);
-  if (Array.isArray(over.earlier) && route.startsWith(`repos/o/p/actions/runs?head_sha=${PRIOR}`)) return page(route, "workflow_runs", []);
+  if (Array.isArray(over.earlier) && route.startsWith(`repos/o/p/actions/runs?head_sha=${PRIOR}`)) return page(route, "workflow_runs", over.earlierFlows ?? []);
   if (route === "repos/o/p/pulls/7") return { body: pulls };
   if (route === "repos/o/p") return over.fork === "unread" ? { why: "GitHub answered 502 (Bad Gateway)" } : { body: { id: 41, full_name: "o/p", owner: { login: over.owner ?? OWNER }, ...forked } };
   if (route === "repos/o/p/contents/core-manifest.md") return over.manifest === "unread" ? { why: "GitHub answered 502 (Bad Gateway)" } : over.noCore ? { why: "GitHub answered 404 (Not Found)" } : { body: { content: Buffer.from(over.carried ? `Core: ${CORE}, carried by lib/ under lib/core/\n` : `Core: ${CORE} at ${MAIN}, copied whole under core/\n`).toString("base64") } };
