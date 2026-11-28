@@ -99,11 +99,11 @@ jobs:
         with:
           node-version-file: .node-version # the one exact Node, as the cut's
       - name: The core's packages, installed from their lock files before the upgrade test on Windows, the parser's among them (#654, #719)
-        run: node scripts/install.mjs all # (the steps the test reads run the shape check, which reads on the parser; as tests.yml installs them)
+        run: node scripts/printer.mjs node scripts/install.mjs all # (the steps the test reads run the shape check, which reads on the parser; as tests.yml installs them)
       - name: A project of the kind and release this job's part names, or the copy older than the first, synced to this commit, passes every check unchanged
         env:
           PART: ${{ matrix.part }}
-        run: node scripts/shape.mjs .github/shape.json --suite "upgrade-$PART" -- node tests/upgrade-test.mjs --part "$PART"
+        run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite "upgrade-$PART" -- node tests/upgrade-test.mjs --part "$PART"
 
   release:
     needs: [main, upgrade]
@@ -124,7 +124,7 @@ jobs:
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the release (#654)
-        run: node scripts/install.mjs
+        run: node scripts/printer.mjs node scripts/install.mjs
       - name: The release, cut on the commit its trial tried where the upgrade test on Windows, every check on that commit and the newest of its hourly or hand-started runs of the tests have passed, none of them unfinished, and the trial on a real project stands for it with no check failed after the update
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,4 +140,4 @@ jobs:
           # (git asks this helper for the push's password; it answers from the step's own environment)
           git config --global credential.https://github.com.helper \
             '!f() { test "$1" = get && printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"; }; f'
-          node scripts/release.mjs --cut --at "$AT" --runs "$runs" --full "$full" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/printer.mjs node scripts/release.mjs --cut --at "$AT" --runs "$runs" --full "$full" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

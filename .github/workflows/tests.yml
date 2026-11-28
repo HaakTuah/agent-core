@@ -129,7 +129,7 @@ jobs:
         id: pick
         env:
           ONLY: ${{ inputs.only }}
-        run: node scripts/tests-parts.mjs "$ONLY" --output "$GITHUB_OUTPUT"
+        run: node scripts/printer.mjs node scripts/tests-parts.mjs "$ONLY" --output "$GITHUB_OUTPUT"
 
   # (the suites are split in parts that run side by side, each under a time mark of its own. Each part is a word of the
   # jobs' list "parts", which each step's condition names, read by substring: no name holds another, but that core is
@@ -205,19 +205,19 @@ jobs:
       - name: The core's packages, installed from its lock files for the suites, the parser's among them (#654, #719)
         id: install
         shell: bash
-        run: node scripts/install.mjs all
+        run: node scripts/printer.mjs node scripts/install.mjs all
       - name: zizmor and actionlint, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580)
         if: ${{ contains(matrix.parts, 'second') || contains(matrix.parts, 'third') }}
         timeout-minutes: 5
         continue-on-error: true
         shell: bash
-        run: bash scripts/workflow-tools.sh >> "$GITHUB_ENV"
+        run: node scripts/printer.mjs bash scripts/workflow-tools.sh >> "$GITHUB_ENV"
       - name: lychee, which the pointer check runs, fetched at its pin outside the repository (scripts/lychee.sh; #582)
         if: ${{ contains(matrix.parts, 'third') }}
         timeout-minutes: 5
         continue-on-error: true
         shell: bash
-        run: bash scripts/lychee.sh >> "$GITHUB_ENV"
+        run: node scripts/printer.mjs bash scripts/lychee.sh >> "$GITHUB_ENV"
       - name: The suites this change can reach (on main, and in a re-run, every one, but none where the merged head passed this tree whole)
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
@@ -226,7 +226,7 @@ jobs:
           SELECT_PASSED: ${{ github.event_name == 'push' && github.run_attempt == 1 && 'tests' || '' }}
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         shell: bash
-        run: node scripts/select.mjs .github/shape.json --env RUN ${SELECT_PASSED:+--passed "$SELECT_PASSED"}
+        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN ${SELECT_PASSED:+--passed "$SELECT_PASSED"}
       # (what the tests below need while the network is cut off, fetched while it is up by scripts/test-downloads.sh, a
       # script of its own, as the tools' fetches are, at the pins its header names: the wheels of the code scan's engine, and
       # Betterleaks' archive for the personal-terms check's tests; #772)
@@ -234,12 +234,12 @@ jobs:
         if: ${{ runner.os == 'Linux' && contains(matrix.parts, 'scans') && (env.RUN == 'all' || contains(env.RUN, ' tests/code-scan-test.mjs ')) }}
         timeout-minutes: 5
         shell: bash
-        run: bash scripts/test-downloads.sh wheels >> "$GITHUB_ENV"
+        run: node scripts/printer.mjs bash scripts/test-downloads.sh wheels >> "$GITHUB_ENV"
       - name: Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check (Linux, where the suites run with the network cut off)
         if: ${{ runner.os == 'Linux' && runner.arch == 'X64' && (contains(matrix.parts, 'terms') || contains(matrix.parts, 'hostile')) && (env.RUN == 'all' || contains(env.RUN, ' tests/personal-terms-test.mjs ') || contains(env.RUN, ' tests/copy-left-out-test.mjs ')) }}
         timeout-minutes: 5
         shell: bash
-        run: bash scripts/test-downloads.sh archives >> "$GITHUB_ENV"
+        run: node scripts/printer.mjs bash scripts/test-downloads.sh archives >> "$GITHUB_ENV"
       # (only the parts projects and hostile: the system's temp folder, a short name under the home folder on another drive
       # than the checkout, is what the other Windows parts still test their scripts against; #882)
       - name: Scratch folders of the parts projects and hostile on the runner's own drive, where git writes a tree three times faster than under the system's temp folder (#951)
@@ -400,6 +400,9 @@ jobs:
       - name: What the checks do with what a project's files shape before they use it
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/guards-test.mjs ')) }}
         run: node tests/guards-test.mjs
+      - name: The one printer of what the core's scripts print into a step's log, and that each step of the core's workflows runs a script of the core through it
+        if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/printer-test.mjs ')) }}
+        run: node tests/printer-test.mjs
       - name: The selection of the tests a change can reach
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/select-test.mjs ')) }}
         run: node tests/select-test.mjs
@@ -793,7 +796,7 @@ jobs:
         run: node tests/twice-kept-test.mjs
       - name: The pointers in the core's own floor and modules lead somewhere, and their Markdown links and the headings they name, by lychee
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/pointers.mjs --core
+        run: node scripts/printer.mjs node scripts/pointers.mjs --core
       - name: What a release asks of a project, step by step, and a project beside a fresh start
         if: ${{ !cancelled() && contains(matrix.parts, 'steps') && (env.RUN == 'all' || contains(env.RUN, ' tests/steps-test.mjs ')) }}
         run: node tests/steps-test.mjs
@@ -859,7 +862,7 @@ jobs:
         run: node tests/reasons-test.mjs
       - name: What holds each rule names only rules that stand
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/holders.mjs
+        run: node scripts/printer.mjs node scripts/holders.mjs
       - name: Which rules each role cites, counted for the state report
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/cited-test.mjs ')) }}
         run: node tests/cited-test.mjs
@@ -877,7 +880,7 @@ jobs:
         run: node tests/own-modules-test.mjs
       - name: The core takes each of its own modules, or its AGENTS.md gives its reason
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/own-modules.mjs
+        run: node scripts/printer.mjs node scripts/own-modules.mjs
       - name: Each check's failure says its mend, and each check's test reads it
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/mend-test.mjs ')) }}
         run: node tests/mend-test.mjs
@@ -890,13 +893,13 @@ jobs:
         run: node tests/tests-named-test.mjs
       - name: Each test of the core runs in this workflow
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/tests-named.mjs
+        run: node scripts/printer.mjs node scripts/tests-named.mjs
       - name: The manifest check
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/manifest-reads-test.mjs ')) }}
         run: node tests/manifest-reads-test.mjs
       - name: Each slot of the core's README carries its mark, read by a reader that stands here or with a default
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/manifest-reads.mjs --core
+        run: node scripts/printer.mjs node scripts/manifest-reads.mjs --core
       - name: The tools reader
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/tools-read-test.mjs ')) }}
         run: node tests/tools-read-test.mjs
@@ -911,13 +914,13 @@ jobs:
         run: node tests/tool-ways-test.mjs
       - name: Each agent tool's entry file here pulls in what the core's own AGENTS.md names
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/entry-files.mjs --core
+        run: node scripts/printer.mjs node scripts/entry-files.mjs --core
       - name: The check of what the core offers each agent tool
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/tools-offer-test.mjs ')) }}
         run: node tests/tools-offer-test.mjs
       - name: What the core offers one agent tool it offers each, a cell for each tool
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/tools-offer.mjs
+        run: node scripts/printer.mjs node scripts/tools-offer.mjs
       - name: The reading script, by role and by task
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/reading-test.mjs ')) }}
         run: node tests/reading-test.mjs
@@ -926,26 +929,26 @@ jobs:
         run: node tests/read-total-test.mjs
       - name: Every module and role of the core says when it is read, in words the reading script matches
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/reading.mjs --check
+        run: node scripts/printer.mjs node scripts/reading.mjs --check
       - name: None of the core's own workflows names the forbidden trigger or is no YAML, and zizmor and actionlint find nothing in them
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
-        run: node scripts/workflows.mjs --core
+        run: node scripts/printer.mjs node scripts/workflows.mjs --core
       - name: What the core's own workflows and scripts use, each to its list
         if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
-        run: node scripts/licences.mjs .github/licences.json
+        run: node scripts/printer.mjs node scripts/licences.mjs .github/licences.json
       - name: Every package of the core's own lock files at one exact version, from npm's registry (floor rule 7)
         if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
-        run: node scripts/exact-versions.mjs .github/licences.json
+        run: node scripts/printer.mjs node scripts/exact-versions.mjs .github/licences.json
       - name: Each package new to the core's own lock files looked up in its registry, npm's or PyPI's (floor rule 15; once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
         env:
           LOOKUP_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # the merge's first parent, which the checkout holds (#1231); empty on a push to main, where nothing is new
         shell: bash
-        run: node scripts/lookup.mjs .github/licences.json
+        run: node scripts/printer.mjs node scripts/lookup.mjs .github/licences.json
       - name: The week's wait on each package the lock files bring or update (floor rule 7; once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
         shell: bash
-        run: node scripts/week-wait.mjs # (asks npm's registry for each date, which the test of the lock file's form, run with the network cut off, does not)
+        run: node scripts/printer.mjs node scripts/week-wait.mjs # (asks npm's registry for each date, which the test of the lock file's form, run with the network cut off, does not)
       - name: The registry's signature on each of the core's own installed packages (floor rule 7; once, on Linux)
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }} # (only where the install passed)
         working-directory: .packages
@@ -955,7 +958,7 @@ jobs:
         run: for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done # (bash -e: the first that fails fails the step)
       - name: Every tool the core's own agents load is listed (floor topic 15)
         if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
-        run: node scripts/agent-tools.mjs .github/licences.json --core
+        run: node scripts/printer.mjs node scripts/agent-tools.mjs .github/licences.json --core
       - name: The base branch's latest commit, for the core's copies baseline and the strength check (once each, on Linux; not the whole history)
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && (contains(matrix.parts, 'rest') || contains(matrix.parts, 'projects')) && github.event_name == 'pull_request' }}
         env:
@@ -966,17 +969,17 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           COPIES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: node scripts/copies.mjs .github/copies.json
+        run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json
       - name: Each choice record the change adds is argued in full, one that stood before listed (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
         env:
           CHOICES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: node scripts/choices.mjs
+        run: node scripts/printer.mjs node scripts/choices.mjs
       # (a job past its mark is said as a warning, never a failure, #733, point 5)
       - name: The suites measured against their time mark
         env:
           SUITE: ${{ matrix.suite }}
-        run: node scripts/shape.mjs .github/shape.json --suite "$SUITE" --since "$SUITES_START"
+        run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite "$SUITE" --since "$SUITES_START"
       # (after the time mark, which it is no part of: the faults put into the lines a pull request changes, with the
       # base fetched above; the tool stops at its budget and says what it left unrun. In the shortest job, projects and
       # sync, since in rest and steps it made that job the longest on a large change; #715. Stryker,
@@ -986,7 +989,7 @@ jobs:
         id: mutation
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'projects') && github.event_name == 'pull_request' }}
         shell: bash
-        run: node scripts/install.mjs mutation # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
+        run: node scripts/printer.mjs node scripts/install.mjs mutation # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
       - name: Stryker's packages, the registry's signature on each (once, on Linux)
         if: ${{ !cancelled() && steps.mutation.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'projects') && github.event_name == 'pull_request' }}
         working-directory: tests/mutation
@@ -1000,7 +1003,7 @@ jobs:
         env:
           STRENGTH_BASE: origin/${{ github.base_ref }}
           MUTATE_BUDGET: "240"
-        run: node scripts/strength.mjs
+        run: node scripts/printer.mjs node scripts/strength.mjs
 
   # (on Linux the upgrade test runs in two jobs side by side, each a part of it under the test's time mark: the older
   # of the two releases with the copy older than the first, and the newer release; on Windows it runs in the release
@@ -1032,16 +1035,16 @@ jobs:
         with:
           node-version-file: .node-version
       - name: The core's packages, installed from its lock files for the upgrade test, the parser's among them (#654, #719)
-        run: node scripts/install.mjs all
+        run: node scripts/printer.mjs node scripts/install.mjs all
       - name: The tests this change can reach (on main, and in a re-run, every one)
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
-        run: node scripts/select.mjs .github/shape.json --env RUN
+        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN
       - name: A project of each of the last two releases, or of the one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
         if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
           PART: ${{ matrix.part }}
-        run: node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
+        run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
       # (here, not in the suites: a scratch project each, which on Windows would run the suites past their time; a third
       # each, a job of its own on Windows, and on Linux the first, then the second and third, each under the mark, in the
       # job "staged"; none after the upgrade test's parts; #715)
@@ -1051,7 +1054,7 @@ jobs:
           STAGED: ${{ matrix.part == 'staged' && 'first second,third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'all' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
           failed=0
-          for part in $STAGED; do node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-test.mjs --part "$part" || failed=1; done
+          for part in $STAGED; do node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-test.mjs --part "$part" || failed=1; done
           exit "$failed"
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test

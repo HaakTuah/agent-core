@@ -45,6 +45,7 @@ import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
@@ -192,7 +193,7 @@ function baseCommit(base, exits = true) {
   try { return at(); } catch { /* (not here yet) */ }
   const branch = /^origin\/([A-Za-z0-9._/-]+)$/.exec(base)?.[1];
   if (branch) {
-    try { execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { stdio: ["ignore", "inherit", "inherit"] }); return at(); } catch { /* (below) */ }
+    try { if (printedSync("git", ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).status === 0) return at(); } catch { /* (below) */ }
   }
   const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
   if (exits) fail(what, mend);
@@ -215,15 +216,15 @@ function begun(r, what, cwd, mend = "") {
   if (r.error.code === "ENOENT" && (!cwd || fs.existsSync(cwd))) { lacking.add(String(r.error.path)); starts.lacked++; }
   return false;
 }
-// A program run with the variables given added to this script's own, its output passed on; whether it passed.
+// A program run with the variables given added to this script's own, its output passed on through the printer, as
+// every program's here is (printer.mjs); whether it passed.
 function run(cmd, args, { env = {}, cwd = undefined } = {}) {
-  const r = spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "inherit", "inherit"], shell: false });
+  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env } });
   return begun(r, cmd, cwd);
 }
 const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
 // The registry's packages installed from the lock file, running no package's install script, and their signatures
-// checked: each written out whole, on Windows through its shell, where the program is a script. Whether each passed.
-const shown = { stdio: ["ignore", "inherit", "inherit"] };
+// checked: each written out whole through the printer, on Windows through its shell, where the program is a script. Whether each passed.
 // (Windows' shell, by the path the system names, never a cmd.exe the checked-out folder holds)
 const COMSPEC = process.env.ComSpec || "cmd.exe";
 // (the mend only where npm itself is not on this machine; on Windows what fails to start is the shell: #1361, point 9)
@@ -244,10 +245,10 @@ function unread(cwd) {
   return true;
 }
 const install = cwd => !unread(cwd) && passed(process.platform === "win32"
-  ? spawnSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, ...shown })
-  : spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, ...shown }), cwd);
-const signed = cwd => passed(process.platform === "win32" ? spawnSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, ...shown })
-  : spawnSync("npm", ["audit", "signatures"], { cwd, ...shown }), cwd);
+  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd })
+  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd }), cwd);
+const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd })
+  : printedSync("npm", ["audit", "signatures"], { cwd }), cwd);
 
 // Where advisory, a failure said and passed.
 const advised = o => passed => { if (passed) return true; if (!o.advisory) return false; console.log("Advisory: nothing fails for it yet."); return true; };
@@ -324,7 +325,7 @@ const RUN = {
     if (!check("Restore each project file from its lock file alone", () => {
       // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
       // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
-      const list = args => spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
       const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
       if (projects.status !== 0) return false;
       let passed = sources.status === 0, restored = true;

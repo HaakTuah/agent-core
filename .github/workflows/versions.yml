@@ -53,7 +53,7 @@ jobs:
         with:
           node-version-file: ${{ inputs.config && format('{0}.node-version', env.CORE_AT) || '.node-version' }} # the one exact Node
       - name: The core's packages, installed from its lock file for the versions check (#654)
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/install.mjs"; fi
+        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi
       - name: The versions behind (no token)
         env:
           CONFIG: ${{ inputs.config || '.github/versions.json' }}

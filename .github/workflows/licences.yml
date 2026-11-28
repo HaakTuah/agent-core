@@ -77,12 +77,12 @@ jobs:
         with:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the licence checks (#654)
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/install.mjs"; fi
+        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi
       - name: The lists, for the dependency review
         id: lists
         env:
           CONFIG: ${{ inputs.config }}
-        run: node "$CORE_AT"scripts/licences.mjs "$CONFIG" --action >> "$GITHUB_OUTPUT"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/licences.mjs "$CONFIG" --action >> "$GITHUB_OUTPUT"
       - name: New and updated packages
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
@@ -98,9 +98,9 @@ jobs:
         env:
           CONFIG: ${{ inputs.config }}
           LOOKUP_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # the merge's first parent, which the checkout holds (#1231); empty where the caller runs on anything but a pull request
-        run: node "$CORE_AT"scripts/licences.mjs "$CONFIG"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/licences.mjs "$CONFIG"
       - name: Every tool the agents load listed, with its publisher and version (floor topic 15)
         if: ${{ !cancelled() }}
         env:
           CONFIG: ${{ inputs.config }}
-        run: node "$CORE_AT"scripts/agent-tools.mjs "$CONFIG"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/agent-tools.mjs "$CONFIG"
