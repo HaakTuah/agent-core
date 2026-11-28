@@ -8,6 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ENTRY, lacking, verdict } from "../scripts/entry-files.mjs";
+import { yamlMark } from "../scripts/parse-yaml.mjs";
+import { LONGEST } from "../scripts/yaml-keys.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { followLinks, ruleFiles } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -85,6 +87,11 @@ ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {incl
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
   "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter with --- or ... inside a line reads");
+const under = body => kiro(`---\ninclusion: always\n${body}\n---\n`);
+ok(["d: a # c", "d: 'a' # c", "d: ?a", "d: :a", "d: |2\n   a", "d: x\n  - a", "d: |\n  a\n# c"].every(b => { const x = under(b); return x.length === 1 && x[0].off.includes("is not of the plain form's lines") && mended(`FAIL: ${x[0].off}`); })
+  && under("a:\n  - p\nb:\n    - q").length === 0
+  && (() => { try { yamlMark("a".repeat(LONGEST + 1)); return false; } catch (e) { return /longer than/u.test(e.message); } })(),
+  "a comment after a value, a plain value that starts with ? or :, a block with an indentation indicator, a list under a plain value and a line at the line's start after a block's are each not of the plain form's lines, while two lists each at an indent of its own read; a text past LONGEST is never lexed");
 ok(["---\na:\n  - inclusion: manual\n---\n", "---\na:\n  \"inclusion\": manual\n---\n", "---\ninclusion:  always\n---\n", "---\ninclusion: always\na:\n  ? inclusion\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
   && ["---\na: {inclusion: manual}\n---\n", "---\na:\n  {inclusion: manual}\n---\n", "---\na: [inclusion, manual]\ninclusion: always\n---\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && kiro("---\ndescription: \"x inclusion: manual\"\ninclusion: always\n---\n").length === 0,
@@ -164,7 +171,7 @@ ok(["---\ninclusion: always\nd:\tx\n---\n", "---\ninclusion: always\nd\t: x\n---
   && ag("---\ntrigger: always_on\nd:\tx\n---\n").length === 1 && ["---\ninclusion: always\nd: 'a\t#'\n---\n", "---\ninclusion: always\nd: \"a\tb\"\n---\n"].every(fm => kiro(fm).length === 0),
   "a tab outside quotes, which some readers refuse, fails as unsure for either tool, while one inside quotes reads");
 ok(["---\ninclusion: always\nd: 2001-02-30\n---\n", "---\ninclusion: always\nd: 2001-01-01\n---\n", "---\ninclusion: always\nd:\n  - 2001-02-30\n---\n", "---\ninclusion: always\nd: [2001-02-30]\n---\n", "---\ninclusion: always\nd: 0b_\n---\n", "---\ninclusion: always\nd: 0o17\n---\n", "---\ninclusion: always\nd: yes\n---\n", "---\ninclusion: always\non: x\n---\n", "---\ninclusion: always\nYes: x\n---\n", "---\ninclusion: always\nd: 1:20\n---\n", "---\ninclusion: always\nd: 2001-12-14 21:59:43.10 +99:99\n---\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("reads otherwise to readers of YAML 1.1") && x[0].off.includes("a date, a number in another base, yes, no, on or off quoted") && mended(`FAIL: ${x[0].off}`); })
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("reads otherwise to readers of YAML 1.1") && x[0].off.includes("a date, a number in another base, yes, no, on or off only in quotes") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: always_on\nd: 2001-02-30\n---\n").length === 1
   && ["---\ninclusion: always\nd: <<\n---\n", "---\ninclusion: always\nd: =\n---\n"].every(fm => kiro(fm)[0]?.off.includes("alone, which readers of YAML 1.1 take for a type"))
   && ["---\ninclusion: always\nd: \"2001-02-30\"\nm: 1\ne: '0b_'\nf: 'on'\n---\n"].every(fm => kiro(fm).length === 0)

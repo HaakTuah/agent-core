@@ -45,7 +45,7 @@ export const AGENTS = "AGENTS.md";
 // break but LF or CRLF, another space, a byte that is no UTF-8), at which some break a line, or which some trim or
 // refuse, named with its line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice
 // among it, a key of any mapping that is no text or is empty, an alias or one left out say, or a tag the core schema does not resolve), one with a tag, an anchor,
-// an alias, a quoted value its quote does not close, a value "=" or "<<" alone, a tab outside quotes, or a value or key that reads otherwise as YAML 1.1 (a
+// an alias, a value "=" or "<<" alone, a tab outside quotes, or a value or key that reads otherwise as YAML 1.1 (a
 // date, a number in another base, yes, no, on or off), which readers of YAML 1.1 refuse or read otherwise, no mapping
 // (a list, or a typed collection such as an ordered map or a set, which other readers read as one), or one with a merge
 // key, which some readers merge and the core's does not, or a key every object already has (__proto__, constructor and
@@ -118,7 +118,6 @@ const marked = yaml => {
   // (a token is the front matter's own text, so it is shown short)
   const shown = mark.token?.length > 40 ? `${mark.token.slice(0, 40)}…` : mark.token;
   if (kinds[mark.kind]) return `it holds ${kinds[mark.kind]} (${shown}), which readers resolve each their own way`;
-  if (mark.kind === "open") return `it holds a quoted value its quote does not close (${shown}), which some readers read and others refuse`;
   if (mark.kind === "tab") return "it holds a tab outside quotes, which some readers refuse";
   if (mark.kind === "value") return `it holds a value ${shown} alone, which readers of YAML 1.1 take for a type of their own and refuse`;
   return "a value or key among it reads otherwise to readers of YAML 1.1 (a date, a number in another base, yes, no, on or off, say)";
@@ -167,7 +166,7 @@ const fenced = text => {
 // where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
 export const UNSURE = "its front matter cannot be read for certain: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: value, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), each value plain text that starts with a letter, a digit or a mark no YAML indicator (none of - ? : , [ ] { } # & * ! | > ' \" % @ `), text in quotes closed on its line, with no backslash inside double quotes, | or > alone with its block indented below, or nothing, with a list below it only as lines - <value> indented alike, and no comment, flow mapping or list, nested mapping, value run onto a second line, merge key, value = or << alone, a date, a number in another base, yes, no, on or off quoted, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: value, each key at its line's start, a word given once and none every object already has (constructor, __proto__ and the like), each value plain text that starts with a letter, a digit or a mark no YAML indicator (none of - ? : , [ ] { } # & * ! | > ' \" % @ `), text in quotes closed on its line, with no backslash inside double quotes, | or > alone with its block indented below, or nothing, with a list below it only as lines - <value> indented alike, and no comment, flow mapping or list, nested mapping, value run onto a second line, merge key or value = or << alone, a date, a number in another base, yes, no, on or off only in quotes, no line that starts with --- or ..., indented or not, and no character but printable text and plain spaces, tabs only inside quotes, lines broken by LF or CRLF alone";
 const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and start no other line with ${key}, not even one indented under another key`;
 const loadsBy = (text, key, loads, mend) => {
   const { value, unsure, unread, mend: own, line } = front(text, key);
