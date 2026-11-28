@@ -9,7 +9,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 import { started } from "../scripts/started.mjs";
 
 export const SHA = n => String(n).repeat(40);
-export const TRIED = SHA("a"), MAIN = SHA("b"), HEAD = SHA("c"), SYNCED = SHA("e"), PRIOR = SHA("f");
+export const TRIED = SHA("a"), MAIN = SHA("b"), HEAD = SHA("c");
 
 const page = (route, key, all) => {
   const n = Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 0);
@@ -17,16 +17,11 @@ const page = (route, key, all) => {
 };
 // (`fork`: "own" or "theirs", the project a fork of a repository of its own account's or of another's, its parent and
 // source given only in the repository's own answer, as GitHub's pull request gives none; "unread", that answer refused;
-// "silent", an answer that does not say whether it is a fork; `earlier`, the check runs of the earlier sync's pull request,
-// merged as the commit SYNCED, its head PRIOR, or "unmerged" for none that merged it, "nocommit" for no commit moving the manifest)
+// "silent", an answer that does not say whether it is a fork)
 export const host = (over = {}) => route => {
   const forked = over.fork === "silent" ? {} : over.fork ? { fork: true, parent: { owner: { login: over.fork === "own" ? OWNER : "someone-else" } }, source: { owner: { login: over.fork === "own" ? OWNER : "someone-else" } } } : { fork: false };
   const pulls = { state: "open", draft: true, user: { login: OWNER }, head: { sha: HEAD, repo: { id: 41 } }, base: { ref: "main", repo: { id: 41, full_name: "o/p", fork: Boolean(over.fork), owner: { login: OWNER }, default_branch: "main" } }, ...over.pull };
   const draftRuns = over.empty ? (over.empty === "skipped" ? [{ name: "tests", status: "completed", conclusion: "skipped" }] : []) : [{ name: "tests", status: "completed", conclusion: "success" }, ...(over.deployRun ? [{ name: "deploy", status: "completed", conclusion: "skipped" }] : []), ...(over.draftRuns ?? []), { name: "dependency review", status: over.late ? "queued" : "completed", conclusion: over.late ? null : over.skipReview ? "skipped" : "failure" }, ...(over.many ? Array.from({ length: 150 }, (_, i) => ({ name: `job ${i}`, status: "completed", conclusion: "success" })) : [])];
-  if (over.earlier && route === "repos/o/p/commits?sha=main&path=core-manifest.md&per_page=1") return { body: over.earlier === "nocommit" ? [] : [{ sha: SYNCED }] };
-  if (over.earlier && route === `repos/o/p/commits/${SYNCED}/pulls`) return { body: over.earlier === "unmerged" ? [{ merged_at: null, base: { ref: "main" }, head: { sha: PRIOR } }] : [{ merged_at: "2026-11-20T00:00:00Z", base: { ref: "main" }, head: { sha: PRIOR } }] };
-  if (Array.isArray(over.earlier) && route.startsWith(`repos/o/p/commits/${PRIOR}/check-runs`)) return page(route, "check_runs", over.earlier);
-  if (Array.isArray(over.earlier) && route.startsWith(`repos/o/p/actions/runs?head_sha=${PRIOR}`)) return page(route, "workflow_runs", over.earlierFlows ?? []);
   if (route === "repos/o/p/pulls/7") return { body: pulls };
   if (route === "repos/o/p") return over.fork === "unread" ? { why: "GitHub answered 502 (Bad Gateway)" } : { body: { id: 41, full_name: "o/p", owner: { login: over.owner ?? OWNER }, ...forked } };
   if (route === "repos/o/p/contents/core-manifest.md") return over.manifest === "unread" ? { why: "GitHub answered 502 (Bad Gateway)" } : over.noCore ? { why: "GitHub answered 404 (Not Found)" } : { body: { content: Buffer.from(over.carried ? `Core: ${CORE}, carried by lib/ under lib/core/\n` : `Core: ${CORE} at ${MAIN}, copied whole under core/\n`).toString("base64") } };
