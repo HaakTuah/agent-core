@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { RUNS_TOO } from "../scripts/runs-by-itself.mjs";
 import { RULES, inToolFolder, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
@@ -146,6 +147,10 @@ const repo = prefix => {
 // ---- a rule file by its name: every agent tool's own folder ----
 ok([".kiro/specs/a/tasks.md", ".codex/prompts/p.md", "x/.kiro/notes.md", ".gemini/styleguide.md", ".cursor/rules/r.md", ".github/x.md", ".agents/a.md"].every(f => RULES.test(f)) && !RULES.test("docs/kiro.md") && !RULES.test("docs/.kirofile.md"),
   "a Markdown file in any agent tool's own folder is a rule file by its name, so a pull request of it alone is never docs alone (code-review-wait.mjs)");
+ok(["CLAUDE~1/agents/x.md", "KIRO~1/steering/x.md", "x/AGENT~2/a.md"].every(f => RULES.test(f) && RUNS_TOO.test(f)) && !RULES.test("docs/a~b.md"),
+  "a name another host can read as a tool's folder is a rule file by its name too, as what runs by itself reads it");
+ok(inToolFolder("docs/steer/x.md", ["Docs/Steer"]) && inToolFolder("DOCS/STEER", ["docs/steer"]) && !inToolFolder("docs/steerage.md", ["Docs/Steer"]),
+  "a path lies in a tool's folder whatever its case, as a host that reads paths so would put it there");
 
 // ---- a tool's folder that a submodule holds ----
 {

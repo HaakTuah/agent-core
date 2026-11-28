@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
-import { AGENT_FOLDERS } from "./runs-by-itself.mjs";
+import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
 // The folders a tool takes its instructions from (floor rule 3; tools/kiro.md and antigravity.md): every file in them.
@@ -170,11 +170,16 @@ export const wayLinks = (read = readHere) => [...new Set([...FOLDERS, ...TOOL_FI
 // The folders of FOLDERS where `read` says they lead ("" the project's root), each where none leads out; and whether a
 // path lies in one of them, so that a file a pull request adds there is a tool's file before any list holds it.
 export const toolFolders = (read = readHere) => [...new Set(FOLDERS.map(read.where ?? (f => f)).filter(at => at !== null))];
-export const inToolFolder = (name, folders) => folders.some(at => at === "" || name === at || String(name).startsWith(`${at}/`));
+// (without regard to case, as RULES reads a name, since a host that reads paths so puts a file there in the folder)
+export const inToolFolder = (name, folders) => {
+  const low = String(name).toLowerCase();
+  return folders.some(at => at === "" || low === at.toLowerCase() || low.startsWith(`${at.toLowerCase()}/`));
+};
 // A rule file or protected folder by its name alone (floor rule 3): what a tool takes its instructions from, wherever
 // it lies, the threat model, the manifest, the copy of the core, and the folders of what runs by itself, each agent
-// tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS).
-export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/`, "iu");
+// tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS), and a name Windows can read as one of those by its
+// short name (SHORT_NAME).
+export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/|${SHORT_NAME.source}`, "iu");
 
 export function ruleFiles(read = readHere, list = tracked, { tools = false } = {}) {
   const security = read("SECURITY.md");

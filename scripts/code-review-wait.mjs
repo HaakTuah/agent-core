@@ -176,8 +176,12 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
 const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S+\/.*)$/u; // (at the path the manifest names: core-path.mjs)
 // A rule file: by the pattern, by the project's own list, or a file of the core's copy where the default branch's
 // manifest names it (`copy`, given apart from the list, which names files alone), or a file under a folder a tool
-// takes its instructions from, where its links lead (`folders`: rule-files.mjs's toolFolders), added by the pull request too.
-const isRule = (name, rules, copy, folders) => RULES.test(name) || rules.includes(name) || (copy !== null && name.startsWith(copy)) || inToolFolder(name, folders);
+// takes its instructions from, where its links lead (`folders`: rule-files.mjs's toolFolders), added by the pull request too;
+// each without regard to case, as RULES reads a name, since a host that reads paths so puts the file where that one lies.
+const isRule = (name, rules, copy, folders) => {
+  const low = name.toLowerCase();
+  return RULES.test(name) || rules.some((rule) => String(rule).toLowerCase() === low) || (copy !== null && low.startsWith(copy.toLowerCase())) || inToolFolder(name, folders);
+};
 // The copy's path: as the default branch's manifest names it; else as the base's line the pull request moves names
 // it; else core/ (core-path.mjs).
 const copyIn = (files, copy) => copy
