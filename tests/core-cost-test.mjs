@@ -33,7 +33,11 @@ ok(dayOf("2026-11-09T00:30:00+02:00") === "2026-11-08" && dayOf("2026-11-08T23:3
 ok(defaultRef(() => true) === "refs/remotes/origin/HEAD" && defaultRef(n => n !== "refs/remotes/origin/HEAD") === "refs/remotes/origin/main" && defaultRef(n => n === "refs/heads/main") === "refs/heads/main" && defaultRef(() => false) === null, "the merges read are the default branch's, origin's first, and never the branch checked out");
 
 const sample = line({ answers: 1234, sum: { input_tokens: 7, cache_creation_input_tokens: 2000000, cache_read_input_tokens: 30000000, output_tokens: 456789 }, families: ["Opus"] });
-ok(JSON.stringify(reading(`The change.\n\n${sample}\n\nmore`)) === JSON.stringify({ answers: 1234, input: 7, written: 2000000, read: 30000000, out: 456789 }), "the line session-cost.mjs prints is read back, count for count", sample);
+ok(JSON.stringify(reading(`The change.\n\n${sample}\n\nmore`)) === JSON.stringify({ answers: 1234, input: 7, written: 2000000, read: 30000000, out: 456789, own: null }), "the line session-cost.mjs prints is read back, count for count", sample);
+const share = line({ answers: 2000, sum: { input_tokens: 9, cache_creation_input_tokens: 3000000, cache_read_input_tokens: 40000000, output_tokens: 500000 }, families: ["Opus", "Sonnet"] },
+  { answers: 300, sum: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 50 }, families: ["Sonnet"] });
+ok(JSON.stringify(reading(`${share}\n`)?.own) === JSON.stringify({ answers: 300, input: 2, written: 100, read: 1000, out: 50 }) && reading(share).answers === 2000, "a line with the pull request's own share: both read back", share);
+ok(reading(line({ answers: 5, sum: { input_tokens: 1, cache_creation_input_tokens: 1, cache_read_input_tokens: 1, output_tokens: 1 }, families: [] }, { why: "run on no branch" })).own === null, "a line that gives the session's whole has no share of its own");
 ok(reading("no line here") === null && reading(`> ${sample}`) === null && reading(null) === null, "a description without the line at a line's start gives none");
 ok(sessionOf("x\nhttps://claude.ai/code/session_01AbC\n") === "session_01AbC" && sessionOf("nothing") === "", "the session is the one the description's link names");
 ok(sessionOf("Follows https://claude.ai/code/session_01Old.\n\nhttps://claude.ai/code/session_01New\n") === "session_01New", "a description that cites another session's link above its own is its own session's");
@@ -51,6 +55,10 @@ ok(took.get(5)?.answers === 50 && took.get(5)?.out === 400 && took.get(7)?.answe
 ok(!took.has(3) && !took.has(4) && !took.has(6) && !took.has(8) && !took.has(9) && !took.has(10) && took.size === 2, "the first of a session, a line that dropped, no session, no line and no rise are not priced");
 const gap = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: null }, { number: 3, session: "a", reading: r(180, 900) }, { number: 4, session: "a", reading: r(200, 950) }]);
 ok(!gap.has(3) && gap.get(4)?.answers === 20, "after a pull request of the session with no line, the next is not priced with what both took, and the one after is again");
+const shares = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: { ...r(150, 700), own: r(30, 90) } },
+  { number: 3, session: "", reading: { ...r(9, 9), own: r(4, 8) } }, { number: 4, session: "a", reading: r(160, 800) }, { number: 5, session: "a", reading: { ...r(200, 900), own: { ...r(0, 0), answers: 0 } } }]);
+ok(shares.get(2)?.answers === 30 && shares.get(2)?.out === 90 && shares.get(2)?.into === 3301 && shares.get(3)?.answers === 4 && shares.get(4)?.answers === 10 && !shares.has(1) && !shares.has(5),
+  "a pull request's own share prices it, whatever its session or the rise; the rest by the rise; a share of no answer prices none", JSON.stringify([...shares]));
 const unmerged = priced([{ number: 1, session: "a", reading: r(100, 500) }, { number: 2, session: "a", reading: r(150, 700) }, { number: 3, session: "a", reading: r(180, 900) }]);
 ok(unmerged.get(3)?.answers === 30, "given every pull request of a session, one left unmerged between two merged ones keeps the later from being charged for both (the program reads them all)");
 // the cap of a move (#515): what the pull requests merged in the 14 days up to the newest merge took

@@ -256,9 +256,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
      never phrasing (#750).
    - **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
-     spent so far, where Claude Code's own record of it can be read, and nothing where it cannot. It keeps a tally of
-     its own beside that record (ids, counts and the models' families), so the line does not drop where the record
-     loses answers.
+     spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
+     nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
+     which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
+     no pull request's branch, the line says it gives the session's whole.
    - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
      outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
      through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
