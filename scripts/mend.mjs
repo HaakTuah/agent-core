@@ -86,7 +86,7 @@ export function unknown(script, error) {
 export function named(url) {
   const file = fileURLToPath(url);
   const rel = path.relative(process.cwd(), file);
-  return (rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : file).replace(/\\/gu, "/");
+  return (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel) ? rel : file).replace(/\\/gu, "/");
 }
 
 // A check's entry: whether its file was started by itself (as started() of started.mjs says), and, where it was, an

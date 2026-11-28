@@ -39,6 +39,7 @@ ok(printed.includes("- Core archive 2, 21 October 2026 (archive/instructions/ite
 ok(printed.includes("Its number: findings; outcome: asked.\n") && printed.includes("- Core archive 1, 20 October 2026 (archive/instructions/items-001.md): (a chat).") && printed.includes("Behind tasks/x.md's text as a whole:"), "it prints the number once, each item with its date and file, and the file's own items", printed);
 ok([12, 34, 56].every(n => printed.includes(`- https://github.com/${CORE}/issues/${n}`)) && printed.indexOf("issues/12") < printed.indexOf("issues/34"), "it prints each issue's address once, in order", printed);
 ok(lines(first, path.join(tmp, "."), path.dirname(tmp)).join("\n").includes(`(${path.basename(tmp)}/archive/instructions/items-001.md)`) && lines(first, tmp, path.join(tmp, "tasks")).join("\n").includes(`(${path.join(tmp, "archive/instructions/items-001.md").replace(/\\/gu, "/")})`), "a path is printed from where it runs where it lies under it, as a project's root holds its copy, and whole elsewhere");
+ok(lines(first, path.join(tmp, "..x"), tmp).join("\n").includes("(..x/archive/instructions/items-001.md)"), "a root in a folder named with two dots is under where it runs, and printed from it");
 ok(reasonsOf(tmp, "  a FIRST   rule ").rule === "tasks/x.md: A first rule", "a part of the rule's key names it, any case and spacing");
 ok(reasonsOf(tmp, "AGENTS.md: An own rule").items[0].key === 2, "a rule of AGENTS.md is read too");
 const second = reasonsOf(tmp, "a second rule");
