@@ -75,10 +75,10 @@ function named(s, line, own, by, under, pace) {
   const wild = s.search(/[*?[{]/u), plain = wild < 0 ? s : s.slice(0, wild).replace(/[^/]*$/u, "");
   const name = path.posix.normalize(plain || ".").replace(/^(?:\.\/|\/)+|\/+$/gu, "");
   const near = path.posix.join(own, name);
-  if (name.startsWith("..")) {
+  if (name === ".." || name.startsWith("../")) {
     // (a folder the file lies in, the root among them, counts only where the line lists: `ROOT = join(__dirname, "..")` names no folder it lists)
     const holds = near === "." || own.startsWith(`${near}/`);
-    return !near.startsWith("..") && (!holds || LISTS.test(line)) ? [near] : [];
+    return near !== ".." && !near.startsWith("../") && (!holds || LISTS.test(line)) ? [near] : [];
   }
   if (!name || name === ".") return [];
   const last = name.slice(name.lastIndexOf("/") + 1), tails = (by.get(last) ?? []).filter((d) => { pace(); return d === name || d.endsWith(`/${name}`); });

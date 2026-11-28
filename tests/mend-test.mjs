@@ -13,8 +13,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { failures, mended, unmended } from "../scripts/mend.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { failures, mended, named as scriptNamed, unmended } from "../scripts/mend.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -274,6 +274,11 @@ for (const f of hostile) {
 }
 const answerFaults = [...ANSWERS].filter(a => a in CHECKS || !fs.existsSync(path.join(root, a)));
 ok(answerFaults.length === 0, `each proof whose exit code is its answer is there and no check${answerFaults.length ? `: not so for ${answerFaults.join(", ")}. Mend: take it out of ANSWERS in scripts/check-runs-read.mjs` : ""}`);
+
+{ // a script in a folder named with two dots is under the folder it runs in
+  const here = scriptNamed(pathToFileURL(path.join(process.cwd(), "..x", "s.mjs")));
+  ok(here === "..x/s.mjs", "a script in a folder whose name starts with two dots is named from where it runs", here);
+}
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

@@ -210,7 +210,7 @@ function linkInstalled(installed, to, dir) {
   const root = fs.realpathSync.native("."), inCopy = from => {
     try {
       const inside = path.relative(root, fs.realpathSync.native(from));
-      return inside && !inside.startsWith("..") && !path.isAbsolute(inside) && !inside.split(path.sep).includes("node_modules") ? path.join(path.resolve(dir), inside) : null;
+      return inside && inside !== ".." && !inside.startsWith(".." + path.sep) && !path.isAbsolute(inside) && !inside.split(path.sep).includes("node_modules") ? path.join(path.resolve(dir), inside) : null;
     } catch { return null; }
   }, entries = []; // each entry of the folder, and of a @scope folder in it, with its place in the copy
   for (const entry of fs.readdirSync(installed, { withFileTypes: true })) {

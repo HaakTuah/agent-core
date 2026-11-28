@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { READERS } from "../scripts/shape-readers.mjs";
+import { jobsOf } from "../scripts/step-checks-jobs.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { pathsLetThrough } from "../scripts/workflow-run.mjs";
 import { STEPS, notDone, project, report } from "../scripts/steps.mjs";
@@ -191,4 +192,9 @@ fs.writeFileSync(shapeBaseline, shapeAsKit);
     "one that leaves the copies checks out, runs the signature check twice, or passes copies without its marks is reported, each with its mend", [left, twice, bare].join("\n"));
 }
 
+{ // a local action in a folder whose name starts with two dots is inlined, not read as one above the project
+  const inner = "runs:\n  using: composite\n  steps:\n    - uses: actions/checkout@v4\n";
+  const jobs = jobsOf({ yaml: { on: "push", jobs: { a: { steps: [{ uses: "./..pkg" }] } } } }, f => (f === "..pkg/action.yml" ? inner : null));
+  ok(jobs[0].steps.length === 1 && jobs[0].steps[0].uses === "actions/checkout@v4", "a local action in a folder named with two dots is read as the project's own", JSON.stringify(jobs));
+}
 done("steps-checks-run");

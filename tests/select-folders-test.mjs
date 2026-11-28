@@ -56,6 +56,8 @@ ok(has("tools/template-test.js", ["engine/loop.js"]) && !reach.get("tools/templa
 ok(has("tests/fstring_test.py", ["data/maps/one.py"]), "a Python f-string's literal piece names a folder", [...reach.get("tests/fstring_test.py")]);
 ok(has("tools/sync-test.js", ["engine/loop.js"]), "a listing through `fg.sync`", [...reach.get("tools/sync-test.js")]);
 ok(reach.get("tools/outside-test.js").size === 1, "a folder outside the repository never counts", [...reach.get("tools/outside-test.js")]);
+const dots = { "..game/a.js": "1\n", "t-test.js": "fs.readdirSync('..game');\n" };
+ok(reached(["t-test.js"], links(dots, ["t-test.js"], new Map())).get("t-test.js").has("..game/a.js"), "a folder whose name starts with two dots is named, not read as the folder above");
 const long = { "a/b.js": "1\n", "t-test.js": `fs.readdirSync("${"a/".repeat(50)}${"../".repeat(50)}a");\n` };
 ok(!reached(["t-test.js"], links(long, ["t-test.js"], new Map())).get("t-test.js").has("a/b.js"), "a string longer than twice the longest path names no folder");
 done("the files a test reaches by listing a folder");

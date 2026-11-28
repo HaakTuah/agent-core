@@ -104,6 +104,19 @@ try {
   linkedAway(dir, "node_modules/loop");
   const ws = spawnSync(process.execPath, [SCRIPT, "--report", out, "src/ws/index.mjs"], { cwd: dir, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL" });
   const wsFault = JSON.parse(fs.readFileSync(out, "utf8")).files["src/ws/index.mjs"]?.mutants.find(m => m.replacement === "false");
+  // (and a workspace package whose folder's name starts with "..", at the project's root, is inside it too)
+  write("..dot/index.mjs", "export const flag = () => true;\n");
+  fs.symlinkSync(path.join("..", "..dot"), path.join(dir, "node_modules", "dot"), "junction");
+  write("test/dot-test.mjs", "import { flag } from 'dot/index.mjs';\nif (!flag()) process.exit(1);\n");
+  git("add", "..dot/index.mjs", "test/dot-test.mjs");
+  write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src", "..dot"], tests: ["test"] }));
+  const dot = spawnSync(process.execPath, [SCRIPT, "--report", out, "..dot/index.mjs"], { cwd: dir, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL" });
+  const dotFault = JSON.parse(fs.readFileSync(out, "utf8")).files["..dot/index.mjs"]?.mutants.find(m => m.replacement === "false");
+  ok(dot.status === 0 && dotFault?.status === "Killed", "a workspace package in a folder whose name starts with two dots is the copy's own, not the project's", dot.stdout + dot.stderr + JSON.stringify(dotFault));
+  write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], tests: ["test"] }));
+  git("rm", "-q", "-f", "--cached", "..dot/index.mjs", "test/dot-test.mjs");
+  fs.rmSync(path.join(dir, "..dot"), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, "test/dot-test.mjs"), { force: true });
   ok(ws.status === 0 && wsFault?.status === "Killed" && fs.readFileSync(path.join(dir, "src/ws/index.mjs"), "utf8").includes("true"), "a test that imports the project's own workspace package through node_modules runs against the copy's faults", ws.stdout + ws.stderr + JSON.stringify(wsFault));
   git("rm", "-q", "-f", "--cached", "package.json", ".gitignore", "test/c-test.mjs", "src/ws/index.mjs", "test/ws-test.mjs");
   for (const f of ["package.json", ".gitignore", "test/c-test.mjs", "test/ws-test.mjs", "src/ws", "node_modules"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
