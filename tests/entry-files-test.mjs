@@ -52,17 +52,23 @@ ok(l.length === 1 && l[0].missing.join() === "core/floor/security.md", "a line i
 // (#1584: the key read as YAML reads it, whatever form states it, and a failure where it cannot be told)
 const kiro = fm => lacking(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("---\ninclusion: always\n---\n", fm) }));
 const ag = fm => lacking(reader({ "AGENTS.md": AGENTS, ".agents/rules/core.md": AG.replace("---\ntrigger: always_on\n---\n", fm) }));
-ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "---\r\ninclusion:\tmanual # x\r\n---\r\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes('inclusion is "manual"') && x[0].off.includes("Mend:"); }),
-  "a steering file whose inclusion stands with a space before its colon, a quoted key or a comment after it, or broken by CRLF, is read as YAML reads it, and fails");
-ok(["---\ntrigger : model_decision\n---\n", "---\n\"trigger\": model_decision\n---\n"].every(fm => ag(fm).length === 1)
-  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n", "---\r\ntrigger: always_on\r\n---\r\n"].every(fm => ag(fm).length === 0)
-  && ["---\ninclusion : always\n---\n", "---\n\"inclusion\": \"always\"\n---\n", "---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
-  "so is an Antigravity rule's trigger, and either key that reads as loading at every start, in any of those forms, passes");
-ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\n? inclusion\n: manual\n---\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && /inclusion is "manual|inclusion is "always manual"/.test(x[0].off) && x[0].off.includes("Mend:"); })
-  && kiro("---\na: &w always\ninclusion: *w\n---\n").length === 0,
-  "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key and an alias are each read as YAML reads them");
+// (the key that decides is sure only as the line key: word, which every reader of lines and of YAML reads alike)
+const keyLined = (x, key) => x.length === 1 && x[0].off.includes(`its ${key} is not written once as the line ${key}: <a word>`) && x[0].off.includes(`Mend: write ${key} once, as the line ${key}: <a word>`) && mended(`FAIL: ${x[0].off}`);
+ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\n'inclusion': manual\n---\n", "---\r\ninclusion:\tmanual # x\r\n---\r\n", "---\ninclusion : always\n---\n", "---\n\"inclusion\": \"always\"\n---\n"]
+  .every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": always_on\n---\n", "---\ntrigger: \"always_on\"\n---\n", "---\ntrigger: always_on # x\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a deciding key with a space before its colon, quoted, or with a comment or quotes after its value, fails as unsure, its mend to write it as key: word, since a reader of lines would not read it as YAML does");
+ok(["---\ninclusion: >-\n  always\n---\n", "---\ndescription: |\n  inclusion: manual\n---\n", "---\ninclusion: always\ndescription: |\n  inclusion: manual\n---\n"].every(fm => keyLined(kiro(fm), "inclusion"))
+  && ["---\ntrigger: >-\n  always_on\n---\n", "---\ntrigger: always_on\ndescription: |\n  trigger: manual\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a deciding key whose value is a block, or a line that names it inside another key's block value, fails as unsure for either tool");
+ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\n? inclusion\n: manual\n---\n", "---\na: &w always\ninclusion: *w\n---\n", "---\ninclusion: always\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n{trigger: always_on}\n---\n", "---\n\"trig\\u0067er\": always_on\n---\n"].every(fm => keyLined(ag(fm), "trigger")),
+  "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key, an alias and a key given twice each fail as unsure; where YAML finds the key on no line of the sure form, it is unsure too");
+ok(["---\r\ninclusion: manual\r\n---\r\n", "---\ndescription: \"set inclusion: manual by hand\"\ninclusion: manual\n---\n"].every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes('inclusion is "manual"'); })
+  && ["---\r\ntrigger: always_on\r\n---\r\n", "---\ntriggers: x\ndescription: >\n  two\n  lines\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 0)
+  && ["---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n", "---\n\"description\" : 'a'\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
+  "the deciding key as key: word reads, broken by CRLF too, while the other keys are read as YAML reads them, a quoted key or a folded value among them, and a key that only starts with its name, or the name inside a value, is no other line naming it");
 ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n", "---\nx: &a {inclusion: manual}\n<<: *a\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
   "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n", "---\n--- # c\ninclusion: manual\n---\n", "---\ninclusion: manual\n...\n---\n", "---\n# x\rinclusion: manual\n---\n", "---\n# x\u2028inclusion: manual\n---\n", "---\n# a\x0cinclusion: manual\n---\n", "---\n# a\x1cinclusion: manual\n---\n", "\x1c---\ninclusion: manual\n---\n", "\u0085---\ninclusion: manual\n---\n", "# T --- x\n\ntext\n\n---\ninclusion: manual\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })

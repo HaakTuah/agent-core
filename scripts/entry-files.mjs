@@ -46,7 +46,11 @@ export const AGENTS = "AGENTS.md";
 // text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed collection such as an
 // ordered map or a set, which other readers read as one), or one with a merge key, which some readers merge and the
 // core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
-// of the mapping's own; and a value that is no text.
+// of the mapping's own; a value that is no text; and the key that decides written otherwise than once as the line `key:
+// word` (the key at the line's start, one space after its colon and none before it, a word of letters, digits and _
+// with nothing after it), or named on any other line, even inside another key's value, or found by YAML on no such
+// line, since a reader of lines and a reader of YAML read it alike in that form alone. The other keys are read as YAML
+// reads them.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -63,7 +67,13 @@ const front = (text, key) => {
   const inherited = Object.keys(read).find(k => k in Object.prototype);
   if (inherited) return { value: undefined, unsure: `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` };
   const value = Object.hasOwn(read, key) ? read[key] : undefined;
-  return value === undefined || typeof value === "string" ? { value, unsure: null } : { value: undefined, unsure: `its ${key} is no text` };
+  if (value !== undefined && typeof value !== "string") return { value: undefined, unsure: `its ${key} is no text` };
+  // (the key that decides is sure in one line form alone, which a reader of lines and a reader of YAML read alike: any
+  // other line that names it, and a key YAML finds on no such line, are unsure)
+  const sureLine = new RegExp(`^${key}: ([A-Za-z0-9_]+)$`, "u"), naming = new RegExp(`^[ \\t]*(?:[?:-][ \\t]*)?["']?${key}\\b`, "u");
+  const sure = f.lines.map(l => sureLine.exec(l)?.[1]).filter(Boolean), named = f.lines.filter(l => naming.test(l)).length;
+  if (named > sure.length || sure.length > 1 || (value !== undefined) !== (sure.length === 1) || (value !== undefined && sure[0] !== value)) return { value: undefined, unsure: `its ${key} is not written once as the line ${key}: <a word>, which readers of lines and readers of YAML read alike`, line: true };
+  return { value, unsure: null };
 };
 // The lines between the front matter's two "---": { lines }, none where the file has no front matter, or { unsure }
 // where they stand cannot be told (front).
@@ -97,12 +107,13 @@ const fenced = text => {
 // where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
 const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no line that starts with --- or ..., indented or not, and no character but printable text, plain spaces and tabs, lines broken by LF or CRLF alone";
+const keyLine = key => `write ${key} once, as the line ${key}: <a word> at the line's start, one space after the colon and none before it, the word of letters, digits and _ alone with nothing after it (no quotes, comment, block or flow value), and name ${key} on no other line, not even inside another key's value`;
 const loadsBy = (text, key, loads, mend) => {
-  const { value, unsure, unread, mend: own } = front(text, key);
+  const { value, unsure, unread, mend: own, line } = front(text, key);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
   if (unread) return `${NOT_READ}${unread}`;
   // (what makes a reading unsure is the front matter's form, so its mend writes it plainly, the key's own mend with it)
-  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${own ?? `${PLAIN}, and ${mend}`}`;
+  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${own ?? `${line ? keyLine(key) : PLAIN}, and ${mend}`}`;
   return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
