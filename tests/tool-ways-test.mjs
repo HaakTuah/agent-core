@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { RULES, inToolFolder, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
+import { RUNS_TOO } from "../scripts/runs-by-itself.mjs";
+import { RULES, folded, inToolFolder, ruleByName, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
 import { ruleTexts } from "../scripts/steps-kit.mjs";
@@ -146,6 +147,19 @@ const repo = prefix => {
 // ---- a rule file by its name: every agent tool's own folder ----
 ok([".kiro/specs/a/tasks.md", ".codex/prompts/p.md", "x/.kiro/notes.md", ".gemini/styleguide.md", ".cursor/rules/r.md", ".github/x.md", ".agents/a.md"].every(f => RULES.test(f)) && !RULES.test("docs/kiro.md") && !RULES.test("docs/.kirofile.md"),
   "a Markdown file in any agent tool's own folder is a rule file by its name, so a pull request of it alone is never docs alone (code-review-wait.mjs)");
+ok(["CLAUDE~1/agents/x.md", "KIRO~1/steering/x.md", "x/AGENT~2/a.md"].every(f => RULES.test(f) && RUNS_TOO.test(f)) && !RULES.test("docs/a~b.md"),
+  "a name another host can read as a tool's folder is a rule file by its name too, as what runs by itself reads it");
+ok(inToolFolder("docs/steer/x.md", ["Docs/Steer"]) && inToolFolder("DOCS/STEER", ["docs/steer"]) && !inToolFolder("docs/steerage.md", ["Docs/Steer"]),
+  "a path lies in a tool's folder whatever its case, as a host that reads paths so would put it there");
+{
+  const loose = [".k\u0131ro/steering/x.md", "REV\u0131EW.md", ".g\u0131thub/x.md", ".cl\u200caude/agents/x.md", ".claude./agents/x.md", ".claude /agents/x.md", "x/AGENTS.md."];
+  ok(loose.every(f => ruleByName(f)) && !ruleByName("docs/a.md") && !ruleByName("docs/kiro.md"),
+    "a name the loosest host reads as a rule file is one by its name, and one it reads as no rule file is none");
+  const nfd = "docs/re\u0300gles";
+  ok(inToolFolder("docs/\u017fteer/x.md", ["docs/steer"]) && inToolFolder("docs/k\u0131ro/x.md", ["docs/kiro"]) && inToolFolder(`${nfd}/x.md`, [nfd.normalize("NFC")]) && inToolFolder("docs/steer./x.md", ["docs/steer"])
+    && !inToolFolder("docs/steerage.md", ["docs/steer"]) && folded("A/B") === "a/b" && ruleByName("\uff23LAUDE.md") && folded("\u1e9e") === folded("\u00df"),
+    "a path lies in a tool's folder wherever the loosest host reads it there");
+}
 
 // ---- a tool's folder that a submodule holds ----
 {

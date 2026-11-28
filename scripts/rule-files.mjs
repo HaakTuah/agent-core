@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
-import { AGENT_FOLDERS } from "./runs-by-itself.mjs";
+import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
 // The folders a tool takes its instructions from (floor rule 3; tools/kiro.md and antigravity.md): every file in them.
@@ -170,11 +170,26 @@ export const wayLinks = (read = readHere) => [...new Set([...FOLDERS, ...TOOL_FI
 // The folders of FOLDERS where `read` says they lead ("" the project's root), each where none leads out; and whether a
 // path lies in one of them, so that a file a pull request adds there is a tool's file before any list holds it.
 export const toolFolders = (read = readHere) => [...new Set(FOLDERS.map(read.where ?? (f => f)).filter(at => at !== null))];
-export const inToolFolder = (name, folders) => folders.some(at => at === "" || name === at || String(name).startsWith(`${at}/`));
+// (each folded, since a host that reads names so puts a file there in the folder)
+export const inToolFolder = (name, folders) => {
+  const at = folded(name);
+  return folders.some(f => f === "" || at === folded(f) || at.startsWith(`${folded(f)}/`));
+};
+// A path as the loosest host may read it, so that two paths one of them reads as one compare equal: its compatibility
+// form (NFKC: macOS reads a name's composed and decomposed forms as one, and the compatibility form folds wider still),
+// with no character some hosts ignore in a name (a default-ignorable one), no dot or space at a part's end (Windows
+// drops them), and its case folded lower, upper, then lower, as Windows' file systems compare names (ı and ſ meet i and
+// s there, where a pattern's own folding misses ı and toLowerCase misses both; the first lower step makes ẞ meet ß). It
+// folds wider than any one host, which only reads more paths as rule files.
+export const folded = name => String(name).normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+  .split("/").map(part => part.replace(/[. ]+$/u, "")).join("/").toLowerCase().toUpperCase().toLowerCase();
 // A rule file or protected folder by its name alone (floor rule 3): what a tool takes its instructions from, wherever
 // it lies, the threat model, the manifest, the copy of the core, and the folders of what runs by itself, each agent
-// tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS).
-export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/`, "iu");
+// tool's own as runs-by-itself.mjs names them (AGENT_FOLDERS), and a name Windows can read as one of those by its
+// short name (SHORT_NAME).
+export const RULES = new RegExp(String.raw`(?:^|\/)(?:AGENTS|CLAUDE|SECURITY|GEMINI|REVIEW)(?:\.[\w-]+)?\.md$|threat-model|^core-manifest\.md$|^core\/|(?:^|\/)\.(?:github|claude|${AGENT_FOLDERS.source})\/|${SHORT_NAME.source}`, "iu");
+// Whether a path a pull request names is a rule file by its name, as written or as the loosest host reads it (folded).
+export const ruleByName = name => RULES.test(name) || RULES.test(folded(name));
 
 export function ruleFiles(read = readHere, list = tracked, { tools = false } = {}) {
   const security = read("SECURITY.md");

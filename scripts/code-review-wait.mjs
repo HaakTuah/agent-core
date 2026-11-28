@@ -54,7 +54,7 @@ import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { blockingOf, codexFind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
-import { RULES, inToolFolder, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
+import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { RUNNING, UNREAD, WRITERS, asPosted, boundOf, codexState, counted, pinsAlone, queueOnly, reviewersOf, standsFrom, status, unproved, whole, writersOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
 
@@ -175,9 +175,14 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
 // moved alone among them)
 const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S+\/.*)$/u; // (at the path the manifest names: core-path.mjs)
 // A rule file: by the pattern, by the project's own list, or a file of the core's copy where the default branch's
-// manifest names it (`copy`, given apart from the list, which names files alone), or a file under a folder a tool
-// takes its instructions from, where its links lead (`folders`: rule-files.mjs's toolFolders), added by the pull request too.
-const isRule = (name, rules, copy, folders) => RULES.test(name) || rules.includes(name) || (copy !== null && name.startsWith(copy)) || inToolFolder(name, folders);
+// manifest names it (`copy`, given apart from the list, which names files alone), a path under one the list names (a
+// link on the way to a tool's folder, which a host may read as a folder), or a file under a folder a tool
+// takes its instructions from, where its links lead (`folders`: rule-files.mjs's toolFolders), added by the pull request too;
+// each as the loosest host reads a name (rule-files.mjs's folded), since such a host puts the file where that one lies.
+const isRule = (name, rules, copy, folders) => {
+  const at = folded(name);
+  return ruleByName(name) || rules.some((rule) => at === folded(rule) || at.startsWith(`${folded(rule)}/`)) || (copy !== null && at.startsWith(folded(copy))) || inToolFolder(name, folders);
+};
 // The copy's path: as the default branch's manifest names it; else as the base's line the pull request moves names
 // it; else core/ (core-path.mjs).
 const copyIn = (files, copy) => copy

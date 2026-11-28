@@ -26,7 +26,7 @@ import { progressOf } from "./done-when.mjs";
 import { aRepository, inProject, leadsOut, parseBounded } from "./guards.mjs";
 import { formFails } from "./queue-form.mjs";
 import { repoOf } from "./inbox.mjs";
-import { RULES, ruleFiles } from "./rule-files.mjs";
+import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 
 export const FILE = "QUEUE.md";
@@ -208,7 +208,7 @@ const TOOLS = /^\.git(?:\/|$)|(?:^|\/)\.(?:codex|kiro|agents?)(?:\/|$)/iu;
 export const fileAt = (manifest, rules = [], outside = "core/") => {
   if (manifest === null) return FILE;
   const at = progressOf(manifest), plain = path.posix.normalize(String(at).replace(/\\/gu, "/"));
-  return inProject(at) && /\.md$/iu.test(plain) && !RULES.test(plain) && !TOOLS.test(plain) && !plain.toLowerCase().startsWith(outside.toLowerCase()) && !rules.some(r => r.toLowerCase() === plain.toLowerCase()) ? plain : null;
+  return inProject(at) && /\.md$/iu.test(plain) && !ruleByName(plain) && !TOOLS.test(folded(plain)) && !folded(plain).startsWith(folded(outside)) && !rules.some(r => folded(r) === folded(plain)) ? plain : null;
 };
 // Whether any part of a path inside the project is a link, which --clear's write would follow, to a protected file
 // inside the project as readily as to one outside it.

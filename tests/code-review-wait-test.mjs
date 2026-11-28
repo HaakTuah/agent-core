@@ -190,6 +190,18 @@ ok(is(had([], line, [md("docs/rules.md")], pull, ["docs/rules.md"]), false, "no 
   ok(is(at({ folders: ["docs/steer"] }), false, "no code review") && is(at({ folders: [""] }), false, "no code review") && is(at({ folders: ["docs/other"] }), true, "no code review is running") && is(at({}), true, "no code review is running"),
     "a file added where a tool's folder leads needs one, the project's root too, and one elsewhere, or with no folders read, does not");
 }
+ok(["CLAUDE~1/agents/x.md", "KIRO~1/steering/x.md"].every((name) => is(had([], line, [md(name, { status: "added" })]), false, "no code review"))
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/steer/x.md", { status: "added" })], [], true, undefined, null, { folders: ["Docs/Steer"] }), false, "no code review")
+  && is(had([], line, [md("Docs/Rules.md")], pull, ["docs/rules.md"]), false, "no code review")
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("Vendor/Core/x.md")], [], true, undefined, "vendor/core/"), false, "no code review"),
+  "a file that another host reads as a rule file or a tool's folder needs one too, whatever its name's case");
+ok([".k\u0131ro/steering/x.md", "REV\u0131EW.md", ".cl\u200caude/agents/x.md"].every((name) => is(had([], line, [md(name, { status: "added" })]), false, "no code review"))
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/\u017fteer/x.md", { status: "added" })], [], true, undefined, null, { folders: ["docs/steer"] }), false, "no code review")
+  && is(had([], line, [md("docs/re\u0300gles.md")], pull, ["docs/r\u00e8gles.md"]), false, "no code review")
+  && is(had([], line, [md("Docs/steer/x.md", { status: "added" })], pull, ["docs"]), false, "no code review")
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/kit\u017f/x.md")], [], true, undefined, "docs/kits/"), false, "no code review")
+  && is(had([], line, [md("docs/how.md")], pull, ["docs/rules.md"]), true, "no code review is running"),
+  "and so does one the loosest host reads as one, while other docs still need none");
 const inCore = { ...pull, base: { repo: { full_name: CORE.toUpperCase() } } };
 ok(is(had([], line, [md("README.md")], inCore), false, "no code review") && is(had([], line, [md("roles/shared/git.md")], inCore), false, "no code review") && is(had([], line, [md("roles/shared/git.md")]), true, "no code review is running"), "in the core's own repository, where every file is protected, docs need one too; in a project, a folder of that name is docs");
 const pin = (a, b) => `@@ -1 +1 @@\n-    uses: ${CORE}/.github/workflows/size.yml@${a}\n+    uses: ${CORE}/.github/workflows/size.yml@${b}`;
