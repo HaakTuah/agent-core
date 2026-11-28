@@ -9,18 +9,20 @@ Release 8 is these lines, the pull requests open now and the bugs found before i
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #810 | the orchestrator | the batch's end |
 
 ## After release 8
 
+Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held whole by a check (`scripts/holders.mjs`).
 Each waits on release 8's cut too.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #692, points 1 to 6 and 8 to 12 | rule builder; release 9, one PR each, in order | |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; release 9, one PR each | |
+| #692, point 13, then 7 | rule builder; release 9; 7 as 13's trial finds | #1118's line; #692's 8 to 12 |
 | #1098, #1133, #1356 | builder; release 9, one PR each | |
 | #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | #1133, #1356, on the same files |
-| #1472 | builder; release 9 | #1510, #1579, on the same files |
+| #1472 | builder; release 9 | #1579, on the same files |
 | #1475, #1476 | builder; release 9, one PR each | #1472, on the same files |
 | #1180, #1181 | rule builder; release 9, one PR each | |
 | #1182 | rule builder; release 9 | |
