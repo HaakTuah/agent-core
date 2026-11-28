@@ -1,22 +1,23 @@
 // When each line of what a session reads applies, and the bytes under each (#692, point 1): the measure of what a
-// session reads that is not about its repository, which points 2 to 6 of that issue are sized by. A "line" is a block of
-// a rule file's Markdown: a heading, a paragraph or a list item at any depth, with its continuation lines and the blank
-// lines after it, so that a file's blocks add up to its bytes (file-size.mjs's count). Each is keyed by its file and a
-// hash of its text, and a tags file gives each key one of:
+// session reads that is not about its repository, by which points 2 to 6 of that issue are sized. A "line" is a block
+// of a rule file's Markdown: a heading, a paragraph or a list item at any depth, with its continuation lines and the
+// blank lines after it, so that a file's blocks add up to its bytes (file-size.mjs's count). Each is keyed by its file
+// and a hash of its text, and a tags file gives each key one of:
 //   always          wherever the file is read
 //   core            in the core's own repository alone
 //   project         in a project, not in the core
 //   kind:<word>     in a kind of project alone (game, screen, repositories, team, sold)
 //   fact:<word>     where a fact read from the host or the files holds (private, public, github, a language, a tool)
-// A block tagged always that names a slot of the manifest (README.md, "Slots") is counted as read through a placeholder.
+// A block tagged always that names a slot of the manifest (README.md, "Slots") counts as read through a placeholder.
 // A repository's profile is the tags it meets (the tags file's "core" for the core; --is for a project, which meets
-// `project`); of what a role reads at its start, and of what each kind of task calls for, it prints the bytes under
-// each tag, the bytes that apply, behind a placeholder and not about the repository, and both counts: the blocks the
-// files hold beside those the tags file tags. A block no tag covers fails, with its key, so the record cannot skip one.
+// `project`); of what a role reads at its start, of what each kind of task calls for, of each file and of all, it
+// prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
+// counts: the blocks the files hold beside those the tags file tags. A block no tag covers fails, with its key, so the
+// record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
 // It reads only. Node's own modules and reading.mjs beside it.
 //
 //   node scripts/applies.mjs <tags>                                  the core as it reads itself
-//   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project that takes the modules its manifest takes
+//   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project, with the modules its manifest takes
 //   node scripts/applies.mjs --blocks <file>...                      each block of the files: key, bytes, first words
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -54,7 +55,8 @@ export function slots(readme) {
   const part = String(readme).split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
   return [...new Set(part.split("\n").filter(l => /^\|\s*\*/u.test(l)).flatMap(l => [...l.split("|")[1].matchAll(/\*([^*]+)\*/gu)].map(m => m[1].trim())))];
 }
-const named = (text, names) => names.some(n => text.includes(`*${n}*`));
+// (in single asterisks: a bold phrase of the same words names no slot)
+const named = (text, names) => names.some(n => new RegExp(`(?<!\\*)\\*${n.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\*(?!\\*)`, "u").test(text));
 
 // What a block counts as for a repository that meets `profile`: "applies", "placeholder" or "not about it".
 export function verdict(tag, text, profile, names) {
@@ -84,7 +86,8 @@ export function line(name, s) {
     `placeholder ${kb(v.placeholder)}, not about it ${kb(v["not about it"])} (${share(v.placeholder + v["not about it"], s.bytes)} of it either); ${tagsSaid}`;
 }
 
-// The core's reading as a repository with that manifest takes it: each role's start, then each kind of task's files.
+// The core's reading as a repository with that manifest takes it: each role's start, each kind of task's files, each
+// file, then every file.
 export function report({ tags, profile, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
   const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
@@ -92,6 +95,7 @@ export function report({ tags, profile, manifest = null, tool = "claude", root =
   for (const r of Object.values(lib.roles).map(x => x.name).sort()) add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start);
   for (const [k, files] of kindsOf(lib)) add(`kind ${k}`, files.filter(f => f in lib.modules || f in FLOOR_WHEN));
   const every = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)])].sort();
+  for (const f of every) add(`file ${f}`, [f]);
   add("every file", every);
   return { lines: out, untagged: [...untagged.keys()] };
 }
