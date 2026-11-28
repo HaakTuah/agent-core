@@ -143,7 +143,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
      entry file's front matter by the YAML reader, `scripts/parse-yaml.mjs`);
-     limits: 1 MB of a file, past which it is not read, 4 KB of an entry file's front matter, past which it fails as
+     limits: 1 MB of a file, past which it is not read, 4,096 characters of an entry file's front matter, past which it fails as
      not read for certain, 40 links followed from one path, and of the copies check's code
      8 MB of a file, of its prose 1 MB, and 256 MB of each of its two runs, a file counted once however many links lead
      to it, past which it is not read; hostile tests: `tests/copies-tools-test.mjs`, `tests/entry-files-test.mjs`.

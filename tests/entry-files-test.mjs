@@ -77,6 +77,12 @@ ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {incl
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
   "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key");
+ok(["---\n[inclusion]: manual\n---\n", "---\n? [inclusion]\n: manual\n---\n", "---\ninclusion: always\n[inclusion]: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n!!omap [inclusion: manual]\n---\n", "---\n!!set {inclusion}\n---\n"]
+    .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("no mapping of keys") && mended(`FAIL: ${x[0].off}`); })
+  && ["---\n[trigger]: always_on\n---\n", "---\n!!omap [trigger: always_on]\n---\n", "---\n!!set {trigger}\n---\n"].every(fm => ag(fm).length === 1),
+  "a list as a key, and an ordered map or a set as the whole, which other readers read as the key, fail as unsure; for an Antigravity rule, where an unread trigger fails already, they fail too");
 ok(["\uFEFF---\ntrigger: always_on\n---\n", "--- \ntrigger: always_on\n---\n", "---\ntrigger: always_on\n---\t\n"]
   .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("a stricter reader would not take") && mended(`FAIL: ${x[0].off}`); })
   && ["\uFEFF---\ninclusion: always\n---\n", "--- \ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
@@ -86,11 +92,14 @@ ok(["\uFEFF---\ntrigger: always_on\n---\n", "--- \ntrigger: always_on\n---\n", "
   const code = `import { lacking } from ${JSON.stringify(SCRIPT_URL)};
 const many = n => "---\\n" + Array.from({ length: n }, (_, i) => "k" + i + ": 1").join("\\n") + "\\ninclusion: always\\n---\\n#[[file:a.md]]\\n";
 const read = t => lacking(f => (f === "AGENTS.md" ? "@a.md\\n" : f === ".kiro/steering/core.md" ? t : null));
-console.log(JSON.stringify([many(380).length, read(many(380)), read(many(600))]));`;
+const nest = "---\\ninclusion: always\\nx: " + "[".repeat(1900) + "]".repeat(1900) + "\\n---\\n#[[file:a.md]]\\n";
+const aliases = "---\\ninclusion: always\\na: &a [1, 2]\\nb: [" + Array(1300).fill("*a").join(",") + "]\\n---\\n#[[file:a.md]]\\n";
+console.log(JSON.stringify([many(380).length, read(many(380)), read(many(600)), [nest, aliases].map(t => t.length < 4096 && read(t).length)]));`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 5000 });
   let got = null; try { got = JSON.parse(r.stdout); } catch { /* said below */ }
-  ok(r.status === 0 && got && got[0] < 4096 && got[1].length === 0 && got[2].length === 1 && got[2][0].off.includes("longer than 4096 characters") && mended(`FAIL: ${got[2][0].off}`),
-    "front matter is read up to 4096 characters, within 5 seconds, and one past that fails, with its mend", `${r.stdout}${r.stderr}${r.error ?? ""}`);
+  ok(r.status === 0 && got && got[0] < 4096 && got[1].length === 0 && got[2].length === 1 && got[2][0].off.includes("longer than 4096 characters") && got[2][0].off.includes("Mend: cut the front matter to under 4096 characters") && mended(`FAIL: ${got[2][0].off}`)
+    && got[3].every(n => n === 1),
+    "front matter is read up to 4096 characters, within 5 seconds, the forms that cost the YAML reader most (nesting, aliases) among it, and one past that fails, with a mend that cuts it", `${r.stdout}${r.stderr}${r.error ?? ""}`);
 }
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");

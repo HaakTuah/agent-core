@@ -32,14 +32,16 @@ import { parseYaml } from "./parse-yaml.mjs";
 export const AGENTS = "AGENTS.md";
 // One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML
 // reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure, unread }, value undefined where the file has
-// no front matter or it sets no such key; unsure, where what the tool reads cannot be told for certain, why; unread,
+// no front matter or it sets no such key; unsure, where what the tool reads cannot be told for certain, why (and mend,
+// where the key's own mend would not mend it); unread,
 // where the YAML package is not installed, why, with its mend. A byte-order mark before the first "---" is skipped, as
 // YAML skips it, save where `strict`. Unsure: front matter that is not closed, or has something before its first "---"
 // or after it on that line, or, where `strict`, a byte-order mark or a space after either "---", which a stricter
 // splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it,
-// a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping, or one with a merge key, which some readers merge and the
-// core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
-// of the mapping's own; and a value that is no text.
+// a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed
+// collection such as an ordered map or a set, which other readers read as one), or one with a merge key, which some
+// readers merge and the core's does not, or a key every object already has (__proto__, constructor and the like), which
+// some take as no key of the mapping's own; and a value that is no text.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -47,11 +49,11 @@ const front = (text, key, strict) => {
   const f = fenced(text, strict);
   if (f.unsure || f.lines.length === 0) return { value: undefined, unsure: f.unsure ?? null };
   const yaml = f.lines.join("\n");
-  if (yaml.length > FRONT_MOST) return { value: undefined, unsure: `it is longer than ${FRONT_MOST} characters, past what this check reads` };
+  if (yaml.length > FRONT_MOST) return { value: undefined, unsure: `it is longer than ${FRONT_MOST} characters, past what this check reads`, mend: `cut the front matter to under ${FRONT_MOST} characters, what it holds besides ${key} moved into the file's body` };
   if (!installed("yaml")) return { value: undefined, unread: notInstalled("yaml") };
   let read;
   try { read = parseYaml(yaml, { strict: true }); } catch (e) { return { value: undefined, unsure: String(e.message).split(". Mend: ")[0] }; }
-  if (!read || typeof read !== "object" || Array.isArray(read)) return { value: undefined, unsure: "it is no mapping of keys" };
+  if (!read || Object.getPrototypeOf(read) !== Object.prototype) return { value: undefined, unsure: "it is no mapping of keys" };
   if (Object.hasOwn(read, "<<")) return { value: undefined, unsure: "it has a merge key (<<), which some readers merge" };
   const inherited = Object.keys(read).find(k => k in Object.prototype);
   if (inherited) return { value: undefined, unsure: `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` };
@@ -74,10 +76,10 @@ const fenced = (text, strict) => {
 // not loaded, that a front matter only a lenient reader finds is unsure.
 const NOT_READ = "its front matter was not read: ";
 const loadsBy = (text, key, loads, mend, strict = false) => {
-  const { value, unsure, unread } = front(text, key, strict);
+  const { value, unsure, unread, mend: own } = front(text, key, strict);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
   if (unread) return `${NOT_READ}${unread}`;
-  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
+  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${own ?? mend}`;
   return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
