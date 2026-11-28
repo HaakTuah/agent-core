@@ -59,12 +59,15 @@ ok(["---\ntrigger : model_decision\n---\n", "---\n\"trigger\": model_decision\n-
   && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n", "\uFEFF---\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 0)
   && ["---\ninclusion : always\n---\n", "\uFEFF---\n\"inclusion\": \"always\"\n---\n", "---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
   "so is an Antigravity rule's trigger, and either key that reads as loading at every start, in any of those forms, passes");
-ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n",
-  "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
-  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\n? inclusion\n: manual\n---\n", "---\ninclusion:manual\n---\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("Mend:"); })
-  && ag("---\n{trigger: always_on}\n---\n").length === 1,
-  "front matter whose key cannot be told for certain (a flow mapping, an escape in a key, a key given twice, a root indented, a block or multi-line value, an empty one or an alias, no closing ---, more than --- on its first line or anything before it, a complex key, no space after the colon) fails, with its mend");
+ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\n? inclusion\n: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && /inclusion is "manual|inclusion is "always manual"/.test(x[0].off) && x[0].off.includes("Mend:"); })
+  && kiro("---\na: &w always\ninclusion: *w\n---\n").length === 0,
+  "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key and an alias are each read as YAML reads them");
+ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n", "---\nx: &a {inclusion: manual}\n<<: *a\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
+  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\ntrigger: manual\n---\n").length === 1,
+  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, no mapping) fails, with its mend");
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");
 

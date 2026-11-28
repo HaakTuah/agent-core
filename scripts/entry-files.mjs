@@ -14,7 +14,7 @@
 // the copies workflow sets it), what the base already lacked is noted and fails nothing, so only what the pull request
 // itself leaves out fails; with no base, as on a push to main, everything is noted and nothing fails, so what a pull
 // request was let through with never turns main red. In the core's own repository (`--core`) everything fails. Git and
-// Node's own modules only.
+// Node's own modules, and the YAML package the core installs, for front matter (parse-yaml.mjs).
 //
 //   node core/scripts/entry-files.mjs           from a project's root, as the copies workflow runs it
 //   node scripts/entry-files.mjs --core         in the core's own repository
@@ -25,44 +25,40 @@ import { ownText } from "./core-path.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
 
 export const AGENTS = "AGENTS.md";
-// One key of a file's front matter (the lines between a first line "---" and the next "---"), read as YAML reads it:
-// { value, unsure }, value undefined where the file has no front matter or the key stands in none of its lines, and
-// unsure, where it cannot be told for certain what the tool reads, why (#1584). A byte-order mark before the first
-// "---" is skipped, as YAML skips it; a key is plain or quoted, a space may stand before its colon, a comment may follow
-// its value. Unsure: front matter that is not closed, or has something before its first "---"; a line at its top that is
-// no key and value (a flow mapping, a key with an escape, an anchor, a merge); a root indented; a key given twice; and
-// a value of the key read that is empty, runs onto the lines below, or is anything but one plain or quoted word.
+// One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML
+// reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure }, value undefined where the file has no front
+// matter or it sets no such key, and unsure, where what the tool reads cannot be told for certain, why. A byte-order
+// mark before the first "---" is skipped, as YAML skips it. Unsure: front matter that is not closed, or has something
+// before its first "---" or after it on that line; one that is no YAML the reader reads (a key given twice among it),
+// no mapping, or one with a merge key, which some readers merge and the core's does not; and a value that is no text.
 const front = (text, key) => {
-  const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u), none = { value: undefined, unsure: null };
-  const no = why => ({ value: undefined, unsure: why });
-  if (!/^---/u.test(lines[0])) return /^\s*---/u.test(t) ? no("something stands before its first ---") : none;
-  if (!/^---[ \t]*$/u.test(lines[0])) return no("its first line is more than ---");
+  const f = fenced(text);
+  if (f.unsure || f.lines.length === 0) return { value: undefined, unsure: f.unsure ?? null };
+  let read;
+  try { read = parseYaml(f.lines.join("\n")); } catch (e) { return { value: undefined, unsure: String(e.message) }; }
+  if (!read || typeof read !== "object" || Array.isArray(read)) return { value: undefined, unsure: "it is no mapping of keys" };
+  if (Object.hasOwn(read, "<<")) return { value: undefined, unsure: "it has a merge key (<<), which some readers merge" };
+  const value = Object.hasOwn(read, key) ? read[key] : undefined;
+  return value === undefined || typeof value === "string" ? { value, unsure: null } : { value: undefined, unsure: `its ${key} is no text` };
+};
+// The lines between the front matter's two "---": { lines }, none where the file has no front matter, or { unsure }
+// where where they stand cannot be told.
+const fenced = text => {
+  const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u);
+  if (!/^---/u.test(lines[0])) return /^\s*---/u.test(t) ? { unsure: "something stands before its first ---" } : { lines: [] };
+  if (!/^---[ \t]*$/u.test(lines[0])) return { unsure: "its first line is more than ---" };
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
-  if (end < 0) return no("it has no closing ---");
-  const seen = new Set();
-  let raw = null, deep = false, last = null;
-  for (const l of lines.slice(1, end)) {
-    if (/^[ \t]*(?:#.*)?$/u.test(l)) continue;
-    if (/^[ \t]/u.test(l)) { if (last === null) return no("its first key is indented"); if (last === key) deep = true; continue; }
-    const m = /^(?:([A-Za-z_][\w.-]*(?: +[\w.-]+)*)|"([^"\\]*)"|'([^']*)')[ \t]*:(?:[ \t]+(.*))?$/u.exec(l);
-    if (!m) return no(`its line ${JSON.stringify(l)} is no plain key and value`);
-    last = m[1] ?? m[2] ?? m[3];
-    if (seen.has(last)) return no(`its key ${JSON.stringify(last)} is given twice`);
-    seen.add(last);
-    if (last === key) raw = (m[4] ?? "").trim();
-  }
-  if (raw === null) return none;
-  const word = /^(?:"([^"\\]*)"|'((?:[^']|'')*)'|([^\s"'|>&*!%@`{}[\],#?:-][^#]*?))(?:[ \t]+#.*)?$/u.exec(raw);
-  if (deep || !word) return no(`its ${key} is ${raw === "" ? "empty" : deep ? "on more than one line" : `${JSON.stringify(raw)}, no plain word`}`);
-  return { value: word[1] ?? word[2]?.replace(/''/gu, "'") ?? word[3], unsure: null };
+  return end < 0 ? { unsure: "it has no closing ---" } : { lines: lines.slice(1, end) };
 };
 // Why a tool would not load an entry file at every session's start by its front matter's `key`, with the mend, or null
 // where it would: `loads` says, of the key's value, whether it does.
 const loadsBy = (text, key, loads, mend) => {
   const { value, unsure } = front(text, key);
-  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
+  // (the reader's own failure that says its mend, as where the YAML package is not installed, is told as it stands)
+  if (unsure) return / Mend: /u.test(unsure) ? `its front matter was not read: ${unsure}` : `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
   return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.

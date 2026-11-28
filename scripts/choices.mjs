@@ -11,7 +11,7 @@
 //                                      core: node scripts/choices.mjs); with CHOICES_BASE=<a commit>, the check
 import { reading, rulesOf } from "./dose.mjs";
 import { checkOf } from "./choices-check.mjs";
-import { manifestText } from "./core-path.mjs";
+import { manifestRead } from "./core-path.mjs";
 import { report } from "./choices-look.mjs";
 import { KIT, parse, records } from "./choices-records.mjs";
 import { guard } from "./mend.mjs";
@@ -24,8 +24,8 @@ function measuresHere(rules) {
   try { return reading(rules) ?? "the shape check has no config here"; } catch (e) { return `the shape check could not be read: ${String(e.message).split(". Mend: ")[0]}`; }
 }
 
-if (guard(import.meta.url)) {
-  const manifest = manifestText("core-manifest.md"); // (null: the core's own AGENTS.md, or the kit's file)
+// The script's run on the manifest's text (null: the core's own AGENTS.md, or the kit's file).
+function run(manifest) {
   const { rules } = rulesOf(manifest, ".");
   const got = records(rules);
   if (process.env.CHOICES_BASE !== undefined) {
@@ -37,4 +37,10 @@ if (guard(import.meta.url)) {
     console.log(report(got, new Date().toISOString(), named ? measuresHere(rules) : undefined));
     if (got.unread) { console.error(`FAIL: the choice records could not be read (${got.unread}). Mend: name a regular file inside the project as the *choice records* in the manifest's slots, or leave the row out for ${KIT}`); process.exitCode = 1; }
   }
+}
+
+if (guard(import.meta.url)) {
+  // (a manifest that stands but was not read is never read as naming no records, which would pass the check)
+  const { text, unread } = manifestRead("core-manifest.md");
+  if (unread) { console.error(`FAIL: ${unread}`); process.exitCode = 1; } else run(text);
 }

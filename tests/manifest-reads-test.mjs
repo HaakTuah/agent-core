@@ -150,6 +150,10 @@ try {
   ok(r.status === 0 && /^ok /m.test(r.stdout), "a game that takes all, with no row, has no note: each slot is read or has a default", r.stdout + r.stderr);
   r = start("`how-to-work.md`\r::error title=x::y");
   ok(r.status === 0 && !/[\r]/.test(r.stdout) && !/^::/m.test(r.stdout) && /^note /m.test(r.stdout), "a control character in the manifest's text never starts a line of the log, so no workflow command is made of it", JSON.stringify(r.stdout.slice(0, 300)));
+  fs.rmSync(path.join(root, "core-manifest.md")); fs.mkdirSync(path.join(root, "core-manifest.md"));
+  r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
+  ok(r.status === 0 && /^note the manifest could not be read against the modules \(core-manifest\.md stands but/m.test(r.stdout), "a manifest that stands but cannot be read is said so, never read as one that takes nothing", r.stdout + r.stderr);
+  fs.rmdirSync(path.join(root, "core-manifest.md")); fs.writeFileSync(path.join(root, "core-manifest.md"), "");
   fs.rmSync(path.join(root, "core-manifest.md"));
   r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
   ok(r.status === 0 && /^note the manifest could not be read/m.test(r.stdout) && !r.stdout.includes(root) && !r.stdout.includes(fs.realpathSync(root)), "no manifest at all is a note, never a failure, naming the file from the project's root, never by its place on this machine", r.stdout + r.stderr);
@@ -168,6 +172,23 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
     ok(r.status === 1 && /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr), "the core's README with a slot's mark taken out fails, saying its mend", r.stdout + r.stderr);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+{ // the core's own, its README no regular file of its own: fails, saying its mend, and reads nothing through it
+  const dir = scratchDir("manifest-reads-core-");
+  try {
+    for (const d of ["scripts", ".packages"]) fs.cpSync(path.join(core, d), path.join(dir, d), { recursive: true });
+    fs.copyFileSync(path.join(core, "README.md"), path.join(dir, "elsewhere.md"));
+    let linked = true;
+    try { fs.symlinkSync("elsewhere.md", path.join(dir, "README.md")); } catch { linked = false; } // (a platform that makes no link)
+    execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
+    const run = () => spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
+    let r = linked ? run() : { status: 1, stderr: "Mend: (no link made)" };
+    ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "the core's README that is a link fails, saying its mend, rather than read through it", r.stdout + r.stderr);
+    fs.rmSync(path.join(dir, "README.md")); fs.mkdirSync(path.join(dir, "README.md"));
+    r = run();
+    ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "and so does one that is a folder", r.stdout + r.stderr);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

@@ -246,7 +246,7 @@ ok(said.length === BIG + 1 && ms < 5000, `manifest-reads.mjs: notes reads a mani
   }
 }
 // (a number has no place in the manifest's lines this reader reads: no case of one out of range applies)
-// (a module of the copy that is a link, and a manifest that is one, to a pipe, are read as no module and no text)
+// (a module of the copy that is a link, and a manifest that is one, to a pipe, are read as no module and as unread)
 if (fs.existsSync(path.join(outside, "pipe"))) {
   const home = path.join(p, "home"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(home, f)), { recursive: true }); fs.writeFileSync(path.join(home, f), t); };
   for (const d of ["roles/shared", "tasks", "tools"]) put(`${d}/a${d.length}.md`, "# A module\n");
@@ -256,7 +256,7 @@ if (fs.existsSync(path.join(outside, "pipe"))) {
   ok(!said && ms < 5000, `manifest-reads.mjs: the copy's modules read in ${ms} ms, a link among them never opened`);
   fs.rmSync(path.join(home, "core-manifest.md")); fs.symlinkSync(path.join(outside, "pipe"), path.join(home, "core-manifest.md"));
   [said, ms] = timed(() => thrown(() => projectNotes(home, home)));
-  ok(!said && ms < 5000, `manifest-reads.mjs: a manifest that is a link to a pipe is read as empty, in ${ms} ms`);
+  ok(/stands but/.test(said) && ms < 5000, `manifest-reads.mjs: a manifest that is a link to a pipe is said unread, never read as one that takes nothing, in ${ms} ms`);
   fs.rmSync(home, { recursive: true, force: true });
 }
 

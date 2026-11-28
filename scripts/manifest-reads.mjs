@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
 import { MODULES, real, realFiles, regular } from "./reading.mjs";
-import { copyOf, manifestText, projectAt, readCore } from "./core-path.mjs";
+import { copyOf, manifestRead, projectAt, readCore, regularText } from "./core-path.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
 import { guard } from "./mend.mjs";
 
@@ -227,10 +227,14 @@ export function projectNotes(root, home) {
   // (the modules, by name, from each folder that holds them)
   const where = Object.fromEntries(MODULES.flatMap(d => Object.keys(readDir(home, d)).map(n => [n, d])));
   const moduleTexts = Object.assign({}, ...MODULES.map(d => readDir(home, d)));
-  const manifest = manifestText(path.join(root, "core-manifest.md"));
+  const { text: manifest, unread } = manifestRead(path.join(root, "core-manifest.md"));
   if (manifest === null) throw new Error("core-manifest.md is not there");
+  if (unread) throw new Error(unread); // (never read as a manifest that takes nothing)
   return notes({ manifest, moduleTexts, where, movedTo: movedModules(home) });
 }
+
+// The most bytes of the core's README.md read (82 KB on 28 November 2026).
+const README_MOST = 1 << 20;
 
 function main() {
   const core = process.argv.includes("--core");
@@ -240,7 +244,10 @@ function main() {
     root = projectAt(here).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const home = core ? root : path.join(root, copyOf(root));
     if (core) {
-      const found = markGaps(fs.readFileSync(path.join(home, "README.md"), "utf8"), f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
+      // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)
+      const readme = regularText(path.join(home, "README.md"), { linked: false, bound: README_MOST });
+      if (readme === null) { console.error(`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
+      const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
       for (const f of found) console.error(`FAIL: ${logged(f)}`);
       if (found.length) return 1;
       console.log("each slot of the README's table carries its mark: read by a reader that stands here, or a default");
