@@ -34,22 +34,24 @@ export const AGENTS = "AGENTS.md";
 // reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure, unread }, value undefined where the file has
 // no front matter or it sets no such key; unsure, where what the tool reads cannot be told for certain, why (and mend,
 // where it is not the key's own: past FRONT_MOST); unread, where the YAML package is not installed, why, with its mend.
-// A byte-order mark before the first "---" is skipped, as YAML skips it, save where `strict`. Unsure: front matter that
-// is not closed, or has something before its first "---" or after it on that line, or a first line that holds "---"
-// among other text, which some readers start it at, or a line among it that starts with "---" or is "..." (spaces
-// before them or not), which some readers end it at, or a character that is no printable text, plain space or tab (a
-// control, a format mark, a line break but LF or CRLF, another space), at which some break a line or which some trim,
-// or, where `strict`, a byte-order mark or a space after either "---", which a stricter splitter would not take; one
-// longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it, a key that is no text, an
-// alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed collection such as an ordered
-// map or a set, which other readers read as one), or one with a merge key, which some readers merge and the core's does
-// not, or a key every object already has (__proto__, constructor and the like), which some take as no key of the
-// mapping's own; and a value that is no text.
+// Only one plain form is read: a first line that is "---" alone, without even a byte-order mark before it, and a
+// closing line that is "---" alone. Unsure: front matter that is not closed, or has something before its first "---" (a
+// byte-order mark, which some readers skip and others do not, most likely) or after either "---" on its line, or a
+// first line that holds "---" among other text, or "= yaml =", or is "+++", which some readers start it at, or one that
+// holds a NUL or a byte that is no UTF-8, which a reader of another encoding reads otherwise, or a line among it that
+// starts with "---" or is "..." (spaces before them or not), or starts with "...", which some readers end it at, or a
+// character that is no printable text, plain space or tab (a control, a format mark, a line break but LF or CRLF,
+// another space, a byte that is no UTF-8), at which some break a line, or which some trim or refuse, named with its
+// line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it, a key that is no
+// text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed collection such as an
+// ordered map or a set, which other readers read as one), or one with a merge key, which some readers merge and the
+// core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
+// of the mapping's own; and a value that is no text.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
-const front = (text, key, strict) => {
-  const f = fenced(text, strict);
+const front = (text, key) => {
+  const f = fenced(text);
   if (f.unsure || f.lines.length === 0) return { value: undefined, unsure: f.unsure ?? null };
   const yaml = f.lines.join("\n");
   if (yaml.length > FRONT_MOST) return { value: undefined, unsure: `it is longer than ${FRONT_MOST} characters, past what this check reads`, mend: `cut the front matter to under ${FRONT_MOST} characters, what it holds besides ${key} moved into the file's body` };
@@ -65,26 +67,38 @@ const front = (text, key, strict) => {
 };
 // The lines between the front matter's two "---": { lines }, none where the file has no front matter, or { unsure }
 // where they stand cannot be told (front).
-const fenced = (text, strict) => {
-  const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u);
-  if (!/^---/u.test(lines[0])) return /^[\s\p{C}\p{Z}]*---/u.test(t) ? { unsure: "something stands before its first ---" }
-    : lines[0].includes("---") ? { unsure: "its first line holds --- among other text, which some readers take for the start of front matter" } : { lines: [] };
-  if (!/^---[ \t]*$/u.test(lines[0])) return { unsure: "its first line is more than ---" };
+const ODD = /(?![\t ])[\p{C}\p{Z}\uFFFD]/u;
+const fenced = text => {
+  const t = String(text), lines = t.split(/\r?\n/u);
+  if (lines[0] !== "---") {
+    if (/^\uFEFF[\p{C}\p{Z}\uFFFD]*---/u.test(t)) return { unsure: "a byte-order mark stands before its first ---, which some readers skip and others do not" };
+    if (/^[\p{C}\p{Z}\uFFFD]+---/u.test(t)) return { unsure: "something stands before its first ---" };
+    if (lines[0].startsWith("---")) return { unsure: "its first line is more than ---" };
+    if (/[\0\uFFFD]/u.test(lines[0])) return { unsure: "its first line holds a NUL or a byte that is no UTF-8, so a reader of another encoding may read front matter where this check reads none" };
+    if (lines[0].includes("---")) return { unsure: "its first line holds --- among other text, which some readers take for the start of front matter" };
+    if (lines[0].includes("= yaml =")) return { unsure: "its first line holds = yaml =, which some readers take for the start of front matter" };
+    if (/^\uFEFF?[ \t]*\+\+\+[ \t]*$/u.test(lines[0])) return { unsure: "its first line is +++, which some readers take for the start of front matter in TOML" };
+    return { lines: [] };
+  }
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
   if (end < 0) return { unsure: "it has no closing ---" };
-  // (only printable text, the plain space and the tab: readers differ on where a line breaks, and on what they trim)
-  if (lines.slice(0, end + 1).some(l => /(?![\t ])[\p{C}\p{Z}]/u.test(l))) return { unsure: "a character among it that is no printable text, plain space or tab, which some readers break a line at or trim and others do not" };
-  if (lines.slice(1, end).some(l => /^[ \t]*(?:---|\.\.\.[ \t]*$)/u.test(l))) return { unsure: "a line among it starts with --- or is ..., spaces before them or not, which some readers take for its end" };
-  if (strict && (t !== String(text) || lines[0] !== "---" || lines[end] !== "---")) return { unsure: "a byte-order mark before its first ---, or a space after either ---, which a stricter reader would not take for front matter" };
+  if (lines[end] !== "---") return { unsure: "its closing line is more than ---" };
+  // (only printable text, the plain space and the tab: readers differ on where a line breaks, and on what they trim; a
+  // byte that is no UTF-8, read as U+FFFD, some refuse)
+  const odd = lines.slice(0, end + 1).findIndex(l => ODD.test(l));
+  if (odd >= 0) {
+    const c = lines[odd].match(ODD)[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+    return { unsure: `a character among it that is no printable text, plain space or tab (U+${c}, on the file's line ${odd + 1}), which some readers break a line at, trim or refuse and others do not` };
+  }
+  if (lines.slice(1, end).some(l => /^(?:[ \t]*---|[ \t]*\.\.\.[ \t]*$|\.\.\.)/u.test(l))) return { unsure: "a line among it starts with --- or is ..., spaces before them or not, or starts with ..., which some readers take for its end" };
   return { lines: lines.slice(1, end) };
 };
 // Why a tool would not load an entry file at every session's start by its front matter's `key`, with the mend, or null
-// where it would: `loads` says, of the key's value, whether it does, and `strict`, where a missing key means the file is
-// not loaded, that a front matter only a lenient reader finds is unsure.
+// where it would: `loads` says, of the key's value, whether it does.
 const NOT_READ = "its front matter was not read: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either, between them lines of key: text, each key a word given once, with no tag, anchor, alias or merge key, no line that starts with --- or is ..., indented or not, and no character but printable text, plain spaces and tabs, lines broken by LF or CRLF alone";
-const loadsBy = (text, key, loads, mend, strict = false) => {
-  const { value, unsure, unread, mend: own } = front(text, key, strict);
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either and nothing before the first, not even a byte-order mark (save the file as UTF-8 without one), between them lines of key: text, each key a word given once and none every object already has (constructor, __proto__ and the like), with no tag, anchor, alias or merge key, no line that starts with --- or ..., indented or not, and no character but printable text, plain spaces and tabs, lines broken by LF or CRLF alone";
+const loadsBy = (text, key, loads, mend) => {
+  const { value, unsure, unread, mend: own } = front(text, key);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
   if (unread) return `${NOT_READ}${unread}`;
   // (what makes a reading unsure is the front matter's form, so its mend writes it plainly, the key's own mend with it)
@@ -102,7 +116,7 @@ export const ENTRY = [
     off: text => loadsBy(text, "inclusion", v => v === undefined || v === "always", `set inclusion: always in its front matter, once, or, where it has none, open the file with ---, inclusion: always, --- on three lines`) },
   { file: ENTRY_FILES.antigravity, tool: "Antigravity", line: p => `@[${path.posix.basename(p)}](${path.posix.relative(path.posix.dirname(ENTRY_FILES.antigravity), p)})`,
     pulls: text => [...live(text).matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(m => path.posix.join(path.posix.dirname(ENTRY_FILES.antigravity), m[1])),
-    off: text => loadsBy(text, "trigger", v => v === "always_on", `set trigger: always_on in its front matter, once, or, where it has none, open the file with ---, trigger: always_on, --- on three lines`, true) },
+    off: text => loadsBy(text, "trigger", v => v === "always_on", `set trigger: always_on in its front matter, once, or, where it has none, open the file with ---, trigger: always_on, --- on three lines`) },
 ];
 
 // The most bytes of an entry file or AGENTS.md read, here and at the base alike (SECURITY.md, the 1 MB of a tool's files).
