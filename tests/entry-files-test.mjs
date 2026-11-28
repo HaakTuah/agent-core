@@ -64,10 +64,10 @@ ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n"
   && kiro("---\na: &w always\ninclusion: *w\n---\n").length === 0,
   "a flow mapping, an escape in a key, a root indented, a block or a value on two lines, a complex key and an alias are each read as YAML reads them");
 ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\n\"inclusion\": manual\n---\n", "---\nx: &a {inclusion: manual}\n<<: *a\n---\n", "---\ninclusion:\n---\n", "---\ninclusion: *a\n---\n",
-  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n"]
+  "---\ninclusion: manual\n", "--- x\ninclusion: manual\n---\n", "\n---\ninclusion: manual\n---\n", "---\ninclusion:manual\n---\n", "---\n- inclusion: manual\n---\n", "---\n--- # c\ninclusion: manual\n---\n", "---\ninclusion: manual\n...\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
-  && ag("---\ntrigger: always_on\ntrigger: manual\n---\n").length === 1,
-  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, no mapping) fails, with its mend");
+  && ["---\ntrigger: always_on\ntrigger: manual\n---\n", "---\n--- !!map\ntrigger: always_on\n---\n", "---\n----: 1\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 1),
+  "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, a line among it that some readers end it at, no mapping) fails, with its mend");
 ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\ninclusion: always\n---\n", "---\nconstructor: x\ninclusion: always\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: !foo always_on\n---\n").length === 1,

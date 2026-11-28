@@ -33,15 +33,15 @@ export const AGENTS = "AGENTS.md";
 // One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML
 // reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure, unread }, value undefined where the file has
 // no front matter or it sets no such key; unsure, where what the tool reads cannot be told for certain, why (and mend,
-// where the key's own mend would not mend it); unread,
-// where the YAML package is not installed, why, with its mend. A byte-order mark before the first "---" is skipped, as
-// YAML skips it, save where `strict`. Unsure: front matter that is not closed, or has something before its first "---"
-// or after it on that line, or, where `strict`, a byte-order mark or a space after either "---", which a stricter
-// splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it,
-// a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed
-// collection such as an ordered map or a set, which other readers read as one), or one with a merge key, which some
-// readers merge and the core's does not, or a key every object already has (__proto__, constructor and the like), which
-// some take as no key of the mapping's own; and a value that is no text.
+// where it is not the key's own: past FRONT_MOST); unread, where the YAML package is not installed, why, with its mend.
+// A byte-order mark before the first "---" is skipped, as YAML skips it, save where `strict`. Unsure: front matter that
+// is not closed, or has something before its first "---" or after it on that line, or a line among it that starts with
+// "---" or "...", which some readers end it at, or, where `strict`, a byte-order mark or a space after either "---",
+// which a stricter splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key
+// given twice among it, a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a
+// list, or a typed collection such as an ordered map or a set, which other readers read as one), or one with a merge
+// key, which some readers merge and the core's does not, or a key every object already has (__proto__, constructor and
+// the like), which some take as no key of the mapping's own; and a value that is no text.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -68,6 +68,7 @@ const fenced = (text, strict) => {
   if (!/^---[ \t]*$/u.test(lines[0])) return { unsure: "its first line is more than ---" };
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
   if (end < 0) return { unsure: "it has no closing ---" };
+  if (lines.slice(1, end).some(l => /^(?:---|\.\.\.)/u.test(l))) return { unsure: "a line among it starts with --- or ..., which some readers take for its end" };
   if (strict && (t !== String(text) || lines[0] !== "---" || lines[end] !== "---")) return { unsure: "a byte-order mark before its first ---, or a space after either ---, which a stricter reader would not take for front matter" };
   return { lines: lines.slice(1, end) };
 };
