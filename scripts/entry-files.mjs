@@ -26,7 +26,7 @@ import { ownText } from "./core-path.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
+import { didNotRun, installed, loadSync, notInstalled, unreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 
 export const AGENTS = "AGENTS.md";
@@ -37,20 +37,21 @@ export const AGENTS = "AGENTS.md";
 // Only one plain form is read: a first line that is "---" alone, without even a byte-order mark before it, and a
 // closing line that is "---" alone. Unsure: front matter that is not closed, or has something before its first "---" (a
 // byte-order mark, which some readers skip and others do not, most likely) or after either "---" on its line, or a
-// first line that holds "---" among other text, or "= yaml =", or starts with "+++", or is "{" or "}", which some
-// readers start it at, or one that holds a NUL or a byte that is no UTF-8, which a reader of another encoding reads
-// otherwise, or a line among it that starts with "---" or is "..." (spaces before them or not), or starts with "...",
-// which some readers end it at, or a character that is no printable text, plain space or tab (a control, a format mark,
-// a line break but LF or CRLF, another space, a byte that is no UTF-8), at which some break a line, or which some trim
-// or refuse, named with its line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice
-// among it, a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a
-// typed collection such as an ordered map or a set, which other readers read as one), or one with a merge key, which
-// some readers merge and the core's does not, or a key every object already has (__proto__, constructor and the like),
-// which some take as no key of the mapping's own; a value that is no text; and the key that decides written otherwise
-// than once as the line `key: word` (the key at the line's start, one space after its colon and none before it, a word
-// of letters, digits and _ with nothing after it), or named on any other line, even inside another key's value, or
-// found by YAML on no such line, since a reader of lines and a reader of YAML read it alike in that form alone. The
-// other keys are read as YAML reads them.
+// first line that holds "---" among other text, or "= yaml =", or starts with "+++", or is "{" or "}" (blank lines
+// before it or not), which some readers start it at, or one that holds a NUL or a byte that is no UTF-8, which a reader
+// of another encoding reads otherwise, or front matter with no line but blank ones, which some readers read on past, or
+// a line among it that starts with "---" or is "..." (spaces before them or not), or starts with "...", which some
+// readers end it at, or a character that is no printable text, plain space or tab (a control, a format mark, a line
+// break but LF or CRLF, another space, a byte that is no UTF-8), at which some break a line, or which some trim or
+// refuse, named with its line; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice
+// among it, a key that is no text, an alias say, or a tag the core schema does not resolve), one with a tag, an anchor
+// or an alias, no mapping (a list, or a typed collection such as an ordered map or a set, which other readers read as
+// one), or one with a merge key, which some readers merge and the core's does not, or a key every object already has
+// (__proto__, constructor and the like), which some take as no key of the mapping's own; a value that is no text; and
+// the key that decides written otherwise than once as the line `key: word` (the key at the line's start, one space
+// after its colon and none before it, a word of letters, digits and _ with nothing after it), or named on any other
+// line, even inside another key's value, or found by YAML on no such line, since a reader of lines and a reader of YAML
+// read it alike in that form alone. The other keys are read as YAML reads them.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -62,7 +63,7 @@ const front = (text, key) => {
   if (!installed("yaml")) return { value: undefined, unread: notInstalled("yaml") };
   let read;
   try { read = parseYaml(yaml, { strict: true }); } catch (e) { return { value: undefined, unsure: String(e.message).split(". Mend: ")[0] }; }
-  const odd = unmapped(read);
+  const odd = unmapped(read) ?? marked(f.lines.join("\n"));
   if (odd) return { value: undefined, unsure: odd };
   const value = Object.hasOwn(read, key) ? read[key] : undefined;
   if (value !== undefined && typeof value !== "string") return { value: undefined, unsure: `its ${key} is no text` };
@@ -75,6 +76,12 @@ const unmapped = read => {
   if (Object.hasOwn(read, "<<")) return "it has a merge key (<<), which some readers merge";
   const inherited = Object.keys(read).find(k => k in Object.prototype);
   return inherited ? `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` : null;
+};
+// Why the front matter holds a tag, an anchor or an alias, which readers resolve each their own way, or null (front).
+const marked = yaml => {
+  const { Lexer, CST } = loadSync("yaml"), kinds = { tag: "a tag", anchor: "an anchor", alias: "an alias" };
+  for (const token of new Lexer().lex(yaml)) if (kinds[CST.tokenType(token)]) return `it holds ${kinds[CST.tokenType(token)]} (${token}), which readers resolve each their own way`;
+  return null;
 };
 // Whether the key that decides stands in the one line form that a reader of lines and a reader of YAML read alike (front):
 // no line names it but those of that form, and YAML's value is the word of the one such line, or there is none and
@@ -99,12 +106,13 @@ const fenced = text => {
     if (lines[0].includes("---")) return { unsure: "its first line holds --- among other text, which some readers take for the start of front matter" };
     if (lines[0].includes("= yaml =")) return { unsure: "its first line holds = yaml =, which some readers take for the start of front matter" };
     if (/^[\p{C}\p{Z}\uFFFD]*\+\+\+/u.test(t)) return { unsure: "its first line starts with +++, which some readers take for the start of front matter in TOML" };
-    if (/^[\p{C}\p{Z}\uFFFD]*[{}][ \t]*$/u.test(lines[0])) return { unsure: "its first line is { or }, which some readers take for the start of front matter in JSON" };
+    if (/^[\p{C}\p{Z}\uFFFD]*[{}][ \t]*(?:\r?\n|$)/u.test(t)) return { unsure: "its first line, past any blank ones, is { or }, which some readers take for the start of front matter in JSON" };
     return { lines: [] };
   }
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
   if (end < 0) return { unsure: "it has no closing ---" };
   if (lines[end] !== "---") return { unsure: "its closing line is more than ---" };
+  if (lines.slice(1, end).every(l => /^[ \t]*$/u.test(l))) return { unsure: "it is empty, which some readers do not end at its closing --- but read on into the file's body" };
   // (only printable text, the plain space and the tab: readers differ on where a line breaks, and on what they trim; a
   // byte that is no UTF-8, read as U+FFFD, some refuse)
   const odd = lines.slice(0, end + 1).findIndex(l => ODD.test(l));

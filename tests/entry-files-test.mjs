@@ -130,10 +130,19 @@ ok(kiro("\uFEFF ---\ninclusion: always\n---\n")[0]?.off.includes("a byte-order m
   && kiro("\u200b---\ninclusion: always\n---\n")[0]?.off.includes("something stands before its first --- (U+200B)")
   && kiro("---\ninclusion: always\ndescription: a\x0cb\n---\n")[0]?.off.includes("(U+000C, on the file's line 3)"),
   "a byte-order mark before blanks and the first --- is named as one, and what else stands before it, or a character not allowed among it, is named by its code point");
-ok(["{\n\"inclusion\": \"manual\"\n}\n", "}\n\"inclusion\": \"manual\"\n{\n", " { \n\"inclusion\": \"manual\"\n}\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("its first line is { or }") && mended(`FAIL: ${x[0].off}`); })
-  && kiro("# A { b }\n\ntext\n").length === 0,
-  "a first line of { or }, which JSON front matter opens at for some readers, fails; one that only holds a brace reads as no front matter");
+ok(["{\n\"inclusion\": \"manual\"\n}\n", "}\n\"inclusion\": \"manual\"\n{\n", " { \n\"inclusion\": \"manual\"\n}\n", "\n{\n\"inclusion\": \"manual\"\n}\n", " \n\t\r\n}\n\"inclusion\": \"manual\"\n{\n", "\n\n{\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("its first line, past any blank ones, is { or }") && mended(`FAIL: ${x[0].off}`); })
+  && ag("\n{\n\"trigger\": \"manual\"\n}\n").length === 1 && ["# A { b }\n\ntext\n", "\n{ a }\n\ntext\n", "# A\n{\n\"inclusion\": \"manual\"\n}\n"].every(fm => kiro(fm).length === 0),
+  "a first line of { or }, blank lines before it or not, which JSON front matter opens at for some readers, fails for either tool; one that only holds a brace, or a brace past the first line that is not blank, reads as no front matter");
+ok(["---\n---\n", "---\n\n---\n", "---\r\n\r\n---\r\n", "---\n \t\n\n---\n# T\n\n---\ninclusion: manual\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("it is empty, which some readers do not end at its closing ---") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\n---\ntrigger: manual\n---\n").length === 1,
+  "front matter with no line but blank ones, which some readers read on past into the body, fails as unsure for either tool");
+ok(["---\ninclusion: always\nd: !!str x\n---\n", "---\ninclusion: always\nn: !!int 1\n---\n", "---\ninclusion: always\nm: !!map {a: 1}\n---\n", "---\n!!map\ninclusion: always\n---\n", "---\ninclusion: always\na: &x 1\n---\n", "---\ninclusion: always\na: &x 1\nb: *x\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && /it holds (a tag|an anchor) \((!!|&)/u.test(x[0].off) && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: always_on\nd: !!str x\n---\n").length === 1
+  && ["---\ninclusion: always\nd: \"!!str &x *y\"\n---\n", "---\ninclusion: always\n# !!str &x\n---\n", "---\ninclusion: always\nd: a!b&c*d\n---\n"].every(fm => kiro(fm).length === 0),
+  "a tag, even one the core schema resolves, and an anchor or alias, on any key, fail as unsure for either tool, as the mend says; the same marks inside a quoted value, a comment or a word read");
 {
   // (timed by the child's own limit: a run past 5 seconds is stopped, and fails the case)
   const code = `import { lacking } from ${JSON.stringify(SCRIPT_URL)};
