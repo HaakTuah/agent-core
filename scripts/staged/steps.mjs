@@ -58,15 +58,17 @@ const CLEANED = "19 November 2026, the owner's words that stand, cleaned once", 
 const anyBranch = (dir, test) => pushed(dir).some(b => test(b));
 const lacks = (dir, file, line) => anyBranch(dir, b => !(show(dir, b, file) ?? line).includes(line));
 // Each step's number, from the core's own sync notes: that of the file whose entry opens with its lead (700 for
-// setup/sync-notes/700-the-owner-s-words-that-stand-cleaned-once.md).
+// setup/sync-notes/700-the-owner-s-words-that-stand-cleaned-once.md). Read when the case is read, never on import: a
+// project's copy, whose scripts import the cases through staged.mjs, holds no notes folder.
 const NOTES_DIR = fileURLToPath(new URL("../../setup/sync-notes/", import.meta.url));
-const NUMBER = Object.fromEntries(fs.readdirSync(NOTES_DIR).filter(f => /^\d+-.*\.md$/.test(f))
-  .map(f => [/^- \*\*([^*]+?)\.\*\*/.exec(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))?.[1], /^\d+/.exec(f)[0]]));
+let numbers = null;
+const numberOf = lead => (numbers ??= Object.fromEntries(fs.readdirSync(NOTES_DIR).filter(f => /^\d+-.*\.md$/.test(f))
+  .map(f => [/^- \*\*([^*]+?)\.\*\*/.exec(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))?.[1], /^\d+/.exec(f)[0]])))[lead];
 // Whether a text names a step: by its lead's name, past the date, either apostrophe, or by its number, written whole
 // ("700", "020") or after "step" ("step 20").
 const plainly = t => String(t).replace(/\u2019/g, "'").toLowerCase();
 const names = (lead, text) => plainly(text).includes(plainly(lead.replace(/^\d+ \p{L}+ \d{4}, /u, "")))
-  || (lead in NUMBER && new RegExp(`\\b${NUMBER[lead]}\\b|\\bstep\\s+0*${+NUMBER[lead]}\\b`, "i").test(text));
+  || (numberOf(lead) !== undefined && new RegExp(`\\b${numberOf(lead)}\\b|\\bstep\\s+0*${+numberOf(lead)}\\b`, "i").test(text));
 const listed = (dir, b, folder) => String(originGit(dir, "ls-tree", "--name-only", "--end-of-options", `${b}:${folder}`) ?? "").split("\n").filter(Boolean);
 const workflows = (dir, b) => listed(dir, b, ".github/workflows");
 
