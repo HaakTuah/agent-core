@@ -153,8 +153,7 @@ try {
   fs.rmSync(path.join(root, "core-manifest.md")); fs.mkdirSync(path.join(root, "core-manifest.md"));
   r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
   ok(r.status === 0 && /^note the manifest could not be read against the modules \(core-manifest\.md stands but/m.test(r.stdout), "a manifest that stands but cannot be read is said so, never read as one that takes nothing", r.stdout + r.stderr);
-  fs.rmdirSync(path.join(root, "core-manifest.md")); fs.writeFileSync(path.join(root, "core-manifest.md"), "");
-  fs.rmSync(path.join(root, "core-manifest.md"));
+  fs.rmdirSync(path.join(root, "core-manifest.md"));
   r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
   ok(r.status === 0 && /^note the manifest could not be read/m.test(r.stdout) && !r.stdout.includes(root) && !r.stdout.includes(fs.realpathSync(root)), "no manifest at all is a note, never a failure, naming the file from the project's root, never by its place on this machine", r.stdout + r.stderr);
 } finally {
@@ -184,9 +183,12 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     try { fs.symlinkSync("elsewhere.md", path.join(dir, "README.md")); } catch { linked = false; } // (a platform that makes no link)
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const run = () => spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
-    let r = linked ? run() : { status: 1, stderr: "Mend: (no link made)" };
-    ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "the core's README that is a link fails, saying its mend, rather than read through it", r.stdout + r.stderr);
-    fs.rmSync(path.join(dir, "README.md")); fs.mkdirSync(path.join(dir, "README.md"));
+    let r;
+    if (linked) {
+      r = run();
+      ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "the core's README that is a link fails, saying its mend, rather than read through it", r.stdout + r.stderr);
+    } else console.log("ok   (not run here: this platform makes no link)");
+    fs.rmSync(path.join(dir, "README.md"), { force: true }); fs.mkdirSync(path.join(dir, "README.md"));
     r = run();
     ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "and so does one that is a folder", r.stdout + r.stderr);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

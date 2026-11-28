@@ -55,21 +55,24 @@ export function corePath(root = ".") {
   return text === null ? "" : readCore(text).path ?? DEFAULT;
 }
 
-/** The manifest's text at `file`, or null where there is none. One that is no regular file, a link to a device say, or
- *  past a mebibyte, or that stands there but cannot be read, reads as empty, its "Core:" line then missing, so that it
- *  stops no script that only places the core by it; a check that reads the manifest's slots reads it by manifestRead,
- *  and fails where it was not read, rather than read it as none. Given `{ linked: false }`, as the suites' selection
- *  reads its rules file, a link itself is no regular file, whatever it leads to; the manifest's other readers follow one
- *  (SECURITY.md, rule 5). */
+/** The manifest's text at `file`, or null where nothing stands there. One that is no regular file, a link to a device
+ *  say, or past a mebibyte, a link that leads nowhere or out of the folder that holds it, or that stands there but cannot
+ *  be read, reads as empty, its "Core:" line then missing, so that it stops no script that only places the core by it,
+ *  as the workflows' step "The manifest is a file of the checkout's own" reads it; a check that reads the manifest's
+ *  slots reads it by manifestRead, and fails where it was not read, rather than read it as none (save the suites'
+ *  selection, which runs the whole suite then, and the AGENTS.md that dose.mjs and shape.mjs read in the core's own
+ *  repository, which holds no manifest). Given `{ linked: false }`, as the suites' selection reads its rules file, a
+ *  link itself is no regular file, whatever it leads to; the manifest's other readers follow one (SECURITY.md, rule 5). */
 export const manifestText = (file, options) => manifestRead(file, options).text;
 /** The manifest at `file` as manifestText reads it, `{ text, unread }`: `unread`, where it stands but was not read, the
  *  failure with its mend, else null. */
 export function manifestRead(file, { linked = true } = {}) {
-  const text = regularText(file, { linked });
+  // (a link is followed only to a file inside the folder that holds the manifest, the project's root)
+  const text = linked && leadsOut(path.dirname(file), file) ? null : regularText(file, { linked });
   if (text !== null) return { text, unread: null };
-  // (none read: null where nothing stands there, as the link that leads nowhere it follows, else empty)
-  try { (linked ? fs.statSync : fs.lstatSync)(file); } catch { return { text: null, unread: null }; }
-  return { text: "", unread: `${path.basename(file)} stands but is no regular file of at most a mebibyte, or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
+  // (none read: null where nothing stands there, else empty, a link that leads nowhere among what stands)
+  try { fs.lstatSync(file); } catch { return { text: null, unread: null }; }
+  return { text: "", unread: `${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
 }
 const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
 

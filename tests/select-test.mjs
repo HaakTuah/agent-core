@@ -271,27 +271,32 @@ r = run([], { SELECT_BASE: "HEAD^1" });
 ok(r.status === 0 && !/cannot be read/.test(r.out), "the config the rules file names is read", r.out);
 put("AGENTS.md", `${row}${"x".repeat(1 << 20)}\n`);
 r = run([], { SELECT_BASE: "HEAD^1" });
-ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "a rules file past a mebibyte is read as none, and the whole suite runs", r.out);
+ok(r.status === 0 && /the whole suite, all its tests: AGENTS\.md stands but was not read, so where the shape check's config is cannot be told/.test(r.out), "a rules file past a mebibyte is read as none, and the whole suite runs", r.out);
 if (process.platform !== "win32") { // (a link needs a right Windows may not give)
   put("rules.md", row); fs.rmSync(rulesFile); fs.symlinkSync("rules.md", rulesFile);
   r = run([], { SELECT_BASE: "HEAD^1" });
-  ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "a rules file that is a link is read as none, and the whole suite runs", r.out);
+  ok(r.status === 0 && /the whole suite, all its tests: AGENTS\.md stands but was not read, so where the shape check's config is cannot be told/.test(r.out), "a rules file that is a link is read as none, and the whole suite runs", r.out);
+  // (where the starter kit's config stands too, the whole suite runs still, never what that config would select)
+  fs.copyFileSync(path.join(dir, "checks/other.json"), path.join(dir, "checks/shape.json"));
+  r = run([], { SELECT_BASE: "HEAD^1" });
+  ok(r.status === 0 && /the whole suite, \d+ tests: AGENTS\.md stands but was not read/.test(r.out), "a rules file that stands but was not read runs the whole suite, though the starter kit's config stands", r.out);
+  fs.rmSync(path.join(dir, "checks/shape.json"));
   fs.rmSync(path.join(dir, "rules.md")); fs.rmSync(rulesFile);
   // (a manifest that is a link leading nowhere is found as one, and read as no rules file: the AGENTS.md beside it is
   // not looked for)
   put("AGENTS.md", row); fs.symlinkSync("nowhere.md", path.join(dir, "core-manifest.md"));
   r = run([], { SELECT_BASE: "HEAD^1" });
-  ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "a manifest that is a link leading nowhere is read as no rules file, as one leading to a file is, and the whole suite runs", r.out);
+  ok(r.status === 0 && /the whole suite, all its tests: core-manifest\.md stands but was not read, so where the shape check's config is cannot be told/.test(r.out), "a manifest that is a link leading nowhere is read as no rules file, as one leading to a file is, and the whole suite runs", r.out);
   fs.rmSync(path.join(dir, "core-manifest.md"));
   // (a pipe is opened without waiting, and read as no rules file; were it waited on, the run would stop at its time)
   fs.rmSync(rulesFile); execFileSync("mkfifo", [rulesFile]);
   r = run([], { SELECT_BASE: "HEAD^1" }, 20000);
-  ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "a rules file that is a pipe is read as none, without waiting on it, and the whole suite runs", r.out);
+  ok(r.status === 0 && /the whole suite, all its tests: AGENTS\.md stands but was not read, so where the shape check's config is cannot be told/.test(r.out), "a rules file that is a pipe is read as none, without waiting on it, and the whole suite runs", r.out);
   fs.rmSync(rulesFile);
 }
 fs.rmSync(rulesFile, { force: true }); fs.mkdirSync(rulesFile);
 r = run([], { SELECT_BASE: "HEAD^1" });
-ok(r.status === 0 && /the whole suite, all its tests: the shape check's config \(checks\/shape\.json\) cannot be read/.test(r.out), "a rules file that is a folder is read as none, and the whole suite runs", r.out);
+ok(r.status === 0 && /the whole suite, all its tests: AGENTS\.md stands but was not read, so where the shape check's config is cannot be told/.test(r.out), "a rules file that is a folder is read as none, and the whole suite runs", r.out);
 fs.rmSync(rulesFile, { recursive: true });
 put("AGENTS.md", row.padEnd(1 << 20, "x"));
 r = run([], { SELECT_BASE: "HEAD^1" });

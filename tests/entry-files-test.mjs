@@ -56,7 +56,7 @@ ok(["---\ninclusion : manual\n---\n", "---\n\"inclusion\": manual\n---\n", "---\
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes('inclusion is "manual"') && x[0].off.includes("Mend:"); }),
   "a steering file whose inclusion stands with a space before its colon, a quoted key, a byte-order mark before its ---, or a comment after it, is read as YAML reads it, and fails");
 ok(["---\ntrigger : model_decision\n---\n", "---\n\"trigger\": model_decision\n---\n", "\uFEFF---\ntrigger: model_decision\n---\n"].every(fm => ag(fm).length === 1)
-  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n", "\uFEFF---\ntrigger: always_on\n---\n"].every(fm => ag(fm).length === 0)
+  && ["---\ntrigger : always_on\n---\n", "---\n\"trigger\": 'always_on' # x\n---\n", "---\r\ntrigger: always_on\r\n---\r\n"].every(fm => ag(fm).length === 0)
   && ["---\ninclusion : always\n---\n", "\uFEFF---\n\"inclusion\": \"always\"\n---\n", "---\ndescription: >\n  two\n  lines\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
   "so is an Antigravity rule's trigger, and either key that reads as loading at every start, in any of those forms, passes");
 ok(["---\n{inclusion: manual}\n---\n", "---\n\"incl\\u0075sion\": manual\n---\n", "---\n  inclusion: manual\n---\n", "---\ninclusion: |\n  manual\n---\n", "---\ninclusion: always\n  manual\n---\n", "---\n? inclusion\n: manual\n---\n"]
@@ -68,6 +68,20 @@ ok(["---\ninclusion: always\ninclusion: manual\n---\n", "---\ninclusion: always\
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
   && ag("---\ntrigger: always_on\ntrigger: manual\n---\n").length === 1,
   "front matter whose key cannot be told for certain (a key given twice, a merge key, a value that is no text, an alias to nothing, no closing ---, more than --- on its first line or anything before it, no mapping) fails, with its mend");
+ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\ninclusion: always\n---\n", "---\nconstructor: x\ninclusion: always\n---\n"]
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && mended(`FAIL: ${x[0].off}`); })
+  && ag("---\ntrigger: !foo always_on\n---\n").length === 1,
+  "so does one whose readers may differ: a tag the core schema does not resolve, or a key every object already has");
+ok(["\uFEFF---\ntrigger: always_on\n---\n", "--- \ntrigger: always_on\n---\n", "---\ntrigger: always_on\n---\t\n"]
+  .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("a stricter reader would not take") && mended(`FAIL: ${x[0].off}`); })
+  && ["\uFEFF---\ninclusion: always\n---\n", "--- \ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0),
+  "an Antigravity rule, which is not loaded where its trigger is not found, fails where only a lenient reader finds its front matter (a byte-order mark, a space after ---); a steering file, loaded where none is found, does not");
+{
+  const many = n => `---\n${Array.from({ length: n }, (_, i) => `k${i}: 1`).join("\n")}\ninclusion: always\n---\n`;
+  const near = many(380), past = many(600), start = Date.now(), x = [kiro(near), kiro(past)], took = Date.now() - start;
+  ok(near.length < 4200 && x[0].length === 0 && x[1].length === 1 && x[1][0].off.includes("longer than 4096 characters") && mended(`FAIL: ${x[1][0].off}`) && took < 5000,
+    "front matter is read up to 4096 characters, within 5 seconds, and one past that fails, with its mend", `${took} ms`);
+}
 const v0 = verdict(reader({ "AGENTS.md": AGENTS, ".kiro/steering/core.md": KIRO.replace("inclusion: always", "inclusion: manual") }));
 ok(v0.fails.length === 1 && v0.fails[0].includes("is not loaded at a session's start") && mended(`FAIL: ${v0.fails[0]}`), "its failure says so, with the mend");
 
@@ -277,6 +291,34 @@ ok([".kiro/steering/core.md", ".kiro/steering/api.md", ".agents/rules/x.md", "GE
 ok(!rf.includes(".kiro/steering/out.md"), "and a file of a tool's folder that the reader cannot read, such as a link that leads out of the project, is none of them");
 ok(JSON.stringify(ruleFiles(rfRead, rfList).sort()) === JSON.stringify(["AGENTS.md", "SECURITY.md", "docs/t.md"]),
   "without them, the list is the floor's files and SECURITY.md's, as it was before the tools' files came");
+
+// (where the YAML package is not installed, a front matter is not read at all: that fails against a base whatever the
+// base held, since it says nothing of what the pull request did)
+{
+  const bare = scratchDir("entry-files-bare-");
+  try {
+    fs.cpSync(path.dirname(SCRIPT), path.join(bare, "core/scripts"), { recursive: true });
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(bare, f)), { recursive: true }); fs.writeFileSync(path.join(bare, f), t); };
+    for (const a of [["init", "-q"], ["config", "user.email", "x@example.invalid"], ["config", "user.name", "x"], ["config", "commit.gpgsign", "false"]]) execFileSync("git", a, { cwd: bare });
+    put("AGENTS.md", AGENTS); put(".kiro/steering/core.md", KIRO);
+    for (const a of [["add", "AGENTS.md", ".kiro"], ["commit", "-qm", "base"]]) execFileSync("git", a, { cwd: bare });
+    put(".kiro/steering/core.md", KIRO.replace("inclusion: always", "inclusion: manual"));
+    let r;
+    try { r = { status: 0, out: execFileSync(process.execPath, ["core/scripts/entry-files.mjs"], { cwd: bare, encoding: "utf8", env: { ...process.env, ENTRY_BASE: "HEAD" }, stdio: ["ignore", "pipe", "pipe"] }) }; }
+    catch (e) { r = { status: e.status, out: `${e.stdout}${e.stderr}` }; }
+    ok(r.status === 1 && /^FAIL: .*its front matter was not read: .*yaml.*Mend: /mu.test(r.out) && !/^note/mu.test(r.out),
+      "with the YAML package not installed, a front matter not read fails against a base that held one too, saying its mend", r.out);
+    // (where the job's install could not reach the registry, it is said as a warning and fails nothing by that alone,
+    // and what the file pulls in is still checked: #654, point 4)
+    const unreached = () => { try { return { status: 0, out: execFileSync(process.execPath, ["core/scripts/entry-files.mjs"], { cwd: bare, encoding: "utf8", env: { ...process.env, ENTRY_BASE: "HEAD", CORE_PACKAGES_UNREACHED: "1" }, stdio: ["ignore", "pipe", "pipe"] }) }; } catch (e) { return { status: e.status, out: `${e.stdout}${e.stderr}` }; } };
+    r = unreached();
+    ok(r.status === 0 && /^::warning::Whether \.kiro\/steering\/core\.md loads .* was not checked: .*Mend: /mu.test(r.out) && /was not checked \(the warning above\)$/mu.test(r.out),
+      "where the registry could not be reached, a front matter not read is a warning, and the run says the check did not fully run", r.out);
+    put(".kiro/steering/core.md", "---\ninclusion: manual\n---\n#[[file:core-manifest.md]]\n");
+    r = unreached();
+    ok(r.status === 1 && /^FAIL: .*pulls in none of `core\/floor\/security\.md`/mu.test(r.out), "and what the file pulls in is still checked, its lack failing", r.out);
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+}
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

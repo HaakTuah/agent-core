@@ -13,15 +13,22 @@ import { LONGEST } from "./yaml-keys.mjs";
  *  whose parser builds a token for each mark before anything of the core's runs (#864). Where the package is not
  *  installed, it throws, saying so. A text that is no YAML throws parseFault's form (guards.mjs), its kind the package's
  *  code in words and its place, with the code and place kept as `code` and `linePos`; never the package's message, which
- *  quotes the text's lines. */
-export function parseYaml(text) {
+ *  quotes the text's lines. Given `{ strict: true }`, what the package only warns of, a tag the core schema does not
+ *  resolve say, which other readers may read otherwise, throws as a fault does. */
+export function parseYaml(text, { strict = false } = {}) {
   // (where the package is not installed it throws, never stops the process, so a reader that asks, as the steps do,
   // reports the file as not read and goes on)
   if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, the steps it repeats moved to a script or a workflow of their own`);
-  const { parse } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
+  if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
+  const { parse, parseDocument } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
   // (an error throws, for the caller to say; a warning prints nothing, since it would print the workflow's own line)
-  try { return parse(text, { schema: "core", uniqueKeys: true, logLevel: "error" }) ?? {}; } catch (e) {
+  const options = { schema: "core", uniqueKeys: true, logLevel: "error" };
+  try {
+    if (!strict) return parse(text, options) ?? {};
+    const doc = parseDocument(text, options), fault = doc.errors[0] ?? doc.warnings[0];
+    if (fault) throw fault;
+    return doc.toJS(options) ?? {};
+  } catch (e) {
     const code = typeof e?.code === "string" && /^[A-Z_]+$/u.test(e.code) ? e.code : null, at = e?.linePos?.[0] ?? e?.pos?.[0];
     throw Object.assign(parseFault(code ? code.toLowerCase().replaceAll("_", " ") : "not valid YAML", text, at ?? null), { code, linePos: e?.linePos });
   }

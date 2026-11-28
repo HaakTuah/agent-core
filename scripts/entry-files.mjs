@@ -6,9 +6,10 @@
 //   .agents/rules/core.md     Antigravity: `@[<name>](<path>)`, from the rule's own folder
 // It fails an entry file that pulls in less than AGENTS.md names, saying the line to add, and one its tool would not
 // load at every session's start by its front matter (Kiro's `inclusion`, `always` where it is left out; Antigravity's
-// `trigger: always_on`), or whose front matter it cannot read for certain. A line inside a fenced block or an HTML comment pulls in nothing. A tool that reads AGENTS.md
-// alone (Codex) has no entry file, and an entry file the project does not hold is not looked for. It fails too a tool's
-// folder of instructions, or a tool's file, that a submodule holds (rule-files.mjs, inSubmodule), where no check reads.
+// `trigger: always_on`), or whose front matter it cannot read for certain. A line inside a fenced block or an HTML
+// comment pulls in nothing. A tool that reads AGENTS.md alone (Codex) has no entry file, and an entry file the project
+// does not hold is not looked for. It fails too a tool's folder of instructions, or a tool's file, that a submodule
+// holds (rule-files.mjs, inSubmodule), where no check reads.
 //
 // Nothing locks a project (core-changes/projects.md of the core): with ENTRY_BASE set to the pull request's base (as
 // the copies workflow sets it), what the base already lacked is noted and fails nothing, so only what the pull request
@@ -25,40 +26,58 @@ import { ownText } from "./core-path.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 
 export const AGENTS = "AGENTS.md";
 // One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML
-// reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure }, value undefined where the file has no front
-// matter or it sets no such key, and unsure, where what the tool reads cannot be told for certain, why. A byte-order
-// mark before the first "---" is skipped, as YAML skips it. Unsure: front matter that is not closed, or has something
-// before its first "---" or after it on that line; one that is no YAML the reader reads (a key given twice among it),
-// no mapping, or one with a merge key, which some readers merge and the core's does not; and a value that is no text.
-const front = (text, key) => {
-  const f = fenced(text);
+// reader (parse-yaml.mjs), as the tool reads it (#1584): { value, unsure, unread }, value undefined where the file has
+// no front matter or it sets no such key; unsure, where what the tool reads cannot be told for certain, why; unread,
+// where the YAML package is not installed, why, with its mend. A byte-order mark before the first "---" is skipped, as
+// YAML skips it, save where `strict`. Unsure: front matter that is not closed, or has something before its first "---"
+// or after it on that line, or, where `strict`, a byte-order mark or a space after either "---", which a stricter
+// splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it,
+// or a tag the core schema does not resolve), no mapping, or one with a merge key, which some readers merge and the
+// core's does not, or a key every object already has (__proto__, constructor and the like), which some take as no key
+// of the mapping's own; and a value that is no text.
+// (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
+// characters, well within the 5 seconds of SECURITY.md's rule 5)
+const FRONT_MOST = 4 * 1024;
+const front = (text, key, strict) => {
+  const f = fenced(text, strict);
   if (f.unsure || f.lines.length === 0) return { value: undefined, unsure: f.unsure ?? null };
+  const yaml = f.lines.join("\n");
+  if (yaml.length > FRONT_MOST) return { value: undefined, unsure: `it is longer than ${FRONT_MOST} characters, past what this check reads` };
+  if (!installed("yaml")) return { value: undefined, unread: notInstalled("yaml") };
   let read;
-  try { read = parseYaml(f.lines.join("\n")); } catch (e) { return { value: undefined, unsure: String(e.message) }; }
+  try { read = parseYaml(yaml, { strict: true }); } catch (e) { return { value: undefined, unsure: String(e.message).split(". Mend: ")[0] }; }
   if (!read || typeof read !== "object" || Array.isArray(read)) return { value: undefined, unsure: "it is no mapping of keys" };
   if (Object.hasOwn(read, "<<")) return { value: undefined, unsure: "it has a merge key (<<), which some readers merge" };
+  const inherited = Object.keys(read).find(k => k in Object.prototype);
+  if (inherited) return { value: undefined, unsure: `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` };
   const value = Object.hasOwn(read, key) ? read[key] : undefined;
   return value === undefined || typeof value === "string" ? { value, unsure: null } : { value: undefined, unsure: `its ${key} is no text` };
 };
 // The lines between the front matter's two "---": { lines }, none where the file has no front matter, or { unsure }
-// where where they stand cannot be told.
-const fenced = text => {
+// where they stand cannot be told (front).
+const fenced = (text, strict) => {
   const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u);
   if (!/^---/u.test(lines[0])) return /^\s*---/u.test(t) ? { unsure: "something stands before its first ---" } : { lines: [] };
   if (!/^---[ \t]*$/u.test(lines[0])) return { unsure: "its first line is more than ---" };
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
-  return end < 0 ? { unsure: "it has no closing ---" } : { lines: lines.slice(1, end) };
+  if (end < 0) return { unsure: "it has no closing ---" };
+  if (strict && (t !== String(text) || lines[0] !== "---" || lines[end] !== "---")) return { unsure: "a byte-order mark before its first ---, or a space after either ---, which a stricter reader would not take for front matter" };
+  return { lines: lines.slice(1, end) };
 };
 // Why a tool would not load an entry file at every session's start by its front matter's `key`, with the mend, or null
-// where it would: `loads` says, of the key's value, whether it does.
-const loadsBy = (text, key, loads, mend) => {
-  const { value, unsure } = front(text, key);
-  // (the reader's own failure that says its mend, as where the YAML package is not installed, is told as it stands)
-  if (unsure) return / Mend: /u.test(unsure) ? `its front matter was not read: ${unsure}` : `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
+// where it would: `loads` says, of the key's value, whether it does, and `strict`, where a missing key means the file is
+// not loaded, that a front matter only a lenient reader finds is unsure.
+const NOT_READ = "its front matter was not read: ";
+const loadsBy = (text, key, loads, mend, strict = false) => {
+  const { value, unsure, unread } = front(text, key, strict);
+  // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
+  if (unread) return `${NOT_READ}${unread}`;
+  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${mend}`;
   return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
@@ -69,10 +88,10 @@ const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace
 export const ENTRY = [
   { file: ENTRY_FILES.claude, tool: "Claude Code", line: p => `@${p}`, pulls: text => [...live(text).matchAll(/^@(\S+)\s*$/gmu)].map(m => m[1]), off: () => null },
   { file: ENTRY_FILES.kiro, tool: "Kiro", line: p => `#[[file:${p}]]`, pulls: text => [...live(text).matchAll(/#\[\[file:([^\]:]+)\]\]/gu)].map(m => m[1].trim()), // (a line range pulls in part of a file, never the whole)
-    off: text => loadsBy(text, "inclusion", v => v === undefined || v === "always", `open the file with the front matter ---, inclusion: always, --- on three lines`) },
+    off: text => loadsBy(text, "inclusion", v => v === undefined || v === "always", `set inclusion: always in its front matter, once, or, where it has none, open the file with ---, inclusion: always, --- on three lines`) },
   { file: ENTRY_FILES.antigravity, tool: "Antigravity", line: p => `@[${path.posix.basename(p)}](${path.posix.relative(path.posix.dirname(ENTRY_FILES.antigravity), p)})`,
     pulls: text => [...live(text).matchAll(/@\[[^\]\n]*\]\(([^)\s]+)\)/gu)].map(m => path.posix.join(path.posix.dirname(ENTRY_FILES.antigravity), m[1])),
-    off: text => loadsBy(text, "trigger", v => v === "always_on", `open the file with the front matter ---, trigger: always_on, --- on three lines`) },
+    off: text => loadsBy(text, "trigger", v => v === "always_on", `set trigger: always_on in its front matter, once, or, where it has none, open the file with ---, trigger: always_on, --- on three lines`, true) },
 ];
 
 // The most bytes of an entry file or AGENTS.md read, here and at the base alike (SECURITY.md, the 1 MB of a tool's files).
@@ -131,7 +150,9 @@ export function lacking(read) {
     const text = texts[i];
     if (text === null) continue;
     const off = e.off(text);
-    if (off) { out.push({ file: e.file, tool: e.tool, missing: [], line: e.line, off }); continue; }
+    // (a front matter not read says nothing of whether the file loads: what it pulls in is still checked)
+    if (off) out.push({ file: e.file, tool: e.tool, missing: [], line: e.line, off });
+    if (off && !off.startsWith(NOT_READ)) continue;
     const pulled = new Set(e.pulls(text).map(clean));
     if (pulled.has(AGENTS) && e.file === ENTRY_FILES.claude) continue; // (Claude Code follows AGENTS.md's own @ lines)
     const missing = list.filter(p => !pulled.has(p));
@@ -142,22 +163,25 @@ export function lacking(read) {
 
 // The failures, each a line with its mend, and the notes: what `base` (a commit, or null) already lacked is a note.
 // Where `base` carries `held` (placeAt's), an entry file or AGENTS.md it held but did not read, past the bound or
-// behind a link it does not follow, may have lacked anything, so what the head lacks there is a note too.
+// behind a link it does not follow, may have lacked anything, so what the head lacks there is a note too. A front matter
+// not read for want of the YAML package fails whatever the base held, save where the package could not be installed
+// (packages.mjs, unreached): then its file is among `skipped`, which fails nothing (#654, point 4; #1093, point 1).
 export function verdict(head, base = null) {
   const was = new Set((base ? lacking(base) : []).flatMap(l => [...l.missing.map(p => `${l.file}\0${p}`), ...(l.off ? [`${l.file}\0off`] : [])]));
   // (each file's reading at the base made once, however many imports the head lacks: each is a call to git)
   const seen = new Map(), unread = f => { if (!seen.has(f)) seen.set(f, Boolean(base?.held?.(f)) && base(f) === null); return seen.get(f); }, old = (file, key) => was.has(`${file}\0${key}`) || unread(AGENTS) || unread(file);
-  const fails = [], notes = [];
-  for (const l of lacking(head)) {
+  const fails = [], notes = [], skipped = [], lacks = lacking(head);
+  for (const l of lacks) {
     if (!l.off) continue;
+    if (l.off.startsWith(NOT_READ)) { if (unreached("yaml")) skipped.push(l.file); else fails.push(`${l.file} (${l.tool}'s entry file): ${l.off}`); continue; }
     const said = `${l.file} (${l.tool}'s entry file) is not loaded at a session's start: ${l.off}`;
     (old(l.file, "off") ? notes : fails).push(said);
   }
-  for (const l of lacking(head)) for (const p of l.missing) {
+  for (const l of lacks) for (const p of l.missing) {
     const said = `${l.file} (${l.tool}'s entry file) pulls in none of \`${p}\`, which ${AGENTS} names on an @ line, so a session of ${l.tool} would not read it at its start. Mend: add the line ${l.line(p)} to ${l.file}`;
     (old(l.file, p) ? notes : fails).push(said);
   }
-  return { fails, notes };
+  return { fails, notes, skipped };
 }
 
 if (guard(import.meta.url)) {
@@ -187,8 +211,9 @@ if (guard(import.meta.url)) {
   }
   // (in a project with no base to read against, nothing is new: each is a note)
   const { fails, notes } = core || base ? read : { fails: [], notes: [...read.notes, ...read.fails] };
+  if (read.skipped.length) console.log(didNotRun(`Whether ${read.skipped.join(" and ")} loads at a session's start by its front matter was not checked`, "yaml"));
   for (const n of notes) console.log(asText(`note (it stood so before this pull request, so it fails nothing): ${n}`));
   for (const f of fails) console.error(asText(`FAIL: ${f}`));
   if (fails.length) process.exitCode = 1;
-  else console.log(`each agent tool's entry file here pulls in every file ${AGENTS} names`);
+  else console.log(`each agent tool's entry file here pulls in every file ${AGENTS} names${read.skipped.length ? ", though whether each loads by its front matter was not checked (the warning above)" : ""}`);
 }
