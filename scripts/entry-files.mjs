@@ -62,18 +62,27 @@ const front = (text, key) => {
   if (!installed("yaml")) return { value: undefined, unread: notInstalled("yaml") };
   let read;
   try { read = parseYaml(yaml, { strict: true }); } catch (e) { return { value: undefined, unsure: String(e.message).split(". Mend: ")[0] }; }
-  if (!read || Object.getPrototypeOf(read) !== Object.prototype) return { value: undefined, unsure: "it is no mapping of keys" };
-  if (Object.hasOwn(read, "<<")) return { value: undefined, unsure: "it has a merge key (<<), which some readers merge" };
-  const inherited = Object.keys(read).find(k => k in Object.prototype);
-  if (inherited) return { value: undefined, unsure: `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` };
+  const odd = unmapped(read);
+  if (odd) return { value: undefined, unsure: odd };
   const value = Object.hasOwn(read, key) ? read[key] : undefined;
   if (value !== undefined && typeof value !== "string") return { value: undefined, unsure: `its ${key} is no text` };
-  // (the key that decides is sure in one line form alone, which a reader of lines and a reader of YAML read alike: any
-  // other line that names it, and a key YAML finds on no such line, are unsure)
-  const sureLine = new RegExp(`^${key}: ([A-Za-z0-9_]+)$`, "u"), naming = new RegExp(`^[ \\t]*(?:[?:-][ \\t]*)?["']?${key}\\b`, "u");
-  const sure = f.lines.map(l => sureLine.exec(l)?.[1]).filter(Boolean), named = f.lines.filter(l => naming.test(l)).length;
-  if (named > sure.length || sure.length > 1 || (value !== undefined) !== (sure.length === 1) || (value !== undefined && sure[0] !== value)) return { value: undefined, unsure: `its ${key} is not written once as the line ${key}: <a word>, which readers of lines and readers of YAML read alike`, line: true };
+  if (!lined(f.lines, key, value)) return { value: undefined, unsure: `its ${key} is not written once as the line ${key}: <a word>, which readers of lines and readers of YAML read alike`, line: true };
   return { value, unsure: null };
+};
+// Why the YAML read is no plain mapping of keys of its own, or null where it is one (front).
+const unmapped = read => {
+  if (!read || Object.getPrototypeOf(read) !== Object.prototype) return "it is no mapping of keys";
+  if (Object.hasOwn(read, "<<")) return "it has a merge key (<<), which some readers merge";
+  const inherited = Object.keys(read).find(k => k in Object.prototype);
+  return inherited ? `its key ${JSON.stringify(inherited)} is one every object already has, which some readers take as no key of its own` : null;
+};
+// Whether the key that decides stands in the one line form that a reader of lines and a reader of YAML read alike (front):
+// no line names it but those of that form, and YAML's value is the word of the one such line, or there is none and
+// YAML finds no value.
+const lined = (lines, key, value) => {
+  const sureLine = new RegExp(`^${key}: ([A-Za-z0-9_]+)$`, "u"), naming = new RegExp(`^[ \\t]*(?:[?:-][ \\t]*)?["']?${key}\\b`, "u");
+  const sure = lines.map(l => sureLine.exec(l)?.[1]).filter(Boolean);
+  return lines.filter(l => naming.test(l)).length === sure.length && (value === undefined ? sure.length === 0 : sure.length === 1 && sure[0] === value);
 };
 // The lines between the front matter's two "---": { lines }, none where the file has no front matter, or { unsure }
 // where they stand cannot be told (front).
