@@ -102,6 +102,8 @@ ok(cleared(spelled, two13) === spelled && linesOf(spelled).length === 11 && clea
 ok(cleared("| #593, points 6, 7 widened, 10 and 11 | b | |\n| #12 | b | |\n- #14 build it, waits on #12\n", n => n !== 99) === "", "a row's points, and an item's words, keep no line of issues all closed");
 ok(["docs/threat-model.md", "CLAUDE.local.md", "AGENTS.override.md", "docs/.agents/x.md", "a/.agent/x.md", "x/.kiro/y.md"].every(at => fileAt(slot(at)) === null) && fileAt(slot("docs/RULES-x.md"), ["docs/RULES-x.md"]) === null && fileAt(slot("docs/PLAN.md"), ["docs/RULES-x.md"]) === "docs/PLAN.md",
   "every file floor rule 3 protects by its name, and each rule file the project's SECURITY.md adds, is refused as the progress file");
+ok(["REV\u0131EW.md", "docs/.k\u0131ro/x.md"].every(at => fileAt(slot(at)) === null) && fileAt(slot("docs/rule\u017f.md"), ["docs/rules.md"]) === null && fileAt(slot("docs/PLAN.md"), ["docs/rules.md"]) === "docs/PLAN.md",
+  "and so is each that the loosest host reads as one of those");
 const asked1 = [], answers = { 7: { status: 0, stdout: '{"number":7,"state":"closed"}' }, 8: { status: 0, stdout: '{"number":8,"state":"open"}' }, 9: { status: 1, stdout: '{"message":"Not Found"}' }, 10: { status: 1, stdout: "" }, 11: { status: 0, stdout: '{"number":12,"state":"closed"}' } };
 const one = n => closedAt("o/r", n, route => { asked1.push(route); return answers[n]; });
 ok(one(7) && !one(8) && one(9) && asked1[0] === "repos/o/r/issues/7", "one issue is read alone: closed, open, or not there, which counts closed");
