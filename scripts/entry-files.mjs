@@ -36,13 +36,14 @@ export const AGENTS = "AGENTS.md";
 // where it is not the key's own: past FRONT_MOST); unread, where the YAML package is not installed, why, with its mend.
 // A byte-order mark before the first "---" is skipped, as YAML skips it, save where `strict`. Unsure: front matter that
 // is not closed, or has something before its first "---" or after it on that line, or a line among it that starts with
-// "---" or "..." (spaces before them or not), which some readers end it at, or a line break but LF or CRLF, at which
-// some break a line, or, where `strict`, a byte-order mark or a space after either "---", which a stricter splitter
-// would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among it, a key
-// that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed collection
-// such as an ordered map or a set, which other readers read as one), or one with a merge key, which some readers merge
-// and the core's does not, or a key every object already has (__proto__, constructor and the like), which some take as
-// no key of the mapping's own; and a value that is no text.
+// "---" or is "..." (spaces before them or not), which some readers end it at, or a character that is no printable
+// text, plain space or tab (a control, a format mark, a line break but LF or CRLF, another space), at which some break
+// a line or which some trim, or, where `strict`, a byte-order mark or a space after either "---", which a stricter
+// splitter would not take; one longer than FRONT_MOST; one that is no YAML the reader reads (a key given twice among
+// it, a key that is no text, an alias say, or a tag the core schema does not resolve), no mapping (a list, or a typed
+// collection such as an ordered map or a set, which other readers read as one), or one with a merge key, which some
+// readers merge and the core's does not, or a key every object already has (__proto__, constructor and the like), which
+// some take as no key of the mapping's own; and a value that is no text.
 // (front matter is a few lines; the YAML reader's time grows faster than its length, so it is given at most this many
 // characters, well within the 5 seconds of SECURITY.md's rule 5)
 const FRONT_MOST = 4 * 1024;
@@ -65,12 +66,13 @@ const front = (text, key, strict) => {
 // where they stand cannot be told (front).
 const fenced = (text, strict) => {
   const t = String(text).replace(/^\uFEFF/u, ""), lines = t.split(/\r?\n/u);
-  if (!/^---/u.test(lines[0])) return /^\s*---/u.test(t) ? { unsure: "something stands before its first ---" } : { lines: [] };
+  if (!/^---/u.test(lines[0])) return /^[\s\p{C}\p{Z}]*---/u.test(t) ? { unsure: "something stands before its first ---" } : { lines: [] };
   if (!/^---[ \t]*$/u.test(lines[0])) return { unsure: "its first line is more than ---" };
   const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/u.test(l));
   if (end < 0) return { unsure: "it has no closing ---" };
-  if (lines.slice(0, end + 1).some(l => /[\r\u0085\u2028\u2029]/u.test(l))) return { unsure: "a line break other than LF or CRLF among it, which some readers break a line at and others do not" };
-  if (lines.slice(1, end).some(l => /^[ \t]*(?:---|\.\.\.)/u.test(l))) return { unsure: "a line among it starts with --- or ..., spaces before them or not, which some readers take for its end" };
+  // (only printable text, the plain space and the tab: readers differ on where a line breaks, and on what they trim)
+  if (lines.slice(0, end + 1).some(l => /(?![\t ])[\p{C}\p{Z}]/u.test(l))) return { unsure: "a character among it that is no printable text, plain space or tab, which some readers break a line at or trim and others do not" };
+  if (lines.slice(1, end).some(l => /^[ \t]*(?:---|\.\.\.[ \t]*$)/u.test(l))) return { unsure: "a line among it starts with --- or is ..., spaces before them or not, which some readers take for its end" };
   if (strict && (t !== String(text) || lines[0] !== "---" || lines[end] !== "---")) return { unsure: "a byte-order mark before its first ---, or a space after either ---, which a stricter reader would not take for front matter" };
   return { lines: lines.slice(1, end) };
 };
@@ -78,7 +80,7 @@ const fenced = (text, strict) => {
 // where it would: `loads` says, of the key's value, whether it does, and `strict`, where a missing key means the file is
 // not loaded, that a front matter only a lenient reader finds is unsure.
 const NOT_READ = "its front matter was not read: ";
-const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either, between them lines of key: text, each key a word given once, with no tag, anchor, alias or merge key, no line that starts with --- or ..., indented or not, and no line break but LF or CRLF";
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either, between them lines of key: text, each key a word given once, with no tag, anchor, alias or merge key, no line that starts with --- or is ..., indented or not, and no character but printable text, plain spaces and tabs, lines broken by LF or CRLF alone";
 const loadsBy = (text, key, loads, mend, strict = false) => {
   const { value, unsure, unread, mend: own } = front(text, key, strict);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
