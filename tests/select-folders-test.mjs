@@ -58,6 +58,8 @@ ok(has("tools/sync-test.js", ["engine/loop.js"]), "a listing through `fg.sync`",
 ok(reach.get("tools/outside-test.js").size === 1, "a folder outside the repository never counts", [...reach.get("tools/outside-test.js")]);
 const dots = { "..game/a.js": "1\n", "t-test.js": "fs.readdirSync('..game');\n" };
 ok(reached(["t-test.js"], links(dots, ["t-test.js"], new Map())).get("t-test.js").has("..game/a.js"), "a folder whose name starts with two dots is named, not read as the folder above");
+const climb = { "..game/a.js": "1\n", "tools/t-test.js": "fs.readdirSync(path.join(__dirname, '../..game'));\n" };
+ok(reached(["tools/t-test.js"], links(climb, ["tools/t-test.js"], new Map())).get("tools/t-test.js").has("..game/a.js"), "a climb out of the file's folder into a root folder named with two dots reaches it, and is not read as a climb out of the root");
 const long = { "a/b.js": "1\n", "t-test.js": `fs.readdirSync("${"a/".repeat(50)}${"../".repeat(50)}a");\n` };
 ok(!reached(["t-test.js"], links(long, ["t-test.js"], new Map())).get("t-test.js").has("a/b.js"), "a string longer than twice the longest path names no folder");
 done("the files a test reaches by listing a folder");
