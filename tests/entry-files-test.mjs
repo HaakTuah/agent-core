@@ -73,10 +73,12 @@ ok(["---\ninclusion: !foo always\n---\n", "---\n__proto__: {inclusion: manual}\n
   && ag("---\ntrigger: !foo always_on\n---\n").length === 1,
   "so does one whose readers may differ: a tag the core schema does not resolve, or a key every object already has");
 ok(["---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n", "---\n? {inclusion: x}\n: manual\ninclusion: always\n---\n", "---\n1: x\ninclusion: always\n---\n", "---\n: manual\ninclusion: always\n---\n"]
-  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
+  .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("cannot be read for certain") && x[0].off.includes("key not text") && x[0].off.includes("Mend: write its front matter plainly") && mended(`FAIL: ${x[0].off}`); })
+  && kiro("---\na: &k inclusion\n*k : manual\ninclusion: always\n---\n")[0].off.includes("key not text at line 2, column 1")
+  && kiro("---\n# only a comment\n---\n").length === 0 && ["---\ndescription: a --- b ... c\ninclusion: always\n---\n", "---\ndescription: >\n  a\n  --- b\ninclusion: always\n---\n"].every(fm => kiro(fm).length === 0)
   && ["---\na: &k trigger\n*k : manual\ntrigger: always_on\n---\n", "---\na: &k trigger\n*k : always_on\n---\n"]
     .every(fm => { const x = ag(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); }),
-  "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key");
+  "and one with a key that is no text (an alias, which can give a key twice past the check of one, a mapping, a number or none), for either tool's key, its place named, while front matter of a comment alone, or with --- or ... inside a line, reads");
 ok(["---\n[inclusion]: manual\n---\n", "---\n? [inclusion]\n: manual\n---\n", "---\ninclusion: always\n[inclusion]: manual\n---\n"]
   .every(fm => { const x = kiro(fm); return x.length === 1 && x[0].off.includes("key not text") && mended(`FAIL: ${x[0].off}`); })
   && ["---\n!!omap [inclusion: manual]\n---\n", "---\n!!set {inclusion}\n---\n"]

@@ -21,14 +21,14 @@ export function parseYaml(text, { strict = false } = {}) {
   // reports the file as not read and goes on)
   if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
   if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
-  const { parse, parseDocument, isMap, isScalar } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
+  const { parse, parseDocument, isMap } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
   // (an error throws, for the caller to say; a warning prints nothing, since it would print the workflow's own line)
   const options = { schema: "core", uniqueKeys: true, logLevel: "error" };
   try {
     if (!strict) return parse(text, options) ?? {};
     const doc = parseDocument(text, options), fault = doc.errors[0] ?? doc.warnings[0];
     if (fault) throw fault;
-    keysText(doc, isMap, isScalar);
+    keysText(doc, isMap);
     return doc.toJS(options) ?? {};
   } catch (e) {
     const code = typeof e?.code === "string" && /^[A-Z_]+$/u.test(e.code) ? e.code : null, at = e?.linePos?.[0] ?? e?.pos?.[0];
@@ -39,7 +39,8 @@ export function parseYaml(text, { strict = false } = {}) {
 // Throws, in the YAML package's form, where a key of the document's top mapping is no text: such a key, an alias or a
 // mapping say, is turned into one only by toJS, after the check of a key given twice has passed it, so two can stand for
 // one.
-function keysText(doc, isMap, isScalar) {
-  const odd = isMap(doc.contents) && doc.contents.items.find(p => !isScalar(p.key) || typeof p.key.value !== "string");
-  if (odd) throw { code: "KEY_NOT_TEXT", pos: odd.key?.range };
+function keysText(doc, isMap) {
+  // (the package gives each key a node, even one left out, which is a scalar with no value)
+  const odd = isMap(doc.contents) && doc.contents.items.find(p => typeof p.key.value !== "string");
+  if (odd) throw { code: "KEY_NOT_TEXT", pos: odd.key.range };
 }

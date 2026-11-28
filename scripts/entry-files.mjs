@@ -76,11 +76,13 @@ const fenced = (text, strict) => {
 // where it would: `loads` says, of the key's value, whether it does, and `strict`, where a missing key means the file is
 // not loaded, that a front matter only a lenient reader finds is unsure.
 const NOT_READ = "its front matter was not read: ";
+const PLAIN = "write its front matter plainly, a line --- above and below it with nothing else on either, between them lines of key: text, each key a word given once, with no tag, anchor, alias or merge key and no line that starts with --- or ...";
 const loadsBy = (text, key, loads, mend, strict = false) => {
   const { value, unsure, unread, mend: own } = front(text, key, strict);
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
   if (unread) return `${NOT_READ}${unread}`;
-  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${own ?? mend}`;
+  // (what makes a reading unsure is the front matter's form, so its mend writes it plainly, the key's own mend with it)
+  if (unsure) return `its front matter cannot be read for certain: ${unsure}. Mend: ${own ?? `${PLAIN}, and ${mend}`}`;
   return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
