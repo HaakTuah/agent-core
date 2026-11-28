@@ -9,8 +9,8 @@ export const RUNS = /(?:^|\/)(?:\.(?:github|claude)(?:\/|$)|action\.ya?ml$)/iu; 
 // archive 232); an editor's, a container's or a shell's setup and git's hooks; npm's, pnpm's, yarn's and .NET's
 // packages, tools, configs, hooks and builds (MSBuild runs a project's targets, and reads by itself a project's .user
 // file and a folder's Directory.Build.rsp) and the Node or SDK they pick; a task runner's file; the copy of the core;
-// git's own attributes and submodules; a container's build; and a name with "~" and a digit, which Windows can read as
-// another folder's short name (CLAUDE~1 for .claude). It is asked first: a file of the copy of the core is refused even
+// git's own attributes and submodules; a container's build; and a name Windows can read as another folder's short name
+// (SHORT_NAME). It is asked first: a file of the copy of the core is refused even
 // where it is one the proof reads.
 // Another agent tool's own folder, by its name after the dot (floor rule 3): RUNS_TOO refuses it, and rule-files.mjs,
 // beside this file, reads a file in it as a rule file (RULES).
