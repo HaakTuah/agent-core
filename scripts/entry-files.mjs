@@ -26,8 +26,8 @@ import { ownText } from "./core-path.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { didNotRun, installed, loadSync, notInstalled, unreached } from "./packages.mjs";
-import { parseYaml } from "./parse-yaml.mjs";
+import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
+import { parseYaml, yamlMark } from "./parse-yaml.mjs";
 
 export const AGENTS = "AGENTS.md";
 // One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML
@@ -87,12 +87,9 @@ const unmapped = read => {
 const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:[ \t].*)?$/u;
 // Why the front matter holds a tag, an anchor or an alias, which readers resolve each their own way, or null (front).
 const marked = yaml => {
-  const { Lexer, CST } = loadSync("yaml"), kinds = { tag: "a tag", anchor: "an anchor", alias: "an alias" };
-  for (const token of new Lexer().lex(yaml)) {
-    if (kinds[CST.tokenType(token)]) return `it holds ${kinds[CST.tokenType(token)]} (${token}), which readers resolve each their own way`;
-    if (token === "=") return "it holds a value = alone, which readers of YAML 1.1 take for a type of their own and refuse";
-  }
-  return null;
+  const mark = yamlMark(yaml), kinds = { tag: "a tag", anchor: "an anchor", alias: "an alias" };
+  if (!mark) return null;
+  return kinds[mark.kind] ? `it holds ${kinds[mark.kind]} (${mark.token}), which readers resolve each their own way` : "it holds a value = alone, which readers of YAML 1.1 take for a type of their own and refuse";
 };
 // Whether the key that decides stands in the one line form that a reader of lines and a reader of YAML read alike (front):
 // no line names it but those of that form, and YAML's value is the word of the one such line, or there is none and

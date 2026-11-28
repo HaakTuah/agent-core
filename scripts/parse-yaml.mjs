@@ -36,6 +36,21 @@ export function parseYaml(text, { strict = false } = {}) {
   }
 }
 
+/** The first mark of a YAML text that readers resolve each their own way, as { kind, token }, or null: a tag, an anchor
+ *  or an alias (kind as the package names it), or a plain value "=" alone, which readers of YAML 1.1 take for a type
+ *  (kind "value"). Read by the package's lexer, so a mark inside a quoted value or a comment is none. Where the package
+ *  is not installed, it throws, saying so. */
+export function yamlMark(text) {
+  if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
+  const { Lexer, CST } = loadSync("yaml");
+  for (const token of new Lexer().lex(String(text))) {
+    const kind = CST.tokenType(token);
+    if (["tag", "anchor", "alias"].includes(kind)) return { kind, token };
+    if (token === "=") return { kind: "value", token };
+  }
+  return null;
+}
+
 // Throws, in the YAML package's form, where a key of the document's top mapping is no text: such a key, an alias or a
 // mapping say, is turned into one only by toJS, after the check of a key given twice has passed it, so two can stand for
 // one.
