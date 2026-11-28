@@ -17,8 +17,8 @@ Each waits on release 8's cut too.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #692, points 1 to 6 and 8 to 12 | rule builder; one PR each, in order; what leaves a session's start merges after 13's trial | |
-| #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; release 9, one PR each | |
+| #692, points 1 to 6 and 8 to 12 | rule builder; checks one PR a point, in order; the reading's change (#692, 28 November) on a branch till 13's trial | |
+| #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; one PR each | |
 | #1051 | rule builder; each pull request records its own cost | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
 | #1124 | builder | |
@@ -28,7 +28,7 @@ Each waits on release 8's cut too.
 | #1475, #1476 | builder; release 9, one PR each | #1472, on the same files |
 | #1180 to #1182 | rule builder; release 9, one PR each | |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
-| #767 | rule builder; point 5, then the second trial's result (point 4) | the second trial's twenty, for point 4 |
+| #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #584 | rule builder | |
 | #589, #590 | builder; one PR each | |
