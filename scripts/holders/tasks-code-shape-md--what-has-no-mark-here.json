@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/code-shape.md: What has no mark here",
+  "holder": "describes"
+}

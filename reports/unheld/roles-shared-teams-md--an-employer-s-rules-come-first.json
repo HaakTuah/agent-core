@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/teams.md: An employer's rules come first",
   "mark": "goes",
-  "why": "no project of the owner's is built under an employer's rules yet; \"A project's own rules add to the core's\" covers its rule files"
+  "why": "no project of the owner's is built under an employer's rules yet; \"A project's own rules add to the core's\" covers its rule files",
+  "noForm": "the employer's rules stand outside the repository until an owner writes them into the project's own rule files, and then they are rules like the project's others; whether a session followed one over a module's rule is a reading of its work against them, and whether a difference lasts, so that the manifest's \"Differences\" must name it, is a reading of the rule's meaning"
 }
