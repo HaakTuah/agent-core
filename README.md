@@ -528,7 +528,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, on the lines given in `{lines}` (`<file>:<first>-<last>`, joined by commas) and writes its report in the mutation-testing-elements schema to `{report}` (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command, or a `none` with a reason of the owner's own, overrides it |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
-| *one at a time* | what never runs as parallel lanes | choice: left out, the main lane's tasks |
+| *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
 | *design-checked PRs* | which PRs get the design check | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |

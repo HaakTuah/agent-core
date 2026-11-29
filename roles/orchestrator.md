@@ -65,7 +65,7 @@ nothing yet.
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
-  - act on what is new in the *progress file*, planned as `tasks/planning.md` says;
+  - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
 - **The scheduled look:** once a day, `core/scripts/look.mjs` keeps one issue, labelled `by:look` and `queued`
   (`needs-owner` in place of `queued` where its reader says it is the owner's to see: an audit that comes due again in
