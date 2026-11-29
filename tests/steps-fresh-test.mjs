@@ -79,7 +79,8 @@ found = differences(project(lone), fresh(project(lone)));
 ok(found.length === 2 && found.some(d => d.startsWith("AGENTS.md: lacks its pointer to core/roles/shared/review-guidelines.md")) && found.some(d => d.startsWith("SECURITY.md: lacks its pointer to core/floor/security.md")),
   "the pointer to the review guidelines and the one to the floor, which no other check reads, are each listed where the project's file lacks it (#1492, point 5)", found.join("\n"));
 const mended = mendOf(found[0]);
-ok(/outside the core's part/.test(mended) && !/converge/.test(mended), "and a pointer's mend writes it back, never runs the one process", mended);
+ok(/outside the core's part/.test(mended) && !/converge/.test(mended) && /which also stops the sync writing the core's part/.test(mended) && !/which also stops/.test(mendOf(found[1])) && /declare SECURITY\.md/.test(mendOf(found[1])),
+  "and a pointer's mend writes it back or declares the file, says that a declared AGENTS.md also stops the part's sync, and never runs the one process", mended);
 fs.writeFileSync(loneAt("AGENTS.md"), agentsWas);
 declare(lone, '"SECURITY.md": its own opening.');
 fs.writeFileSync(loneAt("SECURITY.md"), "# Our own\n");
@@ -94,11 +95,23 @@ ok(found.length === 1 && missing === "CLAUDE.md: missing (the starter kit writes
 fs.writeFileSync(loneAt("CLAUDE.md"), `${mark}\n${mark}\n@AGENTS.md\n@core/tools/claude.md\n<!-- The core's part ends. -->\n`);
 found = differences(project(lone), fresh(project(lone)));
 const doubled = found.find(d => d.startsWith("CLAUDE.md:"));
-ok(found.length === 1 && doubled === "CLAUDE.md: the core's marks stand more than once or apart" && /keep one pair of the core's marks, the opening mark first/.test(mendOf(doubled)) && /converge\.mjs --write/.test(mendOf(doubled)),
+ok(found.length === 1 && doubled.startsWith("CLAUDE.md: the core's part cannot be told apart (its marks stand more than once or apart") && /^keep one pair of the core's marks, the opening mark first/.test(mendOf(doubled)) && /, then run the copy's `scripts\/converge\.mjs --write`/.test(mendOf(doubled)),
   "the core's marks doubled are told so, the mend saying to keep one pair before the one process is run again (it leaves such a file as it is)", `${found.join("\n")}\n${mendOf(doubled)}`);
+// (no marks, two runs of the kit's imports: the same cause, the same line; a declared file with doubled marks says to keep one pair before it says to take the declaration out)
+fs.writeFileSync(loneAt("CLAUDE.md"), "@AGENTS.md\n\nown words\n\n@core/tools/claude.md\n");
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 1 && found[0].startsWith("CLAUDE.md: the core's part cannot be told apart"), "no marks and two runs of the kit's imports are told apart the same way", found.join("\n"));
+const own = kit("a-declaring-npm-project", { packages: "." }, { held: false });
+fs.writeFileSync(path.join(own, "CLAUDE.md"), `${mark}\n${mark}\n@AGENTS.md\n<!-- The core's part ends. -->\n`);
+declare(own, '"CLAUDE.md": its own first lines.');
+found = differences(project(own), fresh(project(own)));
+const both = mendOf(found.find(d => d.startsWith("CLAUDE.md: declared")));
+ok(found.length === 1 && /^keep one pair of the core's marks[^]*, then take the declaration of CLAUDE\.md out[^]*, then run the copy's/.test(both),
+  "a declared rule file whose marks are doubled is told to keep one pair, then to take the declaration out, then to run the one process", `${found.join("\n")}\n${both}`);
+
 // (the report: the mend of each line that has one, said once, with what the process also writes)
-const said = freshReport(found);
-ok(said.includes(`${doubled}. Mend: keep one pair`) && /every other file of the core's that differs, workflows and settings among them/.test(said) && /floor rule 3's two security reviews/.test(said),
+const said = freshReport([doubled]);
+ok(said.includes(`${doubled}. Mend: keep one pair`) && /rewrites or takes out every other file of the core's that differs from the kit's, workflows and settings among them/.test(said) && /floor rule 3's two security reviews/.test(said),
   "the report gives a rule file's line its mend, the one process alone, saying that it also rewrites the other files of the core's and what that asks", said);
 ok(freshReport(["docs/threat-model.md: missing (the starter kit writes it today)"]).split("\n")[1] === "- docs/threat-model.md: missing (the starter kit writes it today)",
   "a line with no mend of its own is printed as it is, to be made as the kit writes it or declared");
