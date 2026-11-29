@@ -43,7 +43,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   line of the list, fails anything, is removed or stops binding, that a session rewords a project's rule on its own
   reading, nor that a review, or how often a rule is cited, holds one. Reason: a rule file read at every session's
   start with nothing that enforces it is the case the study behind #545 measured, no gain in the work and more cost.
-  Held by `tests/holders-test.mjs`, on a scratch project with one rule held and one not, by `tests/look-test.mjs`, for
+  Held by `tests/holders-test.mjs`, on a scratch project with one rule held and one not, by `tests/state-report-test.mjs`, for
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
@@ -54,7 +54,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   and `core-changes/`, beside the floor's and the modules'. Nothing changes it. It does not mean the share is a target,
   nor that a check the core's list names (a ruleset of the host's) is read as set up in the project. Reason: the owner
   sees how much of what binds a project a check holds there, which a count of the core alone hides. Held by
-  `tests/look-test.mjs` and `tests/holders-test.mjs`, the core's own count included (#925).
+  `tests/state-report-test.mjs` and `tests/holders-test.mjs`, the core's own count included (#925).
 - **Staged cases hold what no check reads** (#235). By default a rule is held by a check; where none
   can read its breach exactly, since the breach lies in what a session does, a staged case holds it: a scratch project
   (`scripts/staged/`) in which a fresh session is given a task where the rule is easy to break, passed or failed by
