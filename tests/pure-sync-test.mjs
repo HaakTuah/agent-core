@@ -409,6 +409,13 @@ for (const [given, what] of [[{ CORE_HOST_ANSWERS: hostSays() }, "the test's sta
 const pinned = /[0-9a-f]{40}/u.exec(read(p, "core-manifest.md"))[0], givenTrial = unanswered({ CORE_PRIVATE: "false" }, "--trial", pinned), standInTrial = unanswered({ CORE_HOST_ANSWERS: hostSays() }, "--trial", pinned);
 ok(/^1\n/.test(givenTrial) && !/kind or values cannot be read/.test(givenTrial) && /^read as public from CORE_PRIVATE, as the host gave this machine no answer$/mu.test(givenTrial) && /^trial answer: \{"commit":"[0-9a-f]{40}","pure":true/mu.test(givenTrial) && !givenTrial.includes("sha=")
   && /NOT PURE[^\n]*kind or values cannot be read/.test(standInTrial) && !/from CORE_PRIVATE/.test(standInTrial), "  a trial's reading takes CORE_PRIVATE where the host gave no answer, and says so, never the test's stand-in", `${givenTrial}\n${standInTrial}`);
+// (nor where the host answers, whatever CORE_PRIVATE says, nor one out of its form: #1420)
+const privateEvent = path.join(tmp, "event-private.json");
+fs.writeFileSync(privateEvent, JSON.stringify({ repository: { full_name: "someone/project", private: true } }));
+const hostTrial = unanswered({ GITHUB_EVENT_PATH: privateEvent }, "--trial", pinned), overTrial = unanswered({ GITHUB_EVENT_PATH: privateEvent, CORE_PRIVATE: "false" }, "--trial", pinned);
+ok(/^1\n/.test(overTrial) && overTrial === hostTrial && !/from CORE_PRIVATE/.test(overTrial) && /^trial answer: /mu.test(overTrial), "  nor where the host answers private and CORE_PRIVATE says false: the host's answer stands, as with none given", `${overTrial}\n${hostTrial}`);
+const unformedTrial = unanswered({ CORE_PRIVATE: "TRUE" }, "--trial", pinned);
+ok(/^1\n/.test(unformedTrial) && /NOT PURE[^\n]*kind or values cannot be read/.test(unformedTrial) && !/from CORE_PRIVATE/.test(unformedTrial), "  nor where CORE_PRIVATE is out of its form (TRUE), with no answer from the host", unformedTrial);
 git(p, "push", "-q", "-f", "origin", `${base}:main`);
 git(p, "checkout", "-q", "sync");
 git(p, "reset", "-q", "--hard", LEGIT);
