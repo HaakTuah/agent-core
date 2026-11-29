@@ -3,7 +3,7 @@
 // assignee, what the check reports of each
 // kind and of none; and, on Linux and macOS, the script itself where gh gives no answer, which reports that and fails
 // nothing, and the day it reads from in a full clone, a shallow one and where git cannot start. Node's own modules, git,
-// and ajv for the schema (schemas.mjs).
+// ajv for the schema (schemas.mjs) and the YAML package for the templates (parse-yaml.mjs).
 //
 //   node tests/labels-test.mjs
 import { spawnSync } from "node:child_process";
@@ -131,14 +131,16 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     fs.writeFileSync(path.join(tmp, "twice.md"), "---\nlabels: bug\nlabels: x\n---\n**What happened**\n");
     fs.writeFileSync(path.join(tmp, "large.md"), `---\nlabels: bug\n---\n${"x".repeat(TEMPLATE_MOST)}`);
     fs.mkdirSync(path.join(tmp, "folder.md"));
+    fs.writeFileSync(path.join(tmp, "mapped.md"), "---\nlabels: { bug: 1 }\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "numbered.md"), "---\nlabels: [bug, 1]\n---\n**What happened**\n");
     fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
     const templates = templatesIn(tmp), heads = l => [...(templates.labels.get(l) ?? [])].join();
     ok([...templates.labels.keys()].sort().join() === "bug,enhancement,extra,listed,one,second, kept whole,two" && heads("bug") === "what happened,what should happen" && heads("listed") === "steps" && heads("two") === "why",
       "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas, never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
-    ok(templates.unread.length === 4 && ["folder.md (no plain file)", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
-      "a template it cannot read (no plain file, too long, front matter not closed or no YAML it reads) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
+    ok(templates.unread.length === 6 && ["folder.md (no plain file)", "mapped.md (its labels are neither", "numbered.md (its labels are neither", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
+      "a template it cannot read (no plain file, too long, front matter not closed, no YAML it reads, or labels neither a text nor a list of names) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
     const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));
-    ok(named?.items.length === 4 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
+    ok(named?.items.length === 6 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
     ok(templatesIn(path.join(tmp, "upper")).labels.size === 0 && (fs.mkdirSync(path.join(tmp, "upper")), fs.writeFileSync(path.join(tmp, "upper", "b.md"), "---\nlabels: Bug\n---\n**What happened**\n"), [...templatesIn(path.join(tmp, "upper")).labels.keys()].join() === "bug"),
       "a template's label in another case is keyed as GitHub compares it, in lower case");
     // (gather reads the templates of the folder it runs in, beside what gh gives)

@@ -26,7 +26,8 @@
 // option; where gh gives no answer, nothing is asked, and it says so. With --make it makes the labels the repository
 // lacks and sets those of the list to its colour and description, naming what each was, touching no other label and no issue. The owner's
 // account: --owner, else the manifest's *owner's account*, else the repository's own account. Run at each sync
-// (sync.mjs) and on the scheduled look. gh and Node's own modules.
+// (sync.mjs) and on the scheduled look. gh, Node's own modules, and the YAML package for the templates' front matter
+// (parse-yaml.mjs).
 //
 //   node core/scripts/labels.mjs [--make] [--owner login] [--since 2026-11-16T00:00:00Z]
 import { spawnSync } from "node:child_process";
@@ -81,7 +82,7 @@ export const TEMPLATED = ["enhancement", "bug"];
 // asks its fields), by the labels its front matter gives (the key `labels`, read by the core's YAML reader,
 // parse-yaml.mjs: a text of names split at commas, or a list of them): { labels, unread }, `labels` a Map of each label
 // to the set of its templates' headings (each label in lower case, as GitHub compares names in any case), compared as norm gives them; `unread`, each template it could not read, with
-// why (no plain file, longer than TEMPLATE_MOST, front matter not closed or no YAML it reads, the YAML package not
+// why (no plain file, longer than TEMPLATE_MOST, front matter not closed or no YAML it reads, labels neither a text nor a list of names, the YAML package not
 // installed), which the check names so that no template's issues go unasked in silence. A folder that is not there
 // gives none, so no heading is asked.
 export const TEMPLATE_MOST = 64 * 1024;
@@ -116,7 +117,9 @@ function templateOf(dir, d) {
   // (a fault of the YAML is named without its mend, which speaks of workflows; the package not installed, with its own)
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
   const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels : [];
-  const names = (typeof given === "string" ? given.split(",") : Array.isArray(given) ? given : []).filter(n => typeof n === "string").map(n => n.trim().toLowerCase()).filter(Boolean);
+  const list = typeof given === "string" ? given.split(",") : given;
+  if (!Array.isArray(list) || list.some(n => typeof n !== "string")) return { why: "its labels are neither a text nor a list of names" };
+  const names = list.map(n => n.trim().toLowerCase()).filter(Boolean);
   return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
 }
 
