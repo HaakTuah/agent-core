@@ -83,8 +83,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
      with the lease's sessions, the checkout's commits that name one, by the reader of the orchestrator's own commits
      (`scripts/built-itself.mjs`, in the look): git's list of their hashes and times, each one's message and its
-     changed paths, NUL-separated, none of them printed; limits: 16 MB of git's answer, past which the reading is said
-     unread, and 65,536 characters of a message, past which it names no session;
+     changed paths, NUL-separated, none of them printed; limits: 16 MB of git's answer and 60 s a call, past which the
+     reading is said unread, 500 commits of one session over the look's reach, past which none is read and the reading
+     is said unread, a commit dated past the look's own time, which is not read, and 65,536 characters of a message,
+     past which it names no session;
      hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions

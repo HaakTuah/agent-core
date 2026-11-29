@@ -6,9 +6,11 @@
 // value, or its link's last part, is the lease's session exactly. Held in part: a tool that writes no such line (of
 // the core's tools only Claude Code's cloud sessions write one, `Claude-Session:`), a commit no branch here holds and a
 // merge commit go unread. What it reads (floor rule 5): the lease's comments of the owner's account, through lease.mjs
-// and its limits; git's list of commits, by their hashes alone, those whose message holds a lease's session; each such
-// commit's message, up to MESSAGE bytes, and its changed paths, NUL-separated. It prints a commit's short hash, the
-// session and a count, never a message or a path. Node's own modules, git and gh.
+// and its limits; git's list of commits, by their hashes and times, those whose message holds a lease's session, at
+// most COMMITS of them a session over the look's reach, past which the reading is said unread; each such commit's
+// message, up to MESSAGE characters, and its changed paths, NUL-separated; each git call stopped at 60 s. A commit
+// dated past the look's own time, as a skewed clock or a forged date leaves it, is not read. It prints a commit's short
+// hash, the session and a count, never a message or a path. Node's own modules, git and gh.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { progressOf } from "./done-when.mjs";
@@ -17,14 +19,15 @@ import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.
 import { timeOf } from "./moment.mjs";
 
 export const TITLE = "The orchestrator's session committed more than the queue";
-const HOUR = 3600000, MESSAGE = 65536, MOST = 1 << 20;
+export const COMMITS = 500;
+const HOUR = 3600000, MESSAGE = 65536, MOST = 1 << 20, SKEW = 300000;
 const LINE = /^[A-Za-z][A-Za-z-]{0,39}-Session:[ \t]*(\S{1,300})$/u, HASH = /^[0-9a-f]{40,64}$/u;
 
 const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
 
-// git in the folder `dir`: its output, or null where it failed or printed past its buffer.
+// git in the folder `dir`: its output, or null where it failed, printed past its buffer or ran past its time.
 export const gitIn = dir => (...args) => {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
+  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24, timeout: 60000 });
   return r.status === 0 && !r.error ? r.stdout : null;
 };
 
@@ -39,16 +42,19 @@ function progressHere(manifest, dir) {
   return progressOf(st?.isFile() && st.size <= MOST ? fs.readFileSync(file, "utf8") : "");
 }
 
-// The commits since `since` (a time in milliseconds) that a session of `sessions` made and that change a file other than `progress`: each
-// { sha, session, files }, files the count of those other files. Throws where git cannot read them.
-export function builtBy(git, sessions, since, progress) {
+// The commits from `since` to `until` (times in milliseconds, `until` given a few minutes' slack for a clock's skew) that
+// a session of `sessions` made and that change a file other than `progress`: each { sha, session, files }, files the
+// count of those other files. Throws where git cannot read them, or where more than COMMITS name one session.
+export function builtBy(git, sessions, since, until, progress) {
   const found = [];
   for (const session of sessions) {
     // (the time is read here, never by --since, whose walk stops at the first commits older than it)
     const listed = git("log", "--all", "--no-merges", "--fixed-strings", `--grep=${session}`, "--format=%H %ct");
     if (listed === null) throw new Error("git could not list the commits");
-    const recent = listed.split("\n").map(l => l.split(" ")).filter(([h, t]) => HASH.test(h ?? "") && Number(t) * 1000 >= since).map(([h]) => h);
-    for (const sha of new Set(recent)) {
+    const recent = new Set(listed.split("\n").map(l => l.split(" "))
+      .filter(([h, t]) => HASH.test(h ?? "") && Number(t) * 1000 >= since && Number(t) * 1000 <= until + SKEW).map(([h]) => h));
+    if (recent.size > COMMITS) throw new Error(`more than ${COMMITS} commits name the session ${session}, past which none is read`);
+    for (const sha of recent) {
       const message = git("show", "-s", "--format=%B", sha);
       if (message === null || message.length > MESSAGE || !sessionsOf(message).includes(session)) continue;
       const paths = git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", sha);
@@ -72,7 +78,7 @@ export function dueIssue({ repo, owner, at, manifest }, host = () => hostOf(repo
     if (!issue) return null;
     const sessions = [...new Set(entriesOf(h.comments(issue, since), owner).filter(e => e.kind === "lease").map(e => e.session))];
     const progress = progressHere(manifest, dir);
-    const found = builtBy(git, sessions, now - LOOK_HOURS * HOUR, progress);
+    const found = builtBy(git, sessions, now - LOOK_HOURS * HOUR, now, progress);
     if (!found.length) return { title: TITLE, body: null };
     return {
       title: TITLE, owner: false,

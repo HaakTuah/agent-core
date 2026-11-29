@@ -2,8 +2,9 @@
 // its known breaches and clean cases: a commit of the lease holder's session that changes a file beyond the progress
 // file is reported, on any branch, by its session line's value or its link's last part; one that changes the progress
 // file alone, one of a builder's session, a merge, one older than the look's reach (where a newer one stands behind it in the history, as a rebase leaves it), one naming the session only in its
-// prose or a longer session that starts with it, one whose message is past the bound, and one of a session whose lease another account wrote are not; the
-// core reads its progress file from AGENTS.md, a project from its manifest; a git that fails is said so, in one line.
+// prose or a longer session that starts with it, one whose message is past the bound, one dated past the look's time, and one of a session whose lease another account
+// wrote are not; the core reads its progress file from AGENTS.md, a project from its manifest; a git that fails, and
+// more commits of one session than the reader reads, are said so, in one line.
 // Every repository, account and session is invented; GitHub is a stand-in, git a scratch repository. Node's own modules
 // and git.
 //
@@ -11,7 +12,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { TITLE, builtBy, dueIssue, gitIn, sessionsOf } from "../scripts/built-itself.mjs";
+import { COMMITS, TITLE, builtBy, dueIssue, gitIn, sessionsOf } from "../scripts/built-itself.mjs";
 import { leaseText } from "../scripts/lease.mjs";
 import { DUE } from "../scripts/look.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -52,6 +53,7 @@ const onSide = commit(["scripts/f.mjs"], `On a branch\n\nCodex-Session: ${ORCH}`
 git("checkout", "-q", "main");
 const r = spawnSync("git", ["merge", "-q", "--no-ff", "-m", `Merge\n\n${line(ORCH)}`, "side"], { cwd: dir, env: { ...env, GIT_AUTHOR_DATE: iso(T0 - HOUR), GIT_COMMITTER_DATE: iso(T0 - HOUR) }, encoding: "utf8" });
 if (r.status !== 0) throw new Error(r.stderr);
+const future = commit(["scripts/h.mjs"], `Dated ahead\n\n${line(ORCH)}`, T0 + 100 * HOUR);
 
 let id = 0;
 const lease = (session, at, login = OWNER) => ({ id: ++id, user: { login }, created_at: iso(at), body: leaseText({ session, tool: "claude", builders: 1 }) });
@@ -64,7 +66,7 @@ ok(sessionsOf(line(ORCH)).join() === ORCH && sessionsOf(`x\nCodex-Session: ${ORC
 ok(sessionsOf(`It was ${ORCH}'s work\nSession: ${ORCH}`).length === 0, "a session named in prose, or in a line of no tool's form, names none");
 
 // ---- the breaches and the clean cases ----
-const found = builtBy(gitIn(dir), [ORCH], T0 - 26 * HOUR, "QUEUE.md");
+const found = builtBy(gitIn(dir), [ORCH], T0 - 26 * HOUR, T0, "QUEUE.md");
 const shas = found.map(f => f.sha);
 ok(shas.includes(breach) && found.find(f => f.sha === breach)?.files === 1, "a commit of the holder's that changes a file beyond the progress file is found, the progress file not counted", JSON.stringify(found));
 ok(shas.includes(onSide), "and one on another branch, by another tool's session line");
@@ -73,6 +75,7 @@ ok(!shas.includes(byBuilder) && !shas.includes(other), "nor a commit of another 
 ok(!shas.includes(old), "nor one older than the look's reach");
 ok(!shas.includes(prose), "nor one that names the session only in its prose, or a longer session that starts with it");
 ok(!shas.includes(long), "nor one whose message is past the bound, which names no session");
+ok(!shas.includes(future), "nor one dated past the look's time, as a forged date or a skewed clock leaves it");
 ok(found.length === 2, "nor a merge commit", JSON.stringify(found));
 
 // ---- the look's reader ----
@@ -88,6 +91,13 @@ ok(dueIssue({ ...ctx, at: iso(T0 + 30 * HOUR) }, () => ({ issues: host().issues,
 ok(dueIssue({ ...ctx, owner: "nobody-here" }, host, gitIn(dir), dir) === null && dueIssue({ ...ctx, repo: null }, host, gitIn(dir), dir) === null, "a project with no lease issue, or no repository named, has none");
 const unread = dueIssue(ctx, host, () => null, dir);
 ok(unread?.body === null && unread.unread?.includes("could not be read") && !unread.unread.includes("\n"), "a git that fails is said so, in one line", JSON.stringify(unread));
+const many = Array.from({ length: COMMITS + 1 }, (_, i) => `${i.toString(16).padStart(40, "0")} ${(T0 - HOUR) / 1000}`).join("\n");
+let shown = 0;
+const flood = (...args) => (args[0] === "log" ? many : (shown++, "x"));
+const tooMany = dueIssue(ctx, host, flood, dir);
+ok(tooMany?.body === null && tooMany.unread?.includes(`more than ${COMMITS} commits`) && !tooMany.unread.includes("\n") && shown === 0, "more commits of one session than the reader reads are said unread, none of them shown", JSON.stringify(tooMany));
+const atMost = Array.from({ length: COMMITS }, (_, i) => `${i.toString(16).padStart(40, "0")} ${(T0 - HOUR) / 1000}`).join("\n");
+ok(builtBy((...args) => (args[0] === "log" ? atMost : ""), [ORCH], T0 - 26 * HOUR, T0, "QUEUE.md").length === 0, "and as many as it reads are read");
 
 console.log(`${count} assertions on what the orchestrator's session committed`);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
