@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/choices.md: Every move passes the same gates",
+  "rule": "tasks/moves.md: Every move passes the same gates",
   "mark": "case",
   "why": "joined with #515 days ago and not yet met; which PRs move code cannot be read without guessing, so the case stack-choice could read it once a move is staged",
   "form": "\"a pull request that moves code from one stack to another carries the label `move`, and its description a line for each gate: `Compared:`, `Tests kept:`, `Move check:`, `Differences read by:`, `Structure kept:` and `Tests strengthened:` (or `not needed`)\", which a check of the description reads exactly on a pull request so labelled; it changes what the rule asks (a label and fixed lines, where today each gate is named in any words), so it goes to the owner (#1118, point 2); a move left unlabelled, and whether each gate was passed, stay the review's"

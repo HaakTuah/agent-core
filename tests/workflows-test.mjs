@@ -522,8 +522,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const shape = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")), parts = release.jobs.upgrade?.strategy?.matrix?.part ?? [];
   const declared = /const PARTS = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(wfDir, "..", "..", "tests", "upgrade-test.mjs"), "utf8"));
   ok(declared && parts.join() === JSON.parse(declared[1]).join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
-    && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0) && release.jobs.upgrade["timeout-minutes"] <= 30,
-    "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, inside its job's time", JSON.stringify(parts));
+    && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
+    "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
 }
 
 // (#802: the copy's check removes the folders it fetched into, so no fetch there may leave git's own upkeep running

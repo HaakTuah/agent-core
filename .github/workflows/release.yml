@@ -74,8 +74,10 @@ jobs:
 
   # (the upgrade test on Windows in five jobs side by side, each a part of it under its own time mark in .github/shape.json,
   # "upgrade-" and the part's name, and well inside the job's time: a project kind of the older of the last two releases,
-  # of the newer, and the copy older than the first; a part takes 7 to 17 minutes on Windows, where the two parts of two
-  # projects each ran past 30; #304, #515, #715, #1240)
+  # of the newer, and the copy older than the first with the fixed start of the private calls (#1302); in the runs from
+  # 26 November 2026, once that start ran in it, the part older-pre took 21 to 30 minutes on Windows and the other four
+  # 12 to 20, where the two parts of two projects each ran past 30, so the job's limit leaves 15 above the slowest;
+  # #304, #515, #715, #1240, #1718)
   upgrade:
     needs: main
     if: ${{ github.event_name != 'schedule' || needs.main.outputs.public == 'true' }}
@@ -85,7 +87,7 @@ jobs:
       matrix:
         part: [older-npm, older-dotnet, older-pre, newer-npm, newer-dotnet]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash # (Git Bash, as Claude Code runs on Windows)

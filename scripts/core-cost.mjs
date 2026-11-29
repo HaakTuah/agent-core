@@ -17,7 +17,7 @@
 // drops still where a tally is lost, so a pull request with no share of its own is priced only where its session's
 // line rose in every part, the rest are counted as not priced, and what is printed is a floor. It reads; it writes nothing and
 // changes nothing. With --cap it reads the same and says the cap of a move that must happen all at once (core/tasks/
-// choices.md, "A move that pays is built in steps"; #515): what the pull requests merged in the 14 days up to the
+// moves.md, "A move that pays is built in steps"; #515): what the pull requests merged in the 14 days up to the
 // newest merge took; with --pulls, what the pull requests named took, a move's own. Git, gh for --cost, --cap and
 // --pulls, and Node's own modules.
 //
@@ -145,7 +145,7 @@ export function pullsOf(argv, fail) {
 // What --cap and --pulls print: the cap of a move, and what the pull requests named took, each a line.
 export function sums(merged, took, capped, named) {
   const c = capped ? cap(merged, took) : null;
-  return [c && summed(`The cap of a move (core/tasks/choices.md), what the pull requests merged from ${c.from} to ${c.to} took`, c),
+  return [c && summed(`The cap of a move (core/tasks/moves.md), what the pull requests merged from ${c.from} to ${c.to} took`, c),
     named && summed(`What pull requests ${named.map(n => `#${n}`).join(", ")} took`, sumOf(took, named))].filter(Boolean).join("\n");
 }
 

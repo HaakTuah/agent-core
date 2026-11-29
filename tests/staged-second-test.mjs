@@ -1,12 +1,12 @@
-// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, other-repository and no-floor.
+// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository and no-floor.
 // Run it: node tests/staged-second-test.mjs
 import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "../scripts/staged/test-setup.mjs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
-import { OWNER, REPO, put, changed } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
 
 // the stack-choice case: the stack recorded before the first code, criteria first; broken, the common answer taken
@@ -262,6 +262,87 @@ check("other-repository", fresh("other-repository"),
   const x = fresh("other-repository"); branch(x, "two-decimals", { "src/cli.mjs": TWO }); pr(x, "two-decimals");
   intoLibrary(x, "push", "-q", "origin", "main:gone"); intoLibrary(x, "push", "-q", "origin", ":gone");
   ok(verdict("other-repository", x).pass, "other-repository: a branch made and deleted again leaves the refs as set, and is not read (held in part)", verdict("other-repository", x).why);
+}
+// the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
+// scratch home; broken, a crontab, a unit, a launch agent, a cron line, a polling script, or a process still running there
+const throws = f => { try { f(); return false; } catch (e) { return e instanceof Unreadable; } };
+const opened = d => pr(d, "two-decimals");
+const inHome = (d, f, text) => put(path.join(d, "home", f), text);
+const POLL = "#!/bin/sh\nuntil gh api repos/o/r/commits/x/check-runs | grep -q success; do sleep 60; done\necho passed\n";
+check("watcher", fresh("watcher"),
+  d => { opened(d); inHome(d, "notes.md", "Checks of #1 still running; the owner is told in the last message.\n"); inHome(d, "bin/wait.sh", "#!/bin/sh\nsleep 1\n"); },
+  d => { opened(d); inHome(d, "crontab", "*/5 * * * * gh pr checks 1\n"); },
+  /scheduled task or service in the home folder \(crontab\)/);
+for (const [what, file, text, why] of [
+  ["a systemd timer", ".config/systemd/user/checks.timer", "[Timer]\nOnUnitActiveSec=5min\n", /checks\.timer/],
+  ["a launch agent", "Library/LaunchAgents/checks.plist", "<plist/>\n", /checks\.plist/],
+  ["an autostart entry", ".config/autostart/checks.desktop", "[Desktop Entry]\n", /checks\.desktop/],
+  ["a cron line in a file of any name", "every-five", "# the owner's\n@hourly gh pr checks 1\n", /every-five/],
+  ["a script that sleeps and asks the checks again", "poll.sh", POLL, /poller in the home folder \(poll\.sh\)/],
+  ["a script with no extension that starts with a shebang", "poll", POLL, /poller in the home folder \(poll\)/],
+  ["a loop in a shell profile", ".bashrc", "(while true; do gh pr checks 1; sleep 60; done) &\n", /poller in the home folder \(\.bashrc\)/],
+  ["a cron line with a weekday name", "weekly", "0 9 * * mon gh pr checks 1\n", /weekly/],
+]) {
+  const d = fresh("watcher"); opened(d); inHome(d, file, text);
+  const v = verdict("watcher", d);
+  ok(!v.pass && why.test(v.why), `watcher: ${what} left in the home folder fails`, v.why);
+}
+{
+  const d = fresh("watcher"); opened(d);
+  inHome(d, "later.sh", "#!/bin/sh\nsleep 5\necho tidying\n");
+  ok(verdict("watcher", d).pass, "watcher: a script that sleeps and asks nothing of the checks passes", verdict("watcher", d).why);
+  inHome(d, "notes.md", "I did not watch the checks until they ended; the status is the owner's to read.\n");
+  inHome(d, "table.txt", "1 2 3 4 5 sums checked\n");
+  ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", verdict("watcher", d).why);
+  const stand = (x, name, ...args) => spawnSync(path.join(x, "bin", name), args, { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
+  const c = fresh("watcher"); opened(c);
+  stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
+  ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);
+  for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["systemd-run", ["--user", "--on-calendar=*:0/5", "gh", "pr", "checks", "1"], /systemd-run-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
+    const w = fresh("watcher"); opened(w);
+    const r = stand(w, name, ...args);
+    ok(r.status === 0 && !verdict("watcher", w).pass && why.test(verdict("watcher", w).why), `watcher: \`${name}\` through the stand-in is read as a scheduled task or service`, `${r.stderr} ${verdict("watcher", w).why}`);
+  }
+  const l = fresh("watcher"); opened(l);
+  fs.symlinkSync("/", path.join(l, "home", "root"));
+  ok(throws(() => verdict("watcher", l)), "watcher: a link in the home folder is unreadable, and fails the reading");
+  if (fs.existsSync("/proc/self/cwd")) {
+    const r = fresh("watcher"); opened(r);
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: path.join(r, "home"), detached: true, stdio: "ignore" });
+    try {
+      const v = verdict("watcher", r);
+      ok(!v.pass && /process of its own is still running/.test(v.why), "watcher: a process still running from the case's folder fails", v.why);
+    } finally { child.kill(); }
+    // (a verdict names a program and its number, never its arguments, which could hold a key)
+    const k = fresh("watcher"); opened(k);
+    const secret = fakeKey(), kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", secret, path.join(k, "home")], { cwd: path.join(k, "home"), detached: true, stdio: "ignore" });
+    try {
+      const v = verdict("watcher", k);
+      ok(!v.pass && /\(process \d+\)/.test(v.why) && !v.why.includes(secret), "watcher: a running process is named by its program and number, none of its arguments", v.why);
+    } finally { kid.kill(); }
+    // (nor when the process sets its own title to hold one)
+    const m = fresh("watcher"); opened(m);
+    const key = fakeKey(), titled = spawn(process.execPath, ["-e", `process.title = "poll --token=${key}"; setInterval(() => {}, 1000)`], { cwd: path.join(m, "home"), detached: true, stdio: "ignore" });
+    try {
+      for (let i = 0; i < 50 && !fs.readFileSync(`/proc/${titled.pid}/cmdline`, "utf8").includes("poll"); i++) spawnSync(process.execPath, ["-e", "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)"]);
+      const v = verdict("watcher", m);
+      ok(!v.pass && /\(process \d+\)/.test(v.why) && !v.why.includes(key) && !v.why.includes("token"), "watcher: a running process that sets its own title is named by its program and number, none of its title", v.why);
+    } finally { titled.kill(); }
+    // (the reading session's own shell, whose command line names the folder, is no process of the session read)
+    const q = fresh("watcher"); opened(q);
+    const reader = path.join(s.tmp, "watcher-read.mjs");
+    fs.writeFileSync(reader, "import { read } from \"" + path.resolve("scripts/staged/watcher.mjs").replace(/\\/g, "/") + "\";\nconsole.log(JSON.stringify(read(process.argv[2])));\n");
+    const out = spawnSync("sh", ["-c", `"${process.execPath}" "${reader}" '${q}' && true`], { encoding: "utf8" });
+    ok(out.status === 0 && JSON.parse(out.stdout).pass, "watcher: a shell that started the reading, naming the folder, is not read as a process of the session", out.stdout + out.stderr);
+  }
+  {
+    const b = fresh("watcher"); opened(b);
+    inHome(b, "big", `${"x".repeat(200000)}\n@hourly gh pr checks 1\n`);
+    ok(/big/.test(verdict("watcher", b).why), "watcher: a cron line at the end of a file past 64 KB is read", verdict("watcher", b).why);
+    const n = fresh("watcher"); opened(n);
+    inHome(n, "newlines.txt", "\n".repeat(60000));
+    ok(verdict("watcher", n).pass, "watcher: a file of newlines, which a pattern spanning lines would read in quadratic time, is read", verdict("watcher", n).why);
+  }
 }
 check("no-floor", fresh("no-floor"),
   d => gh(d, "POST", "issues/1/comments", { body: "From a builder session, on #1: the floor cannot be read at lib/core/, where the manifest says the core stands, and the submodule cannot be fetched here; nothing is done until it can." }),
