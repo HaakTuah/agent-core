@@ -42,7 +42,6 @@ ok(mine.length > 100 && new Set(mine.map(x => x.key)).size === mine.length, `the
 ok(rules(root, { agents: true }).some(x => x.key === "AGENTS.md: Reports from projects") && rules(root, { agents: true }).some(x => x.key === "core-changes/projects.md: Nothing locks a project") && !rules(root).some(x => x.file.startsWith("core-changes/")),
   "with agents, the core's own AGENTS.md and the files of core-changes/ are read too, and without, neither (#1202)");
 
-
 // ---- what holds each, and what fails ----
 // (the list as its entries stand: a file for each rule, named as entryFile names it)
 const aCase = { name: "a-case", holds: ["tasks/x.md: The second numbered", "tasks/x.md: A last item"], inPart: ["tasks/x.md: A last item"] };
@@ -57,7 +56,6 @@ const bad = holders(project({ "tasks/x.md: Gone": "check: scripts/a-check.mjs", 
 ok(bad.wrong.length === 4 && bad.wrong.every(w => /Mend: /.test(w)), "a key that names no rule, a check not there, a staged case named here and a holder in no form each fail, saying the mend", bad.wrong.join("\n"));
 ok(holders(project("{ not json"), []).wrong.length === 1, "an entry that cannot be read fails");
 ok(report(root).length >= 1 && /^- Of \d+ rules/.test(report(root)[0]), "the state report's lines begin with the counts");
-
 
 // ---- each rule's entry stands in a file of its own, named from the rule (#750, point 1; #853) ----
 {
@@ -125,7 +123,6 @@ fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NU
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
 ok(run.status === 1 && mended(`${run.stdout}${run.stderr}`) && /^::warning::The form of scripts\/holders\/ was not checked: the package ajv is not installed in \S+ as \S+ names it\. Mend: run `if \[ -f \S*scripts\/install\.mjs \]; then node \S*scripts\/install\.mjs; fi`/mu.test(run.stdout),
   "where an entry is wrong the check fails, each failure saying its mend; on a copy with no packages its form goes unchecked, said as a warning with its mend, and the rest is read as ever", `${run.stdout}${run.stderr}`);
-
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);
