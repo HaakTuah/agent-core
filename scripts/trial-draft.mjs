@@ -15,8 +15,10 @@
 //         none; one skipped on the draft is counted and named apart, and where it passed on main, not run after, holds the cut. `--gate` names a check its
 //         builder read as failing, or skipping after passing on main, only for being a draft (setup/sync-notes/680), or
 //         skipping for its own event or path condition, which a pure sync's pull request never meets (a job of a push alone, or of
-//         paths a pure sync does not change; #1590):
-//         counted apart, holding nothing, named on its own line. A check run is named `<workflow>: <job>` where GitHub ties it
+//         paths a pure sync does not change; #1590), and only for a condition that stood the same on main before the sync, in
+//         the project's own workflow or in a core workflow at the pin it already had, never one the release brought or changed:
+//         counted apart, holding nothing, named on its own line. That reason is held by nothing yet but the trial's review
+//         reading the record's pull request. A check run is named `<workflow>: <job>` where GitHub ties it
 //         to a workflow run, so the same job name in two workflows is two checks, and `--gate` takes that name; one GitHub ties
 //         to none (an app's) named as a workflow's job is named `<its name> (no workflow)`, and a status named as any
 //         check `<its context> (status)`.
@@ -166,6 +168,6 @@ if (started(import.meta.url)) {
   if (!got.answer) { console.error(`FAIL no answer for the ${pr === "none" ? "project" : "draft"}: ${got.why}.`); process.exit(1); }
   for (const name of got.failed ?? []) console.log(`  failed on the draft: ${asText(name)}`);
   for (const name of got.gated ?? []) console.log(`  set apart as the draft's gate: ${asText(name)}`);
-  for (const name of got.skipped ?? []) console.log(`  skipped on the draft, measuring nothing there${got.skippedAfter.includes(name) ? ", passed on main, so not run after: it holds the cut unless set apart with --gate" : ""}: ${asText(name)}`);
+  for (const name of got.skipped ?? []) console.log(`  skipped on the draft, measuring nothing there${got.skippedAfter.includes(name) ? ", passed on main, so not run after: it holds the cut unless set apart with --gate, for a condition that stood before the sync" : ""}: ${asText(name)}`);
   console.log(`${LINE}${JSON.stringify(got.answer)}`);
 }
