@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, MAX, WHY, kind, refusal, verdict } from "../scripts/merge-report.mjs";
+import { COMMAND, MAX, WHY, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -51,6 +51,13 @@ ok(refusal(record(ORCH, sh(AUTO), sh("gh api -X DELETE repos/o/r/pulls/7/ccr/aut
   "and DELETE on it, a REST merge or gh's merge after it turns it off");
 ok(kind("Bash", { command: "gh api repos/o/r/pulls/7/ccr/auto_merge" }) === null && kind("Bash", { command: "gh api repos/o/r/pulls/7/merge" }) === null && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/merge/x" }) === null, "a read of those paths, or another path below them, is none");
 ok(kind("Bash", { command: `gh api -X PUT repos/o/r/pulls/7/update-branch && ${AUTO}` }) === "on" && kind("Bash", { command: `${AUTO}; gh pr merge 7 --disable-auto` }) === "off", "on one line, the last command that does anything is what it does");
+// (a subscription, or a call that turns auto-merge off, to another pull request than the one put on auto-merge is none)
+const sub = pullNumber => call("mcp__claude-code-remote__subscribe_pr_activity", { pullNumber });
+ok(refusal(record(ORCH, sub(8), ON)) === WHY && refusal(record(ORCH, sub(7), ON)) === null && refusal(record(ORCH, call("mcp__claude-code-remote__subscribe_pr_activity", {}), ON)) === null,
+  "a subscription counts for the pull request put on auto-merge, or where it names none, never for another");
+ok(refusal(record(ORCH, ON, call("mcp__github__merge_pull_request", { pullNumber: 8 }))) === WHY && refusal(record(ORCH, ON, sh("gh pr merge 8 --disable-auto"))) === WHY && refusal(record(ORCH, sh(AUTO), sh("gh pr merge 7 --merge"))) === null,
+  "and a merge or auto-merge turned off for another pull request leaves it on");
+ok(pullOf("Bash", { command: `gh api -X PUT repos/o/r/pulls/9/update-branch && ${AUTO}` }) === 7 && pullOf("x__enable_pr_auto_merge", { pullNumber: "12" }) === 12 && pullOf("Bash", { command: "gh pr merge --auto" }) === null, "the pull request is read from the acting command or the tool's input");
 ok(kind("other__enable_pr_auto_merge") === "on" && kind("Bash", { command: "gh pr view 7" }) === null && kind("Read") === null, "a tool is read by its name's last part; any other call is none");
 ok(refusal(record(brief("Fix the bug in the parser."), ON)) === null, "a session whose brief names no orchestrator is refused nothing");
 ok(refusal(record(ORCH, ON.map(e => ({ ...e, isSidechain: true })))) === null, "a helper's calls are not the builder's");

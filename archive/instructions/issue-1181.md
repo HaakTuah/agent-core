@@ -10,4 +10,6 @@ The index, and how an item is written: `archive/instructions.md`.
      until the orchestrator's next wake: on 23 November 2026 #1155 merged at 18:38 UTC with that wake set for 19:20, and
      each such wait idles every line behind it for up to the 55 minutes between wakes. It stands behind "A builder
      reports its merge when it happens" in `roles/builder.md` and the Stop hook `scripts/merge-report.mjs`, which
-     refuses a builder's turn's end once where its record shows auto-merge turned on and no check-in set since.
+     refuses a builder's turn's end once where its record shows auto-merge turned on and no check-in set since. No
+     check-in is set on the owner's computer, where floor rule 8 allows no scheduled task of an agent's making, as the
+     review of #1609 found.

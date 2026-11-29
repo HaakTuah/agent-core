@@ -7,9 +7,10 @@
 //   it that turned it off (`disable_pr_auto_merge`, `gh pr merge --disable-auto`, `-X DELETE` on that path) or merged
 //   the pull request (`merge_pull_request`, `gh pr merge` with neither flag, `gh api -X PUT .../pulls/<n>/merge`), each
 //   with no error;
-// - a check-in: a `send_later` call after it with no error, or a subscription to the pull request's activity
+// - a check-in: a `send_later` call after it with no error, or a subscription to that pull request's activity
 //   (`subscribe_pr_activity`) standing at the end, whenever it was taken, since it wakes the builder until it is ended
-//   (`unsubscribe_pr_activity`);
+//   (`unsubscribe_pr_activity`); a call that turns auto-merge off or subscribes is read as for that pull request where
+//   both it and the call that turned auto-merge on name one;
 // - started by an orchestrator: the session's first message, its brief, names an orchestrator; a session whose brief
 //   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
@@ -36,7 +37,8 @@ export const WHY = `This session's record shows its pull request put on auto-mer
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
   `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, ` +
   `else set a check-in about 10 minutes out (send_later) and set it again at each check-in until the pull request ` +
-  `merges or closes; where it has merged, report the merge to that session now. Asked once: your next stop goes through.`;
+  `merges or closes, never on the owner's computer (floor rule 8), where you stop as now; where it has merged, report ` +
+  `the merge to that session now. Asked once: your next stop goes through.`;
 
 const short = name => (typeof name === "string" ? name.split("__").pop() : "");
 const words = content => (typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "");
@@ -52,12 +54,10 @@ function one(command) {
   if (at === "merge") return method === "PUT" ? "off" : null;
   return method === "PUT" ? "on" : method === "DELETE" ? "off" : null;
 }
-// What a shell's line does to auto-merge, its commands read in order (split at ;, &&, || and |, and at each line's
-// end): the last that does anything, or null.
-function shell(command) {
-  if (typeof command !== "string") return null;
-  return command.split(/&&|\|\||[;|\n]/u).map(one).filter(Boolean).pop() ?? null;
-}
+// The command of a shell's line that does anything to auto-merge, its commands read in order (split at ;, &&, || and
+// |, and at each line's end): the last, or null.
+const acting = command => (typeof command === "string" ? command.split(/&&|\|\||[;|\n]/u).filter(one).pop() ?? null : null);
+const shell = command => { const c = acting(command); return c && one(c); };
 
 // What a call does, by its tool's name and input: "on", "off", "checkin", "subscribe", "unsubscribe", or null.
 export function kind(name, input) {
@@ -72,8 +72,15 @@ export function kind(name, input) {
   }
 }
 
+// The number of the pull request a call names, or null where it names none that can be read: the tool's `pullNumber`,
+// or in a shell the acting command's `pulls/<n>/` or `gh pr merge <n>`.
+export function pullOf(name, input) {
+  const n = short(name) === "Bash" ? /\/pulls\/(\d+)\/|\bgh\s+pr\s+merge\s+#?(\d+)\b/u.exec(acting(input?.command) ?? "")?.slice(1).find(Boolean) : input?.pullNumber;
+  return /^\d+$/u.test(String(n ?? "")) ? Number(n) : null;
+}
+
 // The record's text (JSON lines) read: { brief, calls }, the brief the first message's words (null where none) and the
-// calls the kinds of those that did something, in order, each with no error.
+// calls those that did something, in order, each with no error, as { kind, pr } (pullOf()).
 export function read(record) {
   const calls = [], failed = new Set();
   let brief = null;
@@ -85,24 +92,27 @@ export function read(record) {
     if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
     for (const b of content) {
-      if (b?.type === "tool_use") calls.push({ id: b.id, kind: kind(b.name, b.input) });
+      if (b?.type === "tool_use") calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input) });
       else if (b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
     }
   }
-  return { brief, calls: calls.filter(c => c.kind && !failed.has(c.id)).map(c => c.kind) };
+  return { brief, calls: calls.filter(c => c.kind && !failed.has(c.id)).map(({ kind: k, pr }) => ({ kind: k, pr })) };
 }
 
-// Why the turn may not end, given the record's text, or null where it may.
+// Why the turn may not end, given the record's text, or null where it may. A call that turns auto-merge off, or a
+// subscription, is to the pull request auto-merge went on for where both name one, else to any.
 export function refusal(record) {
   const { brief, calls } = read(record);
   if (!brief || !/\borchestrator\b/iu.test(brief)) return null;
-  let on = -1, subscribed = false;
+  let on = -1, pr = null;
+  const subscribed = new Map(), same = (a, b) => a === null || b === null || a === b;
   calls.forEach((c, i) => {
-    if (c === "on") on = i;
-    else if (c === "off") on = -1;
-    else if (c === "subscribe" || c === "unsubscribe") subscribed = c === "subscribe";
+    if (c.kind === "on") { on = i; pr = c.pr; }
+    else if (c.kind === "off" && same(c.pr, pr)) on = -1;
+    else if (c.kind === "subscribe" || c.kind === "unsubscribe") subscribed.set(c.pr, c.kind === "subscribe");
   });
-  return on < 0 || subscribed || calls.slice(on + 1).includes("checkin") ? null : WHY;
+  const woken = [...subscribed].some(([n, yes]) => yes && same(n, pr));
+  return on < 0 || woken || calls.slice(on + 1).some(c => c.kind === "checkin") ? null : WHY;
 }
 
 // Why the turn may not end, given Claude Code's JSON for the hook (as text), or null where it may.
