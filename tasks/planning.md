@@ -1,7 +1,7 @@
 # Planning
 
 Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
-file*, changes their order or names a milestone, as the orchestrator and the design session do.
+file*, changes their order, names a milestone or starts builders on them, as the orchestrator and the design session do.
 
 - **Milestones, named in order.** By default whoever writes the *progress file* (the orchestrator or the design session)
   names the project's milestones, each an issue of its own that says the state the owner can use and try there and what
@@ -33,6 +33,25 @@ file*, changes their order or names a milestone, as the orchestrator and the des
   on while the owner tries this one (floor rule 14). Reason: the owner's corrections are the scarcest thing in the
   process, and arriving whenever the owner happens to try the product, each cuts into work in flight. Held in part by
   the description check, which holds that the pull request reaching a milestone names it; the sitting itself, by none.
+- **One at a time orders the merges, not the building** (#1180). By default the lines a project runs *one at a time*
+  are built side by side, each by a builder of its own from `main`, and merge in the *progress file*'s order. Where a
+  later line changes a file a line ahead of it also changes, it builds and reviews all of its change now and holds back
+  only its part of that file: it merges only after the line ahead has merged and it has brought its branch up to date
+  and answered its checks and reviews on the result. The one condition that changes it: a line that needs another's
+  code (it calls, reads or extends what that line adds), not only the same file, starts the part that needs it after
+  that line merges, as now. What a line waits on says which, in two forms: one for a line whose code is needed, one for
+  a line that is only merged after (for example `#1092` and `after #1092`; each "#n" after the word `after`, up to a
+  ";", is of the second). The trigger is each wake of the orchestrator, or the start of a builder with no
+  orchestrator: it runs `node core/scripts/queue.mjs`, which prints every line free to start, meaning each line whose
+  wait names no open line whose code it needs, and starts a builder for each not yet in a lane, as many as the rules
+  allow, with no cap on the number beyond the tools' usage and the pace the owner set. It does not mean that two
+  lines' changes to the same file merge out of order, that a line starts a part that needs code not yet merged, or
+  that the script sets a cap. Reason: on 23 November 2026 the chain #1092, #1094 and #1095 was built one link after
+  another at about two hours each, while only #1095's point 4 needs #1092's code; #1134 and #1107 (#1143) had already
+  built beside a line ahead of them and held back their shared edits until it merged; and with what a line waits on
+  not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
+  `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"
+  (`roles/shared/work-flow.md`, point 1) and its measure.
 - **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
   before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
   first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build

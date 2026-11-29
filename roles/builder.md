@@ -19,6 +19,9 @@ Held, in part, by the description check, which fails a line that leaves out a fi
 **Points of one issue, built together** where no orchestrator hands them out: as `roles/orchestrator.md` says of small
 points that share a file (#1504).
 
+**Starts the free lines where no orchestrator does,** at its start (`tasks/planning.md`, "One at a time orders the
+merges, not the building").
+
 **Hands over, gets back:**
 - the orchestrator: word when its PR is ready, when it merges and when it hands over by its context; back, its line
   and brief.

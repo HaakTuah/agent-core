@@ -7,11 +7,14 @@
 // block from each line that leads a list item or follows a blank line, joined as a paragraph's, and its bold lead-ins
 // by their asterisks, so a pointer an agent reads in the raw file is read. A front matter ("---" on the first line to
 // its close) is one block of plain text, as a tool that reads the file whole reads it: no heading or bold in it. A bold
-// lead-in is one written with two asterisks, as the check's pointers name them.
+// lead-in is one written with two asterisks, as the check's pointers name them. Where each code block and each table
+// stands is given apart, by its first line and its count of lines, for a reader that splits a file by the lexer's
+// blocks (applies.mjs).
 //
 //   import { markdownReader } from "./markdown.mjs";   const readMarkdown = await markdownReader();
 //                                                       readMarkdown(text) -> { heads: [{ level, i, text }],
-//                                                       bolds: [{ i, text }], blocks: [{ i, text }] }
+//                                                       bolds: [{ i, text }], blocks: [{ i, text }],
+//                                                       codes: [{ i, n }], tables: [{ i, n }] }
 import { load } from "./packages.mjs";
 
 // The reader, once the package is loaded: where it is used, never on import (packages.mjs).
@@ -53,7 +56,7 @@ function read(text, Lexer) {
   let src = String(text).replace(/\r\n?/gu, "\n");
   const deep = src.split("\n").findIndex(l => l.trim() && nesting(l) > MAX_NESTING);
   if (deep >= 0) throw new Error(`line ${deep + 1} nests lists or quotes deeper than the reader follows (about ${MAX_NESTING / 2} levels)`);
-  const out = { heads: [], bolds: [], blocks: [] }, front = /^---\n(?:.*\n)*?---(?:\n|$)/u.exec(src);
+  const out = { heads: [], bolds: [], blocks: [], codes: [], tables: [] }, front = /^---\n(?:.*\n)*?---(?:\n|$)/u.exec(src);
   let line = 0;
   if (front) {
     const inner = front[0].slice(4, front[0].lastIndexOf("---"));
@@ -74,13 +77,15 @@ function walk(out, tokens, line) {
       out.blocks.push({ i: line, text: setext ? joined(lines.slice(0, -1)).trim() : lines[0] });
       bolds(out, t, line);
     } else if (t.type === "table") {
+      out.tables.push({ i: line, n: rows(t.raw).length });
       rows(t.raw).forEach((l, k) => out.blocks.push({ i: line + k, text: l }));
       // (its bold lead-ins by row: the header's line, then each row's after the line under it)
       [t.header, ...t.rows].forEach((cells, k) => cells.forEach(c => bolds(out, c, line + (k ? k + 1 : 0))));
     } else if (t.type === "paragraph" || t.type === "text") {
       out.blocks.push({ i: line, text: joined(rows(t.raw)) });
       bolds(out, t, line);
-    } else if (t.type === "html") plainLines(out, t.raw, line);
+    } else if (t.type === "code") out.codes.push({ i: line, n: rows(t.raw).length });
+    else if (t.type === "html") plainLines(out, t.raw, line);
     else if (t.type === "list") items(out, t.items, line);
     else if (t.type === "blockquote") walk(out, t.tokens, line);
     line += breaks(t.raw);

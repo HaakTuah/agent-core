@@ -4,13 +4,17 @@
 // where pull requests merging side by side collided on the one file, and the next pull request that changes the file
 // clears such lines together (#750, point 1). A line is a row of a table or an item of a list that names its issue
 // first ("#n"), and goes once every issue it names first has closed; what it waits on is a row's last cell, or what an
-// item names after "waits on", and an issue or pull request named there that has closed is waited on no more. Its
+// item names after "waits on", and an issue or pull request named there that has closed is waited on no more. What it
+// waits on takes two forms (tasks/planning.md, "One at a time orders the merges, not the building"; #1180): "#n", a
+// line whose code it needs, which it starts after, and "after #n", a line it only merges after, which holds back no
+// start: each "#n" that follows the word "after" up to a ";" is of the second. Its
 // text and GitHub's answers are untrusted (SECURITY.md, rule 5): each is checked against its form, and only the
 // repository's name reaches gh's route. Reads the issues through gh (GITHUB_REPOSITORY and
 // GH_TOKEN where GitHub's job sets them; else the repository origin names, or, in the core, its own address, and gh's
 // sign-in); writes the progress file with --clear alone.
 //
-//   node core/scripts/queue.mjs           the open lines in order, and the next: the first that waits on nothing open
+//   node core/scripts/queue.mjs           the open lines in order, and every line free to start: each that waits on
+//                                         no open line whose code it needs, with the open lines it merges after
 //   node core/scripts/queue.mjs --clear   takes out the line of each closed issue, in the pull request that changes
 //                                         the file
 //   node core/scripts/queue.mjs --check   on a pull request that changes the file: fails where a line of a closed issue
@@ -53,19 +57,31 @@ function named(text, strict) {
     else { kept = true; issues.push(from, to); }
     return " ";
   });
-  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) issues.push(Number(m[1]), ...[...m[2].matchAll(/\d{1,9}/gu)].map(Number));
+  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) { issues.push(Number(m[1])); for (const n of m[2].matchAll(/\d{1,9}/gu)) issues.push(Number(n[0])); }
   const left = rest.replace(/#\d{1,9}\b/gu, " ").replace(/\b(?:points?|steps?|cases?|parts?)\b[^#]*/giu, " ").replace(/\b(?:and|or)\b|[,;&+/]/giu, " ").trim();
   return { issues: [...new Set(issues)], kept: kept || (strict && left !== "") };
 }
 // What a line waits on beyond the issues it names: its words with each reference ("#n", "#n's points 1 to 3") and the
 // words that join them taken out; a line whose words keep anything else (a hold, the owner's word) still waits.
-const beyond = words => String(words).replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ").replace(/\b(?:and|after|then|or)\b|[,;.]/gu, " ").trim();
+const beyond = words => String(words).replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ").replace(/\b(?:and|after|then|or)\b|[,;.]/giu, " ").trim();
 
-// The lines of a progress file's text, in order: { at, text, issues, waits, words, owner }: `at` its index among the
+// What a line waits on, read in its two forms: { waits, after }, `after` the numbers each clause (up to a ";") names
+// after the word "after", `waits` the rest.
+function waitsOf(words) {
+  const waits = [], after = [];
+  for (const clause of String(words).split(";")) {
+    const at = clause.search(/\bafter\b/iu);
+    for (const n of numbers(at < 0 ? clause : clause.slice(0, at))) waits.push(n);
+    if (at >= 0) for (const n of numbers(clause.slice(at))) after.push(n);
+  }
+  return { waits: [...new Set(waits)], after: [...new Set(after)] };
+}
+
+// The lines of a progress file's text, in order: { at, text, issues, waits, after, words, owner }: `at` its index among the
 // text's lines, `span` how many it takes (an item's wrapped text and the items under it); `issues` the issues it names first (a row's first cell; an item's text before what it waits on);
 // `kept` whether they could not be read whole, a line that never goes by itself;
-// `waits` the numbers what it waits on names (a row's last cell, or what an item names after "waits on"), `words`
-// that text; `owner` whether a row's second cell holds it for the owner ("the owner", AGENTS.md, "The queue").
+// `waits` the numbers what it waits on names (a row's last cell, or what an item names after "waits on") whose code it
+// needs, `after` those it only merges after (waitsOf), `words` that text; `owner` whether a row's second cell holds it for the owner ("the owner", AGENTS.md, "The queue").
 export function linesOf(text) {
   const raw = String(text ?? "").split("\n"), all = raw.map(l => l.replace(/\r$/u, ""));
   return all.map((plain, at) => {
@@ -75,7 +91,7 @@ export function linesOf(text) {
     if (!head?.issues.length) return null;
     const cells = row ? plain.split("|").slice(1, -1) : [];
     const words = (row ? cells.at(-1) ?? "" : /\bwaits\s+on\b(.*)$/iu.exec(whole)?.[1] ?? "").trim();
-    return { at, span, text: raw[at], issues: head.issues, kept: head.kept, waits: numbers(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
+    return { at, span, text: raw[at], issues: head.issues, kept: head.kept, ...waitsOf(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
   }).filter(Boolean);
 }
 // What an item at `at` spans: { span, wraps }, `span` itself and each line after it indented past its bullet (its
@@ -95,16 +111,16 @@ function wrapped(all, at, indent) {
 }
 
 // The progress file as its readers take it, given `closed` (a number => whether that issue or pull request has
-// closed): { open, gone, stale, next }, `gone` the lines all of whose issues have closed, `stale` the lines kept, their
-// issues not read whole, though each issue read has closed, which only a hand takes out, `next` the first open line,
-// not stale, that no
-// one holds for the owner and that waits on nothing open (what it waits on empty, or naming only what has closed and
-// nothing else, such as a hold), or null.
+// closed): { open, gone, stale, free, next }, `gone` the lines all of whose issues have closed, `stale` the lines kept,
+// their issues not read whole, though each issue read has closed, which only a hand takes out, `free` the open lines
+// free to start: not stale, held for the owner by no one, and waiting on no open line whose code it needs (what it
+// waits on empty, or naming, outside its "after", only what has closed, and nothing else, such as a hold), `next` the
+// first of them, or null.
 export function read(text, closed) {
   const lines = linesOf(text), done = l => !l.kept && l.issues.every(closed);
   const gone = lines.filter(done), open = lines.filter(l => !done(l)), stale = open.filter(l => l.kept && l.issues.every(closed));
-  const free = l => !l.owner && !stale.includes(l) && l.waits.every(closed) && beyond(l.words) === "";
-  return { open, gone, stale, next: open.find(free) ?? null };
+  const free = open.filter(l => !l.owner && !stale.includes(l) && l.waits.every(closed) && beyond(l.words) === "");
+  return { open, gone, stale, free, next: free[0] ?? null };
 }
 
 // The text with each line all of whose issues have closed taken out, and nothing else changed.
@@ -170,9 +186,10 @@ export function command(flag, at) {
   const FILE = at.file ?? "QUEUE.md", got = readIn(flag, at, FILE);
   if (got.fail) return { status: 1, out: got.fail };
   if (flag === "--check") return checking(FILE, got, at);
-  const { open, gone, stale, next } = got.all;
+  const { open, gone, free } = got.all;
   if (flag === "--clear") return clearing(FILE, got, at);
-  const last = [`${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), which the next pull request that changes the queue takes out` : ""}`, next ? `next: ${next.issues.map(n => `#${n}`).join(" and ")}` : "next: none that a session takes waits on nothing open"];
+  const ahead = l => l.after.filter(n => !got.closed(n)), startable = free.map(l => `${l.issues.map(n => `#${n}`).join(" and ")}${ahead(l).length ? ` (merges after ${ahead(l).map(n => `#${n}`).join(", ")})` : ""}`);
+  const last = [`${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), which the next pull request that changes the queue takes out` : ""}`, free.length ? `free to start, ${free.length}: ${startable.join("; ")}` : "free to start: none that a session takes waits on no open line whose code it needs"];
   return { status: 0, out: [...open.map(l => l.text), ...last].join("\n") };
 }
 const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")).join(", ");

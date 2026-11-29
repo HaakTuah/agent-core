@@ -45,7 +45,7 @@ one declared entrance.
   It does not mean more systems than someone could describe in a sentence each, a fixed name for the layers inside
   one, or a rewrite to reach them: what then crosses is listed in the baseline. Reason: where most files reach into
   one shared middle, each feature touches the middle, a builder reads widely before it changes anything, and lanes
-  cannot run side by side, so the work becomes *one at a time*. Held by the shape check, which, once a project names
+  cannot run side by side, so the work merges one change after another. Held by the shape check, which, once a project names
   a system, fails a new file of code that lies in none, and says on every run how many old ones do; and by the
   audit's first question.
 - **Between systems, absolute for new code:**
