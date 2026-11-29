@@ -1,5 +1,5 @@
 {
-  "rule": "tasks/choices.md: A move has an end and states its cost",
+  "rule": "tasks/moves.md: A move has an end and states its cost",
   "mark": "check",
   "why": "neither the state report nor the look reads a move in steps (#548): with a label for a move's issue, the look could keep an issue for one with no step merged in 30 days, in part; the cost its last pull request states stays the review's",
   "form": "\"a move's issue carries the label `move`; each step's pull request names it on a line `Move: #<n>, <share>% moved`, and the one that ends or stops it a line `Move cost: <n> tokens, estimate <m> tokens`, from `core/scripts/core-cost.mjs --pulls`\", which the look reads exactly, keeping an issue for an open issue so labelled whose last step merged more than 30 days ago, and a check of the description reads exactly on a pull request that closes such an issue; it changes what the rule asks (a label and fixed lines, where today the share and the cost are written in any words), so it goes to the owner (#1118, point 2); whether the share counted is true, and the owner's choice, stay a reading"
