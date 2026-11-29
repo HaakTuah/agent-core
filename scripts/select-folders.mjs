@@ -27,6 +27,8 @@ const OWN = /(?<![\w$])(?:__dirname|__file__|import\.meta\.(?:dirname|url))(?![\
 // A variable's assignment, a line that opens with it (its name, then what it is given), and a string that only climbs
 // (`..`, `../..`): anchored, so that a line of many names and colons is read once from its start.
 const ASSIGN = /^\s*(?:(?:const|let|var|export)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]*)?=(?![=>])\s*(.*)$/u;
+// A call that lists, handed a name first: `readdirSync(here, …)`.
+const HANDED = new RegExp(`${LISTS.source}\\s*([A-Za-z_$][\\w$]*)\\s*[,)]`, "gu");
 const CLIMB = /^\.\.(?:\/\.\.)*\/?$/u;
 
 // Cut `s` at each piece of code between `open` and `}`: one scan, each `}` looked for once from its opening, so a
@@ -80,7 +82,7 @@ export function listed(file, text, { by, under, pace = () => {}, long = 0 }) {
   if (lines.some((l) => OWN.test(l))) dirs.add(own);
   if (ROOT.test(text)) dirs.add(".");
   const here = places(all, own, pace);
-  for (const line of lines) for (const [name, dir] of here) if (handed(line, name, true)) dirs.add(dir);
+  for (const line of lines) for (const [, name] of line.matchAll(HANDED)) { pace(); if (here.has(name)) dirs.add(here.get(name)); }
   for (const dir of strung(all, own, most, by, under, pace)) dirs.add(dir);
   for (const dir of dirs) { pace(); for (const f of under.get(dir) ?? []) if (f !== file) out.add(f); }
   return out;
@@ -106,7 +108,7 @@ function places(all, own, pace) {
     if (!name) continue;
     pace();
     const strings = [...rhs.matchAll(STRING)].map((m) => m[3]);
-    let dir = OWN.test(rhs) ? own : [...here].find(([n]) => handed(rhs, n))?.[1];
+    let dir = OWN.test(rhs) ? own : [...rhs.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/gu)].map(([n]) => here.get(n)).find((d) => d !== undefined);
     if (dir === undefined) continue;
     // (a climb the strings do not show, `.parent.parent` or `dirname(dirname(…))`, is not followed: the root, which holds every folder above, stands for it)
     if (OWN.test(rhs) && (rhs.match(/\.parent(?![\w$])|(?<![\w$])dirname\s*\(/gu)?.length ?? 0) > (/__file__|import\.meta\.url/u.test(rhs) ? 1 : 0)) { here.set(name, "."); continue; }
@@ -114,12 +116,6 @@ function places(all, own, pace) {
     if (dir !== undefined && dir !== ".." && !dir.startsWith("../")) here.set(name, dir);
   }
   return here;
-}
-
-// The variable `name`, as an identifier, in `line`; `alone`, handed alone to a call that lists.
-function handed(line, name, alone = false) {
-  const id = `(?<![\\w$.])${name.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}(?![\\w$])`;
-  return new RegExp(alone ? `${LISTS.source}\\s*${id}\\s*[,)]` : id, "u").test(line);
 }
 
 // The folders a string `s` of `line`, in a file of the folder `own`, names: by its path from the root or from `own`, or

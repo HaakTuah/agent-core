@@ -84,6 +84,7 @@ const lined = (line, runs) => linear(n => () => listed("t-test.js", line(n), fol
 for (const [what, line] of [["many names and colons, no `=`", n => `fs.readdirSync({${"k:1,".repeat(n / 4)}});\n`],
   ["many openings of a template and no closing", n => `fs.readdirSync(\`${"${".repeat(n / 2)}a\`);\n`],
   ["many `{` of an f-string and no closing", n => `os.listdir(f"${"{".repeat(n)}a")\n`],
+  ["many variables from the file's own place, each listing handed another", n => Array.from({ length: n / 30 }, (_, k) => `v${k} = __dirname;\nfs.readdirSync(q);\n`).join("")],
   ["many assignments", n => `${"a = b; ".repeat(n / 7)}\nfs.readdirSync(a);\n`]]) {
   const run = lined(line, 5);
   ok(run.right && run.linear, `a line of ${what} is read in time that grows with its length`, run.shown);
