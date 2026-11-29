@@ -409,11 +409,7 @@ for (const [given, what] of [[{ CORE_HOST_ANSWERS: hostSays() }, "the test's sta
 const pinned = /[0-9a-f]{40}/u.exec(read(p, "core-manifest.md"))[0], givenTrial = unanswered({ CORE_PRIVATE: "false" }, "--trial", pinned), standInTrial = unanswered({ CORE_HOST_ANSWERS: hostSays() }, "--trial", pinned);
 ok(/^1\n/.test(givenTrial) && !/kind or values cannot be read/.test(givenTrial) && /^read as public from CORE_PRIVATE, as the host gave this machine no answer$/mu.test(givenTrial) && /^trial answer: \{"commit":"[0-9a-f]{40}","pure":true/mu.test(givenTrial) && !givenTrial.includes("sha=")
   && /NOT PURE[^\n]*kind or values cannot be read/.test(standInTrial) && !/from CORE_PRIVATE/.test(standInTrial), "  a trial's reading takes CORE_PRIVATE where the host gave no answer, and says so, never the test's stand-in", `${givenTrial}\n${standInTrial}`);
-// (nor where the host answers, whatever CORE_PRIVATE says, nor one out of its form: #1420)
-const privateEvent = path.join(tmp, "event-private.json");
-fs.writeFileSync(privateEvent, JSON.stringify({ repository: { full_name: "someone/project", private: true } }));
-const hostTrial = unanswered({ GITHUB_EVENT_PATH: privateEvent }, "--trial", pinned), overTrial = unanswered({ GITHUB_EVENT_PATH: privateEvent, CORE_PRIVATE: "false" }, "--trial", pinned);
-ok(/^1\n/.test(overTrial) && overTrial === hostTrial && !/from CORE_PRIVATE/.test(overTrial) && /^trial answer: /mu.test(overTrial), "  nor where the host answers private and CORE_PRIVATE says false: the host's answer stands, as with none given", `${overTrial}\n${hostTrial}`);
+// (nor one out of its form, with no answer from the host; where the host answers, below with a private project's sync: #1420)
 const unformedTrial = unanswered({ CORE_PRIVATE: "TRUE" }, "--trial", pinned);
 ok(/^1\n/.test(unformedTrial) && /NOT PURE[^\n]*kind or values cannot be read/.test(unformedTrial) && !/from CORE_PRIVATE/.test(unformedTrial), "  nor where CORE_PRIVATE is out of its form (TRUE), with no answer from the host", unformedTrial);
 git(p, "push", "-q", "-f", "origin", `${base}:main`);
@@ -456,7 +452,7 @@ converged(false);
 git(p, "add", "-A");
 git(p, "commit", "-q", "-m", "the kit's calls, as a public project's");
 const publicMain = git(p, "rev-parse", "HEAD");
-const drops = (what, change, isPure, said) => {
+const drops = (what, change, isPure, said, after = () => {}) => {
   git(p, "push", "-q", "-f", "origin", `${publicMain}:refs/heads/main`);
   git(p, "checkout", "-q", "-B", "sync-drops", publicMain);
   git(p, "checkout", "-q", LEGIT, "--", ".");
@@ -467,12 +463,20 @@ const drops = (what, change, isPure, said) => {
   git(p, "commit", "-q", "-m", "the sync, as a private project's");
   const r = asHost(true, pure);
   ok(isPure ? r.status === 0 && /taken out: [^\n]*copies\.yml/.test(taken) : r.status === 1 && said.test(r.out), `${what}: ${isPure ? "" : "not "}pure`, `${taken}\n${r.out}`);
+  after();
   git(p, "push", "-q", "-f", "origin", `${base}:main`);
   git(p, "checkout", "-q", "sync");
   git(p, "reset", "-q", "--hard", LEGIT);
   git(p, "clean", "-q", "-fd");
 };
-drops("a private project's sync that writes core.yml's one job and takes out the calls it folds", () => {}, true);
+// (a trial's reading of it, the host answering private while CORE_PRIVATE says false: the host's answer stands, so it is
+// pure, where read as public it is not; #1420)
+drops("a private project's sync that writes core.yml's one job and takes out the calls it folds", () => {}, true, undefined, () => {
+  const pin = /[0-9a-f]{40}/u.exec(read(p, "core-manifest.md"))[0], trial = given => unanswered({ GITHUB_EVENT_PATH: event, ...given }, "--trial", pin);
+  const over = asHost(true, () => trial({ CORE_PRIVATE: "false" })), asPublic = asHost(false, () => trial({}));
+  ok(/^trial answer: \{"commit":"[0-9a-f]{40}","pure":true/mu.test(over) && !/from CORE_PRIVATE/.test(over) && /^trial answer: \{"commit":"[0-9a-f]{40}","pure":false/mu.test(asPublic),
+    "  and a trial's reading of it, the host answering private while CORE_PRIVATE says false, takes the host's answer: pure, where read as public it is not", `${over}\n${asPublic}`);
+});
 drops("  the same deletions with core.yml left as main holds it", () => git(p, "checkout", "-q", publicMain, "--", ".github/workflows/core.yml"), false, /NOT PURE[^\n]*copies\.yml: deleted, and not a workflow of the core's whose check the one job/);
 drops("  a deletion of the licence check, which the one job does not run", () => fs.rmSync(path.join(p, ".github/workflows/licences.yml"), { force: true }), false, /NOT PURE[^\n]*licences\.yml: deleted/);
 // a file's executable bit: one the core marks, lost, is no difference to either (a copy made on Windows by a sync from
