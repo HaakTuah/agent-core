@@ -115,7 +115,7 @@ function places(all, own, pace) {
 
 // The variable `name`, as an identifier, in `line`; `alone`, handed alone to a call that lists.
 function handed(line, name, alone = false) {
-  const id = `(?<![\\w$.])${name.replace(/\$/gu, "\\$")}(?![\\w$])`;
+  const id = `(?<![\\w$.])${name.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}(?![\\w$])`;
   return new RegExp(alone ? `${LISTS.source}\\s*${id}\\s*[,)]` : id, "u").test(line);
 }
 
