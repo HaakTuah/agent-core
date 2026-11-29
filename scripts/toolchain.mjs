@@ -2,7 +2,7 @@
 // The toolchain a project pins, fetched for a release's trial at set-up (#1361, point 21; core-changes/releases.md,
 // "The trial's machine fetches what a project pins"), as scripts/node.sh fetches Node: one exact version, taken only
 // where the list SDKS below holds its checksum for this machine, and checked against it before anything of it runs; and,
-// beside it, the npm the release's own checks need, where the machine's own is older (#1598, point 2; NPM below). The
+// beside it, the npm the release's own checks need, where the machine's own is older (#1598, point 2; NPM_LOCK below). The
 // one pin it reads is the .NET SDK a project's global.json names ("sdk": { "version" }), at that exact version, which
 // meets any "rollForward" the file sets. It reads the global.json at the project's root alone, not one a subfolder's
 // jobs run under. Every dotnet it runs runs from the file system's root, so no global.json of the project's, or of the
@@ -13,8 +13,10 @@
 // machine the list holds no sum for, a host that does not give the file (any status but 200), a sum that differs, or a
 // binary that does not give its version, and nothing is installed: it says so with its mend. It widens no network (only
 // the owner does that) and changes nothing of the project. Safe to run twice; it always exits 0 when it fetches, since
-// it decides nothing: a job wanting what it could not fetch reads alike before and after the update, so it stops no cut
-// (scripts/release-trial.mjs). Node's own modules and the machine's curl and tar.
+// it decides nothing itself: a job wanting an SDK it could not fetch reads alike before and after the update, so it
+// stops no cut, while a check wanting the npm it could not fetch runs before the sync under the machine's own npm and
+// not after it, which the trial's record holds as not run after it ran before, and so holds the cut until the fault is
+// mended (scripts/release-trial.mjs). Node's own modules and the machine's curl, tar and npm.
 //
 //   node <core>/scripts/toolchain.mjs [<project folder>]   fetch what the project pins (default: the current folder),
 //                                                          then the npm the release's checks need
@@ -26,8 +28,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { leadsOut, liesOutside, parseBounded } from "./guards.mjs";
-import { before, npmReadsAll } from "./npm-reads.mjs";
+import { NPM_KEYLESS, before } from "./npm-reads.mjs";
 import { started } from "./started.mjs";
 
 export const HOST = "builds.dotnet.microsoft.com";
@@ -168,88 +171,104 @@ export function pinned({ project = process.cwd(), list = SDKS, home = os.homedir
 }
 
 // The npm the trial's runs are given where the machine's own is older (#1598, point 2): the one the Node of
-// .node-version (26.13.0) brings, as the release's own checks run on the host's runners, which reads every setting the
-// signature check gives (npm-reads.mjs) and checks a package whose provenance is keyless, as an older npm does not. Its
-// archive from the registry's own address for it, the host node.sh fetches Node from, and the integrity the registry
-// gives (`npm view npm@<version> dist.integrity`), the review reading it against the same; moved with .node-version.
-export const NPM = { version: "11.20.0", url: "https://registry.npmjs.org/npm/-/npm-11.20.0.tgz", integrity: "sha512-dF3EDFwbYN+N5RUip+ZYDe0NeURK5BgqKOcvT1iNtUYhTMTl0FwWhBuXrS7KtXyduqyTMS5aaQaregnHDAxNgw==" };
+// .node-version brings, as the release's own checks run on the host's runners. It stands in a lock file of its own in
+// npm's form, in NPM_LOCK (tests/trial-npm/, which no copy carries), whose package list names it alone, so that
+// Dependabot's alerts and the licence check read it (floor rule 15), moved with .node-version (.github/versions.json);
+// the machine's own npm installs it from that lock file with `npm ci`, which checks its integrity, running no install
+// script, to a folder outside every repository.
+export const NPM_LOCK = fileURLToPath(new URL("../tests/trial-npm/", import.meta.url));
 export const NPM_HOST = "registry.npmjs.org";
-const npmUrlOf = version => `https://${NPM_HOST}/npm/-/npm-${version}.tgz`;
-const NPM_MEND = "Mend: give NPM in scripts/toolchain.mjs the npm the Node of .node-version brings, its registry address and the integrity `npm view npm@<its version> dist.integrity` gives, in a pull request of the core";
-const NPM_NOT = "Mend: none here; tell the owner, and the trial's record names the check that needs it as not run after the sync for this machine's npm.";
+const NPM_FILES = ["package.json", "package-lock.json", ".npmrc"];
+const NPM_MOST = 256 * 1024;
+const NPM_MEND = "Mend: write tests/trial-npm/'s lock file anew with npm, as .github/versions.json's update of Node says, in a pull request of the core";
+const NPM_NOT = "Mend: none here; tell the owner. The trial's record then holds the check that needs it as not run after the sync though it ran before, which holds the cut until the owner allows its host or the fault is mended (scripts/release-trial.mjs).";
 
-// The npm entry in its one form, at or above the least npm the signature check reads whole: what is wrong, or "".
+// The npm entry in its one form, at or above the least npm that checks a package whose provenance is keyless
+// (npm-reads.mjs), which reads every setting the signature check gives too: what is wrong, or "".
 export function npmFormed(entry) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return "the npm entry is not an object";
   const keys = Object.keys(entry).sort().join();
-  if (keys !== "integrity,url,version") return `the npm entry has the keys ${keys || "none"}, not exactly version, url and integrity`;
+  if (keys !== "bins,integrity,name,url,version") return `the npm entry has the keys ${keys || "none"}, not exactly name, version, url, integrity and bins`;
+  if (typeof entry.name !== "string" || !/^[a-z][a-z0-9-]{0,63}$/u.test(entry.name)) return `the package ${JSON.stringify(entry.name)} is not one unscoped name`;
   if (typeof entry.version !== "string" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/u.test(entry.version)) return `the npm version ${JSON.stringify(entry.version)} is not one release's exact version`;
-  if (before(entry.version, npmReadsAll())) return `npm ${entry.version} comes before ${npmReadsAll()}, the least that reads every setting the signature check gives`;
-  if (entry.url !== npmUrlOf(entry.version)) return `the url of npm ${entry.version} is not ${npmUrlOf(entry.version)}`;
+  if (before(entry.version, NPM_KEYLESS)) return `npm ${entry.version} comes before ${NPM_KEYLESS}, the least that checks a package whose provenance is keyless`;
+  const url = `https://${NPM_HOST}/${entry.name}/-/${entry.name}-${entry.version}.tgz`;
+  if (entry.url !== url) return `the address of npm ${entry.version} is not ${url}`;
   if (typeof entry.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(entry.integrity)) return `the integrity of npm ${entry.version} is not a SHA-512 in the registry's form`;
+  if (!Array.isArray(entry.bins) || !entry.bins.includes(entry.name) || !entry.bins.every(b => /^[a-z][a-z0-9-]{0,63}$/u.test(b))) return `the programs npm ${entry.version} links are not plain names that include its own`;
   return "";
 }
 
-// (the version the npm in `root` gives, run by this Node from the file system's root; "" where there is none)
-// (each path is written whole, to the script it leads to, so the licence scan reads none as a call of npm; a link in
-// bin is named by its script, npm-cli.js giving bin/npm)
-const CLIS = ["lib/node_modules/npm/bin/npm-cli.js", "lib/node_modules/npm/bin/npx-cli.js"];
-const npmCli = root => path.join(root, CLIS[0]);
-const linkOf = (root, cli) => path.join(root, "bin", path.basename(cli, "-cli.js"));
-const npmSays = (root, env) => (fs.existsSync(npmCli(root)) && fs.existsSync(linkOf(root, CLIS[0])) ? run(process.execPath, [npmCli(root), "--version"], env).stdout?.trim() ?? "" : "");
+// The npm the lock file in `folder` names: its package list's one dependency at an exact version, and that package's
+// entry in the lock (its version, address, integrity and the programs it links), in its form; or { wrong }.
+export function npmLocked(folder = NPM_LOCK) {
+  const read = file => {
+    const at = path.join(folder, file), stat = fs.statSync(at, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size > NPM_MOST) throw new Error(`${file} is not a plain file of ${NPM_MOST} bytes at most`);
+    return parseBounded(fs.readFileSync(at, "utf8"));
+  };
+  let list, lock;
+  try { [list, lock] = [read("package.json"), read("package-lock.json")]; } catch (e) { return { wrong: `its lock file could not be read: ${e.message}` }; }
+  const deps = Object.entries(list?.dependencies ?? {});
+  if (deps.length !== 1 || Object.keys(list).some(k => /dependencies$/iu.test(k) && k !== "dependencies")) return { wrong: "its package list names not exactly one package, in its dependencies alone" };
+  const [[name, wanted]] = deps;
+  const e = lock?.packages?.[`node_modules/${name}`];
+  if (!e || e.version !== wanted) return { wrong: `its lock file holds no ${name} at ${JSON.stringify(wanted)}, the version its package list names` };
+  const entry = { name, version: e.version, url: e.resolved, integrity: e.integrity, bins: Object.keys(e.bin ?? {}) };
+  const wrong = npmFormed(entry);
+  return wrong ? { wrong } : entry;
+}
 
-// Fetch npm's archive beside `root`, check it by the entry's integrity before it is opened, lay it out as a global
-// install is (lib/node_modules/npm, with bin/npm and bin/npx leading to its scripts) and run it; only then does it take
-// root's place. What went wrong, or "".
+// (the version each program the npm in `root` links gives, run through its link as the trial's runs run it, from the
+// file system's root; "" where one is missing or gives none)
+const binOf = root => path.join(root, "node_modules", ".bin");
+const npmSays = (root, npm, env) => {
+  const said = npm.bins.map(b => (fs.existsSync(path.join(binOf(root), b)) ? run(path.join(binOf(root), b), ["--version"], env).stdout?.trim() ?? "" : ""));
+  return said.every(v => v === said[0]) ? said[0] : "";
+};
+
+// Install the lock's npm in a folder beside `root` with the machine's own npm, from the lock file alone (npm ci checks
+// each archive by the lock's integrity), no install script run, no address but the registry's taken, then run each
+// program it links; only then does it take root's place. What went wrong, or "".
 function installNpm(npm, root, env) {
   fs.mkdirSync(path.dirname(root), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(path.dirname(root), ".fetch-"));
   try {
-    const archive = path.join(tmp, "npm.tgz"), out = path.join(tmp, "out"), made = path.join(tmp, "laid-out");
-    const got = download(npm.url, archive, env);
-    if (got.error || got.status !== 0) return `${NPM_HOST} did not give it: ${why(got, "curl")}). Mend: where this machine's network does not allow ${NPM_HOST}, only the owner can allow it, in the environment's settings; until then the trial's record names the check that needs it as not run after the sync for this machine's npm.`;
-    const code = got.stdout?.trim() ?? "";
-    if (code !== "200") return `${NPM_HOST} answered ${/^\d{3}$/u.test(code) ? code : "no status"}, not the file, which may have moved; nothing of it was opened). Mend: tell the owner; the entry is mended in a pull request of the core, from \`npm view npm@${npm.version} dist.tarball dist.integrity\`.`;
-    const sum = `sha512-${crypto.createHash("sha512").update(fs.readFileSync(archive)).digest("base64")}`;
-    if (sum !== npm.integrity) return `its download's SHA-512 is ${sum}, not the core's entry's ${npm.integrity}; nothing of it was opened). Mend: tell the owner, since the registry's file differs from what the core pinned; fetch nothing else in its place.`;
-    fs.mkdirSync(out);
-    const untar = run("tar", ["-xzf", archive, "-C", out, "--no-same-owner"], env);
-    if (untar.error || untar.status !== 0) return `its archive could not be opened: ${why(untar, "tar")}). ${NPM_NOT}`;
-    const pkg = path.join(out, "package");
-    if (!fs.lstatSync(path.join(pkg, "bin", "npm-cli.js"), { throwIfNoEntry: false })?.isFile()) return `its archive holds no package/bin/npm-cli.js). ${NPM_NOT}`;
-    const laidOut = path.dirname(path.dirname(npmCli(made)));
-    fs.mkdirSync(path.dirname(laidOut), { recursive: true });
-    fs.mkdirSync(path.join(made, "bin"));
-    fs.renameSync(pkg, laidOut);
-    for (const cli of CLIS) fs.symlinkSync(path.join("..", cli), linkOf(made, cli));
-    const said = npmSays(made, env);
-    if (said !== npm.version) return `it gave ${JSON.stringify(said || "nothing")} as its version). ${NPM_NOT}`;
+    const made = path.join(tmp, "made");
+    fs.mkdirSync(made);
+    for (const file of NPM_FILES) fs.copyFileSync(path.join(NPM_LOCK, file), path.join(made, file));
+    const got = run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--prefix", made], env);
+    if (got.error || got.status !== 0) {
+      const said = (got.stderr ?? "").split(/\r?\n/u).find(l => /\bE[A-Z0-9]{3,}\b/u.test(l))?.trim().slice(0, 300) || why(got, "npm ci");
+      if (/EINTEGRITY/u.test(said)) return `npm ci found its download's integrity is not the lock file's: ${said}; nothing of it was run). Mend: tell the owner, since the registry's file differs from what the core pinned; fetch nothing else in its place.`;
+      return `the machine's npm could not install it from the lock file: ${said}). Mend: where this machine's network does not allow ${NPM_HOST}, only the owner can allow it, in the environment's settings; until then the trial's record holds the check that needs it as not run after the sync though it ran before, which holds the cut.`;
+    }
+    const said = npmSays(made, npm, env);
+    if (said !== npm.version) return `the programs it links gave ${JSON.stringify(said || "nothing")} as its version, or not each the same). ${NPM_NOT}`;
     fs.rmSync(root, { recursive: true, force: true });
     fs.renameSync(made, root);
     return "";
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-// The npm the trial's runs are given: { lines, vars }, `vars` null where nothing is to be set (the machine's own at or
-// above the entry's, or nothing fetched), else the PATH that puts the fetched npm first, as the line printed says.
-export function npmFetched({ project = process.cwd(), npm = NPM, home = os.homedir(), env = process.env, platform = process.platform } = {}) {
-  const none = line => ({ lines: [line], vars: null });
-  const wrong = npmFormed(npm);
-  if (wrong) return none(`NOT FETCHED: npm (the core's entry could not be read: ${wrong}). ${NPM_MEND}.`);
+// The npm the trial's runs are given, where the machine's own is older than the lock's: the lines to print, the last
+// saying what to export for both runs where npm was fetched or found.
+export function npmFetched({ project = process.cwd(), folder = NPM_LOCK, home = os.homedir(), env = process.env, platform = process.platform } = {}) {
+  const npm = npmLocked(folder);
+  if (npm.wrong) return [`NOT FETCHED: npm (the core's lock file for it, tests/trial-npm/, ${npm.wrong}). ${NPM_MEND}. ${NPM_NOT}`];
   const { version } = npm;
   const own = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.exec(run("npm", ["--version"], env).stdout?.trim() ?? "")?.[0] ?? "";
-  if (own && !before(own, version)) return none(`toolchain: npm ${own} is the machine's own, at or above ${version}; nothing fetched`);
-  const was = own ? `the machine's own is ${own}` : "the machine has none whose version could be read";
-  if (platform === "win32") return none(`NOT FETCHED: npm ${version} (${was}; this script lays npm out with links, which it does not make on Windows, where no trial machine runs). ${NPM_NOT}`);
+  if (own && !before(own, version)) return [`toolchain: npm ${own} is the machine's own, at or above ${version}; nothing fetched`];
+  if (!own) return [`NOT FETCHED: npm ${version} (the machine has no npm whose version could be read, to install it with). ${NPM_NOT}`];
+  if (platform === "win32") return [`NOT FETCHED: npm ${version} (the machine's own is ${own}; the line this script prints is for a POSIX shell, and no trial machine runs Windows). ${NPM_NOT}`];
   const root = path.resolve(home, ".agent-core", "toolchains", `npm-${version}`);
-  if (!liesOutside(project, root)) return none(`NOT FETCHED: npm ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.`);
-  const bin = path.join(root, "bin");
-  const vars = { PATH: `${bin}${path.delimiter}${env.PATH ?? ""}` };
-  const exported = `for the trial's runs: export PATH=${quoted(bin)}:"$PATH"`;
-  // (a folder fetched before is trusted as the machine's own npm is, but only at the entry's version)
-  if (npmSays(root, env) === version) return { lines: [`toolchain: npm ${version} present in ${root} (${was}); ${exported}`], vars };
+  if (!liesOutside(project, root)) return [`NOT FETCHED: npm ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.`];
+  const exported = `for the trial's runs: export PATH=${quoted(binOf(root))}:"$PATH"`;
+  // (a folder fetched before is trusted as the machine's own npm is, but only where each program it links gives the
+  // lock's version: SECURITY.md says so)
+  if (npmSays(root, npm, env) === version) return [`toolchain: npm ${version} present in ${root} (the machine's own is ${own}); ${exported}`];
   const failed = installNpm(npm, root, env);
-  return failed ? none(`NOT FETCHED: npm ${version} (${was}; ${failed}`) : { lines: [`toolchain: npm ${version} fetched to ${root}, its SHA-512 as the core's entry holds it (${was}); ${exported}`], vars };
+  return [failed ? `NOT FETCHED: npm ${version} (the machine's own is ${own}; ${failed}` : `toolchain: npm ${version} installed in ${root} from the core's lock file, checked by its integrity (the machine's own is ${own}); ${exported}`];
 }
 
 // The list's entries for an SDK, read from the publisher's release notes for its channel, for a pull request of the core
@@ -275,6 +294,6 @@ if (started(import.meta.url)) {
     console.log(entries.map(e => `  ${JSON.stringify(e).replace(/"(\w+)":/gu, "$1: ").replace(/,(\w+): /gu, ", $1: ").replace(/^\{/u, "{ ").replace(/\}$/u, " }")},`).join("\n"));
   } else {
     const project = path.resolve(args[0] ?? ".");
-    for (const line of [...fetchPinned({ project }), ...npmFetched({ project }).lines]) console.log(line);
+    for (const line of [...fetchPinned({ project }), ...npmFetched({ project })]) console.log(line);
   }
 }

@@ -74,21 +74,30 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   a project's checks, its builder runs `scripts/toolchain.mjs` from the clone of the core under trial on the project's
   clone, which fetches the .NET SDK the project's `global.json` pins exactly, the one pin it reads yet, to a folder
   outside every repository, as `scripts/node.sh` fetches Node: only at a version and for a machine whose SHA-512 the
-  script's own list holds, checked before anything of it runs; the builder sets what its line prints for both runs. Beside
-  it, the same script gives the trial's runs the npm the release's own checks need, the one the Node of `.node-version`
-  brings, where the machine's own is older, fetched to a folder outside every repository only at the version its entry
-  holds and checked against the integrity the entry holds before it is opened (#1598, point 2). The one condition that changes it: the list holds no sum for the pin or the machine, the host does not give the file, what
-  it gives differs from the list's sum or version or does not open, the folder would stand in the project, or the
-  `global.json` is not read. Then nothing is fetched, the line says why with its mend (an entry added in a pull request
-  of the core, as its `--entry` prints it from the publisher's release notes; a host only the owner allows; or, for a
-  file that differs, word to the owner), and the job that needs it reads alike before and after the update, so it stops
-  no cut. Its trigger is the trial of each release. It does not mean a session widens the environment's network, which
-  only the owner does, that a project's pin is changed, that a toolchain is fetched while a check runs, or that the
-  machine's own is replaced. Reason: at release 7's trial a .NET SDK band a project pinned was neither in the
-  distribution's packages nor reachable, and its job failed after the sync for a reason not the release's. Held by
+  script's own list holds, checked before anything of it runs. Beside it, where the machine's own npm is older, the
+  same script gives the trial's runs the npm the release's own checks need, the one the Node of `.node-version` brings
+  (#1598, point 2): it installs, with the machine's own npm, the npm named in the core's lock file for it
+  (`tests/trial-npm/`), checked by that lock file's integrity and running no install script, to a folder outside every
+  repository. The builder sets, for both runs, what each line it prints says to export. The one condition that changes
+  it: the list holds no sum for the pin or the machine, the host does not give the file, what it gives differs from the
+  list's sum or version or does not open, the folder would stand in the project, or the `global.json` is not read; or,
+  for npm, its lock file is not read or names an npm out of form, the machine has no npm to install it with, the host
+  does not give it, its integrity differs, what it installs gives another version, the folder would stand in the
+  project, or the machine runs Windows. Then nothing is fetched, the line says why with its mend (an entry added in a
+  pull request of the core, as its `--entry` prints it from the publisher's release notes, or the lock file written
+  anew; a host only the owner allows; or, for a file that differs, word to the owner), and the job that needs the SDK
+  reads alike before and after the update, so it stops no cut, while a check that needs npm runs before the sync under
+  the machine's own npm and not after it, which the trial's record holds as not run after it ran before, so it holds the
+  cut until the fault is mended. Its trigger is the trial of each release. It does not mean a session widens the
+  environment's network, which only the owner does, that a project's pin is changed, that a toolchain is fetched while
+  a check runs, or that the machine's own is replaced. Reason: at release 7's trial a .NET SDK band a project pinned was
+  neither in the distribution's packages nor reachable, and its job failed after the sync for a reason not the
+  release's; at release 8's, the release's signatures check needed npm 11.15.0 or later, the machine held 10.9.9, and
+  the check ran before the sync and not after it, which held the cut for a reason of the machine's. Held by
   `tests/toolchain-test.mjs` (a pin with no sum, a sum that differs and a host that refuses each fetch nothing; a pin
-  listed is fetched, checked by its sum, outside the project; npm fetched only where the machine's is older, checked by
-  its integrity); that the builder runs it, by nothing yet.
+  listed is fetched, checked by its sum, outside the project; npm installed from its lock file only where the
+  machine's is older, and each of its failures installing nothing) and `tests/trial-brief-test.mjs` (the brief's step
+  sets each line's export for both runs); that the builder runs it, by nothing yet.
   **A trial's brief is written by a tested script** (#1413, point 1). By default the orchestrator gives the builder of a
   release's trial the brief that `node scripts/trial-brief.mjs <the commit under trial>` prints, and adds to it nothing
   but the name of a project of another owner's, given in private by `--other`. The script finds the owner's own

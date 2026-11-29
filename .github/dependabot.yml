@@ -27,6 +27,15 @@ updates:
       packages:
         patterns: ["*"]
         update-types: ["minor", "patch"] # a new major is its own PR (tasks/updates.md)
+  # The npm a release's trial is given where the machine's own is older (scripts/toolchain.mjs; #1598, point 2), in
+  # tests/trial-npm/: no version update, since it moves with .node-version, to the npm that Node brings
+  # (.github/versions.json); its alerts, and a security update for one, still come.
+  - package-ecosystem: "npm"
+    directory: "/tests/trial-npm"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 0
   # The code scan's engine, in .packages/requirements.txt, PyPI's lock form, each wheel by its hash (#546, #654): each
   # update read against its release notes and licence, its hashes taken anew, its wheels' PyPI attestation published by
   # the same as 1.185.0's (GitHub, semgrep/semgrep-proprietary, pro-release.yml; PyPI's integrity API), and the scan's

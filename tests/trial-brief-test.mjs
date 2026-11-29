@@ -44,6 +44,9 @@ ok(/outside every repository/.test(step(0)) && new RegExp(`checkout --detach ${S
 // the toolchain, the run before the sync and the run after it, in that order
 const order = ["toolchain.mjs .", "-before.json", "sync.mjs " + SHA, "pure-sync.mjs --trial " + SHA, "trial-draft.mjs <owner>/<name> <its number> " + SHA, "-after.json", "release.mjs --trial " + SHA].map(s => text.indexOf(s));
 ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), "the toolchain, the run before, the sync, its reading, the draft, the run after and the record come in that order", JSON.stringify(order));
+// (the toolchain prints a line for the pin and one for npm: each line's export is set for both runs, and one that
+// fetches nothing does not stop the next being read; #1598, point 2)
+ok(/the npm the release's checks need/.test(step(2)) && /set, for both runs, what each line says to export/.test(step(2)) && /Where a line fetches nothing, it says why: go on with the next/.test(step(2)) && !/its line/.test(step(2)), "the toolchain's step sets what each line it prints says to export, the SDK's and npm's, for both runs", step(2));
 ok(/--own --own-repository --verdicts <scratch>\/<name>-before\.json/.test(step(3)) && /no check\.mjs, or one without `--verdicts`, and for every project of another owner, run `node <scratch>\/core\/scripts\/check\.mjs`/.test(step(3)), "the run before is the copy's check.mjs, or the release's where the copy has none or the project is another owner's");
 ok(/git stash pop/.test(step(7)) && /never pushed/.test(step(7)) && /--own --own-repository --verdicts <scratch>\/<name>-after\.json/.test(step(7)), "the run after holds the steps' writes, committed and never pushed");
 

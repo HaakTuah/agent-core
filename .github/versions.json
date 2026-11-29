@@ -7,7 +7,7 @@
       "pattern": "(\\d+\\.\\d+\\.\\d+)",
       "days": 7,
       "sameMajor": true,
-      "how": "Put the version in `.node-version` and the SHA-256 of `bin/node` from its `node-linux-x64` and `node-linux-arm64` packages (fetched with `npm pack --ignore-scripts`) in `scripts/node.sh`, with floor rule 7's checks, and in `scripts/toolchain.mjs`'s `NPM` the npm that Node brings, its version, its archive's address and the integrity `npm view npm@<its version> dist.integrity` gives, with an entry of its own in `.github/licences-audit.json`; every project takes it by its sync. A new even-numbered long-term-support Node is the move \"Node\" in `tasks/updates.md` describes, not this."
+      "how": "Put the version in `.node-version` and the SHA-256 of `bin/node` from its `node-linux-x64` and `node-linux-arm64` packages (fetched with `npm pack --ignore-scripts`) in `scripts/node.sh`, with floor rule 7's checks, and in `tests/trial-npm/package.json` the npm that Node brings, at its exact version, its lock file then written afresh in that folder with `npm install --ignore-scripts --package-lock-only --before <the time a week ago>`, which the licence check reads; every project takes it by its sync. A new even-numbered long-term-support Node is the move \"Node\" in `tasks/updates.md` describes, not this."
     },
     {
       "name": "@stryker-mutator/core",
