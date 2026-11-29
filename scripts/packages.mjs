@@ -22,6 +22,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { opener } from "./guards.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 // (the core's own repository, which holds its tests: a copy holds none, .gitattributes keeping them out)
@@ -235,8 +236,8 @@ function selfInstall(install, done) {
 // without the mark a job reads.
 function lastWords(r) {
   const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map(l => l.trim()).filter(Boolean);
-  const said = lines.filter(l => /^(?:FAIL: |::warning::)/u.test(l)).pop() ?? `the installer ended with ${r.status ?? r.signal ?? "no status"}, printing no failure line; to read its words, run \`node ${shownPath(INSTALLER)}\``;
-  return said.replace(/^(?:FAIL: |::warning::)/u, "").replace(/^the core's packages were not installed: /u, "");
+  const said = lines.filter(l => /^(?:FAIL: |(?:[0-9a-f]{32})?::warning::)/u.test(l)).pop() ?? `the installer ended with ${r.status ?? r.signal ?? "no status"}, printing no failure line; to read its words, run \`node ${shownPath(INSTALLER)}\``;
+  return said.replace(/^(?:FAIL: |(?:[0-9a-f]{32})?::warning::)/u, "").replace(/^the core's packages were not installed: /u, "");
 }
 // A path as a step of a job names it, from where the script runs, with "/" between its parts on any system.
 const shownPath = f => (path.relative(process.cwd(), f) || f).split(path.sep).join("/");
@@ -272,7 +273,7 @@ export function notInstalled(name, rel) {
 /** The warning that `what` did not run for want of the package `name`, with why and the mend (notInstalled()). A
  *  warning only: what reads it decides nothing ("Nothing locks a project" in the core's AGENTS.md). */
 export function didNotRun(what, name) {
-  return `::warning::${what}: ${notInstalled(name)}`;
+  return `${opener("warning")}${what}: ${notInstalled(name)}`;
 }
 
 // The failure where no package list of the core's names the package: no install puts it there, so the mend is the core's
@@ -329,7 +330,7 @@ function found(name) {
 // core, whose jobs name what they install, a failure, never a pass. On stderr, which a job reads for its marks as it
 // reads stdout, so that a script whose output a job writes to a file of its own writes no warning there.
 function stopped(why) {
-  console.error(`${own ? "FAIL: " : "::warning::"}the check did not run: ${why}`);
+  console.error(`${own ? "FAIL: " : opener("warning")}the check did not run: ${why}`);
   process.exit(own ? 1 : 0);
 }
 

@@ -98,7 +98,7 @@ function pointers(root, at, whole, said) {
   if (refused) return said.unread("the pointers", `${whole ? "" : `${shown(at)} was not found whole at its pin; `}${refused}`);
   const scripts = fs.realpathSync.native(path.join(root, at, "scripts"));
   const r = spawnSync(process.execPath, [path.join(scripts, "pointers.mjs")], { cwd: root, env: { ...process.env, POINTERS_BASE: "" }, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
-  const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map(l => l.replace(/^::warning::/u, ""));
+  const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map(l => l.replace(/^(?:[0-9a-f]{32})?::warning::/u, ""));
   const notRun = lines.find(l => l.startsWith("The pointer check did not run:"));
   if (notRun) return said.unread("the pointers", notRun);
   const fails = lines.filter(l => l.startsWith("FAIL: "));

@@ -101,6 +101,15 @@ export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\
  *  workflow command opens broken as ": :" and "# #[", also with only characters beyond ASCII between their marks. */
 export const asText = text => oneLine(text).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
 
+// The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
+// with it stands as one of the core's own workflow commands. A script writes each such command behind it (opener); with
+// no printer above it, there is none, and the command is written bare.
+export const MARK = "CORE_PRINTER_MARK";
+/** The mark this process was given, or "" where it was given none of the printer's form. */
+export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+/** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
+export const opener = kind => `${markOf()}::${kind}::`;
+
 /** Text with the user and password of every address in it cut out, up to the last "@" before the address's path
  *  ("git+https://user:pass@host/x" as "git+https://host/x"), so a sign-in a project's file holds in an address is not
  *  printed (floor rule 1). Read as the URL standard reads an address's authority: after one of its special schemes

@@ -1,5 +1,5 @@
 // Tests of scripts/printer.mjs, the one printer of what the core's scripts print into a step's log (#1356): each line of
-// a program's output and errors reads there as text alone, the core's own openers kept; a file the step writes is left
+// a program's output and errors reads there as text alone, the core's own openers kept behind the run's mark alone; a file the step writes is left
 // as the program wrote it; the program's status, signal and a start that failed are passed on; checks.mjs's programs
 // and check.mjs's lines go through it; and every step of the core's workflows that runs a script of the core directly
 // runs it through the printer, as the bash grammar reads the step. Node's own modules, git, and the parser's packages
@@ -9,6 +9,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { asLog, asLogLine, printedSync } from "../scripts/printer.mjs";
@@ -19,27 +20,34 @@ const tmp = scratchDir("printer-test-");
 const PRINTER = path.join(root, "scripts/printer.mjs");
 // (a program that prints what a pull request, an issue or a tool could have written, on each stream, then exits as told)
 const HOSTILE = path.join(tmp, "hostile.mjs");
-fs.writeFileSync(HOSTILE, `console.log("::set-output name=a::b");\nconsole.log("::warning::own %0A x::y");\nconsole.log("::error file=a.js::with parameters");\nconsole.error("  ::stop-commands::t");\nconsole.error("a ##[group]b\\tc");\nprocess.stdout.write("crlf\\r\\nlast");\nprocess.exitCode = Number(process.argv[2] ?? 0);\n`);
+fs.writeFileSync(HOSTILE, `console.log("::set-output name=a::b");\nconsole.log((process.env.CORE_PRINTER_MARK ?? "") + "::warning::own %0A x::y");\nconsole.log("::notice::forged");\nconsole.error("::add-mask::forged");\nconsole.log("::error file=a.js::with parameters");\nconsole.error("  ::stop-commands::t");\nconsole.error("a ##[group]b\\tc");\nprocess.stdout.write("crlf\\r\\nlast");\nprocess.exitCode = Number(process.argv[2] ?? 0);\n`);
 const printed = (args, opts = {}) => spawnSync(process.execPath, [PRINTER, ...args], { encoding: "utf8", ...opts });
-// (no line of a log the runner would read as a command: "::" at its start, after any spaces, or "##[" anywhere)
-const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !/^::(?:error|warning|notice|add-mask)::/u.test(l) || /##\[/u.test(l));
+// (no line of a log the runner would read as a command: "::" at its start, after any spaces, or "##[" anywhere, but the
+// one warning the program wrote behind its mark)
+const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !l.startsWith("::warning::own ") || /##\[/u.test(l));
+// (a mark as the printer makes one, and one of a printer above it)
+const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
 
 // one line, as the log is to read it
 {
   ok(asLogLine("::set-output name=a::b") === ": :set-output name=a: :b" && asLogLine("x ##[error]y") === "x # #[error]y" && asLogLine("\u001b[31mred") === "?[31mred",
     "a line that would set an output, one that holds a command's mark and a control character are written as text alone", asLogLine("::set-output name=a::b"));
-  ok(asLogLine("::warning::own a::b") === "::warning::own a: :b" && asLogLine("::add-mask::name") === "::add-mask::name" && asLogLine("::error file=a::x") === ": :error file=a: :x" && asLogLine("  ::warning::x") === "  : :warning: :x",
-    "the core's own opener stands at a line's start, the rest of its line as text; one with parameters, or behind spaces, is broken", asLogLine("::error file=a::x"));
-  const once = asLog("a\tb::c\r\n::notice::d\n"), twice = asLog(once);
-  ok(once === "a\tb: :c\n::notice::d\n" && twice === once, "a tab is kept, a line's carriage return dropped, and the printer run again changes nothing", JSON.stringify(once));
+  ok(asLogLine(`${M}::warning::own a::b`, M, "") === "::warning::own a: :b" && asLogLine(`${M}::add-mask::name`, M, "") === "::add-mask::name"
+    && asLogLine(`${M}::error file=a::x`, M, "") === `${M}: :error file=a: :x` && asLogLine(`  ${M}::warning::x`, M, "") === `  ${M}: :warning: :x`,
+    "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken", asLogLine(`${M}::error file=a::x`, M, ""));
+  ok(asLogLine("::warning::x", M, "") === ": :warning: :x" && asLogLine(`${ABOVE}::add-mask::x`, M, "") === `${ABOVE}: :add-mask: :x` && asLogLine("::notice::x", "") === ": :notice: :x" && asLogLine("::error::x") === ": :error: :x",
+    "an opener with no mark, or another, is broken, and with no mark given every opener is", asLogLine("::warning::x", M, ""));
+  const once = asLog(`a\tb::c\r\n${M}::notice::d\n`, M, ABOVE), twice = asLog(once, ABOVE, ABOVE);
+  ok(once === `a\tb: :c\n${ABOVE}::notice::d\n` && twice === once, "a tab is kept, a line's carriage return dropped, a kept opener passed on behind the mark above, and a script that prints it again changes nothing", JSON.stringify(once));
 }
 
 // a program run through it, as a step runs one
 {
   const r = printed(["node", HOSTILE, "3"]);
   ok(r.status === 3 && !commandIn(r.stdout) && !commandIn(r.stderr) && /^::warning::own %0A x: :y$/mu.test(r.stdout) && /^: :error file=a\.js: :with parameters$/mu.test(r.stdout)
+    && /^: :notice: :forged$/mu.test(r.stdout) && /^: :add-mask: :forged$/mu.test(r.stderr) && !/[0-9a-f]{32}/u.test(`${r.stdout}${r.stderr}`)
     && /^ {2}: :stop-commands: :t$/mu.test(r.stderr) && /^a # #\[group\]b\tc$/mu.test(r.stderr) && /^crlf\nlast$/mu.test(r.stdout) && !/stop-commands/u.test(r.stdout),
-    "its output and its errors each reach their own stream as text alone, the core's own warning kept, the last line with no line end too, and it exits as the program did", `${r.status}\n${r.stdout}\n${r.stderr}`);
+    "its output and its errors each reach their own stream as text alone, the warning behind the mark kept and its mark taken off, an opener on a later line broken, the last line with no line end too, and it exits as the program did", `${r.status}\n${r.stdout}\n${r.stderr}`);
   const file = path.join(tmp, "env.txt");
   const fd = fs.openSync(file, "w");
   const toFile = spawnSync(process.execPath, [PRINTER, "node", HOSTILE], { stdio: ["ignore", fd, "pipe"], encoding: "utf8" });
@@ -67,6 +75,11 @@ const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !/^::(
   // (the stream of the printer's report is never the program's: what the program writes there is lost, and no failure)
   const forged = printedSync(process.execPath, ["-e", "try { require('fs').writeSync(3, JSON.stringify({ code: 'ENOENT', path: 'some-tool' })); } catch {}"]);
   ok(forged.status === 0 && !forged.error, "a program cannot write the printer's report, so none passes for one not started", JSON.stringify(forged.error));
+  // (a script run through the printer that runs a program through it in turn, as checks.mjs does)
+  const script = `import { printedSync } from ${JSON.stringify(pathToFileURL(PRINTER).href)}; printedSync(process.execPath, [${JSON.stringify(HOSTILE)}]);`;
+  const nested = printed(["node", "--input-type=module", "-e", script]);
+  ok(nested.status === 0 && /^::warning::own %0A x: :y$/mu.test(nested.stdout) && /^: :notice: :forged$/mu.test(nested.stdout) && !commandIn(`${nested.stdout}${nested.stderr}`) && !/[0-9a-f]{32}/u.test(nested.stdout),
+    "a printer below another passes the core's own opener on, which the one above keeps, and breaks the rest", `${nested.stdout}\n${nested.stderr}`);
 }
 
 // checks.mjs passes each program's output through it; check.mjs each line it prints
@@ -79,7 +92,7 @@ const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !/^::(
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" } });
   git("init", "-q", "-b", "main");
   const r = spawnSync(process.execPath, ["core/scripts/checks.mjs", "description", "--description", "description.md"], { cwd: dir, encoding: "utf8" });
-  ok(/^: :set-output name=a: :b$/mu.test(r.stdout) && /^a # #\[group\]b\tc$/mu.test(r.stderr) && !commandIn(`${r.stdout}${r.stderr}`),
+  ok(/^: :set-output name=a: :b$/mu.test(r.stdout) && /^a # #\[group\]b\tc$/mu.test(r.stderr) && !commandIn(`${r.stdout}${r.stderr}`) && /^::warning::own %0A x: :y$/mu.test(r.stdout) && /^: :notice: :forged$/mu.test(r.stdout),
     "checks.mjs: what a check it runs prints reaches the log as text alone", `${r.stdout}\n${r.stderr}`);
   const check = fs.readFileSync(path.join(root, "scripts/check.mjs"), "utf8");
   ok(/^const say = text => console\.log\(asLog\(mask\(text\)\)\);$/mu.test(check) && /^const warn = text => console\.error\(asLog\(mask\(text\)\)\);$/mu.test(check)

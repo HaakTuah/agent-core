@@ -38,7 +38,7 @@ import { readCore, atCopy, hooksAt, manifestText, copyHeld } from "./core-path.m
 import { waysOf } from "./ways.mjs";
 import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
-import { parseBounded, logged, loggedCause } from "./guards.mjs";
+import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
 import { notInstalled, unreached } from "./packages.mjs";
 import { configured } from "./agent-tools-configured.mjs";
 import { describe, show, MAIN, listed } from "./agent-tools-entries.mjs";
@@ -191,7 +191,7 @@ export function printed(root, file, opts) {
   // (the base read once a run, for both)
   const base = opts?.base === undefined ? baseOf(root) : opts.base;
   const { fail, notes } = run(root, file, { ...opts, base }), partly = partlyUnread(root, base);
-  const lines = [...(partly ? [["out", `::warning::${partly}`]] : []), ...notes.map(n => ["out", `note ${logged(n)}`]), ...fail.map(f => ["err", `FAIL: ${logged(f)}`]),
+  const lines = [...(partly ? [["out", `${opener("warning")}${partly}`]] : []), ...notes.map(n => ["out", `note ${logged(n)}`]), ...fail.map(f => ["err", `FAIL: ${logged(f)}`]),
     ["out", fail.length ? `${fail.length} of the agent's own tools not as floor topic 15 asks` : "ok   every tool the project configures for its agents is listed"]];
   return { lines, status: fail.length ? 1 : 0 };
 }

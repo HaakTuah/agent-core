@@ -40,7 +40,7 @@ import fs from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { corePath, ownText, projectAt } from "./core-path.mjs";
-import { logged, loggedAlone } from "./guards.mjs";
+import { logged, loggedAlone, opener } from "./guards.mjs";
 import { checkRules } from "./links.mjs";
 import { markdownReader } from "./markdown.mjs";
 import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.mjs";
@@ -201,9 +201,9 @@ if (LYCHEE) {
   // (the pull request's base, whose tree links.mjs reads only where lychee finds a broken link)
   const base = CORE ? "" : baseCommit();
   tool = checkRules({ program: LYCHEE, rules: RULES, tracked: files, folders: dirs, text, base });
-  if (tool.unread) console.log(`::warning::${logged(`The pointer check could not run lychee on the rule files (${tool.unread}), so their links were read by the core's own reading alone. Mend: run this job again; if it fails again, file it as a fault`)}`);
+  if (tool.unread) console.log(`${opener("warning")}${logged(`The pointer check could not run lychee on the rule files (${tool.unread}), so their links were read by the core's own reading alone. Mend: run this job again; if it fails again, file it as a fault`)}`);
   else { for (const f of tool.read) byTool.add(f); count += tool.count; }
-} else if (!AT) console.log("::warning::The pointer check did not run lychee: it was not fetched here, which only the job's set-up step does (core/scripts/lychee.sh), so the rule files' links were read by the core's own reading alone, which reads no heading after \"#\". Mend: none in a session; the pull request's checks run it");
+} else if (!AT) console.log(opener("warning") + "The pointer check did not run lychee: it was not fetched here, which only the job's set-up step does (core/scripts/lychee.sh), so the rule files' links were read by the core's own reading alone, which reads no heading after \"#\". Mend: none in a session; the pull request's checks run it");
 for (const rf of RULES) {
   const { lines } = parse(rf);
   // (a line that is an import and nothing else, "@<a path to a Markdown file>", leads to that file from the folder it
