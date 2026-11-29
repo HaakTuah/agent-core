@@ -57,7 +57,7 @@ function named(text, strict) {
     else { kept = true; issues.push(from, to); }
     return " ";
   });
-  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) issues.push(Number(m[1]), ...[...m[2].matchAll(/\d{1,9}/gu)].map(Number));
+  for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) { issues.push(Number(m[1])); for (const n of m[2].matchAll(/\d{1,9}/gu)) issues.push(Number(n[0])); }
   const left = rest.replace(/#\d{1,9}\b/gu, " ").replace(/\b(?:points?|steps?|cases?|parts?)\b[^#]*/giu, " ").replace(/\b(?:and|or)\b|[,;&+/]/giu, " ").trim();
   return { issues: [...new Set(issues)], kept: kept || (strict && left !== "") };
 }
