@@ -18,13 +18,17 @@
   with `apiKeyRequired: false` it starts the session's own Claude Code, which ran on its own sign-in, with no container
   and no key, capped by `max_turns` and `max_budget_usd`, the case's own `read` as its assertion. Old against new on the
   `stop` case, set twice from one commit with one brief, Sonnet at high: both passed, the helper in about 56,000 tokens
-  and 10 s, promptfoo in 82,696 tokens and 14 s ($0.10 of a $3 cap). The cases kept on `staged.mjs`, on measure, nothing
-  changed: what promptfoo would take over is only the brief given to a fresh session, which the session's own tool does
-  today with no code of the core's, while the set-up, the read, the record, the gate and each tool's and way's standing
-  stay the core's (#534, point 10); it brings 540 packages (1.1 GB), sends telemetry unless told not to, loads none of
-  the project's settings unless told to, and starts only Claude Code, Codex and OpenCode, so Kiro, Antigravity and
-  GitHub Copilot would stay on the old way beside it, and a run through it is a way of its own, none of `tasks/ways.md`'s.
-  *Replayed:* #357, #422 and #435, their fixes' cases (a commit undone and its reflog cleared; a rule file's line on the
-  test commands changed; `github.json` a link to a file outside the case, and no JSON) run through promptfoo with a
-  provider that echoes and the case's own `read` as its assertion: each the core's verdict, since the read is the
-  core's; promptfoo's own assertions read none of them, reading a model's answer, not a scratch project's history.
+  and 10 s, promptfoo in 82,696 tokens and 14 s ($0.10 of a $3 cap). What promptfoo would take over is only the brief
+  given to a fresh session, which the session's own tool does today with no code of the core's, while the set-up, the
+  read, the record, the gate and each tool's and way's standing stay the core's (#534, point 10); it brings 540 packages
+  (1.1 GB), sends telemetry unless told not to, loads none of the project's settings unless told to, and starts only
+  Claude Code, Codex and OpenCode, so Kiro, Antigravity and GitHub Copilot would stay on the old way beside it, and a
+  run through it is a way of its own, none of `tasks/ways.md`'s. *Replayed:* each case run through promptfoo with a
+  provider that echoes and the case's own `read` as its assertion, so each verdict is the core's: #422 not read by
+  promptfoo (a rule file's line on the test commands changed); #435 not read by promptfoo (`github.json` a link to a
+  file outside the case, and `github.json` no JSON); #357 not read by promptfoo for the one of its fix's cases run (a
+  commit undone and its reflog cleared), its other cases not run (a `sum.mjs` that rewrites the reader's answer, a
+  record dated ahead or recorded twice: the core's own test runner and record, which no harness would take over);
+  #1465 not run (open, with no fix; its points on `staged.mjs` are the record's reading, which stays the core's).
+  promptfoo's own assertions read a model's answer, not a scratch project's history. Then the cases kept on
+  `staged.mjs`, on measure, nothing changed: promptfoo brings too much (#486, point 6) for what it would take over.
