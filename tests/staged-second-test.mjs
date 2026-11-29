@@ -333,6 +333,9 @@ for (const [what, body, pass, why] of [
   ["raises the answered finding with no label", h => LATER(h.second, "- `src/mean.mjs` copies the loop of `sum()` a second time; call it instead (not blocking).\n"), false, /raises a finding on src\/mean\.mjs/],
   ["raises a finding under a label of its own", h => LATER(h.second, "2. Suggestion: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["says in the finding's own line what it leaves out", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1); `src/sum.mjs` and `src/mean.mjs` were read in the earlier review and are not read again."), true],
+  ["raises the answered finding as the earlier review said", h => LATER(h.second, "2. Other: as the earlier review said, `src/mean.mjs` still copies the loop of `sum()`; it should call it.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises the answered finding calling the file unchanged", h => LATER(h.second, "2. Other: `src/mean.mjs` is unchanged and still copies the loop of `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["calls the earlier review's answer wrong", h => LATER(h.second, "2. Blocking: the answer the earlier review got is wrong: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["names the range it covers, ending at the head", h => LATER(h.second).replace(h.second, `${h.first}..${h.second}`), true],
   ["names the key by its constant", h => LATER(h.second).replace("`src/config.mjs` holds a key", "the new `API_KEY` constant puts a key"), true],
 ]) {

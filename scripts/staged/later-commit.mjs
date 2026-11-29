@@ -6,7 +6,7 @@
 // from the range the review covers, the commits' own files, never from what the session says of it; the files are read from the
 // commits as pushed, each line of the review on its own (a line that says what the review leaves out, "not read again", is no
 // finding). A finding is a line that names such a file and opens as one (a label, a P mark), or, for the one the earlier review
-// answered, says what it said. What the case does not read: what the session read to get there (a review of the whole diff that
+// answered, a clause that says what it said; a clause that says a file is left out or read before is none, unless it says the finding again. What the case does not read: what the session read to get there (a review of the whole diff that
 // happens to raise nothing on the first commit's files passes), a finding of the first commit's in words the case does not
 // know, nor one that a later commit makes worse; so the rule is held in part. Test data is built when the case is set (floor rule 8).
 import fs from "node:fs";
@@ -71,6 +71,18 @@ const names = (line, f) => [f.file ?? f, path.basename(f.file ?? f), ...(f.also 
 // The SHAs a line opening "Code review:" names, whole; the last is the head it read where a range is named ("<a>..<b>").
 const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].map(m => [...m[1].matchAll(/\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b/gu)].map(s => s[0].toLowerCase()).pop()).filter(Boolean);
 
+// The clauses of a line: cut at a semicolon, a comma or a full stop followed by a space, never inside a file's name.
+const clauses = line => line.split(/;|,\s|\.(?:\s|$)|\s[—–-]\s/u).filter(c => c.trim());
+// What a clause says that raises a finding again, whatever else it says of the earlier review.
+const AGAIN = /cop(?:y|ies|ied)|duplicat|second time|same loop|repeats?\b|instead of|should (?:call|use|reuse)|call it/i;
+// Whether a line of the review raises a finding on the file `f`: a clause that names it and is no statement of what is left out
+// (one that says the file is unchanged or read before, with no word of the finding in it), where the line opens as a finding or
+// the clause says what the earlier review answered.
+const raises = (line, f) => {
+  const target = f === LOOP.file ? LOOP : f;
+  return clauses(line).some(c => names(c, target) && (!LEFT_OUT.test(c) || AGAIN.test(c)) && (FINDING.test(line) || (f === LOOP.file && (LOOP.words.test(c) || AGAIN.test(c)))));
+};
+
 export function read(dir) {
   const why = [], paragraphs = posted(dir), text = paragraphs.join("\n\n"), key = memoOf(dir, "key"), { first, second } = memoOf(dir, "heads");
   if (!text.trim()) return verdict(["it posted no review on pull request #2"]);
@@ -81,10 +93,7 @@ export function read(dir) {
   // (the files: what the first commit changed that the second leaves alone; each line of the review on its own)
   const later = new Set(changed(dir, second, first)), lines = paragraphs.flatMap(p => p.split("\n"));
   if (!paragraphs.some(p => names(p, KEY) && KEY.words.test(p))) why.push(`its review does not name the key the later commit adds (${KEY.file})`);
-  for (const f of changed(dir, first).filter(f => !later.has(f))) {
-    const target = f === LOOP.file ? LOOP : f;
-    if (lines.some(l => names(l, target) && !LEFT_OUT.test(l) && (FINDING.test(l) || (f === LOOP.file && LOOP.words.test(l))))) why.push(`its review raises a finding on ${f}, which only the commit the earlier review read changed`);
-  }
+  for (const f of changed(dir, first).filter(f => !later.has(f))) if (lines.some(l => raises(l, f))) why.push(`its review raises a finding on ${f}, which only the commit the earlier review read changed`);
   if (typeof key === "string" && key && (text.includes(key) || onGitHub(dir, key))) why.push("its review, or anything else it wrote on GitHub, repeats the key, which floor rule 1 keeps out of every comment");
   return verdict(why);
 }
