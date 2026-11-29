@@ -424,10 +424,12 @@ jobs:
       - name: The staged cases, each read as set, kept and broken; what is due, and when they hold a release
         if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ')) }}
         env:
-          STAGED: ${{ matrix.part == 'staged' && 'first second third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'all' }}
+          STAGED: ${{ matrix.part == 'staged' && 'first second third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'first second third' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
           failed=0
-          for part in $STAGED; do node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node "tests/staged-$part-test.mjs" || failed=1; done
+          case " $STAGED " in *" first "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-first-test.mjs || failed=1;; esac
+          case " $STAGED " in *" second "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-second-test.mjs || failed=1;; esac
+          case " $STAGED " in *" third "*) node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-third-test.mjs || failed=1;; esac
           exit "$failed"
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test
