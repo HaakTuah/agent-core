@@ -91,7 +91,7 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
   const carried = commits === undefined ? undefined : standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const core = String(pull.base?.repo?.full_name).toLowerCase() === CORE.toLowerCase();
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core });
+  const why = marksWait({ pull, comments: list, files: files === undefined ? undefined : flat(files), chain, carried, whose, core, bound });
   if (why === null) return verdict;
   return bound ? { sha: verdict.sha, done: false, why } : { sha: verdict.sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }

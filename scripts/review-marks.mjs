@@ -7,7 +7,9 @@
 //     beside this file, reads them (blockingOf, otherOf), and, posted on or after SCORE_SINCE, its score on a line
 //     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710); a note that none is needed
 //     declares nothing, and Codex's app,
-//     which posts in its own form under an account of its own, is not read here.
+//     which posts in its own form under an account of its own, is not read here. Where that newest declares blocking
+//     findings, or was edited since it was posted, the status waits until a new review of the push declares none
+//     (blocksWait).
 //   - The design check (tasks/reviews.md, point 4): in the core's own repository, a pull request that changes a file
 //     under floor/, roles/, tasks/ or tools/ (its *design-checked PRs*) has a "Design check:" from such an account,
 //     as first posted, naming by its whole SHA the head or a commit that only updates from main follow; one opened
@@ -16,7 +18,8 @@
 //   - A late review (tasks/reviews.md, "A late review is still read"): of Codex's findings in the last week (inline,
 //     with a priority badge), those made after their pull request merged with no reply, which the scheduled look lists
 //     (look.mjs, beside this file); a posted review's findings, written in its comment's text, are no check's to read.
-// The first two are read by code-review-wait.mjs, beside this file, into the code-review status. What a review says,
+// The first two are read by code-review-wait.mjs, beside this file, into the code-review status, and the newest
+// security review's blocking count by security-review.mjs into its own. What a review says,
 // and whether its counts are true, stay the reviewer's. Node's own modules only.
 import { blockingOf, codexFind, otherOf, postedKind, scoreOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
@@ -41,13 +44,39 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // (`whose`, a function of a comment's user), posted on or after `since`, the kinds whose newest declares no line of
 // its blocking findings or of its other findings, or, posted on or after `scored`, of its score: ["Code review", ...].
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE) {
+  return [...newestOf(comments, whose, since)].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (String(c.created_at) >= scored && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+}
+
+// Of the posted reviews among `comments` by an account whose review counts (`whose`), posted on or after `since`, the
+// newest of each kind: a Map of the kind ("security", "code", "design") to its comment.
+function newestOf(comments, whose, since) {
   const newest = new Map();
-  for (const c of comments) {
+  for (const c of Array.isArray(comments) ? comments : []) {
     const kind = postedKind(c?.body);
     if (!KINDS[kind] || !counts(c, whose) || String(c.created_at ?? "") < since) continue;
     if (!newest.has(kind) || String(c.created_at) >= String(newest.get(kind).created_at)) newest.set(kind, c);
   }
-  return [...newest].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (String(c.created_at) >= scored && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+  return newest;
+}
+
+// What a status waits on where the newest posted review of a kind (of `kinds`, by an account whose review counts,
+// posted on or after `since`) declares blocking findings, or its count cannot be read as posted: edited since it was
+// posted (where the pull request is held, `bound`: of one from before the check an edited review counts, as
+// security-review.mjs counts one), or no one count declared; a line with its mend, or null where none does. Fixes are reviewed by a later
+// comment, so an older review that blocks is settled by a newer one that declares none. The security-review status
+// reads it too (security-review.mjs), so that neither passes while the newest review says something blocks.
+export const BLOCKS = "a review on this head declares blocking findings. Mend: fix them and have the reviewer post a new review of the push";
+export function blocksWait(comments, whose, kinds = Object.keys(KINDS), bound = true, since = MARKS_SINCE) {
+  const newest = newestOf(comments, whose, since);
+  for (const kind of kinds) {
+    const c = newest.get(kind);
+    if (c === undefined) continue;
+    if (bound && !asPosted(c)) return `the newest ${KINDS[kind]} was edited after it was posted. Mend: post it again as a new comment`;
+    const n = blockingOf(c.body);
+    if (n === null) return `${KINDS[kind]} lacks lines. Mend: repost: ${formOf(KINDS[kind])}`;
+    if (n > 0) return BLOCKS;
+  }
+  return null;
 }
 
 // Whether a pull request of the core's (`core`: its base is the core's own repository) asks the design check: opened on
@@ -63,11 +92,11 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
-export function marksWait({ pull, comments, files, chain, carried, whose, core }) {
+export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return `${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return `no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
-  return null;
+  return blocksWait(comments, whose, Object.keys(KINDS), bound);
 }
 
 // The pull request a review comment stands on, by its number, from GitHub's API's pull_request_url.

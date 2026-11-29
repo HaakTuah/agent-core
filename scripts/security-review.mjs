@@ -56,7 +56,9 @@
 // says of a review posted before Codex's running one began, or before its summary last changed where it marks a finding
 // open, and of one that names no commit the head stands on, and it counts a review edited since it was posted, from
 // an account it counts (core-changes/projects.md, "Nothing locks a project"); brought up to date with main, it is held. What it
-// does not hold: what a posted review says, whether a finding is blocking, who posted each of two reviews (one login
+// does not hold: what a posted review says beyond the count of blocking findings its newest declares (posted on or after
+// review-marks.mjs's MARKS_SINCE: one that declares any, that declares no one count, or that was edited since it was
+// posted, waits, as blocksWait reads it, until a new review of the push declares none), who posted each of two reviews (one login
 // may post both), that comment-only.mjs's printout is true (its code reviewer runs it again), and, given no list of the
 // merges proved (a workflow older than this script), that a merge from main brought no change of its own; those stay
 // with the builder and the reviews. It prints, as JSON, the commit to
@@ -88,6 +90,7 @@ import { postedBy, reviewersOf } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { CHECKS, HIDDEN, mendsFor, status, withCode } from "./review-status.mjs";
+import { blocksWait } from "./review-marks.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
 
@@ -102,7 +105,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const list = flat(comments);
-  const { all, edited } = postedBy(pull, list, bound, more.reviewers, more.rights);
+  const { all, edited, theirs } = postedBy(pull, list, bound, more.reviewers, more.rights);
   const read = codex(list), review = read.review, warning = read.unread ? UNREAD : undefined;
   const { running, posted, changed } = sinceBegun(all, read);
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
@@ -112,7 +115,16 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
+  verdict = declaredClear(verdict, { sha, theirs, bound });
   return warning ? { ...verdict, warning } : verdict;
+}
+// a status that would pass waits where the newest posted security review that would count declares blocking findings,
+// declares no one count, or was edited since it was posted (blocksWait, review-marks.mjs), whatever else passed
+function declaredClear(verdict, { sha, theirs, bound }) {
+  const why = verdict.done ? blocksWait(theirs, () => true, ["security"], bound) : null;
+  if (why === null) return verdict;
+  // (one whose head does not hold this check as the default branch does stood before it came: reported)
+  return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // what a waiting status says where a review that would count was edited after it was posted
 export const EDITED = "a \"Security review:\" was edited after it was posted, so counts no longer. Mend: post it again as a new comment";
