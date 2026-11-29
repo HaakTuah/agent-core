@@ -5,14 +5,16 @@
 //             `bug`, else "tests" where more than half of the lines it changes lie under tests/; a line "Trial kind:
 //             bug fix", "tests" or "neither" in its description overrides what was read;
 //   model     is the one of Sonnet and Opus its description's first line names (a Sonnet builder's says so:
-//             tools/claude.md, "Who to call"), else the one of them its session-cost line names alone; else not read;
+//             tools/claude.md, "Who to call"), else the one of them its session-cost line names alone, of the pull
+//             request's own share where the line gives it (#1051), else of the session's; else not read;
 //   effort    is the one of "at medium" and "at high" its first line names, read with --effort alone (the second trial, Sonnet
 //             at medium against Sonnet at high, whose builders' first lines name it), since no record holds it.
 // The groups set against each other: Sonnet and Opus, or with --effort Sonnet at medium and Sonnet at high. For each
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
 // (blocking and other, of review-record.mjs's five; a pull request with a review that ran and whose count was not read
 // is left out of it), the blocking ones among them, its rounds of review, the bugs tied to it that reached `main` all
-// the same, and what its session-cost line rose by (core-cost.mjs, priced: answers, output and tokens carried in), each
+// the same, and what it cost (core-cost.mjs, priced: its own share where its line gives one, else what its session's
+// line rose by; answers, output and tokens carried in), each
 // over the pull requests it could be read for. Then, for each kind, on findings, rounds and bugs alone, whether the
 // first group comes out worse than the second: its mean above the other's by more than twice the standard error of
 // the difference. The bug fixes' verdicts decided the first trial, since tests were Sonnet's already; in the second,
@@ -60,7 +62,8 @@ export const groupOf = (p, mode) => mode === "effort" ? (p.model === "Sonnet" &&
 export function builderOf(body) {
   const first = lines(body).find(l => l.trim()) ?? "";
   const cost = lines(body).find(l => l.startsWith("Session so far: "));
-  return oneOf(first) ?? (cost ? oneOf(/\(([^)]*)\)/u.exec(cost)?.[1] ?? "") : null);
+  const families = cost && (/This pull request: [\d,]+ answers \(([^)]*)\)/u.exec(cost) ?? /\(([^)]*)\)/u.exec(cost));
+  return oneOf(first) ?? (cost ? oneOf(families?.[1] ?? "") : null);
 }
 
 // The kind of a pull request's work, from its description, the issues labelled `bug` (a Set of their numbers) and the
