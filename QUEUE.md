@@ -57,7 +57,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
 | #1123 | rule builder; release 9 | after #974, #1060 |
 | #1566 | rule builder; release 9; `roles/adviser.md` | after #1123 |
-| #1632 | rule builder; release 9; a floor change (rules 3 and 14, `floor/topics/licences.md`), `roles/adviser.md`, *one at a time* with #1566 | |
+| #1632 | rule builder; release 9; `roles/adviser.md` | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
