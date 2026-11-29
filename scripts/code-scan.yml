@@ -34,12 +34,17 @@ rules:
   - pattern: eval(...)
   - pattern: window.eval(...)
   - pattern: globalThis.eval(...)
+  - pattern: self.eval(...)
   - pattern: new Function(...)
   - pattern: Function(...)
-  - pattern: setTimeout("...", ...)
-  - pattern: setInterval("...", ...)
-  - pattern: setTimeout($A + $B, ...)
-  - pattern: setInterval($A + $B, ...)
+  - patterns:
+    - pattern-either:
+      - pattern: $TIMER("...", ...)
+      - pattern: $TIMER(`...${$X}...`, ...)
+      - pattern: $TIMER($A + $B, ...)
+    - metavariable-regex:
+        metavariable: $TIMER
+        regex: ^((window|globalThis|self)\.)?(setTimeout|setInterval)$
 - id: js-sql
   languages: [javascript, typescript]
   severity: ERROR

@@ -1,5 +1,6 @@
 {
   "rule": "floor/topics/weaknesses.md: A weakness fixed twice is fixed at its root",
   "mark": "check",
+  "by": "#1527",
   "why": "the rule's count stands in fixed marks of the fix's own pull request, the label `hardening` and the description's line `Hardens against:`, so the description check reads exactly that a pull request with the label holds one such line and one with the line carries the label, as worded, in part; whether a pull request fixes a weakness at all, whether two kinds are the same, and whether the root fix fixed the cause stay a reading"
 }
