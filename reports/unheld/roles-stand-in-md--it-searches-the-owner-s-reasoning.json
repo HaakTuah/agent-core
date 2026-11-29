@@ -1,5 +1,5 @@
 {
   "rule": "roles/stand-in.md: It searches the owner's reasoning",
   "mark": "check",
-  "why": "`scripts/stand-in-record.mjs --open` lists each open idea with no verdict, but only a session runs it: nothing opens an issue or fails a step for one left a week without a verdict (#548 found neither the look nor the wake reading it); the look could keep an issue while that list holds an idea older than a week, in part, since what the verdict rests on stays the stand-in's"
+  "why": "a verdict of the stand-in's posted on one idea shows a call; where another idea that `scripts/stand-in-record.mjs --open` would list stood open a day before that verdict and still holds none, that call missed it, a breach a check reading the issues' comments and their dates, as stand-in-record.mjs reads them, reads exactly, the rule as worded, in part: a call that posts no verdict leaves no mark, and whether a \"later\"'s condition is measured, what a verdict rests on and whether the archives were searched stay the stand-in's; the check would run in the look, with its token, so its pull request passes two security reviews (floor rule 3) and names its reader in SECURITY.md, which is why it is not built in #1118's batch 14 (#548 found neither the look nor the wake reading the list)"
 }
