@@ -17,7 +17,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
-| #1668 | builder | #1118's eleventh batch (#1665) |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; one PR each | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
 | #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | after #1133, #1356 |
@@ -57,6 +56,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
 | #1123 | rule builder; release 9 | after #974, #1060 |
 | #1566 | rule builder; release 9; `roles/adviser.md` | after #1123 |
+| #1534, points 1, 3 to 6; #1503; #1484; #971 | rule builder; meaning kept; one at a time | after #1118's open batches |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -72,11 +72,16 @@ They read and change no rule.
 | #558 | builder | #557 |
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
+| #1626, #449 | builder; on Sonnet (#767) | after #1118's open batches |
+| #1412, #1435, #1436 | builder; on Sonnet (#767); one at a time | |
+| #1494, #1482, #1423, #1420, #1483, #1530, #619, #1501, #1491, #1492, #760, #1516 | builder; on Sonnet (#767) | |
+| #1532 | builder; on Sonnet (#767); save the owner's point | after #760 |
 
 ## Not taken up
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #1534, point 2; #1490 | the owner | |
 | #278 | builder | a project's choice record first naming a Cargo dependency that ships |
 | #400 | a session of Kiro | a session of Kiro, which no session here can start |
 | #315 | the owner | the count of its point 3, which the orchestrator posts on it before the release |
