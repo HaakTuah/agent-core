@@ -49,6 +49,15 @@ export function cdnScripts(text) {
   return [...found.values()];
 }
 
-/** Whether one of the lock files' `packages` (npm's form, each a map of "node_modules/<name>" to its entry) names the
- *  package at that version (an alias, an entry whose own "name" is another package's, names that other package). */
-export const named = (locks, { name, version }) => locks.some((packages) => Object.entries(packages ?? {}).some(([k, v]) => (k === `node_modules/${name}` || k.endsWith(`/node_modules/${name}`)) && v?.version === version && (v.name === undefined || v.name === name)));
+/** The packages the lock files' `packages` (npm's form, each a map of "node_modules/<name>" to its entry) name, as a set
+ *  of "name@version", built once: a nested entry names its own package, and an alias (an entry whose own "name" is
+ *  another package's) names that other package, not the key's. */
+export function named(locks) {
+  const set = new Set();
+  for (const packages of locks) for (const [k, v] of Object.entries(packages ?? {})) {
+    const at = k.lastIndexOf("node_modules/");
+    if (at >= 0 && typeof v?.version === "string" && (v.name === undefined || v.name === k.slice(at + 13))) set.add(`${k.slice(at + 13)}@${v.version}`);
+  }
+  return set;
+}
+export const has = (set, { name, version }) => set.has(`${name}@${version}`);

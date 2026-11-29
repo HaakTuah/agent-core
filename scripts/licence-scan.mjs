@@ -47,7 +47,7 @@ import { commandLines, commands } from "./licence-commands.mjs";
 import { downloads, otherFetches } from "./licence-fetchers.mjs";
 import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
-import { cdnScripts, named } from "./licence-cdn.mjs";
+import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong } from "./core-path.mjs";
 
@@ -266,12 +266,12 @@ function fetchesRead(c, f, text) {
 /** The scripts the page `f`, holding `text`, loads from a content network that no lock file names at that exact version
  *  (#701), each a failure, but reported where the base held the same one so, as `pinned` holds a download. */
 function cdnNamed(c, f, text) {
-  const locks = c.locks.map((l) => l.packages);
-  const missing = cdnScripts(text).filter((p) => !named(locks, p));
+  const locks = named(c.locks.map((l) => l.packages));
+  const missing = cdnScripts(text).filter((p) => !has(locks, p));
   if (!missing.length) return;
   const was = c.base ? atBase(c, f) : null;
-  const before = was === null ? [] : (c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return parseBounded(atBase(c, l) ?? "{}").packages ?? {}; } catch { return {}; } });
-  const old = was === null ? [] : cdnScripts(was).filter((p) => !named(before, p));
+  const before = was === null ? null : named((c.baseLockfiles?.length ? c.baseLockfiles : c.lockfiles).map((l) => { try { return parseBounded(atBase(c, l) ?? "{}").packages ?? {}; } catch { return {}; } }));
+  const old = was === null ? [] : cdnScripts(was).filter((p) => !has(before, p));
   for (const p of missing) {
     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes`);

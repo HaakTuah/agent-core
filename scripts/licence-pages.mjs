@@ -59,7 +59,6 @@ export function executable(text, f) {
   return parts.join("\n");
 }
 
-/** Pushes to `parts` each script element's tag and body (see `executable`). */
 const ends = (lower, k, length) => !/[^\t\n\f\r />]/u.test(lower[k + length] ?? ">"); // (a tag's name ends there)
 /** Where each script tag of `text` starts, wherever "<script" stands whose name ends there (a comment's or a value's too). */
 export function* scriptStarts(text) {
@@ -69,6 +68,7 @@ export function* scriptStarts(text) {
 /** A tag's attribute `name` (as `attributesOf` read them), in any case, or undefined. */
 export const attribute = (attributes, name) => attributes.find(([n]) => n.toLowerCase() === name)?.[1];
 
+/** Pushes to `parts` each script element's tag and body (see `executable`). */
 function scriptParts(text, parts) {
   const lower = text.toLowerCase();
   const closes = [];
