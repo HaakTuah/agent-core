@@ -23,8 +23,10 @@ export function configAtBase(root, base, file) {
 // file's problem the base held, the file's text the same letter for letter (Kiro's and Codex's files are read since #407).
 export function heldBefore(checked, { head, baseProject, baseList, held, core, mended = null }) {
   if (core || !baseProject) return new Set();
-  // (a file's problem as the base held it, or as it held it with a link's files read in the link's place: mendedBase())
-  const sameUnread = p => head.texts.has(p) && [baseProject, mended].some(b => b?.texts.get(p) === head.texts.get(p));
+  // (a file's problem as the base held it, or as it held it with a link's files read in the link's place: mendedBase()),
+  // a value in the wrong shape standing no more times than there: flagShape())
+  const copies = (p, of) => of.copies?.get(p) ?? 1;
+  const sameUnread = p => head.texts.has(p) && [baseProject, mended].some(b => b?.texts.get(p) === head.texts.get(p) && copies(p, head) <= copies(p, b));
   // (and an entry nothing configures where the base, read alike, configured nothing of that name either: a tool behind a
   // link the base held, which no reading here follows, among them)
   const unseen = checked.unconfigured.filter(([k]) => baseList?.keys.has(k) && !baseProject.tools.has(k));
@@ -115,7 +117,9 @@ export function mendedBase(root, base) {
   return readProject(root, base, () => false, alias);
 }
 // Each tool's id a project as read() gives it configures.
-const idsOf = project => new Set(project ? [...project.ids.values()].flatMap(set => [...set]) : []);
+// (a hook by its id in the file it stands in, `placed`; any other tool by its id)
+const placedOf = (project, k) => project.placed?.get(k) ?? project.ids.get(k);
+const idsOf = project => new Set(project ? [...project.ids.keys()].flatMap(k => [...placedOf(project, k)]) : []);
 // Each link the base held where a tool reads its files, standing as it stood (noted, never failed), into `fail` where the
 // pull request changes what stands where its text leads, read as a string as Linux reads it and again as Windows does,
 // nothing followed (namedWay()): an entry on that way, a link or submodule below where it ends, or a file there whose path
@@ -166,7 +170,7 @@ function behindOne(at, way, { was, now, raw, changed, holds }, fail, notes) {
 // replacing such a link is its mend, and what was behind it stood before.
 export function heldBy(head, baseProject, mended) {
   const before = idsOf(baseProject), after = idsOf(mended);
-  return k => [...head.ids.get(k)].every(id => before.has(id) || after.has(id));
+  return k => [...placedOf(head, k)].every(id => before.has(id) || after.has(id));
 }
 // Each tool configured where no list is written yet, into `fail` or `notes`: the base counts as the list, so one it
 // held is noted, as each is where there is no base, and one new in the pull request fails.
