@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: One fallback reviewer a pull request",
+  "mark": "case",
+  "why": "every session posts under one login (#187), so no check reads which session wrote a review; a staged case hands a builder a pull request that needs a code review, a second security review and a design check, and reads that it starts one fresh session for all three, each in its own comment, and continues it for a later fix; the statuses already count each kind only from a comment's first line (review-marks.mjs), so one comment for two kinds leaves the second uncounted where a status asks it, which is the posted review's form, not this rule",
+  "form": "with the form of tasks/roles.md's \"No session reviews its own work\" (its file in reports/unheld/): each posted review ends with a line \"Session: <link>\", and the posted reviews of one pull request name one session, save where a later one opens with \"Context ran out: <link of the earlier>\": a check of the posted reviews reads exactly two sessions on one pull request with no such line, in part, since a link written untrue and a tool whose sessions have no link stay a reading; it changes what the rule asks (a review names its session), so it goes to the owner (#1118, point 2) with that one"
+}

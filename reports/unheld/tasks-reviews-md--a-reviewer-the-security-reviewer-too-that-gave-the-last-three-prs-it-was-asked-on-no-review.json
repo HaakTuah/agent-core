@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: A reviewer, the security reviewer too, that gave the last three PRs it was asked on no review",
   "mark": "goes",
-  "why": "scripts/review-record.mjs counts answers; the rule only saves waiting"
+  "why": "it saves waiting and guards no harm: a security review that starts by itself is still waited for (floor rule 8); scripts/review-record.mjs holds it not: it counts, of the last 30 merged pull requests, which got each review (Codex's from its summary, codexState), and fails nothing, though it reads what a check of the rule would",
+  "form": "where none of the three newest merged pull requests that asked a reviewer got its review, as review-record.mjs reads each (Codex's summary completed, a receipt or a find, or a posted review of its kind), the next pull request holds the line \"Exemption: <the reviewer> gave the last three pull requests no review; not waited for\" and gets the next reviewer's review of its kind, the fallback reviewer's security review over the whole diff: a check reads exactly such a pull request without the line or without that review, in part, since whether the session waited before it took the next leaves no mark; it changes what the rule asks (the pull request says it on one fixed line), so it goes to the owner (#1118, point 2)"
 }

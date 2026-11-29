@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/reviews.md: The fallback reviewer's brief",
+  "holder": "describes"
+}

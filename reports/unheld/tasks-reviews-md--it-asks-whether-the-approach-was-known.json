@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: It asks whether the approach was known",
   "mark": "goes",
-  "why": "the design check's brief carries it, as the rule says"
+  "why": "the design check's brief carries it, as the rule says",
+  "form": "the design check of a pull request that does the *hard work* (in the core, as the form of \"A review's stance follows the kind of change\" tells it) holds, below its first four lines, a line \"Approach: known\", \"Approach: trial #N\" or \"Approach: not known; a trial would have measured <what>\", and with the last its \"Other findings: M.\" is at least 1: a check reads exactly such a design check with no line, one naming an issue that was not closed before the pull request opened, and a last with no other finding, in part, since whether the approach was known stays the reviewer's; it changes what the rule asks (a fixed line, and the hard work told by its paths), so it goes to the owner (#1118, point 2)"
 }
