@@ -56,7 +56,7 @@
 // says of a review posted before Codex's running one began, or before its summary last changed where it marks a finding
 // open, and of one that names no commit the head stands on, and it counts a review edited since it was posted, from
 // an account it counts (core-changes/projects.md, "Nothing locks a project"); brought up to date with main, it is held. What it
-// does not hold: what a posted review says beyond the count of blocking findings its newest declares (posted on or after
+// does not hold: what a posted review says beyond the count of blocking findings the newest that stands for the head, and each after it, declares (posted on or after
 // review-marks.mjs's MARKS_SINCE: one that declares any, that declares no one count, or that was edited since it was
 // posted, waits, as blocksWait reads it, until a new review of the push declares none), who posted each of two reviews (one login
 // may post both), that comment-only.mjs's printout is true (its code reviewer runs it again), and, given no list of the
@@ -115,13 +115,14 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
-  verdict = declaredClear(verdict, { sha, theirs, bound });
+  verdict = declaredClear(verdict, { sha, theirs, bound, stands: chain });
   return warning ? { ...verdict, warning } : verdict;
 }
-// a status that would pass waits where the newest posted security review that would count declares blocking findings,
+// a status that would pass waits where a posted security review that would count, the newest that stands for the head
+// (`stands`: the head and the commits only updates from main follow) or one after it, declares blocking findings,
 // declares no one count, or was edited since it was posted (blocksWait, review-marks.mjs), whatever else passed
-function declaredClear(verdict, { sha, theirs, bound }) {
-  const why = verdict.done ? blocksWait(theirs, () => true, ["security"], bound) : null;
+function declaredClear(verdict, { sha, theirs, bound, stands }) {
+  const why = verdict.done ? blocksWait(theirs, () => true, { kinds: ["security"], bound, stands }) : null;
   if (why === null) return verdict;
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };

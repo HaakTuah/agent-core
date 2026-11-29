@@ -208,6 +208,16 @@ ok(is(two([summary(open), finding("2026-11-12T10:30:00Z"), said("Security review
   ok(is(two([posts(blocks, 10), { ...posts(clear, 11), updated_at: at(12) }]), false, "edited after it was posted") && is(two([posts(blocks, 10), said(`Security review: none needed, ${HEAD}`, "OWNER", at(11))]), false, BLOCKS)
     && is(two([posts("Blocking findings: 0.\nBlocking findings: 3.\nOther findings: 0.", 10)]), false, "lacks lines"),
     "neither an edited review nor a note that none is needed clears one that blocks, and one whose count cannot be read waits");
+  // given the pull request's commits (SEEN, then HEAD on it), only a review that stands for the head settles one that blocks
+  const on = (sha, body, h) => said(`Security review: ${sha}\n${body}`, "OWNER", at(h));
+  const both = (comments, more = {}) => judge({ ...pull, commits: 2, changed_files: 1 }, comments, [], [{ sha: SEEN, parents: [{ sha: "9".repeat(40) }] }, { sha: HEAD, parents: [{ sha: SEEN }] }], [file("src/x.js", patch(["a", "b"]))], true, more);
+  ok(is(both([on(HEAD, blocks, 10), on(SEEN, clear, 11)]), false, BLOCKS) && is(both([on(HEAD, blocks, 10), said(`Security review: by another\n${clear}`, "OWNER", at(11))]), false, BLOCKS)
+    && is(both([on(HEAD, blocks, 10), on("f".repeat(40), clear, 11)]), false, BLOCKS) && is(both([on(HEAD, clear, 10), on(SEEN, blocks, 11)]), false, BLOCKS),
+    "one that blocks is settled by no newer one of an earlier commit, of none named or of another pull request's, and one posted after the head's review holds it whatever it names");
+  ok(is(both([on(SEEN, blocks, 10), on(HEAD, clear, 11)]), true, "a security review is posted") && is(both([on(SEEN, blocks, 10)]), false, "review not on head"),
+    "a fix's review of the head that declares none settles one of an earlier commit that blocks");
+  ok(is(both([on(HEAD, blocks, 10), on(SEEN, clear, 11)], { light: [HEAD] }), false, BLOCKS) && is(both([on(SEEN, clear, 10)], { light: [HEAD] }), true, "light commits"),
+    "a review carried to the head across a light commit settles none that blocks on the head, though it stands for the head where none blocks");
   ok(is(two([posts(blocks, 10)], undefined, false), true, `before this check came, so not waited for: ${BLOCKS}`) && is(two([said(`Security review: ${HEAD}\n${blocks}`)]), true, "a security review is posted"),
     "a pull request from before the check is told, never held; a review posted before the lines were asked is not read for them");
 }

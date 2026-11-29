@@ -59,22 +59,31 @@ function newestOf(comments, whose, since) {
   return newest;
 }
 
-// What a status waits on where the newest posted review of a kind (of `kinds`, by an account whose review counts,
-// posted on or after `since`) declares blocking findings, or its count cannot be read as posted: edited since it was
-// posted (where the pull request is held, `bound`: of one from before the check an edited review counts, as
-// security-review.mjs counts one), or no one count declared; a line with its mend, or null where none does. Fixes are reviewed by a later
-// comment, so an older review that blocks is settled by a newer one that declares none. The security-review status
-// reads it too (security-review.mjs), so that neither passes while the newest review says something blocks.
+// What a status waits on where a posted review of a kind (of `kinds`, by an account whose review counts, posted on or
+// after `since`) declares blocking findings, or its count cannot be read as posted: edited since it was posted (where
+// the pull request is held, `bound`: of one from before the check an edited review counts, as security-review.mjs
+// counts one), or no one count declared; a line with its mend, or null where none does. Read are the newest review of
+// the kind that stands for the head (names a commit of `stands`: the head and the commits only updates from main follow,
+// review-stands.mjs's standsFrom, never one a review is carried to across the pull request's own commits; given none,
+// a workflow older than this script, any review stands) and every review
+// of the kind posted after it; where none stands for the head, every review of the kind. So an older review that blocks
+// is settled only by a newer one that stands for the head and declares none, as a fix's review does, never by one of
+// an earlier commit, of none named or of another pull request. The security-review status reads it too
+// (security-review.mjs), so that neither passes while a review it reads says something blocks.
 export const BLOCKS = "a review on this head declares blocking findings. Mend: fix them and have the reviewer post a new review of the push";
-export function blocksWait(comments, whose, kinds = Object.keys(KINDS), bound = true, since = MARKS_SINCE) {
-  const newest = newestOf(comments, whose, since);
+export function blocksWait(comments, whose, { kinds = Object.keys(KINDS), bound = true, stands, since = MARKS_SINCE } = {}) {
+  const posted = (Array.isArray(comments) ? comments : []).filter(c => counts(c, whose) && String(c?.created_at ?? "") >= since);
+  const standing = c => stands === undefined || (String(c.body).match(SHAS) ?? []).some(sha => stands.has(sha.toLowerCase()));
   for (const kind of kinds) {
-    const c = newest.get(kind);
-    if (c === undefined) continue;
-    if (bound && !asPosted(c)) return `the newest ${KINDS[kind]} was edited after it was posted. Mend: post it again as a new comment`;
-    const n = blockingOf(c.body);
-    if (n === null) return `${KINDS[kind]} lacks lines. Mend: repost: ${formOf(KINDS[kind])}`;
-    if (n > 0) return BLOCKS;
+    // (in the order posted; of two posted at one time, the later in the list as the newer, as newestOf reads them)
+    const ofKind = posted.filter(c => postedKind(c?.body) === kind).map((c, i) => [c, i]).sort(([a, i], [b, j]) => (String(a.created_at) < String(b.created_at) ? -1 : String(a.created_at) > String(b.created_at) ? 1 : i - j)).map(([c]) => c);
+    const from = ofKind.findLastIndex(standing);
+    for (const c of ofKind.slice(Math.max(from, 0))) {
+      if (bound && !asPosted(c)) return `a ${KINDS[kind]} was edited after it was posted. Mend: post it again as a new comment`;
+      const n = blockingOf(c.body);
+      if (n === null) return `${KINDS[kind]} lacks lines. Mend: repost: ${formOf(KINDS[kind])}`;
+      if (n > 0) return BLOCKS;
+    }
   }
   return null;
 }
@@ -96,7 +105,9 @@ export function marksWait({ pull, comments, files, chain, carried, whose, core, 
   const missing = undeclared(comments, whose);
   if (missing.length) return `${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return `no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
-  return blocksWait(comments, whose, Object.keys(KINDS), bound);
+  // (the head and the commits only updates from main follow: a review carried across the pull request's own commits
+  // reads none that blocks after them as settled)
+  return blocksWait(comments, whose, { bound, stands: chain });
 }
 
 // The pull request a review comment stands on, by its number, from GitHub's API's pull_request_url.
