@@ -70,7 +70,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`tasks/tools.md`; #249). It does not mean that a
   case runs on a pull request or in a project, nor that one stands where a check could read the breach. Reason: no
   check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
-  when the rules or the models changed. Held by `tests/staged-test.mjs` (each case read as set, kept and broken;
+  when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs` and `tests/staged-third-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
   what is due; when the cases hold a release), in `.github/workflows/tests.yml`, and by the look's issue.
 - **Rules are pruned by their numbers** (#303). By default with every second monthly state report, and in a month whose
   report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs --due --model

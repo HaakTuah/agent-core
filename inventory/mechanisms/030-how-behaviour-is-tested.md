@@ -1,5 +1,5 @@
 - **How behaviour is tested:** the core's tests, the upgrade test, and the staged cases (`scripts/staged.mjs` and
-  `scripts/staged/`, 1,531 lines, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
+  `scripts/staged/`, run by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs` and `tests/staged-third-test.mjs`, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
   session a task and read what it did. *Runs:* any session; the staged cases in a session, each a helper started by its
   own tool. *Else:* for the staged cases, Inspect AI (MIT, with agents for Claude Code and Codex) and Harbor
   (Terminal-Bench's harness), kept; promptfoo, dropped on an assumption that the challenge measured wrong, and so agreed
