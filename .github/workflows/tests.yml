@@ -924,6 +924,9 @@ jobs:
       - name: The reading script, by role and by task
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/reading-test.mjs ')) }}
         run: node tests/reading-test.mjs
+      - name: The measure of when each line of the reading applies
+        if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/applies-test.mjs ')) }}
+        run: node tests/applies-test.mjs
       - name: The total read
         if: ${{ !cancelled() && contains(matrix.parts, 'third') && (env.RUN == 'all' || contains(env.RUN, ' tests/read-total-test.mjs ')) }}
         run: node tests/read-total-test.mjs

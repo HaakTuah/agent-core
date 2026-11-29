@@ -7,9 +7,11 @@
 // pushed commit names its next step"; #1505, point 1), the line "Next:" of that commit's message. Pull requests from a fork and Dependabot's own are no lanes and are
 // left out. Where the way the sessions run through reports their states (tasks/ways.md, "A session's state is read
 // where the way gives it"; #397), --states names a JSON file of each lane's pull request number or branch to its state,
-// one of STATES: a lane given there is printed by that state and never judged by the clock. It prints one line when
-// none has stalled, reads only, posts nothing and always exits 0 where it could read: what to do with a stalled lane
-// stays the orchestrator's. gh and Node's own modules.
+// one of STATES: a lane given there is printed by that state and never judged by the clock. Then it names each lane at
+// its fourth round of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"; #1182), with the mend
+// and the files a finding of such a round names that are unchanged since an earlier round (review-rounds.mjs, loopOf).
+// It prints one line when none has stalled and one when none is in a loop, reads only, posts nothing and always exits
+// 0 where it could read: what to do with a stalled lane stays the orchestrator's. gh and Node's own modules.
 //
 //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
 import { execFileSync } from "node:child_process";
@@ -17,6 +19,8 @@ import fs from "node:fs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded } from "./guards.mjs";
 import { read } from "./queue.mjs";
+import { reviewEvents } from "./review-comments.mjs";
+import { LOOP, loopLines, loopOf, roundsOf } from "./review-rounds.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 
@@ -96,7 +100,7 @@ export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
 
 // The work standing still (roles/orchestrator.md, "Never held back in silence"; #471): the *progress file*'s next line,
 // as its readers read it (queue.mjs's `read`, given `closed`: a closed issue's line skipped, one held for the owner, or
-// waiting on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
+// waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
 // that it holds builders back). The issue numbers that line names first, or null where the work goes on, a notice says
 // why it does not, or no line could be taken.
@@ -143,6 +147,49 @@ export function openPulls(repo, api) {
   return pulls;
 }
 
+// The rows of a list GitHub gives a page at a time, through `api` as openPulls takes it, each row a line of JSON that
+// `jq` writes; up to `most` pages.
+export function paged(api, route, jq, most = 30) {
+  const rows = [];
+  for (let page = 1; page <= most; page++) {
+    const got = api(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`, jq).split("\n").filter(Boolean).map(l => parseBounded(l));
+    rows.push(...got);
+    if (got.length < 100) break;
+  }
+  return rows;
+}
+
+// The files changed from `sha` to `head` (git diff <sha> <head>), read from GitHub's comparison of the two, or null
+// where it cannot tell: `sha` is not behind `head` alone (a branch rewritten), or the comparison holds GitHub's most,
+// 300 files, or more. A file renamed counts under both its names.
+export function changedSince(repo, api, sha, head) {
+  let got;
+  try { got = parseBounded(api(`repos/${repo}/compare/${sha}...${head}`, '[.status, .behind_by, (.files | length), [.files[] | .filename, (.previous_filename // empty)]] | @json')); } catch { return null; }
+  const [status, behind, count, files] = Array.isArray(got) ? got : [];
+  return ["ahead", "identical"].includes(status) && behind === 0 && count < 300 && Array.isArray(files) ? new Set(files) : null;
+}
+
+// The lanes, as openPulls gives them, at round LOOP of review or past it (tasks/reviews.md, point 6, "Loops end by
+// themselves"; #1182), each with loopOf's answer, or a problem where its comments, commits or files could not be read.
+// The reviews counted are those review-record.mjs counts, posted by `owner`'s account or Codex's. Reads only.
+export function loops(repo, api, pulls, owner) {
+  const out = [];
+  for (const p of pulls.filter(p => p.own && !String(p.ref).startsWith("dependabot/") && /^[0-9a-f]{40}$/.test(p.sha))) {
+    try {
+      const user = '{login: .user.login, type: .user.type}';
+      const comments = paged(api, `repos/${repo}/issues/${p.number}/comments`, `.[] | {at: .created_at, user: ${user}, body} | @json`);
+      const inline = paged(api, `repos/${repo}/pulls/${p.number}/comments`, `.[] | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, path, user: ${user}, body} | @json`);
+      const commits = paged(api, `repos/${repo}/pulls/${p.number}/commits`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json", 3);
+      const events = reviewEvents(comments, inline, owner);
+      if (roundsOf(events, commits).rounds < LOOP) continue;
+      const own = new Set(paged(api, `repos/${repo}/pulls/${p.number}/files`, ".[] | .filename | @json"));
+      const kept = events.map(e => ({ ...e, files: (e.files ?? []).filter(f => own.has(f)) }));
+      out.push({ number: p.number, title: p.title, ...loopOf(kept, commits, sha => changedSince(repo, api, sha, p.sha)) });
+    } catch (e) { out.push({ number: p.number, title: p.title, problem: String(e.message ?? e).split("\n")[0].slice(0, 200) }); }
+  }
+  return out;
+}
+
 function main(args) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
   const at = args.indexOf("--repo"), h = args.indexOf("--hours"), st = args.indexOf("--states");
@@ -159,6 +206,7 @@ function main(args) {
   const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 26 });
   const pulls = openPulls(repo, api);
   console.log(print(stalled(pulls, Date.now(), hours, states), pulls.length, hours, reported(pulls, states)));
+  console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0]), plain));
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));
