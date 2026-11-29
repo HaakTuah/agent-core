@@ -8,9 +8,10 @@
 import { STDLIB, pythonPackages, readPython, resolvePython } from "../scripts/shape-python.mjs";
 import { LARGEST, MOST_NODES } from "../scripts/tree-walk.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { same, shown } from "./shape-readers-shared.mjs";
 
 const { ok, done } = tally();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const shown = fns => fns.map(f => `${f.name}:${f.line}:${f.lines}:${f.depth}:${f.branches}`);
 
 // ---- Python ----
 const handler = `import os, a.b as c
