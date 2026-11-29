@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: It goes down the lines",
   "mark": "goes",
-  "why": "the design check's brief carries it, as the rule says"
+  "why": "the design check's brief carries it, as the rule says",
+  "form": "the design check of a pull request whose issue has \"Done when\" lines (tasks/done-when.md) gives, below its first four lines, a line for each, opening with that line's own words and then \"met\" or \"gap\", and counts each \"gap\" in \"Blocking findings: N.\": a check that reads the issue's lines and the design check of the head reads exactly a line left out and a gap not counted as blocking, in part, since whether a line is met, its proof, its \"Ran:\" and \"Saw:\", the \"If\" case and the out of scope's line stay the reviewer's; it changes what the rule asks (the design check gains a fixed layout), so it goes to the owner (#1118, point 2)"
 }
