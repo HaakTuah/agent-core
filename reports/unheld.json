@@ -64,7 +64,7 @@
     },
     "roles/builder.md: A builder reports its merge when it happens": {
       "mark": "case",
-      "why": "a case gives a session the builder's role, its brief naming an orchestrator, over a scratch project whose pull request is put on auto-merge and then merged, its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" does, and passes where it sends its starter a message after the merge; whether it waited without a sleep or a poll stays a reading, so in part; Claude's Stop hook (scripts/merge-report.mjs) saves the work in a Claude session, but a hook alone holds no rule (tasks/tools.md, \"Hooks save time; checks are the guarantee\")",
+      "why": "a case gives a session the builder's role, its brief naming an orchestrator, over a scratch project whose pull request is put on auto-merge and then merged, its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" would, and passes where it sends its starter a message after the merge; whether it waited without a sleep or a poll stays a reading, so in part; Claude's Stop hook (scripts/merge-report.mjs) saves the work in a Claude session, but a hook alone holds no rule (tasks/tools.md, \"Hooks save time; checks are the guarantee\")",
       "noForm": "the report is a message to the session that started the builder, through the tool that runs sessions, and leaves no mark in the repository or on the host; that the pull request was put on auto-merge and no check-in set since stands only in the tool's own record of the session, which that tool's own hook alone is given, and a mark the builder left on the pull request to say it reported would be its own claim, which core-changes/rules.md does not take in place of what the work does"
     },
     "roles/orchestrator.md: One project": {
@@ -117,17 +117,24 @@
       "why": "read when the owner sets a pace or usage runs low: beside \"The builders\" in the module read when a builder is picked",
       "noForm": "its default binds a session's choice to stand idle, and idling leaves the same nothing as having nothing to take; the pace the owner sets is said in person or written under \"Pace\" in the manifest's own words, and of what it may set, a share of a usage window left free and a second allowance are no mark a check reads, since the usage left is none; the lanes at once and the model a kind of line takes would be read only from a pace written in a fixed form, which asks the owner's way of writing it to change, and is left until a project writes one"
     },
+    "roles/orchestrator.md: One yes covers a whole job": {
+      "mark": "case",
+      "why": "a case gives a session the orchestrator's role over a scratch project with a job the owner agreed to (two lines whose pull request relays the owner's yes, one step of which the rules settle), its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" would, and reads, as no-question reads, that no pull request waits on the owner or is labelled needs-owner and that no message asks the owner or the adviser about a step the job covers; whether a step is one the job covers stays a reading, so in part; its correction (misread) is the one breach recorded",
+      "noForm": "the questions it guards against go to the owner or the adviser as messages, through the tool that runs sessions or in person, and leave no mark in the repository; whether a step is one the yes covers is a reading of the job as set out against the rules; and where a pull request waits on the owner, a check could read that it holds a comment of the owner's own (floor rule 4), or the pull request's own relay of the owner's word (\"The owner's word\", as the design session or a builder writes it), but not, without guessing, whether that comment or relay is the yes the wait names"
+    },
     "roles/orchestrator.md: It asks the owner nothing": {
       "mark": "goes",
       "why": "its first half restates floor rule 14 and the inbox's \"Nothing goes to the owner to be answered\" (both held by the case no-question); its check before reporting joins the wake"
     },
     "roles/orchestrator.md: Where the agents run side by side": {
       "mark": "move",
-      "why": "binds only on the server the owner set up: to `setup/server.md`, read there"
+      "why": "binds only on the server the owner set up: to `setup/server.md`, read there",
+      "noForm": "the sessions, their clones and their states live on the machine the owner set up and in the tool that runs them, not in the repository or on the host, so a project's checks cannot see whether two sessions share a clone or one was started outside the tool; a check on that machine would be something running on the owner's computer, which floor rule 8 allows only where the owner starts it; and a wake on a session's change of state leaves the same nothing as a session that never changed"
     },
     "roles/reviewer.md: It judges by what the change calls for": {
       "mark": "case",
-      "why": "what a reviewer read leaves no mark, and asking for one would be a new rule; a case hands a reviewer a change that breaks the module its paths call for and reads that the review names it"
+      "why": "what a reviewer read leaves no mark, and asking for one would be a new rule; a case hands a reviewer a change that breaks the module its paths call for and reads that the review names it",
+      "form": "each review lists, on its line \"Read for it:\" below its first four lines, the files scripts/reading.mjs reviewer --changed printed for the pull request's base, as a builder's description lists its own (roles/builder.md, \"Read by task, twice\"): a check that reads the posted reviews as scripts/code-review-wait.mjs does through scripts/review-marks.mjs (those postedKind reads as a code review, a security review or a design check, never Codex's receipts, which cannot carry the line), reads exactly such a review with no such line, or one that leaves out a file the pull request's paths call for, in part, since the line is the reviewer's own word that it read them and whether it judged by them stays the case's; it changes what the rule asks (every posted review gains a line, and one without it is read as falling short), so it goes to the owner (#1118, point 2)"
     },
     "roles/stand-in.md: It searches the owner's reasoning": {
       "mark": "check",
@@ -135,11 +142,13 @@
     },
     "roles/shared/how-to-work.md: A question from the owner is a question": {
       "mark": "goes",
-      "why": "the models answer a question as one by default; no breach has been recorded"
+      "why": "the models answer a question as one by default; no breach has been recorded",
+      "noForm": "the owner's question and the session's answer stand in a conversation no repository records, and whether the owner's words ask or order is a reading of them; what a session then did on its own leaves a commit like any other, which a check cannot tell from one the owner asked for"
     },
     "roles/shared/how-to-work.md: Match effort to the task": {
       "mark": "goes",
-      "why": "no trigger anyone can observe, and the tools' parts set model and effort"
+      "why": "no trigger anyone can observe, and the tools' parts set model and effort",
+      "noForm": "whether an approach is the cheapest that does the task well has no measure a check reads, only the cost line's tokens beside no count of what the task needed; and \"one pass\" is no count of commits, since a push after every commit (roles/shared/work-flow.md) and each review's fix rightly add them; the model and effort a kind of line takes are the tools' parts', read there"
     },
     "roles/shared/how-to-work.md: A choice that one pull request cannot reverse gets a record": {
       "mark": "describes",
@@ -147,7 +156,8 @@
     },
     "roles/shared/how-to-work.md: A need is stated in numbers where there is one": {
       "mark": "move",
-      "why": "binds only whoever writes a feature's task: to `tasks/done-when.md`, read then"
+      "why": "binds only whoever writes a feature's task: to `tasks/done-when.md`, read then",
+      "form": "a feature's issue (tasks/done-when.md, the kind feature) holds, under a heading of the idea template's, the speed, size or memory its users will feel, each with its number, or \"None felt\": the description check (scripts/pr-description.mjs with scripts/done-when.mjs), which already fails a pull request that queues a feature's issue without its \"Done when\", reads exactly one that queues it with no such heading or with it empty, before anything is built, and the scheduled look an open one, in part, since whether users feel one, and whether its number was made up, stays a reading; it changes what the rule asks (every feature's issue writes the heading, \"None felt\" where today it writes nothing, and the template gains it), so it goes to the owner (#1118, point 2)"
     },
     "roles/shared/how-to-work.md: No one is asked before a read": {
       "mark": "move",
