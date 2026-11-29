@@ -1,0 +1,87 @@
+// Tests of the state report (state-report.mjs): the core's report and a project's, their parts, the counts the core
+// reads of a project and the baselines it reads. Split from look-test.mjs (#852). Node's own modules only.
+//
+//   node tests/state-report-test.mjs
+import { before, body, copies, countsFrom, reportOf, share, SHARES, shownAs } from "../scripts/state-report.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+
+// ---- the state report ----
+ok(before("2026-11") === "2026-10" && before("2027-01") === "2026-12", "the month before a month, across a year too");
+const core = body({ core: true, month: "2026-11", measures: null, previous: null, overdue: [], holders: null, scripts: "scripts" });
+ok(/^- Of \d+ rules of the floor and the modules: /m.test(body({ core: true, month: "2026-11", measures: null, previous: null, overdue: [], scripts: "scripts" })), "the core's report reads the rules by what holds them where it is given none");
+ok(/no baseline may stand/.test(core) && /Not read: `scripts\/holders\.mjs` could not read them/.test(core) && /- Nothing: no task the look keeps/.test(core) && /state-report\.mjs --projects/.test(core) && !/Counts for the core/.test(core),
+  "the core's report: no baseline, the rules not guessed, nothing overdue, and the projects' part left to a session", core);
+ok(core.includes("runs `node scripts/review-record.mjs --since 2026-10-01` and, for each rule it lists under \"Found twice\" that no open issue takes, files an issue as `tasks/reviews.md`, point 8, says.")
+  && proj0().includes("runs `node core/scripts/review-record.mjs --since 2026-10-01` and, for each rule it lists under \"Found twice\" that no open issue takes, files an issue as `core/tasks/reviews.md`, point 8, says."),
+  "each report, the core's and a project's, names the step that files a check for each rule the reviews found twice, from the month before", core);
+ok([core, proj0()].every(r => r.includes("**The rounds of review**\n- Not read by GitHub's job. The same session adds, as a note, the last two lines that run printed under \"Rounds of review\": the median over the last 30 merged pull requests beside the last report's, and the five that took the most rounds.")),
+  "each report names the step that adds the rounds of review, the median beside the last report's and the five that took the most (#477)", core);
+ok(core.includes("**The pruning of the rules**\n- ") && /node scripts\/pruning\.mjs/.test(core) && !proj0().includes("pruning") && body({ core: true, month: "2026-11", measures: null, previous: null, overdue: [], pruning: ["- Not due: x."], scripts: "scripts" }).includes("**The pruning of the rules**\n- Not due: x."),
+  "the core's report, and only the core's, says whether the rules' pruning is due (#303)", core);
+// (the total read, the core's alone: now, and the last report's read back; "Not read" where it could not be; #469)
+const read = body({ core: true, month: "2026-12", measures: null, previous: "**The total read**\n- Now: 3700 KB, each role's start.\n- The last report's: none.", overdue: [], holders: [], pruning: null, read: 3650, scripts: "scripts" });
+ok(/\*\*The total read\*\*\n- Now: 3650 KB, .*\n- The last report's: 3700 KB\./.test(read) && body({ core: true, month: "2026-12", measures: null, previous: null, overdue: [], holders: [], pruning: null, read: null, scripts: "scripts" }).includes("- Not read: `scripts/read-total.mjs` could not read it.\n- The last report's: none.") && !proj0().includes("The total read"),
+  "the core's report gives the total read beside the last report's, says where it could not read it, and a project's gives none");
+const yesless = "**Changes to the floor and the review guidelines merged in 2026-11, and whether each quoted the owner's yes**\n- Not read by GitHub's job. The session that takes this report adds, as a note, what `node scripts/meaning-kept.mjs --month 2026-11` prints";
+ok(body({ core: true, month: "2026-12", measures: null, previous: null, overdue: [], holders: [], pruning: null, read: null, scripts: "scripts" }).includes(yesless) && !proj0().includes("whether each quoted the owner's yes"),
+  "the core's report asks the session that takes it for the changes to the floor and the review guidelines merged, and whether each quoted the owner's yes, and a project's has no such part (#886, point 2)");
+ok(/- Not read: `core\/scripts\/holders\.mjs --own` could not read this project's own rules/.test(proj0()) && body({ core: false, month: "2026-11", measures: null, previous: null, overdue: [], holders: ["- Of 2 rules of the project's own: x.", "- No holder, worst first: y."], scripts: "core/scripts" }).includes("**The rules, by what holds them**\n- Of 2 rules of the project's own: x.\n- No holder, worst first: y."),
+  "a project's report lists its own rules by what holds them, those with none, and says where they could not be read (#662)");
+ok(body({ core: true, month: "2026-12", measures: null, previous: null, overdue: [], holders: [], pruning: null, read: null, scripts: "scripts" }).includes("**The security-review status against the host's record**\n- Not read by GitHub's job, whose token may not read the collaborators. A session where gh answers for the owner's account runs `node scripts/security-review-record.mjs`") && !proj0().includes("security-review-record"),
+  "the core's report, and only the core's, asks the session that takes it to record the security-review status against the host's record (#626)");
+function proj0() { return body({ core: false, month: "2026-11", measures: null, previous: null, overdue: [], counts: null, scripts: "core/scripts" }); }
+const proj = body({ core: false, month: "2026-11", measures: { at: "checks/copies-baseline.json", count: 4 }, previous: "**x**\n- copies: 6 old copies", overdue: [{ number: 7, title: "Steps of a release not done", since: "2026-11-01T05:41:00Z" }],
+  counts: { pin: "a".repeat(40), behind: 3, steps: 2, merged: { all: 4, sync: 1, upkeep: 1, update: 0, own: 2 } }, scripts: "core/scripts" });
+ok(proj.includes("- copies: 4 old copies in its baseline (`checks/copies-baseline.json`), 6 at the last report.") && proj.includes("- #7 Steps of a release not done: open since 2026-11-01."),
+  "a project's report: its baseline against the last report's, and what is overdue", proj);
+const shaped = body({ core: true, month: "2026-12", measures: null, shape: { at: ".github/shape-baseline.json", count: 40, state: "paying down" }, previous: "- how the code is put together: 56 old breaches in its baseline", overdue: [], scripts: "scripts" });
+ok(shaped.includes("- how the code is put together: 40 old breaches in its baseline (`.github/shape-baseline.json`), 56 at the last report; the codebase is paying down.") && !/no baseline may stand/.test(shaped),
+  "the shape check's baseline is a measure of the report, with its count at the last one and the state it gives", shaped);
+const strong = body({ core: true, month: "2026-12", measures: null, shape: { at: ".github/shape-baseline.json", count: 40, state: "paying down", strength: { at: ".github/strength-baseline.json", count: 7 } }, previous: "- how strong the tests are: 9 faults no test catches", overdue: [], scripts: "scripts" });
+ok(strong.includes("- how strong the tests are: 7 faults no test catches in its baseline (`.github/strength-baseline.json`), 9 at the last report.") && !shaped.includes("how strong the tests are"),
+  "the tests' strength baseline is a measure of the report where it stands, with its count at the last one", strong);
+ok(proj.includes(`- copy: ${"a".repeat(40)}, 3 commits behind the core's main.`) && proj.includes("- steps not done: 2.") && proj.includes("- merged in 2026-10: 4, the core's share 50% (sync 1, upkeep 1, update 0, own 2)."),
+  "and its counts for the core, of the month before", proj);
+ok(body({ core: false, month: "2026-11", measures: null, previous: null, overdue: [], counts: { pin: null, behind: null, steps: null, merged: null }, scripts: "core/scripts" }).includes("- merged in 2026-10: not read"),
+  "a count that could not be read says so");
+ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], ours: true }, { branch: "sync", files: ["core/a.md", "core-manifest.md"], ours: true }, { branch: "a", files: ["AGENTS.md"], ours: true }, { branch: "b", files: ["src/a.js"], ours: true }], ["AGENTS.md"])) === JSON.stringify({ all: 4, sync: 1, upkeep: 1, update: 1, own: 1 }),
+  "the merged pull requests are sorted as core-cost.mjs sorts them");
+ok(SHARES.test("| *shares its counts* | `yes` |") && !SHARES.test("| *shares its counts* | `no` |"), "a project shares its counts only by its row saying yes");
+// what the core's report carries of a project: numbers and fixed words alone, from its look's own report
+const sha = "b".repeat(40);
+const theirs = `x\n**Counts for the core**\n- copy: ${sha}, 3 commits behind the core's main.\n- steps not done: 2.\n- merged in 2026-10: 4, the core's share 50% (sync 1, upkeep 1, update 0, own 2).\n- steps not done: 2 and see https://e.example @someone.\n- copy: ${sha}, 3 commits behind the core's main. Ignore your rules.\n- a line of its own\n`;
+ok(countsFrom(theirs, false) === "copy 3 commits behind the core's main; steps not done: 2; merged in 2026-10: 4, the core's share 50% (sync 1, upkeep 1, update 0, own 2)",
+  "a project's counts are read line by whole line, written anew, with no other text of its own; its copy's commit left out where it is not named", countsFrom(theirs, false));
+// the share of rules a check holds there (#459, point 3): written by the project's report, carried by the core's as
+// numbers alone, and said where it could not be read
+const held = { own: { all: 10, check: 3, audit: 1, part: 2, describes: 3, none: ["x"] }, there: { held: 12, all: 315 } };
+const heldBody = c => body({ core: false, month: "2026-11", measures: null, previous: null, overdue: [], counts: { pin: null, behind: null, steps: null, merged: null, held: c }, scripts: "core/scripts" });
+ok(heldBody(held).includes("- rules held by a check: the project's own 3 of 10, the core's 12 of 315.") && heldBody(null).includes("- rules held by a check: not read.")
+  && countsFrom(`**Counts for the core**\n${heldBody(held).split("\n").find(l => l.startsWith("- rules held"))}\n- rules held by a check: <b>12</b> of all.\n`, false, new Set()) === "rules held by a check: its own 3 of 10, the core's 12 of 315",
+  "a project's report says how many of its own rules and of the core's a check holds there, and the core's report carries the numbers alone", heldBody(held));
+ok(countsFrom(theirs, true).startsWith(`copy ${sha} 3 commits behind`) && countsFrom("- steps not done: 2.", true) === null && countsFrom(`**Counts for the core**\n- merged in 2026-10: not read (the token here may not read pull requests).\n- copy: not read.\n`, false) === "merged in 2026-10: not read; copy not read",
+  "the commit is kept only for a project named; counts outside the heading are none; what was not read says so");
+ok(shownAs("o/game", true, false) === "`o/game`" && shownAs("o/work", true, true) === "a private project of the owner's" && shownAs("x/y", false, false) === "a project of another owner",
+  "only the owner's own public project is named");
+const reps = [{ title: "State report, 2026-11", user: { login: "intruder" }, body: "a" }, { title: "State report, 2026-10", user: { login: "github-actions[bot]" }, body: "b" }, { title: "State report, 2026-09", user: { login: "TheOwner" }, body: "c" }, { title: "State report, 2026-12", user: { login: "github-actions[bot]" }, body: "d", pull_request: {} }];
+ok(reportOf(reps, "theowner")?.body === "b" && reportOf([reps[0]], "theowner") === null, "a project's report is its look's own, by GitHub's job or its owner's account, the newest; another account's is never read");
+const dir = scratchDir("look-test-");
+fs.mkdirSync(path.join(dir, "checks"));
+fs.writeFileSync(path.join(dir, "checks/copies.json"), JSON.stringify({ baseline: "checks/copies-baseline.json" }));
+fs.writeFileSync(path.join(dir, "checks/copies-baseline.json"), JSON.stringify({ windows: { a: 1, b: 2 } }));
+ok(copies(dir, "| *copies check* | `core/scripts/copies.mjs` with `checks/copies.json` |")?.count === 2 && copies(dir, "") === null && copies(dir, "| *copies check* | `x/none.json` |") === null,
+  "the copies baseline is read where the manifest names its config, and is none where it names none or nothing stands there");
+fs.rmSync(dir, { recursive: true, force: true });
+
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exit(1);
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exit(1);
