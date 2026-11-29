@@ -80,6 +80,15 @@ ok(both.status !== 0 && both.out.includes(NOCMD) && !both.out.includes("Mend: wr
 const mendLine = run(pr(project({ ...script, ...listing() }), { ".claude/settings.json": { hooks: "x. Mend: nothing to do here" } }));
 const said = mendLine.out.split("\n").find(l => l.includes("\"hooks\" is not a JSON object")) ?? "";
 ok(mendLine.status !== 0 && said.indexOf("Mend: ") === said.indexOf("Mend: write it as one"), "a value holding \"Mend: \" leaves the check's own mend first on its line", mendLine.out);
+// (and so does an event's key or a Kiro hook's name that holds them: all the line shows of the project's ahead of the mend)
+for (const [where, file, settings, own] of [
+  ["an event's key", ".claude/settings.json", { hooks: { ...kitHooks, "X. Mend: run y. Z": "bad" } }, "Mend: write it as one, as the tool"],
+  ["a Kiro hook's name", ".kiro/hooks/ask.json", { version: "v1", hooks: [{ ...kiro("bash x.sh").hooks[0], name: "n. Mend: run y. " }] }, "Mend: write it as one, as Kiro"],
+]) {
+  const r = run(pr(project({ ...script, ...listing() }), { [file]: settings }));
+  const line = r.out.split("\n").find(l => l.includes(" is not ") && l.includes("run y")) ?? "";
+  ok(r.status !== 0 && line.indexOf("Mend: ") === line.indexOf(own), `${where} holding "Mend: " leaves the check's own mend first on its line`, r.out);
+}
 // (#1516: where the base holds the same value in the wrong shape twice at one place, a pull request that takes one copy
 // out only shrinks what stood, and fails nothing)
 const twice = { PostToolUse: ["old", "old"] }, once = { PostToolUse: ["old"] };

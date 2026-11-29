@@ -52,12 +52,12 @@ function commandsOf(hook) {
 // value (cut short, with its digest, where long), so two values in one place are two problems, never one whose text the
 // later read overwrote; its text is the whole value, so each copy is held to the base by it. The same value twice in one
 // place is one problem whose copies are counted (`state.copies`), so a head that holds it no more times than the base
-// did only shrinks what stood (heldBefore). The value is shown with "Mend:" broken (as JSON's "\u003a"), so the check's
-// own mend is the first on its line.
+// did only shrinks what stood (heldBefore). All the line shows ahead of the mend (the file, the place and the value, each
+// the project's text) is shown with "Mend:" broken (as JSON's "\u003a"), so the check's own mend is the first on its line.
 export function flagShape(state, file, what, form, value, mend = "write it as one, as the tool that reads it takes it") {
   const json = JSON.stringify(value) ?? "undefined";
-  const seen = (json.length > 40 ? `${json.slice(0, 32)}… (${createHash("sha256").update(json).digest("hex").slice(0, 12)})` : json).replaceAll("Mend:", "Mend\\u003a");
-  const problem = `${file}: ${what} is not ${form} (it reads ${seen}). Mend: ${mend}`;
+  const seen = json.length > 40 ? `${json.slice(0, 32)}… (${createHash("sha256").update(json).digest("hex").slice(0, 12)})` : json;
+  const problem = `${`${file}: ${what} is not ${form} (it reads ${seen})`.replaceAll("Mend:", "Mend\\u003a")}. Mend: ${mend}`;
   state.copies.set(problem, (state.copies.get(problem) ?? 0) + 1);
   if (state.texts.has(problem)) return;
   state.problems.push(problem);
