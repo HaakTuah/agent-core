@@ -223,6 +223,8 @@
     "tests/steps-tool-files-test.mjs": "writes",
     "tests/steps-fetched-test.mjs": "writes",
     "tests/holders-test.mjs": "third",
+    "tests/holders-archive-test.mjs": "third",
+    "tests/holders-own-test.mjs": "third",
     "tests/rules-test.mjs": "third",
     "tests/reasons-test.mjs": "third",
     "tests/cited-test.mjs": "third",
