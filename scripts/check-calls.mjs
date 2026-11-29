@@ -125,7 +125,7 @@ export function calledKeys({ file, id, job }, read) {
   return ids.length ? ids.map(called => `${file}/${id}/${called}`) : [`${file}/${id}`];
 }
 
-// Why a job was not run here, or null: on another system, or each failed step wanting a program this machine lacks
+// Why a job was not run here, or null: on another system, or each failed step wanting a program or the .NET SDK band this machine lacks
 // (#1245, points 8 and 9), or an npm, where core.yml's signature check refused the machine's as too old to read its settings,
 // its own words read exactly (npm-reads.mjs; #1262): a verdict of the machine's, not the change's.
 export function unrunWhy(r) {

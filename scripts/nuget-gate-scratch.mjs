@@ -55,7 +55,7 @@ export function nugetScratch(prefix) {
     fs.writeFileSync(event, JSON.stringify(github.event));
     const [job] = runWorkflow(workflow, { inputs: { config: "checks/licences.json" }, github, base: { ...env, GITHUB_EVENT_PATH: event }, workspace: () => dir, uses: { "actions/checkout": () => {}, "actions/setup-node": () => {} }, temp: tmp });
     const out = job.steps.map(x => x.out).join("");
-    return { passed: job.passed, ran: [...out.matchAll(/^== (.+)$/gm)].map(m => m[1].trim()), out };
+    return { job, passed: job.passed, ran: [...out.matchAll(/^== (.+)$/gm)].map(m => m[1].trim()), out };
   };
   return { tmp, env, git, sdk, tfm, project, whole, version };
 }

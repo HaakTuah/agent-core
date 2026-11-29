@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { stepEnv } from "../scripts/check.mjs";
+import { unrunWhy } from "../scripts/check-calls.mjs";
 import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 import { CORE } from "../scripts/core-address.mjs";
@@ -196,6 +197,19 @@ else {
   env.PATH = kept;
   ok(!lacked.passed && lacked.out.includes("The restores could not run: this machine has no .NET SDK that the global.json here accepts") && /could not run here, since this machine lacks the \.NET SDK band the global\.json names: Restore each project file from its lock file alone\. Mend: /.test(lacked.out) && mended(lacked.out) && !lacked.out.includes("A restore from a lock file failed"),
     "a machine without the SDK band global.json pins leaves the restore not run, saying what it lacks with its mend, and no lock file is said to have failed", lacked.out.slice(-1500));
+  ok(unrunWhy(lacked.job) === "it needs the .NET SDK band the global.json names, which this machine lacks", "and the job, as check.mjs replays it, is unrun for that band, read from the words checks.mjs itself prints (#1435, point 1)", String(unrunWhy(lacked.job)));
+  // (#1435, point 2: on the host's own runners the job is already where it is to be run, so the mend names the pull request's
+  // own global.json, not another machine; anywhere else it asks the band installed)
+  env.PATH = `${bin}${path.delimiter}${kept}`;
+  env.RUNNER_ENVIRONMENT = "github-hosted";
+  const hosted = whole({ "README.md": "# More\n" });
+  env.RUNNER_ENVIRONMENT = "self-hosted";
+  const own = whole({ "README.md": "# More\n" });
+  delete env.RUNNER_ENVIRONMENT;
+  env.PATH = kept;
+  ok(/lacks the \.NET SDK band the global\.json names: .*Mend: this job already runs on the host's runners, so the likely cause is this pull request's own global\.json/.test(hosted.out) && !hosted.out.includes("or run the job where it is")
+    && /Mend: install the \.NET SDK band the global\.json names on this machine, or run the job where it is/.test(own.out),
+    "on the host's own runners the mend names the pull request's own global.json; on a self-hosted one it asks the band installed (#1435, point 2)", hosted.out.slice(-800));
 }
 
 // a changed file whose name holds "##[" is listed broken, behind its dash

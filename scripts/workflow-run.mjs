@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { UNRUN_WORDS } from "./mend.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { evaluate, fill, holds, str } from "./workflow-expressions.mjs";
 import { installKey, keepInstall, takeInstall } from "./workflow-install.mjs";
@@ -401,7 +402,8 @@ function runScript(jr, step, name, env) {
     GITHUB_WORKSPACE: dir, GITHUB_REPOSITORY: str(rt.github.repository), GITHUB_EVENT_NAME: str(rt.github.event_name), RUNNER_TEMP: kept ? rt.once.temp : tmp, RUNNER_OS: ctx.runner.os } });
   const passed = r.status === 0;
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}`, outputs = outputsOf(output);
-  // (a program this machine lacks, as bash says it, or as Node says it of one a script of the core's could not start,
+  // (a program this machine lacks, as bash says it, or as Node says it of one a script of the core's could not start, or
+  // what checks.mjs says it lacks, the .NET SDK band a global.json pins included,
   // which then exits 127 as bash does, kept with a result replayed: #1245, point 9; #1361, point 19)
   const missing = r.status === 127 ? lacks(out) : undefined;
   if (kept) rt.once.store.set(kept, { passed, out, outputs, missing, env: readIf(path.join(tmp, "env")) });
@@ -412,9 +414,11 @@ function runScript(jr, step, name, env) {
   if (!passed) failed(state, result, rt.stop, name);
 }
 
-// The programs a step's output says are not on this machine: each command bash found not, and each Node could not spawn
-// (ENOENT), joined; undefined where it names none.
-const lacks = out => [...new Set([...out.matchAll(/: ([^\s:]+): (?:command )?not found|\bspawn(?:Sync)? ([^\s()]+) ENOENT\b/gu)].map(m => m[1] ?? m[2]))].join(", ") || undefined;
+// What a step's output says this machine lacks: each program bash found not, each Node could not spawn (ENOENT) and what
+// checks.mjs says it lacks where checks could not run (a program, or the .NET SDK band a global.json pins: #1435), joined;
+// undefined where it names none.
+const LACKS = new RegExp(`: ([^\\s:]+): (?:command )?not found|\\bspawn(?:Sync)? ([^\\s()]+) ENOENT\\b|\\b${UNRUN_WORDS} ([^:\\n]+): `, "gu");
+const lacks = out => [...new Set([...out.matchAll(LACKS)].flatMap(m => (m[1] ?? m[2] ?? m[3]).split(", ")))].join(", ") || undefined;
 
 // A step that failed: its job fails, and, where `stop` holds for its name, the rest of the job is cancelled.
 function failed(state, result, stop, name) {
