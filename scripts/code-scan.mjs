@@ -9,7 +9,7 @@
 // passes, said so, for its security review to confirm, as floor rule 9 says of CodeQL's false alarms. With no base, as
 // on a push to main, it reads every tracked file of the kinds it reads and reports what it finds.
 //   The engine is a tool that only runs, installed before the check and never while it runs (#534, point 5; #654):
-// `--install` runs `install.mjs pypi`, which installs the wheel of Semgrep 1.185.0 for this system from the core's
+// `--install` runs `install.mjs pypi`, which installs Semgrep's wheel for this system, at the version named in the core's
 // `.packages/requirements.txt`, PyPI's own lock form, by its SHA-256, into the core's `.packages/pypi/` folder, with pip and no package
 // code run; it does so only where the host's CodeQL does not scan the project and, with a base, the change adds or
 // alters a file of the kinds the scan reads. The scan runs `semgrep-core` from there under the name `osemgrep`, by which
