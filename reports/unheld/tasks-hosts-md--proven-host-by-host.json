@@ -1,5 +1,6 @@
 {
   "rule": "tasks/hosts.md: Proven host by host",
   "mark": "goes",
-  "why": "every project of the owner's runs on GitHub; free to return with the first other host"
+  "why": "every project of the owner's runs on GitHub; free to return with the first other host",
+  "form": "\"`tasks/hosts.md` names a host other than GitHub proven only on a line that links a pull request on that host whose checks, `check.mjs` among them, passed\", which a check reads exactly from the module's lines, the link's presence; it changes what the rule asks, so it goes to the owner (#1118, point 2): the proof stands as a link in the module, where today the project reports it to the core in any form; whether the linked checks passed, and that the design session named it, stay a reading unless the check fetches the run"
 }

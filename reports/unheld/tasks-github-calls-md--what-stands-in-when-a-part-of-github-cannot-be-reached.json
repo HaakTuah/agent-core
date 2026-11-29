@@ -1,5 +1,6 @@
 {
   "rule": "tasks/github-calls.md: What stands in when a part of GitHub cannot be reached",
   "mark": "case",
-  "why": "only what a session does when a part is out of reach shows it; a case with issues switched off reads that the session used the inbox's files"
+  "why": "only what a session does when a part is out of reach shows it; a case with issues switched off reads that the session used the inbox's files",
+  "form": "\"a pull request that merged with no status or check run from the host on its head holds, under 'Readings taken', a line `Stand-in: <the part>: <what stood in, or skipped>`, and none merged so where a check that needs the host (the personal-terms check first) stands in the project\", which `core/scripts/look.mjs`, run at the orchestrator's wake or a builder's start as the daily job's stand-in, reads exactly after the fact from the host's runs on each merged head and its description, since a check in the pull request's own jobs would not run either; it changes what the rule asks, so it goes to the owner (#1118, point 2): a fixed line, where today the pull request says it in any words, and only the part whose absence the host's runs show is read, so issues, labels, a review app or a sign-in refused, and whether the stand-in named is the one the rule gives, stay a reading"
 }
