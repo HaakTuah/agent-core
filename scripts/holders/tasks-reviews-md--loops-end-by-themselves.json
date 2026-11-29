@@ -1,5 +1,6 @@
 {
   "rule": "tasks/reviews.md: Loops end by themselves",
+  "holder": "check: scripts/stalled.mjs, in part",
   "behind": [
     "#1134.5"
   ],

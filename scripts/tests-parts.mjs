@@ -22,21 +22,35 @@ export const NARROWED = "tests, only ";
 export const FULL = "tests";
 const SYSTEMS = { "ubuntu-latest": "linux", "windows-latest": "windows" };
 
-// The jobs of a full run in the workflow's text: { suites, upgrade }, each the last list its job's matrix holds, which
-// the matrix takes where no other event's list applies; null where either cannot be read.
-export function fullLists(text) {
-  const lists = {};
+// The matrix line of each of the jobs suites and upgrade in the workflow's text: { suites, upgrade }, each a line or
+// undefined.
+function matrices(text) {
+  const lines = {};
   let job = null;
   for (const line of String(text).split(/\r?\n/u)) {
     const head = /^ {2}([\w-]+):\s*$/u.exec(line);
     if (head) { job = head[1]; continue; }
-    if (!["suites", "upgrade"].includes(job) || !/^\s+include: \$\{\{ fromJSON\(/u.test(line)) continue;
-    // (the list that ends the expression, which no event's term guards)
-    const last = /\|\| '(\[[^']*\])'\) \}\}\s*$/u.exec(line);
-    try { lists[job] = last ? JSON.parse(last[1]) : null; } catch { lists[job] = null; }
+    if (["suites", "upgrade"].includes(job) && /^\s+include: \$\{\{ fromJSON\(/u.test(line)) lines[job] = line;
+  }
+  return lines;
+}
+
+// Each job's list that `at` finds in its matrix line: { suites, upgrade }, or null where either cannot be read.
+function listsAt(text, at) {
+  const lists = {};
+  for (const [job, line] of Object.entries(matrices(text))) {
+    const m = at.exec(line);
+    try { lists[job] = m ? JSON.parse(m[1]) : null; } catch { lists[job] = null; }
   }
   return Array.isArray(lists.suites) && Array.isArray(lists.upgrade) ? { suites: lists.suites, upgrade: lists.upgrade } : null;
 }
+
+// The jobs of a full run in the workflow's text: { suites, upgrade }, each the last list its job's matrix holds, which
+// the matrix takes where no other event's list applies; null where either cannot be read.
+export const fullLists = text => listsAt(text, /\|\| '(\[[^']*\])'\) \}\}\s*$/u);
+
+// The jobs of a pull request's run and a push's, likewise: each the list its job's matrix gives those two events.
+export const pullLists = text => listsAt(text, /\(github\.event_name == 'pull_request' \|\| github\.event_name == 'push'\) && '(\[[^']*\])'/u);
 
 // The words a job answers to: a suites job's parts; an upgrade job's name, as the workflow names it (staged on Windows
 // and in the Linux part of that name, upgrade otherwise).
