@@ -1,4 +1,4 @@
-// Tests steps.mjs on projects the starter kit of this commit writes in a scratch folder (init.mjs's `files`, each a git
+// Tests steps.mjs on projects the starter kit of this commit writes in a scratch folder (kit-files.mjs's `files`, each a git
 // repository with nothing committed) where a slot, a trigger or a mark stands otherwise than the kit writes it: a slot
 // whose row names a file of the project's own, a pull request's trigger in each form GitHub takes, a size marks file the
 // reading-size check cannot read, a step left undone on the owner's word, the proof that a pull request is queue-only

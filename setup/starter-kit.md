@@ -2,7 +2,7 @@
 
 Read when a project is set up to take the core. What a project needs before its first task stands in
 `setup/template/` as templates: `scripts/init.mjs`, run from a clone of the core in the new project's root, writes
-them there, fills in the owner's account, the project's name and the commit of the core, and makes the first copy
+them there (what each becomes, filled in: `scripts/kit-files.mjs`), fills in the owner's account, the project's name and the commit of the core, and makes the first copy
 under `core/`. Its header gives its options, and it ends by listing what is left for the project and for the owner.
 What each file is for: `README.md`, "How a project takes the core".
 
@@ -27,11 +27,11 @@ or of a project that holds the copy (floor rule 3), and no check reads one as th
 writes a project from them and runs the core's own checks on it, so a template that no longer fits the core fails
 here, not in a project; `tests/init-dotnet-test.mjs` does the same for a .NET project, in a clone made the way
 Windows makes one, with every line ending converted, and builds it where a .NET SDK is installed. Which template
-becomes which file, and when: the list `FILES` in `scripts/init.mjs`.
+becomes which file, and when: the list `FILES` in `scripts/kit-files.mjs`.
 
 In a template, `{{owner}}` is the owner's GitHub login, `{{project}}` the project's name, `{{core}}` the core's
 address, `{{pin}}` the commit of the core the project starts from, `{{modules}}` the modules it takes, `{{declined}}`
 the line naming the module a project that is no game leaves out, `{{games}}` a game's own rows of the manifest, one for
-each slot `tasks/game-design.md` uses (`GAME_ROWS` in `scripts/init.mjs`), `{{npm}}` the folder of its npm packages
+each slot `tasks/game-design.md` uses (`GAME_ROWS` in `scripts/kit-files.mjs`), `{{npm}}` the folder of its npm packages
 and `{{nuget}}` the folder of its .NET solution. A line that holds `FILL IN:` is the project's own to write; the script
 lists them when it is done.

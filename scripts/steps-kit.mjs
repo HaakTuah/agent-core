@@ -11,7 +11,7 @@ import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
 import { moved } from "./step-checks-moved.mjs";
 import { hookCommands, readCore } from "./core-path.mjs";
-import { READ, TEMPLATES, files, licences, sizes } from "./init.mjs";
+import { READ, TEMPLATES, files, licences, sizes } from "./kit-files.mjs";
 import { READERS } from "./shape-readers.mjs";
 import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { hostSays, root } from "./scratch-core.mjs";

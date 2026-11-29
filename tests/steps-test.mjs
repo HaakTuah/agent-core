@@ -1,5 +1,5 @@
 // Tests steps.mjs (what a release asks of a project) on projects the starter kit of this commit writes in a scratch
-// folder (init.mjs's `files`, read from the working folder), each a git repository with nothing committed: every entry
+// folder (kit-files.mjs's `files`, read from the working folder), each a git repository with nothing committed: every entry
 // of the sync notes has its step, every kit's project has every step done and no difference from a fresh start, and each
 // step taken out is reported alone, with its mend, which makes it done. The readers the steps use, and the project's
 // differences from a fresh start, are tested in the steps-*-test.mjs files beside it. Node's own modules and git.
