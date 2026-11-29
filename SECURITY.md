@@ -221,7 +221,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it fetched before is trusted as the machine's own SDK is, and run only for a build and machine its list holds; the
      file carries no version number of its own form, the SDK it names being a build the machine holds already, or one
      the list holds or refuses; limits: 64 KB of the file, nested no deeper than JSON's bounded reader allows (200), 80
-     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; hostile tests:
+     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; and, beside it,
+     the npm the trial's runs are given where the machine's own is older (#1598, point 2): the machine's npm read only
+     as an exact version, and only the archive at the one version its entry `NPM` holds fetched from the registry's own
+     address, checked by its SHA-512 integrity before it is opened, its own `npm-cli.js` run by that Node to give its
+     version before it takes its folder's place, no install script run; the same limits; hostile tests:
      `tests/toolchain-test.mjs`.
    - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
      owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
@@ -246,7 +250,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    taken and none of its code run, and which the scan runs with no Python; and, for a release's trial alone, the .NET
    SDK a project's `global.json` pins, which `scripts/toolchain.mjs` fetches by curl from the publisher's own host over
    HTTPS where its own list holds the SHA-512 of that build for that machine, checked before the archive
-   is opened, to a folder outside every repository (#1361, point 21).
+   is opened, to a folder outside every repository (#1361, point 21), and beside it, where the machine's own npm is
+   older, npm at the version the Node of `.node-version` brings, fetched by curl from the registry's own address over
+   HTTPS, checked against the integrity the script's entry holds before it is opened, running no install script, to a
+   folder outside every repository (#1598, point 2).
 17. **Dependabot** updates the workflows' GitHub actions and the packages of the core's lock files, `package-lock.json`
     and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release.
 
