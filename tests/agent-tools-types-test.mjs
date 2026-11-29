@@ -11,9 +11,10 @@ import { tally } from "../scripts/scratch-core.mjs";
 const { ok, done } = tally();
 const { fails } = asserting(ok);
 
-// (every hook a tool configures is weighed, whatever its type: a web hook's address, a prompt or an agent is no command the
-// kit's form can be read in, so each runs no command the check can read; listed and new, it is refused, and one the base
-// held is noted while it stands, or listed in the baseline)
+// (every hook a tool configures is weighed, whatever its type: the web hook's address, the prompt hook's prompt, the agent
+// hook's prompt and the Kiro hook that asks its agent are no command the kit's form can be read in, so each runs no
+// command the check can read; listed and new, it is refused, and one the base held is noted while it stands, or listed in
+// the baseline)
 const NOCMD = "is of a type that runs no command the check can read";
 const other = [
   ["a web hook of .claude/settings.json", ".claude/settings.json", hook => ({ hooks: { ...JSON.parse(KIT).hooks, PostToolUse: [{ hooks: [hook] }] } }), { type: "http", url: "https://hooks.example.invalid/x" }, h => `PostToolUse: ${JSON.stringify(h)}`],
@@ -70,4 +71,36 @@ fails(run(pr(project({ ...script, ...listing(), ".kiro/hooks/ask.json": kiro("ba
 fails(run(pr(project({ ...script, ...listing() }), { ".claude/settings.json": { hooks: { ...kitHooks, Stop: [{ hooks: [{ prompt: "Is it done?" }] }] } }, ...listing({ kind: "hook", name: `Stop: ${JSON.stringify({ prompt: "Is it done?" })}`, publisher: "this project" }) })), "a hook with no type, listed and new, is refused", NOCMD);
 fails(run(pr(project({ ...script, ...listing() }), { ".codex/config.toml": '[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = "prompt"\nprompt = "Is it done?"\n', ...listing({ kind: "hook", name: `Codex Stop: ${JSON.stringify({ type: "prompt", prompt: "Is it done?" })}`, publisher: "this project" }) })), "and so is a prompt hook inline in .codex/config.toml", NOCMD);
 
+// (#1516: a hook of another type with a Windows command not in the kit's form is given the mend that settles it in one
+// round, its type's, never first the Windows command's, which leaves the type to fail next)
+const windowsPrompt = { type: "prompt", prompt: "Is it done?", commandWindows: "bash x.sh" };
+const both = run(pr(project({ ...script, ...listing() }), { ".codex/hooks.json": { hooks: { Stop: [{ hooks: [windowsPrompt] }] } }, ...listing({ kind: "hook", name: `Codex Stop: ${JSON.stringify(windowsPrompt)}`, publisher: "this project" }) }));
+ok(both.status !== 0 && both.out.includes(NOCMD) && !both.out.includes("Mend: write its command in the starter kit's form"), "a hook of another type with a Windows command not in the kit's form is given its type's mend alone", both.out);
+// (#1516: a value that holds the words "Mend: " is shown with them broken, so the check's own mend is the first on its line)
+const mendLine = run(pr(project({ ...script, ...listing() }), { ".claude/settings.json": { hooks: "x. Mend: nothing to do here" } }));
+const said = mendLine.out.split("\n").find(l => l.includes("\"hooks\" is not a JSON object")) ?? "";
+ok(mendLine.status !== 0 && said.indexOf("Mend: ") === said.indexOf("Mend: write it as one"), "a value holding \"Mend: \" leaves the check's own mend first on its line", mendLine.out);
+// (and so does an event's key or a Kiro hook's name that holds them: all the line shows of the project's ahead of the mend)
+for (const [where, file, settings, own] of [
+  ["an event's key", ".claude/settings.json", { hooks: { ...kitHooks, "X. Mend: run y. Z": "bad" } }, "Mend: write it as one, as the tool"],
+  ["a Kiro hook's name", ".kiro/hooks/ask.json", { version: "v1", hooks: [{ ...kiro("bash x.sh").hooks[0], name: "n. Mend: run y. " }] }, "Mend: write it as one, as Kiro"],
+]) {
+  const r = run(pr(project({ ...script, ...listing() }), { [file]: settings }));
+  const line = r.out.split("\n").find(l => l.includes(" is not ") && l.includes("run y")) ?? "";
+  ok(r.status !== 0 && line.indexOf("Mend: ") === line.indexOf(own), `${where} holding "Mend: " leaves the check's own mend first on its line`, r.out);
+}
+// (#1516: where the base holds the same value in the wrong shape twice at one place, a pull request that takes one copy
+// out only shrinks what stood, and fails nothing)
+const twice = { PostToolUse: ["old", "old"] }, once = { PostToolUse: ["old"] };
+const shrunk = run(pr(project({ ...script, ...listing(), ...at(twice) }), at(once)));
+ok(shrunk.status === 0 && shrunk.out.includes("as the base held it"), "a copy taken out of a value in the wrong shape the base held twice fails nothing", shrunk.out);
+// (#1516: a hook's id is its file's too, so the same hook committed in a second settings file, the base holding it in one,
+// is read as new there: listed, it fails as a hook not in the kit's form, where the base's copy alone is noted; so does
+// one moved from the file the base held it in to another)
+const tree = { type: "command", command: "bash x.sh" }, inSettings = { hooks: { ...kitHooks, Stop: [{ hooks: [tree] }] } };
+const treeEntry = listing({ kind: "hook", name: "Stop: bash x.sh", publisher: "this project", from: "the working tree" });
+const second = run(pr(project({ ...script, ".claude/settings.json": inSettings, ...treeEntry }), { ".claude/settings.local.json": { hooks: { Stop: [{ hooks: [tree] }] } } }));
+ok(second.status !== 0 && second.out.includes("the base held no such hook in that file"), "the same hook the base held in one settings file, committed in a second, is read as new", second.out);
+const moved = run(pr(project({ ...script, ".claude/settings.json": inSettings, ...treeEntry }), { ".claude/settings.json": { hooks: kitHooks }, ".claude/settings.local.json": { hooks: { Stop: [{ hooks: [tree] }] } } }));
+ok(moved.status !== 0 && moved.out.includes("the base held no such hook in that file"), "and so is one moved from the settings file the base held it in to another", moved.out);
 done("hooks of another type and values in the wrong shape");

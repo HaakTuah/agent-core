@@ -42,20 +42,26 @@ function commandsOf(hook) {
   const has = k => hook && typeof hook === "object" && Object.hasOwn(hook, k);
   const windows = WINDOWS.filter(has).map(k => hook[k]);
   const bad = [...(hook?.type === "command" && given(hook.command) && !runs ? ["command"] : []), ...WINDOWS.filter(k => has(k) && typeof hook[k] !== "string")];
-  if (!runs) return { runs, bad, text: JSON.stringify(hook), commands: [...windows, NO_COMMAND] };
+  // (a hook of another type, its type first, so its mend is the one that settles it in a round: a Windows command's would
+  // leave the type to fail next; a command hook with no command of its own, its Windows command's)
+  if (!runs) return { runs, bad, text: JSON.stringify(hook), commands: hook?.type === "command" ? [...windows, NO_COMMAND] : [NO_COMMAND, ...windows] };
   return { runs, bad, text: `${hook.command}${windows.length ? ` (Windows: ${windows.map(String).join(", ")})` : ""}`, commands: [hook.command, ...windows] };
 }
 // A value in a shape its tool does not take, refused as a problem with that value's own text and where it stands, so one
 // the base held is noted while it stands, whatever else of the file changes, as readEnv's are. The problem names the
 // value (cut short, with its digest, where long), so two values in one place are two problems, never one whose text the
-// later read overwrote; the same value twice in one place is one problem whose text counts both.
+// later read overwrote; its text is the whole value, so each copy is held to the base by it. The same value twice in one
+// place is one problem whose copies are counted (`state.copies`), so a head that holds it no more times than the base
+// did only shrinks what stood (heldBefore). All the line shows ahead of the mend (the file, the place and the value, each
+// the project's text) is shown with "Mend:" broken (as JSON's "\u003a"), so the check's own mend is the first on its line.
 export function flagShape(state, file, what, form, value, mend = "write it as one, as the tool that reads it takes it") {
   const json = JSON.stringify(value) ?? "undefined";
   const seen = json.length > 40 ? `${json.slice(0, 32)}… (${createHash("sha256").update(json).digest("hex").slice(0, 12)})` : json;
-  const problem = `${file}: ${what} is not ${form} (it reads ${seen}). Mend: ${mend}`, text = `${file}\0${what}\0${json}`;
-  if (state.texts.has(problem)) return void state.texts.set(problem, `${state.texts.get(problem)}\0again`);
+  const problem = `${`${file}: ${what} is not ${form} (it reads ${seen})`.replaceAll("Mend:", "Mend\\u003a")}. Mend: ${mend}`;
+  state.copies.set(problem, (state.copies.get(problem) ?? 0) + 1);
+  if (state.texts.has(problem)) return;
   state.problems.push(problem);
-  state.texts.set(problem, text);
+  state.texts.set(problem, `${file}\0${what}\0${json}`);
   state.baselined.add(problem);
 }
 // The hooks one settings file configures, into configured()'s `state`: Claude Code's, or, with `tool`, another tool's
@@ -83,12 +89,15 @@ function readGroup(state, file, tool, event, group) {
   }
 }
 // One hook, into configured()'s `state`: its name, as the list writes it, `tool`, `event`, `matcher` and `text`; its
-// id, all of it; and the files of the project its `commands` take from the working tree.
+// id, all of it, and that id in its file; and the files of the project its `commands` take from the working tree.
 export function addHook(state, file, { tool, event, matcher, given = matcher, hook, runs, text, commands, setting = false }) {
   const name = `hook ${tool ? `${tool} ` : ""}${event}${matcher ? ` ${matcher}` : ""}: ${text}`;
   // (Claude Code's hooks keep the id they had before other tools were read, so a base read by an older copy is the same;
   // a setting's is of its own kind, so a hook under an event of a setting's name is never read as the setting it names)
   const id = canonical(setting ? ["setting", tool, event, hook] : tool ? ["hook", tool, event, given ?? "", hook] : ["hook", event, given ?? "", hook]);
+  // (and where it stands, which the base is read by: the same hook committed in a second file, the base holding it in one,
+  // is new there, while the kit's hooks are matched by the id alone, in whichever file the tool reads them; #1516)
+  state.place(name, canonical([file, id]));
   // (a hook's name is its event, matcher and command, split at the first ": ": a matcher holding one would let two
   // hooks share a name)
   if (matcher.includes(": ") && !state.clashed.has(`matcher ${file} ${event} ${matcher}`)) {
