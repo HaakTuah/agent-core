@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
+import { parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
 
@@ -110,7 +111,9 @@ if (guard(import.meta.url)) {
   const at = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args[i + 1] ?? fail(`${flag} is given no value.`, `give ${flag} its value, as the usage at the top of scripts/applies.mjs shows.`); };
   if (!args[0] || args[0].startsWith("--")) fail("no tags file is given.", "give the tags file first: node scripts/applies.mjs <tags> (the record of #692's point 1 names it).");
   let data;
-  try { data = JSON.parse(fs.readFileSync(args[0], "utf8")); } catch (e) { fail(`the tags file ${JSON.stringify(args[0])} could not be read as JSON (${e.message}).`, "give the tags file the record names, as it stands on main."); }
+  let text;
+  try { text = fs.readFileSync(args[0], "utf8"); } catch (e) { fail(`the tags file ${JSON.stringify(args[0])} could not be read (${e.code ?? "unreadable"}).`, "give the tags file the record names, as it stands on main."); }
+  try { data = parseBounded(text); } catch (e) { fail(`the tags file ${JSON.stringify(args[0])} is no JSON (${e.message}).`, "give the tags file the record names, as it stands on main."); }
   const manifestFile = at("--manifest"), is = at("--is");
   if (Boolean(manifestFile) !== Boolean(is)) fail("--manifest and --is are given apart.", "give both for a project (its manifest, and the tags it meets, comma-separated), or neither for the core.");
   const profile = is ? ["project", ...is.split(",").map(t => t.trim()).filter(Boolean)] : data.core ?? [];
