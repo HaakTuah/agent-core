@@ -262,21 +262,19 @@
       "why": "binds only on a trim of a rule file: to the module the leanness check reads (`scripts/size.mjs`'s workflow names it)",
       "noForm": "whether a reader who has the trimmed text acts the same in every case is a reading of what the words mean: no check can prove that a removed sentence is a second statement covering every case with the same force, nor tell a trim from a rule changed or removed on the owner's word, so even a line naming the other statement could be asked only of a removal a check guesses is a trim; scripts/path-only.mjs proves only a moved path, and the \"Leanness check:\" comment a raise asks is held by .github/workflows/size.yml, under \"A mark on what every session reads\""
     },
-    "roles/shared/review-guidelines.md: A brief written in a pull request": {
-      "mark": "move",
-      "why": "binds only where a PR writes a brief: to `tasks/helpers.md`, beside \"A brief is written as a rule is\""
-    },
     "roles/shared/review-guidelines.md: A screen changed": {
       "mark": "move",
-      "why": "binds only where a screen changes: to `tasks/screens.md`, which `scripts/reading.mjs` already prints for such a PR"
+      "why": "binds only where a screen changes: to `tasks/screens.md`, which `scripts/reading.mjs` already prints for such a PR",
+      "form": "its first point, \"no critique on it\", held as \"on a pull request that changes a path the project's reading config (`scripts/reading.mjs`'s checks/reading.json) gives the kind `screen`, the code-review status waits while no comment from an account whose review counts opens with \"Critique: <the head's SHA>\"\", which review-marks.mjs, reading a review's first line by its kind already, and the changed paths read against that config, read exactly; it changes what the rule asks (the critique opens with a fixed line, where today it posts its answers in any form, and a screen is a path the project names, where today the reviewer reads which change touches one), so it goes to the owner (#1118, point 2); whether the pictures of point 17 could be taken, the builder's three lines and how they differ from the critique's answers stay a reading"
     },
     "roles/shared/review-guidelines.md: A rule file changed": {
       "mark": "move",
       "why": "binds only where a rule file changes: to a module `scripts/reading.mjs --changed` prints for such a PR"
     },
-    "roles/shared/work-flow.md: The next task": {
-      "mark": "goes",
-      "why": "the queue's order and \"Lanes beside the main lane\" say the same; nothing breaks it that a session would do"
+    "roles/shared/work-flow.md: Ready pull requests merge in a line": {
+      "mark": "check",
+      "why": "the host's merge queue keeps the line itself where it is on, which the rule already lets it; with none, scripts/merge-line.mjs measures the line after the fact, in the state report, and fails nothing",
+      "form": "\"where the host's plan offers a merge queue, it is on for the default branch\", which the default branch's ruleset (its rule merge_queue) reads exactly, as host.mjs reads the host's other settings; it changes what the rule asks (a project turns the queue on, where today it may, and the host, not the orchestrator, keeps the order), so it goes to the owner (#1118, point 2); with no queue, which pull request may be brought up to date first rests on which reviews answered with no finding open at the moment it was, and on whether a pull request was in a round of fixes then, which no check reads afterwards without guessing"
     },
     "roles/shared/work-flow.md: Lanes beside the main lane": {
       "mark": "check",
@@ -285,7 +283,13 @@
     },
     "roles/shared/work-flow.md: The polish lane": {
       "mark": "move",
-      "why": "binds only where people use the project through a screen: to `tasks/screens.md`"
+      "why": "binds only where people use the project through a screen: to `tasks/screens.md`",
+      "form": "its \"each is its own small PR, with a before-and-after picture\" held as \"a pull request labelled `polish` holds at least two pictures in its description\", which a check on the description reads exactly from its image links; it changes what the rule asks (a polish pull request carries a label, where today nothing marks one), so it goes to the owner (#1118, point 2); whether a picture shows the screen before and after, that its behaviour is unchanged, that the find came from every screen at each size, and that the lane never goes ahead of the main lane stay a reading"
+    },
+    "roles/shared/work-flow.md: A builder hands over by its context": {
+      "mark": "check",
+      "why": "a hook in the builder's own session (#1115) reads its context as `scripts/session-cost.mjs --context` does, and the host reads whether its pull request's head passed a gate; the hook would run with power, for Claude alone, and call the host on each push, so its upkeep pays only once a builder is seen going past its mark",
+      "form": "the rule as it stands, in part: \"a builder's push, past the mark `session-cost.mjs --context` prints, is refused once the pull request's head has passed a gate (its checks green, or a review posted on it) and its description holds no hand-off note\", read exactly by a hook before the push from the session's record and the host; whether the session was started by an orchestrator, and whether it stopped mid-step, stay a reading, and a session of another tool runs no hook"
     },
     "tasks/helpers.md: Parallel and independent": {
       "mark": "goes",

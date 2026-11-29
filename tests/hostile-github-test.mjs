@@ -100,6 +100,10 @@ ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch).length === 0 && !i
   ok(asked.length === 1 && got.every(p => p.at === undefined), "a pull request's head given as a path is never put in a route");
 }
 {
+  const [got] = openPulls(repo, route => (route.includes("/pulls?") ? JSON.stringify([5, "t", "c", "x", repo, false, "", [], "sweep-a", "main"]) : at(0)));
+  ok(got.base === "sweep-a" && got.trunk === "main", "a pull request's base and the default branch are kept as GitHub gives them, for the look's stacked lanes (#1118)");
+}
+{
   const HEAD = "a".repeat(40), asked = [], row = issueLine(3, "t", "c", HEAD, repo, false, "", []);
   for (const parent of ["../../etc/passwd", "C:\\Windows", "<script>", "a".repeat(41), "", "A".repeat(40)]) for (const count of ["2", "x", "-1", "1e9", ""]) {
     openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : `${at(0)} ${count} ${parent}\nm`));

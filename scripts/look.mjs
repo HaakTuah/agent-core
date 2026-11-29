@@ -13,7 +13,8 @@
 //     on (pr-description.mjs) and for how long, a draft with green checks first; and one whose line and label
 //     needs-owner disagree.
 //   - Pull requests that would merge out of order (look-order.mjs; #553, point 1): a ready one whose line merges after
-//     a line whose pull request is still open, the two changing a file in common.
+//     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a lane stacked
+//     on another's, one that merges into a branch other than the default one (#1118).
 //   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
 //     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
 //     owner").
