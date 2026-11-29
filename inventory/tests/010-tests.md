@@ -1,5 +1,9 @@
 - `.github/workflows/tests.yml`, `scripts/select.mjs`, `scripts/select-reach.mjs`, `scripts/select-copy.mjs`, `scripts/select-matcher.mjs`, `scripts/select-folders.mjs`, `tests/select-folders-test.mjs`, `scripts/select-passed.mjs`, `scripts/select-csharp.mjs`, `scripts/select-csharp-project.mjs`, `scripts/select-csharp-compiles.mjs`, `scripts/select-csharp-text.mjs`, `scripts/select-csharp-delegates.mjs`, `tests/select-csharp-unsure-test.mjs`, `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-compile-test.mjs`, `tests/select-csharp-slow-test.mjs`, `scripts/hurry.mjs`, `scripts/name-trie.mjs`, `scripts/tests-parts.mjs`, `tests/tests-parts-test.mjs`, `scripts/tests-named.mjs`, `tests/tests-named-test.mjs`, `scripts/tests-run.mjs`, `tests/parts.json`, `scripts/workflow-run.mjs`, `scripts/workflow-expressions.mjs`, `scripts/workflow-needs.mjs`, `scripts/workflow-install.mjs`, `scripts/parse-yaml.mjs`, `scripts/scratch-core.mjs`, `scripts/test-downloads.sh`, `scripts/offline.sh`,
-  `scripts/hostile.mjs`, `tests/hostile-build-files-test.mjs`, `tests/hostile-configs-test.mjs`,
+  `scripts/hostile.mjs`, `tests/hostile-build-files-test.mjs`, `tests/hostile-configs-copies-test.mjs`, `tests/hostile-configs-reading-size-test.mjs`,
+  `tests/hostile-configs-shape-test.mjs`, `tests/hostile-configs-size-test.mjs`,
+  `tests/hostile-configs-manifest-reads-test.mjs`, `tests/hostile-configs-manifest-link-test.mjs`,
+  `tests/hostile-configs-licences-test.mjs`, `tests/hostile-configs-steps-test.mjs`,
+  `tests/hostile-configs-read-nothing-test.mjs`,
   `tests/hostile-github-test.mjs`, `tests/hostile-issues-test.mjs`, `tests/hostile-packages-test.mjs`,
   `tests/hostile-pr-changes-test.mjs`, `tests/hostile-pr-comments-test.mjs`, `tests/hostile-pr-text-test.mjs`,
   `tests/own-inputs-test.mjs`, `tests/release-install-test.mjs`, `tests/upgrade-test.mjs`, `tests/round-trip-test.mjs` (#1108): runs the core's own suites on Linux and Windows, and, through
