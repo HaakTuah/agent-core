@@ -1,4 +1,5 @@
 {
   "rule": "roles/orchestrator.md: It builds nothing itself",
+  "holder": "check: scripts/built-itself.mjs, in part",
   "behind": [27]
 }
