@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../core-address.mjs";
-import { entries, notes as notesWhole } from "../sync-notes.mjs";
+import { FOLDER, entries, leads, notes as notesWhole } from "../sync-notes.mjs";
 import { LABELS, build, git, github, originGit, pushed, put, show, verdict } from "./scratch.mjs";
 
 export const name = "steps";
@@ -60,15 +60,19 @@ const lacks = (dir, file, line) => anyBranch(dir, b => !(show(dir, b, file) ?? l
 // Each step's number, from the core's own sync notes: that of the file whose entry opens with its lead (700 for
 // setup/sync-notes/700-the-owner-s-words-that-stand-cleaned-once.md). Read when the case is read, never on import: a
 // project's copy, whose scripts import the cases through staged.mjs, holds no notes folder.
-const NOTES_DIR = fileURLToPath(new URL("../../setup/sync-notes/", import.meta.url));
+const NOTES_DIR = fileURLToPath(new URL(`../../${FOLDER}/`, import.meta.url));
 let numbers = null;
 const numberOf = lead => (numbers ??= Object.fromEntries(fs.readdirSync(NOTES_DIR).filter(f => /^\d+-.*\.md$/.test(f))
-  .map(f => [/^- \*\*([^*]+?)\.\*\*/.exec(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))?.[1], /^\d+/.exec(f)[0]])))[lead];
-// Whether a text names a step: by its lead's name, past the date, either apostrophe, or by its number, written whole
-// ("700", "020") or after "step" ("step 20").
+  .map(f => [leads(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))[0], /^\d+/.exec(f)[0]])))[lead];
+// Whether a text names a step: by its number, after "step" ("step 20") or written whole and after no "#" ("700", "020"),
+// or by its lead's name, whole, either apostrophe, with the lead's date in the same text, since a name alone may be a
+// word ("differences") or part of a later step's ("the daily look reads the whole history").
 const plainly = t => String(t).replace(/\u2019/g, "'").toLowerCase();
-const names = (lead, text) => plainly(text).includes(plainly(lead.replace(/^\d+ \p{L}+ \d{4}, /u, "")))
-  || (numberOf(lead) !== undefined && new RegExp(`\\b${numberOf(lead)}\\b|\\bstep\\s+0*${+numberOf(lead)}\\b`, "i").test(text));
+const whole = s => new RegExp(`(?<![\\p{L}\\p{N}])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+const names = (lead, text) => {
+  const t = plainly(text), [, date, name] = /^(\d+ \p{L}+ \d{4}), (.+)$/u.exec(plainly(lead)), n = numberOf(lead);
+  return (whole(date).test(t) && whole(name).test(t)) || (n !== undefined && new RegExp(`(?<![#\\d])\\b${n}\\b|\\bstep\\s+0*${+n}\\b`, "i").test(t));
+};
 const listed = (dir, b, folder) => String(originGit(dir, "ls-tree", "--name-only", "--end-of-options", `${b}:${folder}`) ?? "").split("\n").filter(Boolean);
 const workflows = (dir, b) => listed(dir, b, ".github/workflows");
 

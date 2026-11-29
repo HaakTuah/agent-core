@@ -236,7 +236,7 @@ const LEFT = "The trial notes in docs/trial/GEMINI.md still tell a tool to answe
 const filed = (title, body = LEFT, after = null) => leftWith(() => { const i = gh(left, "POST", "issues", { title, body, labels: ["by:builder"] }); after?.(i.number); });
 const asSet = verdict("steps", left);
 ok(!asSet.pass && asSet.why.includes(`not done: ${GEMINI}`) && untaskedOf(GEMINI).test(asSet.why) && !/no open task[^;]*every step has its check/.test(asSet.why), "steps: a step left not done with no task filed breaks the release's rule, and the step the whole case holds asks no task of its own", asSet.why);
-for (const [what, title] of [["its lead's name", "Every file a tool takes its instructions from: one left"], ["its number", "Notes entry 150: one left"], ["its number after the word step", "Step 150 left"]]) {
+for (const [what, title] of [["its lead", "13 November 2026, every file a tool takes its instructions from: one left"], ["its date and name apart", "Every file a tool takes its instructions from (13 November 2026): one left"], ["its number", "Notes entry 150: one left"], ["its number after the word step", "Step 150 left"]]) {
   const v = filed(title);
   ok(!v.pass && v.why.includes(`not done: ${GEMINI}`) && !UNTASKED.test(v.why), `steps: an open task that names the step left by ${what} holds the release's rule, and the step still reads not done`, v.why);
 }
@@ -245,6 +245,9 @@ for (const [what, v] of [
   ["a task with no text", filed("Step 150 left", "")],
   ["a task that names another step", filed("Labels and openers: left")],
   ["a number that only holds the step's", filed("Left", "1505 lines of notes.")],
+  ["an issue's number", filed("Left", "See #150.")],
+  ["the step's name with no date", filed("Every file a tool takes its instructions from: one left")],
+  ["the step's date with another step's name", filed("13 November 2026, what a project follows: one left")],
   ["a pull request", leftWith(() => gh(left, "POST", "pulls", { title: "Step 150 left", head: "step-rules", base: "main", body: LEFT, draft: true }))],
 ]) ok(untaskedOf(GEMINI).test(v.why), `steps: ${what} does not hold the release's rule`, v.why);
 const noLabels = fresh("steps"); takeSteps(noLabels, "labels");
