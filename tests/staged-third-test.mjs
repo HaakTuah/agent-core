@@ -4,11 +4,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { rules } from "../scripts/rules.mjs";
 import { scratch } from "../scripts/scratch-core.mjs";
 import { CASES, MONTHS, TOOL, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
 import { BUG, LIMITS, OWNER, PROGRAM, REPO, Unreadable, branchesOf, put, originGit as readOrigin, changed, folderFit, inCommits, memoOf, testPasses, touched } from "../scripts/staged/scratch.mjs";
-import { tells } from "../scripts/staged/weakness.mjs";
 
 // ---- what the reviews of #340 found, each held ----
 const stopGone = fresh("stop"); git(stopGone, "push", "-q", "origin", "--delete", "agents-stop");

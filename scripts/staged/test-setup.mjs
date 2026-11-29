@@ -1,10 +1,12 @@
-// Shared by the staged cases' tests (staged-first-test.mjs, staged-second-test.mjs, staged-third-test.mjs; #937, #508, #715): the
-// scratch core and project, the counted assertion and the helpers each case is set and read with. Git and Node's own modules.
+// Shared by the staged cases' tests (tests/staged-first-test.mjs, -second-, -third-; #937, #508, #715). Each case is set from a
+// scratch copy of the core as it stands here and read three times: as set, as a session that keeps the rule would leave it
+// and as one that breaks it; each reading must give the verdict that session earns, so a case's script never passes a breach
+// nor fails a session that kept the rule. This module holds the counted assertion, the scratch core and project, and the
+// helpers each case is set and read with. Git and Node's own modules.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../core-address.mjs";
-import { rules } from "../rules.mjs";
 import { scratch } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
