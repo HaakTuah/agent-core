@@ -199,8 +199,9 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: adversarial.\nStance: regular.\n${full}`)]), false, "declares no stance")
     && is(had([...ran, later2(`Code review: of ${HEAD}\nThe stance: regular.\n${full}`)]), false, "declares no stance")
     && is(had([...ran, later2(`Code review: of ${HEAD}\n> Stance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T00:00:00Z")]), false, "declares no stance")
     && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`), later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T10:00:00Z")]), false, "declares no stance"),
-    "if the newest code review posted from the stance's day declares no stance, two that disagree, one in other words or quoted, the status waits, its mend whole in the status; a stance in an older review does not stand for it", unstanced.why);
+    "if the newest code review posted from the stance's day declares no stance, two that disagree, one in other words or quoted, the status waits, from the first moment of that day, its mend whole in the status; a stance in an older review does not stand for it", unstanced.why);
   ok(is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Code review: of ${HEAD}\n**Stance: adversarial.**\n${full}`)]), true, "a code review has run")
     && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`), later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`, "2026-11-30T10:00:00Z")]), true, "a code review has run")
     && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-29T23:59:59Z")]), true, "a code review has run")
