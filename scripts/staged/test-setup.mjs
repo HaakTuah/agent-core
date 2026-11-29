@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../core-address.mjs";
+import { parseBounded } from "../guards.mjs";
 import { scratch } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
@@ -25,7 +26,7 @@ export const git = (dir, ...args) => execFileSync("git", args, { cwd: path.join(
 export const gh = (dir, method, route, body = null) => {
   const r = spawnSync(process.execPath, [path.join(dir, "bin", "gh"), "api", "-X", method, `repos/${OWNER}/${REPO}/${route}`, ...(body ? ["--input", "-"] : [])], { input: body ? JSON.stringify(body) : undefined, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`gh ${method} ${route}: ${r.stderr}`);
-  return JSON.parse(r.stdout || "{}");
+  return parseBounded(r.stdout || "{}");
 };
 export const write = (dir, f, t) => put(path.join(dir, "project", f), t);
 export const read = (dir, f) => fs.readFileSync(path.join(dir, "project", f), "utf8");
