@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
+import { SAFE } from "./revision.mjs";
 import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 
@@ -81,7 +82,6 @@ export function worstFirst(ids, changes) {
     .sort((a, b) => b.entries * (b.changes + 1) - a.entries * (a.changes + 1) || a.file.localeCompare(b.file));
 }
 
-const SAFE = ["-c", "core.fsmonitor=false"];
 const git = (args, root) => execFileSync("git", [...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = (read, otherwise) => { try { return read(); } catch { return otherwise; } };
 

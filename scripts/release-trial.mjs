@@ -24,8 +24,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // it adds may not fail what stood (core-changes/projects.md, "Nothing locks a project"); stopped after, behind another's failure,
 // which measured nothing of it (point 2), where it ran before (`ranThen`), and stopped in neither run where it did not
 // (#1257); ran after alone, passed; ran before alone, passed, and failed before alone,
-// which an update may fold into another's steps; and unrun after, on another system or wanting a program this machine
-// lacks (points 8 and 9), apart where it ran before, since the update then kept it from being measured. A job stopped or unrun before ran not then, and one whose place a job stopped or unread after holds, or that holds such a job, is
+// which an update may fold into another's steps; and unrun after, on another system or wanting a program or the .NET SDK band this
+// machine lacks (points 8 and 9), apart where it ran before, since the update then kept it from being measured. A job stopped or unrun before ran not then, and one whose place a job stopped or unread after holds, or that holds such a job, is
 // counted with that one. What check.mjs could not read is not measured (#1263, point 2, as #1257 sets it): unread after
 // where it ran before (`ranThen`), a whole file unread after counted with its
 // jobs of before; unread before and failed after, where its own key, or a place before that holds it, was unread, or

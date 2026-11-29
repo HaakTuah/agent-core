@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: in stages, where the refactor is large",
+  "mark": "goes",
+  "why": "says what \"No stopgaps\" does not forbid; a large refactor's issue can say it",
+  "form": "\"a pull request that leaves a bridge holds in its description a line `Bridge: <the piece's name>, removed by #<n>`, and the progress file holds #n's line when it merges\", which a check on the description reads exactly against the progress file; it changes what the rule asks (a fixed line, where today the bridge is named in any words, and the line of the task that removes it in the progress file, where today \"in the queue\" names no place), so it goes to the owner (#1118, point 2); a bridge removed by a bug filed and built with no line (roles/shared/inbox.md, \"Bugs don't wait\") would fail it, and so would a project whose issues run from files, with no #n; a bridge left where no line names one, and whether the refactor is large, stay a reading"
+}

@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/input.md: A failure refuses",
+  "mark": "check",
+  "by": "#556",
+  "why": "CodeQL's queries js/stack-trace-exposure and cs/information-exposure-through-exception, of the default suite .github/workflows/codeql.yml runs, read the second half where an error's text flows to a response; their severity is medium, and the ruleset README.md sets out blocks a merge on a security alert high or higher, so they show as notes and hold nothing until the ruleset blocks on medium too, which is the owner's setting",
+  "noForm": "the first half, that the answer is no where a check cannot be made, is how code behaves on a path where its own check fails; no pattern tells a check that errors open from one that errors closed without guessing what each branch means, and a test of it is the hostile tests' (\"Every named input has hostile tests\"); the second half needs no other form, since the two queries read it as worded"
+}

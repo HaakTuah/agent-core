@@ -83,6 +83,7 @@ import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, writt
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
 import { survey } from "./shape-survey.mjs";
+import { REVISION } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
@@ -156,7 +157,7 @@ function write(config, at, self, numbers, base, found, named) {
 function baseOf() {
   const name = process.env.SHAPE_BASE || "";
   if (!name) return null;
-  if (!/^\w[\w./^~-]*$/u.test(name)) refuse(`SHAPE_BASE (${JSON.stringify(name).slice(0, 80)}) is no plain name of a commit or branch`, "set it to the pull request's base, such as origin/main");
+  if (!REVISION.test(name)) refuse(`SHAPE_BASE (${JSON.stringify(name).slice(0, 80)}) is no plain name of a commit or branch`, "set it to the pull request's base, such as origin/main");
   try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); } catch { refuse(`${name} is not a commit here`, `fetch it (git fetch origin ${name.replace(/^origin\//u, "")}), or set SHAPE_BASE to the pull request's base`); }
   return { name, show: file => tolerant(() => git(["show", `${name}:${file}`])) };
 }

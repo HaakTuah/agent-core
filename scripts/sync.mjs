@@ -154,8 +154,8 @@ function mainCalls(file) {
 }
 
 // What the sync moved (the copy, the manifest's line and the workflow calls): the files counted are the copy's, the
-// core's trees at the two pins without the folders each keeps to itself (copy-tree.mjs: tests/, reports/, words/), which
-// the sync never writes (#1361, point 7).
+// core's trees at the two pins without the folders each keeps to itself (`KEPT` in copy-tree.mjs), which the sync never
+// writes (#1361, point 7).
 function sayMoved({ at, old, pin, release, manifest, moved, unread }, tmp) {
   const changed = git(["diff", "--stat", "--format=", copyTree(old, tmp), copyTree(pin, tmp)], tmp).split("\n").pop() || "no files";
   console.log(`${at} ${old.slice(0, 7)} -> ${pin.slice(0, 7)}${release} (${changed.trim()}); ${manifest} moved.`);

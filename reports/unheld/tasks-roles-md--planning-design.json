@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/roles.md: Planning design",
+  "mark": "move",
+  "why": "binds only when planning design is called: beside \"Escalation\" in the module read then",
+  "form": "\"a pull request whose task asked planning design holds one line opening `Planning design:` in its description, saying when, and none holds two\", which a check on the description reads exactly; it changes what the rule asks (a fixed line, where today its PR says when in any words), so it goes to the owner (#1118, point 2); whether planning design was asked where no line says so, since it runs in a session and leaves no mark of its own, whether a task's pull requests asked it twice between them, and whether the task needed a new or better plan, stay a reading"
+}

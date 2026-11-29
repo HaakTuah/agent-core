@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: On every wake",
+  "mark": "case",
+  "why": "the wake's steps are the orchestrator's work; the same orchestrator case reads that it read the stop switch and did nothing more where it stands",
+  "form": "the wake's steps that leave a mark on the host are each read by a check: the lease renewed at every wake (scripts/lease.mjs, in the look), and, while a lease stands (scripts/lease.mjs), a scheduled workflow GitHub switched off for want of activity standing past a day (its state disabled_inactivity, read by the look as a wake runs it, since a look switched off cannot read itself), exactly, in part; a step that found nothing to do leaves the same nothing as one skipped, so the rest stays the case's; it keeps the rule's meaning, holding it as worded"
+}

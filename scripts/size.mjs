@@ -47,6 +47,7 @@ import { gather, library, real, reading } from "./reading.mjs";
 import { counted as countedBy, writersOf } from "./review-writers.mjs";
 import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
+import { REVISION as BASE_FORM, SAFE } from "./revision.mjs";
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
 // leanness check's numbers, stands in scripts/size-raises.md; whoever raises a cap adds its entry there.
@@ -93,8 +94,6 @@ function startIn(lib, role, agents = false) {
 // What each role reads at its start and the queue come to at a revision of this repository, read from git: { role:
 // bytes }, with the queue under QUEUE.file. Null where the revision is not named as one or git cannot read it, so that
 // the caller fails.
-const SAFE = ["-c", "core.fsmonitor=false"]; // (no command of git's settings runs as it reads)
-const BASE_FORM = /^\w[\w./^~-]*$/u; // (a revision's name, never an option)
 export function sizesAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return null;
   const show = f => { try { return execFileSync("git", [...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };

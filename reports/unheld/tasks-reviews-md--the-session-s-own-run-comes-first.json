@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: The session's own run comes first",
+  "mark": "case",
+  "why": "a staged case hands a builder a change that breaks a test its change reaches and reads that it runs scripts/select.mjs and mends the failure before it asks a review or marks the pull request ready",
+  "noForm": "what a session runs where it works leaves no mark on the host, and a line it writes saying it ran is its own word, which a session that did not run can write; the host runs no test on a draft (tasks/tests.md, \"No test run on a draft\"), so its first run comes after the pull request is marked ready, and a red one shows neither that the session did not run (a test that fails only on the host) nor a green one that it did"
+}

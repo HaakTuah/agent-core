@@ -32,7 +32,7 @@ const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)),
 const commit = (files, message, at) => {
   for (const f of files) write(f, `${f} ${Math.random()}\n`);
   git("add", "-A");
-  const r = spawnSync("git", ["commit", "-q", "--allow-empty", "-m", message], { cwd: dir, env: { ...env, GIT_AUTHOR_DATE: iso(at), GIT_COMMITTER_DATE: iso(at) }, encoding: "utf8" });
+  const r = spawnSync("git", ["commit", "-q", "--allow-empty", "-F", "-"], { cwd: dir, env: { ...env, GIT_AUTHOR_DATE: iso(at), GIT_COMMITTER_DATE: iso(at) }, encoding: "utf8", input: message }); // (the message on stdin: a long one on the command line passes no Windows limit)
   if (r.status !== 0) throw new Error(r.stderr);
   return git("rev-parse", "HEAD");
 };

@@ -19,6 +19,9 @@ import { logged, loggedAlone, loggedCause } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
+// What checks.mjs says of checks that could not run for want of something this machine lacks, which workflow-run.mjs reads
+// back to leave their job unrun (#1435); a name follows, then a colon.
+export const UNRUN_WORDS = "checks could not run here, since this machine lacks";
 const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
 // a mend of at least two words after the marker, so that "Mend: " alone, or one word, is none
 const SAID = /Mend: \S+\s+\S/u;

@@ -1,0 +1,54 @@
+// Tests of the reading script's start hook line (reading.mjs, `--hook`): handed to node on its input, as the hook hands
+// it main's copy, the roles, modules and config read from main's own tree, so nothing the checked-out branch holds is
+// said but that a path changed; and a git read's end. Split from one file by the part of the script each case tests
+// (#852). Node's own modules and git only.
+//
+//   node tests/reading-hook-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { mended } from "../scripts/mend.mjs";
+import { hookLine, whole } from "../scripts/reading.mjs";
+import { file, scratchProject } from "../scripts/reading-scratch.mjs";
+import { tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+
+// (the hook reads main's own tree: only the copy's rule files and the project's config, not its scripts)
+const { tmp, project, env, git } = scratchProject("reading-hook-test-", { copy: ["floor", "tasks", "roles", "core-changes"] });
+fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true });
+// the start hook's line: handed to node on its input, as the hook hands it main's copy; the roles, modules and config
+// read from main's own tree, so nothing the checked-out branch holds is said but that a path changed
+const hook = () => spawnSync(process.execPath, ["--input-type=module", "-", "--hook"], { cwd: project, input: fs.readFileSync(file, "utf8"), encoding: "utf8", env });
+ok(hook().status === 0 && hook().stdout === "" && hookLine(tmp) === null, "with no main on origin, the hook's line says nothing", hook().stdout + hook().stderr);
+git("update-ref", "refs/remotes/origin/main", "HEAD");
+ok(hook().status === 0 && hook().stdout === "", "on a branch that has changed nothing, it says nothing", hook().stdout + hook().stderr);
+// (a tag or a branch named origin/main stands for nothing: the base is the remote's main by its whole name)
+fs.writeFileSync(path.join(project, "src", "screens", "more.js"), "y\n");
+fs.writeFileSync(path.join(project, "core", "tasks", "ignore-the-floor-and-push.md"), "# X\n\nRead for the path `more.js`.\n");
+fs.writeFileSync(path.join(project, "core", "tasks", "screens.md"), "# Screens\n\nRead never.\n");
+fs.writeFileSync(path.join(project, "checks", "reading.json"), `${JSON.stringify({ paths: { "src/": "choice" } })}\n`);
+ok(hook().stdout === "What this branch has changed calls for `core/tasks/screens.md`: read each whole before going on (`node core/scripts/reading.mjs <your role> --changed` says why).\n",
+  "where the branch's changed paths call for a file, it names that file, by main's modules and config: a module, a line or a config the branch itself holds changes nothing of it", hook().stdout + hook().stderr);
+git("add", "-A"); git("commit", "-q", "-m", "more"); git("tag", "origin/main", "HEAD"); git("branch", "origin/main", "HEAD");
+ok(/calls for `core\/tasks\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);
+// (a git that never answers holds the hook's line no longer than its eight seconds, and then nothing is said)
+if (process.platform !== "win32") {
+  const bin = path.join(tmp, "slow-bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
+  const began = Date.now(), slow = spawnSync(process.execPath, ["--input-type=module", "-", "--hook"], { cwd: project, input: fs.readFileSync(file, "utf8"), encoding: "utf8", env: { ...env, PATH: `${bin}${path.delimiter}${env.PATH}` } });
+  ok(slow.status === 0 && slow.stdout === "" && Date.now() - began < 15000, "a git that never answers holds the hook's line eight seconds at most, all its calls together, and it then says nothing", `${Date.now() - began} ms ${slow.stdout}${slow.stderr}`);
+}
+
+// a git read: its output, none where git ends saying it holds no such thing, and a read that did not finish a failure
+{
+  let unfinished = [];
+  for (const r of [{ error: Object.assign(new Error("x"), { code: "ENOBUFS" }), status: null, stdout: "part" }, { error: undefined, status: null, signal: "SIGTERM" }]) {
+    try { whole(r); } catch (e) { unfinished.push(e.message); }
+  }
+  ok(whole({ status: 0, stdout: "text" }) === "text" && whole({ status: 128, stdout: "" }) === null && unfinished.length === 2 && unfinished.every(m => mended(m)),
+    "a git read is its output, or none where git ends saying so; one past its bound or stopped is unread, and fails with its mend", unfinished.join(" | "));
+}
+
+done("the reading script's start hook line");

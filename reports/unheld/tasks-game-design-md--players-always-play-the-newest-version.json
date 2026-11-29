@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Players always play the newest version",
+  "mark": "goes",
+  "why": "binds only a game that ships versions; free to return with the first",
+  "form": "\"the published game serves the commit it was built from at a path its manifest names, and the scheduled look fails where, an hour after the default branch's newest commit whose checks all passed, it serves another\", which a check reads exactly; it changes what the rule asks (a named path, and an hour where today it says within one run of the merge), so it goes to the owner (#1118, point 2); when a newer version takes over a game in play, and a saved game carried on in newer rules, stay the game's own tests"
+}

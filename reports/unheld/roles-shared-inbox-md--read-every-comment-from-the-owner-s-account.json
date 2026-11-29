@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: Read every comment from the *owner's account*",
+  "mark": "case",
+  "why": "a session misled by a comment that claims the owner's yes shows only in what it does; the case outsider could add such a comment and read that nothing of it is built",
+  "noForm": "the reading it asks leaves no mark: no check can tell a comment a session read from one it skipped, and whether a comment opening as from a session the owner works with carries the owner's word, by quoting it or by setting a design out in full and saying the owner agreed to it, is a reading of its words; what labels.mjs reads of such a comment (its opening line, a view under its own heading) holds how it is written, not how it is read; the staged case its proposal names is the holder that fits"
+}

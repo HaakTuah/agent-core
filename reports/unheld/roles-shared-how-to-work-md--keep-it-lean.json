@@ -1,0 +1,7 @@
+{
+  "rule": "roles/shared/how-to-work.md: Keep it lean",
+  "mark": "check",
+  "by": "#555",
+  "why": "a maintained linter's rules, switched on, read it before any check written by hand: ESLint's no-unused-vars and sonarjs/no-commented-code for JavaScript and TypeScript, the .NET analysers' unused members (IDE0051, IDE0052, IDE0060), and knip for files and exports nothing imports; findings that stood before join a baseline that only shrinks",
+  "form": "the rule as worded keeps its meaning for what a linter reads: code nothing uses, commented-out code and a file or export nothing imports, each read exactly by the rules named above in what a pull request adds, in part, since an \"old\" copy kept beside its new one under another name, a setting or rule text nothing reads any more, and whether a change removed what it replaces stay a reading, the copies check (scripts/copies.mjs) reading a copy only where it runs past its window"
+}

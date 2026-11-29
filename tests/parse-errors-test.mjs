@@ -229,6 +229,12 @@ for (const [text, lines, what] of [
     const named = check(path.join(dir, "repo"), [path.join(dir, "twice.json"), "sub/kept.json", "gone.json", "sub"]);
     ok(named.read === 2 && named.failures.length === 2 && named.failures[0].includes("FAIL twice.json ") && !named.failures.join().includes(dir) && mended(named.failures[1]) && named.failures[1].includes("FAIL sub is a folder"),
       "a file named by its absolute path is read and named from the root, or by its own name outside it, a file not there is not counted, and a folder named is told with its mend", JSON.stringify(named));
+    // the root named as itself by its absolute path is said by its own name, never by the folders above it
+    const rooted = check(path.join(dir, "repo"), [path.join(dir, "repo"), "."]);
+    ok(rooted.read === 0 && rooted.failures.length === 2 && rooted.failures.every(f => f.includes("FAIL repo is a folder") && !f.includes(dir)), "the root named as itself, by its absolute path or as \".\", is said by its own name", JSON.stringify(rooted));
+    // a read that fails otherwise (here a name with a NUL byte, which Node refuses before any system call, on every platform) is said by the file's name from the root, with its mend
+    const blocked = check(path.join(dir, "repo"), ["sub/bad\0.json"]);
+    ok(blocked.read === 0 && blocked.failures.length === 1 && blocked.failures[0].includes("FAIL sub/bad?.json could not be read") && !blocked.failures[0].includes(dir) && mended(blocked.failures[0]), "a file that cannot be read is said by its name from the root with its mend, never thrown with its whole path", JSON.stringify(blocked));
     // a folder whose name starts with two dots is inside the root, and named from it
     fs.mkdirSync(path.join(dir, "repo", "..d"), { recursive: true });
     fs.writeFileSync(path.join(dir, "repo", "..d", "twice.json"), '{"a": 1, "a": 2}');

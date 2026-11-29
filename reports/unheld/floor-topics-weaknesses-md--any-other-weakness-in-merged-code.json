@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/weaknesses.md: Any other weakness in merged code",
+  "mark": "case",
+  "by": "#550",
+  "why": "the same case, with a weakness outside the threat model: a `bug` issue is filed",
+  "noForm": "whether merged code holds a weakness, and whether it reaches what the threat model protects, which sends it to private reporting instead, is a reading; a weakness found leaves no mark until its issue is filed, so a check would see the issues filed, never one a session found and kept to itself, and \"with priority\" names no order a record shows"
+}

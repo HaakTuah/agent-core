@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: An obvious improvement is built at once",
+  "mark": "goes",
+  "why": "\"obvious\" is no trigger anyone can observe; filing and the queue's gate say the rest",
+  "noForm": "\"obvious\" names no mark a check could read: what is obvious, and so built at once rather than filed, is a reading of the change; a check could see an improvement filed as an issue rather than built, but not tell an obvious one from any other idea; \"in its own PR\" is held where it binds, a lane's own pull request (roles/shared/work-flow.md, point 3), and \"save where the floor needs the owner's yes\" is floor rule 3's, which scripts/meaning-kept.mjs holds in part"
+}

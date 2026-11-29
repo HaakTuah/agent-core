@@ -1,4 +1,8 @@
 {
   "rule": "floor/topics/what-ships.md: A program installed on a user's machine",
+  "holder": [
+    "check: CodeQL's queries js/unsafe-deserialization and cs/unsafe-deserialization-untrusted-input, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge, in part",
+    "check: scripts/code-scan.mjs, in part"
+  ],
   "behind": [227]
 }

@@ -1,0 +1,5 @@
+{
+  "rule": "tools/codex.md: Through its plug-in in Claude Code",
+  "mark": "describes",
+  "why": "how Codex is reached through its plug-in, a fact of the tool"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: A finished session is archived",
+  "mark": "move",
+  "why": "read only when a session finishes: to the module read when sessions are handed over; a case could read the archive and a delete through the tool's stand-in, as the orchestrator's cases read its sends, but the move is proposed first, since the rule binds only as a session finishes and a case costs a whole session a month",
+  "noForm": "a session's state lives in the tool that runs it, not in the repository or on the host: whether one was archived or deleted and by whom, whether its last message was read, whether something scheduled is bound to it, whether it cleaned up on a machine that outlives it, and whether the owner works in it leave no mark a project's check reads, and the tool's list of sessions opens only to the sign-ins of whoever runs them, which a project's checks do not hold"
+}

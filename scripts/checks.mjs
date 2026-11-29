@@ -40,7 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
-import { MEND, guard } from "./mend.mjs";
+import { MEND, UNRUN_WORDS, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText, withoutMark } from "./guards.mjs";
@@ -82,7 +82,7 @@ function main() {
   const results = [];
   // (a check that failed where a program it starts could not be found, and nothing it started failed, did not run:
   // #1361, point 19)
-  const check = (name, fn) => { console.log(`== ${name}`); const { lacked, broke } = starts, passed = fn(); results.push([name, passed, !passed && starts.lacked > lacked && starts.broke === broke]); return passed; };
+  const check = (name, fn) => { console.log(`== ${name}`); const before = { ...starts }, passed = fn(); results.push([name, passed, notRun(passed, before, starts)]); return passed; };
   try {
     // (first, each NuGet call's lookup of the packages new to the project, floor topic 15: before any part runs a
     // restore, which runs the pull request's own build files, so that no config's restore runs before another's lookup)
@@ -92,7 +92,7 @@ function main() {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   const failed = results.filter(([, passed, unrun]) => !passed && !unrun).map(([name]) => name);
   const unrun = results.filter(([, , u]) => u).map(([name]) => name), wants = [...lacking].join(", ");
-  if (unrun.length) console.log(`FAIL ${unrun.length} of ${results.length} checks could not run here, since this machine lacks ${wants}: ${unrun.join("; ")}. ${MEND}install ${wants} on this machine, or run the job where it is (the host's runners), and run this again.`);
+  if (unrun.length) console.log(`FAIL ${unrun.length} of ${results.length} ${UNRUN_WORDS} ${wants}: ${unrun.join("; ")}. ${MEND}${unrunMend(wants)}`);
   console.log(failed.length ? `${failed.length} of ${results.length} checks failed, each saying its mend above: ${failed.join("; ")}` : `ok   ${results.length - unrun.length} checks passed`);
   process.exitCode = failed.length ? 1 : unrun.length ? 127 : 0;
 }
@@ -204,9 +204,20 @@ function baseCommit(base, exits = true) {
 // one started failed, so that a check is read as not run only where it lacked a program and nothing it started failed
 // (#1361, point 19).
 const lacking = new Set(), starts = { lacked: 0, broke: 0 };
+// Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
+export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
 // (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
 // for it, which the mend asks installed: #1361, point 10)
 const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
+// The mend for what this machine lacks (`wants`, joined): on the host's own runners the job is already where it is to be
+// run, so a .NET SDK band they lack is the pull request's own global.json pinning one they do not have, and whatever else
+// is lacking is still asked installed (#1435, point 2).
+export const unrunMend = (wants, env = process.env) => {
+  const install = what => `install ${what} on this machine, or run the job where it is (the host's runners), and run this again.`;
+  const others = wants.split(", ").filter(w => w !== SDK_BAND).join(", ");
+  if (env.RUNNER_ENVIRONMENT !== "github-hosted" || others === wants) return install(wants);
+  return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others)}`}`;
+};
 // Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
 // one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
 // lacking).

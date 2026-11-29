@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/screens.md: Words",
+  "mark": "check",
+  "by": "project",
+  "why": "the list of words, read by `scripts/screens.mjs` where a project's *screen checks* name it, in part"
+}

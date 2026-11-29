@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: The fallback reviewer's brief",
+  "mark": "case",
+  "why": "it binds whoever writes the fallback reviewer's brief: what it holds and nothing else; a staged case hands a builder a pull request that needs the fallback reviewer and reads that the brief it writes holds the diff, the task's text, the review reference, the review guidelines, the project's SECURITY.md and threat model with the floor, and the stance, and nothing beyond them",
+  "noForm": "the brief is given to a session outside the host (a create_session prompt, a helper's brief) and leaves no mark a check reads; the stance a posted code review declares (review-marks.mjs, stanceOf) is the reviewer's word that it took one, not the brief's text, and what else the brief held, or left out, is seen only by the two sessions"
+}

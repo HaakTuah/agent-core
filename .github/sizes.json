@@ -93,10 +93,6 @@
       "mark": 22735,
       "why": "#913: the rules of a move off what a project stands on apart from those of making a record."
     },
-    "scripts/csharp-tree.mjs": {
-      "mark": 25832,
-      "why": "#884: the text the parser reads (the preprocessor, C# 14's extension headers) apart from the reading of the tree."
-    },
     "tasks/game-design.md": {
       "mark": 25119,
       "why": "#441: the game rules split into a base and a file for each kind (#484, points 6 and 7)."
@@ -185,14 +181,6 @@
       "mark": 22381,
       "why": "Its sections are other scripts' already (holders, pruning, cited, read-total, merge-line); what stands is the one body that sets them in order, which whoever changes a section reads."
     },
-    "tests/code-shape-test.mjs": {
-      "mark": 23288,
-      "why": "#884: the measures of code-shape.mjs apart from the JavaScript functions read on the parser."
-    },
-    "tests/holders-test.mjs": {
-      "mark": 39601,
-      "why": "Split by the reader each case tests in #852: its archive cases apart from the rest, and a project's own rules and share apart from the core's."
-    },
     "tests/init-test.mjs": {
       "mark": 61827,
       "why": "Its cases run on the one scratch project it writes from the starter kit; split, each file would write it again, adding to the suite's time (tasks/tests.md), and every case reads that setup."
@@ -202,7 +190,6 @@
       "why": "One script's cases (issue-terms.mjs): its texts, edits and terms file, all on the one fake host it sets up; split, each file would set that host up again, and a session changing the script reads every case of it."
     },
     "tests/look-test.mjs": { "mark": 28635, "why": "The look's cases share the idle list's and the late findings' fixtures; split further, each file would build them again (#852, point 1; the state report's cases moved to tests/state-report-test.mjs)." },
-    "tests/reading-test.mjs": { "mark": 31106, "why": "Split by the part of reading.mjs each case tests in #852." },
     "tests/shape-readers-csharp-test.mjs": { "mark": 29169, "why": "#884: C#'s reader alone; its cases share the held-out file and the sizes of its checks, which a further split would write again." },
     "tests/shape-breaches-test.mjs": { "mark": 20719, "why": "#884: each kind of breach and what covers an entry, on the survey of files the cases make; 1% past the mark, and a split would write that survey's helpers again." },
     "tests/shape-runs-test.mjs": { "mark": 31602, "why": "#884: whole runs in the one scratch repository its cases build; split, each file would build it again, adding to the suite's time (tasks/tests.md)." },

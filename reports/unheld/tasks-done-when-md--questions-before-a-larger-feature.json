@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/done-when.md: Questions before a larger feature",
+  "mark": "goes",
+  "why": "binds a chat with the owner, which no check or case reads; the owner can ask for questions when wanted",
+  "noForm": "the questions are asked in the owner's chat, which leaves no mark in the repository; an issue may quote the owner's answers, but one with none can stand for a feature whose questions were all obvious, and whether a feature takes more than one pull request is the session's expectation when it files it"
+}

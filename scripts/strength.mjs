@@ -40,10 +40,11 @@ import { asText, logged, loggedAlone, parseBounded } from "./guards.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
+import { REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 
-const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
+const SAFE = [...GIT_SAFE, "-c", "core.quotePath=false"];
 const git = (args, cwd) => execFileSync("git", [...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = read => { try { return read(); } catch { return null; } };
 const ROW = "*mutation tool*";
@@ -238,7 +239,7 @@ function main(argv) {
   if (option === "--lower") return lower(p, files);
   const base = process.env.STRENGTH_BASE || "";
   if (!base) { console.log("No base (STRENGTH_BASE): no pull request's lines to measure."); return 0; }
-  if (!/^\w[\w./^~-]*$/u.test(base) || tolerant(() => git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`])) === null) refuse(`STRENGTH_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main, and fetch it first");
+  if (!REVISION.test(base) || tolerant(() => git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`])) === null) refuse(`STRENGTH_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main, and fetch it first");
   return onPullRequest(p, base);
 }
 

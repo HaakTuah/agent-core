@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: When a feature may leave the stack",
+  "mark": "goes",
+  "why": "no project has met its trigger, a measured miss; the record's form is `tasks/choices.md`'s own; free to return with the first such miss"
+}

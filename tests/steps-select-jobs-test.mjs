@@ -1,14 +1,17 @@
 // Tests the step of the tests a change can reach where a project's tests run in several jobs (#1361, point 4): each job
 // on pull requests that names a test of the project's own must select in that job, since the RUN its step writes holds
 // in its own job alone, or run only where the change touched its paths (#1361, point 25); where no job names one, a
-// job that selects is enough, as before. On the project the starter kit
-// of this commit writes in a scratch folder. Node's own modules and git.
+// job that selects is enough, as before; and the expression of the test names answers within 5 s (rule 5, SECURITY.md)
+// at 20,000 names and megabytes of text. On the project the starter kit writes in a scratch folder. Node's own modules
+// and git.
 //
 //   node tests/steps-select-jobs-test.mjs
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { STEPS, project } from "../scripts/steps.mjs";
+import { timed } from "../scripts/hostile.mjs";
+import { LONGEST } from "../scripts/yaml-keys.mjs";
 import { kitIn } from "../scripts/steps-kit.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
@@ -119,6 +122,33 @@ fs.writeFileSync(path.join(flows, "ui.yml"), "name: ui\non: pull_request\njobs:\
 let unread;
 try { unread = step.check(project(dir)); } catch (e) { unread = e; }
 ok(unread instanceof Unread && unread.message.includes(".github/workflows/ui.yml"), "a workflow the reader cannot read that names a test is said not read, never read as done", unread);
+
+// (rule 5, SECURITY.md: the expression of every test name, run on each `run:` and on the whole text of a workflow the
+// reader cannot read, answers in 5 s at 20,000 names that share a prefix, beside a workflow of megabytes, built here)
+const MANY = 20000, shared = i => `tests/shared-prefix-of-a-long-name-${i}-test.mjs`;
+const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();
+execFileSync("git", ["update-index", "--add", "--index-info"], { cwd: dir, input: Array.from({ length: MANY }, (_, i) => `100644 ${blob}\t${shared(i)}\n`).join("") });
+const REPEAT = 25000, NEAR = " tests/shared-prefix-of-a-long-name-99999999 \"tests/shared-prefix-of-a-long-name-", REAL = ` ${shared(12345)}`;
+// (a `run:` is parsed, so it is bounded by the reader's limit; the unreadable workflow's whole text is not)
+const RUNS = Math.floor((LONGEST - 200) / NEAR.length);
+const flow = body => fs.writeFileSync(path.join(flows, "ui.yml"), `name: ui\non: pull_request\njobs:\n${body}`);
+const broken = tail => flow(`  ui: {steps: [\n      - run: ${NEAR.repeat(REPEAT)}${tail}\n`);
+const running = tail => flow(`  ui:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${NEAR.repeat(RUNS)}${tail}\n`);
+const attempt = () => { try { return step.check(project(dir)); } catch (e) { return e; } };
+broken("");
+const [hostile, ms] = timed(attempt);
+ok(hostile === null && ms < 5000, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
+broken(REAL);
+const [named, namedMs] = timed(attempt);
+ok(named instanceof Unread && namedMs < 5000, `the same text with a tracked name at its end is said not read, so the ${MANY} names were matched: in ${namedMs} ms`, named);
+running("");
+const parsed = project(dir).workflows["ui.yml"].yaml?.jobs?.ui?.steps?.[0]?.run;
+ok(parsed?.length > NEAR.length * (RUNS - 1), "the text of the `run:` below the reader's limit is read as a `run:`", parsed?.length);
+const [runStep, runMs] = timed(attempt);
+ok(runStep === null && runMs < 5000, `${MANY} names against a \`run:\` of ${(NEAR.length * RUNS / 1e3).toFixed(0)} thousand characters that names none: answered in ${runMs} ms`, runStep);
+running(REAL);
+const [runNamed, runNamedMs] = timed(attempt);
+ok(typeof runNamed === "string" && runNamed.includes("its job `ui`") && runNamedMs < 5000, `the same \`run:\` with a tracked name at its end names its job: in ${runNamedMs} ms`, runNamed);
 
 for (const f of fs.readdirSync(flows)) fs.rmSync(path.join(flows, f));
 for (const [f, text] of kept) fs.writeFileSync(path.join(flows, f), text);

@@ -5,13 +5,15 @@
 //   node tests/pruning-unheld-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { list, readUnheld } from "../scripts/pruning-list.mjs";
+import { MARKS, list, readUnheld } from "../scripts/pruning-list.mjs";
+import { entryFile } from "../scripts/holder-form.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { R, still, loud, floor, own, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 
+const flatText = v => typeof v === "string" && v.trim() !== "";
 const rec = (...ps) => ({ prunings: ps });
 const steps = { ".github/workflows/tests.yml": [{ name: "A and B", run: "node scripts/a.mjs && node scripts/b.mjs" }, { name: "Its test", run: "node scripts/a-test.mjs" }], ".github/workflows/own.yml": [{ name: "C", run: "node scripts/c.mjs" }, { name: "D", run: "node scripts/d2.mjs" }] };
 
@@ -22,13 +24,13 @@ const proposals = { [bare.key]: { mark: "goes", why: "no breach recorded", noFor
 const led = list({ all: [still, bare, early, floorBare, unproposed, loud], named, numbers, record: rec(...p), cases, steps, starts: new Set([still.key, early.key]), joined: () => 40,
   none: [bare.key, early.key, floorBare.key, unproposed.key], proposals });
 const at = k => led.findIndex(l => l.startsWith(`- ${k}:`));
-ok(/^- No holder: 4 rules \(`scripts\/holders\.mjs`\), worst first, each with its proposal \(`reports\/unheld\.json`\)\./u.test(led[0])
+ok(/^- No holder: 4 rules \(`scripts\/holders\.mjs`\), worst first, each with its proposal \(`reports\/unheld\/`\)\./u.test(led[0])
   && at(early.key) === 1 && at(bare.key) > at(early.key) && at(bare.key) < led.findIndex(l => l.startsWith("- Read:")),
   "the rules with no holder lead the list, ahead of what the pruning read, one read at a role's start first", led.slice(0, 7).join("\n"));
 ok(led[at(early.key)] === `- ${early.key}: no holder, read at a role's start. Its proposal: check (#9), a script reads it.` && led[at(bare.key)] === `- ${bare.key}: no holder, read on need. Its proposal: goes, no breach recorded. No form a check could hold: its breach is in what a session says.`,
   "each says where it is read and its proposal, a check with the issue that builds it", `${led[at(early.key)]}\n${led[at(bare.key)]}`);
 ok(/^- floor\/security\.md: 3\. Bare: no holder, read on need\. Its proposal: goes, it costs much\. A form a check could hold: a script reads the file\. It guards against rare and severe harm, so it is proposed a holder, a check or a staged case, and nothing else\.$/u.test(led[at(floorBare.key)])
-  && /No proposal yet: the session that takes the pruning gives it one in `reports\/unheld\.json`/u.test(led[at(unproposed.key)]),
+  && /No proposal yet: the session that takes the pruning gives it one in `reports\/unheld\/`/u.test(led[at(unproposed.key)]),
   "a floor rule proposed to go is said to need a holder instead, and a rule with no proposal is said to need one");
 // ---- beside each proposal, a form a check could hold, or why none (#887) ----
 const forms = list({ all: [bare, early, still, floorBare, unproposed, loud], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key, early.key, still.key, floorBare.key, unproposed.key, loud.key],
@@ -45,21 +47,46 @@ const tooled = list({ all: [bare, tool, floorNone], named, numbers, record: rec(
 ok(tooled[1].startsWith(`- ${tool.key}: no holder, read at its tool's start.`) && /^- floor\/topics\/y\.md: Unproposed: no holder, read on need\. No proposal yet: .*a check or staged case that could hold it, since it guards against rare and severe harm, and a form of the rule a check could hold \(`form`\), or why none exists \(`noForm`\)\.$/u.test(tooled.find(l => l.startsWith(`- ${floorNone.key}:`)) ?? ""),
   "a rule of a tool's part, read at its tool's start, comes first, and a floor rule with no proposal is offered only a holder", tooled.join("\n"));
 const forged = list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key],
-  proposals: { [bare.key]: { mark: "goes", by: "#1\n- tasks/x.md: Forged", why: "one\n- tasks/y.md: Forged too", form: "two\n- tasks/z.md: Forged" } }, wrong: "`reports/unheld.json` cannot be read (bad). Mend: write it as JSON" });
-ok(forged.length === 4 && forged[1].startsWith("- `reports/unheld.json` cannot be read (bad). Mend:") && forged[2] === `- ${bare.key}: no holder, read on need. Its proposal: goes (#1 - tasks/x.md: Forged), one - tasks/y.md: Forged too. A form a check could hold: two - tasks/z.md: Forged.`,
+  proposals: { [bare.key]: { mark: "goes", by: "#1\n- tasks/x.md: Forged", why: "one\n- tasks/y.md: Forged too", form: "two\n- tasks/z.md: Forged" } }, wrong: "`reports/unheld/` cannot be read (bad). Mend: write it as JSON" });
+ok(forged.length === 4 && forged[1].startsWith("- `reports/unheld/` cannot be read (bad). Mend:") && forged[2] === `- ${bare.key}: no holder, read on need. Its proposal: goes (#1 - tasks/x.md: Forged), one - tasks/y.md: Forged too. A form a check could hold: two - tasks/z.md: Forged.`,
   "a value of the file holding a line break stays on its rule's line, and a file that cannot be read is said with its mend", forged.join("\n"));
 const scratch = scratchDir("unheld-");
-const at2 = t => { fs.mkdirSync(path.join(scratch, "reports"), { recursive: true }); fs.writeFileSync(path.join(scratch, "reports", "unheld.json"), t); return readUnheld(scratch); };
-const none0 = readUnheld(scratch), broken = at2("{"), listed = at2('{"proposals": []}'), good = at2('{"proposals": {"k": {"mark": "goes"}}}');
+// (the folder as its entries stand: a file for each rule, named as entryFile names it; `files` gives other names and texts)
+const at2 = (entries, files = {}) => {
+  fs.rmSync(path.join(scratch, "reports"), { recursive: true, force: true });
+  if (!entries) return readUnheld(scratch);
+  fs.mkdirSync(path.join(scratch, "reports", "unheld"), { recursive: true });
+  for (const [key, x] of Object.entries(entries)) fs.writeFileSync(path.join(scratch, "reports", "unheld", entryFile(key)), JSON.stringify({ rule: key, ...x }));
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(scratch, "reports", "unheld", f), text);
+  return readUnheld(scratch);
+};
+const none0 = at2(null), empty = at2({}), bad = at2({}, { "a.json": "{" }), nameless = at2({}, { "b.json": '{"mark": "goes"}' }), misnamed = at2({}, { "c.json": '{"rule": "k", "mark": "goes"}' }), listed = at2({}, { "d.json": "[]" }), nulled = at2({}, { "f.json": "null" }), extra = at2({ "tasks/a.md: One": { mark: "goes", other: 1 } }), stray = at2({}, { "g.txt": "x" });
+const good = at2({ "tasks/a.md: One": { mark: "goes", why: "w" }, "tasks/a.md: Two": { mark: "check", by: "#1", form: "f" } });
+const seen = at2({ "tasks/a.md: One": { mark: "goes" } }, { "e.json": "{" });
+fs.mkdirSync(path.join(scratch, "reports"), { recursive: true });
+fs.rmSync(path.join(scratch, "reports", "unheld"), { recursive: true, force: true }); fs.writeFileSync(path.join(scratch, "reports", "unheld"), "x");
+const plain = readUnheld(scratch);
+let linked = null;
+try { at2({}); fs.writeFileSync(path.join(scratch, "outside.json"), '{"rule": "tasks/a.md: One", "mark": "goes"}'); fs.symlinkSync(path.join(scratch, "outside.json"), path.join(scratch, "reports", "unheld", entryFile("tasks/a.md: One"))); linked = readUnheld(scratch); } catch { linked = null; }
 fs.rmSync(scratch, { recursive: true, force: true });
-ok(!none0.wrong && !Object.keys(none0.proposals).length && /Mend: \S+ \S/u.test(broken.wrong) && /Mend: \S+ \S/u.test(listed.wrong) && !Object.keys(listed.proposals).length && !good.wrong && good.proposals.k.mark === "goes",
-  "no file reads as no proposals, a file that is no JSON or whose proposals are a list is said with its mend, and a good one is read", JSON.stringify({ broken, listed }));
+ok(!none0.wrong && !Object.keys(none0.proposals).length && !empty.wrong && !Object.keys(empty.proposals).length, "no folder, or an empty one, reads as no proposals");
+ok([bad, nameless, listed, nulled, stray].every(r => /Mend: \S+ \S/u.test(r.wrong) && !Object.keys(r.proposals).length) && /Mend: rename the file to k\.json/u.test(misnamed.wrong) && /"other", which an entry does not read\. Mend: /u.test(extra.wrong) && /e\.json/u.test(seen.wrong) && seen.proposals["tasks/a.md: One"].mark === "goes",
+  "a file that is no JSON or object, has no rule, a part not read or a name not made from its rule, or is no .json, is said with its mend, the others still read", JSON.stringify({ bad, nameless, misnamed, listed, nulled, extra, stray, seen }));
+ok(/Mend: \S+ \S/u.test(plain.wrong) && !Object.keys(plain.proposals).length, "a folder that is a plain file is said with its mend", JSON.stringify(plain));
+ok(!linked || (/cannot be read/u.test(linked.wrong) && !Object.keys(linked.proposals).length), "a link in an entry's place is refused, as the list of holders refuses one", JSON.stringify(linked));
+ok(!good.wrong && JSON.stringify(good.proposals) === JSON.stringify({ "tasks/a.md: One": { mark: "goes", why: "w" }, "tasks/a.md: Two": { mark: "check", by: "#1", form: "f" } }),
+  "a good folder is read as the one file was: each rule's proposal without its \"rule\", the rules keyed as the list reads them", JSON.stringify(good));
+const held = readUnheld();
+ok(!held.wrong && Object.keys(held.proposals).length > 0 && Object.values(held.proposals).every(x => MARKS.includes(x.mark) && flatText(x.why)), "the core's own folder is read whole: each file named from its rule, each proposal with a mark of the list and its reason", String(held.wrong));
+const partly = list({ all: [bare, early], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key, early.key], proposals: { [early.key]: { mark: "goes", why: "kept" } }, wrong: "`reports/unheld/x.json` cannot be read (bad). Mend: write it as JSON" });
+ok(partly.some(l => /^- `reports\/unheld\/x\.json` cannot be read \(bad\)\. Mend: write it as JSON; the rules of the files it names may read below as having no proposal until each is mended, and the other files are read\.$/u.test(l)) && partly.some(l => l.startsWith(`- ${early.key}: no holder, read on need. Its proposal: goes`)) && !partly.some(l => /every rule below/u.test(l)),
+  "where only some files cannot be read, the list says so and gives each other rule its proposal", partly.join("\n"));
 const lone = list({ all: [bare, floorBare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key, floorBare.key],
   proposals: { [bare.key]: { mark: "check", why: "a script could read it" }, [floorBare.key]: { mark: "move", why: "read rarely" } } });
 ok(lone.some(l => l === `- ${bare.key}: no holder, read on need. Its proposal: check, no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does, a script could read it.`)
   && lone.some(l => l.startsWith(`- ${floorBare.key}:`) && l.endsWith("so it is proposed a holder, a check or a staged case, and nothing else.")) && !lone.slice(1).some(l => l.includes("the owner's")),
   "a check with no issue is the session's to file, never the owner's, and a floor rule proposed a move is said to need a holder", lone.join("\n"));
-ok(led.includes(`- Proposed for a rule that now has a holder or no longer stands, to take out of \`reports/unheld.json\`: ${loud.key}; tasks/gone.md: Gone.`) && !led.some(l => l.startsWith(`- ${loud.key}: no holder`)),
+ok(led.includes(`- Proposed for a rule that now has a holder or no longer stands, to take out of \`reports/unheld/\`: ${loud.key}; tasks/gone.md: Gone.`) && !led.some(l => l.startsWith(`- ${loud.key}: no holder`)),
   "a proposal whose rule now has a holder, or is gone, is named to be taken out");
 ok(list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key], proposals: {} }).at(-1).startsWith("- No pruning is recorded yet")
   && list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key], proposals: {} })[0].startsWith("- No holder: 1 rule (")

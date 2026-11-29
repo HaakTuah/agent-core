@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: Small points of one issue that share a file go in one pull request",
+  "mark": "move",
+  "why": "read only when the points of one issue are handed out: with \"The builders\", to the module read when a builder is picked",
+  "form": "points of one issue whose pull requests change a file in common go in one: a check of the open pull requests reads two open at once that each name the same issue (\"Part of #N\"), change a file in common, give the same first line (builder, model and effort) and are asked the same reviews by scripts/power.mjs, exactly, in part, the hard work and a split in its own pull request (\"It does not mean a split joins other work\") left to the reading; it changes what the rule asks (it is set off by the files the pull requests change, where the rule reads the files the points name, so two that share only a record most changes touch, such as the queue file, would join), so it goes to the owner (#1118, point 2)"
+}

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: the same trial for each option kept",
+  "mark": "case",
+  "why": "the case stack-choice reads the record's criteria, options, case against, pick and sign, never its trials (#548): it could read that each option kept names one trial on the project's hardest part, in part"
+}

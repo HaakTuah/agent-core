@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/tools.md: Each tool's part",
+  "mark": "describes",
+  "why": "what a tool's part holds, and where the parts stand"
+}

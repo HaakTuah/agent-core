@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: No one is asked before a read",
+  "mark": "move",
+  "why": "binds when a task needs another repository or the web: to `tasks/repositories.md`, read then",
+  "noForm": "the ask it guards against is a question to the owner or to another session, in person or through the tool that runs sessions, and leaves no mark in the repository; a pull request that waits on the owner says so on its line \"Waits on:\", but whether the question there asks leave to read is a reading of its words; that a tool attached a repository read-only stands in that tool's own record of the session; and what of a private read may reach a public place is floor rules 11 and 13's, which personal-terms.yml holds in part"
+}

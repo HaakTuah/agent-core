@@ -1,4 +1,5 @@
 {
   "rule": "tools/claude.md: Name models by family alone",
+  "holder": "check: scripts/general.mjs, in part",
   "behind": [80, 81]
 }

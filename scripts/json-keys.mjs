@@ -80,14 +80,15 @@ export const outside = dir => `FAIL ${clip(path.basename(dir) || dir)} is in no 
 
 // The files of `files` that stand, read from `root` (a path that is absolute stays itself) and named from it, or by
 // their own name where they lie outside it, so that no failure prints a folder above it (floor rule 1), and what their
-// duplicates say; a folder named is told with its mend.
+// duplicates say; a folder named, or a file that cannot be read, is told with its mend.
 export const folder = name => `FAIL ${clip(name)} is a folder, not a JSON file. Mend: name the JSON files in it, or run the check with no names to read every tracked one`;
+export const unreadable = (name, e) => `FAIL ${clip(name)} could not be read (${clip(String(e?.code ?? "error"))}). Mend: make the file readable, or leave it out of the names given`;
 export function check(root, files) {
   let read = 0;
   const failures = files.flatMap(f => {
-    const at = path.resolve(root, f), from = path.relative(root, at), name = from === ".." || from.startsWith(".." + path.sep) || path.isAbsolute(from) ? path.basename(at) : from || f;
+    const at = path.resolve(root, f), from = path.relative(root, at), name = from === ".." || from.startsWith(".." + path.sep) || path.isAbsolute(from) ? path.basename(at) : from.split(path.sep).join("/") || path.basename(at) || ".";
     let text;
-    try { text = fs.readFileSync(at, "utf8"); } catch (e) { if (e?.code === "ENOENT") return []; if (e?.code === "EISDIR") return [folder(name)]; throw e; }
+    try { text = fs.readFileSync(at, "utf8"); } catch (e) { if (e?.code === "ENOENT") return []; if (e?.code === "EISDIR") return [folder(name)]; return [unreadable(name, e)]; }
     read++;
     return failuresOf(name, text);
   });

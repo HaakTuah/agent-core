@@ -28,7 +28,7 @@ try {
   ok(says(path.join(real, "other.mjs")) === "imported" && says(path.join(link, "other.mjs")) === "imported", "a script another file imports knows that too");
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 // (helper-call.mjs, merge-report.mjs and reading.mjs each ask in a line of their own: a hook runs each as text, which imports nothing
-// beside it; reading-test.mjs holds reading.mjs's line)
+// beside it; reading-hook-test.mjs and reading-role-test.mjs hold reading.mjs's line)
 const own = fs.readdirSync(here).filter(f => f.endsWith(".mjs") && !f.endsWith("-test.mjs") && !["started.mjs", "helper-call.mjs", "merge-report.mjs", "reading.mjs"].includes(f))
   .filter(f => /process\s*\.\s*argv\s*(\[\s*1\s*\]|\.\s*at\s*\(\s*1\s*\))|\bargv\s*\[\s*1\s*\]/.test(fs.readFileSync(path.join(here, f), "utf8")));
 ok(own.length === 0, `no script beside it reads the path it was started by: ${own.join(", ") || "none"}`);

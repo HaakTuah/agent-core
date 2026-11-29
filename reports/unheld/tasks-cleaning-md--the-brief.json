@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: The brief",
+  "mark": "check",
+  "why": "#558's second reading (an audit's pull request that changes more than its report and the baseline's line of the audit) reads that the reader changed nothing, which roles/auditor.md's \"It reads, and changes nothing\" asks, not the brief's three answers; a check holds the brief only in the form below, which no issue builds yet",
+  "form": "\"the report holds three headings, `Where the code resists change`, `What to clean up first` and `What no check sees`, each with text under it\", which a check of the report reads exactly; it changes what the rule asks (fixed headings, where today the report answers in any layout), so it goes to the owner (#1118, point 2); whether the answers serve the owner and the cleaning lane stays a reading"
+}
