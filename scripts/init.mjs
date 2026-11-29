@@ -41,6 +41,7 @@ import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
+import { SAFE } from "./revision.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 
@@ -51,9 +52,13 @@ const raw = (args, cwd, env = plainEnv()) => execFileSync("git", args, { cwd, en
 const git = (args, cwd, env) => raw(args, cwd, env).trim();
 // For every call made in the project itself, whose own git settings are not the kit's to trust (a folder may come
 // whole from someone else): the two settings that run a command by themselves are turned off, as work-saved.sh turns
-// them off. A filter of the project's own, which would run on `git add`, cannot be turned off so: the kit refuses a
-// project whose own settings hold one, before it adds anything (`filtered`, below).
-const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/dev/null" });
+// them off: revision.mjs's settings and the hooks after them, each "-c key=value" given through git's environment. A
+// filter of the project's own, which would run on `git add`, cannot be turned off so: the kit refuses a project whose
+// own settings hold one, before it adds anything (`filtered`, below).
+const SETTINGS = [...SAFE, "-c", "core.hooksPath=/dev/null"];
+if (SETTINGS.some((a, i) => i % 2 === 0 && a !== "-c")) throw new Error("revision.mjs's SAFE holds more than \"-c key=value\" pairs, which init.mjs gives git through its environment. Mend: keep SAFE to such pairs, or give init.mjs the rest as git's own arguments");
+const GUARDS = SETTINGS.filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
+const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: String(GUARDS.length), ...Object.fromEntries(GUARDS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) });
 
 // What the script makes itself, beside the templates' files: none of these may exist either.
 const MADE = ["checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
