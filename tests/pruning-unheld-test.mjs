@@ -78,6 +78,9 @@ ok(!good.wrong && JSON.stringify(good.proposals) === JSON.stringify({ "tasks/a.m
   "a good folder is read as the one file was: each rule's proposal without its \"rule\", the rules keyed as the list reads them", JSON.stringify(good));
 const held = readUnheld();
 ok(!held.wrong && Object.keys(held.proposals).length > 0 && Object.values(held.proposals).every(x => MARKS.includes(x.mark) && flatText(x.why)), "the core's own folder is read whole: each file named from its rule, each proposal with a mark of the list and its reason", String(held.wrong));
+const partly = list({ all: [bare, early], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key, early.key], proposals: { [early.key]: { mark: "goes", why: "kept" } }, wrong: "`reports/unheld/x.json` cannot be read (bad). Mend: write it as JSON" });
+ok(partly.some(l => /^- `reports\/unheld\/x\.json` cannot be read \(bad\)\. Mend: write it as JSON; the rules of the files it names may read below as having no proposal until each is mended, and the other files are read\.$/u.test(l)) && partly.some(l => l.startsWith(`- ${early.key}: no holder, read on need. Its proposal: goes`)) && !partly.some(l => /every rule below/u.test(l)),
+  "where only some files cannot be read, the list says so and gives each other rule its proposal", partly.join("\n"));
 const lone = list({ all: [bare, floorBare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key, floorBare.key],
   proposals: { [bare.key]: { mark: "check", why: "a script could read it" }, [floorBare.key]: { mark: "move", why: "read rarely" } } });
 ok(lone.some(l => l === `- ${bare.key}: no holder, read on need. Its proposal: check, no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does, a script could read it.`)

@@ -130,7 +130,7 @@ export function unheldLines({ all, none, starts, toolStarts = new Set(), proposa
   };
   return [
     `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}/\`). Each check is filed as an issue, which joins the queue without a further word; the moves and removals are the owner's, a few at a time.`,
-    ...(wrong ? [`- ${wrong}; until it is, every rule below reads as having no proposal.`] : []),
+    ...(wrong ? [`- ${wrong}; the rules of the files it names may read below as having no proposal until each is mended, and the other files are read.`] : []),
     ...[...keys.filter(first), ...keys.filter(r => !first(r))].map(say),
     ...(rest.length ? [`- Proposed for a rule that now has a holder or no longer stands, to take out of \`${UNHELD}/\`: ${rest.map(flat).join("; ")}.`] : []),
   ];
