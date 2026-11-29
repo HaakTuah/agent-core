@@ -1,0 +1,104 @@
+// Tests the runner of the core's tests in its tests workflow (scripts/tests-run.mjs; #1133): a test file added to
+// tests/ runs, in its part, with no change under .github/; each file runs in the part tests/parts.json gives it, or its
+// default there, on Linux alone where the map says so, of those the selection names; a failure names the file and its
+// mend; and what the map gets wrong is said with its mend. Node's own modules.
+//
+//   node tests/tests-run-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { mended } from "../scripts/mend.mjs";
+import { report } from "../scripts/tests-named.mjs";
+import { MAP, NETWORK, partsCarried, plan, problems, readMap, runIn } from "../scripts/tests-run.mjs";
+import { WORKFLOW } from "../scripts/tests-parts.mjs";
+import { root, scratchDir } from "../scripts/scratch-core.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
+
+// ---- the lines that run a test themselves ----
+const forms = [
+  "        run: node tests/a-test.mjs",
+  '        run: node tests/b-test.mjs --part "$PART"',
+  "        run: node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/c-test.mjs --part \"$PART\"",
+  '          for part in $STAGED; do node tests/d-test.mjs --part "$part" || failed=1; done',
+  "        run: node --no-warnings tests/e-test.mjs",
+].join("\n");
+ok([..."abcde"].every(x => runIn(forms).has(`tests/${x}-test.mjs`)) && runIn(forms).size === 5,
+  "a test run by a line, after node's options, another script's `--`, or in a loop, is read as run");
+const named = [
+  "# node tests/a-test.mjs, in a comment",
+  "        if: ${{ contains(env.RUN, ' tests/b-test.mjs ') }}",
+  "        run: node tests/c-test.mjsx",
+  "        run: node tests/d-test.mjs.bak",
+  "        run: echo tests/e-test.mjs",
+  "        run: nodex tests/f-test.mjs",
+].join("\n");
+ok(runIn(named).size === 0, "a test named only in a comment, a step's condition, as part of a longer name or after another program is not read as run");
+
+// ---- the plan ----
+const map = { default: "third", linux: new Set(["tests/l-test.mjs"]), parts: { "tests/z-test.mjs": "rest", "tests/o-test.mjs": "rest", "tests/l-test.mjs": "rest", "tests/k-test.mjs": "core", "tests/gone-test.mjs": "rest" } };
+const files = ["z-test.mjs", "b-test.mjs", "a-test.mjs", "o-test.mjs", "l-test.mjs", "k-test.mjs", "own-test.mjs", "mutation", "c.mjs"];
+const own = new Set(["tests/own-test.mjs", "tests/o-test.mjs"]);
+const names = got => got.map(t => `${t.file}:${t.part}`).join();
+ok(names(plan({ map, files, own, parts: "rest third", platform: "linux" })) === "tests/z-test.mjs:rest,tests/o-test.mjs:rest,tests/l-test.mjs:rest,tests/a-test.mjs:third,tests/b-test.mjs:third",
+  "the map's files run in its order, then those it does not name in order of their names in its default part; one a line runs itself is left to it unless the map names it; a file gone, a folder or a file of another name runs nothing");
+ok(names(plan({ map, files, own, parts: "rest", platform: "win32" })) === "tests/z-test.mjs:rest,tests/o-test.mjs:rest",
+  "a part not given runs none of its tests, and a test of \"linux\" runs on Linux alone");
+ok(names(plan({ map, files, own, parts: "cores score", platform: "linux" })) === "" && names(plan({ map, files, own, parts: "places core", platform: "linux" })) === "tests/k-test.mjs:core",
+  "a part is a word of those given, never part of a longer one");
+const run = r => names(plan({ map, files, own, parts: "rest third", platform: "linux", run: r }));
+ok(run("all") === run(undefined) && run("") === run(undefined) && run("none") === "" && run(" tests/a-test.mjs tests/o-test.mjs ") === "tests/o-test.mjs:rest,tests/a-test.mjs:third" && run(" tests/a-test.mjsx ") === "",
+  "of them it runs those RUN names, each between spaces, every one where it says all or is unset, and none where it says none");
+
+// ---- the map, read and checked ----
+const carried = partsCarried(fs.readFileSync(path.join(root, WORKFLOW), "utf8"));
+ok(carried && ["rest", "third", "core", "scans", NETWORK].every(p => carried.has(p)), "the parts the suites carry are read from the workflow's matrix");
+const refusals = ["", "[]", '{"default":"third","parts":{}}', '{"default":"Third","linux":[],"parts":{}}', '{"default":"third","linux":[1],"parts":{}}', '{"default":"third","linux":[],"parts":{"tests/a-test.mjs":3}}', '{"default":"third","linux":[],"parts":{},"more":1}'];
+ok(refusals.every(t => readMap(t).refused && mended(`FAIL: ${readMap(t).refused}`)) && !readMap('{"default":"third","linux":[],"parts":{"tests/a-test.mjs":"rest"}}').refused,
+  "a map that is no JSON, or not of its form, is refused, saying its mend");
+const bad = { default: NETWORK, linux: new Set(["tests/a-test.mjs"]), parts: { "tests/gone-test.mjs": "rest", "tests/z-test.mjs": "nowhere", "tests/k-test.mjs": NETWORK } };
+const said = problems(bad, files, carried);
+ok(said.length === 5 && ["gone-test.mjs is no test", "z-test.mjs is given the part nowhere", "k-test.mjs is given the part network", "its \"default\", network", "a-test.mjs, under \"linux\""].every(w => said.some(p => p.includes(w)))
+  && mended(said.map(p => `FAIL: ${p}`).join("\n")), "a map line for a file not there, a part no job carries, the part network as a test's or the default, and a file of \"linux\" with no part each fail with its mend", said.join(" | "));
+ok(problems(readMap(fs.readFileSync(path.join(root, MAP), "utf8")), fs.readdirSync(path.join(root, "tests")), carried).length === 0, "the core's own map has nothing wrong");
+
+// ---- what holds it: a test added runs, in its part, with no change under .github/ ----
+const made = scratchDir("tests-run-");
+try {
+  for (const f of ["scripts/tests-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/mend.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
+    fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true });
+    fs.copyFileSync(path.join(root, f), path.join(made, f));
+  }
+  // (each test of the core, there by name and doing nothing, so the map's lines stand)
+  for (const f of fs.readdirSync(path.join(root, "tests")).filter(f => f.endsWith("-test.mjs"))) fs.writeFileSync(path.join(made, "tests", f), "");
+  const defaultPart = JSON.parse(fs.readFileSync(path.join(root, MAP), "utf8")).default;
+  fs.writeFileSync(path.join(made, "tests/zz-scratch-added-test.mjs"), "console.log('ok   the scratch test ran');\n");
+  const runner = (parts, env = {}, ...more) => spawnSync(process.execPath, ["scripts/tests-run.mjs", parts, ...more], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: "", ...env } });
+  const listed = runner(defaultPart, {}, "--list"), elsewhere = runner("rest", {}, "--list");
+  ok(listed.status === 0 && listed.stdout.split("\n").includes("tests/zz-scratch-added-test.mjs") && !elsewhere.stdout.includes("zz-scratch-added"),
+    `a test file added to tests/ runs in the default part, and in no other, with the workflow and the map as they stand`, listed.stderr);
+  const ran = runner(defaultPart, { RUN: " tests/zz-scratch-added-test.mjs " });
+  ok(ran.status === 0 && /ok {3}the scratch test ran/u.test(ran.stdout) && /---- tests\/zz-scratch-added-test\.mjs passed in [\d.]+ s/u.test(ran.stdout) && /ran 1 test of the parts/u.test(ran.stdout),
+    "and it runs, its output passed on and its seconds said", ran.stdout + ran.stderr);
+  ok(fs.readFileSync(path.join(made, WORKFLOW), "utf8") === fs.readFileSync(path.join(root, WORKFLOW), "utf8") && report(made).status === 0,
+    "with no change under .github/, and the check that each test runs passes on it", report(made).err.join(" | "));
+  fs.writeFileSync(path.join(made, "tests/zz-scratch-fails-test.mjs"), "console.error('FAIL one case');\nprocess.exit(1);\n");
+  const fails = runner(defaultPart, { RUN: " tests/zz-scratch-fails-test.mjs tests/zz-scratch-added-test.mjs " });
+  const out = fails.stdout + fails.stderr;
+  ok(fails.status === 1 && /ok {3}the scratch test ran/u.test(out) && /::error::FAIL: tests\/zz-scratch-fails-test\.mjs failed/u.test(out) && mended(out.replace(/^FAIL one case$/mu, ""), { from: made }),
+    "a test that fails fails the step, the others run though, and it is named with its mend", out);
+  // (a test renamed: it runs in the default part until its line moves, which the check asks, outside .github/ too)
+  fs.renameSync(path.join(made, "tests/versions-test.mjs"), path.join(made, "tests/versions-renamed-test.mjs"));
+  const renamed = report(made);
+  ok(runner(defaultPart, {}, "--list").stdout.includes("tests/versions-renamed-test.mjs") && renamed.status === 1 && renamed.err.length === 1 && renamed.err[0].includes("tests/versions-test.mjs is no test") && mended(renamed.err.join("\n"), { from: made }),
+    "a test renamed runs, and the map's line for its old name fails with its mend, which changes no file under .github/", renamed.err.join(" | "));
+  fs.rmSync(path.join(made, MAP));
+  const noMap = runner(defaultPart);
+  ok(noMap.status === 1 && mended(noMap.stderr, { from: made }), "where the map cannot be read it fails, saying its mend", noMap.stderr);
+  const noParts = runner(" ");
+  ok(noParts.status === 1 && mended(noParts.stderr, { from: made }), "and so where it is given no parts", noParts.stderr);
+} finally { fs.rmSync(made, { recursive: true, force: true }); }
+
+console.log(`${count - failed} of ${count} passed`);
+if (failed) process.exitCode = 1;

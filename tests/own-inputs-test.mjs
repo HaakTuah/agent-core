@@ -10,6 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { notDone, STEPS } from "../scripts/steps.mjs";
+import { runsRunner } from "../scripts/tests-named.mjs";
+import { runIn } from "../scripts/tests-run.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -28,7 +30,10 @@ const files = fs.readdirSync(path.join(root, "tests")).filter(f => /^hostile-[a-
 ok(files.length > 0 && named.size > 0, "the core has files of hostile tests, and its rule 5 names them");
 for (const f of files) {
   ok(named.has(f), `${f} is named by an input in SECURITY.md, rule 5${named.has(f) ? "" : `. Mend: name it there, after the words "hostile tests:" of the input it tries, or take the file out`}`);
-  ok(workflow.includes(`run: node ${f}\n`), `${f} is run by the tests workflow${workflow.includes(`run: node ${f}\n`) ? "" : `. Mend: give it a step in .github/workflows/tests.yml, as the other hostile tests have`}`);
+  // (by a line of its own, or by the step of tests-run.mjs in its part of tests/parts.json, which runs each test no line
+  // names; that its part is one a job carries, tests-named.mjs holds; #1133)
+  const run = runIn(workflow).has(f) || runsRunner(workflow);
+  ok(run, `${f} is run by the tests workflow${run ? "" : `. Mend: run it in .github/workflows/tests.yml by the step of scripts/tests-run.mjs, as main's does, its part in tests/parts.json`}`);
 }
 for (const f of named) ok(files.includes(f), `${f}, named in SECURITY.md, rule 5, is there${files.includes(f) ? "" : ". Mend: write it, or name the file that holds that input's hostile tests"}`);
 

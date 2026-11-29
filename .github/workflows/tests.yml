@@ -266,8 +266,8 @@ jobs:
       - name: The signature check's mend for an npm too old for it, followed as worded (it installs npm and a package from npm's registry; #1262)
         if: ${{ !cancelled() && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/npm-mend-test.mjs ')) }}
         run: node tests/npm-mend-test.mjs
-      # (on every pull request, whatever the selection: a hostile test added with no step, which the selection would run
-      # alone, is what it finds)
+      # (on every pull request, whatever the selection: a hostile test added, which the selection would run alone, is what
+      # it finds)
       - name: The core's own inputs, each named with its hostile tests (SECURITY.md, rule 5)
         if: ${{ !cancelled() && contains(matrix.parts, 'second') }}
         run: node tests/own-inputs-test.mjs
