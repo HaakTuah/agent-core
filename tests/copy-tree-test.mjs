@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { KEPT, copyTree, coreIsFolder, entries, executable, recordModes } from "../scripts/copy-tree.mjs";
 import { untar } from "../scripts/releases.mjs";
 import { install } from "../scripts/sync.mjs";
-import { foldedLoop, inTime, scratchDir } from "../scripts/scratch-core.mjs";
+import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -129,7 +129,7 @@ if (process.platform !== "win32") {
     recordModes("core", modes, repo);
     ok(!(fs.statSync(path.join(outside, "run.sh")).mode & 0o111), "  and never through a link to a folder outside the copy, a folder of it that is a link");
     fs.rmSync("core/scripts");
-    const folder = foldedLoop(project, "core/scripts"), away = path.join(folder, "run.sh");
+    const folder = linkedAway(project, "core/scripts"), away = path.join(folder, "run.sh");
     fs.rmSync(folder); fs.mkdirSync(folder); fs.writeFileSync(away, "x"); fs.chmodSync(away, 0o644);
     const said = inTime(`import { recordModes } from ${JSON.stringify(new URL("../scripts/copy-tree.mjs", import.meta.url).href)};\nrecordModes("core", ${JSON.stringify(modes)}, ${JSON.stringify(repo)});\nconsole.log("ended");`, { cwd: project });
     ok(said?.trim() === "ended" && !(fs.statSync(away).mode & 0o111), "  nor through a folder of it that the system reads out of the copy, though its spelling stays inside", said ?? "stopped past its time");
@@ -172,10 +172,13 @@ const astray = tracked.filter((file) => /-test\.mjs$/.test(file) && !file.starts
 ok(lines.includes("/tests export-ignore") && astray.length === 0, "every test of the core's own scripts is under tests/, which the copy leaves out (#527)", astray.join(" "));
 // (and the other way round: a file of another name under tests/, which a script a project runs might import, would be
 // missing from every copy, #614; but tests/mutation/, which pins the core's own mutation tool for its own workflow
-// (#581), holds its package files and no code a script could import)
-const tool = (file) => /^tests\/mutation\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file);
+// (#581), holds its package files and no code a script could import, and so does tests/trial-npm/, the npm a release's
+// trial installs, which toolchain.mjs reads only from the clone of the core under trial, never in a copy (#1598); and
+// tests/parts.json, each test's part of the suites, is read by the core's own tests workflow alone, through
+// scripts/tests-run.mjs, which no project runs, #1133)
+const tool = (file) => /^tests\/(?:mutation|trial-npm)\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
-ok(strays.length === 0, "tests/ holds the core's tests alone, and the package files of the core's own mutation tool, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
+ok(strays.length === 0, "tests/ holds the core's tests alone, the package files of the core's own mutation tool and of the trial's npm, and the map of the tests' parts, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
 
 // the core's archive unpacked into a folder whose path tar would misread were it given: GNU tar unquotes a backslash's
 // escape in it (`kits\now` as Windows writes the path, a line's end), and Windows' own tar knows no --force-local (#1212)

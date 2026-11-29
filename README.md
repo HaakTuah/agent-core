@@ -98,8 +98,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. Its
    devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
    is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
-   `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, as
-   `scripts/pure-sync.mjs` proves, run from a checkout of this repository's `main` and never from
+   `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the
+   project's own repository, as `scripts/pure-sync.mjs` proves, run from a checkout of this repository's `main` and never from
    the PR's own copy) gets no review of its own, since the core's PR reviewed what it carries (floor rule 8), and is
    merged by hand at the head that script names, never by auto-merge; one that also fixes the project's pointers into
    core files the sync moved or removed is reviewed like any PR. Where a change to the core asks something of the
@@ -183,10 +183,13 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    adds to the floor's.
 5. **The shared scripts and workflows,** run from its `core/` copy. A new project gets its part of all this from the
    starter kit (`setup/starter-kit.md`; core archive 195); what each part is:
-   - **The hooks:** `work-saved.sh` as its work-saved hook and `helper-call.mjs` as its hook on the Agent tool (it
+   - **The hooks:** `work-saved.sh` as its work-saved hook, `helper-call.mjs` as its hook on the Agent tool (it
      refuses a call that names no model or no effort, until the call is made again with the same prompt, and the
      effort max on every call but a fork's; a helper of a type the project defines, a file `.claude/agents/<name>.md`
-     holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type).
+     holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type), and
+     `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
+     pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
+     happens").
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
      `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry
@@ -256,9 +259,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
      never phrasing (#750).
    - **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
-     spent so far, where Claude Code's own record of it can be read, and nothing where it cannot. It keeps a tally of
-     its own beside that record (ids, counts and the models' families), so the line does not drop where the record
-     loses answers.
+     spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
+     nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
+     which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
+     no pull request's branch, the line says it gives the session's whole.
    - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
      outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
      through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
@@ -328,9 +332,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      request (a private one, the one job's `nuget:`; or its own call, started only on a pull request that changes a
      file NuGet reads by name, so no other bills a job), with the licence check's config: first `lookup.mjs --nuget`,
      which asks NuGet's registry of each package new to the lock files as the licence check asks npm's (floor topic 15);
-     then a restore of each project file git knows from its
-     lock file alone (`dotnet restore --locked-mode`, floor rule 15), taking packages from NuGet's own registry and from
-     what the config's "nuget.sources" names, whatever a NuGet.Config says (floor rule 7), then `nuget.mjs`, which reads
+     then a restore of each project file git knows from its lock file alone (`dotnet restore --locked-mode`, floor rule
+     15), each into a folder of its own, NuGet's caches inside it, that is read and taken out before the next project's restore, taking packages
+     from NuGet's own registry and from what the config's "nuget.sources" names, whatever a NuGet.Config says (floor
+     rule 7), each read by `nuget.mjs`, which reads
      from NuGet's own record beside each package that it was taken from nowhere else, and holds every package in those
      lock files to one exact version (floor rule 7) and to its licence list (floor rule 10), each licence read from the
      manifest of the package the restore brought; what the restore brought that no lock file names is held to the list
@@ -344,13 +349,19 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      job of the project's own that already runs holds its packages (`setup/sync-notes/`, "16 November 2026, the NuGet
      check where it can matter"). Like the signature check, it first looks whether the pull request changes anything
      NuGet reads (its workflow's header lists what), and passes without a restore where it changes none; any doubt runs
-     it. Before the restore, which runs the pull request's own build files, `nuget-fetch.mjs` fetches every package the
-     lock files name, holds each to its lock file's content hash and reads its licence from it, so no build has run
-     beside that verdict; the tools a manifest of dotnet's names (`dotnet-tools.json`, in `.config/` or any folder) are
+     it. A restore runs the pull request's own build files, so none runs, the first look's own neither, unless the run
+     proves the code is the repository's own (on GitHub, a pull request from a branch of it, a push, a schedule, a
+     dispatch or the merge queue; elsewhere, `--own-repository`): a pull request from another repository that changes what NuGet reads
+     fails, with the mend that the owner brings the change into a branch of the repository. Before the restore, `nuget-fetch.mjs` fetches every package the
+     lock files name, holds each to its lock file's content hash and reads its licence from it, so no build the pull
+     request changed has run beside that verdict; the tools a manifest of dotnet's names (`dotnet-tools.json`, in `.config/` or any folder) are
      fetched and held the same way, each at one exact version and to the list for tools that only run (what is wrong
-     with a tool the pull request's base held, never read before this release, is reported, not failed). Where the first
-     look restored, which runs the pull request's build files, that read is left out: nothing it reads changed from the
-     base.
+     with a tool the pull request's base held, never read before this release, is reported, not failed). That read runs
+     before every restore of the check's, and reads the project's files as committed, where the project has a .NET
+     project file: a target, a task, a download or an SDK from a package, a setting that turns how the restore runs or
+     where a build imports a project's generated files from, an Import it cannot follow, or a global.json's setting
+     beyond the SDK's version, fails there unless the base held it in the same file or the config's "nuget.unread"
+     declares it by the exact line the failure prints, for the reviews to read what it brings in.
    - **The security-review check:** a project has a `security-review.yml` of its own, with the triggers and the three
      permissions its template has: the core's gives each open pull request's head commit the status `security-review`,
      which says whether its security review has run (floor rule 8), by the summary Codex's own app keeps on the pull
@@ -386,7 +397,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      found nothing blocking, the pull request's own commits after it that a review checked and found nothing blocking
      in (#1134); while the newest
      "Security review:", "Code review:" or "Design check:" posted from 18 November lacks its lines "Blocking findings:"
-     and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3); and, in the
+     and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3), or, a "Code
+     review:" posted from 30 November, its line "Stance: adversarial." or "Stance: regular."; while such a
+     review declares blocking findings and no review of its kind posted after it, of its commit or a later one, declares
+     none (the `security-review` status reads its own kind so too); and, in the
      core's own repository, while a pull request opened from that day that changes `floor/`, `roles/`, `tasks/` or
      `tools/` has no "Design check:" naming its head, or a commit only such updates follow (point 4); it advises as the
      first does, and while it waits, the `security-review` status waits too, saying why, so that the one status a
@@ -520,7 +534,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, on the lines given in `{lines}` (`<file>:<first>-<last>`, joined by commas) and writes its report in the mutation-testing-elements schema to `{report}` (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command, or a `none` with a reason of the owner's own, overrides it |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
-| *one at a time* | what never runs as parallel lanes | choice: left out, the main lane's tasks |
+| *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
 | *design-checked PRs* | which PRs get the design check | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |

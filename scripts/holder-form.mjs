@@ -2,12 +2,46 @@
 // core's own list, and holders-own.mjs, which reads a project's, both read a holder and its counts by.
 import fs from "node:fs";
 import path from "node:path";
-import { inProject } from "./guards.mjs";
+import { regularText } from "./core-path.mjs";
+import { inProject, parseBounded } from "./guards.mjs";
+import { real } from "./reading.mjs";
 
 export const FILE = "scripts/holders";
+// The file of a rule's entry in a record's folder (FILE/, and reports/unheld/ for the pruning's proposals), named from the
+// rule's key, so that its name is the same wherever it is written and two rules never share one: the rule file's name, "--", then the lead, each in lower case with a hyphen for each
+// run of anything but letters and digits ("core-changes/parts.md: A part is asked again" stands in core-changes-parts-md--a-part-is-asked-again.json).
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
+export const entryFile = key => { const i = key.indexOf(": "); return `${i < 0 ? slug(key) : `${slug(key.slice(0, i))}--${slug(key.slice(i + 2))}`}.json`; };
+
+// The text of the file at `rel` under `root`, where it and each folder on its way is a real one of the checkout's
+// (reading.mjs's real), read to at most a mebibyte (core-path.mjs's regularText); else null.
+export const own = (root, rel) => real(root, rel) === "file" ? regularText(path.join(root, rel), { linked: false }) : null;
+
+const listed = names => `${names.slice(0, -1).map(n => `"${n}"`).join(", ")} and "${names.at(-1)}"`;
+// The entries of a folder of one file per rule, `label` (its path under `root`, for the lines that name it), each a JSON
+// object with a "rule" and, beside it, only the parts of `fields`, in a file `entryFile` names from its rule: the objects
+// in the order of the files' names, and `faults`, each file that is none of these, with its mend (`shape` says how to
+// write one). `error`: why the folder cannot be read, where it cannot, and then nothing else.
+export function readEntries(root, label, fields, shape) {
+  const dir = path.join(root, label), entries = [], faults = [];
+  let files;
+  try { files = fs.readdirSync(dir).sort(); } catch (error) { return { entries, faults, error }; }
+  for (const f of files) {
+    if (!f.endsWith(".json")) { faults.push(`${label}/${f} is no entry, which is a file of JSON. Mend: move it out of ${label}/, or write the rule's entry in a file named ${f.replace(/\.[^.]*$/u, "")}.json`); continue; }
+    let e;
+    try { const text = own(dir, f); if (text === null) throw new Error("no regular file of the checkout's own, within a mebibyte"); e = parseBounded(text); }
+    catch (x) { faults.push(`${label}/${f} cannot be read (${String(x.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule" and its ${listed(fields.slice(1))}`); continue; }
+    if (e === null || typeof e !== "object" || Array.isArray(e) || typeof e.rule !== "string" || !e.rule) { faults.push(`${label}/${f} is no object with a "rule". Mend: write it as ${shape}`); continue; }
+    const extra = Object.keys(e).filter(k => !fields.includes(k));
+    if (extra.length) faults.push(`${label}/${f} has "${extra.join('", "')}", which an entry does not read. Mend: keep ${listed(fields)}, and take the rest out`);
+    if (f !== entryFile(e.rule)) faults.push(`${label}/${f} holds the rule "${e.rule}", which stands in ${entryFile(e.rule)}. Mend: rename the file to ${entryFile(e.rule)}, so that two pull requests that add a rule never write the same file`);
+    entries.push(e);
+  }
+  return { entries, faults };
+}
 const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
-export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "setup/template/claude-settings.json.tmpl"]);
+export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 
 // One holder as an entry names it for the rule `key`: { kind, by, part }, the line of what is wrong, with its mend,

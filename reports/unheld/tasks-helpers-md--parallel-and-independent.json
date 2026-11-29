@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/helpers.md: Parallel and independent",
+  "mark": "goes",
+  "why": "the tool's own judgement of when to fan out; no breach recorded",
+  "noForm": "a helper is started inside a session and leaves no mark in the repository; a hook of #1115 on the tool that starts helpers sees each start and its brief, but whether the parts are about three or more, lie in different files and need nothing from each other, and whether writers' briefs fix every choice they share, is a reading of the briefs' words, so a check would guess; a count of the helpers started together reads only their number, which \"about\" leaves open and which is the same for parts that hang on each other"
+}

@@ -1,0 +1,7 @@
+{
+  "rule": "roles/builder.md: Starts the free lines where no orchestrator does",
+  "holder": "describes",
+  "behind": [
+    "#1180"
+  ]
+}

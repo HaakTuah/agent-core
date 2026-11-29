@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { faults, report, testsOf } from "../scripts/mutate.mjs";
-import { OWNER, foldedLoop, scratchDir } from "../scripts/scratch-core.mjs";
+import { OWNER, linkedAway, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -46,7 +46,8 @@ const write = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recurs
 const SOURCE = "export const big = x => x > 10;\nexport const same = (a, b) => a === b || false;\n";
 try {
   git("init", "-q", "-b", "main"); git("config", "user.email", "t@example.invalid"); git("config", "user.name", "Test");
-  write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], tests: ["test"] }));
+  const shapeJson = JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], tests: ["test"] });
+  write("checks/shape.json", shapeJson);
   write("src/a.mjs", SOURCE);
   write("src/b.mjs", "export const yes = () => true;\n");
   write("test/a-test.mjs", "import { big, same } from '../src/a.mjs';\nif (big(5) || !big(20) || !same(1, 1)) process.exit(1);\n");
@@ -101,10 +102,23 @@ try {
   git("add", "src/ws/index.mjs", "test/ws-test.mjs");
   // (and beside it, a link the system reads out of the project, though its spelling stays inside: the copies are made
   // as for any link out)
-  foldedLoop(dir, "node_modules/loop");
+  linkedAway(dir, "node_modules/loop");
   const ws = spawnSync(process.execPath, [SCRIPT, "--report", out, "src/ws/index.mjs"], { cwd: dir, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL" });
   const wsFault = JSON.parse(fs.readFileSync(out, "utf8")).files["src/ws/index.mjs"]?.mutants.find(m => m.replacement === "false");
   ok(ws.status === 0 && wsFault?.status === "Killed" && fs.readFileSync(path.join(dir, "src/ws/index.mjs"), "utf8").includes("true"), "a test that imports the project's own workspace package through node_modules runs against the copy's faults", ws.stdout + ws.stderr + JSON.stringify(wsFault));
+  // (and a workspace package whose folder's name starts with "..", at the project's root, is inside it too)
+  write("..dot/index.mjs", "export const flag = () => true;\n");
+  fs.symlinkSync(path.join("..", "..dot"), path.join(dir, "node_modules", "dot"), "junction");
+  write("test/dot-test.mjs", "import { flag } from 'dot/index.mjs';\nif (!flag()) process.exit(1);\n");
+  git("add", "..dot/index.mjs", "test/dot-test.mjs");
+  write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src", "..dot"], tests: ["test"] }));
+  const dot = spawnSync(process.execPath, [SCRIPT, "--report", out, "..dot/index.mjs"], { cwd: dir, encoding: "utf8", timeout: 300000, killSignal: "SIGKILL" });
+  const dotFault = JSON.parse(fs.readFileSync(out, "utf8")).files["..dot/index.mjs"]?.mutants.find(m => m.replacement === "false");
+  ok(dot.status === 0 && dotFault?.status === "Killed", "a workspace package in a folder whose name starts with two dots is the copy's own, not the project's", dot.stdout + dot.stderr + JSON.stringify(dotFault));
+  write("checks/shape.json", shapeJson);
+  git("rm", "-q", "-f", "--cached", "..dot/index.mjs", "test/dot-test.mjs");
+  fs.rmSync(path.join(dir, "..dot"), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, "test/dot-test.mjs"), { force: true });
   git("rm", "-q", "-f", "--cached", "package.json", ".gitignore", "test/c-test.mjs", "src/ws/index.mjs", "test/ws-test.mjs");
   for (const f of ["package.json", ".gitignore", "test/c-test.mjs", "test/ws-test.mjs", "src/ws", "node_modules"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
   write("test/b-test.mjs", "import { big } from '../src/a.mjs';\nif (big(10)) process.exit(1);\n");

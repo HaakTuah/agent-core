@@ -86,9 +86,9 @@ export function scratchDir(prefix) {
 /** A link at `<dir>/<at>` that the system reads out of `dir`, through a folder link beside it, as the file "away" of a
  *  scratch folder of its own, though its spelling stays inside: for a test that a check reads such a path as the
  *  system does. Null on Windows, which reads a `..` by its spelling; else the file it leads to. */
-export function foldedLoop(dir, at) {
+export function linkedAway(dir, at) {
   if (process.platform === "win32") return null;
-  const away = scratchDir("folded-loop-"), name = path.basename(at), from = path.dirname(path.join(dir, at));
+  const away = scratchDir("linked-away-"), name = path.basename(at), from = path.dirname(path.join(dir, at));
   fs.mkdirSync(path.join(away, "deep"));
   fs.writeFileSync(path.join(away, name), "away\n");
   fs.mkdirSync(from, { recursive: true });
@@ -150,6 +150,9 @@ export function hostSays(dir, isPrivate) {
 // point 2)
 const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 
+/** A copy of `env` without the variables that point git at another repository, so a call sees only what a test sets itself. */
+export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
+
 // `prefix` names the temporary folder. It gives: `tmp`, that folder; `env`, the environment of every call; `git(dir,
 // ...args)` and `run(dir, ...args)`, git and Node run in a folder (run: the script and its arguments, giving its exit
 // status and what it printed); `core`, the scratch copy of the core, `pin`, its one commit, and `script`, its
@@ -159,7 +162,7 @@ const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 export function scratch(prefix) {
   hostSays();
   const tmp = scratchDir(prefix);
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
+  const env = withoutGitVars();
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
   const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
@@ -269,25 +272,35 @@ export function checkoutStandIn(env, tmp) {
   };
 }
 
-/** The stand-in for GitHub's API, for a test that runs a workflow calling gh
- *  (clean-merges-test.mjs, pure-sync-test.mjs): a `gh` first on the PATH that answers a GET from the JSON file
- *  `ghData` (a route's pattern to its answer; none found: gh's own "Not Found"), and logs each call with -X, its route
- *  and what it was sent, to `ghLog`; and the project's address, https://github.com/someone/project, rewritten to the
- *  repository `origin`. It gives `env`, the environment to run the workflow in, with the paths of the two files. */
+/** The stand-in for GitHub's API, for a test that runs a workflow or a script calling gh
+ *  (clean-merges-test.mjs, pure-sync-test.mjs, hostile-pr-changes-*-test.mjs, upgrade-test.mjs): a `gh` first on the
+ *  PATH that answers a GET from the JSON file `ghData` (a route's pattern to its answer; none found: gh's own "Not
+ *  Found"), and logs each call with -X, its route and what it was sent, to `ghLog`; and the project's address,
+ *  https://github.com/someone/project, rewritten to the repository `origin`. It gives `env`, the environment to run the
+ *  workflow in, with the paths of the two files. (On Windows, where Node starts no stub with no extension, a `gh.exe`
+ *  beside it, Node's own program by another name, which a file preloaded by NODE_OPTIONS makes the stand-in.) */
 export function ghStandIn(env, tmp, origin) {
   const stubs = path.join(tmp, "bin"), ghData = path.join(tmp, "gh-data.json"), ghLog = path.join(tmp, "gh-log");
   fs.mkdirSync(stubs);
-  fs.writeFileSync(path.join(stubs, "gh"), `#!/usr/bin/env node
-const fs = require("fs");
-const a = process.argv.slice(2), data = JSON.parse(fs.readFileSync(process.env.GH_DATA, "utf8"));
+  const answer = `const fs = require("fs");
+const data = JSON.parse(fs.readFileSync(process.env.GH_DATA, "utf8"));
 const route = a.find((x, i) => i > 0 && !x.startsWith("-") && !["-X", "--input", "--jq"].includes(a[i - 1]));
 if (a.includes("-X")) { fs.appendFileSync(process.env.GH_LOG, route + " " + fs.readFileSync(0, "utf8") + "\\n"); process.exit(0); }
 const found = Object.entries(data).find(([pattern]) => new RegExp(pattern).test(route));
 if (!found) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 console.log(JSON.stringify(a.includes("--slurp") ? [found[1]] : found[1]));
-`, { mode: 0o755 });
+process.exit(0);
+`;
+  fs.writeFileSync(path.join(stubs, "gh"), `#!/usr/bin/env node\nconst a = process.argv.slice(2);\n${answer}`, { mode: 0o755 });
+  let windows = {};
+  if (process.platform === "win32") {
+    const preload = path.join(stubs, "gh-stand-in.cjs");
+    fs.writeFileSync(preload, `if (require("path").basename(process.execPath).toLowerCase() === "gh.exe") {\nconst [, script, ...rest] = process.argv, a = [require("path").basename(script), ...rest];\n${answer}}\n`);
+    try { fs.linkSync(process.execPath, path.join(stubs, "gh.exe")); } catch { fs.copyFileSync(process.execPath, path.join(stubs, "gh.exe")); }
+    windows = { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${preload.replace(/\\/g, "/")}"`.trim() };
+  }
   const PATHKEY = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
   const n = Number(env.GIT_CONFIG_COUNT);
-  return { ghData, ghLog, env: { ...env, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_DATA: ghData, GH_LOG: ghLog,
+  return { ghData, ghLog, env: { ...env, ...windows, [PATHKEY]: `${stubs}${path.delimiter}${env[PATHKEY]}`, GH_DATA: ghData, GH_LOG: ghLog,
     GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${slash(origin)}.insteadOf`, [`GIT_CONFIG_VALUE_${n}`]: "https://github.com/someone/project.git" } };
 }

@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A finding names its rule",
+  "mark": "move",
+  "why": "no check can tell a finding that breaks a written rule from a plain bug; it binds when a finding is written: with \"A finding seen twice becomes a check\", to `tasks/reviews.md`",
+  "form": "every line Rule: in a posted review or a find of Codex's names a rule that stands, by its file and bold lead, as review-comments.mjs's ruleOf keys a finding's line and rules.mjs a rule's own: a check that reads those lines beside the rules that stand reads exactly a line that names none, the rule as it stands, in part, since whether a finding breaks a written rule, and so carries the line, or is a plain bug, which carries none, stays the reviewer's judgement; not built here: review-record.mjs already lists, in the state report, a rule two pull requests' findings name that no rule that stands keys, which reads the twice-named alone, and a holder of every line needs the rules read beside the review status, from the default branch's copy, its upkeep weighed against a misnamed line, which only a count of findings misses"
+}

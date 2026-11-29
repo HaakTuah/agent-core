@@ -21,7 +21,7 @@ import { repoOf } from "./inbox.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { callsPosting } from "./review-caller.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
-import { CONTEXT } from "./security-review.mjs";
+import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 
@@ -58,8 +58,9 @@ function rulesOf(rules) {
   return { types, checks };
 }
 
-// Secret scanning or its push protection (`key`), from GitHub's answer for the repository.
-function scanOf(host, key) {
+// Secret scanning or its push protection (`key`), from GitHub's answer for the repository (also look-host.mjs's
+// scanningOf, in the core).
+export function scanOf(host, key) {
   const repo = host.repo.body;
   if (!repo) return unread(host.repo.why);
   const status = repo.security_and_analysis?.[key]?.status;

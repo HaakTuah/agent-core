@@ -1,0 +1,6 @@
+{
+  "rule": "floor/security.md: Test data is never real",
+  "mark": "check",
+  "by": "#555",
+  "why": "a maintained secrets scanner (gitleaks, #534) reads a real-shaped key in a test file; invented names stay unread, so in part; read by #1118's sweep, batch 1, and left to that check"
+}

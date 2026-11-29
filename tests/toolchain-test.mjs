@@ -6,14 +6,22 @@
 // answer or answers another status, a binary that gives another version, the machine's own SDK kept, a machine the list
 // holds none for, a folder that would stand in the project, and each dotnet run from the file system's root, a
 // global.json where it was started in chosen by none; and a hostile global.json, read bounded, nothing of a version out
-// of form printed. (Not on Windows, where no trial machine runs the fetches.)
+// of form printed. And the npm the release's checks need (#1598, point 2), on a stand-in npm of the machine's own that
+// installs from a lock file as `npm ci` does: the core's lock file read in its form, at or above the least npm that
+// checks a keyless provenance; a lock out of form; the machine's own kept where it is at or above it; one installed
+// where the machine's is older, from the lock file alone, run from the file system's root with no install script,
+// outside the project, each of its links run, then present; and none installed for a machine with no npm, a host that
+// refuses, an integrity that differs, links that give another version or do not run, a folder that would stand in
+// the project, or Windows.
+// (Not on Windows, where no trial machine runs the fetches.)
 //
 //   node tests/toolchain-test.mjs
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { HOST, entriesFrom, fetchPinned, formed, pinOf, pinned, readList } from "../scripts/toolchain.mjs";
+import { NPM_KEYLESS, before } from "../scripts/npm-reads.mjs";
+import { HOST, NPM_FILES, NPM_HOST, entriesFrom, fetchPinned, formed, npmFetched, npmFormed, npmLocked, pinOf, pinned, readList } from "../scripts/toolchain.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -29,6 +37,19 @@ const wrong = [{ ...good, url: url().replace(HOST, "example.com") }, { ...good, 
   { ...good, sha512: "A".repeat(128) }, { ...good, sha512: "a".repeat(64) }, { ...good, version: "8.0" }, { ...good, version: "8.0.4xx" }, { ...good, rid: "win-x64" }, { ...good, extra: 1 }, { version: V }, null, []];
 ok(wrong.every(e => formed(e) !== ""), "an entry whose URL is another host's, not HTTPS or another version's, whose sum is not a SHA-512 in lower case, whose version is a band, whose machine is not listed, or with a key more or fewer, is refused",
   wrong.filter(e => formed(e) === "").map(e => JSON.stringify(e)).join("; "));
+
+// (the core's lock file for npm, and the form its entry is held to; the package's name taken from it, so that no bare
+// name here reads to the licence scan as a call of npm)
+const locked = npmLocked(), NAME = locked.name ?? "", OTHER = locked.bins?.find(b => b !== NAME) ?? "";
+ok(!locked.wrong && npmFormed(locked) === "" && !before(locked.version, NPM_KEYLESS),
+  "the core's lock file for npm, tests/trial-npm/, is read in its form, naming one release at or above the least that checks a keyless provenance", JSON.stringify(locked));
+const npmUrl = v => `https://${NPM_HOST}/${NAME}/-/${NAME}-${v}.tgz`;
+const npmGood = { name: NAME, version: "11.20.0", url: npmUrl("11.20.0"), integrity: `sha512-${"A".repeat(86)}==`, bins: [NAME, OTHER] };
+const npmWrong = [{ ...npmGood, version: "11.19.0", url: npmUrl("11.19.0") }, { ...npmGood, version: "10.9.9", url: npmUrl("10.9.9") }, { ...npmGood, url: npmUrl("11.20.0").replace(NPM_HOST, "example.com") },
+  { ...npmGood, url: npmUrl("11.20.0").replace("https:", "http:") }, { ...npmGood, url: npmUrl("11.21.0") }, { ...npmGood, version: "11.x", url: npmUrl("11.x") }, { ...npmGood, integrity: `sha1-${"A".repeat(27)}=` },
+  { ...npmGood, integrity: "a".repeat(128) }, { ...npmGood, bins: [OTHER] }, { ...npmGood, bins: ["../x", NAME] }, { ...npmGood, name: "@a/b" }, { ...npmGood, extra: 1 }, { version: "11.20.0" }, null, []];
+ok(npmFormed(npmGood) === "" && npmWrong.every(e => npmFormed(e) !== ""), "an npm entry below the least that checks a keyless provenance, whose address is not the registry's own for its version over HTTPS, whose version is no exact release, whose integrity is no SHA-512 in the registry's form, whose links leave out its own or are no plain names, or with a key more or fewer, is refused",
+  npmWrong.filter(e => npmFormed(e) === "").map(e => JSON.stringify(e)).join("; "));
 
 const root = scratchDir("toolchain-test-");
 const write = (file, text, mode) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); if (mode) fs.chmodSync(file, mode); return file; };
@@ -98,15 +119,21 @@ else {
   // (a bin holding a stand-in curl, which logs its arguments and copies the archive to -o, or fails as a refused host;
   // a tar that logs that it ran, then runs the runner's own; and, where asked, a stand-in dotnet of the machine's own
   // that lists the pinned SDK)
-  const bin = (name, { give, fail, machine, status = "200" } = {}) => {
+  // (and, where asked, a stand-in npm of the machine's own that gives its version and, for ci, logs where it ran and
+  // with what, then lays out in --prefix what `npm ci` installs from the lock: the package's two scripts, giving
+  // `gives`, at `mode`, and the links in node_modules/.bin; or fails as a refused host or an integrity that differs)
+  const bin = (name, { give, fail, machine, ownNpm, ci = "ok", gives = "11.20.0", mode = "755", status = "200" } = {}) => {
     const dir = path.join(root, `bin-${name}`);
     const log = path.join(dir, "curl.log");
     write(path.join(dir, "curl"), `#!/bin/sh\necho "$@" >> "${log}"\n${fail ? `echo "curl: (56) CONNECT tunnel failed, response 403" >&2\nexit 56\n` : `while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done\ncp "${give}" "$out"\nprintf ${status}\n`}`, 0o755);
     const tarLog = path.join(dir, "tar.log");
     write(path.join(dir, "tar"), `#!/bin/sh\necho tar >> "${tarLog}"\nexec "${found("tar")}" "$@"\n`, 0o755);
+    const npmLog = path.join(dir, "ci.log");
+    const failing = { refused: "echo 'npm error code ECONNREFUSED' >&2\nexit 1\n", integrity: "echo 'npm error code EINTEGRITY' >&2\nexit 1\n", ok: "" }[ci];
+    if (ownNpm) write(path.join(dir, NAME), `#!/bin/sh\n[ "$1" = "--version" ] && { echo ${ownNpm}; exit 0; }\necho "$(pwd) $*" >> "${npmLog}"\n${failing}while [ $# -gt 0 ]; do [ "$1" = "--prefix" ] && out="$2"; shift; done\nm="$out/node_modules"\nmkdir -p "$m/${NAME}/bin" "$m/.bin"\nfor s in ${NAME} ${OTHER}; do printf '#!/bin/sh\\necho ${gives}\\n' > "$m/${NAME}/bin/$s-cli.js"; chmod ${mode} "$m/${NAME}/bin/$s-cli.js"; ln -s "../${NAME}/bin/$s-cli.js" "$m/.bin/$s"; done\n`, 0o755);
     if (machine) write(path.join(dir, "dotnet"), `#!/bin/sh\necho "$(pwd) $DOTNET_CLI_TELEMETRY_OPTOUT$DOTNET_NOLOGO" >> "${wd}"\n[ "$1" = "--list-sdks" ] && echo "${V} [/usr/lib/dotnet/sdk]"\n`, 0o755);
-    for (const tool of ["gzip", "sh", "cp"]) if (found(tool) && !fs.existsSync(path.join(dir, tool))) fs.symlinkSync(found(tool), path.join(dir, tool));
-    return { env: { ...process.env, PATH: dir }, log: () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : null), untarred: () => fs.existsSync(tarLog) };
+    for (const tool of ["gzip", "sh", "cp", "mkdir", "chmod", "ln"]) if (found(tool) && !fs.existsSync(path.join(dir, tool))) fs.symlinkSync(found(tool), path.join(dir, tool));
+    return { env: { ...process.env, PATH: dir }, log: () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : null), untarred: () => fs.existsSync(tarLog), ci: () => (fs.existsSync(npmLog) ? fs.readFileSync(npmLog, "utf8") : null) };
   };
   const project = (name, version = V) => { const dir = path.join(root, `project-${name}`); write(path.join(dir, "global.json"), JSON.stringify({ sdk: { version, rollForward: "disable" } })); return dir; };
   const home = name => path.join(root, `home-${name}`);
@@ -183,6 +210,63 @@ else {
   const dir = project("within");
   const inside = fetchPinned({ project: dir, list: [{ ...good, sha512: right.sum }], home: dir, env: within.env, ...linux }).join();
   ok(/would stand inside the project/u.test(inside) && within.log() === null, "a home folder inside the project fetches nothing there", inside);
+  // (a home folder that is a link inside the project leading nowhere: where it leads cannot be told, so it is refused)
+  fs.symlinkSync(path.join(dir, "gone"), path.join(dir, "home-link"));
+  const unsure = fetchPinned({ project: dir, list: [{ ...good, sha512: right.sum }], home: path.join(dir, "home-link"), env: within.env, ...linux }).join();
+  ok(/would stand inside the project, or where a link on its way leads cannot be told/u.test(unsure) && within.log() === null && !fs.existsSync(path.join(dir, "gone")), "nor does one reached through a link inside it that leads nowhere", unsure);
+
+  // (npm: a lock folder as the core's, written here, its entry at 11.20.0; and one whose package list asks two packages)
+  const lockAt = (name, version = "11.20.0", deps = { [NAME]: version }) => {
+    const folder = path.join(root, `lock-${name}`);
+    write(path.join(folder, "package.json"), JSON.stringify({ private: true, dependencies: deps }));
+    write(path.join(folder, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: deps }, [`node_modules/${NAME}`]: { version, resolved: npmUrl(version), integrity: npmGood.integrity, bin: { [NAME]: `bin/${NAME}-cli.js`, [OTHER]: `bin/${OTHER}-cli.js` } } } }));
+    write(path.join(folder, ".npmrc"), "ignore-scripts=true\nmin-release-age=7\n");
+    return folder;
+  };
+  const lock = lockAt("right");
+  const odd = [lockAt("old", "11.19.0"), lockAt("two", "11.20.0", { [NAME]: "11.20.0", other: "1.0.0" }), path.join(root, "lock-none")];
+  ok(npmLocked(lock).version === "11.20.0" && odd.every(f => npmLocked(f).wrong), "a lock file read in its form gives its npm; one below the least, one whose package list asks two packages, and none at all are refused",
+    odd.map(f => JSON.stringify(npmLocked(f))).join(" | "));
+  const npmDir = name => path.join(home(name), ".agent-core", "toolchains", "npm-11.20.0");
+  const npmCase = (name, opts, more = {}) => { const b = bin(`npm-${name}`, opts); return { b, got: npmFetched({ project: project(`npm-${name}`), folder: lock, home: home(`npm-${name}`), env: b.env, platform: "linux", ...more }).join() }; };
+  const npmNothing = name => { const dir = path.dirname(npmDir(name)); return !fs.existsSync(dir) || fs.readdirSync(dir).length === 0; };
+
+  const kept2 = npmCase("kept", { ownNpm: "11.20.0" }), newer = npmCase("newer", { ownNpm: "12.1.0" });
+  ok(/^toolchain: npm 11\.20\.0 is the machine's own, at or above 11\.20\.0; nothing fetched$/u.test(kept2.got) && /^toolchain: npm 12\.1\.0 is the machine's own/u.test(newer.got) && kept2.b.ci() === null && newer.b.ci() === null,
+    "where the machine's own npm is at or above the lock's, nothing is installed and nothing is to be set", `${kept2.got} | ${newer.got}`);
+
+  const old2 = npmCase("old", { ownNpm: "10.9.9" });
+  const links = path.join(npmDir("npm-old"), "node_modules", ".bin"), ciRan = old2.b.ci() ?? "";
+  ok(/^toolchain: npm 11\.20\.0 installed in .* from the core's lock file, checked by its integrity \(the machine's own is 10\.9\.9\); for the trial's runs: export PATH='[^']+\/node_modules\/\.bin':"\$PATH"$/u.test(old2.got)
+    && fs.realpathSync(path.join(links, NAME)).startsWith(fs.realpathSync(home("npm-old"))) && fs.existsSync(path.join(links, OTHER)),
+    "where the machine's npm is older, the lock's is installed in its own folder under the home folder, outside the project, with what to export for the trial's runs", old2.got);
+  ok(ciRan.startsWith(`${path.parse(process.cwd()).root} ci --ignore-scripts `) && !/--allow-/u.test(ciRan) && ciRan.trim().split("\n").length === 1
+    && NPM_FILES.every(f => fs.readFileSync(path.join(npmDir("npm-old"), f), "utf8") === fs.readFileSync(path.join(lock, f), "utf8")),
+    "it is installed by `npm ci` from the file system's root, no install script run, from the files of the lock it read, no setting an npm 10 ignores passed", ciRan);
+  // (npm 11.14 reads --allow-file and --allow-directory, but under --allow-remote=none refuses the registry's own
+  // packages, so that one is left out; from 11.15.0 each is passed)
+  const mid2 = npmCase("mid", { ownNpm: "11.14.1" }), late2 = npmCase("late", { ownNpm: "11.15.0" }), [midRan, lateRan] = [mid2.b.ci() ?? "", late2.b.ci() ?? ""];
+  ok(/--allow-git=none --allow-file=none --allow-directory=none --workspaces/u.test(midRan) && !/--allow-remote/u.test(midRan) && /--allow-git=none --allow-remote=none --allow-file=none --allow-directory=none/u.test(lateRan),
+    "the settings that refuse another address are passed where the machine's npm reads them, --allow-remote not under npm 11.14", `${midRan} | ${lateRan}`);
+  const again2 = npmFetched({ project: project("npm-old"), folder: lock, home: home("npm-old"), env: old2.b.env, platform: "linux" }).join();
+  ok(/^toolchain: npm 11\.20\.0 present in /u.test(again2) && old2.b.ci().trim().split("\n").length === 1, "run twice, it finds the npm present and installs nothing again", again2);
+
+  const none2 = npmCase("none", {});
+  ok(/^NOT FETCHED: npm 11\.20\.0 \(the machine has no npm whose version could be read, to install it with\)\. .*holds the cut/u.test(none2.got) && npmNothing("npm-none"), "a machine with no npm installs nothing, and says the check that needs it holds the cut", none2.got);
+  const refused2 = npmCase("refused", { ownNpm: "10.9.9", ci: "refused" });
+  ok(/^NOT FETCHED: npm .*could not install it from the lock file: npm error code ECONNREFUSED.*only the owner can allow it.*holds the cut/u.test(refused2.got) && npmNothing("npm-refused"), "a host the network refuses installs nothing, and the mend says only the owner widens it", refused2.got);
+  const differs2 = npmCase("differs", { ownNpm: "10.9.9", ci: "integrity" });
+  ok(/^NOT FETCHED: npm .*integrity is not the lock file's: npm error code EINTEGRITY.*Mend: tell the owner/u.test(differs2.got) && npmNothing("npm-differs"), "an integrity that differs installs nothing, and the owner is told", differs2.got);
+  const lies2 = npmCase("lies", { ownNpm: "10.9.9", gives: "11.19.0" });
+  ok(/^NOT FETCHED: .*the programs it links gave "11\.19\.0" as its version/u.test(lies2.got) && npmNothing("npm-lies"), "an npm whose links give another version is not installed", lies2.got);
+  const stuck2 = npmCase("stuck", { ownNpm: "10.9.9", mode: "644" });
+  ok(/^NOT FETCHED: .*the programs it links gave "nothing" as its version/u.test(stuck2.got) && npmNothing("npm-stuck"), "an npm whose scripts cannot run through their links is not installed", stuck2.got);
+  const inDir = project("npm-within"), inside2 = npmFetched({ project: inDir, folder: lock, home: inDir, env: bin("npm-within", { ownNpm: "10.9.9" }).env, platform: "linux" }).join();
+  ok(/would stand inside the project/u.test(inside2) && !fs.existsSync(path.join(inDir, ".agent-core")), "a home folder inside the project installs nothing there", inside2);
+  const win2 = npmCase("windows", { ownNpm: "10.9.9" }, { platform: "win32" });
+  ok(/^NOT FETCHED: npm 11\.20\.0 .*no trial machine runs Windows/u.test(win2.got) && win2.b.ci() === null, "on Windows nothing is installed", win2.got);
+  const unformed = npmFetched({ project: project("npm-unformed"), folder: odd[0], home: home("npm-unformed"), env: bin("npm-unformed", { ownNpm: "10.9.9" }).env, platform: "linux" }).join();
+  ok(/^NOT FETCHED: npm \(the core's lock file for it, tests\/trial-npm\/, npm 11\.19\.0 comes before 11\.20\.0.*Mend: write tests\/trial-npm\/'s lock file anew/u.test(unformed) && npmNothing("npm-unformed"), "a lock out of form installs nothing, and its mend says how it is mended", unformed);
 
   // (the entries --entry prints, from the publisher's release notes)
   const notes = { releases: [{ sdks: [{ version: V, files: [{ rid: RID, url: url(), hash: "B".repeat(128) }, { rid: "linux-arm64", url: url(V, "linux-arm64"), hash: "c".repeat(128) }, { rid: "win-x64", url: "https://x", hash: "d" }] }] }] };

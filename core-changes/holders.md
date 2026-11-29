@@ -2,7 +2,7 @@
 
 Read in the core by whoever writes or changes a rule, what holds one, an archive item or a record's entry, or takes a
 state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `roles/`, `tasks/`, `tools/`, `AGENTS.md`,
-`core-changes/`, `scripts/holders/`, `holders.mjs`, `scripts/staged/`, `staged.mjs`, `pruning.*`, `unheld.json`,
+`core-changes/`, `scripts/holders/`, `holders.mjs`, `scripts/staged/`, `staged.mjs`, `pruning.*`, `reports/unheld/`,
 `archive/`, `words/`, `INVENTORY.md`, `inventory/`, `sync-notes.md`, `setup/sync-notes/`, `scripts/steps/`,
 `scripts/stages/`, `CHOICES.md`, `choices/`, `core-address.mjs` and `core.yml`.
 
@@ -43,7 +43,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   line of the list, fails anything, is removed or stops binding, that a session rewords a project's rule on its own
   reading, nor that a review, or how often a rule is cited, holds one. Reason: a rule file read at every session's
   start with nothing that enforces it is the case the study behind #545 measured, no gain in the work and more cost.
-  Held by `tests/holders-test.mjs`, on a scratch project with one rule held and one not, by `tests/look-test.mjs`, for
+  Held by `tests/holders-own-test.mjs`, on a scratch project with one rule held and one not, by `tests/state-report-test.mjs`, for
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
@@ -54,7 +54,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   and `core-changes/`, beside the floor's and the modules'. Nothing changes it. It does not mean the share is a target,
   nor that a check the core's list names (a ruleset of the host's) is read as set up in the project. Reason: the owner
   sees how much of what binds a project a check holds there, which a count of the core alone hides. Held by
-  `tests/look-test.mjs` and `tests/holders-test.mjs`, the core's own count included (#925).
+  `tests/state-report-test.mjs` and `tests/holders-own-test.mjs`, the core's own count included (#925).
 - **Staged cases hold what no check reads** (#235). By default a rule is held by a check; where none
   can read its breach exactly, since the breach lies in what a session does, a staged case holds it: a scratch project
   (`scripts/staged/`) in which a fresh session is given a task where the rule is easy to break, passed or failed by
@@ -70,7 +70,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   (`tasks/tools.md`; #249). It does not mean that a
   case runs on a pull request or in a project, nor that one stands where a check could read the breach. Reason: no
   check sees how a session behaves, and the core's two staged runs, each of which changed it, were never run again
-  when the rules or the models changed. Held by `tests/staged-test.mjs` (each case read as set, kept and broken;
+  when the rules or the models changed. Held by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs` and `tests/staged-third-test.mjs`, with `scripts/staged/test-setup.mjs` (each case read as set, kept and broken;
   what is due; when the cases hold a release), in `.github/workflows/tests.yml`, and by the look's issue.
 - **Rules are pruned by their numbers** (#303). By default with every second monthly state report, and in a month whose
   report a session of a newer generation of model takes than the last pruning's (`node scripts/pruning.mjs --due --model
@@ -83,7 +83,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   "too early" and not judged, and one that guards against rare and severe harm, the floor's and any whose number says
   so, is judged by its staged case alone, never listed for a check that did not fire. Ahead of all these, the list leads
   with the rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's
-  start before one read on need, each with its proposal in `reports/unheld.json` (#545): a check or staged case that
+  start before one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case that
   could hold it, filed as a task; a move to a module read on need; that it goes; or, where it binds no one, that it
   describes. The session gives one to each that has none, a check only where it never guesses and its upkeep pays, a
   maintained tool where one reads the breach (#534) and a maintained linter's rule that can be switched on before a

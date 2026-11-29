@@ -1,6 +1,6 @@
 // What a posted review declares on lines of its own (tasks/reviews.md, "What a posted review declares"; #299): its
 // blocking points, its other points and its score, each a number or null (not read). Split from review-comments.mjs,
-// beside this file, which reads the rest of a comment, so that security-review.mjs, which that file imports, reads a
+// beside this file, which reads the rest of a comment, so that review-stands.mjs, which that file imports, reads a
 // review's blocking count with no cycle between them. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
 

@@ -1,0 +1,6 @@
+{
+  "rule": "tools/claude.md: Who to call",
+  "mark": "goes",
+  "why": "the table above says it, and the tool picks helpers by its own judgement",
+  "form": "\"where the share of the pull request on the line scripts/session-cost.mjs prints names Sonnet and not Opus, the description's first line names Sonnet\", which a check on the description reads exactly, both lines standing in it already (scripts/pr-description.mjs asks the cost line); it keeps what the rule asks of a Sonnet builder's pull request, so it needs no yes; a Sonnet builder that handed work to Opus names both on that line and escapes, and whether a helper for judgement ranks above its caller, whether a fresh eye was called, and what a Sonnet builder handed on stay a reading"
+}

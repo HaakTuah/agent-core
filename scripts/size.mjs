@@ -11,7 +11,7 @@
 // session's answer stands in the pull request as a comment that opens "Leanness check:"
 // (roles/shared/review-guidelines.md, "A mark on what every session reads"), and with --raise this script fails a pull
 // request that raises a role's cap and has no such comment from an account the security-review check counts
-// (security-review.mjs's counted: the repository's owner, or a person whose rights the host gives as letting them
+// (review-writers.mjs's counted: the repository's owner, or a person whose rights the host gives as letting them
 // write, read by the size workflow for those who posted one), and one that raises it by more than one step. It holds
 // that the comment is there, not what it says, when it was written or that a fresh session wrote it: whether the
 // session found too little room stays with the reviews, as does any change to this check itself and the first cap of a
@@ -44,19 +44,20 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { counted as bytesOf, sizeOf } from "./file-size.mjs";
 import { gather, library, real, reading } from "./reading.mjs";
-import { counted as countedBy, writersOf } from "./security-review.mjs";
-import { asText, logged } from "./guards.mjs";
+import { counted as countedBy, writersOf } from "./review-writers.mjs";
+import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
+import { REVISION as BASE_FORM, SAFE } from "./revision.mjs";
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
 // leanness check's numbers, stands in scripts/size-raises.md; whoever raises a cap adds its entry there.
 export const CAPS = {
-  builder: 32 * 1024,
+  builder: 33 * 1024,
   design: 34 * 1024,
   orchestrator: 50 * 1024,
   adviser: 34 * 1024,
   reviewer: 28 * 1024,
-  "stand-in": 20 * 1024,
+  "stand-in": 21 * 1024,
   auditor: 20 * 1024,
 };
 // The core's *progress file*, read at every session's start here, held to a mark of its own, below the general mark a
@@ -93,8 +94,6 @@ function startIn(lib, role, agents = false) {
 // What each role reads at its start and the queue come to at a revision of this repository, read from git: { role:
 // bytes }, with the queue under QUEUE.file. Null where the revision is not named as one or git cannot read it, so that
 // the caller fails.
-const SAFE = ["-c", "core.fsmonitor=false"]; // (no command of git's settings runs as it reads)
-const BASE_FORM = /^\w[\w./^~-]*$/u; // (a revision's name, never an option)
 export function sizesAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return null;
   const show = f => { try { return execFileSync("git", [...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
@@ -152,7 +151,7 @@ export function answered(comments, whose = () => false) {
     && WRITERS.includes(c.author_association) && typeof c.body === "string" && ANSWER.test(c.body) && whose(c.user) === true);
 }
 // Whose answer counts: the repository's owner (`owner`, a login) and the people the host's answers on rights
-// (`rights`, as security-review.mjs's writersOf reads them) let write.
+// (`rights`, as review-writers.mjs's writersOf reads them) let write.
 export const whoseOf = (owner, rights) => countedBy({ base: { repo: { owner: { login: owner } } } }, [], writersOf(rights));
 
 // What is wrong with a pull request's raise of a cap, as one line; null where nothing is: no cap is raised, or one is
@@ -274,7 +273,7 @@ function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
   if (flag === "--base" && base === null) { console.error(`FAIL: git cannot read the base ${baseFile ?? "(none named)"}. Mend: name a revision git holds here (the workflow fetches the merge commit's parents: HEAD^1)`); return 1; }
   const wrong = [], { fail, task } = judged(measured(roles, wrong), base, base ? capsAt(baseFile) : {});
   // (each role's and file's name in a line as text alone, a pull request's to choose; #1348)
-  for (const t of task) console.log(`::warning::${logged(t)}, which fails nothing: a task to trim, which the scheduled look keeps as the issue "${DUE_TITLE}"`);
+  for (const t of task) console.log(`${opener("warning")}${logged(t)}, which fails nothing: a task to trim, which the scheduled look keeps as the issue "${DUE_TITLE}"`);
   for (const w of [...wrong, ...fail]) console.error(asText(`FAIL: ${w}`));
   return wrong.length || fail.length ? 1 : 0;
 }

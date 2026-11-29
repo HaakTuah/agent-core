@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: Principles over rules",
+  "mark": "move",
+  "why": "binds only where a rule's letter defeats its purpose: to `roles/shared/review-guidelines.md`, where a reading against a rule is judged",
+  "form": "a reading that follows a rule's purpose against its letter is an item under \"Readings taken\" that opens \"Against the letter of\" with the rule's file and bold lead, and names the issue filed to fix the rule (#<n>): the description check (scripts/pr-description.mjs) reads exactly such an item that names no issue, or one whose rule is of floor/, in part, since a departure not said so, whether the letter did defeat the purpose, and a rule a project's AGENTS.md marks as a safety rule in its own words, stay a reading; it changes what the rule asks (a fixed opening and an issue's number, where today the reading is said in any words and the rule flagged in any way), so it goes to the owner (#1118, point 2)"
+}

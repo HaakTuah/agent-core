@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Code decides facts; models phrase them",
+  "mark": "goes",
+  "why": "binds only a game with model players; free to return with the first",
+  "form": "\"a model seat's answer is taken only as one of the moves the game's code offers that seat, its words shown as voice, and any other answer is refused\", which the game's own test reads exactly by giving a model seat an answer outside those moves, or a claimed fact, and finding the game's state unchanged; it changes what the rule asks (a choice among the code's moves, where today the model adds judgement within its own seat in any form), so it goes to the owner (#1118, point 2); whether a model is called only where its judgement can change what happens stays a reading"
+}

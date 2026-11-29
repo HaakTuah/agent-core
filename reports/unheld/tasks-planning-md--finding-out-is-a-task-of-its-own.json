@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: Finding out is a task of its own",
+  "mark": "goes",
+  "why": "the design check's \"It asks whether the approach was known\" reports it, and a check cannot tell the *hard work*",
+  "noForm": "whether a task is the *hard work* and no one could name its approach before it started is a reading of what was known then; a trial's pull request closes nothing and carries its report, but so does any pull request that builds part of a line, so the mark tells no trial from other work, and a build queued with no trial before it leaves none"
+}

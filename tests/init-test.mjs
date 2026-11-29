@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
-import { FILES, files, fill, filtered, GAME_ROWS, licences, linked, modules, named, options, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/init.mjs";
+import { filtered, linked, named, options } from "../scripts/init.mjs";
+import { FILES, files, fill, GAME_ROWS, licences, modules, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/kit-files.mjs";
 import { scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { evaluate } from "../scripts/workflow-run.mjs";
@@ -439,7 +440,7 @@ if (p.status === 0) {
     put(".github/copies-two.json", JSON.stringify(config));
     // (the call alone moved, a comment still naming the old call, as a project's caller names its config in a comment)
     let calls = testsWas;
-    if (!keepCall) calls = calls.replace("run: node scripts/copies.mjs .github/copies.json", "run: node scripts/copies.mjs .github/copies-two.json # was: node scripts/copies.mjs .github/copies.json");
+    if (!keepCall) calls = calls.replace("run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json", "run: node scripts/printer.mjs node scripts/copies.mjs .github/copies-two.json # was: node scripts/copies.mjs .github/copies.json");
     // (`dropOld`: the base's config deleted, a call to it left where it never runs)
     // (and calls to paths the system cannot look up: a name past any length, one through a file)
     if (dropOld) { git(core, "rm", "-q", ".github/copies.json"); calls = calls.replace("jobs:\n", `jobs:\n  never:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n      - run: node scripts/copies.mjs .github/copies.json\n      - run: node scripts/copies.mjs ${"n".repeat(300)}.json\n      - run: node scripts/copies.mjs AGENTS.md/x.json\n`); }
@@ -467,10 +468,10 @@ if (p.status === 0) {
     git(core, "checkout", "-q", "-b", "two-configs");
     cfg(".github/copies-a.json", ["README.md"]);
     cfg(".github/copies-b.json", ["AGENTS.md", ":!README.md"]);
-    fs.writeFileSync(tests, testsWas.replace("run: node scripts/copies.mjs .github/copies.json", "run: node scripts/copies.mjs .github/copies-a.json && node scripts/copies.mjs .github/copies-b.json"));
+    fs.writeFileSync(tests, testsWas.replace("run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json", "run: node scripts/printer.mjs node scripts/copies.mjs .github/copies-a.json && node scripts/printer.mjs node scripts/copies.mjs .github/copies-b.json"));
     git(core, "commit", "-qam", "two configs");
     cfg(".github/copies-new.json", ["AGENTS.md"]);
-    fs.writeFileSync(tests, testsWas.replace("run: node scripts/copies.mjs .github/copies.json", "run: node scripts/copies.mjs .github/copies-new.json"));
+    fs.writeFileSync(tests, testsWas.replace("run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json", "run: node scripts/printer.mjs node scripts/copies.mjs .github/copies-new.json"));
     const r = spawnSync(process.execPath, ["scripts/copies.mjs", ".github/copies-new.json"], { cwd: core, env: { ...env, COPIES_BASE: "two-configs" }, encoding: "utf8" });
     git(core, "checkout", "-qf", "main");
     git(core, "branch", "-qD", "two-configs");

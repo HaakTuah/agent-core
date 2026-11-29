@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/tests.md: A long measurement runs outside the session",
+  "mark": "goes",
+  "why": "the time marks of the suites (scripts/shape.mjs) hold what a suite may take; the rest is a session's own wait",
+  "noForm": "a run's length is read once it has run, but whether it was a measurement or a slow test is a reading of what it does; a suite's time mark reports a suite past its mark and never fails (\"A time mark measures and never fails\"), so a form that failed one would change that rule too; and a session waiting on a run in its own shell leaves no mark in the repository"
+}

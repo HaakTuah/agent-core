@@ -12,6 +12,9 @@
 //     with no push for longer than stalled.mjs's hours: draft or ready, its checks, what its description says it waits
 //     on (pr-description.mjs) and for how long, a draft with green checks first; and one whose line and label
 //     needs-owner disagree.
+//   - Pull requests that would merge out of order (look-order.mjs; #553, point 1): a ready one whose line merges after
+//     a line whose pull request is still open, the two changing a file in common; and, in the same issue, a pull request off
+//     the default branch, one that merges into a branch other than the default one (#1118).
 //   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
 //     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
 //     owner").
@@ -22,6 +25,8 @@
 //   - Labels and openers to mend (labels.mjs); in GitHub's job, the labels of the core's list made first (#1092); in
 //     the core, beside them, a question or idea from a project that names a rule of the core and leaves its reasons
 //     unsaid (reasons-said.mjs).
+//   - In the core, secret scanning or its push protection off in its public repository (look-host.mjs; #553, point 2),
+//     labelled needs-owner, where the token reads it, else said as not read.
 //   - In a project, the settings only the owner gives that the job's token reads as not given (host.mjs), with each
 //     write GitHub refused the job, labelled needs-owner; the host is read once, and the steps read on it run with
 //     the rest.
@@ -35,7 +40,8 @@
 //     choices that are hard to undo (choices.mjs), the pass over them twice a year, and a sign written in a measure the
 //     shape check keeps, while it holds.
 //   - The orchestrator's lease (lease.mjs; #1106), where one stands: renewed by two sessions, or its holder's wakes more
-//     than an hour apart while builders ran.
+//     than an hour apart while builders ran; and a commit of its holder's session that changes more than the progress
+//     file (built-itself.mjs; #1118).
 //   - Once a month, the state report (state-report.mjs, beside this file), opened once and not touched again; and, in a
 //     project, the packages it holds that have gone stale (held.mjs, beside this file, run as a process of its own, since
 //     it asks the registries over the network): no release within the year, gone from their registry, or their
@@ -64,7 +70,7 @@ import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
-import { hostOf, recordRead, staleOf } from "./look-host.mjs";
+import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
 import { reasonsUnsaid } from "./reasons-said.mjs";
 import { pathIn } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -74,6 +80,7 @@ import { due as capPassed } from "./size.mjs";
 import { splitAsked } from "./look-split.mjs";
 import { dueIssue as trialDue } from "./release-due.mjs";
 import { dueIssue as leaseDue } from "./lease.mjs";
+import { dueIssue as builtItself } from "./built-itself.mjs";
 import { dueIssue as stagedCases } from "./staged.mjs";
 import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
@@ -81,6 +88,7 @@ import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, bo
 import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
 import { MISSED, TITLES } from "./look-kinds.mjs";
 import { idleFinding } from "./look-pulls.mjs";
+import { orderFinding } from "./look-order.mjs";
 import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -103,14 +111,15 @@ const ownHeld = scripts => { try { return ownReport(process.cwd(), scripts); } c
 
 // The readers of what else is due, each (ctx) => { title, body, unread, owner } or null, a body of null closing the
 // issue it keeps and `unread` leaving it as it stands: the staged cases (staged.mjs), a cap passed (size.mjs) and a
-// release's trial due (release-due.mjs), in the core alone; the orchestrator's lease (lease.mjs), where one stands; a file past the split mark whose question stands
+// release's trial due (release-due.mjs), in the core alone; the orchestrator's lease (lease.mjs), where one stands, and a commit of its holder's beyond the progress file
+// (built-itself.mjs); a file past the split mark whose question stands
 // (look-split.mjs); the pass over
 // the choices that are hard to undo and a sign of theirs that has tripped (choices.mjs); and the cleaning and the audit
 // the dose makes due (dose.mjs); and the blind sample (blind-sample.mjs), whose draw is laid out on the first run of
 // each month. One that says `owner`, true or false, has its issue's state label kept to it:
 // needs-owner where true, else queued; one that gives `requeue`, the key of a line of its lists, has it put back to
 // queued where an update brings a key the issue did not hold (`updating`).
-export const DUE = [stagedCases, capPassed, trialDue, leaseDue, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
+export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, splitAsked, choicesDue, signs, cleaningDue, auditIsDue, blindSample];
 
 // What the look gives each reader of what is due: its repository, manifest, time and the owner's account.
 export const dueContext = ({ repo, manifest, at, owner }) => ({ repo, manifest, at, owner });
@@ -168,11 +177,13 @@ function findingsOf(ctx, reach, last) {
   const findings = [];
   const add = (title, what, unread = null) => findings.push({ title, what, unread });
   const { host, refused } = hostOf(ctx, reach);
-  // pull requests that stand idle, the work standing still, and late review findings
-  idleFinding(repo, add, manifest, owner);
+  // pull requests that stand idle, the work standing still, those that would merge out of order, and late review findings
+  orderFinding({ repo, manifest, pulls: idleFinding(repo, add, manifest, owner) }, add);
   lateFinding(repo, add, at);
   // checks failed on the default branch
   redFinding(repo, add);
+  // secret scanning off, in the core alone (a project's steps and settings read it from the host)
+  findings.push(...scanningOf(ctx));
   // steps of a release not done, in a project
   let stepsLeft = null;
   if (manifest !== null) {

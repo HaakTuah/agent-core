@@ -1,10 +1,11 @@
 # The core's own rules for the code scan of a private project (code-scan.mjs beside this file; #546), in the rule format
-# of Semgrep's engine: input that reaches a shell command, eval, an SQL string or a file path, and unsafe
-# deserialization, in JavaScript and TypeScript, C# and Python. The core's own work, none of Semgrep's or Opengrep's
-# rules copied (CHOICES.md, "Choice: a private project's code is scanned by Semgrep's engine, with the core's own
-# rules"). Input is a request's query, body, parameters, headers or cookies in JavaScript, and a method's or function's
-# parameter in C# and Python. Each rule's planted and safe samples are in tests/code-scan-test.mjs, which fails where a rule
-# misses one or flags the other.
+# of Semgrep's engine: input that reaches a shell command, an SQL string or a file path, text run as code whatever its
+# source (floor/topics/input.md, rule 6: eval, new Function or a timer given a string), and unsafe deserialization, in
+# JavaScript and TypeScript, C# and Python. The core's own work, none of Semgrep's or Opengrep's rules copied
+# (CHOICES.md, "Choice: a private project's code is scanned by Semgrep's engine, with the core's own rules"). Input is a
+# request's query, body, parameters, headers or cookies in JavaScript, and a method's or function's parameter in C# and
+# Python. Each rule's planted and safe samples are in tests/code-scan-test.mjs, which fails where a rule misses one or
+# flags the other.
 rules:
 - id: js-command
   languages: [javascript, typescript]
@@ -25,20 +26,25 @@ rules:
       - pattern: exec($CMD, ...)
       - pattern: execSync($CMD, ...)
     - focus-metavariable: $CMD
-- id: js-eval
+- id: js-code-text
   languages: [javascript, typescript]
   severity: ERROR
-  message: input reaches eval
-  mode: taint
-  pattern-sources:
-  - pattern: $REQ.query
-  - pattern: $REQ.body
-  - pattern: $REQ.params
-  - pattern: $REQ.headers
-  - pattern: $REQ.cookies
-  pattern-sinks:
+  message: text is run as code (eval, new Function or a timer given a string), whatever its source
+  pattern-either:
   - pattern: eval(...)
+  - pattern: window.eval(...)
+  - pattern: globalThis.eval(...)
+  - pattern: self.eval(...)
   - pattern: new Function(...)
+  - pattern: Function(...)
+  - patterns:
+    - pattern-either:
+      - pattern: $TIMER("...", ...)
+      - pattern: $TIMER(`...${$X}...`, ...)
+      - pattern: $TIMER($A + $B, ...)
+    - metavariable-regex:
+        metavariable: $TIMER
+        regex: ^((window|globalThis|self)\.)?(setTimeout|setInterval)$
 - id: js-sql
   languages: [javascript, typescript]
   severity: ERROR

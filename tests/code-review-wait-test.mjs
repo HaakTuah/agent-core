@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // Tests for scripts/code-review-wait.mjs: a code review running on the head commit is waited for, a code review of that
 // commit, named by its whole SHA, posted by another reviewer ends the wait, and nothing else holds a pull request. Run by tests.yml.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { UNREAD, status } from "../scripts/security-review.mjs";
+import { UNREAD } from "../scripts/review-codex.mjs";
+import { status } from "../scripts/review-status.mjs";
 import { CONTEXT, judge } from "../scripts/code-review-wait.mjs";
+import { BLOCKS } from "../scripts/review-marks.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 
@@ -16,7 +18,7 @@ let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
 const HEAD = "c".repeat(40);
 const OLD = "d".repeat(40);
-// (its owner, "someone", is whose posted reviews count with no right read: security-review.mjs, counted)
+// (its owner, "someone", is whose posted reviews count with no right read: review-writers.mjs, counted)
 const pull = { state: "open", draft: false, head: { sha: HEAD }, base: { repo: { owner: { login: "someone" } } } };
 const secDone = { commit_sha: HEAD, has_any_findings: null, has_unresolved_findings: null, status: "completed" };
 // the summary as Codex's app writes it and GitHub's API gives it, with its code review in the state given
@@ -121,6 +123,29 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   const blocked = "Blocking findings: 1.\nNo other finding.";
   ok(is(had([...ran, now(`Design check: ${OLD}\n${blocked}`)], line, tasks, core), false, "no design check") && is(had([...ran, { ...now(`Design check: ${HEAD}\n${lines}`), updated_at: "2026-11-18T11:00:00Z" }], line, tasks, core), false, "no design check"),
     "one of an earlier commit with a blocking finding and the builder's after it, or one edited since it was posted, does not");
+  // a review that declares blocking findings holds the status until a newer one of the push declares none
+  const later = (body) => now(body, "OWNER", "2026-11-18T10:00:00Z");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)]), false, BLOCKS) && mended(`FAIL ${had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)]).why}`)
+    && is(had([...ran, now(`Security review: ${HEAD}\n${blocked}`)]), false, BLOCKS) && is(had([...ran, now(`Design check: ${HEAD}\n${blocked}`)], line, tasks, core), false, BLOCKS),
+    "if the newest posted code review, security review or design check of the head declares a blocking finding, the status waits, saying its mend");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run")
+    && is(had([...ran, now(`Security review: ${HEAD}\n${blocked}`), later(`Security review: ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "an older review with a blocking finding, followed by a newer one on the same head declaring none, passes");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${lines}`), later(`Code review: of ${HEAD}\n${blocked}`)]), false, BLOCKS)
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), { ...later(`Code review: of ${HEAD}\n${lines}`), updated_at: "2026-11-18T11:00:00Z" }]), false, "edited after it was posted")
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Security review: none needed, ${HEAD}`)]), false, BLOCKS),
+    "a newer one that blocks holds it, and neither an edited one nor a note that no security review is needed clears an older one that blocks");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: by another\n${lines}`)]), false, BLOCKS)
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${"f".repeat(40)}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "one that blocks is settled only by a newer one that stands for the head, never by one of an earlier commit, of none named or of another pull request's; a fix's review of the head settles one of an earlier commit");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "one that blocks naming two commits is settled only by a newer one that follows both, never by one of the earlier");
+  // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
+  const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
+  const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];
+  ok(is(had(fixed, round), true, "only checked fixes") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
+    "a review that blocks is settled by a later one of its fix, and the review then stands across the checked fixes after it; with no review of its fix it holds");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)], line, code, owned, [], false), true, `before this check came, so not waited for: ${BLOCKS}`), "a pull request from before the check is told of a review that blocks, never held");
   ok(is(had([...ran, now(`Design check: ${OLD}\n${lines}`), now(`Code review: of ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run")
     && is(had([{ ...ran[0], body: ran[0].body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":` + JSON.stringify({ ...secDone, has_any_findings: true, has_unresolved_findings: true })) }, now(`Design check: ${OLD}\n${lines}`)], line, tasks, core), false, "no design check"),
     "one of an earlier commit that found nothing blocking stands across the builder's fixes after it that a review checked, and not across one none checked (#1134, point 1)");
@@ -166,6 +191,23 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     "one with its score keeps it; one posted before the score's day, or a note that none is needed, is not asked it");
   ok(is(had([...ran, late(`Design check: ${HEAD}\n${lines}`)], line, tasks, { ...core, created_at: scored }), false, "Design check lacks lines") && is(had([...ran, late(`Design check: ${HEAD}\n${lines}\nScore: 9 of 10.`)], line, tasks, { ...core, created_at: scored }), true, "a code review has run"),
     "a design check is asked its score as the other kinds are");
+  // a posted code review declares its stance on a line of its own, from the day the check came (the guidelines' "Its
+  // stance is its brief's"; #1118)
+  const stanced = "2026-11-30T09:00:00Z", later2 = (body, when = stanced) => now(body, "OWNER", when), full = `${lines}\nScore: 9 of 10.`;
+  const unstanced = had([...ran, later2(`Code review: of ${HEAD}\n${full}`)]);
+  ok(is(unstanced, false, "declares no stance") && mended(`FAIL ${unstanced.why}`) && [true, false].every(a => status(unstanced, a).description === `${a ? "Advisory" : "Waiting"}: ${unstanced.why}`)
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: adversarial.\nStance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nThe stance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n> Stance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T00:00:00Z")]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`), later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T10:00:00Z")]), false, "declares no stance"),
+    "if the newest code review posted from the stance's day declares no stance, two that disagree, one in other words or quoted, the status waits, from the first moment of that day, its mend whole in the status; a stance in an older review does not stand for it", unstanced.why);
+  ok(is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Code review: of ${HEAD}\n**Stance: adversarial.**\n${full}`)]), true, "a code review has run")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`), later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`, "2026-11-30T10:00:00Z")]), true, "a code review has run")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-29T23:59:59Z")]), true, "a code review has run")
+    && is(had([...ran, later2(`Security review: ${HEAD}\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Design check: ${HEAD}\n${full}`)], line, tasks, { ...core, created_at: stanced }), true, "a code review has run")
+    && is(had([...ran, { ...later2(`Code review: of ${HEAD}\n${full}`, "NONE"), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
+    "one that declares its stance, in bold too, or a newer one that does, keeps it; one posted before the stance's day, a security review, a design check and another account's review are not asked it");
 }
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);
@@ -190,6 +232,18 @@ ok(is(had([], line, [md("docs/rules.md")], pull, ["docs/rules.md"]), false, "no 
   ok(is(at({ folders: ["docs/steer"] }), false, "no code review") && is(at({ folders: [""] }), false, "no code review") && is(at({ folders: ["docs/other"] }), true, "no code review is running") && is(at({}), true, "no code review is running"),
     "a file added where a tool's folder leads needs one, the project's root too, and one elsewhere, or with no folders read, does not");
 }
+ok(["CLAUDE~1/agents/x.md", "KIRO~1/steering/x.md"].every((name) => is(had([], line, [md(name, { status: "added" })]), false, "no code review"))
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/steer/x.md", { status: "added" })], [], true, undefined, null, { folders: ["Docs/Steer"] }), false, "no code review")
+  && is(had([], line, [md("Docs/Rules.md")], pull, ["docs/rules.md"]), false, "no code review")
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("Vendor/Core/x.md")], [], true, undefined, "vendor/core/"), false, "no code review"),
+  "a file that another host reads as a rule file or a tool's folder needs one too, whatever its name's case");
+ok([".k\u0131ro/steering/x.md", "REV\u0131EW.md", ".cl\u200caude/agents/x.md"].every((name) => is(had([], line, [md(name, { status: "added" })]), false, "no code review"))
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/\u017fteer/x.md", { status: "added" })], [], true, undefined, null, { folders: ["docs/steer"] }), false, "no code review")
+  && is(had([], line, [md("docs/re\u0300gles.md")], pull, ["docs/r\u00e8gles.md"]), false, "no code review")
+  && is(had([], line, [md("Docs/steer/x.md", { status: "added" })], pull, ["docs"]), false, "no code review")
+  && is(judge({ commits: line.length, changed_files: 1, ...pull }, [], line, [md("docs/kit\u017f/x.md")], [], true, undefined, "docs/kits/"), false, "no code review")
+  && is(had([], line, [md("docs/how.md")], pull, ["docs/rules.md"]), true, "no code review is running"),
+  "and so does one the loosest host reads as one, while other docs still need none");
 const inCore = { ...pull, base: { repo: { full_name: CORE.toUpperCase() } } };
 ok(is(had([], line, [md("README.md")], inCore), false, "no code review") && is(had([], line, [md("roles/shared/git.md")], inCore), false, "no code review") && is(had([], line, [md("roles/shared/git.md")]), true, "no code review is running"), "in the core's own repository, where every file is protected, docs need one too; in a project, a folder of that name is docs");
 const pin = (a, b) => `@@ -1 +1 @@\n-    uses: ${CORE}/.github/workflows/size.yml@${a}\n+    uses: ${CORE}/.github/workflows/size.yml@${b}`;
@@ -265,13 +319,29 @@ try {
   // checkout that tracks scripts/core-path.mjs at its root holds no copy, whatever manifest stands beside it, so a pin
   // moved beside a change under the path that manifest names is no sync; in a project's checkout it is)
   const named = copied("vendor/the-core/");
-  const own = checkout(dir, "own", { "core-manifest.md": named, ...OWN_SCRIPT }), copy = checkout(dir, "copy", { "core-manifest.md": named });
+  const rulesLine = { "SECURITY.md": "**the rule files:** `docs/rules.md`;\n" };
+  const own = checkout(dir, "own", { "core-manifest.md": named, ...OWN_SCRIPT, ...rulesLine }), copy = checkout(dir, "copy", { "core-manifest.md": named, ...rulesLine });
   const moved = [manifest, md("vendor/the-core/scripts/x.mjs")];
   ok(run(counts, [], { ADVISORY: "false" }, [line], moved, own).status.state === "pending" && run(counts, [], { ADVISORY: "false" }, [line], moved, copy).status.state === "success",
     "the core's own checkout, with a manifest at its root, holds no copy: a pin moved beside a change under the path it names needs its code review; a project's is a sync");
   ok(run(proved, [], { ADVISORY: "false", QUEUE: HEAD }, [line], [md("core/.github/notes.md")], own).status.state === "pending" && run(proved, [], { ADVISORY: "false", QUEUE: HEAD }, [line], [md("vendor/the-core/.github/notes.md")], copy).status.state === "success",
     "and holding no copy, it leaves nothing aside, core/ included: a file there that runs by itself is no queue line; under a project's copy it is");
   ok(JSON.stringify(run({ ...pull, draft: true }, [])) === "{}", "a draft prints nothing to mark");
+  // (a project whose SECURITY.md has no line of its rule files: its own list cannot be read, so every file is read as
+  // protected, as in the core, saying the mend; the pull request that adds the line passes once its code review has run,
+  // and a sync's shape, which reads no list, needs none)
+  const lineless = checkout(dir, "lineless", { "SECURITY.md": "# Security\n", "core-manifest.md": named });
+  const adds = [{ filename: "SECURITY.md", status: "modified", patch: "+**the rule files:** `docs/rules.md`;" }];
+  let warned = "";
+  const runLineless = (c, f) => {
+    writeFileSync(join(dir, "pull.json"), JSON.stringify(counts)); writeFileSync(join(dir, "comments.json"), JSON.stringify(c)); writeFileSync(join(dir, "commits.json"), JSON.stringify([line])); writeFileSync(join(dir, "files.json"), JSON.stringify(f));
+    const r = spawnSync(process.execPath, [script, join(dir, "pull.json"), join(dir, "comments.json"), join(dir, "commits.json"), join(dir, "files.json")], { cwd: lineless, encoding: "utf8", env: { ...process.env, ADVISORY: "false" } });
+    warned = r.stderr;
+    return r.status === 0 ? JSON.parse(r.stdout).status?.state : `exit ${r.status}`;
+  };
+  ok(runLineless([], [md("docs/rules.md")]) === "pending" && /no "the rule files:" line.* Mend: add to rule 3 the line/.test(warned) && /every file is read as protected/.test(warned)
+    && runLineless([], adds) === "pending" && runLineless([[summary(done)]], adds) === "success" && runLineless([[summary(done)]], [md("docs/notes.md")]) === "success" && runLineless([], moved) === "success",
+  "where the project's SECURITY.md names no rule files, it does not take the list as empty: every file is read as protected, so a Markdown file waits for its code review, saying the mend, and the pull request that adds the line passes once its code review has run; a sync's shape, which reads no list, needs none", warned);
   let usage = 0;
   try { execFileSync(process.execPath, [script], { stdio: "ignore" }); } catch (e) { usage = e.status; }
   ok(usage === 2, "with no files named, it says how it is run");

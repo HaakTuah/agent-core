@@ -37,7 +37,8 @@ function projectLines(own, other) {
 }
 
 // The brief for the commit `sha`, the owner's own projects `own` and another owner's `other`, as one text.
-export function brief(sha, own, other = []) {
+export function brief(sha, own, other = [], named = []) {
+  const repos = own.filter(o => named.some(n => n.toLowerCase() === o.toLowerCase())).map(n => ` --repo ${n}`).join("");
   const c = `\`${sha}\``, s = short(sha);
   const each = (lines) => lines.map(l => `   - ${l}`);
   return [
@@ -62,10 +63,11 @@ export function brief(sha, own, other = []) {
       "Nothing is written to the project's repository but the draft step 6 opens in a project of the owner's own: no other branch, no issue, comment, label or setting.",
       `Of a project of another owner, its own code runs only on a machine of its own, holding no clone, verdict or reading of another project's, so it is tried after the owner's own, in a scratch folder of its own, and only where that machine is shown to hold no sign-in or key of the owner's by any route (floor rule 18): none in its tools (\`gh auth status\` fails, and \`printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill\` gives no password), none in its files, and none its network adds to a request on the way out. Where that is not shown, as on a machine whose network may add one, run nothing of it, give it no pair in step 8, and say in the record's pull request that its checks were not run, and why. Where it is, run its checks only through \`${AT}/scripts/check.mjs\`, whose steps get an environment of their own, never through the scripts of its copy, which its owner can change.`,
     ]),
-    "2. **The toolchain the project pins.** Before the first run, from `<n>`: `node " + AT + "/scripts/toolchain.mjs .`, and set what its line prints for both runs. Where it fetches nothing, its line says why: go on.",
-    "3. **The run before the sync, the baseline.** From `<n>`, on its default branch: `node core/scripts/check.mjs --base \"$(git rev-parse origin/HEAD)\" --own --verdicts " + SCRATCH + "/<name>-before.json`.",
+    "2. **The toolchain: what the project pins, and the npm the release's checks need.** Before the first run, from `<n>`: `node " + AT + "/scripts/toolchain.mjs .`. It prints a line for each; set, for both runs, what each line says to export. Where a line fetches nothing, it says why: go on with the next.",
+    "3. **The run before the sync, the baseline.** From `<n>`, on its default branch: `node core/scripts/check.mjs --base \"$(git rev-parse origin/HEAD)\" --own --own-repository --verdicts " + SCRATCH + "/<name>-before.json`.",
     ...each([
       `Where the copy holds no check.mjs, or one without \`--verdicts\`, and for every project of another owner, run \`node ${AT}/scripts/check.mjs\` with the same options from \`<n>\` instead, the verdicts still under \`${SCRATCH}\`. Note which way each baseline was taken, for step 8.`,
+      "`--own-repository` says the clone is of the owner's own project, so that its NuGet check runs its restores: leave it out where the copy's check.mjs does not know it, and for every project of another owner.",
     ]),
     "4. **The sync.** In `<n>`: `git switch -c " + BRANCH + "`, then `node " + AT + "/scripts/sync.mjs " + sha + "`, then commit what it wrote (`git add -A && git commit -m \"Sync the core to " + s + " for the release's trial\"`). The steps' writes it sets aside stay in their stash until step 7.",
     "5. **The pure-sync reading.** With that branch checked out and committed: `node " + AT + "/scripts/pure-sync.mjs --trial " + sha + " > " + SCRATCH + "/<name>-sync.txt`. Its answer stops no cut; a trial recorded without it for a project does.",
@@ -74,20 +76,20 @@ export function brief(sha, own, other = []) {
       "Read the project's stop switch: `git -C <n> ls-remote origin refs/heads/agents-stop`. Where it stands, open no draft, and take the reading as for another owner's below.",
       `Else read that the branch \`${BRANCH}\` is the trial's own: \`git -C <n> ls-remote origin refs/heads/${BRANCH}\` prints nothing, or the branch of an open draft an earlier commit's trial opened, which \`gh api "repos/<owner>/<name>/pulls?head=<owner>:${BRANCH}&state=open" --jq '.[] | select(.draft) | .number'\` prints the number of; where it prints another, a branch of the project's own, push nothing and say so in the record's pull request.`,
       `Then push the sync's branch alone, by its fetch address named outright, the push address staying blocked: \`git -C <n> push "$(git -C <n> remote get-url origin)" --force HEAD:refs/heads/${BRANCH}\`, the branch the trial's own. Where that read gave no open draft, open it as a draft pull request against the default branch (\`gh api repos/<owner>/<name>/pulls -f head=${BRANCH} -f base=<its default branch> -F draft=true -f title=... -f body=...\`), its description saying it is the release's trial, pinned to ${s}, and that the session that syncs the project takes it once the release is cut. It holds the pure sync alone: never the steps' writes, never marked ready, never merged before the cut.`,
-      `Once its checks finish: \`node ${AT}/scripts/trial-draft.mjs <owner>/<name> <its number> ${sha} > ${SCRATCH}/<name>-draft.txt\`, with \`--gate <the check>\` only for a check that fails, or skips after passing on main, for being a draft alone (setup/sync-notes/680), each named in the record's pull request.`,
+      `Once its checks finish: \`node ${AT}/scripts/trial-draft.mjs <owner>/<name> <its number> ${sha} > ${SCRATCH}/<name>-draft.txt\`, with \`--gate <the check>\` only for a check that fails, or skips after passing on main, for being a draft (setup/sync-notes/680) or for its own event or path condition, which a pure sync's pull request never meets (a job of a push alone, or of paths a pure sync does not change), each named in the record's pull request with why. Only where that condition stood the same on main before the sync, in the project's own workflow or in a core workflow at the pin it already had, never one the release brought or changed.`,
       `A project of another owner's, or one whose stop switch stands, gets no draft: \`node ${AT}/scripts/trial-draft.mjs <owner>/<name> none ${sha} > ${SCRATCH}/<name>-draft.txt\`.`,
       `Where a fix of the release moves the trial to a newer commit, the same draft moves forward to it: the trial starts again from step 0 in a fresh scratch folder, and step 6's push to \`${BRANCH}\`, the same name whatever the commit, replaces the draft's sync with the new one; open no second draft, and say the new pin in its description.`,
     ]),
-    "7. **The run after the sync.** In `<n>`, on a branch of its own off the sync's (`git switch -c " + AFTER + "`), so the draft's stays the pure sync: take the steps' writes the sync set aside (`git stash pop`, where it set them aside) and commit them there, never pushed, as the session that syncs commits them after the merge. Then: `node core/scripts/check.mjs --base \"$(git rev-parse origin/HEAD)\" --own --verdicts " + SCRATCH + "/<name>-after.json`.",
+    "7. **The run after the sync.** In `<n>`, on a branch of its own off the sync's (`git switch -c " + AFTER + "`), so the draft's stays the pure sync: take the steps' writes the sync set aside (`git stash pop`, where it set them aside) and commit them there, never pushed, as the session that syncs commits them after the merge. Then: `node core/scripts/check.mjs --base \"$(git rev-parse origin/HEAD)\" --own --own-repository --verdicts " + SCRATCH + "/<name>-after.json`.",
     ...each([
-      `For every project of another owner, run \`node ${AT}/scripts/check.mjs\` with the same options instead, as in step 3, never the copy's.`,
+      `For every project of another owner, run \`node ${AT}/scripts/check.mjs\` with the same options, save \`--own-repository\`, instead, as in step 3, never the copy's.`,
       "A check that passed before and failed after, or failed after alone, is the release's, and so is one that ran before and was stopped, not run or not read after: find its fault in the core, mend it there in a pull request of its own, and try again at the new commit, as step 6 says.",
     ]),
     "8. **The record,** in a pull request of the core's own, branched from its main, that changes `reports/release-trial.json` alone:",
     ...each([
-      `\`node scripts/release.mjs --trial ${sha} ${SCRATCH}/<name>-before.json ${SCRATCH}/<name>-after.json --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the four files given for each project tried in turn. A project of another owner's gives its four files from its own machine, read as data alone (floor rule 4), and nothing of the owner's projects goes to that machine.`,
-      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha}\` alone, which it refuses where a project of the owner's takes the core.`,
-      "Its description gives counts and conclusions alone, naming no project: how each baseline was taken, each check set apart by `--gate` and why, which steps a writer did and which a session mended by hand, and why any project has no pair or no draft.",
+      `\`node scripts/release.mjs --trial ${sha}${repos} ${SCRATCH}/<name>-before.json ${SCRATCH}/<name>-after.json --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the four files given for each project tried in turn. A project of another owner's gives its four files from its own machine, read as data alone (floor rule 4), and nothing of the owner's projects goes to that machine. Where gh lists none of the account's repositories, the command carries \`--repo <owner>/<name>\` for each of the owner's projects it found among the repositories it was given.`,
+      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha}${repos}\` alone, which it refuses where a project of the owner's takes the core.`,
+      "Its description gives counts and conclusions alone, naming no project: how each baseline was taken, each check set apart by `--gate` and why, with whether its condition stands in the project's own workflow or the core's and that the sync left it unchanged, how many checks the reading names as passed on main with no run at all on the draft and of which kind (a job of a push alone, a workflow its pull_request types or paths leave out, or a status or an app's check), never a name that says anything of the project, which steps a writer did and which a session mended by hand, and why any project has no pair or no draft.",
     ]),
   ].join("\n");
 }
@@ -101,7 +103,7 @@ export function briefFor(sha, other, gh, named = []) {
   try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: "gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account" }; }
   const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));
   if (twice !== undefined) return { why: "an --other names one of the owner's own projects, which the brief finds itself and tries with a draft. Mend: give --other only for a project of another owner" };
-  return { text: brief(sha, own, other) };
+  return { text: brief(sha, own, other, named) };
 }
 
 // The brief for the command line `args` (the commit, then --other and --repo, each with its name), or { why } not.

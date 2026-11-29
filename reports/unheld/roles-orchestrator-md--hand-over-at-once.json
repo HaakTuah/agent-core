@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: Hand over at once",
+  "mark": "move",
+  "why": "a detail of how lanes are run: with \"The builders\", to the module read when a builder is picked",
+  "noForm": "each half rests on what no check reads exactly: whether a lane merges sooner is scripts/merge-line.mjs's measure, an estimate from past merges, set against which lines a session can take, a reading of the queue's waits and of *one at a time*; and a context's age and size stand in the session's own record, which only the tool's hook is given, a gap between one session's commits on a branch being no age of its context, since a turn that pushes nothing keeps it fresh"
+}

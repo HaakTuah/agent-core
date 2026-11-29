@@ -9,7 +9,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CODE_UNREAD, CODE_WAITS, CONTEXT, EDITED, NEW_LINE, UNREAD, boundOf, commentsAlone, form, judge, named, pinsAlone, powerFilesOf, reviewersOf, status, withCode } from "../scripts/security-review.mjs";
+import { UNREAD } from "../scripts/review-codex.mjs";
+import { reviewersOf } from "../scripts/review-writers.mjs";
+import { named } from "../scripts/review-stands.mjs";
+import { commentsAlone, pinsAlone, powerFilesOf } from "../scripts/review-two.mjs";
+import { CODE_UNREAD, CODE_WAITS, CONTEXT, NEW_LINE, form, status, withCode } from "../scripts/review-status.mjs";
+import { EDITED, boundOf, judge } from "../scripts/security-review.mjs";
+import { BLOCKS } from "../scripts/review-marks.mjs";
 import { blockingOf, otherOf, postedKind } from "../scripts/review-record.mjs";
 import { judge as codeReview } from "../scripts/code-review-wait.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -187,6 +193,36 @@ const two = (comments, files, bound = true) => judge(files === undefined ? pull 
 ok(is(two([summary(done)], [stepChange]), false, "reviews, posts the second, or comment-only.mjs") && is(two([said("Security review: one")], [stepChange]), false, "floor rule 3"), "a step changed under .github/: Codex's review alone, or one posted alone, is not enough");
 ok(is(two([summary(done), said("Security review: the fallback reviewer's")], [stepChange]), true, "floor rule 3's two are there") && is(two([said("Security review: one"), said("Security review: two")], [stepChange]), true, "floor rule 3's two"), "Codex's and a posted one, or two posted, are");
 ok(is(two([summary(open), finding("2026-11-12T10:30:00Z"), said("Security review: the fix checked")], [stepChange]), true, "floor rule 3's two") && is(two([summary(open), finding("2026-11-12T12:00:00Z"), said("Security review: before")], [stepChange]), false, "Codex finding open"), "a finding marked open is still settled only by a review after it, which is the second");
+// A posted security review that declares blocking findings holds the status (blocksWait, review-marks.mjs): the
+// newest of the security reviews that count, posted on or after the day the lines were asked, the fallback reviewer's
+// second among them; an older one that blocks is settled by a newer one on the same head declaring none.
+{
+  const at = (h) => `2026-11-18T${h}:00:00Z`, clear = "Blocking findings: 0.\nOther findings: 1.", blocks = "Blocking findings: 2.\nOther findings: 0.";
+  const posts = (body, h) => said(`Security review: ${HEAD}\n${body}`, "OWNER", at(h));
+  ok(is(two([posts(blocks, 10)]), false, BLOCKS) && mended(`FAIL ${status(two([posts(blocks, 10)]), false).description}`) && is(two([summary(onHead), posts(blocks, 10)]), false, BLOCKS),
+    "if the newest posted security review declares a blocking finding, the status waits, saying its mend, Codex's clean review beside it or not");
+  ok(is(two([summary(done), posts(clear, 10), posts(blocks, 11)], [stepChange]), false, BLOCKS) && is(two([posts(clear, 10), posts(blocks, 11)], [stepChange]), false, BLOCKS),
+    "where floor rule 3 asks two, the fallback reviewer's second that declares a blocking finding holds it too");
+  ok(is(two([posts(blocks, 10), posts(clear, 11)]), true, "a security review is posted") && is(two([summary(done), posts(blocks, 10), posts(clear, 11)], [stepChange]), true, "floor rule 3's two are there"),
+    "an older one that blocks, followed by a newer one on the same head declaring none, passes");
+  ok(is(two([posts(blocks, 10), { ...posts(clear, 11), updated_at: at(12) }]), false, "edited after it was posted") && is(two([posts(blocks, 10), said(`Security review: none needed, ${HEAD}`, "OWNER", at(11))]), false, BLOCKS)
+    && is(two([posts("Blocking findings: 0.\nBlocking findings: 3.\nOther findings: 0.", 10)]), false, "lacks lines"),
+    "neither an edited review nor a note that none is needed clears one that blocks, and one whose count cannot be read waits");
+  // given the pull request's commits (SEEN, then HEAD on it), only a review that stands for the head settles one that blocks
+  const on = (sha, body, h) => said(`Security review: ${sha}\n${body}`, "OWNER", at(h));
+  const both = (comments, more = {}) => judge({ ...pull, commits: 2, changed_files: 1 }, comments, [], [{ sha: SEEN, parents: [{ sha: "9".repeat(40) }] }, { sha: HEAD, parents: [{ sha: SEEN }] }], [file("src/x.js", patch(["a", "b"]))], true, more);
+  ok(is(both([on(HEAD, blocks, 10), on(SEEN, clear, 11)]), false, BLOCKS) && is(both([on(HEAD, blocks, 10), said(`Security review: by another\n${clear}`, "OWNER", at(11))]), false, BLOCKS)
+    && is(both([on(HEAD, blocks, 10), on("f".repeat(40), clear, 11)]), false, BLOCKS) && is(both([on(HEAD, clear, 10), on(SEEN, blocks, 11)]), false, BLOCKS),
+    "one that blocks is settled by no newer one of an earlier commit, of none named or of another pull request's, and one posted after the head's review holds it whatever it names");
+  ok(is(both([on(SEEN, blocks, 10), on(HEAD, clear, 11)]), true, "a security review is posted") && is(both([on(SEEN, blocks, 10)]), false, "review not on head"),
+    "a fix's review of the head that declares none settles one of an earlier commit that blocks");
+  ok(is(both([on(HEAD, blocks, 10), on(SEEN, clear, 11)], { light: [HEAD] }), false, BLOCKS) && is(both([on(SEEN, clear, 10)], { light: [HEAD] }), true, "light commits"),
+    "a review carried to the head across a light commit settles none that blocks on the head, though it stands for the head where none blocks");
+  ok(is(both([on(HEAD, `${blocks}\nRead: git diff ${SEEN} ${HEAD}`, 10), on(SEEN, clear, 11)]), false, BLOCKS) && is(both([on(HEAD, blocks, 10), on(SEEN, `${clear}\nRead before ${HEAD}`, 11)]), false, BLOCKS),
+    "a review names the commit it read on its first line alone: one further down neither keeps an earlier review from settling it nor lets a later one settle");
+  ok(is(two([posts(blocks, 10)], undefined, false), true, `before this check came, so not waited for: ${BLOCKS}`) && is(two([said(`Security review: ${HEAD}\n${blocks}`)]), true, "a security review is posted"),
+    "a pull request from before the check is told, never held; a review posted before the lines were asked is not read for them");
+}
 ok([".claude/settings.json", "action.yml", "tools/x/action.yaml", ".GitHub/workflows/x.yml"].every((name) => is(two([summary(done)], [file(name, patch(["a", "b"]))]), false, "second")) && is(two([summary(done)], [file("src/x.js", patch(["a", "b"]))]), true, "has run"), "under .claude/, an action.yml, in any case: two; anything else: one, as before");
 ok(is(two([summary(done)], [file("x.yml", "", { status: "renamed", previous_filename: ".github/workflows/x.yml" })]), false, "second") && is(two([summary(done)], [file(".github/workflows/x.yml", "", { status: "added" })]), false, "second"), "a workflow moved away, or added, asks two");
 ok(is(two([summary(done)], [pinMove, callMove, file("src/x.js", patch(["a", "b"]))]), true, "has run") && is(two([summary(done)], [file("core/.github/workflows/x.yml", patch(["a", "b"]))]), true, "has run"), "pins moved alone, and the copy under core/, ask one");

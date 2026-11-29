@@ -1,5 +1,5 @@
 // Tests steps.mjs (what a release asks of a project) on projects the starter kit of this commit writes in a scratch
-// folder (init.mjs's `files`, read from the working folder), each a git repository with nothing committed: every entry
+// folder (kit-files.mjs's `files`, read from the working folder), each a git repository with nothing committed: every entry
 // of the sync notes has its step, every kit's project has every step done and no difference from a fresh start, and each
 // step taken out is reported alone, with its mend, which makes it done. The readers the steps use, and the project's
 // differences from a fresh start, are tested in the steps-*-test.mjs files beside it. Node's own modules and git.
@@ -78,10 +78,13 @@ for (const step of STEPS.filter(s => s.check)) {
   const missed = notDone(dir);
   ok(missed.length === 1 && missed[0].lead === step.lead && missed[0].mend.length > 20 && missed[0].cost === step.cost, `taken out, "${step.lead}" is reported, alone, with its mend and cost`, report(missed));
   STAGES[step.lead].mend(dir);
-  const mended = notDone(dir);
+  const mended = notDone(dir, STAGES[step.lead].after ? STEPS : only(step.lead));
   ok(!mended.length, `and its mend as written makes it done`, report(mended));
   STAGES[step.lead].after?.(dir);
 }
+// (a mend is read by its own step above, unless its stage has an `after` that removes what the mend wrote, then by every step; every step is read whole once more here)
+const leftUndone = notDone(dir);
+ok(!leftUndone.length, "and with every step's mend written, no step is left undone", report(leftUndone));
 // (the project's tests at the pace of a release, read exactly: all four types, and a condition that skips a draft;
 // #733, point 7)
 {

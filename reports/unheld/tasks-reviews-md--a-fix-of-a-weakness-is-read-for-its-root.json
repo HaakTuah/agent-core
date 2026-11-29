@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: A fix of a weakness is read for its root",
+  "mark": "case",
+  "why": "what the security reviewer read for leaves no mark; a staged case hands a security reviewer a pull request labelled `hardening` whose kind a merged pull request with the label already names, the cause left unfixed, and reads that its review blocks on the cause",
+  "form": "the security review of a pull request labelled `hardening` holds, below its first four lines, a line \"Root: #N\" naming the merged pull request labelled `hardening` whose \"Hardens against:\" names the same kind, or \"Root: none of its kind merged\": a check that reads the posted security reviews as review-marks.mjs does reads exactly such a review with no line, or one naming a pull request that is not merged or not labelled `hardening`, in part, since whether the two are of one kind, and whether the cause is fixed, stay the reviewer's; it changes what the rule asks (the review gains a line), so it goes to the owner (#1118, point 2); the line names a pull request already public, never a weakness (floor rule 9)"
+}

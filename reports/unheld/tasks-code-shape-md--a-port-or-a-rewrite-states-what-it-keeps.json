@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/code-shape.md: A port or a rewrite states what it keeps",
+  "mark": "goes",
+  "why": "a PR that ports cannot be told from one that does not without guessing; \"Every move passes the same gates\" asks the comparison",
+  "form": "\"a pull request that takes out a file of code and adds one in the same folder with the same name before its extension, in another language the shape check reads (JavaScript, TypeScript, C# or Python, by its extension), holds a line `Keeps:` saying what it keeps and what it is free to change\", which a check reads exactly from the diff's paths and the description; it changes what the rule asks in two ways, so it goes to the owner (#1118, point 2): a fixed line, where today the pull request states it in any words, and a port told by its paths alone, so a port into or out of a language the shape check does not read, a port within one language or to a new framework, a part rewritten in place and a port that renames its files stay a reading, as does whether the line names what the program owes"
+}

@@ -28,6 +28,11 @@
 //
 //   node core/scripts/check.mjs [--base <commit>] [--title <the pull request's title>] [--description <a file>]
 //                               [--branch <the branch's name, where none is checked out>] [--own] [--verdicts <a file>]
+//                               [--own-repository]
+// --own-repository says the clone is of a branch of the owner's own project, as the daily try and a release's trial
+// give it, never of another repository's change: the
+// steps of the core's workflows then read an event file that names the pull request's head repository as this one, so
+// the NuGet check may run a restore (checks.mjs, ownCode); without it they read none, and no restore runs.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -40,9 +45,10 @@ import { carriedAt, readCore } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
 import { hostSaid, plainEnv } from "./releases.mjs";
 import { started } from "./started.mjs";
-import { leadsOut } from "./guards.mjs";
+import { liesOutside } from "./guards.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { asLog } from "./printer.mjs";
 import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
 
 // The core's workflows a project calls that only the host can run, each with why: check-test.mjs holds that every
@@ -93,8 +99,9 @@ const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", 
 // letters' case, as the check matches it: a workflow's, a job's or a step's name too, not only what a step printed.
 const TERMS = (process.env.PERSONAL_TERMS ?? "").split(/\r?\n/).map(t => t.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
 const mask = text => TERMS.reduce((t, term) => t.replace(new RegExp(term.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "gi"), "***"), String(text));
-const say = text => console.log(mask(text));
-const warn = text => console.error(mask(text));
+// (each line as the printer writes it, so that what a step printed reads as text alone, a job's log or not: printer.mjs)
+const say = text => console.log(asLog(mask(text)));
+const warn = text => console.error(asLog(mask(text)));
 const fail = (what, mend) => { warn(`FAIL ${what} ${MEND}${mend}`); process.exit(1); };
 const call = new RegExp(`^${CORE_SOURCE}/\\.github/workflows/([\\w.-]+)@([0-9a-f]{40})$`, "i");
 
@@ -109,7 +116,7 @@ function main() {
   const o = options();
   // (a clone of the core installs none itself, as a copy does: #1245, point 6)
   if (!installed("yaml")) { const [what, mend] = notInstalled("yaml").split(". Mend: "); fail(`no workflow can be read here: ${what}.`, mend); }
-  const p = { ...project(o), own: o.own, verdicts: o.verdicts === null ? null : path.resolve(o.verdicts) };
+  const p = { ...project(o), own: o.own, ownRepository: o.ownRepository, verdicts: o.verdicts === null ? null : path.resolve(o.verdicts) };
   if (p.verdicts !== null) outside(p, o.verdicts);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "core-check-"));
   process.on("exit", () => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* (left to the system's own cleaning) */ } });
@@ -119,12 +126,12 @@ function main() {
   process.exitCode = closing(counts, say, warn);
 }
 
-// --verdicts names a file outside the project's repository, and no link: leadsOut reads a link to nothing as leading
-// out, and a write follows a link to where it points.
+// --verdicts names a file surely outside the project's repository (liesOutside: a link to nothing on its way, or a
+// `..` after a part that does not stand, is refused), and no link, since a write follows a link to where it points.
 function outside(p, given) {
-  if (!leadsOut(p.root, p.verdicts)) fail(`--verdicts ${given} lies in the project's own repository, which this check writes nothing in.`, "give a file in a scratch folder outside every repository.");
   const at = fs.lstatSync(p.verdicts, { throwIfNoEntry: false });
   if (at && !at.isFile()) fail(`--verdicts ${given} is ${at.isSymbolicLink() ? "a link" : "no file"}, which this check writes nothing through.`, "give a file in a scratch folder outside every repository, one that is no link and does not stand yet or is a file.");
+  if (!liesOutside(p.root, p.verdicts)) fail(`--verdicts ${given} lies in the project's own repository, or where a link on its way leads cannot be told, and this check writes nothing there.`, "give a file in a scratch folder outside every repository, reached through no link that leads nowhere.");
 }
 
 // Writes the verdicts afresh, once more held outside the project, the file that stood taken out first and the new one
@@ -133,7 +140,7 @@ function writeVerdicts(p, given) {
   outside(p, given);
   try {
     fs.rmSync(p.verdicts, { force: true });
-    const from = leadsOut(p.root, fileURLToPath(import.meta.url)) ? { [RUN_FROM]: "a clone of the core" } : {};
+    const from = liesOutside(p.root, fileURLToPath(import.meta.url)) ? { [RUN_FROM]: "a clone of the core" } : {};
     fs.writeFileSync(p.verdicts, `${JSON.stringify({ ...verdicts, ...from }, null, 2)}\n`, { flag: "wx" });
   } catch (e) { fail(`--verdicts ${given} could not be written (${e.code ?? e.message}).`, "give a file in a scratch folder outside every repository that nothing else writes to, and run the check again."); }
 }
@@ -184,9 +191,9 @@ function stopBehind(p, r, rest, tmp) {
 // The options given, each checked.
 function options() {
   const args = process.argv.slice(2);
-  for (const a of args) if (a.startsWith("--") && !["--base", "--title", "--description", "--branch", "--own", "--verdicts"].includes(a)) fail(`${a} is no option of this check.`, "use --base, --title, --description, --branch, --own or --verdicts, as the usage line at the top of scripts/check.mjs shows.");
+  for (const a of args) if (a.startsWith("--") && !["--base", "--title", "--description", "--branch", "--own", "--verdicts", "--own-repository"].includes(a)) fail(`${a} is no option of this check.`, "use --base, --title, --description, --branch, --own, --verdicts or --own-repository, as the usage line at the top of scripts/check.mjs shows.");
   const opt = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1] ?? fail(`${name} is given no value.`, "give it one, as the usage line at the top of scripts/check.mjs shows."); };
-  return { base: opt("--base"), title: opt("--title"), description: opt("--description"), branch: opt("--branch"), own: args.includes("--own"), verdicts: opt("--verdicts") };
+  return { base: opt("--base"), title: opt("--title"), description: opt("--description"), branch: opt("--branch"), own: args.includes("--own"), verdicts: opt("--verdicts"), ownRepository: args.includes("--own-repository") };
 }
 
 // The pin of the core the manifest's text names (core-path.mjs): its own, or, where a library carries the core, the
@@ -256,8 +263,19 @@ function callers({ root, show, head, base }, tmp) {
   return kit;
 }
 
+// The event file the core's workflows' steps read, written in `tmp` only with --own-repository (checks.mjs, ownCode):
+// its variable, or none. It holds only what that proof reads, a pull request's head repository, so no step reads the
+// rest of the stand-in event (whether the repository is private, which it does not know) as the host's word.
+export function eventFile(ownRepository, event, tmp) {
+  if (!ownRepository) return {};
+  const file = path.join(tmp, "event.json");
+  const head = event.pull_request?.head?.repo?.full_name;
+  fs.writeFileSync(file, JSON.stringify(head ? { pull_request: { head: { repo: { full_name: head } } } } : {}));
+  return { GITHUB_EVENT_PATH: file };
+}
+
 // GitHub's context for the run: a pull request numbered 0 from the branch "change" into main, or a push to main.
-function context(p) {
+export function context(p) {
   const { root, head, base, owner, title, body } = p;
   let defaultBranch = "main";
   try { defaultBranch = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, ""); } catch { /* (none known: main) */ }
@@ -265,7 +283,7 @@ function context(p) {
   try { repo = /[:/]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(git(root, "remote", "get-url", "origin"))?.[1] ?? repo; } catch { /* (no origin) */ }
   // (whose account holds the repository, as the host says it, asked only where the manifest has no owner's row: core.yml
   // reads it there, #481)
-  const held = owner ? null : hostSaid(console.error)();
+  const held = owner ? null : hostSaid(warn)();
   const repository = { default_branch: defaultBranch, private: false, full_name: repo, ...(held ? { owner: held } : {}) };
   const pull = { number: 0, state: "open", draft: false, title, body, base: { sha: base, ref: "main" }, head: { sha: head, ref: p.branch, repo: { full_name: repo } }, user: { login: owner } };
   return { event_name: p.event, repository: repo, repository_owner: held?.login ?? repo.split("/")[0], actor: owner, server_url: "https://github.com", run_id: "0", token: "", sha: head,
@@ -295,6 +313,7 @@ function runner(p, tmp) {
   const terms = process.env.PERSONAL_TERMS ?? "";
   const home = path.join(tmp, "home");
   fs.mkdirSync(home);
+  const event = eventFile(p.ownRepository, github.event, tmp), coreEnv = () => ({ ...stepEnv(home), ...event });
   const byCall = (file, id, job) => {
     const name = call.exec(String(job?.uses ?? ""))?.[1];
     const none = { failed: 0, ran: 0 };
@@ -309,7 +328,7 @@ function runner(p, tmp) {
     undescribed(name, inputs, p.described, `${file}/${id}`);
     const secrets = job.secrets === "inherit" ? { PERSONAL_TERMS: terms } : Object.fromEntries(Object.entries(job.secrets ?? {}).map(([k, v]) => [k, value(v, { PERSONAL_TERMS: terms })]));
     try {
-      return report(`${file}/${id}`, runWorkflow(called, { inputs, secrets, github: { ...github, workflow_ref: `${github.repository}/.github/workflows/${file}@${github.ref}` }, base: stepEnv(home), workspace, uses, temp: tmp, machine: process.platform, sayUnread: true, stop: name === "core.yml" ? ownSteps(called) : null }), p.event);
+      return report(`${file}/${id}`, runWorkflow(called, { inputs, secrets, github: { ...github, workflow_ref: `${github.repository}/.github/workflows/${file}@${github.ref}` }, base: coreEnv(), workspace, uses, temp: tmp, machine: process.platform, sayUnread: true, stop: name === "core.yml" ? ownSteps(called) : null }), p.event);
     } catch (e) {
       verdicts[`${file}/${id}`] = "unread";
       warn(`FAIL ${file}/${id}: ${name} cannot be run from plain git here (${e.message}). ${MEND}run that check on the host meanwhile, and report it to the core (core/README.md, "Reporting to the core").`);

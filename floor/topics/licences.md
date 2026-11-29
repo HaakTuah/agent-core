@@ -18,6 +18,9 @@ kinds `licence`, `update`, `dependency` and `security-review`.
 - A check on every PR fails one that adds or updates a package to a licence off its list.
   - One the owner wants anyway waits for the owner's yes, and so does a package that ships under a licence only a
     reading by hand gives.
+  - A tool that only runs, under a licence on the tools' list that only a reading by hand gives, waits for no yes: that
+    reading, recorded in the config in place of the owner's words and read by the pull request's code review, stands
+    for it (#1632). Reason: such a tool's yes asked the owner what the list already answered.
 - The owner's own work carries no licence but the terms the owner gives it, all rights reserved: never add or change
   them unasked.
   - It does not mean that a product its owner sells may hold no file of the owner's own terms: such a file, asked for

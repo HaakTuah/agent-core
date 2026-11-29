@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: worst first",
+  "mark": "goes",
+  "why": "the look's cleaning issue lists the files in that order, and its builder takes them so, save where \"where the work is\" or \"safe first\" puts another ahead",
+  "noForm": "which file is worst is the look's own reading (scripts/dose.mjs lists them by what the baseline lists of a file, times how often the history changed it), and the builder may rightly take another first where \"where the work is\" or \"safe first\" puts it ahead, so a check that failed a cleaning pull request for leaving the first file listed would fail what the rule allows; which lines of the list are ahead by those is a reading of the queue and the tests"
+}

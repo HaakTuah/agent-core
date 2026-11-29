@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/tests.md: A new test says what it guards",
+  "mark": "check",
+  "by": "#557",
+  "why": "a test file a PR adds whose first line is no comment naming a rule's file, an issue or a bug is read exactly"
+}

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: two providers where two are at hand",
+  "mark": "case",
+  "why": "the case stack-choice reads no record of who made the blind pick or the case against (#548), and its machine holds one provider: a case run where two are installed could read the record's sessions, in part"
+}

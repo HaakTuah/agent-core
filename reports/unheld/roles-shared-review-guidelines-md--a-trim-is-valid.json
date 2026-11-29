@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A trim is valid",
+  "mark": "move",
+  "why": "binds only on a trim of a rule file: to the module the leanness check reads (`scripts/size.mjs`'s workflow names it)",
+  "noForm": "whether a reader who has the trimmed text acts the same in every case is a reading of what the words mean: no check can prove that a removed sentence is a second statement covering every case with the same force, nor tell a trim from a rule changed or removed on the owner's word, so even a line naming the other statement could be asked only of a removal a check guesses is a trim; scripts/path-only.mjs proves only a moved path, and the \"Leanness check:\" comment a raise asks is held by .github/workflows/size.yml, under \"A mark on what every session reads\""
+}

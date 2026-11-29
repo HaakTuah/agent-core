@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/roles.md: Tools are preferences",
+  "mark": "describes",
+  "why": "a table of defaults, each a project's manifest overrides; who picks a builder follows \"The builders\""
+}

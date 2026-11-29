@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/reviews.md: A pull request's rounds are read while it is reviewed",
+  "holder": "check: scripts/stalled.mjs",
+  "behind": [
+    "#1182"
+  ],
+  "number": "check fires; outcome: fast"
+}

@@ -1,15 +1,16 @@
 // Tests of the labels and openers (labels.mjs): the list's shape, by its schema, an agent's attribution line, a
-// comment's opening line, the "Found while:" line, a view's heading, the labels to make, what the check reports of each
+// comment's opening line, the "Found while:" line, a view's heading, the labels to make, an issue's template headings and
+// assignee, what the check reports of each
 // kind and of none; and, on Linux and macOS, the script itself where gh gives no answer, which reports that and fails
 // nothing, and the day it reads from in a full clone, a shallow one and where git cannot start. Node's own modules, git,
-// and ajv for the schema (schemas.mjs).
+// ajv for the schema (schemas.mjs) and the YAML package for the templates (parse-yaml.mjs).
 //
 //   node tests/labels-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -118,6 +119,60 @@ ok(cameOn("") === SINCE && cameOn("2026-11-10T09:00:00+00:00") === SINCE && came
   "items and comments are read from the day the project's copy gained the check, never before the rule came", cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z"));
 ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One state label")).what), "the state's mend names one for another account's issue too");
 
+// (an issue the owner's account filed, labelled bug or enhancement, has a heading of its template and an assignee; #554)
+{
+  const tmp = scratchDir("labels-templates-");
+  try {
+    fs.writeFileSync(path.join(tmp, "bug_report.md"), "---\nname: Bug\nlabels: bug\nassignees: someone\n---\n<!--\n**Hidden**\n-->\n**What happened**\nx\n\n**What should happen**\ny\n\nFound while: a task\n");
+    fs.writeFileSync(path.join(tmp, "feature_request.md"), "---\nname: Idea\nlabels: [\"enhancement\", extra]\n---\n**What it is**\nx\n");
+    fs.writeFileSync(path.join(tmp, "listed.md"), "---\r\nname: Listed\r\nlabels:\r\n  - listed\r\n  - second, kept whole\r\n---\r\n## Steps\r\n");
+    fs.writeFileSync(path.join(tmp, "commas.md"), "---\nlabels: 'one, two'\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "bare.md"), "---\nname: Bare\nlabels:\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "open.md"), "---\nlabels: bug\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "twice.md"), "---\nlabels: bug\nlabels: x\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "large.md"), `---\nlabels: bug\n---\n${"x".repeat(TEMPLATE_MOST)}`);
+    fs.mkdirSync(path.join(tmp, "folder.md"));
+    fs.writeFileSync(path.join(tmp, "mapped.md"), "---\nlabels: { bug: 1 }\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "numbered.md"), "---\nlabels: [bug, 1]\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
+    const templates = templatesIn(tmp), heads = l => [...(templates.labels.get(l) ?? [])].join();
+    ok([...templates.labels.keys()].sort().join() === "bug,enhancement,extra,listed,one,second, kept whole,two" && heads("bug") === "what happened,what should happen" && heads("listed") === "steps" && heads("two") === "why",
+      "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas (a bare key none, and nothing to mend), never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
+    ok(templates.unread.length === 6 && ["folder.md (no plain file)", "mapped.md (its labels are neither", "numbered.md (its labels are neither", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
+      "a template it cannot read (no plain file, too long, front matter not closed, no YAML it reads, or labels neither a text nor a list of names) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
+    const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));
+    ok(named?.items.length === 6 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
+    ok(templatesIn(path.join(tmp, "upper")).labels.size === 0 && (fs.mkdirSync(path.join(tmp, "upper")), fs.writeFileSync(path.join(tmp, "upper", "b.md"), "---\nlabels: Bug\n---\n**What happened**\n"), [...templatesIn(path.join(tmp, "upper")).labels.keys()].join() === "bug"),
+      "a template's label in another case is keyed as GitHub compares it, in lower case");
+    // (gather reads the templates of the folder it runs in, beside what gh gives)
+    const root = path.join(tmp, "repo"), here = process.cwd();
+    fs.mkdirSync(path.join(root, ".github", "ISSUE_TEMPLATE"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".github", "ISSUE_TEMPLATE", "bug_report.md"), "---\nlabels: bug\n---\n**What happened**\n");
+    let gathered;
+    try { process.chdir(root); gathered = gather("someone/x", SINCE, () => "[]"); } finally { process.chdir(here); }
+    ok([...(gathered?.templates?.labels?.get("bug") ?? [])].join() === "what happened", "the check's gathering reads the issue templates of the folder it runs in", JSON.stringify(gathered?.templates));
+    ok(templatesIn(path.join(tmp, "none")).labels.size === 0 && templatesIn(path.join(tmp, "none")).unread.length === 0, "a folder that is not there gives no template, so no heading is asked");
+    const at = { assignees: [{ login: owner }] };
+    const issue = (number, body, labels, extra = {}) => ({ number, user: me, created_at: late, body, labels: L("queued", "by:builder", ...labels), ...at, ...extra });
+    const listed = check({ owner, have: all, templates, issues: [
+      issue(50, "**What happened**\nIt broke.", ["bug"]),
+      issue(51, "It broke, and here is why.", ["bug"]),
+      issue(52, "## What should happen:\nIt works.", ["bug"]),
+      issue(53, "<!--\n**What happened**\n-->\nIt broke.", ["bug"]),
+      issue(54, "**What it is**\nAn idea.", ["bug"]),
+      issue(55, "**What it is**\nAn idea.", ["enhancement"], { assignees: [] }),
+      issue(56, "No headings.", ["enhancement"], { assignees: [] }),
+      issue(57, "No headings.", ["question"], { assignees: [] }),
+      issue(58, "No headings.", ["bug"], { user: other, assignees: [] }),
+      issue(59, "No headings.", ["BUG"]),
+    ] }).find(f => f.what.startsWith("The headings of its template"));
+    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee),#59 (no heading of its template)",
+      "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
+    ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
+    ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 const yes = note("2026-11-14T05:00:00Z", "**The stand-in's verdict: yes, sure.** Cheap and exact.");
 // (a correction names what it corrects and its kind, in its body or a note of the owner's account)
 const fix = (number, body, extra = []) => ({ number, user: me, created_at: late, body, labels: [{ name: "queued" }, { name: "by:owner" }, { name: "correction" }, ...extra.map(name => ({ name }))] });
@@ -135,6 +190,50 @@ ok(!dated.some(f => f.what.includes("current text")), "a note that says the desc
 ok(marked.find(f => f.what.includes("stand-in-yes"))?.items.join() === "#8 (to mark),#10 (to mark),#9 (to take off)",
   "queued on the stand-in's sure yes: marked until a note in the owner's voice follows, and the mark taken off once one does; an agent's note changes nothing",
   JSON.stringify(marked));
+
+// (the stand-in's newest verdict on an item marks sure or unsure; an older one, another account's, a quoted one and
+// one before the day the check came are not read)
+const said = (issue, at, body, user = me) => ({ issue, user, created_at: at, body: `${body}${sig}` });
+const sureness = check({ owner, have: all, issues: [], comments: [
+  said(60, late, "The stand-in's verdict: yes. Cheap."),
+  said(61, late, "The stand-in's verdict: no, unsure. A call of taste."), said(62, late, "**The stand-in's verdict: later, sure.** Once measured."),
+  said(63, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(63, late, "The stand-in's verdict: yes, not sure."),
+  said(64, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes, sure."), said(64, late, "The stand-in's verdict: no."),
+  said(65, late, "The stand-in's verdict: yes.", other), said(66, late, "> The stand-in's verdict: yes."), said(67, "2026-01-01T10:00:00Z", "The stand-in's verdict: yes."),
+  { issue: 68, user: me, created_at: late, body: "The stand-in's verdict: yes." },
+  said(69, late, "The stand-in's verdict: yes, sure."), said(69, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(70, late, "From a builder session, on #70: started."),
+  { ...said(71, late, "The stand-in's verdict: no."), html_url: "https://example.test/issues/71#c1" }] }).find(f => f.what.startsWith("The stand-in's verdict marked"));
+ok(sureness?.items.join() === "#60,#64,https://example.test/issues/71#c1", "the newest verdict of the stand-in's that marks neither sure nor unsure is listed, by its address where GitHub gives one, a newer marked one superseding it in whatever order they come; another account's, a quoted one, one before the check's day, one with no agent's line and a comment that is no verdict are not", JSON.stringify(sureness));
+
+// (the same part in the core's own repository, where the mark stand-in-yes alone is not asked)
+const coreSure = check({ owner, have: all, issues: [], core: true, comments: [said(60, late, "The stand-in's verdict: yes. Cheap.")] });
+ok(coreSure.find(f => f.what.startsWith("The stand-in's verdict marked"))?.items.join() === "#60", "in the core's own repository too, the newest verdict that marks neither sure nor unsure is listed", JSON.stringify(coreSure));
+
+// (an open issue whose newest verdict is the stand-in's sure no, with no note in the owner's voice after it, is
+// listed; an unsure no, a sure no a later verdict or the owner's word follows, an agent's note after it, a queued issue, another
+// account's issue the owner's own comment did not take up before the verdict, a pull request and a closed issue are not, nor is the owner's word before it nor another account's after it any answer; the core's own repository reads it too)
+const idea = n => ({ number: n, user: me, labels: L("needs-owner", "by:builder"), body: "x", created_at: early });
+const noes = [
+  said(80, late, "The stand-in's verdict: no, sure. Costs more than it saves."),
+  said(81, late, "The stand-in's verdict: no, unsure. A call of taste."),
+  said(82, late, "The stand-in's verdict: no, sure."), said(82, "2026-12-02T10:00:00Z", "The stand-in's verdict: yes, sure."),
+  said(83, late, "The stand-in's verdict: no, sure."), { issue: 83, user: me, created_at: "2026-12-02T10:00:00Z", body: "Keep it open: I want this." },
+  said(84, late, "The stand-in's verdict: no, sure."), said(84, "2026-12-02T10:00:00Z", "From a builder session, on #84: read it."),
+  said(85, late, "The stand-in's verdict: no, sure."), said(86, late, "The stand-in's verdict: no, sure."),
+  { issue: 87, user: me, created_at: "2026-11-30T10:00:00Z", body: "Worth a look?" }, said(87, late, "The stand-in's verdict: no, sure."),
+  said(88, late, "The stand-in's verdict: no, sure."), { issue: 88, user: other, created_at: "2026-12-02T10:00:00Z", body: "Please keep it." },
+  said(89, late, "The stand-in's verdict: no, sure."), said(90, "2026-11-30T10:00:00Z", "From a builder session, on #90: read it."), said(90, late, "The stand-in's verdict: no, sure."),
+  said(93, early, "The stand-in's verdict: no, sure."),
+  { issue: 91, user: me, created_at: "2026-11-30T10:00:00Z", body: "Taking this up." }, said(91, late, "The stand-in's verdict: no, sure."),
+  said(92, late, "The stand-in's verdict: no, sure."), { issue: 92, user: me, created_at: "2026-12-02T10:00:00Z", body: "Taking this up." }];
+// (89 is queued, so the owner's yes took it up after the no; 90 another account's, an agent's note on it but never
+// taken up by the owner's own comment; 93 a sure no from before the check's day; 91 another account's, taken up before the verdict; 92 another account's, the owner's word after the verdict)
+const ideas = [...[80, 81, 82, 83, 84, 85, 87, 88].map(idea), { ...idea(89), labels: L("queued", "by:builder") }, { ...idea(90), user: other }, { ...idea(91), user: other }, { ...idea(92), user: other }, idea(93)];
+for (const core of [false, true]) {
+  const no = check({ owner, have: all, core, issues: ideas, comments: noes }).find(f => f.what.startsWith("An idea the stand-in's sure no"));
+  ok(no?.items.join() === "#80,#84,#85,#87,#88,#91", `an open idea the stand-in's newest verdict, a sure no, decided is listed until it is closed or the owner's word follows it (the owner's word before it, or another account's after it, leaves it listed); a queued one is not, nor another account's the owner's own comment did not take up before the verdict (core: ${core})`, JSON.stringify(no));
+}
+ok(!check({ owner, have: all, issues: [idea(80)], comments: [{ ...noes[0], user: other }] }).some(f => f.what.startsWith("An idea the stand-in's sure no")), "another account's sure no decides nothing, so it is not listed");
 
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {

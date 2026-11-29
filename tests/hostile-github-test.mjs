@@ -1,6 +1,6 @@
 // Hostile tests of one input the core names under floor rule 5 (floor/topics/input.md): what GitHub's API answers
 // (releases and tags, workflow and check runs, pull requests and their merges, whose account holds a repository,
-// releases.mjs's hostAccount, and an account's rights to a repository, security-review.mjs's writersOf). Each reader is tried, as its shape
+// releases.mjs's hostAccount, and an account's rights to a repository, review-writers.mjs's writersOf). Each reader is tried, as its shape
 // allows, with too long, the wrong type, markup, a file path, a number or date out of range and nothing at all, and
 // takes nothing of it as a pass or a value: core-moved.mjs (with a stand-in git and gh), releases.mjs and release.mjs
 // (in a scratch repository), wait.mjs, stalled.mjs, core-cost.mjs, clean-merges.mjs, look.mjs's checksOf and
@@ -24,7 +24,7 @@ import { openPulls, print, stalled } from "../scripts/stalled.mjs";
 import { priced, reading, readings, sessionOf } from "../scripts/core-cost.mjs";
 import { isGits, proved } from "../scripts/clean-merges.mjs";
 import { checksOf } from "../scripts/look.mjs";
-import { writersOf } from "../scripts/security-review.mjs";
+import { writersOf } from "../scripts/review-writers.mjs";
 import { openFrom } from "../scripts/tools-offer.mjs";
 import { SETTINGS, checklist, readHost, shown, statesOf } from "../scripts/owner-settings.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -98,6 +98,12 @@ ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch).length === 0 && !i
   const asked = [], rows = [issueLine(1, "t", "a", "../../etc/passwd", repo, false, "", []), issueLine(2, "t", "b", "C:\\Windows", repo, false, "", [])].join("\n");
   const got = openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? rows : at(0)));
   ok(asked.length === 1 && got.every(p => p.at === undefined), "a pull request's head given as a path is never put in a route");
+}
+{
+  // (a row as openPulls's jq gives it: number, title, head.ref, head.sha, head.repo.full_name, draft, body, labels,
+  // base.ref, base.repo.default_branch; the jq's field names themselves are read only against GitHub)
+  const [got] = openPulls(repo, route => (route.includes("/pulls?") ? JSON.stringify([5, "t", "c", "x", repo, false, "", [], "sweep-a", "main"]) : at(0)));
+  ok(got.base === "sweep-a" && got.trunk === "main", "a pull request's base and the default branch are kept as GitHub gives them, for the look's pull requests off the default branch (#1118)");
 }
 {
   const HEAD = "a".repeat(40), asked = [], row = issueLine(3, "t", "c", HEAD, repo, false, "", []);

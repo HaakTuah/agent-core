@@ -54,7 +54,7 @@ export function reasonsOf(root, query) {
 // The lines it prints for what reasonsOf() gave, the paths as seen from `cwd`.
 export function lines(found, root = ROOT, cwd = process.cwd()) {
   // (relative where it lies under `cwd`, as a project's root holds its copy; whole elsewhere)
-  const where = f => { const at = path.join(root, f), rel = path.relative(cwd, at); return (rel.startsWith("..") || path.isAbsolute(rel) ? at : rel).replace(/\\/gu, "/"); };
+  const where = f => { const at = path.join(root, f), rel = path.relative(cwd, at); return (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ? at : rel).replace(/\\/gu, "/"); };
   const each = list => list.flatMap(it => it.missing ? [`- Core archive ${it.key}: not in the archive (holders.mjs fails it).`]
     : [`- Core archive ${it.key}${it.date ? `, ${it.date}` : ""} (${where(it.file)}): ${it.text}`, ...(it.changedBy?.length ? [`  Changed by core archive ${it.changedBy.join(", ")}: what it decided stands only as that changed it.`] : [])]);
   const later = found.later ?? [], issues = [...new Set([...found.items, ...found.fileItems, ...later].flatMap(it => it.issues ?? []))].sort((a, b) => a - b);

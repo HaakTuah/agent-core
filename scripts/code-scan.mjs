@@ -9,7 +9,7 @@
 // passes, said so, for its security review to confirm, as floor rule 9 says of CodeQL's false alarms. With no base, as
 // on a push to main, it reads every tracked file of the kinds it reads and reports what it finds.
 //   The engine is a tool that only runs, installed before the check and never while it runs (#534, point 5; #654):
-// `--install` runs `install.mjs pypi`, which installs the wheel of Semgrep 1.185.0 for this system from the core's
+// `--install` runs `install.mjs pypi`, which installs Semgrep's wheel for this system, at the version named in the core's
 // `.packages/requirements.txt`, PyPI's own lock form, by its SHA-256, into the core's `.packages/pypi/` folder, with pip and no package
 // code run; it does so only where the host's CodeQL does not scan the project and, with a base, the change adds or
 // alters a file of the kinds the scan reads. The scan runs `semgrep-core` from there under the name `osemgrep`, by which
@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { copyAside } from "./core-path.mjs";
-import { leadsOut, logged } from "./guards.mjs";
+import { leadsOut, logged, opener } from "./guards.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -217,7 +217,7 @@ export function verdicts(findings, { root, base, stood, added, explained }) {
     if (!base) { lines.push(`- reported: ${at}: ${what}, with no base to read a change against`); continue; }
     if ((left.get(key) ?? 0) > 0) { left.set(key, left.get(key) - 1); lines.push(`- reported, not failed: ${at}: ${what}, which stood before this change`); continue; }
     if (explained.has(`${f.file}:${f.line}`)) { lines.push(`- passed: ${at}: ${what}, listed in the description as a false alarm, for the security review to confirm`); continue; }
-    fails.push(`FAIL: ${at}: ${what}, which this change brings (the base held no such finding). ${MEND}change the code so that no input reaches it (a fixed command or its arguments as a list, SQL with parameters, a path checked to stay inside its folder, no eval, no BinaryFormatter or pickle on what comes in); or, where it is a false alarm, add to the pull request's description a line "Scan false alarm: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`);
+    fails.push(`FAIL: ${at}: ${what}, which this change brings (the base held no such finding). ${MEND}change the code so that no input reaches it (a fixed command or its arguments as a list, SQL with parameters, a path checked to stay inside its folder, no BinaryFormatter or pickle on what comes in), and so that no text is run as code (a function called, never eval, new Function or a timer given a string); or, where it is a false alarm, add to the pull request's description a line "Scan false alarm: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`);
   }
   return { lines, fails };
 }
@@ -300,7 +300,7 @@ export function scan(root, { base = null, description = "", dir = null, most = {
   const none = readsNone(files, base, most);
   if (none) return none;
   dir ??= engineDir();
-  if (!dir) return { lines: [`::warning::The code scan did not run: ${pypiNotInstalled(engine())}`], failed: false };
+  if (!dir) return { lines: [`${opener("warning")}The code scan did not run: ${pypiNotInstalled(engine())}`], failed: false };
   const listed = base ? unreadListed(description) : new Set();
   const { got, held, read } = answer(dir, root, files, listed, runEngine, until);
   if (got.failed) return unanswered(got, base);

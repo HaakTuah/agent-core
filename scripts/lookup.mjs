@@ -31,7 +31,7 @@ import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs"
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded } from "./guards.mjs";
-import { baseOf, configAt, loadConfig, lockInstalled, registryName, textAt } from "./licences.mjs";
+import { baseOf, configAt, loadConfig, lockBundled, lockInstalled, lockName, registryName, textAt } from "./licences.mjs";
 import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
@@ -81,7 +81,7 @@ export function npmPackages(text, lockPath) {
   // (an entry from anywhere but npm's registry is kept too, marked with where it comes from: it is printed, never asked)
   return Object.entries(packages).filter(([p, e]) => lockInstalled(p) && e && typeof e === "object" && !e.link)
     .map(([p, e]) => ({ name: nameOf(p), ...(!e.resolved || registryName(e.resolved) ? {} : { from: source(e.resolved) }), version: String(e.version ?? ""), path: p, direct: direct.has(p),
-      integrity: SRI.test(String(e.integrity ?? "")), sum: typeof e.integrity === "string" ? e.integrity : "", bundled: e.inBundle === true && !e.resolved, own: ownFile(e.resolved, lockPath), resolved: typeof e.resolved === "string" ? e.resolved : "",
+      integrity: SRI.test(String(e.integrity ?? "")), sum: typeof e.integrity === "string" ? e.integrity : "", bundled: lockBundled(e), own: ownFile(e.resolved, lockPath), resolved: typeof e.resolved === "string" ? e.resolved : "",
       get brings() { return reach(p, next).size; },
       get by() { return direct.has(p) ? [] : [...reach(p, before)].filter((d) => direct.has(d)).map(nameOf); } }));
 }
@@ -116,7 +116,7 @@ function entryName(entry, path) {
   const named = registryName(entry?.resolved);
   if (named) return named;
   if (!entry?.resolved && typeof entry?.name === "string" && entry.name) return entry.name;
-  return path.slice(path.lastIndexOf("node_modules/") + 13);
+  return lockName(path);
 }
 
 // The lock entry that an install puts in place for `name`, as seen from the package at `from`: the nearest node_modules going up.

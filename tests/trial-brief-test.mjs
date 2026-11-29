@@ -44,19 +44,27 @@ ok(/outside every repository/.test(step(0)) && new RegExp(`checkout --detach ${S
 // the toolchain, the run before the sync and the run after it, in that order
 const order = ["toolchain.mjs .", "-before.json", "sync.mjs " + SHA, "pure-sync.mjs --trial " + SHA, "trial-draft.mjs <owner>/<name> <its number> " + SHA, "-after.json", "release.mjs --trial " + SHA].map(s => text.indexOf(s));
 ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), "the toolchain, the run before, the sync, its reading, the draft, the run after and the record come in that order", JSON.stringify(order));
-ok(/--own --verdicts <scratch>\/<name>-before\.json/.test(step(3)) && /no check\.mjs, or one without `--verdicts`, and for every project of another owner, run `node <scratch>\/core\/scripts\/check\.mjs`/.test(step(3)), "the run before is the copy's check.mjs, or the release's where the copy has none or the project is another owner's");
-ok(/git stash pop/.test(step(7)) && /never pushed/.test(step(7)) && /--own --verdicts <scratch>\/<name>-after\.json/.test(step(7)), "the run after holds the steps' writes, committed and never pushed");
+// (the toolchain prints a line for the pin and one for npm: each line's export is set for both runs, and one that
+// fetches nothing does not stop the next being read; #1598, point 2)
+ok(/the npm the release's checks need/.test(step(2)) && /set, for both runs, what each line says to export/.test(step(2)) && /Where a line fetches nothing, it says why: go on with the next/.test(step(2)) && !/its line/.test(step(2)), "the toolchain's step sets what each line it prints says to export, the SDK's and npm's, for both runs", step(2));
+ok(/--own --own-repository --verdicts <scratch>\/<name>-before\.json/.test(step(3)) && /no check\.mjs, or one without `--verdicts`, and for every project of another owner, run `node <scratch>\/core\/scripts\/check\.mjs`/.test(step(3)), "the run before is the copy's check.mjs, or the release's where the copy has none or the project is another owner's");
+ok(/git stash pop/.test(step(7)) && /never pushed/.test(step(7)) && /--own --own-repository --verdicts <scratch>\/<name>-after\.json/.test(step(7)), "the run after holds the steps' writes, committed and never pushed");
 
 // the pure-sync reading, and the drafts
 ok(/pure-sync\.mjs --trial [0-9a-f]{40} > <scratch>\/<name>-sync\.txt/.test(step(5)) && /stops no cut; a trial recorded without it for a project does/.test(step(5)), "the sync's reading is taken against the commit tried, to a file outside every repository");
 const six = step(6);
 ok(/agents-stop/.test(six) && /draft=true/.test(six) && /pinned to 0123456/.test(six) && /takes it once the release is cut/.test(six) && /never the steps' writes, never marked ready, never merged before the cut/.test(six), "the draft is opened only where the stop switch does not stand, pinned, the pure sync alone, never ready or merged before the cut", six);
 ok(new RegExp(`trial-draft\\.mjs <owner>/<name> none ${SHA}`).test(six), "another owner's project, or one behind its stop switch, takes the reading of none");
+ok(/`--gate <the check>` only for[\s\S]*Only where that condition stood the same on main before the sync, in the project's own workflow or in a core workflow at the pin it already had, never one the release brought or changed/.test(six) && /set apart by `--gate` and why, with whether its condition stands in the project's own workflow or the core's and that the sync left it unchanged/.test(step(8)),
+  "the draft's step gives `--gate` only for a condition that stood before the sync, and the record says where each stands", six);
+ok(/how many checks the reading names as passed on main with no run at all on the draft and of which kind[^]*never a name that says anything of the project/.test(step(8)),
+  "the record's description says of each check the reading names as passed on main with no run at all on the draft of which kind, by count and never by name (#1599)", step(8));
 const later = brief("fedcba9876543210fedcba9876543210fedcba98", OWN);
 const branches = t => [...t.matchAll(/(?:switch -c |refs\/heads\/|head=(?:<owner>:)?)([\w-]+)/g)].map(m => m[1]);
 ok(branches(text).join() === branches(later).join() && branches(text).includes("core-trial") && /--force HEAD:refs\/heads\/core-trial`/.test(six) && /open no second draft/.test(six) && /ls-remote origin refs\/heads\/core-trial` prints nothing, or the branch of an open draft/.test(six) && /a branch of the project's own, push nothing/.test(six) && /fresh scratch folder/.test(six), "a trial moved to a newer commit pushes to the same branch, so the same draft moves forward, from a fresh scratch folder, and no second draft is opened (#1334)", branches(text).join());
 ok(/switch -c core-trial-after/.test(step(7)) && /stays the pure sync/.test(step(7)) && !/core-trial-after/.test(six), "the steps' writes are committed on a branch of their own, never the draft's, so a retry pushes the pure sync alone");
-ok(/another owner, run `node <scratch>\/core\/scripts\/check\.mjs` with the same options instead, as in step 3, never the copy's/.test(step(7)), "the run after runs another owner's project through the release's check.mjs, as the run before does");
+ok(/another owner, run `node <scratch>\/core\/scripts\/check\.mjs` with the same options, save `--own-repository`, instead, as in step 3, never the copy's/.test(step(7)), "the run after runs another owner's project through the release's check.mjs, as the run before does");
+ok(/`--own-repository` says the clone is of the owner's own project, so that its NuGet check runs its restores: leave it out where the copy's check\.mjs does not know it, and for every project of another owner/.test(step(3)), "only the owner's own projects are run as the repository's own, so their NuGet check restores");
 
 // the record
 const eight = step(8);
@@ -104,6 +112,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   ok(/Mend: give --other only for a project of another owner/.test(briefFor(SHA, ["Example-Owner/game-one"], gh).why ?? ""), "an --other that names one of the owner's own projects is refused");
   const asked = [];
   const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
+  ok(named.text?.includes("release.mjs --trial " + SHA + " --repo example-owner/game-two ") && !named.text.includes("--repo example-owner/shared"), "with --repo, step 8's command carries each project's repository found there, so it can be copied as written (#1598)");
   ok(named.text?.includes("`example-owner/game-two`, the owner's own") && !named.text.includes("game-one") && !named.text.includes("example-owner/shared") && !asked.some(r => r.startsWith("user/repos")), "with --repo, the repositories named are read in place of the account's list", named.why ?? asked.join(" "));
 }
 

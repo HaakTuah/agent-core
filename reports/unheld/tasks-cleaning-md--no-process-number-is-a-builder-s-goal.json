@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: No process number is a builder's goal",
+  "mark": "goes",
+  "why": "no check reads a target set in prose without guessing; the brief's rule in `tasks/helpers.md` and the review guidelines carry it",
+  "noForm": "a target is set in prose in any words (\"bring it under\", \"aim for\", \"at least\"), and a list of the state report's numbers matched in briefs would fail one that only reads them, which the rule allows, so no check reads the breach without guessing; that only a property of the code keeps a baseline that may not get worse is held by the baselines' own checks"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "roles/adviser.md: Its hand-off stays current",
+  "mark": "case",
+  "why": "a case gives a session the adviser's role at a sitting's end in a scratch project whose hand-off issue is a day old, and reads that the issue's description changes in that sitting and holds, by issue, what was decided, what waits on the owner and what is tracked, and the orchestrators running; whether its reading of the owner's ways is marked as its own stays a reading, so in part",
+  "form": "the hand-off issue carries a label of its own (`hand-off`), its description under the five headings the rule names: each repository's scheduled look reads its own repository alone, that at most one open issue there carries the label, that it holds each heading, and that it was edited no earlier than that repository's newest issue labelled `by:chat` or comment opening as from the owner's chat session, in part, since a sitting's end leaves no mark and whether one stands across all the repositories the adviser serves stays a reading, no record naming them; the label and the fixed headings are new asks, so it goes to the owner (#1118, point 2)"
+}

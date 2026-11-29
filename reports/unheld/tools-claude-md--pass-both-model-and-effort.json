@@ -1,0 +1,5 @@
+{
+  "rule": "tools/claude.md: Pass both model and effort",
+  "mark": "check",
+  "why": "held by the hook scripts/helper-call.mjs, which every Claude session runs; holders.mjs counts a hook as no holder since another tool never runs it, yet this rule binds Claude alone: whether a hook holds a rule of its own tool's part is the owner's to say"
+}

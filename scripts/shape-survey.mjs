@@ -1,0 +1,282 @@
+// The shape check's survey, what stands: each kind of breach the files given hold (shape.mjs, beside this file; #884).
+// Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
+// shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
+
+import { append, CODE, cycles, lyingUnder, nameTree, resolve } from "./code-shape.mjs";
+import path from "node:path";
+import { BUILTIN, isObject } from "./shape-config.mjs";
+import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
+import { fileOf } from "./shape-baseline.mjs";
+
+// ---- what stands ----
+
+const packageOf = spec => (spec.startsWith("@") ? spec.split("/").slice(0, 2) : spec.split("/").slice(0, 1)).join("/");
+const isRelative = spec => /^\.\.?(\/|$)/u.test(spec);
+const toCode = spec => !/\.[A-Za-z0-9]+$/u.test(spec) || CODE.includes(path.posix.extname(spec));
+const add = (ctx, kind, key, group, n = true) => ctx.entries.set(`${kind}: ${key}`, { kind, group, n });
+const NONE = "(no system)";
+
+// The packages the project's own package.json files name: those it holds itself, by name; those it ships with; and all
+// it declares, the ones of development too.
+function manifests(texts) {
+  const packages = new Map(), ships = new Set(), declared = new Set();
+  for (const [file, text] of Object.entries(texts)) {
+    if (path.posix.basename(file) !== "package.json") continue;
+    let p = null;
+    try { p = JSON.parse(text); } catch { /* not a package's */ }
+    if (!isObject(p)) continue;
+    if (typeof p.name === "string") packages.set(p.name, { dir: path.posix.dirname(file), main: typeof p.main === "string" ? p.main : null, exports: p.exports !== undefined || p.imports !== undefined });
+    const names = k => Object.keys(isObject(p[k]) ? p[k] : {});
+    for (const d of ["dependencies", "peerDependencies", "optionalDependencies"].flatMap(names)) { ships.add(d); declared.add(d); }
+    for (const d of names("devDependencies")) declared.add(d);
+  }
+  return { packages, ships, declared };
+}
+
+// The system a file lies in: the one whose path reaches furthest into the file's own; null where none names it.
+function systemOf(config, file) {
+  let best = null, length = -1;
+  for (const [name, s] of Object.entries(config.systems)) for (const p of s.paths) {
+    const holds = p.endsWith("/") ? file.startsWith(p) : file === p;
+    if (holds && p.length > length) { best = name; length = p.length; }
+  }
+  return best;
+}
+
+function markedFunctions(ctx, file, fns) {
+  const seen = new Map(), marks = ctx.config.marks;
+  for (const fn of fns) {
+    ctx.read.functions++;
+    if (fn.lines <= marks.lines && fn.depth <= marks.depth && fn.branches <= marks.branches) continue;
+    const k = (seen.get(fn.name) ?? 0) + 1;
+    seen.set(fn.name, k);
+    add(ctx, "function", `${file}#${fn.name}${k > 1 ? `#${k}` : ""}`, fn.name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
+  }
+}
+
+// The comments that mark a change, by the config's marks ("changes"): for each mark, how many lines of a file's
+// comments hold it, a line counted under the first it holds; counted as each file is read, so that no file's comments
+// are held past its reading.
+function marksOf(config, comments) {
+  const counts = new Map();
+  for (const { text } of comments ?? []) {
+    const mark = config.changes.find(([, re]) => re.test(text));
+    if (mark) counts.set(mark[0], (counts.get(mark[0]) ?? 0) + 1);
+  }
+  return counts;
+}
+function changeMarks(ctx, file, counts) {
+  for (const [mark, count] of counts ?? []) add(ctx, "change", `${file}: ${mark}`, mark, { count });
+}
+
+// The clock and randomness of a file's own, by the runs of tokens its reader names (`own`).
+function ownClock(ctx, file, { toks, own }) {
+  const at = (run, k) => run.every((v, j) => toks[k + j].v === v && toks[k + j].t !== "str") && !(toks[k - 1]?.t === "punct" && toks[k - 1].v === ".");
+  for (const { run, what } of own) {
+    let count = 0;
+    for (let k = 0; k + run.length <= toks.length; k++) if (at(run, k)) count++;
+    if (count) add(ctx, "clock", `${file}: ${what}`, what, { count });
+  }
+}
+
+// An import that leads to no file of the project: what binds to a platform, a package the project ships with, or
+// nowhere the check can tell.
+function outside(ctx, from, spec, aliased) {
+  const name = packageOf(spec), bound = [spec, name].find(s => ctx.config.platform.includes(s));
+  opensScreen(ctx, from, [spec, name]);
+  if (bound) { if (from.domain !== "platform") add(ctx, "platform", `${from.file} -> ${bound}`, bound); return; }
+  if (BUILTIN.has(spec)) return;
+  const known = !aliased && !isRelative(spec) && !ctx.packages.has(name) && ctx.declared.has(name);
+  if (!known) ctx.unsure.add(from.file); // (it leads to a file the readers do not read, or nowhere they can tell)
+  if (known && ctx.ships.has(name)) append(ctx.usedBy, name, from);
+  else if (!known && (toCode(spec) || !isRelative(spec))) ctx.read.nowhere++;
+}
+
+// A test that imports what opens a screen, a window or a device: one of the config's "screens", by any of the names it
+// is imported under (a name listed, or one that starts with it and a slash or a dot). A test of the display's own code
+// is none: importing it opens nothing.
+function opensScreen(ctx, from, names) {
+  if (!ctx.tests.has(from.file)) return;
+  const under = s => names.some(n => n === s || n.startsWith(`${s}/`) || n.startsWith(`${s}.`));
+  const what = ctx.config.screens.find(under);
+  if (what !== undefined) add(ctx, "screen", `${from.file} -> ${what}`, what);
+  // (an import of types alone, which the program never loads, reaches nothing)
+  if (!from.types) for (const kind of ["clock", "process"]) for (const name of [...IMPORTS[kind], ...ctx.config[LISTS[kind]]].filter(under)) reached(ctx, kind, from.file, name);
+}
+// A module of the project's own that the config names under "clocks" or "processes" (a helper that sleeps or starts
+// a program), by its path or by the name the test imports it under.
+function configuredReach(ctx, from, names) {
+  if (!ctx.tests.has(from.file) || from.types) return;
+  const under = s => names.some(n => n === s || n.startsWith(`${s}/`) || n.startsWith(`${s}.`));
+  for (const kind of ["clock", "process"]) for (const name of ctx.config[LISTS[kind]].filter(under)) reached(ctx, kind, from.file, name);
+}
+
+// What a test reaches that costs the most time, by the names its reader knows and the config's (shape-readers.mjs,
+// REACH): each test file is one entry of each kind it reaches, "timed: <test> -> <what>" or "process: <test> ->
+// <what>", its first name in order; found by the readers "clocks" and "processes".
+const KINDS = { clock: "timed", process: "process" }, LISTS = { clock: "clocks", process: "processes" };
+const IMPORTS = Object.fromEntries(Object.keys(KINDS).map(kind => [kind, [...new Set(Object.values(REACH).flatMap(l => l[kind].imports))]]));
+function reached(ctx, kind, file, name) {
+  const of = ctx.reached.get(file) ?? { clock: new Set(), process: new Set() };
+  ctx.reached.set(file, of);
+  of[kind].add(name);
+}
+const isPunct = (t, v) => t?.t === "punct" && t.v === v;
+// Whether a run of tokens is called or read at k: never one after a dot, a property's key before ":" or what "=" assigns.
+function runAt(toks, run, k) {
+  if (!run.every((v, j) => toks[k + j].v === v && toks[k + j].t !== "str") || isPunct(toks[k - 1], ".")) return false;
+  const next = toks[k + run.length];
+  return !isPunct(next, ":") && !(isPunct(next, "=") && !isPunct(toks[k + run.length + 1], "="));
+}
+function testReach(ctx, file, r) {
+  if (!ctx.tests.has(file)) return;
+  for (const kind of ["clock", "process"]) {
+    const own = REACH[r.lang]?.[kind]?.runs ?? [], named = reachRuns(ctx.config[LISTS[kind]]);
+    for (const { run, what } of [...own, ...named]) for (let k = 0; k + run.length <= r.toks.length; k++) if (runAt(r.toks, run, k)) { reached(ctx, kind, file, what); break; }
+  }
+}
+function reachEntries(ctx) {
+  for (const [file, of] of ctx.reached) for (const kind of ["clock", "process"]) {
+    const what = [...of[kind]].sort()[0];
+    if (what !== undefined) add(ctx, KINDS[kind], `${file} -> ${what}`, file);
+  }
+}
+
+// An import from one file of the project to another: across a boundary nobody declared, or past an entrance.
+function between(ctx, from, to) {
+  const target = systemOf(ctx.config, to);
+  if (!target || target === from.system) return;
+  const pair = `${from.system ?? NONE} -> ${target}`, key = `${pair}: ${from.file} -> ${to}`, entrance = ctx.config.systems[target].entrance;
+  if (from.system && !(ctx.config.systems[from.system].uses ?? []).includes(target)) add(ctx, "crossing", key, pair);
+  else if (entrance && to !== entrance) add(ctx, "inside", key, pair);
+}
+
+function oneImport(ctx, from, imp) {
+  ctx.read.imports++;
+  const alias = Object.keys(ctx.config.aliases).filter(a => imp.spec.startsWith(a)).sort((a, b) => b.length - a.length)[0];
+  const spec = alias === undefined ? imp.spec : `./${path.posix.relative(path.posix.dirname(from.file), path.posix.join(ctx.config.aliases[alias], imp.spec.slice(alias.length))) || "."}`;
+  const to = resolve(from.file, spec, ctx.files, ctx.packages);
+  if (!to) { outside(ctx, imp.types ? { ...from, types: true } : from, imp.spec, alias !== undefined); return; }
+  configuredReach(ctx, imp.types ? { ...from, types: true } : from, [to, imp.spec]);
+  // (a package of the project's own that maps its entrances, "exports" or "imports", may load another file than this)
+  if (!isRelative(spec) && ctx.packages.get(packageOf(spec))?.exports) ctx.unsure.add(from.file);
+  if (to !== from.file) ctx.reach.set(from.file, (ctx.reach.get(from.file) ?? new Set()).add(to));
+  if (imp.kind !== "dynamic" && !imp.types && to !== from.file) ctx.graph.set(from.file, (ctx.graph.get(from.file) ?? new Set()).add(to));
+  between(ctx, from, to);
+}
+
+// An import of C# or Python (shape-readers.mjs): to the project's own files, or outside it, as an import of
+// JavaScript is.
+function foreign(ctx, from, imp, r) {
+  ctx.read.imports++;
+  const l = linked(from.file, imp, r, ctx.idx, ctx.files, ctx.config.platform);
+  for (const to of (l.to ?? []).filter(t => t !== from.file)) {
+    configuredReach(ctx, from, [to, ...l.names ?? []]);
+    ctx.reach.set(from.file, (ctx.reach.get(from.file) ?? new Set()).add(to));
+    if (!imp.dynamic && !imp.types) ctx.graph.set(from.file, (ctx.graph.get(from.file) ?? new Set()).add(to));
+    between(ctx, from, to);
+  }
+  if (l.to) return;
+  opensScreen(ctx, from, l.names);
+  // (the shortest name of the config's "platform" that the import is or lies under)
+  const bound = lyingUnder(ctx.platformTree ??= nameTree(ctx.config.platform), l.outside)[0];
+  if (bound) { if (from.domain !== "platform") add(ctx, "platform", `${from.file} -> ${bound}`, bound); return; }
+  if (l.known && l.known !== "builtin" && ctx.ships.has(l.known)) append(ctx.usedBy, l.known, from);
+  else if (!l.known) { ctx.read.nowhere++; ctx.unsure.add(from.file); }
+}
+
+// An import whose target only running the code tells: in JavaScript, by its tokens (a string or a regular expression
+// is never code), a dynamic import or require of anything but one plain string, or a glob of files (import.meta.glob,
+// require.context); in Python, outside a comment, an import by a name built at run time.
+// (by any name, a plain string too: what it names is resolved against roots on Python's path the readers do not know)
+const PY_COMPUTED = /\b(?:import_module|__import__)\s*\(/u;
+const after = (toks, k, ...vs) => vs.every((v, j) => toks[k + 1 + j]?.v === v && toks[k + 1 + j].t !== "str");
+const plainString = (toks, k) => toks[k]?.t === "str" && toks[k].v !== "`" && [")", ","].includes(toks[k + 1]?.v);
+function computed(r, text) {
+  if (r.lang === "python") return PY_COMPUTED.test(text.split("\n").filter(l => !/^\s*#/u.test(l)).join("\n"));
+  if (r.lang !== "javascript") return false;
+  const t = r.toks;
+  return t.some((tok, k) => tok.t === "id" && t[k - 1]?.v !== "." && (((tok.v === "import" || tok.v === "require") && after(t, k, "(") && !plainString(t, k + 2))
+    || (tok.v === "import" && after(t, k, ".", "meta", ".", "glob")) || (tok.v === "require" && after(t, k, ".", "context"))));
+}
+
+// Whether a file's imports are as ones the readers cannot follow: a reader could not read them, its parser not installed
+// or the file past it; and in C# and Python, read on the parser alone, those of a file the grammar could not read whole,
+// which may stand in the part it lost.
+export const unfollowed = r => !r.imports || (!r.functions && ["csharp", "python"].includes(r.lang));
+
+function oneFile(ctx, file, r) {
+  const system = systemOf(ctx.config, file), domain = system ? ctx.config.systems[system].domain ?? null : null, from = { file, system, domain };
+  if (computed(r, ctx.texts[file] ?? "")) ctx.unsure.add(file);
+  if (!system) ctx.unnamed.push(file);
+  ctx.readers.set(file, r.reader);
+  if (!r.functions) { ctx.read.jsx++; add(ctx, "lost", file, file); }
+  else if (!ctx.tests.has(file)) markedFunctions(ctx, file, r.functions);
+  if (domain === "rules") ownClock(ctx, file, r);
+  changeMarks(ctx, file, r.marks);
+  testReach(ctx, file, r);
+  if (unfollowed(r)) ctx.unsure.add(file);
+  for (const imp of r.imports ?? []) { if (r.lang === "javascript") oneImport(ctx, from, imp); else foreign(ctx, from, imp, r); }
+  const names = ctx.tests.has(file) ? null : shared(file, r, ctx.idx);
+  if (names) ctx.scripts.set(file, names);
+}
+
+// Scripts that share one global space: each name of a file that declares more than one there, and each name that more
+// than one such file declares.
+function sharedSpace(ctx) {
+  const by = new Map();
+  for (const [file, names] of ctx.scripts) for (const n of names) append(by, n, file);
+  for (const [file, names] of ctx.scripts) for (const n of names) if (names.length > 1 || by.get(n).length > 1) add(ctx, "global", `${file}: ${n}`, n);
+}
+
+function onCycles(ctx) {
+  for (const part of cycles(ctx.graph)) {
+    const inside = new Set(part);
+    for (const from of part) for (const to of ctx.graph.get(from) ?? []) if (inside.has(to)) add(ctx, "cycle", `${from} -> ${to}`, "cycle");
+  }
+}
+
+// A package the project ships with is imported in one system: the one that wraps it, or, where none does, one alone.
+function wrappedOnce(ctx) {
+  for (const [name, by] of ctx.usedBy) {
+    const home = ctx.config.wrapped.get(name) ?? null;
+    const held = by.filter(u => u.domain !== "tools" && u.domain !== "tests" && (home ? u.system !== home : u.system));
+    const breach = home ? held.length > 0 : new Set(held.map(u => u.system)).size > 1;
+    if (breach) for (const u of held) add(ctx, "package", `${u.file} -> ${name}`, name);
+  }
+}
+
+// What the check finds in the files given ({ path: text }, the files that declare packages among them): `entries`, a
+// Map of each breach's id to { kind, group, n }, n its numbers where it has any; `read`, the counts of what it read;
+// `unnamed`, the files of code in no system; `readers`, the reader of each file (shape-readers.mjs); and `reach`, each
+// file's imports of the project's own files, dynamic ones and those of types among them, and `scripts`, the files that
+// share the global space, which import nothing, and `unsure`, the files with an import whose target the readers cannot
+// follow, or whose imports they could not read (select.mjs). `tests` is the
+// set of the files that are tests: read for their imports, not held to the marks nor to the shared space. `watch`, where
+// given, is hurry.mjs's, the selection's: it fails the reading where the files a pull request changes, or the project's
+// files all together, are too many to read in time; the changed files are read first, and of JavaScript no functions,
+// which the selection does not use (#962), so the marks on functions are not held in what it finds.
+export function survey(texts, config, tests = new Set(), watch = null) {
+  const code = Object.keys(texts).filter(isCode).sort();
+  // (one file of JavaScript or TypeScript is lexed whole, whatever its size, and one of Python is read whole for its
+  // computed imports and the names it holds; one of C# past `LARGEST` is read not at all, so it is held to no characters
+  // of its own)
+  watch?.size(texts, code.filter(file => path.posix.extname(file) !== ".cs"));
+  const read = { files: code.length, functions: 0, imports: 0, jsx: 0, nowhere: 0, unnamed: 0, systems: Object.keys(config.systems).length, noEntrance: Object.values(config.systems).filter(s => !s.entrance).length };
+  const timed = (file, read) => (watch ? watch.timed(file, read) : read());
+  const readOne = file => { const r = reading(file, texts[file], { functions: !watch }); r.marks = marksOf(config, r.comments); delete r.comments; return r; };
+  const byFile = new Map((watch ? watch.first(code) : code).map(file => [file, timed(file, () => readOne(file))]));
+  const readings = code.map(file => [file, byFile.get(file)]);
+  const idx = index(readings, texts), js = manifests(texts);
+  const ctx = { config, tests, texts, unsure: new Set(), files: new Set(Object.keys(texts)), idx, packages: js.packages, ships: new Set([...js.ships, ...idx.ships]), declared: new Set([...js.declared, ...idx.declared]),
+    entries: new Map(), graph: new Map(), reach: new Map(), usedBy: new Map(), unnamed: [], read, readers: new Map(), scripts: new Map(), reached: new Map() };
+  for (const [file, r] of readings) timed(file, () => oneFile(ctx, file, r));
+  reachEntries(ctx);
+  sharedSpace(ctx);
+  onCycles(ctx);
+  wrappedOnce(ctx);
+  read.unnamed = ctx.unnamed.length;
+  read.tests = tests.size;
+  for (const [k, kind] of [["screens", "screen"], ["timed", "timed"], ["processes", "process"]]) read[k] = new Set([...ctx.entries.keys()].filter(id => id.startsWith(`${kind}: `)).map(fileOf)).size;
+  return { entries: ctx.entries, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
+}

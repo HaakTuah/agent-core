@@ -251,6 +251,18 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   fs.copyFileSync(fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), path.join(pkg, "core", "scripts", "work-saved.sh"));
   fs.copyFileSync(fileURLToPath(new URL("../scripts/packages.mjs", import.meta.url)), path.join(pkg, "core", "scripts", "packages.mjs"));
   for (const f of ["package.json", "package-lock.json", ".npmrc"]) fs.copyFileSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), npmAt(f));
+  // (the cases ask for one package, yaml: the list and lock file keep it alone, so that the start's install, which the
+  // hook cuts off at 20 s, takes the time of one package, not of every one the core names, as a slow runner's does)
+  {
+    const manifest = JSON.parse(fs.readFileSync(npmAt("package.json"), "utf8")), kept = JSON.parse(fs.readFileSync(npmAt("package-lock.json"), "utf8"));
+    manifest.dependencies = { yaml: manifest.dependencies.yaml };
+    delete manifest.devDependencies;
+    kept.packages = Object.fromEntries(Object.entries(kept.packages).filter(([name]) => name === "" || name === "node_modules/yaml"));
+    kept.packages[""].dependencies = manifest.dependencies;
+    delete kept.packages[""].devDependencies;
+    fs.writeFileSync(npmAt("package.json"), JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(npmAt("package-lock.json"), JSON.stringify(kept, null, 2));
+  }
   fs.writeFileSync(path.join(pkg, "core-manifest.md"), "# Core manifest\n");
   git(tmp, "init", "-q", "--bare", "-b", "main", origin);
   git(pkg, "init", "-q", "-b", "main");

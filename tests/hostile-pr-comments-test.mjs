@@ -1,6 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): the comments and
 // reviews on a pull request, their bodies and authors, as GitHub's API gives them. They are read by the security-review
-// check (security-review.mjs: judge, codexState, codexs, reviewersOf, named, commentsAlone, standsFrom, whole), the
+// check (security-review.mjs: judge; its parts review-codex.mjs: codexState, codexs; review-writers.mjs:
+// reviewersOf; review-stands.mjs: named, standsFrom; review-two.mjs: commentsAlone, whole), the
 // code-review wait (code-review-wait.mjs: judge) and the size check's reader of the "Leanness check:" answer (size.mjs:
 // answered, raised, capsOf, and its run with --raise), the tools reader (tools-read.mjs: tally, said), and the late
 // findings' reader (review-marks.mjs: repliersOf, lateOf; look.mjs: lateFinding), whose replier's login goes into a
@@ -14,7 +15,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { judge as codeJudge } from "../scripts/code-review-wait.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CODEX, codexState, codexs, commentsAlone, judge, named, reviewersOf, standsFrom, status, whole } from "../scripts/security-review.mjs";
+import { CODEX, codexState, codexs } from "../scripts/review-codex.mjs";
+import { reviewersOf } from "../scripts/review-writers.mjs";
+import { named, standsFrom } from "../scripts/review-stands.mjs";
+import { commentsAlone, whole } from "../scripts/review-two.mjs";
+import { status } from "../scripts/review-status.mjs";
+import { judge } from "../scripts/security-review.mjs";
 import { lateFinding } from "../scripts/look.mjs";
 import { lateOf, repliersOf } from "../scripts/review-marks.mjs";
 import { answered as answeredBy, capsOf, raised as raisedBy, whoseOf } from "../scripts/size.mjs";
@@ -156,6 +162,22 @@ ok(sec([said(right)]).done === true && lacks([]) && raised(base, sizeText, [lean
     const r = runReview(script, text);
     ok(r.status === 1 && mended(r.stderr) && !/\n\s+at /u.test(r.stderr) && !r.stdout.trim(), `run, ${script} with comments ${text === null ? "that are not there" : `of ${JSON.stringify(text)}`} fails with its mend, no stack and no status`);
   }
+}
+
+// ---- a review that declares blocking findings, dressed to pass ----
+// (posted on or after the day the lines were asked: review-marks.mjs's MARKS_SINCE; the newest is read, as posted)
+{
+  const at = (h) => ({ created_at: `2026-11-18T${h}:00:00Z`, updated_at: `2026-11-18T${h}:00:00Z` });
+  const clean = "Blocking findings: 0.\nOther findings: 0.";
+  const both = (kind, body, h = "10") => said(`${kind} review: ${HEAD}\n${body}`, at(h));
+  ok(sec([both("Security", clean)]).done === true && code([both("Code", clean)]).done === true, "a review of the head declaring no blocking finding passes both statuses: so each refusal below is the case's");
+  for (const [what, body] of [["a count of blocking findings", "Blocking findings: 2.\nOther findings: 0."], ["a count in bold", "**Blocking findings: 1.**\nNo other finding."],
+    ["a second line that says none", "Blocking findings: 3.\nNo blocking finding.\nOther findings: 0."], ["a visible count beside a hidden none", "Blocking findings: 1.\n<!--\nBlocking findings: 0.\n-->\nOther findings: 0."],
+    ["a none only in a fenced block", "```\nBlocking findings: 0.\n```\nOther findings: 0."], ["a count too long to read", "Blocking findings: 1234567.\nOther findings: 0."]]) {
+    ok(refused(sec([both("Security", body)])) && code([both("Code", body)]).done === false && code([both("Security", body)]).done === false, `a review of the head with ${what} passes neither status`);
+  }
+  ok(refused(sec([both("Security", clean, "09"), both("Security", "Blocking findings: 1.\nOther findings: 0.", "10")])) && refused(sec([both("Security", "Blocking findings: 1.\nOther findings: 0.", "09"), { ...both("Security", clean, "10"), updated_at: "2026-11-18T11:00:00Z" }])),
+    "a newer review that blocks is not hidden by an older clean one, nor an older one that blocks by a newer one edited since");
 }
 
 // the review checks run on a scratch pull request and comments (none written where the text is null)

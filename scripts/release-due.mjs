@@ -22,7 +22,7 @@ import { aCommit, aLogin, aRepository, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { TRIAL, trialAt } from "./release-trial.mjs";
 import { RELEASE } from "./releases.mjs";
-import { writersOf } from "./security-review.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 
 export const LINES = 10, DAYS = 7, PAGES = 30, EVENT_PAGES = 10, CLOSES = 100;

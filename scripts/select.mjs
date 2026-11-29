@@ -24,13 +24,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreItself, manifestText, regularText } from "./core-path.mjs";
+import { coreItself, manifestRead, regularText } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { selection } from "./select-reach.mjs";
 import { copyOf, pinsOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
+import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 
 class Refused extends Error {}
@@ -80,9 +81,9 @@ function options(rest, self) {
 // The base SELECT_BASE names, checked to be a commit here; "" where none is told.
 function baseOf() {
   const base = process.env.SELECT_BASE || "";
-  let known = true;
-  if (base) try { git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]); } catch { known = false; }
-  if (base && (!/^\w[\w./^~-]*$/u.test(base) || !known)) refuse(`SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history");
+  let known = REVISION.test(base);
+  if (base && known) try { git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]); } catch { known = false; }
+  if (base && !known) refuse(`SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history");
   return base;
 }
 
@@ -107,13 +108,22 @@ function selectedFrom(from, { now, config, failed }) {
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
 // change from the base selects, or, on a push given --passed (`passed`), nothing where the merged tree passed whole.
-async function chosen({ config, at, base, passed, select }) {
+async function chosen({ config, at, base, passed, select, unread }) {
   if (passed !== undefined && base) refuse("--passed was given with SELECT_BASE: a pull request's run is never skipped", "give --passed only on a push to the default branch, with SELECT_BASE empty");
+  if (unread) return { all: true, why: `${unread} stands but was not read, so where the shape check's config is cannot be told` };
   if (!config) return { all: true, why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told` };
   if (base) return select(base);
   if (passed === undefined) return { all: true, why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release" };
   const s = await passedWhole({ check: passed, selects: () => select("HEAD^1") });
   return s.none ? { ...s, all: false, tests: [] } : s;
+}
+
+// The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
+// not read (the whole suite then runs: chosen).
+function rulesRead(named) {
+  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
+  const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
+  return { text: read.text ?? "", unread: read.unread ? rules : null };
 }
 
 async function main(argv) {
@@ -122,11 +132,11 @@ async function main(argv) {
   // (the core's own repository reads its slots from AGENTS.md, whatever manifest stands at its root: core-path.mjs)
   // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
   // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
-  // other is looked for; SECURITY.md, rule 5)
-  const rules = (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
-  const at = named ?? where(rules ? manifestText(rules, { linked: false }) ?? "" : ""), base = baseOf(), config = configOf(at);
+  // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
+  const read = rulesRead(named);
+  const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }) });
+  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });

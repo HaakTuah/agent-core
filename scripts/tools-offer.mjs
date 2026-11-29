@@ -6,7 +6,7 @@
 // cell or one in no such form, a file a cell names that is not there, a tool of the list with no column, a map of the
 // tiers whose part says no day it was read, a carried cell of the row of a session of its own whose file holds no line
 // *Starts a session:* with its day (#492), and a file of a tool's own that no cell names: each part under tools/, each
-// template of the starter kit (init.mjs, beside this file) written into a tool's folder or as a tool's entry file, each
+// template of the starter kit (kit-files.mjs, beside this file) written into a tool's folder or as a tool's entry file, each
 // hook script (holders.mjs's HOOKS), and each file the core holds in a tool's folder, named by itself or by the template
 // that writes it; and a part a column's heading names that does not say how the tool is asked for a review by each way,
 // in the order of tasks/reviews.md, point 1 (WAYS; #397); and a part of tasks/ways.md, a way of running sessions, out
@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOOKS } from "./holders.mjs";
-import { FILES, TEMPLATES } from "./init.mjs";
+import { FILES, TEMPLATES } from "./kit-files.mjs";
 import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";

@@ -25,7 +25,7 @@
 # project the host's CodeQL does not scan follows them, with any of those inputs and none of its own, its engine
 # installed from the core's .packages/requirements.txt by its hashes in a step before it (scripts/code-scan.mjs; #546, #654); the
 # package checks go last, each in a step of its own, and the NuGet check, which runs the pull request's build files,
-# after all.
+# after all, on a checkout from which it first takes every file git does not know.
 # One job bills one runner's minutes where four or five did (#377); with no such input it runs its own check alone, as
 # before.
 name: core
@@ -349,7 +349,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' }}
         env:
           COPIES: ${{ inputs.copies }}
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -n "$COPIES" ] && [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/install.mjs"; fi; fi
+        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -n "$COPIES" ] && [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi; fi
       # (the two tools the workflow check runs, fetched at their pins into the runner's temporary folder, outside the
       # repository, as their own programs: zizmor by pip from PyPI by the sums the copy's .packages/requirements.txt names,
       # actionlint from its maker's releases by the sums its script holds; where one cannot be fetched, the check says it
@@ -358,7 +358,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.copies != '' }}
         timeout-minutes: 5
         continue-on-error: true
-        run: if [ -f "${CORE_AT}scripts/workflow-tools.sh" ]; then bash "${CORE_AT}scripts/workflow-tools.sh" >> "$GITHUB_ENV"; fi
+        run: if [ -f "${CORE_AT}scripts/workflow-tools.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/workflow-tools.sh" >> "$GITHUB_ENV"; fi
       # (the link checker the pointer check runs, fetched at its pin into the runner's temporary folder, outside the
       # repository, as its own program, from its maker's releases by the sums its script holds; where it cannot be fetched,
       # the check says it did not run it and reads the links its own way; #582)
@@ -366,7 +366,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.copies != '' }}
         timeout-minutes: 5
         continue-on-error: true
-        run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
+        run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
       - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.copies != '' }}
         timeout-minutes: 5
@@ -374,7 +374,7 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # (the merge's first parent, which the checkout holds: a fetch here has no token; #674)
           COPIES: ${{ inputs.copies }}
           SIZES: ${{ inputs.sizes }}
-        run: node "$CORE_AT"scripts/checks.mjs copies --copies "$COPIES" --sizes "$SIZES" --base "$BASE"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs copies --copies "$COPIES" --sizes "$SIZES" --base "$BASE"
       - name: The description has its parts
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.description && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
         timeout-minutes: 5
@@ -384,7 +384,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }} # (read through GitHub's API alone, never from the checkout: #1231)
           GH_TOKEN: ${{ github.token }} # (read only: the base's commits and copy, and the issues a pull request queues or closes)
           PARTS: ${{ inputs.parts }}
-        run: node "$CORE_AT"scripts/checks.mjs description --parts "$PARTS"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs description --parts "$PARTS"
       # (the code scan of a private project, #546: where no workflow of the base calls the core's codeql.yml, Semgrep's
       # engine is installed from the core's .packages/requirements.txt by its wheels' hashes, with the runner's pip, before the scan
       # runs and only where the change adds or alters a file the scan reads (#654), and reads those files with the core's
@@ -398,14 +398,14 @@ jobs:
         timeout-minutes: 5
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node "$CORE_AT"scripts/code-scan.mjs --install ${BASE:+--base "$BASE"}
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/code-scan.mjs --install ${BASE:+--base "$BASE"}
       - name: The code scan
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && steps.scan-engine.outcome == 'success' }}
         timeout-minutes: 5
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node "$CORE_AT"scripts/code-scan.mjs ${BASE:+--base "$BASE"}
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/code-scan.mjs ${BASE:+--base "$BASE"}
       - name: The signature check
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.signatures != '' && github.event_name == 'pull_request' }}
         timeout-minutes: 10
@@ -413,7 +413,7 @@ jobs:
           BASE: HEAD^1 # (the merge's first parent, which the checkout holds, where the event's base commit may not be: #1231)
           CALLER: ${{ github.workflow_ref }} # the calling workflow, by its own path, whatever it is named
           FOLDER: ${{ inputs.signatures }}
-        run: node "$CORE_AT"scripts/checks.mjs signatures --signatures "$FOLDER" --base "$BASE"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs signatures --signatures "$FOLDER" --base "$BASE"
       # (last of all: the NuGet check runs the pull request's build files, so no step runs after it)
       - name: The NuGet check, last
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.nuget != '' && github.event_name == 'pull_request' }}
@@ -424,5 +424,32 @@ jobs:
           CONFIG: ${{ inputs.nuget }}
           ADVISORY: ${{ inputs.advisory }}
         run: |
+          # (what HEAD holds put back first, contents and modes, and every file git does not know taken out, ignored ones and
+          # nested repositories among them: what the steps before wrote or changed in the checkout, the packages they
+          # installed from the pull request's lock files and the core's own among them, so the restore finds what HEAD
+          # holds alone. The same in the submodule that carries the core, where one does, which this job checked out, and
+          # in each folder of it; any other folder git records as a submodule, which git's clean leaves as it stands, must
+          # hold nothing, and no git runs inside it. Where anything git does not know then stands, the check does not run.
+          # The check reads the config's form without ajv, the one package of the core's it would read, by its own checks
+          # of that form; no step follows)
+          git reset -q --hard HEAD && git clean -ffdxq || :
+          # (git failing or warning that it cannot read a folder, and a submodule folder that cannot be listed, count as
+          # something standing there: fails closed)
+          bare() {
+            local e p f s l
+            f=$(mktemp) && git -C "${1:-.}" ls-files -s -z > "$f" || return 1
+            while IFS= read -r -d '' e; do
+              [ "${e%% *}" = 160000 ] || continue; p=$1${e#*$'\t'}
+              if [ ! -L "$p" ] && [ "${CORE_AT#"$p"/}" != "$CORE_AT" ]; then
+                git -C "$p" reset -q --hard HEAD && git -C "$p" clean -ffdxq || return 1
+                s=$(git -C "$p" status --porcelain --ignored --untracked-files=all --ignore-submodules=all 2>&1) || return 1
+                [ -z "$s" ] && bare "$p/" || return 1
+              elif [ -L "$p" ] || { [ -e "$p" ] && { ! l=$(ls -A -- "$p" 2> /dev/null) || [ -n "$l" ]; }; }; then return 1; fi
+            done < "$f"; rm -f "$f"
+          }
+          top=$(git status --porcelain --ignored --untracked-files=all --ignore-submodules=all 2>&1) || top="git could not read the checkout"
+          if [ -n "$top" ] || ! bare ""; then
+            echo "FAIL the checkout still holds what git does not know once what HEAD holds was put back (a file a step before wrote, or a folder git records as a submodule that holds files, is a link or cannot be listed), or git could not read it or warned, so the NuGet check's restore does not run. Mend: keep each folder git records as a submodule out of what a step before writes (an install's folder of packages), or take that submodule out; then run the check again"; exit 1
+          fi
           set -- nuget --nuget "$CONFIG" --base "$BASE"; [ "$ADVISORY" != true ] || set -- "$@" --advisory
-          node "$CORE_AT"scripts/checks.mjs "$@"
+          node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs "$@"

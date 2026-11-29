@@ -31,8 +31,10 @@
 // out of fails); and "scan", which folders reach users,
 // for the scan that nothing used is left out of the audit (licence-scan.mjs, beside this file, which says what it
 // finds). Every .npmrc in the project may hold only settings that leave where npm fetches from alone, since a data or
-// font package is known by its registry address. "accepted" holds what is off its list and the owner wants anyway,
-// each with the owner's yes (licence-yes.mjs, beside this file, says how one is written and what it never takes in).
+// font package is known by its registry address, or that of the archive that bundles it (knownAs). "accepted" holds
+// what is off its list and the owner wants anyway, each with the owner's yes, and a tool whose licence on the tools'
+// list only a reading by hand gives, with that reading (licence-yes.mjs, beside this file, says how one is written and
+// what it never takes in).
 // A project whose packages come from NuGet names its lock files under "nuget", which the NuGet check reads (nuget.mjs,
 // beside this file) with this file's lists, the same audit and an "accepted" of its own. "pypi" names requirements
 // files in PyPI's lock form, which the lookup alone reads (lookup.mjs, beside this file; #716).
@@ -40,7 +42,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inProject, leadsOut, logged, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
+import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
 import { blobAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
@@ -134,7 +136,8 @@ export function floorList(file = new URL("../floor/topics/licences.md", import.m
 /**
  * The two lists by what reaches users, each widened for what is named as data or assets (CC-BY) or fonts (OFL), never
  * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "font") is an audit entry's, and a package
- * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review;
+ * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review, and
+ * `toolOk(expression)` whether an expression passes it as the list check reads one;
  * `never`, what no list and no yes takes in.
  */
 export function policy(config = {}) {
@@ -161,6 +164,7 @@ export function policy(config = {}) {
       return set.any;
     },
     tools: [...tools].filter((id) => !pd.any.includes(id)).sort(),
+    toolOk: (expression) => licenceOk(expression, sets.tools.any),
     never: NEVER,
   };
 }
@@ -386,7 +390,7 @@ export function loadConfig(path, root = null) {
   const npmName = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/u;
   const odd = [...(config.data ?? []), ...(config.fonts ?? [])].filter((n) => !npmName.test(n));
   if (odd.length) throw new Error(`"data" or "fonts" names what is no npm package name: ${odd.join(", ")}. Mend: name each package as npm does`);
-  acceptedList(config.accepted, "accepted", ACCEPTED_NPM, "<name>@<version>", { entries: true });
+  acceptedList(config.accepted, "accepted", ACCEPTED_NPM, "<name>@<version>", { entries: true, reads: true });
   if ((config.accepted ?? []).some((a) => a.entry !== undefined) && !config.audit) throw new Error('the config\'s "accepted" names an audit entry, and the config names no "audit". Mend: name the audit\'s file in "audit", or take that yes out');
   return config;
 }
@@ -480,6 +484,13 @@ export const lockPathOk = (path) => path === "" || (!path.includes("\\") && path
 /** Whether a lock entry is a package an install puts into a folder: the one test for every reader of a lock file. */
 export const lockInstalled = (path) => path.includes("node_modules/");
 
+/** Whether a lock entry comes inside another's archive: marked inBundle, and naming no address of its own, since npm
+ *  fetches one that names one. */
+export const lockBundled = (entry) => entry?.inBundle === true && !entry.resolved;
+
+/** The name a lock entry's path installs it under: what follows the path's last "node_modules/". */
+export const lockName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);
+
 /** A project's workspaces, by the paths its package.json (`pkg`, read; `where`, its name in a message) names: each by
  *  its path, never a pattern, so every reader of the lock file takes the same ones as the project's own. */
 export function workspacesIn(pkg, where) {
@@ -504,7 +515,26 @@ export function lockRead(packages, workspaces) {
     });
 }
 
-/** Every package each lockfile installs, with its licence, whether it ships, and the name its registry address gives. */
+/** The name and version a lock entry is known by, as "data", "fonts" and "accepted" name it, or undefined: its registry
+ *  address's; or, for one bundled in another's archive (inBundle, naming no address of its own, so the archive brings
+ *  it), the name its lock path gives and the lock's version, where that archive's own entry, the folder it lies in, is
+ *  known so in turn, since the archive's integrity holds what it brings (#1605). That folder must be one an install
+ *  fetches: in a node_modules folder, and none of `own`, the folders a link names and the workspaces, which are the
+ *  project's own files whatever address the lock gives them. A link is known by none, and so is a bundled entry whose
+ *  "name" is not its folder's: npm writes one only for an alias, another package. */
+export function knownAs(packages, path, own = new Set()) {
+  const entry = packages[path];
+  if (!entry || entry.link) return undefined;
+  const name = registryName(entry.resolved);
+  if (name !== undefined) return { name, version: registryVersion(entry.resolved) };
+  const cut = path.lastIndexOf("/node_modules/"), named = lockName(path);
+  if (!lockBundled(entry) || cut < 0 || (entry.name !== undefined && entry.name !== named)) return undefined;
+  const folder = path.slice(0, cut);
+  if (!lockInstalled(folder) || own.has(folder) || !knownAs(packages, folder, own)) return undefined;
+  return { name: named, version: entry.version };
+}
+
+/** Every package each lockfile installs, with its licence, whether it ships, and the name and version it is known by. */
 function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f)) {
   const base = posix.dirname(lockPath) === "." ? "" : posix.dirname(lockPath);
   const read = (p) => {
@@ -517,11 +547,13 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
   if (odd) throw new Error(`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);
   const workspaces = workspacesIn(read("package.json"), posix.join(base, "package.json"));
   const shipped = ships ? shippedPaths(lock.packages, workspaces, (dir) => read(posix.join(dir, "package.json"))) : new Set();
+  const own = new Set([...workspaces, ...Object.values(lock.packages).filter((e) => e.link).map((e) => e.resolved)]);
   return lockRead(lock.packages, workspaces)
     .map(({ path, entry: target }) => {
       const entry = lock.packages[path];
-      const name = path.slice(path.lastIndexOf("node_modules/") + 13);
-      return { name, version: target.version, license: target.license, resolved: entry.resolved, registryName: entry.link ? undefined : registryName(entry.resolved), registryVersion: entry.link ? undefined : registryVersion(entry.resolved), shipped: shipped.has(path), lockPath };
+      const name = lockName(path);
+      const known = knownAs(lock.packages, path, own);
+      return { name, version: target.version, license: target.license, resolved: entry.resolved, knownName: known?.name, knownVersion: known?.version, shipped: shipped.has(path), lockPath };
     });
 }
 
@@ -596,10 +628,10 @@ function shrinkwrapFaults(root, lockfiles, base) {
   return { failures, reports };
 }
 
-// (a package is known by what it is, not the name it is installed under: its registry's name and version, or where it
+// (a package is known by what it is, not the name it is installed under: the name and version knownAs gives, or where it
 // has none, its name, version and where it came from, so that an alias moved to another package is another)
 function identity(q) {
-  return q.registryName !== undefined ? `${q.registryName}@${q.registryVersion}` : `${q.name}@${q.version}@${q.resolved ?? ""}`;
+  return q.knownName !== undefined ? `${q.knownName}@${q.knownVersion}` : `${q.name}@${q.version}@${q.resolved ?? ""}`;
 }
 
 // (with no base to read it against, as in a checkout of one commit, what ships under a licence moved off is reported
@@ -624,19 +656,19 @@ function movedOffReport(base, what, licence) {
 /** One package a lockfile installs, held to its list, or to the owner's yes for it. */
 function checkPackage(ctx, p) {
   const { allowedFor } = ctx.lists;
-  // (a yes names a package and its version as the registry's address does, like "data" and "fonts": never by a
-  // name or a version a lockfile could be given beside it)
-  const a = p.registryName === undefined || p.registryVersion !== p.version ? undefined : ctx.accepted.find((y) => y.package === `${p.registryName}@${p.version}`);
-  if (licenceOk(p.license, allowedFor(p.registryName ?? "", p.shipped))) { if (a) ctx.onList.add(a); return; }
+  // (a yes names a package and its version as knownAs gives them, like "data" and "fonts": by the registry's address,
+  // or the archive that bundles it, never by a name or a version a lockfile could be given beside it)
+  const a = p.knownName === undefined || p.knownVersion !== p.version ? undefined : ctx.accepted.find((y) => y.package === `${p.knownName}@${p.version}`);
+  if (licenceOk(p.license, allowedFor(p.knownName ?? "", p.shipped))) { if (a) ctx.onList.add(a); return; }
   if (a) { ctx.needed.add(a); ctx.failures.push(...yesFaults(a.package, a, p.shipped, [p.license], ctx.lists, '"accepted"')); return; }
-  if (p.shipped && movedOff(p.license, allowedFor(p.registryName ?? "", true)) && held(ctx, p.lockPath, p)) { ctx.reports.push(movedOffReport(ctx.base, `${p.name}@${p.version}, in ${p.lockPath},`, p.license)); return; }
+  if (p.shipped && movedOff(p.license, allowedFor(p.knownName ?? "", true)) && held(ctx, p.lockPath, p)) { ctx.reports.push(movedOffReport(ctx.base, `${p.name}@${p.version}, in ${p.lockPath},`, p.license)); return; }
   ctx.failures.push(offList(p));
 }
 
 /** The failure of a package off its list. */
 function offList(p) {
   const never = p.license !== undefined && NEVER.test(typeof p.license === "string" ? p.license : JSON.stringify(p.license));
-  return `off the ${p.shipped ? "list for what ships" : "tools' list"}: ${noSignInWhole(p.name)}@${noSignInWhole(p.version)} (${p.license === undefined ? "no licence" : typeof p.license === "string" ? noSignInWhole(p.license) : quotedAlone(p.license)}), in ${p.lockPath}${never ? ". Mend: replace it with a package under a licence on that list; floor rule 10 never takes these terms in" : `. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`}`;
+  return `off the ${p.shipped ? "list for what ships" : "tools' list"}: ${noSignInWhole(p.name)}@${noSignInWhole(p.version)} (${p.license === undefined ? "no licence" : typeof p.license === "string" ? noSignInWhole(p.license) : quotedAlone(p.license)}), in ${p.lockPath}${never ? ". Mend: replace it with a package under a licence on that list; floor rule 10 never takes these terms in" : `. Mend: replace it with a package under a licence on that list; ${p.shipped ? "" : `or, where a reading by hand finds it under one, record that reading in the config's "accepted" as "read", "ships": false, once nothing of it is bundled into what ships (floor rule 10; #1632); `}or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`}`;
 }
 
 /** The audit the config names, each entry held to its list and its notice: its entries, for the scan. */
@@ -816,13 +848,13 @@ export async function alongside(configPath, root) {
       console.error(`FAIL: the lookup of the packages new to the project cannot run: the job names the pull request's base (LOOKUP_BASE), and its checkout does not hold that commit. Mend: ${mend}`);
       return true;
     }
-    console.log(`::warning::The lookup of the packages new to the project did not run: this is a pull request, and its checkout holds no base to read it against. Mend: ${mend}`);
+    console.log(`${opener("warning")}The lookup of the packages new to the project did not run: this is a pull request, and its checkout holds no base to read it against. Mend: ${mend}`);
     return exact.status !== 0;
   }
   // (where the run's network is cut off, as the core's own suites cut it, scripts/offline.sh, no registry answers: the
   // lookup does not run, said as a warning, since this run cannot tell whether a step of its own reaches the registry;
   // #1368, point 3)
-  if (process.env.CORE_OFFLINE) { console.log("::warning::The lookup of the packages new to the project did not run: this run's network is cut off (CORE_OFFLINE, as scripts/offline.sh sets it), so no registry answers. Mend: run the licence check, or scripts/lookup.mjs, in a step whose network is not cut off"); return exact.status !== 0; }
+  if (process.env.CORE_OFFLINE) { console.log(opener("warning") + "The lookup of the packages new to the project did not run: this run's network is cut off (CORE_OFFLINE, as scripts/offline.sh sets it), so no registry answers. Mend: run the licence check, or scripts/lookup.mjs, in a step whose network is not cut off"); return exact.status !== 0; }
   const { lines, code } = await run(configPath, { root, base: at });
   for (const line of lines) (line.startsWith("FAIL") ? console.error : console.log)(line);
   summarise(lines, false);

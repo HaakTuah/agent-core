@@ -99,6 +99,13 @@ run(script, ["--audited"]);
 r = run(script);
 ok(r.status === 0 && /\*\*in standard\*\* \(named so in the project's rules\)/.test(r.out) && /No cleaning beyond what the shape check holds/.test(r.out) && /No audit by a reader is due/.test(r.out)
   && cleaningDue({ manifest: fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8"), at: now, root: dir }).body === null, "a state the owner names in one line of the manifest sets the dose instead", r.out);
+{ // a manifest that stands but cannot be read is never read as none: the dose, the shape check and the records' check each fail, with the mend
+  const kept = fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8"), choices = fileURLToPath(new URL("../scripts/choices.mjs", import.meta.url));
+  fs.rmSync(path.join(dir, "core-manifest.md")); fs.mkdirSync(path.join(dir, "core-manifest.md"));
+  const got = [run(script), run(shape), run(choices)];
+  ok(got.every(x => x.status === 1 && /core-manifest\.md stands but/.test(x.out) && mended(x.out)), "a manifest that stands but cannot be read fails the dose, the shape check and the choice records' check, each with the mend, never read as none", got.map(x => x.out).join("\n"));
+  fs.rmSync(path.join(dir, "core-manifest.md"), { recursive: true }); put("core-manifest.md", kept);
+}
 put("checks/shape-baseline.json", "{}");
 const unread = cleaningDue({ manifest, at: now, root: dir });
 ok(unread.body === null && /no "listed" object/.test(unread.unread) && run(script).status === 1 && mended(run(script).out), "a baseline that cannot be read leaves the look's issue as it stands, and the script fails with the mend", `${unread.unread}\n${run(script).out}`);

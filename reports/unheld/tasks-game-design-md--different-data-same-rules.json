@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Different data, same rules",
+  "mark": "goes",
+  "why": "as the rule stands, no check tells a rule that names a faction from one that reads its data without guessing",
+  "form": "\"the *game page* names the folders of its rules' code, the files of its data and the field that holds a player's, faction's or character's id; no such id stands as a string in those folders, save one the page lists as an ordinary word the code uses otherwise (a faction `north` beside the direction)\", which a check of those folders reads exactly against the data; it changes what the rule asks (the folders, the data's files and the id's field named, where today the rule names no place), so it goes to the owner (#1118, point 2); a rule that tells one apart another way, by its index or a field of its own, stays a reading"
+}

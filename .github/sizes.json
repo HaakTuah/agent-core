@@ -24,6 +24,7 @@
     "tests/stryker-test.mjs": { "mark": 24074, "why": "One script's tests, read by their headings (---- … ----) and found by searching; the runs with Stryker itself share the scratch repository the cases beside them build, so a split would have a reader open two files where one does now" },
     "tests/converge-test.mjs": { "mark": 22202, "why": "the question of a split is asked in #1283" },
     "scripts/labels.mjs": { "mark": 22008, "why": "the question of a split is asked in #1186" },
+    "scripts/staged/steps.mjs": { "mark": 25857, "why": "the question of a split is asked in #1186" },
     "scripts/sync.mjs": { "mark": 22147, "why": "the question of a split is asked in #1250" },
     "scripts/pure-sync.mjs": { "mark": 22905, "why": "#1385: floor rule 8's proof is one run on one state: the opening reads the main it is checked against, the pins and the diff, and sets aside each file outside the copy (later, gone) for the proof of the core's own files and parts (provedOwned, provedGone), which reads that state and is what lets those files pass, and done gives the one verdict; a reader of the proof needs the opening every time, a reviewer of the gate reads it whole each time, and the file is 12% past the mark." },
     "SECURITY.md": { "mark": 26852, "why": "the question of a split is asked in #1255" },
@@ -35,7 +36,7 @@
     ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
-    "scripts/init.mjs": { "mark": 30906, "why": "the question of a split is asked in #1098" },
+    "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
     "tests/checks-test.mjs": { "mark": 22508, "why": "the question of a split is asked in #1391" },
     "scripts/lookup-pypi.mjs": { "mark": 23147, "why": "the question of a split is asked in #1431" },
     "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
@@ -92,10 +93,6 @@
       "mark": 22735,
       "why": "#913: the rules of a move off what a project stands on apart from those of making a record."
     },
-    "scripts/csharp-tree.mjs": {
-      "mark": 25832,
-      "why": "#884: the text the parser reads (the preprocessor, C# 14's extension headers) apart from the reading of the tree."
-    },
     "tasks/game-design.md": {
       "mark": 25119,
       "why": "#441: the game rules split into a base and a file for each kind (#484, points 6 and 7)."
@@ -117,8 +114,8 @@
       "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md; what stands is the measure of each role's start, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
     },
     "scripts/security-review.mjs": {
-      "mark": 39696,
-      "why": "#931: along what it reads, Codex's summary, who counts as a reviewer, what a review stands for, floor rule 3's count and the status posted."
+      "mark": 25001,
+      "why": "#931 split its parts out along what it reads (review-codex.mjs, review-writers.mjs, review-stands.mjs, review-two.mjs, review-status.mjs); what stands is its header, which says what the whole check holds and leaves to the reviews, and judge() with the verdict's steps, which read one another's results, so one who changes a step reads the rest."
     },
     "scripts/pointers.mjs": {
       "mark": 26061,
@@ -172,24 +169,18 @@
       "mark": 21409,
       "why": "Its faults, working copies and run are read together by whoever changes one, and #815 retires the file for Stryker, so a split would be work on a file that goes."
     },
+    "scripts/shape-verdict.mjs": {
+      "mark": 26751,
+      "why": "The verdict of the shape check, one body of the judgements against a base that whoever changes how a breach is judged reads together; its other parts are files of their own since #884."
+    },
     "scripts/shape.mjs": {
-      "mark": 84826,
-      "why": "#884: along its sections, the survey apart from the baseline and the verdict."
+      "mark": 25493,
+      "why": "The header that says what the check reads, with its commands (the check, --first, --write, --suite) that whoever changes one reads with the rest; its other parts are files of their own since #884."
     },
     "scripts/state-report.mjs": {
       "mark": 22381,
       "why": "Its sections are other scripts' already (holders, pruning, cited, read-total, merge-line); what stands is the one body that sets them in order, which whoever changes a section reads."
     },
-    "tests/code-shape-test.mjs": {
-      "mark": 23288,
-      "why": "#884: the measures of code-shape.mjs apart from the JavaScript functions read on the parser."
-    },
-    "tests/holders-test.mjs": {
-      "mark": 39601,
-      "why": "Split by the reader each case tests in #852: its archive cases apart from the rest, and a project's own rules and share apart from the core's."
-    },
-    "tests/hostile-configs-test.mjs": { "mark": 31351, "why": "Split by the reader each case tests in #852." },
-    "tests/hostile-pr-changes-test.mjs": { "mark": 56308, "why": "Split by the reader each case tests in #852." },
     "tests/init-test.mjs": {
       "mark": 61827,
       "why": "Its cases run on the one scratch project it writes from the starter kit; split, each file would write it again, adding to the suite's time (tasks/tests.md), and every case reads that setup."
@@ -198,10 +189,11 @@
       "mark": 25234,
       "why": "One script's cases (issue-terms.mjs): its texts, edits and terms file, all on the one fake host it sets up; split, each file would set that host up again, and a session changing the script reads every case of it."
     },
-    "tests/look-test.mjs": { "mark": 37770, "why": "Split into the look's tests and the state report's in #852." },
-    "tests/reading-test.mjs": { "mark": 31106, "why": "Split by the part of reading.mjs each case tests in #852." },
-    "tests/shape-readers-test.mjs": { "mark": 41453, "why": "#884: by language, each reader's cases apart." },
-    "tests/shape-test.mjs": { "mark": 91943, "why": "#884: along its sections, in step with scripts/shape.mjs." },
+    "tests/look-test.mjs": { "mark": 28635, "why": "The look's cases share the idle list's and the late findings' fixtures; split further, each file would build them again (#852, point 1; the state report's cases moved to tests/state-report-test.mjs)." },
+    "tests/shape-readers-csharp-test.mjs": { "mark": 29169, "why": "#884: C#'s reader alone; its cases share the held-out file and the sizes of its checks, which a further split would write again." },
+    "tests/shape-breaches-test.mjs": { "mark": 20719, "why": "#884: each kind of breach and what covers an entry, on the survey of files the cases make; 1% past the mark, and a split would write that survey's helpers again." },
+    "tests/shape-runs-test.mjs": { "mark": 31602, "why": "#884: whole runs in the one scratch repository its cases build; split, each file would build it again, adding to the suite's time (tasks/tests.md)." },
+    "tests/shape-verdict-test.mjs": { "mark": 34004, "why": "#884: the verdict against a base, whose cases share the baselines and bases they build one from another; split, each file would write them again." },
     "tests/code-review-wait-test.mjs": {
       "mark": 33431,
       "why": "One script's cases (code-review-wait.mjs: judge() on a pull request's comments, on its commits and files, and the reviews' marks, then the command) on the fixtures they share (`pull`, `summary`, `said`, `is`); split along the script's parts, each file would write them again, and a session changing judge() reads each case (#1008)."
@@ -251,9 +243,17 @@
       "mark": 33900,
       "why": "A baseline the shape check reads and writes whole (--write), in the form every project's baseline takes; 'grown' gives the reason for some of the keys 'listed' holds, so a split along the two parts would make two files to keep in step, and none along who reads it was found."
     },
-    "tests/staged-test.mjs": {
-      "mark": 125729,
-      "why": "#937: split into the three parts it already runs in, with the shared set-up in a module of its own."
+    "tests/staged-first-test.mjs": {
+      "mark": 32413,
+      "why": "#937: the first third of the staged cases' tests: the rules the cases name, the cases up to order-for-now and the steps case; one case's script and its three readings are read together, so a split inside would separate them."
+    },
+    "tests/staged-second-test.mjs": {
+      "mark": 31300,
+      "why": "#937: the second third: stack-choice, carried, weakness and no-floor, each case with its three readings; a task that changes one reads that case's lines here."
+    },
+    "tests/staged-third-test.mjs": {
+      "mark": 75000,
+      "why": "#937: the last third, the rest of the cases and what is due, which the one time mark of its run holds together; a split of it into more files is a pull request of its own."
     },
     "scripts/workflows.mjs": {
       "mark": 26933,

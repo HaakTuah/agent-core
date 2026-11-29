@@ -65,16 +65,16 @@ nothing yet.
   - run the scheduled look, which does nothing more where it ran less than 20 hours before;
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
-  - act on what is new in the *progress file*, planned as `tasks/planning.md` says;
+  - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
 - **The scheduled look:** once a day, `core/scripts/look.mjs` keeps one issue, labelled `by:look` and `queued`
   (`needs-owner` in place of `queued` where its reader says it is the owner's to see: an audit that comes due again in
   debt with a baseline no smaller, the blind sample), for each thing that has stopped or is due: idle PRs (a draft with
-  green checks first), late review findings, a release's steps not done, a check failed on the default branch, the
+  green checks first), ready PRs that would merge out of order and PRs, drafts too, into a branch but the default one (`core/scripts/look-order.mjs`), late review findings, a release's steps not done, a check failed on the default branch, the
   labels and openers to mend, a run of its own missed, the cleaning and each audit the codebase's state makes due
   (`tasks/cleaning.md`), the pass over the choices that are hard to undo and a sign of theirs written in a measure that
-  holds (`tasks/choices.md`), and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed and a
-  release's trial due; once a month, the state report (`core/scripts/state-report.mjs`) and the blind sample. Its carriers: the project's daily job
+  holds (`tasks/choices.md`), and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed, a
+  release's trial due and secret scanning off where the token reads it; once a month, the state report (`core/scripts/state-report.mjs`) and the blind sample. Its carriers: the project's daily job
   (the starter kit's `look.yml`) and the orchestrator's wake; where issues cannot be reached, its files go to the inbox
   (`--inbox`).
   - Each issue is a task an orchestrator gives a lane like any other, the report too, save the blind sample, which only

@@ -55,15 +55,24 @@ export function corePath(root = ".") {
   return text === null ? "" : readCore(text).path ?? DEFAULT;
 }
 
-/** The manifest's text at `file`, or null where there is none. One that is no regular file, a link to a device say, or
- *  past a mebibyte, or that stands there but cannot be read, reads as empty, its "Core:" line then missing, so that it stops no script that reads it. Given
- *  `{ linked: false }`, as the suites' selection reads its rules file, a link itself is no regular file, whatever it
- *  leads to; the manifest's other readers follow one (SECURITY.md, rule 5). */
-export function manifestText(file, { linked = true } = {}) {
-  const text = regularText(file, { linked });
-  if (text !== null) return text;
-  // (none read: null where nothing stands there, as the link that leads nowhere it follows, else empty)
-  try { (linked ? fs.statSync : fs.lstatSync)(file); return ""; } catch { return null; }
+/** The manifest's text at `file`, or null where nothing stands there. One that is no regular file, a link to a device
+ *  say, or past a mebibyte, a link that leads nowhere or out of the folder that holds it, or that stands there but cannot
+ *  be read, reads as empty, its "Core:" line then missing, so that it stops no script that only places the core by it,
+ *  as the workflows' step "The manifest is a file of the checkout's own" reads it; a check that reads the manifest's
+ *  slots reads it by manifestRead, and fails where it was not read, rather than read it as none (save the suites'
+ *  selection, which runs the whole suite then, and the AGENTS.md that dose.mjs and shape.mjs read in the core's own
+ *  repository, which holds no manifest). Given `{ linked: false }`, as the suites' selection reads its rules file, a
+ *  link itself is no regular file, whatever it leads to; the manifest's other readers follow one (SECURITY.md, rule 5). */
+export const manifestText = (file, options) => manifestRead(file, options).text;
+/** The manifest at `file` as manifestText reads it, `{ text, unread }`: `unread`, where it stands but was not read, the
+ *  failure with its mend, else null. */
+export function manifestRead(file, { linked = true } = {}) {
+  // (a link is followed only to a file inside the folder that holds the manifest, the project's root)
+  const text = linked && leadsOut(path.dirname(file), file) ? null : regularText(file, { linked });
+  if (text !== null) return { text, unread: null };
+  // (none read: null where nothing stands there, else empty, a link that leads nowhere among what stands)
+  try { fs.lstatSync(file); } catch { return { text: null, unread: null }; }
+  return { text: "", unread: `${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
 }
 const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
 
@@ -216,7 +225,7 @@ export function projectAt(from) {
 }
 
 /** The commands of Claude Code's hooks (.claude/settings.json) for a core at another path than core/, as the starter
- *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, helper, stop }. Each reads its script
+ *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, helper, stop, report }. Each reads its script
  *  from main's own tree, never the working tree's (floor rule 3); where a submodule carries the core, from the library's
  *  commit main pins, read in the superproject's own module repository (`git rev-parse --git-path modules/<library>`),
  *  never in the library's folder, which a branch can commit as it likes (#930). The start first stops a session whose floor cannot be read at the path (tasks/repositories.md, "A
@@ -234,10 +243,11 @@ export function hookCommands(core) {
     start: `bash -c '[ -f ${dir}/${core.path}floor/security.md ] || { ${stop}; exit 0; }; f=$(${read("work-saved.sh")}) || { echo "Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on."; exit 0; }; bash -c "$f" work-saved start'`,
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     stop: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved stop'`,
+    report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
   };
 }
 
-/** The text of Claude Code's settings as the starter kit writes it (core/), with its three hooks' commands those for the
+/** The text of Claude Code's settings as the starter kit writes it (core/), with its four hooks' commands those for the
  *  copy at `core.path` (hookCommands), as a project whose manifest names another path holds them; unchanged where the
  *  path is core/, where `core` is null, or where the text has no such hook (an older kit's keeps its own). */
 export function hooksAt(text, core) {
@@ -247,6 +257,8 @@ export function hooksAt(text, core) {
     const hook = settings.hooks?.[event]?.[0]?.hooks?.[0];
     if (hook) hook.command = command;
   }
+  const report = settings.hooks?.Stop?.[0]?.hooks?.[1]; // (the merge-report hook, beside the work-saved one)
+  if (report) report.command = commands.report;
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
 

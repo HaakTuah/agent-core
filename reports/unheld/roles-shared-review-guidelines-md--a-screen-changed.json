@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A screen changed",
+  "mark": "move",
+  "why": "binds only where a screen changes: to `tasks/screens.md`, which `scripts/reading.mjs` already prints for such a PR",
+  "form": "its first point, \"no critique on it\", held as \"on a pull request that changes a path the project's reading config (`scripts/reading.mjs`'s checks/reading.json) gives the kind `screen`, the code-review status waits while no comment from an account whose review counts opens with \"Critique: <the head's SHA>\"\", which review-marks.mjs, reading a review's first line by its kind already, and the changed paths read against that config, read exactly; it changes what the rule asks (the critique opens with a fixed line, where today it posts its answers in any form, and a screen is a path the project names, where today the reviewer reads which change touches one), so it goes to the owner (#1118, point 2); whether the pictures of point 17 could be taken, the builder's three lines and how they differ from the critique's answers stay a reading"
+}

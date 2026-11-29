@@ -1,0 +1,4 @@
+{
+  "rule": "roles/shared/work-flow.md: The next task",
+  "holder": "check: scripts/look.mjs, in part"
+}

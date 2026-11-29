@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { RULES, inToolFolder, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
+import { RUNS_TOO } from "../scripts/runs-by-itself.mjs";
+import { RULES, folded, inToolFolder, ruleByName, placeAt, readAt, ruleFiles, toolFiles, toolFolders, wayLinks } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
 import { ruleTexts } from "../scripts/steps-kit.mjs";
@@ -146,6 +147,19 @@ const repo = prefix => {
 // ---- a rule file by its name: every agent tool's own folder ----
 ok([".kiro/specs/a/tasks.md", ".codex/prompts/p.md", "x/.kiro/notes.md", ".gemini/styleguide.md", ".cursor/rules/r.md", ".github/x.md", ".agents/a.md"].every(f => RULES.test(f)) && !RULES.test("docs/kiro.md") && !RULES.test("docs/.kirofile.md"),
   "a Markdown file in any agent tool's own folder is a rule file by its name, so a pull request of it alone is never docs alone (code-review-wait.mjs)");
+ok(["CLAUDE~1/agents/x.md", "KIRO~1/steering/x.md", "x/AGENT~2/a.md"].every(f => RULES.test(f) && RUNS_TOO.test(f)) && !RULES.test("docs/a~b.md"),
+  "a name another host can read as a tool's folder is a rule file by its name too, as what runs by itself reads it");
+ok(inToolFolder("docs/steer/x.md", ["Docs/Steer"]) && inToolFolder("DOCS/STEER", ["docs/steer"]) && !inToolFolder("docs/steerage.md", ["Docs/Steer"]),
+  "a path lies in a tool's folder whatever its case, as a host that reads paths so would put it there");
+{
+  const loose = [".k\u0131ro/steering/x.md", "REV\u0131EW.md", ".g\u0131thub/x.md", ".cl\u200caude/agents/x.md", ".claude./agents/x.md", ".claude /agents/x.md", "x/AGENTS.md."];
+  ok(loose.every(f => ruleByName(f)) && !ruleByName("docs/a.md") && !ruleByName("docs/kiro.md"),
+    "a name the loosest host reads as a rule file is one by its name, and one it reads as no rule file is none");
+  const nfd = "docs/re\u0300gles";
+  ok(inToolFolder("docs/\u017fteer/x.md", ["docs/steer"]) && inToolFolder("docs/k\u0131ro/x.md", ["docs/kiro"]) && inToolFolder(`${nfd}/x.md`, [nfd.normalize("NFC")]) && inToolFolder("docs/steer./x.md", ["docs/steer"])
+    && !inToolFolder("docs/steerage.md", ["docs/steer"]) && folded("A/B") === "a/b" && ruleByName("\uff23LAUDE.md") && folded("\u1e9e") === folded("\u00df"),
+    "a path lies in a tool's folder wherever the loosest host reads it there");
+}
 
 // ---- a tool's folder that a submodule holds ----
 {
@@ -176,6 +190,27 @@ ok([".kiro/specs/a/tasks.md", ".codex/prompts/p.md", "x/.kiro/notes.md", ".gemin
     r = run({ ENTRY_BASE: head });
     ok(r.status === 1 && said(r, ".agent/rules"), "against a base that held it in its own tree, it fails", r.out);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// ---- what a commit's tree holds at a path (placeAt's held and place), on a tree given as git lists it ----
+{
+  const shown = [], chain = Array.from({ length: 41 }, (_, i) => ["120000", `c${i}`, i === 40 ? "d/f.md" : `c${i + 1}`]);
+  const entries = [["100644", "d/f.md"], ["120000", "up", "d/../d/f.md"], ["120000", "out", "../x"], ["120000", "through", "d/f.md/.."], ["120000", "self", "self"],
+    ["160000", "sub"], ["120000", "into", "sub/y.md"], ["120000", "big", "d/f.md", 160000], ...chain];
+  const at = placeAt("c", args => {
+    if (args[0] === "ls-tree") return entries.map(([mode, p, text = "x", size = text.length]) => `${mode} ${mode === "160000" ? "commit" : "blob"} ${"0".repeat(40)} ${mode === "160000" ? "-" : size}\t${p}`).join("\0");
+    const p = args[1].slice(args[1].indexOf(":") + 1), e = entries.find(x => x[1] === p);
+    shown.push(p);
+    if (!e) throw new Error("not there");
+    return e[2] ?? "x";
+  });
+  ok(at("up") === "d/f.md" && at.held("up") && at("out") === null && at.held("out") && at("through") === null && at.held("through"),
+    "a `..` a link's text brings steps back from the folder reached, while it stays inside the tree; one above the root, or after a file, leads nowhere the tree holds, and is held");
+  ok(at.held("self") && at("self") === null && at("c1") === "d/f.md" && at("c0") === null && at.held("c0"),
+    "a link that leads to itself ends, held, and so does a chain past 40 links, while one of 40 is followed");
+  ok(at.held("sub/x.md") && at.held("sub") && at.held("into") && at("into") === null, "a submodule at the path, on its way or where a link leads is held, and nothing behind it is read");
+  ok(at.held("big") && at("big") === null && !shown.includes("big"), "a link whose text is past 4096 bytes is held, and its text is never read");
+  ok(!at.held("none.md") && !at.held("d/none.md") && at.held("d"), "a path the tree holds nothing at, past every link, is not held; a folder is");
 }
 
 console.log(`${count - failed} of ${count} passed`);

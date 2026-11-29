@@ -27,7 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
-import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./init.mjs";
+import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { corePath, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -51,7 +51,7 @@ const call = (p, name) => { try { return callOf(p, name); } catch { return null;
 // or its workflows cannot be read, null where the call passes none.
 const calledWith = (p, name, key) => { const c = call(p, name); return c ? c.with?.[key] ?? null : undefined; };
 // The build a game's previews run after: the one name of the workflow_run of the file that calls the core's
-// preview.yml, in the form the kit writes it (init.mjs, BUILD); undefined where none calls it or the name is another.
+// preview.yml, in the form the kit writes it (kit-files.mjs, BUILD); undefined where none calls it or the name is another.
 function previewBuild(p) {
   let first; try { [first] = callers(p, "preview.yml"); } catch { return undefined; }
   const after = first && p.workflows[first.slice(".github/workflows/".length)]?.yaml?.on?.workflow_run?.workflows;

@@ -1,0 +1,6 @@
+{
+  "rule": "tools/other-builders.md: The tests you are given are the contract",
+  "mark": "check",
+  "by": "#557",
+  "why": "a PR from another tool's session that deletes a test file, or a test's case line, without naming it under \"Readings taken\" is read exactly, the same check as \"A test taken out or weakened is said\", in part"
+}

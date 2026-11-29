@@ -1,0 +1,7 @@
+{
+  "rule": "roles/auditor.md: It reads, and changes nothing",
+  "mark": "check",
+  "by": "#558",
+  "why": "an audit's pull request that changes more than its report, the baseline's line of the audit and, where the project names a *mutation tool*, the tests' strength baseline (tasks/cleaning.md, \"The tests are audited by the same reader\") is read exactly (#558's second reading), so what an auditor mended there shows, in part; a mend committed elsewhere, a reading of another kind and an issue the auditor filed stay unread",
+  "form": "the session that takes a reading's task starts the auditor as a helper whose tools cannot write (in Claude Code an agent definition granting Read, Grep and Glob alone; in Codex a read-only sandbox): a check reads exactly that the definition stands and grants no tool that writes, in part, since whether the starter used it leaves no mark; it changes what the rule asks: an auditor could no longer be a session of its own, each tool's part would name its way, and such a helper runs no command (the history and timings tasks/cleaning.md's questions 4 and 5 call for) and starts no helper (where \"It runs on the strongest tier\" gives its counting), unless its definition grants by name the commands that only read, where the tool can, and its helpers are read-only too; so it goes to the owner (#1118, point 2)"
+}

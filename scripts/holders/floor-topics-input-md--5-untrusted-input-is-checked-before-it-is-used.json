@@ -1,6 +1,10 @@
 {
   "rule": "floor/topics/input.md: 5. Untrusted input is checked before it is used",
-  "holder": "check: scripts/steps.mjs, in part",
+  "holder": [
+    "check: scripts/steps.mjs, in part",
+    "check: CodeQL's queries js/code-injection, js/request-forgery, js/path-injection, cs/code-injection and cs/path-injection, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge, in part",
+    "check: scripts/code-scan.mjs, in part"
+  ],
   "behind": ["#456"],
   "number": "findings; outcome: robust"
 }

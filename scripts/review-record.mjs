@@ -5,7 +5,7 @@
 // many it blocked, how many blocking points it raised and how many other points:
 //   Codex's code review      its own account (`chatgpt-codex-connector[bot]`, a Bot): a top-level inline comment with a
 //                            P-badge and no security marker is a find; P0 and P1 block (roles/shared/review-guidelines.md),
-//                            P2 and P3 count as other points; it ran where its summary (scripts/security-review.mjs
+//                            P2 and P3 count as other points; it ran where its summary (scripts/review-codex.mjs
 //                            `codexState`; perPull, review-comments.mjs) says completed, or a receipt or a find of it is there
 //   Codex's security review  the same, for the finds that open with its security marker
 //   posted reviews           comments of the owner's account (--owner, else the repository's account: floor rule 4)
@@ -45,7 +45,7 @@ import { ROOT, rules, rulesOf } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
-export { blockingOf, broughtBy, codexFind, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
+export { blockingOf, broughtBy, codexFind, firstLine, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
 
 export const REVIEWS = [
   ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the fallback's)"],

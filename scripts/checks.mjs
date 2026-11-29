@@ -7,7 +7,8 @@
 //   own script says; the header of .github/workflows/copies.yml says them together);
 // - description: the description check (pr-description.mjs), given the pull request's description in PR_BODY or a file;
 // - signatures and nuget, the package checks: first a look at whether the change touches what it reads, then npm's
-//   install and signature check, or NuGet's restore, each with its licence read. Before any part, each NuGet call's
+//   install and signature check, or NuGet's restore, each with its licence read, the restore only where the code is
+//   proven the repository's own (ownCode). Before any part, each NuGet call's
 //   lookup of the packages new to the project (lookup.mjs), since a restore runs the change's own build files. They go last, and the job runs each in
 //   a step of its own after the others; the NuGet restore runs the change's own build files, so it goes after all, and
 //   nothing that runs after it reads what a build could have changed.
@@ -28,7 +29,11 @@
 //
 //   node core/scripts/checks.mjs [copies] [description] [signatures | nuget] [--base <commit, or origin/<branch>>]
 //        [--copies <config>] [--sizes <marks>] [--description <file>] [--parts <headings, |-separated>]
-//        [--signatures <folder of package-lock.json>] [--nuget <licence config>] [--advisory]
+//        [--signatures <folder of package-lock.json>] [--nuget <licence config>] [--advisory] [--own-repository]
+//
+// --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
+// of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
+// restore (ownCode, below).
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -38,13 +43,14 @@ import { CORE } from "./core-address.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
-import { asText } from "./guards.mjs";
+import { asText, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
 const OPTIONS = ["--base", "--copies", "--sizes", "--description", "--parts", "--signatures", "--nuget"];
-const FLAGS = ["--advisory"];
+const FLAGS = ["--advisory", "--own-repository"];
 // The checks of the part "copies", in the order its workflow ran them: each its step's name, its script, its argument
 // (an option's name) and the variable that gives it the base.
 export const COPIES = [
@@ -76,7 +82,7 @@ function main() {
   const results = [];
   // (a check that failed where a program it starts could not be found, and nothing it started failed, did not run:
   // #1361, point 19)
-  const check = (name, fn) => { console.log(`== ${name}`); const { lacked, broke } = starts, passed = fn(); results.push([name, passed, !passed && starts.lacked > lacked && starts.broke === broke]); return passed; };
+  const check = (name, fn) => { console.log(`== ${name}`); const before = { ...starts }, passed = fn(); results.push([name, passed, notRun(passed, before, starts)]); return passed; };
   try {
     // (first, each NuGet call's lookup of the packages new to the project, floor topic 15: before any part runs a
     // restore, which runs the pull request's own build files, so that no config's restore runs before another's lookup)
@@ -103,11 +109,11 @@ function copyAt(root) {
 
 // The parts and options given, each checked.
 export function options(args) {
-  const o = { parts: [], advisory: false };
+  const o = { parts: [], advisory: false, ownRepository: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (PARTS.includes(a)) { if (!o.parts.includes(a)) o.parts.push(a); continue; }
-    if (FLAGS.includes(a)) { o.advisory = true; continue; }
+    if (FLAGS.includes(a)) { o[a === "--advisory" ? "advisory" : "ownRepository"] = true; continue; }
     if (!OPTIONS.includes(a)) fail(`${a} is no part or option of this script.`, `name a part (${PARTS.join(", ")}) or an option the usage line at the top of scripts/checks.mjs shows.`);
     if (i + 1 >= args.length) fail(`${a} is given no value.`, "give it one, as the usage line at the top of scripts/checks.mjs shows.");
     o[a === "--parts" ? "headings" : a.slice(2)] = args[++i];
@@ -187,7 +193,7 @@ function baseCommit(base, exits = true) {
   try { return at(); } catch { /* (not here yet) */ }
   const branch = /^origin\/([A-Za-z0-9._/-]+)$/.exec(base)?.[1];
   if (branch) {
-    try { execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { stdio: ["ignore", "inherit", "inherit"] }); return at(); } catch { /* (below) */ }
+    try { if (printedSync("git", ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).status === 0) return at(); } catch { /* (below) */ }
   }
   const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
   if (exits) fail(what, mend);
@@ -198,6 +204,8 @@ function baseCommit(base, exits = true) {
 // one started failed, so that a check is read as not run only where it lacked a program and nothing it started failed
 // (#1361, point 19).
 const lacking = new Set(), starts = { lacked: 0, broke: 0 };
+// Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
+export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
 // (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
 // for it, which the mend asks installed: #1361, point 10)
 const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
@@ -210,15 +218,16 @@ function begun(r, what, cwd, mend = "") {
   if (r.error.code === "ENOENT" && (!cwd || fs.existsSync(cwd))) { lacking.add(String(r.error.path)); starts.lacked++; }
   return false;
 }
-// A program run with the variables given added to this script's own, its output passed on; whether it passed.
-function run(cmd, args, { env = {}, cwd = undefined } = {}) {
-  const r = spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "inherit", "inherit"], shell: false });
+// A program run with the variables given added to this script's own, its output passed on through the printer, as
+// every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
+// passed.
+function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
+  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
   return begun(r, cmd, cwd);
 }
 const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
 // The registry's packages installed from the lock file, running no package's install script, and their signatures
-// checked: each written out whole, on Windows through its shell, where the program is a script. Whether each passed.
-const shown = { stdio: ["ignore", "inherit", "inherit"] };
+// checked: each written out whole through the printer, on Windows through its shell, where the program is a script. Whether each passed.
 // (Windows' shell, by the path the system names, never a cmd.exe the checked-out folder holds)
 const COMSPEC = process.env.ComSpec || "cmd.exe";
 // (the mend only where npm itself is not on this machine; on Windows what fails to start is the shell: #1361, point 9)
@@ -239,10 +248,10 @@ function unread(cwd) {
   return true;
 }
 const install = cwd => !unread(cwd) && passed(process.platform === "win32"
-  ? spawnSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, ...shown })
-  : spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, ...shown }), cwd);
-const signed = cwd => passed(process.platform === "win32" ? spawnSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, ...shown })
-  : spawnSync("npm", ["audit", "signatures"], { cwd, ...shown }), cwd);
+  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, outside: true })
+  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, outside: true }), cwd);
+const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, outside: true })
+  : printedSync("npm", ["audit", "signatures"], { cwd, outside: true }), cwd);
 
 // Where advisory, a failure said and passed.
 const advised = o => passed => { if (passed) return true; if (!o.advisory) return false; console.log("Advisory: nothing fails for it yet."); return true; };
@@ -294,25 +303,32 @@ const RUN = {
     const dotnet = { DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", EnableWindowsTargeting: "true" };
     const output = path.join(temp, "look");
     fs.writeFileSync(output, "");
-    const advisory = o.advisory ? ["--advisory"] : [], verdict = advised(o);
+    const advisory = o.advisory ? ["--advisory"] : [], verdict = advised(o), own = ownCode(o);
+    // (the look runs a restore of its own only where the code is proven the repository's own: OWN)
     const looked = check("Does the pull request change what NuGet reads?", () => run("bash", ["-e", `${coreAt}scripts/nuget-look.sh`], { env: {
       BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
-      NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, ...dotnet } }));
+      NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
     if (!looked) return;
     const said = Object.fromEntries(fs.readFileSync(output, "utf8").split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
     if (said.run === "false") return;
+    // (a restore runs the pull request's own build files: none runs unless the code is proven the repository's own)
+    if (!own) { check("Is the code the repository's own, so a restore may run its build files?", () => { console.log(`FAIL ${NOT_OWN}`); return false; }); return; }
     // (before the restore, which runs the pull request's own build files: each package's file held to its lock file's
-    // content hash, and its licence read from it, in a step no build has run in; where the look restored, it is left out)
-    if (said.built !== "true" && !check("Every locked package and tool, fetched before the restore and held to its list", () => {
+    // content hash, and its licence read from it, and the project's files read as committed, whatever the look ran: it
+    // ran a build only where nothing it reads changed from the base, so the base's build files, which gain nothing the
+    // read judges by what else they run)
+    if (!check("Every locked package and tool, fetched before the restore and held to its list", () => {
       const fetched = path.join(temp, "nuget-fetched");
       const got = node(coreAt, "nuget-fetch.mjs", [o.nuget, "--into", fetched]);
       return verdict(node(coreAt, "nuget.mjs", [o.nuget, "--packages", fetched, "--fetched", ...advisory]) && got);
     })) return;
-    const packages = path.join(temp, "nuget-packages");
+    // (the reads after each project's restore, their verdict the next check's)
+    const each = { reads: true, restoredAny: false };
+    const readAfter = (folder, lock) => node(coreAt, "nuget.mjs", [o.nuget, "--packages", folder, "--restored", ...(lock ? ["--lock", lock] : []), ...advisory], { env: { NUGET_PACKAGES: folder } });
     if (!check("Restore each project file from its lock file alone", () => {
       // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
       // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
-      const list = args => spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
       const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
       if (projects.status !== 0) return false;
       let passed = sources.status === 0, restored = true;
@@ -320,27 +336,75 @@ const RUN = {
       // (a machine without the SDK band the global.json pins that dotnet reads from the folder the restores run in, its
       // rollForward allowing no other, restores nothing: the restores did not run, the machine's fault, not the change's,
       // since their failure is no word on the lock files; asked once, as each restore would ask it; #1361, point 10)
-      const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...process.env, ...dotnet }, encoding: "utf8" }) : undefined;
+      const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...withoutMark(), ...dotnet }, encoding: "utf8" }) : undefined;
       if (sdk && !sdk.error && sdk.status !== 0 && SDK_LACKING.test(`${sdk.stdout}${sdk.stderr}`)) {
         console.log("The restores could not run: this machine has no .NET SDK that the global.json here accepts.");
         lacking.add(SDK_BAND); starts.lacked++; passed = false;
       } else if (passed) {
         const from = sources.stdout.split(/\r?\n/).filter(Boolean).flatMap(s => ["--source", s]);
-        for (const project of named) {
-          // (the two properties given here overrule a project's own: its packages go to the folder the check reads, and
-          // its lock file is the one beside it; each project named from the root, behind "./", so no name reads as an option)
-          if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { NUGET_PACKAGES: packages, ...dotnet } })) passed = restored = false;
-        }
+        if (!restoreEach(named, from, { temp, dotnet, readAfter, each })) passed = restored = false;
       }
       if ((sources.status !== 0 || !restored) && !lacking.has("dotnet")) console.log(`FAIL A restore from a lock file failed (dotnet's errors above): the lock file is not what the project file asks for, a package is not what its lock file names or comes from no source named here (floor rules 7 and 15), or the config names its sources wrongly. ${MEND}where the project file changed, write its lock file anew (dotnet restore --force-evaluate) and commit it, never to take in a package whose content differs from what its lock file names; take out a package no source named in the config serves; or correct the config's sources.`);
       return verdict(passed);
     })) return;
     // (after the restore, nothing of git's is read for the base, which the restore could have rewritten: each comparison
-    // with it was made before, by the read above or, where that was left out, by the look, which holds where the look's
-    // base is the merge's first parent, as on a pull request)
-    check("Every package one exact version, and under a licence on its list", () => node(coreAt, "nuget.mjs", [o.nuget, "--packages", packages, "--restored", ...advisory], { env: { NUGET_PACKAGES: packages } }));
+    // with it was made before, by the read above, whose base is the merge's first parent (none on a head alone). That is
+    // the look's base (BASE_SHA, else --base) only where it is HEAD^1, as the workflows give it on a pull request; not
+    // where the look has none, as on their other events, nor where a run by hand gives another; with no project to
+    // restore, one read of an empty folder)
+    check("Every package one exact version, and under a licence on its list", () => {
+      if (each.restoredAny) return each.reads;
+      const empty = fs.mkdtempSync(path.join(temp, "nuget-packages-"));
+      try { return readAfter(empty, null); } finally { fs.rmSync(empty, { recursive: true, force: true }); }
+    });
   },
 };
+
+// Whether the code checked out is proven the repository's own, so that a restore may run its build files: in a workflow
+// (GITHUB_ACTIONS), where the event is a pull request whose event file names its head repository as this one (a missing
+// head repository, a fork's that was deleted, counting as another's), or a push, a schedule, a person's dispatch or a
+// pull request in the merge queue, whose code a writer accepts as the repository's own by queuing it to merge, with the
+// event file the runner writes (only a writer starts or merges any of these); any
+// other event (pull_request_target, workflow_run) proves nothing. Elsewhere only with --own-repository, which the daily
+// try and a release's trial give for the clones they make of the owner's own projects (check.mjs, which writes the
+// event file its steps read only then, so its push counts as the repository's own only with it), and another host's
+// pipeline on runs of the repository's own branches. A session's own environment, which could say anything here, is a
+// foothold this does not hold against.
+const OWN_EVENTS = ["push", "schedule", "workflow_dispatch", "merge_group"];
+export function ownCode(o, env = process.env) {
+  if (env.GITHUB_ACTIONS !== "true") return o.ownRepository === true;
+  if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) return false;
+  let event;
+  try { event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")); } catch { return false; }
+  if (event === null || typeof event !== "object") return false;
+  if (OWN_EVENTS.includes(env.GITHUB_EVENT_NAME)) return true;
+  const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;
+  return typeof head === "string" && head === env.GITHUB_REPOSITORY;
+}
+export const NOT_OWN = `this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran. ${MEND}the owner brings the change into a branch of the repository, whose pull request runs the check whole (by hand, give --own-repository only on a clone of a branch of the owner's own project, never on another repository's change; on another host's pipeline, give it on runs of the repository's own branches, never on a merge request from a fork).`;
+
+// Each project file restored from its lock file alone into a folder of its own and read at once (readAfter, with
+// --restored and its lock file), before the next project's restore; the folder, with NuGet's caches of downloads and
+// plug-ins and its scratch folder beside it, taken out before that restore starts, whatever the restore or the read
+// did, so that no project's restore runs beside anything another's wrote: whether every restore passed, each read's
+// verdict and whether any restored written to `each`.
+function restoreEach(named, from, { temp, dotnet, readAfter, each }) {
+  let restored = true;
+  for (const project of named) {
+    const own = fs.mkdtempSync(path.join(temp, "nuget-restore-")), packages = path.join(own, "packages");
+    const caches = { NUGET_PACKAGES: packages, NUGET_HTTP_CACHE_PATH: path.join(own, "http-cache"), NUGET_PLUGINS_CACHE_PATH: path.join(own, "plugins-cache"), NUGET_SCRATCH: path.join(own, "scratch") };
+    try {
+      fs.mkdirSync(packages);
+      // (the two properties given here overrule a project's own: its packages go to the folder the check reads, and its
+      // lock file is the one beside it; each project named from the root, behind "./", so no name reads as an option)
+      if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { ...caches, ...dotnet }, outside: true })) { restored = false; continue; }
+      each.restoredAny = true;
+      console.log(`-- What the restore of ${asText(project)} brought, read before the next restore`);
+      if (!readAfter(packages, path.posix.join(path.posix.dirname(project), "packages.lock.json"))) each.reads = false;
+    } finally { fs.rmSync(own, { recursive: true, force: true }); }
+  }
+  return restored;
+}
 
 // The calling workflow, by its own path, where the run says it (CALLER, GitHub's workflow_ref): a change to it is one the
 // package check reads.

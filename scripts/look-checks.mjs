@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { lateBody, lateOf, pullOf, repliersOf } from "./review-marks.mjs";
 import { codexFind } from "./review-record.mjs";
-import { writersOf } from "./security-review.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 import { parseBounded } from "./guards.mjs";
 

@@ -13,8 +13,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { failures, mended, unmended } from "../scripts/mend.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { failures, mended, named as scriptNamed, unmended } from "../scripts/mend.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -60,13 +60,14 @@ const CHECKS = {
   "scripts/pattern.mjs": "tests/pattern-test.mjs",
   "scripts/own-modules.mjs": "tests/own-modules-test.mjs",
   "scripts/tests-named.mjs": "tests/tests-named-test.mjs",
+  "scripts/tests-run.mjs": "tests/tests-run-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
-  "scripts/reading.mjs": "tests/reading-test.mjs",
+  "scripts/reading.mjs": "tests/reading-role-test.mjs",
   "scripts/select.mjs": "tests/select-test.mjs",
-  "scripts/shape.mjs": "tests/shape-test.mjs",
+  "scripts/shape.mjs": "tests/shape-runs-test.mjs",
   "scripts/choices.mjs": "tests/choices-check-test.mjs",
   "scripts/strength.mjs": "tests/strength-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",
@@ -98,6 +99,7 @@ const NOT_CHECKS = {
   "scripts/release.mjs": "cuts a release, started by hand on main",
   "scripts/tests-parts.mjs": "picks the jobs a start of the tests by hand that names parts runs: no pull request starts it",
   "scripts/site-publish.sh": "publishes a preview of a pull request's site",
+  "scripts/printer.mjs": "runs the script a step names and passes on what it prints as text alone, exiting as that script did; it fails nothing of its own",
   "scripts/nuget-look.sh": "decides whether the NuGet check restores, and fails nothing by itself: checks.mjs runs it, whose test reads its mends",
   "scripts/sync.mjs": "named in core.yml's mends, as what a session runs to mend the copy",
   "scripts/pure-sync.mjs": "run by security-review.yml as a proof alone: where it fails, the sync is not proved pure and the status says its own mend",
@@ -134,17 +136,20 @@ for (const [name, why] of Object.entries(NOT_CHECKS)) ok(fs.existsSync(path.join
 // folder (ending in /) naming what lies under it, and a script's line claims its test too, tests/<its name>-test.mjs.
 // The inventory says on a line that opens "Challenged" the day a fresh session challenged it (#593, point 3).
 const LEAVES = "What the inventory leaves out";
+// the one reader of INVENTORY.md's lines: each block (a line and the indented lines wrapped under it) joined into one,
+// in time linear in its length (a split on the line breaks and a trim of each piece, the first only at its end, never a pattern around a break)
+const inventoryBlocks = text => String(text).split(/\r?\n(?! )/u).map(b => b.split("\n").map((s, i) => i ? s.trim() : s.trimEnd()).join(" "));
 function inventoryOf(text) {
   const parts = new Set(), leaves = new Map();
   let phase = "above";
-  for (const block of String(text).split(/\r?\n(?! )/u)) {
+  for (const block of inventoryBlocks(text)) {
     const heading = /^(#{1,6})\s+(.*)$/u.exec(block);
     if (heading) {
       if (heading[1] === "##") phase = heading[2].trim() === LEAVES ? "leaves" : phase === "above" ? "parts" : phase === "parts" ? "parts" : "below";
       continue;
     }
     if (!/^- /u.test(block) || phase === "above" || phase === "below") continue;
-    const [names, ...rest] = block.replace(/\s*\r?\n\s*/gu, " ").split(": ");
+    const [names, ...rest] = block.split(": ");
     for (const m of names.matchAll(/`([^`]+)`/gu)) {
       if (phase === "leaves") leaves.set(m[1], rest.join(": ").trim());
       else parts.add(m[1]);
@@ -225,10 +230,12 @@ ok(gone.length === 0, `each file a line of the inventory names is there${gone.le
   : ""}`);
 // a part's line that records a trial of a maintained tool (*Tried:*) says which of the part's bugs the tool reads
 // (*Replayed:*; tasks/choices.md, "A trial of a maintained tool replays the part's past bugs"; #593)
-const unreplayed = text => text.split(/\r?\n(?! )/u).filter(l => /^- /u.test(l)).map(l => l.replace(/\s*\r?\n\s*/gu, " "))
+const unreplayed = text => inventoryBlocks(text).filter(l => /^- /u.test(l))
   .filter(l => /\*Tried:\*/u.test(l) && !/\*Replayed:\*/u.test(l)).map(l => l.split(": ")[0].replace(/^- /u, ""));
 ok(unreplayed("- `a.mjs`: reads.\n  *Tried:* a tool, 2 s.\n- `b.mjs`: reads. *Tried:* a tool. *Replayed:* #1 read.\n- `c.mjs`: reads.").join() === "`a.mjs`",
   "a part's line that records a trial and replays none of its bugs is found, one that replays them or records no trial is not");
+ok(inventoryBlocks("- `a`: x\r\n  wrapped \n    more\n- `b`: y").join("|") === "- `a`: x wrapped more|- `b`: y" && inventoryBlocks("- a" + " ".repeat(400000) + "b").length === 1,
+  "the one reader joins a line's wrapped parts with one space each, and reads a long run of spaces as one line");
 const notReplayed = unreplayed(inventoryText);
 ok(notReplayed.length === 0, `each part of the inventory that records a trial says which of the part's bugs the tool reads and which it does not${notReplayed.length
   ? `: not so for ${notReplayed.join(", ")}. Mend: for each bug filed against the part, run the tool on the test cases its merged fix added or changed, taken from those on the default branch and never from the issue's text, and add to its line "*Replayed:*" with each bug's number and whether the tool reads its case or not ("none" where no bug was filed; a bug whose fix added or changed no test case named as not run), as tasks/choices.md says ("A trial of a maintained tool replays the part's past bugs")`
@@ -274,6 +281,11 @@ for (const f of hostile) {
 }
 const answerFaults = [...ANSWERS].filter(a => a in CHECKS || !fs.existsSync(path.join(root, a)));
 ok(answerFaults.length === 0, `each proof whose exit code is its answer is there and no check${answerFaults.length ? `: not so for ${answerFaults.join(", ")}. Mend: take it out of ANSWERS in scripts/check-runs-read.mjs` : ""}`);
+
+{ // a script in a folder named with two dots is under the folder it runs in
+  const here = scriptNamed(pathToFileURL(path.join(process.cwd(), "..x", "s.mjs")));
+  ok(here === "..x/s.mjs", "a script in a folder whose name starts with two dots is named from where it runs", here);
+}
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

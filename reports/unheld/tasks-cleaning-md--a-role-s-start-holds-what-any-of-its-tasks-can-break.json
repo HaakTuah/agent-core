@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: A role's start holds what any of its tasks can break",
+  "mark": "move",
+  "why": "binds only whoever cuts or joins the core's files read at a start, nothing in a project: to core-changes/rules.md, read by whoever writes or changes a rule file",
+  "noForm": "which tasks can break a line is a reading of what the line binds and what each kind of task does; scripts/reading.mjs gives which files a role reads, never what a line binds, so a check that failed a line left at the start, or one moved, would guess; scripts/read-total.mjs shows what a move saves and fails nothing for a line left"
+}

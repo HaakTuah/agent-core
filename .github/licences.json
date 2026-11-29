@@ -1,9 +1,12 @@
 {
-  "lockfiles": [".packages/package-lock.json", ".packages/parser/package-lock.json", "tests/mutation/package-lock.json"],
-  "ignoreScriptsIn": [".packages/.npmrc", ".packages/parser/.npmrc", "tests/mutation/.npmrc"],
+  "lockfiles": [".packages/package-lock.json", ".packages/parser/package-lock.json", "tests/mutation/package-lock.json", "tests/trial-npm/package-lock.json"],
+  "ignoreScriptsIn": [".packages/.npmrc", ".packages/parser/.npmrc", "tests/mutation/.npmrc", "tests/trial-npm/.npmrc"],
   "pypi": [".packages/requirements.txt"],
   "ships": [],
   "data": ["spdx-exceptions", "caniuse-lite"],
+  "accepted": [
+    { "package": "qrcode-terminal@0.12.0", "licence": "Apache-2.0", "ships": false, "yes": "The owner agreed, 29 November 2026 (the chat session's note on #1598)." }
+  ],
   "audit": ".github/licences-audit.json",
   "scan": {
     "served": [],
@@ -47,6 +50,11 @@
     {
       "kind": "hook",
       "name": "Stop: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/work-saved.sh 2>/dev/null) || exit 0; bash -c \"$f\" work-saved stop'",
+      "publisher": "this project"
+    },
+    {
+      "kind": "hook",
+      "name": "Stop: bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\"'",
       "publisher": "this project"
     },
     {

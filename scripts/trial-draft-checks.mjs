@@ -1,6 +1,7 @@
 // What a commit's checks said on the host, for the draft in a release's trial (trial-draft.mjs, beside this file;
 // #1334): each check run, status and workflow run read page by page, each check named by its workflow and job, and read
-// beside the other commit's, a rename's skip, a name two workflows meet on and the checks still waiting. Node alone.
+// beside the other commit's, a rename's skip, a check with no run on the draft at all, a name two workflows meet on and
+// the checks still waiting. Node alone.
 import { asText } from "./guards.mjs";
 
 // What each check said, from GitHub's check runs and statuses: skipped, passed, failed or waiting, a name twice its worse.
@@ -10,7 +11,10 @@ const STATUS = { success: "passed", failure: "failed", error: "failed", pending:
 export function saidOf(runs, statuses) {
   const out = Object.create(null);
   const put = (name, v) => { if (typeof name === "string" && !(RANK[out[name]] >= RANK[v])) out[name] = v; };
-  for (const r of runs ?? []) put(r?.name, r?.status !== "completed" ? "waiting" : RUN[r?.conclusion] ?? "failed");
+  // a cancelled run that a newer completed run of the same name superseded (a concurrency group's) measures nothing
+  const at = r => Date.parse(r?.started_at ?? "") || 0;
+  const superseded = r => r?.conclusion === "cancelled" && at(r) > 0 && (runs ?? []).some(o => o?.name === r.name && ["passed", "failed"].includes(RUN[o.conclusion]) && at(o) > at(r));
+  for (const r of (runs ?? []).filter(r => !superseded(r))) put(r?.name, r?.status !== "completed" ? "waiting" : RUN[r?.conclusion] ?? "failed");
   for (const s of statuses ?? []) put(s?.context, STATUS[s?.state] ?? "failed");
   return out;
 }
@@ -42,14 +46,22 @@ export function checksAt(repo, sha, ask) {
   const flows = pagesOf(`repos/${repo}/actions/runs?head_sha=${sha}`, "workflow_runs", ask);
   if (flows.why) return flows;
   const label = w => `${w.name ?? "a workflow"} (${w.status !== "completed" ? "workflow" : w.conclusion === "startup_failure" ? "could not start" : "failed outside its jobs"})`;
-  const ownFailed = w => runs.items.some(r => r?.check_suite?.id != null && r.check_suite.id === w.check_suite_id && RUN[r.conclusion] === "failed");
-  const open = flows.items.filter(w => w?.status !== "completed" || (RUN[w?.conclusion] === "failed" && !ownFailed(w)));
+  const open = openFlows(flows.items, runs.items);
   const { jobs, statuses, pairOf, clash } = keyed(runs.items, flows.items, status.items, open.map(w => [label(w), w.name ?? "a workflow"]));
   if (clash) return { why: clashWhy(clash, `of ${sha.slice(0, 7)}`) };
   const unstarted = open.map(w => ({ name: label(w), status: w.status === "completed" ? "completed" : "queued", conclusion: "failure", person: w.status === "waiting" }));
   const unfinished = open.filter(w => w.status !== "completed").map(w => ({ name: label(w), flow: w.name }));
   const notHeld = r => r?.status !== "waiting" && !r?.person;
   return { said: saidOf([...jobs, ...unstarted], statuses), active: saidOf([...jobs, ...unstarted].filter(notHeld), statuses), flows: new Set(flows.items.map(w => w?.name)), unfinished, pairOf };
+}
+
+// The workflow runs that are a check of their own: one not finished, or one that failed with no failed job of its own
+// (one that could not start among them); a run cancelled before any job started, which a newer run of the same
+// workflow superseded, measures nothing.
+function openFlows(flows, runs) {
+  const ownFailed = w => runs.some(r => r?.check_suite?.id != null && r.check_suite.id === w.check_suite_id && RUN[r.conclusion] === "failed");
+  const superseded = w => w?.conclusion === "cancelled" && flows.some(o => o?.name === w.name && o.status === "completed" && o.conclusion !== "cancelled" && o.run_number > w.run_number);
+  return flows.filter(w => w?.status !== "completed" || (RUN[w?.conclusion] === "failed" && !ownFailed(w) && !superseded(w)));
 }
 
 // Why two checks meeting on one name, `name`, give no answer, with its mend: a session of the trial writes nothing in
@@ -97,6 +109,18 @@ export function alignedOf(then, now) {
   const passed = new Set(Object.keys(then.active).filter(gone).map(n => job(then, n)));
   const renamed = ([n, v]) => v === "skipped" && passed.has(job(now, n));
   return { ...then.active, ...Object.fromEntries(Object.entries(now.said).filter(renamed).map(([n]) => [n, "passed"])) };
+}
+
+// The checks that passed on `main` and have no run at all on the draft, not even a skipped one (#1599): a job of a push
+// alone, a check of an outside CI or an app that did not report, or a job of a workflow whose `pull_request` types or
+// paths keep it from starting on the draft, which leaves no mark there. Counted nowhere, only named, so the trial's
+// builder says which each is. One whose job name a draft check skipped under a name main lacks (a workflow renamed, or
+// a job moved to another) is read through alignedOf and named by none here; a name that ran is never taken for it,
+// since a pull-request-only workflow's job of the same name would hide a push's job unseen.
+export function absentOf(then, now) {
+  const job = (side, n) => side.pairOf.get(n)?.[1] ?? n;
+  const moved = new Set(Object.keys(now.said).filter(n => now.said[n] === "skipped" && !Object.hasOwn(then.active, n)).map(n => job(now, n)));
+  return Object.keys(then.active).filter(n => then.active[n] === "passed" && !Object.hasOwn(now.said, n) && !moved.has(job(then, n)));
 }
 
 // How many checks wait, as checksAt gives them: [on main, on the draft]. On main only a check the draft holds, skipped

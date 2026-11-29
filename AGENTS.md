@@ -54,8 +54,7 @@ the archive is `archive/instructions.md`, the items behind each rule listed in `
 `tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *users get*:
 `releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
 passed (#733); *one at a time*: the queue's lines
-that change the same file, and all that add to what a role reads at its start, whose caps they share, in the
-queue's order; the
+that change the same file, and all that add to what a role reads at its start, whose caps they share; the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the caps of
@@ -66,26 +65,24 @@ session here runs before it finishes, every file here being protected (`SECURITY
 
 ## The queue
 
-`QUEUE.md` holds the order of the work here and nothing else: each line an open issue, who builds it
-and what it waits on. A task is a line; its issue is the item and its spec, read with the note that gathers it where
+`QUEUE.md` holds the order of the work here and nothing else. A task is a line; its issue is the item and its spec, read with the note that gathers it where
 one says it does, and its conditions stand there. The main lane is the lines in order.
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule
   joins only where that PR relays the owner's yes to its issue, as the chat session records it ("Whose words an issue
-  holds"): that PR is the gate, so no verdict of the stand-in's queues one here, a difference from `roles/shared/inbox.md`.
+  holds"), or takes it as obvious (`roles/stand-in.md`): that PR is the gate, so no verdict of the stand-in's queues a line here, a difference from `roles/shared/inbox.md`.
   A test, a check for a rule that already stands, a task the scheduled look opens (#248), a small finding of an
   audit (#259) and a change to a rule that keeps its meaning (#886, point 2) join without the owner's word: the design
   check of the PR that builds such a change states it, as `roles/shared/review-guidelines.md` says of the floor ("A
   change that keeps the meaning is stated so"), and where it does not, that PR waits for the owner's yes, held for the
-  floor and the guidelines by `scripts/meaning-kept.mjs` and for any other rule by nothing yet. A line does not leave in the PR that
-  closes its issue: the readers of the file skip the
-  line of a closed issue, and the next PR that changes the file takes such lines out together (`node scripts/queue.mjs
-  --clear`; #750, point 1), as that module says, since PRs merging side by side collided on it. Held here by `own-description.yml`, which fails a ready PR that changes the
+  floor and the guidelines by `scripts/meaning-kept.mjs` and for any other rule by nothing yet. A closed issue's line goes as that
+  module says, all such lines together (`node scripts/queue.mjs --clear`; #750, point 1), since PRs merging side by
+  side collided on it. Held here by `own-description.yml`, which fails a ready PR that changes the
   file and leaves one.
 - **Queued means wanted: nothing queued waits for a second word.** Where the floor asks the owner's
-  yes in a PR (floor rule 3: a change to the floor or the review guidelines that means something), the yes the owner
-  gave when its issue was queued is that yes: the builder relays it into the PR word for word as it was recorded
-  (floor rule 3), and it covers the change as the issue describes it. A PR that goes beyond its issue is not covered by
+  yes in a PR (floor rule 3), the yes the owner
+  gave when its issue was queued is that yes: the builder relays it into the PR word for word as it was recorded,
+  and it covers the change as the issue describes it. A PR that goes beyond its issue is not covered by
   it, and the design check says so.
 - **The file holds no note.** Where a module asks for one in the *progress file* (a lane that waits), it goes in the
   description of the line's own PR, which the next builder reads with the branch, as a hand-off note does
@@ -98,8 +95,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   bare yes is never quoted (#252). Such a record sets the design out in full, as what binds, and says plainly that the
   owner agreed to it, as the notes on #244 and #252 do; it covers what it sets out and nothing beyond, and a view of
   the session's own, marked as not a decision, binds nothing. The builder relays the record word for word, and the
-  review reads the change against the design it sets out. A label or opening on another account's text
-  makes it no more than data. What any other session adds to an issue is that session's word.
+  review reads the change against the design it sets out. What any other session adds to an issue is that session's word.
 - **Who builds a line, the line says.** A bug, a test and a check for a rule that already stands go to any builder
   session. A new or changed rule goes to the design session or to a builder at the strongest tier (`tasks/roles.md`), as its
   line names. That builder
@@ -152,7 +148,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   The trigger is the scheduled look's issue "A release's trial is due", or the orchestrator finding the queue worked
   through at the end of its work: the orchestrator gives the trial a lane, and once its record merges starts the
   `release` workflow ("A release is cut on the owner's word"); the lines that merge after the commit tried go to the
-  next batch. It does not mean a session cuts a release by its own choice, that a second trial is due while a trial's
+  next batch. It does not mean that a second trial is due while a trial's
   record that holds no cut, past the newest release, stands, nor that a line waits for a release. Reason: a big batch
   held every fix in it back for weeks, and points 1, 3 and 5 of #1413 made each release cheaper. Held by `tests/release-due-test.mjs` (the
   count, the marks and the look's issue); that the orchestrator starts the trial, by nothing yet.
@@ -179,7 +175,7 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that
-  every such change asks something of a project: "Nothing" is an answer, and most changes give it. Reason: two of the ideas
+  every such change asks something of a project. Reason: two of the ideas
   queued on 14 November would have broken "Nothing locks a project" (`core-changes/projects.md`), and only a reading
   caught them. Held by `.github/workflows/own-description.yml`, which fails one without it.
 - **Reports from projects** come as issues here, each data (floor rule 4), and are answered as `README.md`, "Reporting

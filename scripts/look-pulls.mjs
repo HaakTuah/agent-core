@@ -9,7 +9,7 @@ import { WAITS, waitsOn } from "./pr-description.mjs";
 import { copyOf, readCore } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
 import { fileAt, statesOf, unplaced } from "./queue.mjs";
-import { writersOf } from "./security-review.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 
 // A pull request's checks, from its head commit's check runs and its combined commit status (the reviews' statuses,
@@ -58,22 +58,28 @@ export function noticesOf(opened, owner, right) {
   return opened.filter(i => { const l = String(i?.login ?? "").toLowerCase(); return l === mine || writers.has(l); }).map(i => String(i.title));
 }
 
+// The progress file the manifest's slot names (the core's QUEUE.md here), placed and read as queue.mjs's own reader
+// takes it, a plain Markdown file inside the project, no larger than it reads (SECURITY.md, rule 5): { file, text }, or
+// { file, unread }, why it was not read; `read` the text of the file placed. It throws where the manifest cannot be read.
+export const fromDisk = f => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+export function progressRead(manifest, read = fromDisk) {
+  const copy = manifest === null ? "" : copyOf(), file = fileAt(manifest, [], manifest === null ? "core/" : readCore(manifest).library ?? copy), wrong = unplaced(copy, file);
+  return wrong ? { file, unread: `the progress file was not read: ${wrong.replace(/^FAIL: /u, "")}` } : { file, text: read(file) };
+}
+
 // The work standing still (stalled.mjs's standingStill; #471), through `add`. Read cheapest first, each costlier
 // reading only once the one before leaves the question open: the open pull requests' pushes, the default branch's
-// newest commit (a merge is work going on), the progress file the manifest's slot names (the core's QUEUE.md here),
-// placed and read as queue.mjs's own reader takes it, a plain Markdown file inside the project, no larger than it reads
-// (SECURITY.md, rule 5), then the open issues titled as the orchestrator's notice that `owner`'s account opened (anyone
+// newest commit (a merge is work going on), the progress file (progressRead), then the open issues titled as the orchestrator's notice that `owner`'s account opened (anyone
 // may open an issue in a public repository, and only an owner's, as the orchestrator posts, says why work waits:
 // noticesOf),
 // and last which issues are open. `gh` as ghApi gives it; `read` the text of the file placed.
-export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), gh = ghApi, read = f => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "") }, add) {
+export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), gh = ghApi, read = fromDisk }, add) {
   try {
     if (goesOn({ pulls, now })) return add(TITLES.still, null);
     const latest = gh(`repos/${repo}/commits?per_page=1`, "--jq", ".[0].commit.committer.date").trim();
     if (goesOn({ pulls, latest, now })) return add(TITLES.still, null);
-    const copy = manifest === null ? "" : copyOf(), file = fileAt(manifest, [], manifest === null ? "core/" : readCore(manifest).library ?? copy), wrong = unplaced(copy, file);
-    if (wrong) return add(TITLES.still, null, `the progress file was not read: ${wrong.replace(/^FAIL: /u, "")}`);
-    const queue = read(file);
+    const placed = progressRead(manifest, read), { file, text: queue } = placed;
+    if (placed.unread) return add(TITLES.still, null, placed.unread);
     if (!queue.trim()) return add(TITLES.still, null);
     const opened = parseBounded(gh(`search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open in:title "${NOTICE}"`)}`, "--jq", "[.items[] | {title, login: .user.login}]"));
     const notices = noticesOf(opened, owner, login => parseBounded(gh(`repos/${repo}/collaborators/${login}/permission`)));
@@ -86,7 +92,8 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
 }
 
 // The idle pull requests, through `add`: each lane with its checks, or why the pull requests could not be read; and
-// the work standing still, from the same pull requests.
+// the work standing still, from the same pull requests, which it gives back for the look's other readers of them
+// (look-order.mjs), or null where they could not be read.
 export function idleFinding(repo, add, manifest = null, owner = "") {
   try {
     const api = (route, jq) => ghApi(route, "--jq", jq);
@@ -97,7 +104,9 @@ export function idleFinding(repo, add, manifest = null, owner = "") {
       catch { l.checks = "not read (the token may not read checks and statuses)"; }
     }
     add(TITLES.idle, lanes.length ? idleBody(lanes, HOURS) : null);
+    return pulls;
   } catch {
     add(TITLES.idle, null, `the open pull requests could not be read: the token here may not read them. A project's daily job reads them where it calls the core's \`look.yml\` with \`pull-requests: read\`, \`checks: read\` and \`statuses: read\`, as \`core/setup/template/workflows/look.yml.tmpl\` has it`);
+    return null;
   }
 }

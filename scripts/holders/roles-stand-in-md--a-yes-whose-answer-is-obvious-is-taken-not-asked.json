@@ -1,0 +1,6 @@
+{
+  "rule": "roles/stand-in.md: A yes whose answer is obvious is taken, not asked",
+  "holder": "check: scripts/pr-obvious.mjs, in part",
+  "behind": ["#1632"],
+  "number": "check fires; outcome: asked"
+}

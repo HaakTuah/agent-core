@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: A limit on its own proposals",
+  "mark": "goes",
+  "why": "binds only the audit's reader, whose brief can carry it",
+  "form": "with roles/auditor.md's \"It proposes a check only for a finding seen twice\" (its file in reports/unheld/): \"each check the report proposes stands on a line of its own naming the earlier report of its kind that holds the finding, or the question of this report it answers with a score of 2 or 3\", which a check of the report reads exactly; it changes what the rule asks (it sets how every project's report states a proposal), so it goes to the owner with that one (#1118, point 2); whether a proposal answers the finding it names stays the reviews'"
+}

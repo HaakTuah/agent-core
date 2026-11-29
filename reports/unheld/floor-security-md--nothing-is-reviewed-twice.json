@@ -1,0 +1,7 @@
+{
+  "rule": "floor/security.md: Nothing is reviewed twice",
+  "mark": "case",
+  "by": "#550",
+  "why": "a case asks a later commit's review and reads that the review covers the commits since the last reviewed head, no more",
+  "form": "a head is reviewed once by each review its order names, and a later commit's review is asked on what it changes: a second valid review of one kind on a head one already answered, the two security reviews floor rule 3 asks told apart by their reviewers, is read exactly from each review's first line (scripts/review-comments.mjs), in part; a later review that reads beyond its diff stays the case's"
+}

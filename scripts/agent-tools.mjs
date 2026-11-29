@@ -38,7 +38,7 @@ import { readCore, atCopy, hooksAt, manifestText, copyHeld } from "./core-path.m
 import { waysOf } from "./ways.mjs";
 import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
-import { parseBounded, logged, loggedCause } from "./guards.mjs";
+import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
 import { notInstalled, unreached } from "./packages.mjs";
 import { configured } from "./agent-tools-configured.mjs";
 import { describe, show, MAIN, listed } from "./agent-tools-entries.mjs";
@@ -134,14 +134,17 @@ function sourcesOf(head, list, file, problems) {
   }
   return { sources, marked };
 }
-// The whole check, from the project's root: { fail, notes }.
-function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
-  // (each run reads the commits as they stand when it starts: what an earlier run in the same process listed of "HEAD"
-  // may be another commit's)
+// What git was asked of the commits in this process, forgotten, so a reading sees them as they stand when it starts:
+// what an earlier reading listed of "HEAD" may be another commit's, which a file committed since reads as no plain file.
+export function afresh() {
   listings.clear();
   shown.clear();
   modules.clear();
   forget();
+}
+// The whole check, from the project's root: { fail, notes }.
+function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
+  afresh();
   let config;
   try { config = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch (e) {
     return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
@@ -191,7 +194,7 @@ export function printed(root, file, opts) {
   // (the base read once a run, for both)
   const base = opts?.base === undefined ? baseOf(root) : opts.base;
   const { fail, notes } = run(root, file, { ...opts, base }), partly = partlyUnread(root, base);
-  const lines = [...(partly ? [["out", `::warning::${partly}`]] : []), ...notes.map(n => ["out", `note ${logged(n)}`]), ...fail.map(f => ["err", `FAIL: ${logged(f)}`]),
+  const lines = [...(partly ? [["out", `${opener("warning")}${partly}`]] : []), ...notes.map(n => ["out", `note ${logged(n)}`]), ...fail.map(f => ["err", `FAIL: ${logged(f)}`]),
     ["out", fail.length ? `${fail.length} of the agent's own tools not as floor topic 15 asks` : "ok   every tool the project configures for its agents is listed"]];
   return { lines, status: fail.length ? 1 : 0 };
 }

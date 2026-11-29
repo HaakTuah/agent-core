@@ -36,7 +36,7 @@ ok([at(0), at("052"), at("5e1"), at("-1"), "let CAP = 52 * 1024;\n", "export con
   "a block or line spelled any other way, two of them, a role named twice, or no text at all gives no caps");
 
 // whose comment answers
-// (the repository's owner, "someone", whose answer counts with no right read: security-review.mjs, counted)
+// (the repository's owner, "someone", whose answer counts with no right read: review-writers.mjs, counted)
 const comment = (body, author_association = "OWNER", login = "someone") => ({ body, author_association, user: { login, type: "User" } });
 const owner = whoseOf("someone", []), raised = (base, head, comments, running = capsOf(head)) => raisedWith(base, head, comments, running, owner);
 const right = (login, role_name, permission, push) => ({ role_name, permission, user: { login, type: "User", permissions: { push } } });
@@ -191,7 +191,7 @@ ok(run("--raise").status === 1 && run("--raise", same).status === 1 && run("--ra
   const steps = parseYaml(fs.readFileSync(path.join(root, ".github/workflows/size.yml"), "utf8")).jobs.size.steps;
   const tokened = steps.map((s, i) => [s, i]).filter(([s]) => Object.values(s.env ?? {}).some(v => /github\.token|secrets\./u.test(String(v)))).map(([, i]) => i);
   const ownCode = steps.map((s, i) => [s, i]).filter(([s]) => /(^|[\s"'])(\.\/)?scripts\//mu.test(s.run ?? "")).map(([, i]) => i);
-  const judge = steps.findIndex(s => /^node "\$RUNNER_TEMP\/raise\/base\/scripts\/size\.mjs" --raise .* "\$RUNNER_TEMP\/raise\/head\.mjs"$/u.test((s.run ?? "").trim()));
+  const judge = steps.findIndex(s => /^("\$\{printed\[@\]\}" )?node "\$RUNNER_TEMP\/raise\/base\/scripts\/size\.mjs" --raise .* "\$RUNNER_TEMP\/raise\/head\.mjs"$/mu.test((s.run ?? "").trim()));
   ok(tokened.length === 1 && ownCode.length >= 3 && judge >= 0 && [...tokened, judge].every(i => ownCode.every(j => i < j)),
     "size.yml: the step that holds the token, and the raise as the base's own script judges it, come before every step that runs the pull request's own code", JSON.stringify({ tokened, ownCode, judge }));
 }

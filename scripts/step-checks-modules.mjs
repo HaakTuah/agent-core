@@ -3,7 +3,7 @@
 // "Modules to confirm:" that asks the owner once where a module's taking is a choice. The steps of the sync notes 160,
 // 470, 480 and 500 name the modules they place, written by step-writers.mjs's `writePlaced`; that of 23 November 2026,
 // the confirmation. It reads only. Node's own modules only.
-import { GAME_ROWS } from "./init.mjs";
+import { GAME_ROWS } from "./kit-files.mjs";
 import { oneLine } from "./guards.mjs";
 import { CONFIRM, factsOf, heldIn, listOf, moduleNames, modulesOf, placed, toConfirm, toPlace } from "./manifest-reads.mjs";
 import { HERE, shown } from "./step-checks.mjs";

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: Rounds end",
+  "mark": "check",
+  "why": "scripts/review-rounds.mjs holds it not: it counts the rounds and fails nothing; a pull request marked ready a second time reruns every review that starts by itself, so the act, read from the pull request's events (convert_to_draft, ready_for_review) without guessing, stands for the breach; not built in #1118's sixteenth batch: it would read the host with a token at the orchestrator's wake beside scripts/stalled.mjs, and its upkeep is weighed against how seldom a pull request goes back to draft",
+  "form": "no pull request is marked ready after it was converted to draft following its first ready_for_review, and after each head that follows a blocking finding, at most one ask of each reviewer (reviewEvents, review-comments.mjs): a check of the pull request's events and comments reads both exactly, in part, since a security check that point 3 allows, asked by the comment that asks the code review, and an ask outside the pull request stay a reading; it changes what the rule asks, slightly (the rule bars draft and ready again \"to rerun its reviews\", where the form reads every second ready as a breach whatever its reason; no rule sends a pull request back to draft, and a second ready reruns every review that starts by itself), so it goes to the owner (#1118, point 2)"
+}
