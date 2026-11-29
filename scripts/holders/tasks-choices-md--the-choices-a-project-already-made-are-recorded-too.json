@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/choices.md: The choices a project already made are recorded too",
+  "holder": "check: scripts/choices.mjs, in part"
+}

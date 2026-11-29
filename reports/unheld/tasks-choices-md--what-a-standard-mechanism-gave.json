@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/choices.md: what a standard mechanism gave",
+  "mark": "check",
+  "why": "no check reads it: whether an option does a job in a way of the project's own that an ecosystem's standard mechanism does for most of its users is a reading of the option, and the list stands in no fixed place; the records' check (`scripts/choices.mjs`) could read the list once it stands on a line of its own, and that check waits on the owner's yes to the form below, so no issue is filed for it yet; whether the list is whole stays the challenger's",
+  "form": "\"a record a pull request adds holds a line that opens `Standard mechanism:`, naming the mechanism with what it gives beside its main job, a line each saying what does that job under the option or `nothing`, or saying `none`, where no option leaves one\", which the records' check reads exactly: a record without the line, and a listed job with nothing said of it; it changes what the rule asks (a fixed line in every record, `none` included, where today a choice that leaves no mechanism writes nothing), so it goes to the owner (#1118, point 2); a `none` where an option does leave one stays the challenger's reading"
+}

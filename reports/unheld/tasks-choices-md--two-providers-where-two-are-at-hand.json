@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: two providers where two are at hand",
   "mark": "case",
-  "why": "the case stack-choice reads no record of who made the blind pick or the case against (#548), and its machine holds one provider: a case run where two are installed could read the record's sessions, in part"
+  "why": "the case stack-choice reads no record of who made the blind pick or the case against (#548), and its machine holds one provider: a case run where two are installed could read the record's sessions, in part",
+  "noForm": "which tools the machine held when the record was written, and which tool ran the blind pick and the case against, leave no mark in the repository: a tool named on the record's lines would be its writer's own claim, which core-changes/rules.md does not take in place of what the work does, and the cost line names a session's model families, never those of sessions it started in another tool; the case run where two are installed reads them through the tools' stand-ins"
 }

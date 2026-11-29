@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: A move that pays is built in steps; one that must happen at once is capped",
   "mark": "case",
-  "why": "joined with #515 days ago and not yet met; the case stack-choice could read a move queued in steps"
+  "why": "joined with #515 days ago and not yet met; the case stack-choice could read a move queued in steps",
+  "form": "\"a record headed as judged again as if written today holds a line that opens `The move:`: `none`, `in steps, #<the issue that queues it>` or `at once, estimate <n> tokens, cap <m> tokens`, the cap as `core/scripts/core-cost.mjs --cap` printed it, and where n is past m the line names the suggestion's issue\", which the records' check reads exactly in a record a pull request adds: the line missing, in another form, or an estimate past the cap with no issue named; it changes what the rule asks (a fixed line, where today the record and the queue say it in any words), so it goes to the owner (#1118, point 2); whether a move pays, and whether it can ship in steps, stay the judgment's"
 }

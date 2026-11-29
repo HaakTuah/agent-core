@@ -98,6 +98,7 @@
     "tests/pruning-unheld-test.mjs": "rest",
     "tests/choices-test.mjs": "rest",
     "tests/choices-check-test.mjs": "rest",
+    "tests/choices-stood-test.mjs": "rest",
     "tests/alerts-test.mjs": "rest",
     "tests/choices-look-test.mjs": "rest",
     "tests/choices-folder-test.mjs": "rest",

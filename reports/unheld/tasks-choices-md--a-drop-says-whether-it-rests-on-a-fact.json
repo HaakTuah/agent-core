@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: a drop says whether it rests on a fact",
   "mark": "case",
-  "why": "`scripts/choices.mjs` reads a record's sign, its argued lines and `Stood before:`, never its drops (#548), and which line drops a candidate, and whether its reason is a fact, no check reads without guessing: the case stack-choice could read that its record marks each drop fact or assumption, in part"
+  "why": "`scripts/choices.mjs` reads a record's sign, its argued lines and `Stood before:`, never its drops (#548), and which line drops a candidate, and whether its reason is a fact, no check reads without guessing: the case stack-choice could read that its record marks each drop fact or assumption, in part",
+  "form": "\"each line of the long list that drops a candidate opens `Dropped:` and ends with `(fact)` or `(assumption: <its measure, or \\\"for the challenger\\\">)`\", which the records' check (`scripts/choices.mjs`) reads exactly in a record a pull request adds: a drop marked neither, and an assumption that names neither its measure nor the challenger; it changes what the rule asks (a fixed line and mark, where today the drop says which it is in any words), so it goes to the owner (#1118, point 2); whether a reason marked a fact is one, and whether the criteria would otherwise keep the candidate, stay the challenger's and the judgment's"
 }

@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: A split between languages is decided at the start where it can be",
   "mark": "goes",
-  "why": "binds only a new project whose aims name a need in numbers; the first record's rules cover the weighing"
+  "why": "binds only a new project whose aims name a need in numbers; the first record's rules cover the weighing",
+  "noForm": "whether a new project's aims name a need in numbers is a reading of the aims, and where the line between two languages falls, by criteria someone can observe, is the record's judgement; a line in the first record naming a second language or none would show only that it is named, and whether new code is placed by the line is a reading of each change"
 }

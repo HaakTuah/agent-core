@@ -131,7 +131,7 @@ if (link) {
   put2(`${stood}\n`);
   ok(check2(stoodAt).status === 0 && argued(stood, stood).gapless.length === 0, "a stack's record that stood before is never failed for the line");
   ok(argued(`${old}\n${full}`, old).gapless.length === 0, "a record of another choice is asked nothing of the line");
-  const recorded = `## Choice: the project's stack\n\nStood before: 2020-01-01\n`;
+  const recorded = `## Choice: the project's stack\n\nStood before: 2020-01-01\nReopens it: its tests cannot run where its sessions work.\n`;
   ok(argued(recorded, "").gapless.length === 1, "a stack's record of a choice already made, as a first audit writes it, is asked the line all the same");
   fails(`${old}\n${recorded}`, "and the check fails it without the line, saying its mend");
   passes(`${old}\n${recorded}- ${UNREAD} none.\n`, "and passes it with the line");
