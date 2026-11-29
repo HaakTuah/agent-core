@@ -150,7 +150,6 @@ export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|
 // Why the arguments of --trial are refused, or null: a commit that is no full SHA, a file of no pair, or one kept in the
 // core's own repository.
 function argsRefused(sha, files, syncs, drafts) {
-  if (repoWhy) return repoWhy;
   if (!/^[0-9a-f]{40}$/.test(sha ?? "") || files.length % 2) return `--trial needs the full SHA of the commit tried, then for each project tried the file check.mjs --verdicts wrote before the update and the one it wrote after, each pair followed by \`--sync\` and the file that holds what pure-sync.mjs --trial printed of its sync (${RUNS}); no file where no project allowed a trial`;
   const inside = [...files, ...syncs.filter(Boolean), ...drafts.filter(d => d?.file).map(d => d.file)].find(f => !liesOutside(ROOT, f));
   return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed, or where a link on its way leads cannot be told: write the runs' verdicts to a scratch folder outside every repository, and give those files` : null;
