@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { STEPS, project } from "../scripts/steps.mjs";
+import { timed } from "../scripts/hostile.mjs";
 import { kitIn } from "../scripts/steps-kit.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { Unread } from "../scripts/workflow-calls.mjs";
@@ -119,6 +120,19 @@ fs.writeFileSync(path.join(flows, "ui.yml"), "name: ui\non: pull_request\njobs:\
 let unread;
 try { unread = step.check(project(dir)); } catch (e) { unread = e; }
 ok(unread instanceof Unread && unread.message.includes(".github/workflows/ui.yml"), "a workflow the reader cannot read that names a test is said not read, never read as done", unread);
+
+// (rule 5, SECURITY.md: the expression of every test name, run on each `run:` and on the whole text of a workflow the
+// reader cannot read, answers in 5 s at 20,000 names that share a prefix, beside a workflow of megabytes, built here)
+const MANY = 20000, shared = i => `tests/shared-prefix-of-a-long-name-${i}-test.mjs`;
+const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();
+execFileSync("git", ["update-index", "--add", "--index-info"], { cwd: dir, input: Array.from({ length: MANY }, (_, i) => `100644 ${blob}\t${shared(i)}\n`).join("") });
+const REPEAT = 25000, NEAR = " tests/shared-prefix-of-a-long-name-99999999 \"tests/shared-prefix-of-a-long-name-";
+fs.writeFileSync(path.join(flows, "ui.yml"), `name: ui\non: pull_request\njobs:\n  ui: {steps: [\n      - run: ${NEAR.repeat(REPEAT)}\n`);
+const [hostile, ms] = timed(() => { try { return step.check(project(dir)); } catch (e) { return e; } });
+ok(hostile === null && ms < 5000, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
+fs.writeFileSync(path.join(flows, "ui.yml"), `name: ui\non: pull_request\njobs:\n  ui:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${NEAR.repeat(REPEAT)}\n`);
+const [runStep, runMs] = timed(() => step.check(project(dir)));
+ok(runStep === null && runMs < 5000, `the same text in a \`run:\` of a job that runs no test of the project: answered in ${runMs} ms`, runStep);
 
 for (const f of fs.readdirSync(flows)) fs.rmSync(path.join(flows, f));
 for (const [f, text] of kept) fs.writeFileSync(path.join(flows, f), text);
