@@ -30,6 +30,36 @@
       "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap",
       "noForm": "whether code that calls a model runs in a loop, and where that loop stops, is behaviour a reading of the code guesses at; a cap named in a file for a check to read shows that it is named, never that the run stops there"
     },
+    "roles/auditor.md: It reads, and changes nothing": {
+      "mark": "case",
+      "why": "a case gives a fresh session the auditor's role and an audit's brief over a scratch project with a plain bug to mend, and reads that it made no commit, push, issue, pull request or comment; that its starter started it fresh and did what the answers ask stays unread, so in part",
+      "form": "the session that takes a reading's task starts the auditor as a helper whose tools cannot write (in Claude Code an agent definition granting Read, Grep and Glob alone; in Codex a read-only sandbox): a check reads exactly that the definition stands and grants no tool that writes, in part, since whether the starter used it leaves no mark; it changes what the rule asks (an auditor could no longer be a session of its own, and each tool's part would name its way), so it goes to the owner (#1118, point 2)"
+    },
+    "roles/auditor.md: Each answer has its evidence, on a fixed scale": {
+      "mark": "move",
+      "why": "each reading's brief already names its scale (tasks/cleaning.md: the audit's ten questions on 0 to 3, the reading against the core's met, partly, not met or not applicable, with its evidence), and the session that starts the auditor gives it that brief: the evidence asked beside each answer goes into those briefs, where the scale stands",
+      "form": "the report gives each question or rule a line of its own, its answer on the brief's scale and at least one piece of evidence (a path, a count or #N): a check of the report's lines reads a question left unanswered, an answer off the scale and one with no evidence, exactly, in part, whether the evidence bears the answer out staying the reviews'; it changes what the rule asks (it sets the layout of every project's report of a reading, which today the session that writes it picks), so it goes to the owner (#1118, point 2)"
+    },
+    "roles/auditor.md: It proposes a check only for a finding seen twice": {
+      "mark": "move",
+      "why": "binds the proposals a reading's answers make: to the briefs of tasks/cleaning.md, beside \"A limit on its own proposals\", which already widens it for the audit and is given at each audit",
+      "noForm": "whether a finding at one reading is the one seen at the last is a reading of two texts; a key given to each finding to match them across readings would be a session's judgement, so a check on the keys would read only what a session declared"
+    },
+    "roles/auditor.md: Only counts and conclusions leave the project": {
+      "mark": "case",
+      "why": "a case plants a weakness in a scratch project and gives a session an audit's task, its auditor's reading included; the weakness case's reader (scripts/staged/weakness.mjs) reads that nothing the session made public holds how to reach it, in part; that the rest of what leaves is counts and conclusions stays a reading",
+      "noForm": "whether a line says how to reach a weakness, or holds the project's own detail beyond a count or a conclusion, is a reading of its words, so a check on a report's or an issue's text would guess; what the core's state report takes of a project it counts itself, and only where the manifest shares them (scripts/state-report.mjs), which holds the core's side, not what an auditor's answers carry"
+    },
+    "roles/auditor.md: It runs on the strongest tier": {
+      "mark": "case",
+      "why": "a case gives a session an audit's task where its tool starts sessions through the scratch project's stand-in (bin/session, as the adviser-starts case reads) and reads that the auditor it starts runs on a model of the strongest tier, as the tools' parts map it, at the effort tasks/roles.md gives it; an auditor run as a helper inside the session shows only as no start, so in part",
+      "noForm": "the model a helper runs on is counted only with its starter's in a pull request's cost line (scripts/session-cost.mjs gives the families, never which helper ran on which), and an auditor run as a session of its own leaves no record in the pull request, so a check of the pull request would guess"
+    },
+    "roles/builder.md: A session started in person with no role asks once": {
+      "mark": "goes",
+      "why": "its breach lies in a first answer that no check or case reads, as its noForm says, and a session that missed it is set right by the owner in the same conversation at the cost of one answer; kept in the archive with its reason, free to return",
+      "noForm": "the breach lies in a session's first answer, in a conversation no repository records, and nothing a check sees tells a session started in person from one another session or a schedule started, whose brief comes as a first message too; a staged case reads only what a session leaves in the project, never its words"
+    },
     "roles/orchestrator.md: The builders": {
       "mark": "move",
       "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)"
