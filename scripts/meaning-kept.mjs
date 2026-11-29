@@ -98,8 +98,6 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
   return { paths, refused: [...new Set(lost)] };
 }
 
-// The paths alone of statedWhole.
-export const statedOf = args => statedWhole(args).paths;
 
 // The pull request's number in the run of a pull request's event (GITHUB_REF refs/pull/<n>/merge), or null.
 export const numberOf = ref => String(ref ?? "").match(/^refs\/pull\/(\d{1,7})\/merge$/u)?.[1] ?? null;
