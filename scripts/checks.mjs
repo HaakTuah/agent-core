@@ -92,7 +92,7 @@ function main() {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   const failed = results.filter(([, passed, unrun]) => !passed && !unrun).map(([name]) => name);
   const unrun = results.filter(([, , u]) => u).map(([name]) => name), wants = [...lacking].join(", ");
-  if (unrun.length) console.log(`FAIL ${unrun.length} of ${results.length} checks could not run here, since this machine lacks ${wants}: ${unrun.join("; ")}. ${MEND}install ${wants} on this machine, or run the job where it is (the host's runners), and run this again.`);
+  if (unrun.length) console.log(`FAIL ${unrun.length} of ${results.length} checks could not run here, since this machine lacks ${wants}: ${unrun.join("; ")}. ${MEND}${unrunMend(wants)}`);
   console.log(failed.length ? `${failed.length} of ${results.length} checks failed, each saying its mend above: ${failed.join("; ")}` : `ok   ${results.length - unrun.length} checks passed`);
   process.exitCode = failed.length ? 1 : unrun.length ? 127 : 0;
 }
@@ -209,6 +209,11 @@ export const notRun = (passed, before, after) => !passed && after.lacked > befor
 // (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
 // for it, which the mend asks installed: #1361, point 10)
 const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
+// The mend for what this machine lacks (`wants`, joined): on the host's own runners the job is already where it is to be
+// run, so a .NET SDK band they lack is the pull request's own global.json pinning one they do not have (#1435, point 2).
+export const unrunMend = (wants, env = process.env) => env.RUNNER_ENVIRONMENT === "github-hosted" && wants.includes(SDK_BAND)
+  ? `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.`
+  : `install ${wants} on this machine, or run the job where it is (the host's runners), and run this again.`;
 // Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
 // one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
 // lacking).

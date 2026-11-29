@@ -412,9 +412,10 @@ function runScript(jr, step, name, env) {
   if (!passed) failed(state, result, rt.stop, name);
 }
 
-// The programs a step's output says are not on this machine: each command bash found not, and each Node could not spawn
-// (ENOENT), joined; undefined where it names none.
-const lacks = out => [...new Set([...out.matchAll(/: ([^\s:]+): (?:command )?not found|\bspawn(?:Sync)? ([^\s()]+) ENOENT\b/gu)].map(m => m[1] ?? m[2]))].join(", ") || undefined;
+// What a step's output says this machine lacks: each program bash found not, each Node could not spawn (ENOENT) and what
+// checks.mjs says it lacks where checks could not run (a program, or the .NET SDK band a global.json pins: #1435), joined;
+// undefined where it names none.
+const lacks = out => [...new Set([...out.matchAll(/: ([^\s:]+): (?:command )?not found|\bspawn(?:Sync)? ([^\s()]+) ENOENT\b|\bchecks could not run here, since this machine lacks ([^:\n]+): /gu)].flatMap(m => (m[1] ?? m[2] ?? m[3]).split(", ")))].join(", ") || undefined;
 
 // A step that failed: its job fails, and, where `stop` holds for its name, the rest of the job is cancelled.
 function failed(state, result, stop, name) {

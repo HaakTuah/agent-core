@@ -166,6 +166,15 @@ jobs:
   ok(unrunJob.steps[0]?.missing === "no-such-program-of-the-trial" && unrunWhy(unrunJob) === "it needs no-such-program-of-the-trial, which this machine lacks" && failedJob.steps[0]?.missing === undefined && unrunWhy(failedJob) === null,
     "a step whose program a script could not spawn (ENOENT), exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1361, point 19)", JSON.stringify(spawned.map(j => j.steps)));
 
+  // (#1435, point 1: checks.mjs's own word that checks could not run, since this machine lacks the .NET SDK band a
+  // global.json pins, exiting 127, names it too, so its job is unrun; the same words exiting 1 failed)
+  fs.writeFileSync(path.join(ws, "band.mjs"), 'console.log("FAIL 1 of 2 checks could not run here, since this machine lacks the .NET SDK band the global.json names: Restore each project file from its lock file alone. Mend: install it.");\nprocess.exit(Number(process.argv[2]));\n');
+  const banded = runWorkflow(`on: pull_request\njobs:\n  unrun:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 127\n  failed:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node band.mjs 1\n`,
+    { github: { event_name: "pull_request" }, base: env, temp: tmp, workspace: () => ws, uses: {}, machine: "linux" });
+  const [bandUnrun, bandFailed] = ["unrun", "failed"].map(id => banded.find(j => j.job === id));
+  ok(unrunWhy(bandUnrun) === "it needs the .NET SDK band the global.json names, which this machine lacks" && bandFailed.steps[0]?.missing === undefined && unrunWhy(bandFailed) === null,
+    "a step that says checks could not run for want of the .NET SDK band, exiting 127, names it and its job is unrun; one exiting 1 with the same words failed (#1435, point 1)", JSON.stringify(banded.map(j => j.steps)));
+
   // (point 10: each job in its class, the record counting each, and a job failed after alone holding the cut as the release's)
   const all = compared({ p: "passed", f: "failed", pf: "passed", ff: "failed", gone: "passed", lost: "failed", was: "stopped", off: "unrun", ranThen: "passed" },
     { p: "passed", f: "passed", pf: "failed", ff: "failed", newp: "passed", newf: "failed", was: "passed", off: "unrun", w: "unrun", ranThen: "unrun" });
