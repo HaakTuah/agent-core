@@ -96,19 +96,27 @@ export function brief(sha, own, other = [], named = []) {
   ].join("\n");
 }
 
-// Why the commit `sha` cannot carry the cut, or null (core-changes/releases.md, "A release is cut from the commit its
-// trial tried"; #1673): its push's checks have not all passed, or no run of the tests in full stands on it that passed
-// (release.mjs's own reading, held and fullRun, as the cut asks). Read through `gh`; a read that fails refuses too.
+// Why the commit `sha` cannot carry the cut, or null (core-changes/releases.md, "A trial's brief is written by a tested
+// script"; #1673): its push's checks have not all passed, or no run of the tests in full stands on it that passed or was
+// started by hand and is still going (the cut then waits for it). It reads what the cut reads (releases.mjs's `held`,
+// release.mjs's `fullRun`), through the routes release.yml builds, the tests' runs paged. A read that fails refuses too.
 export function carryWhy(sha, gh = ghApi) {
-  const mend = "Mend: start the tests workflow by hand on main's newest commit (its page under Actions), naming no part, wait for its run and the push's checks to pass, then try that commit";
+  const start = "start the tests workflow by hand on main's newest commit (its page under Actions), naming no part";
   try {
     const route = `repos/${CORE}/actions`;
     const tip = gh(`repos/${CORE}/commits/main`, "--jq", ".sha").trim();
     const list = JSON.parse(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
-    const full = JSON.parse(gh(`${route}/workflows/tests.yml/runs?head_sha=${sha}&branch=main&per_page=100`));
-    const reasons = [...held(list), ...[fullRun(full, sha !== tip)].filter(Boolean)];
-    return reasons.length ? `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. ${mend}` : null;
-  } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs; ${mend.replace("Mend: s", "s")}`; }
+    const rows = gh("--paginate", "-X", "GET", `${route}/workflows/tests.yml/runs`, "-f", `head_sha=${sha}`, "-f", "branch=main", "-F", "per_page=100", "--jq", ".workflow_runs[]");
+    const full = { workflow_runs: rows.split("\n").filter(l => l.trim()).map(l => JSON.parse(l)) };
+    const reasons = held(list).map(r => `a check of its push: ${r}`);
+    const handGoing = full.workflow_runs.some(r => r?.event === "workflow_dispatch" && r?.status !== "completed");
+    const why = handGoing ? null : fullRun(full, sha !== tip);
+    const stated = why?.startsWith("the tests in full (");
+    if (why) reasons.push(stated ? why : "no run of the tests in full stands on it");
+    if (!reasons.length) return null;
+    const mend = stated && !reasons.some(r => r.startsWith("a check of its push")) ? `wait for that run to finish, or start a new one: ${start}` : sha === tip ? `${start}, then try this commit once it and the push's checks have passed` : "main has moved on from it, so try main's newest commit once its push's checks and a run of the tests in full have passed";
+    return `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
+  } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }
 }
 
 // The brief at `sha` with another owner's projects `other`, the owner's own found through `gh` among those `named`, or

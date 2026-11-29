@@ -20,10 +20,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   start of the `release` workflow, by whoever starts it. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, or that a release is cut on a merge alone or from a commit whose push's checks failed (floor rule 12).
-  The brief refuses a commit that cannot carry the cut (#1673): its push's checks not passed, or no run of the tests in
-  full passed on it, naming the mend, the tests workflow started by hand on `main`'s newest commit and that commit tried.
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
-  again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, `tests/trial-brief-test.mjs`, for the brief's refusal, and
+  again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, and
   by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before the `release` workflow
   is started, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
   core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,
@@ -106,8 +104,10 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   projects as `scripts/state-report.mjs --projects` finds them, and sets out each step these rules ask: the clone kept
   read-only, its pushes blocked and the block checked by reading it, never by a push expected to fail; the toolchain;
   the run before the sync and the run after it; the pure-sync reading; the drafts in the owner's own projects; and the
-  record. The one condition that changes it: gh gives no answer for the owner's projects; then it prints no brief, its
-  failure says the mend, and the trial starts once gh answers. Each release's trial triggers it. It does not mean that
+  record. The conditions that change it: gh gives no answer for the owner's projects or for the core's runs on the commit, or
+  the commit cannot carry the cut (#1673), its push's checks not passed or no run of the tests in full passed, or
+  started by hand and still going, on it; then it prints no brief, its failure says the mend (a run of the tests started
+  by hand on `main`'s newest commit, which that commit's trial then waits on) and the trial starts once it can. Each release's trial triggers it. It does not mean that
   the brief finds, keeps or writes a project of another owner's anywhere but in what the orchestrator gives in private,
   nor that a step of the brief stands in for the rule it carries out. Reason: release 6's trial took four rounds, and at least one fault lay in a
   hand-written brief, which asked for a test that could never pass on a project the account can write. Held by
