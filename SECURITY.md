@@ -81,8 +81,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      of an answer (16 MB for the inbox's own), 500 pages of 100, for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call;
-     hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, and for the lease
-     `tests/lease-test.mjs`.
+     with the lease's sessions, the checkout's commits that name one, by the reader of the orchestrator's own commits
+     (`scripts/built-itself.mjs`, in the look): git's list of their hashes and times, each one's message and its
+     changed paths, NUL-separated, none of them printed; limits: 16 MB of git's answer, past which the reading is said
+     unread, and 65,536 characters of a message, past which it names no session;
+     hostile tests: `tests/hostile-issues-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+     `tests/lease-test.mjs`, and for the commits `tests/built-itself-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
      and authors, and the bug issues' titles and authors: read by the daily reading of the alerts (`scripts/alerts.mjs`),
      which counts a pull request only of Dependabot's own login and reads its description only ahead of the first

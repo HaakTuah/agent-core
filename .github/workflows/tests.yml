@@ -487,6 +487,9 @@ jobs:
       - name: The orchestrator's lease, and the look's reader of it
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/lease-test.mjs ')) }}
         run: node tests/lease-test.mjs
+      - name: The look's reader of what the orchestrator's session committed
+        if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/built-itself-test.mjs ')) }}
+        run: node tests/built-itself-test.mjs
       - name: The description and size checks a builder runs before ready
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/before-ready-test.mjs ')) }}
         run: node tests/before-ready-test.mjs

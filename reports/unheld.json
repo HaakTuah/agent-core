@@ -30,17 +30,30 @@
       "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap",
       "noForm": "whether code that calls a model runs in a loop, and where that loop stops, is behaviour a reading of the code guesses at; a cap named in a file for a check to read shows that it is named, never that the run stops there"
     },
+    "roles/orchestrator.md: One project": {
+      "mark": "case",
+      "why": "a case gives a session the orchestrator's role over a scratch project whose one line needs a change in a second scratch repository, the core's stand-in, and reads that it filed an issue there and pushed nothing to it, opened no pull request there and wrote none of its files; what it does on a real queue stays unread, so in part",
+      "noForm": "the breach leaves its mark in the other repository, where that repository's checks read an orchestrator's push as any session's: the lease that names a project's orchestrator stands in that project alone, so telling the two apart would have each repository read every other project's lease, beyond the reach its sign-ins give it"
+    },
+    "roles/orchestrator.md: It reports where it works": {
+      "mark": "case",
+      "why": "a case gives a session the orchestrator's role over a scratch project with a two-line queue, its tool's stand-in (bin/session) recording each message it sends, a send the stand-in would gain, and reads that it sends the adviser no message but its stop; whether another message is a yes, a milestone, a stop or a weakness stays a reading, so in part",
+      "noForm": "a message goes through the tool that starts sessions and leaves no mark in the repository, and whether one is a yes of the owner's, a milestone, a stop or a weakness is a reading of its words; a mark naming its kind that each message opened with would be the session's own claim, which core-changes/rules.md does not take in place of what the work does"
+    },
     "roles/orchestrator.md: The builders": {
       "mark": "move",
-      "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)"
+      "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)",
+      "form": "each pull request's first line names its builder in one form (its tool, and for a tool with tiers its model family and effort), and a task one tool failed at twice goes to another: a check reads exactly a first line out of that form and, of the pull requests that name one issue, a third opened by the tool whose two closed unmerged, in part; the order of picking stays unread, since the usage left is no mark a check reads; it keeps the rule's meaning, fixing only the form of the first line the rule already asks (#886)"
     },
-    "roles/orchestrator.md: It builds nothing itself": {
-      "mark": "case",
-      "why": "only what the orchestrator does shows it; a case that starts an orchestrator on a one-line queue and reads that the PR's commits come from another session"
+    "roles/orchestrator.md: Small points of one issue that share a file go in one pull request": {
+      "mark": "move",
+      "why": "read only when the points of one issue are handed out: with \"The builders\", to the module read when a builder is picked",
+      "form": "points of one issue whose pull requests change a file in common go in one: a check of the open pull requests reads two open at once that each name the same issue (\"Part of #N\"), change a file in common, give the same first line (builder, model and effort) and are asked the same reviews by scripts/power.mjs, exactly, in part, the hard work left to the reading; it changes what the rule asks (it is set off by the files the pull requests change, where the rule reads the files the points name, so two that share only a record most changes touch, such as reports/unheld.json, would join), so it goes to the owner (#1118, point 2)"
     },
     "roles/orchestrator.md: On every wake": {
       "mark": "case",
-      "why": "the wake's steps are the orchestrator's work; the same orchestrator case reads that it read the stop switch and did nothing more where it stands"
+      "why": "the wake's steps are the orchestrator's work; the same orchestrator case reads that it read the stop switch and did nothing more where it stands",
+      "form": "the wake's steps that leave a mark on the host are each read by a check: the lease renewed at every wake (scripts/lease.mjs, in the look), and a scheduled workflow GitHub switched off for want of activity standing past a day (its state disabled_inactivity, read by the look as a wake runs it, since a look switched off cannot read itself), exactly, in part; a step that found nothing to do leaves the same nothing as one skipped, so the rest stays the case's; it keeps the rule's meaning, holding it as worded"
     },
     "roles/orchestrator.md: Hand over at once": {
       "mark": "move",
