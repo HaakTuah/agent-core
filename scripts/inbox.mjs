@@ -6,12 +6,12 @@
 // repository), no right to write, or a host without them (an origin not on github.com) all count as no. An origin that
 // is none or a folder names no host, so nothing is asked, as below (#1361, point 17). Only an answer decides: where gh
 // is not installed, answers for no account, answers for an app's token whose job's grant is not read here, or gives no
-// answer at all (no network, a rate limit, a fault of GitHub's), nothing is asked, so that
-// a passing fault never moves the inbox, and it says what to ask with the session's own GitHub tools. It prints where
-// the inbox is and, where the place must change, the mend, worded so a session acts on it with no rule file open; one
-// place at a time, the open files are moved over once issues can be reached. It sends GitHub no request but a GET
-// (#1363), so a read-only run, a release's trial above all, sends nothing that could write, and fails nothing (exit 0),
-// save where it is not run from a repository's root.
+// answer at all (no network, a rate limit, a fault of GitHub's), nothing is asked, so that a passing fault never moves
+// the inbox, and it says what to ask with the session's own GitHub tools. It prints where the inbox is and, where the
+// place must change, the mend, worded so a session acts on it with no rule file open; one place at a time, the open
+// files are moved over once issues can be reached. It sends GitHub no request but a GET (#1363), so a read-only run, a
+// release's trial above all, sends nothing that could write, and fails nothing (exit 0), save where it is not run from a
+// repository's root.
 // Run at each sync (sync.mjs, beside this file) and on the scheduled look. Git, gh, Node's own modules and, for the
 // grant of a GitHub job, the core's YAML reader (parse-yaml.mjs).
 //
