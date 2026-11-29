@@ -127,6 +127,7 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     fs.writeFileSync(path.join(tmp, "feature_request.md"), "---\nname: Idea\nlabels: [\"enhancement\", extra]\n---\n**What it is**\nx\n");
     fs.writeFileSync(path.join(tmp, "listed.md"), "---\r\nname: Listed\r\nlabels:\r\n  - listed\r\n  - second, kept whole\r\n---\r\n## Steps\r\n");
     fs.writeFileSync(path.join(tmp, "commas.md"), "---\nlabels: 'one, two'\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "bare.md"), "---\nname: Bare\nlabels:\n---\n**Why**\n");
     fs.writeFileSync(path.join(tmp, "open.md"), "---\nlabels: bug\n**What happened**\n");
     fs.writeFileSync(path.join(tmp, "twice.md"), "---\nlabels: bug\nlabels: x\n---\n**What happened**\n");
     fs.writeFileSync(path.join(tmp, "large.md"), `---\nlabels: bug\n---\n${"x".repeat(TEMPLATE_MOST)}`);
@@ -136,7 +137,7 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
     const templates = templatesIn(tmp), heads = l => [...(templates.labels.get(l) ?? [])].join();
     ok([...templates.labels.keys()].sort().join() === "bug,enhancement,extra,listed,one,second, kept whole,two" && heads("bug") === "what happened,what should happen" && heads("listed") === "steps" && heads("two") === "why",
-      "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas, never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
+      "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas (a bare key none, and nothing to mend), never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
     ok(templates.unread.length === 6 && ["folder.md (no plain file)", "mapped.md (its labels are neither", "numbered.md (its labels are neither", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
       "a template it cannot read (no plain file, too long, front matter not closed, no YAML it reads, or labels neither a text nor a list of names) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
     const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));

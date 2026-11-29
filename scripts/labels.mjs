@@ -116,7 +116,7 @@ function templateOf(dir, d) {
   let read;
   // (a fault of the YAML is named without its mend, which speaks of workflows; the package not installed, with its own)
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
-  const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels : [];
+  const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels ?? [] : [];
   const list = typeof given === "string" ? given.split(",") : given;
   if (!Array.isArray(list) || list.some(n => typeof n !== "string")) return { why: "its labels are neither a text nor a list of names" };
   const names = list.map(n => n.trim().toLowerCase()).filter(Boolean);
