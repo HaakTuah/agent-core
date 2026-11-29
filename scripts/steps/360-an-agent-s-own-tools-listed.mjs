@@ -40,17 +40,24 @@ function reading(p) {
 // as a baseline does. Only where both what configures it and what it runs are plain files committed at HEAD, with no
 // change not yet committed (`busy`), outside the
 // copy of the core and any submodule: a skill whose SKILL.md is one, and a hook every one of whose commands is in the
-// starter kit's form and fetches one from main, no library's. Never a plug-in or a tool server, whose publisher and
+// starter kit's form and fetches one from main, no library's. A hook whose settings carry such a change is read as HEAD
+// holds them: listed where HEAD held it already, in the same file with the same commands, and one the change adds left
+// to the mend (#1483). Never a plug-in or a tool server, whose publisher and
 // version are no file's to read; a hook of any other kind, which a session weighs; nor a tool whose source
 // the check questions: each is a security judgement, never a mend, and left to the step's.
 function exactly(r, p, busy) {
   const { blobs } = listing(p.root, "HEAD"), copy = copyAt(p);
-  const own = at => typeof at === "string" && blobs.has(at) && !at.startsWith(copy) && !busy.has(at);
+  const filed = at => typeof at === "string" && blobs.has(at) && !at.startsWith(copy);
+  const own = at => filed(at) && !busy.has(at);
   // (an entry the list holds for the tool already, in a form the check refuses, is the check's to name, never written twice)
   const stands = k => (Array.isArray(r.config?.agentTools) ? r.config.agentTools : []).some(e => e && `${e.kind} ${e.name}` === k);
   const ran = k => { const hook = r.head.runs.get(k); return hook?.runs && hook.commands.length && hook.commands.every(c => !libraryOf(c) && own(fetchedBy(c))); };
-  return r.missing.map(([k]) => k).filter(k => /^(?:skill|hook) /u.test(k) && !r.sources.some(([s]) => s === k) && own(r.head.tools.get(k))
-    && (k.startsWith("skill ") || ran(k)) && !stands(k));
+  // (a hook's name holds its event, matcher and commands, so one HEAD's settings name in the same file is the same hook)
+  let committed;
+  const stood = k => (committed ??= readProject(p.root, "HEAD")).tools.get(k) === r.head.tools.get(k);
+  const hookOwn = k => { const at = r.head.tools.get(k); return filed(at) && ran(k) && (!busy.has(at) || stood(k)); };
+  return r.missing.map(([k]) => k).filter(k => /^(?:skill|hook) /u.test(k) && !r.sources.some(([s]) => s === k)
+    && (k.startsWith("skill ") ? own(r.head.tools.get(k)) : hookOwn(k)) && !stands(k));
 }
 
 export default { lead: "16 November 2026, an agent's own tools listed", cost: COST.line,
