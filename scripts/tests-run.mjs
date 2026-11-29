@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { asText, opener, withoutMark } from "./guards.mjs";
+import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { WORKFLOW, fullLists } from "./tests-parts.mjs";
 
@@ -52,7 +52,7 @@ export function partsCarried(text) {
 // The map's text read: { default, linux, parts }, or { refused } with what is wrong and its mend.
 export function readMap(text) {
   let map;
-  try { map = JSON.parse(text); } catch (e) { return { refused: `${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
+  try { map = parseBounded(text); } catch (e) { return { refused: `${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
   const word = /^[a-z]+$/u;
   if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).sort().join() !== "default,linux,parts"
     || typeof map.default !== "string" || !word.test(map.default) || !Array.isArray(map.linux) || !map.linux.every(f => typeof f === "string")
