@@ -43,6 +43,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
+import { SAFE } from "./revision.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
 import { javascriptFunctions } from "./javascript-functions.mjs";
 import { jsxIn, tokens } from "./code-shape-lexer.mjs";
@@ -53,8 +54,6 @@ export { COMMENT_READ, NEST, commentLines, isId, isP, jsxIn, tokens } from "./co
 export { CODE, append, cycles, globals, holdsUnder, imports, isModule, lyingUnder, nameTree, packageName, resolve } from "./code-shape-readers.mjs";
 
 export const OTHER = [".cs", ".fs", ".vb", ".py", ".go", ".rs", ".java", ".kt", ".scala", ".swift", ".dart", ".gd", ".lua", ".c", ".cpp", ".h", ".rb", ".php"];
-// git's settings that run a command by themselves, off: a folder measured with --repo may hold a .git it was handed
-const SAFE = ["-c", "core.fsmonitor=false"];
 const BULK = 30; // a commit that touches more of the measured files than this is a move or a sweep, not a sign
 
 const folderOf = (file, depth) => { const parts = path.posix.dirname(file).split("/"); return (depth ? parts.slice(0, depth) : parts).join("/") || "."; };

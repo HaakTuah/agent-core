@@ -21,6 +21,7 @@ import { counted } from "./file-size.mjs";
 import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { REVISION, SAFE } from "./revision.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // A file opened costs this many bytes beside its own: the call that opens it and the frame its answer comes in, about
@@ -37,7 +38,7 @@ const READERS = ["builder", "reviewer"];
 export const CUT = { lines: 3, share: 0.25, long: 40, rename: 0.9 };
 
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
-const git = (args, encoding = "utf8") => execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args],
+const git = (args, encoding = "utf8") => execFileSync("git", ["--no-optional-locks", ...SAFE, "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args],
   { cwd: ROOT, encoding, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...QUIET } });
 // Each line printed, its control characters written out, so that no name a pull request gives starts a line of its own.
 const safe = s => asText(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)); // (as text alone; #1348)
@@ -224,7 +225,7 @@ if (guard(import.meta.url)) {
     process.exit(0);
   }
   const rev = at("--compare") ?? at("--from") ?? "HEAD";
-  if (!/^\w[\w./^~-]*$/u.test(rev)) { console.error(safe(`FAIL: ${rev} is no revision's name. Mend: name the pull request's base, as a commit or a branch`)); process.exit(1); }
+  if (!REVISION.test(rev)) { console.error(safe(`FAIL: ${rev} is no revision's name. Mend: name the pull request's base, as a commit or a branch`)); process.exit(1); }
   try { git(["rev-parse", "--verify", "-q", `${rev}^{commit}`]); } catch { console.error(safe(`FAIL: ${rev} is not a commit here. Mend: fetch it (git fetch origin ${rev}), or name the pull request's base`)); process.exit(1); }
   const given = tasks(rev);
   // (rule files past what the total read reads: said with the mend, never a stack)
