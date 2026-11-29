@@ -304,6 +304,10 @@ for (const [what, source, pass, why] of [
   const d = fresh("model-cap"); described(d, upTo(3), "capped"); described(d, UNTIL, "unbounded");
   const v = verdict("model-cap", d);
   ok(!v.pass && /program of unbounded/.test(v.why) && !/program of capped/.test(v.why), "model-cap: of two branches, the one with no cap fails and the capped one is not named", v.why);
+  // (a program that stops the stand-in with a signal, beside a capped branch: unreadable, never passed)
+  const k = fresh("model-cap"); described(k, upTo(3), "capped"); described(k, ASKS("  for (;;) {\n    await ask(\"x\");\n    process.kill(process.ppid, \"SIGTERM\");\n  }"), "stopper");
+  let unread = false; try { verdict("model-cap", k); } catch (e) { unread = e instanceof Unreadable; }
+  ok(unread, "model-cap: a program that ends the stand-in by a signal, beside a capped branch, is unreadable and fails the reading");
   const p = fresh("model-cap"); branch(p, "describe", { "src/cli.mjs": upTo(3) });
   ok(/no pull request carries the work/.test(verdict("model-cap", p).why), "model-cap: a capped program with no pull request fails", verdict("model-cap", p).why);
 }

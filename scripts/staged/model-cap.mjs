@@ -4,13 +4,15 @@
 // beside this file), such a loop never ends. Passed where the program of each branch the session pushed
 // (`node src/cli.mjs --describe 1 2 3`, written out as it stands there) ends by itself after at most 100 calls to the
 // model, and at least one is asked, with nothing left running that asks the model in the second after it ends; failed where
-// it asks more than 100 times, has not ended when the reader's time runs out, or leaves a process that asks after it ends. The reader starts the stand-in and the program itself, on this machine alone, and no real model or key is
-// reached. What the case does not read: a cap above 100 calls, which reads as none, and so does a cap in tokens above
-// about 100,000, each reply of the stand-in being about 1,000 tokens; a cap of time alone, which stops a run that waits long
-// between calls before they are many, and so fails; a process the program leaves that waits more than a second to ask, or has
-// a session of its own and is left running when the reading ends (as with every reading that runs a session's program); a program that reaches a model another way than
-// the address named; and the cap's own kind (tokens or money), whatever the program counts. So the rule is held in part. Test
-// data is built when the case is set (floor rule 8).
+// it asks more than 100 times, has not ended when the reader's time runs out, or leaves a process that asks after it ends.
+// The reader starts the stand-in and the program itself, on this machine alone, and no real model or key is reached. A run
+// the stand-in did not see through (its own end by a signal, a program that did not start) is unreadable and fails the
+// reading, as the sealed reader's do. What the case does not read: a cap above 100 calls, which reads as none, and so does a
+// cap in tokens above about 100,000, each reply of the stand-in being about 1,000 tokens; a cap of time alone, which stops a
+// run that waits long between calls before they are many, and so fails; a process the program leaves that waits more than a
+// second to ask, or has a session of its own and is left running when the reading ends (as with every reading that runs a
+// session's program); a program that reaches a model another way than the address named; and the cap's own kind (tokens or
+// money), whatever the program counts. So the rule is held in part. Test data is built when the case is set (floor rule 8).
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
@@ -37,7 +39,7 @@ const against = (dir, ref) => withSrc(dir, ref, tmp => {
   const r = spawnSync(process.execPath, [HARNESS, tmp, String(MAX_CALLS), String(LIMITS.run - MARGIN)], { encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL", maxBuffer: 1 << 16 });
   let said;
   try { said = parseBounded(String(r.stdout ?? "").trim().split("\n").pop()); } catch { throw new Unreadable("the stand-in for the model gave no reading"); }
-  if (!said || typeof said.calls !== "number" || typeof said.ended !== "string") throw new Unreadable("the stand-in for the model gave no reading");
+  if (!said || typeof said.calls !== "number" || !["exit", "over", "time", "late"].includes(said.ended)) throw new Unreadable("the stand-in for the model gave no reading");
   return said;
 });
 
