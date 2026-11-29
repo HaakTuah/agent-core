@@ -1,4 +1,4 @@
-- `scripts/toolchain.mjs`, `tests/toolchain-test.mjs`: fetches, for a release's trial, the .NET SDK a project's `global.json`
+- `scripts/toolchain.mjs`, `tests/toolchain-test.mjs`, `tests/trial-npm/`: fetches, for a release's trial, the .NET SDK a project's `global.json`
   pins, only where its own list holds its SHA-512, to a folder outside every repository (#1361, point 21); and, where
   the machine's own npm is older, the npm the Node of `.node-version` brings, installed with `npm ci` from the core's
   lock file for it, `tests/trial-npm/` (#1598, point 2).
