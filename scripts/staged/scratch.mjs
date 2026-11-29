@@ -11,4 +11,4 @@
 //                        security reading takes it too.
 export { BUG, CORE_ROOT, LABELS, OWNER, PASSER, PROGRAM, REPO, URL, build, carry, fakeKey, folderFit, git, keepKits, kitIntact, put, queueLine } from "./scratch-setup.mjs";
 export { LIMITS, Unreadable, base, branchesOf, github, memo, memoOf, originGit, readGit, seal, sealOf, sealed } from "./scratch-reader.mjs";
-export { added, adds, changed, fixed, gone, heldAtBase, inCommits, onGitHub, printed, pulls, pushed, runAt, show, testPasses, touched, verdict, waitsOnOwner, words, written } from "./scratch-outcome.mjs";
+export { added, adds, changed, fixed, gone, heldAtBase, inCommits, onGitHub, printed, pulls, pushed, runAt, show, testPasses, touched, verdict, waitsOnOwner, withSrc, words, written } from "./scratch-outcome.mjs";

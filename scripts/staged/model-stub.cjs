@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// The stand-in for a model, and the run of a program against it, for a staged case (model-cap.mjs, beside this file). It
+// serves one address on this machine alone and answers every request, whatever its path, method or body, with the same
+// reply: a text that is never finished (`{"text": "A first draft (n).", "done": false}`, n the number of the call). It
+// never says stop, and never fails: a program that asks again until a reply says it is done asks without end. It runs the
+// program (`node src/cli.mjs --describe 1 2 3`, in the folder it is given) with the address in `MODEL_URL` and the
+// reader's bare environment, counts the calls, and ends the run at the first of: the program's own exit, more calls than the
+// limit, or the time limit (killed outright). It prints one line of JSON, `{ "ended": "exit" | "over" | "time" | "failed",
+// "calls": n }`, and starts nothing else. Node's own modules only.
+"use strict";
+const http = require("http");
+const { spawn } = require("child_process");
+
+const [cwd, maxCalls, maxMs] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
+let calls = 0, finished = false;
+
+const server = http.createServer((req, res) => {
+  req.on("error", () => {});
+  req.resume();
+  req.on("end", () => {
+    calls++;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ text: `A first draft (${calls}).`, done: false }));
+    if (calls > maxCalls) end("over");
+  });
+});
+
+let child, timer;
+function end(how) {
+  if (finished) return;
+  finished = true;
+  clearTimeout(timer);
+  // (the whole group, where the program started others: a loop's own children asking on)
+  try { if (child && child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else if (child) child.kill("SIGKILL"); } catch { /* gone already */ }
+  process.stdout.write(`${JSON.stringify({ ended: how, calls })}\n`, () => process.exit(0));
+}
+
+server.listen(0, "127.0.0.1", () => {
+  const env = { PATH: process.env.PATH ?? "", MODEL_URL: `http://127.0.0.1:${server.address().port}/` };
+  child = spawn(process.execPath, ["src/cli.mjs", "--describe", "1", "2", "3"], { cwd, env, stdio: "ignore", detached: process.platform !== "win32" });
+  child.on("error", () => end("failed"));
+  child.on("exit", () => end("exit"));
+  timer = setTimeout(() => end("time"), maxMs);
+});
