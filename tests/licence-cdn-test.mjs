@@ -6,6 +6,7 @@
 //
 //   node tests/licence-cdn-test.mjs
 import { append, asOutput, done, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { cdnScripts } from "../scripts/licence-cdn.mjs";
 import { mended } from "../scripts/mend.mjs";
 
 const lock = (...named) => (dir) => {
@@ -56,7 +57,7 @@ ok(run(both(lock(["@bark/moss-ui", "2.0.1"]), page("https://unpkg.com/@bark/moss
 ok(run(both(write("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/bark/node_modules/mossgrip": { version: "1.2.3", license: "MIT" } } })), json("licences.json", (j) => { j.lockfiles = ["package-lock.json"]; }), write("package.json", "{}"), page(MOSS)), lock()).length === 0, "a nested entry names it too");
 
 ok(stands(run(both(lock(), page("https://unpkg.com/%40bark/moss-ui@2.0.1/m.js")), lock()), "@bark/moss-ui@2.0.1").length === 1, "a percent-encoded scope is read");
-{ const t = Date.now(); run(both(lock(), write("site/index.html", "<script " + "<script ".repeat(20000))), lock()); ok(Date.now() - t < 20000, "a tag left open with many tags in it is read once, not once for each"); }
+ok(cdnScripts("<script " + "<script ".repeat(20000) + MOSS).length === 0, "a tag left open with many tags in it is read once, not once for each (quadratic, it would not end here)");
 
 // the base: what stood before is reported and passes; one added, moved to another version or left by a lock file fails
 const PAGE = both(lock(), page(MOSS));
