@@ -1,0 +1,74 @@
+// Tests of the scheduled look's two readings of #553: the pull requests that would merge out of order (look-order.mjs;
+// #1180) and, in the core, secret scanning off in its public repository (look-host.mjs's scanningOf). Node's own
+// modules only; GitHub's answers are stand-ins, and no call to gh is made.
+//
+//   node tests/look-order-test.mjs
+import { FILES_MOST, filesOf, orderBody, orderFinding, outOfOrder } from "../scripts/look-order.mjs";
+import { scanningOf } from "../scripts/look-host.mjs";
+import { settingsTask } from "../scripts/host.mjs";
+import { linesOf } from "../scripts/queue.mjs";
+import { TITLES } from "../scripts/look.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+
+// ---- pull requests that would merge out of order (#553, point 1) ----
+const queue = "| Issue | Who | Waits on |\n| --- | --- | --- |\n| #10 | builder | |\n| #20 | builder | after #10 |\n| #30 | builder | #10 |\n| #40, #41 | builder | |\n| #50 | builder | after #41 |\n| #60 | builder | after #11 |\n";
+const lines = linesOf(queue);
+const pr = (number, body, o = {}) => ({ number, body, draft: false, own: true, ...o });
+const changed = { 1: ["a.md", "b.md"], 2: ["a.md", "c.md"], 3: ["a.md"], 4: ["x.md"], 5: ["x.md"], 6: ["a.md"], 11: ["c.md"] };
+const files = n => { if (!changed[n]) throw new Error("unread"); return changed[n]; };
+const pairs = pulls => outOfOrder({ lines, pulls, filesOf: files });
+
+const found = pairs([pr(1, "Fixes #10", { draft: true }), pr(2, "Fixes #20")]);
+ok(found.length === 1 && found[0].later === 2 && found[0].ahead === 1 && found[0].after === 10 && found[0].files.join() === "a.md",
+  "a ready pull request whose line merges after a line whose pull request is still open, the two changing one file, is listed with both", JSON.stringify(found));
+ok(pairs([pr(1, "Fixes #10"), pr(2, "Fixes #20", { draft: true })]).length === 0, "a later line's draft is not listed: two open pull requests that change one file are expected (#1180)");
+ok(pairs([pr(1, "Fixes #10"), pr(4, "Fixes #20")]).length === 0, "a ready later line that shares no file with the line ahead is not listed");
+ok(pairs([pr(1, "Fixes #10"), pr(3, "Fixes #30")]).length === 0 && pairs([pr(3, "Fixes #10"), pr(1, "Fixes #20", { own: false })]).length === 0,
+  "a line that waits on another's code (\"#10\", not \"after #10\") is the queue's to hold, not listed; a fork's pull request is no lane");
+ok(pairs([pr(4, "Part of #40"), pr(5, "Closes #50")]).map(p => `${p.later}>${p.ahead}`).join() === "5>4" && pairs([pr(6, "Fixes #10"), pr(4, "Fixes #20")]).length === 0,
+  "the line ahead is the one that names #n, whichever of its issues its pull request names; only the files both change count");
+ok(pairs([pr(1, "Fixes #10, fixes #11"), pr(2, "Fixes #20, fixes #60")]).length === 1 && pairs([pr(11, "Fixes #9"), pr(2, "Fixes #60")]).map(p => `${p.later}>${p.ahead}:${p.files}`).join() === "2>11:c.md",
+  "a pair is listed once, though its lines merge after two lines of the same pull request; \"after #n\" may name the open pull request #n itself", JSON.stringify(pairs([pr(1, "Fixes #10, fixes #11"), pr(2, "Fixes #20, fixes #60")])));
+const body = orderBody([{ later: 2, lines: [20], after: 10, ahead: 1, files: ["`x`\n- @someone", "b", "c", "d", "e", "f", "g"] }], "QUEUE.md");
+ok(/^- #2 \(the line of #20, after #10\) and #1, still open: both change `'x' - @someone`, `b`, `c`, `d`, `e` and 2 more\.$/m.test(body) && !/\n- @/.test(body) && orderBody([], "QUEUE.md") === null,
+  "the issue names each pair and the files both change, a name as a code span of plain text that opens no line of its own; none, and it closes", body);
+
+// filesOf, and the finding as the look reads it
+const routes = [];
+const gh = route => { routes.push(route); const n = /pulls\/(\d+)\/files/.exec(route)?.[1]; if (!n) throw new Error("no such route"); return /page=1$/.test(route) ? JSON.stringify((changed[n] ?? []).map(filename => ({ filename }))) : "[]"; };
+const got = [], add = (title, what, unread = null) => got.push({ title, what, unread });
+orderFinding({ repo: "o/r", manifest: null, pulls: [pr(1, "Fixes #10", { draft: true }), pr(2, "Fixes #20")], gh, read: () => queue }, add);
+ok(got.length === 1 && got[0].title === TITLES.order && /#2 \(the line of #20, after #10\) and #1/.test(got[0].what ?? "") && routes.every(r => /^repos\/o\/r\/pulls\/[12]\/files\?per_page=100&page=1$/.test(r)),
+  "the look's issue lists the pair, read from the progress file and the files GitHub lists for each pull request alone", JSON.stringify({ got, routes }));
+got.length = 0;
+orderFinding({ repo: "o/r", manifest: null, pulls: null, gh, read: () => queue }, add);
+orderFinding({ repo: "o/r", manifest: null, pulls: [pr(1, "Fixes #10"), pr(2, "Fixes #20")], gh: () => JSON.stringify([{ name: "a.md" }]), read: () => queue }, add);
+ok(got.length === 2 && got.every(g => g.title === TITLES.order && g.what === null && g.unread),
+  "pull requests not read, or a file of theirs not in GitHub's form, leave the issue as it stands, said: never a guess");
+ok((() => { try { filesOf("o/r", 1, () => JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}` })))); return false; } catch (e) { return new RegExp(`${FILES_MOST}`).test(e.message); } })(),
+  "a list of files GitHub may have cut is not read as whole");
+
+// ---- secret scanning off, in the core (#553, point 2) ----
+const said = [], ctx = (manifest = null) => ({ repo: "o/r", manifest, say: l => said.push(l) });
+const answer = (priv, scan, push) => route => (route === "repos/o/r" ? { body: { private: priv, ...(scan ? { security_and_analysis: { secret_scanning: { status: scan }, secret_scanning_push_protection: { status: push } } } : {}) } } : { why: "no such route" });
+const [off] = scanningOf(ctx(), answer(false, "enabled", "disabled"));
+ok(off.title === TITLES.scanning && off.owner === true && /^- Secret scanning's push protection: off\.$/m.test(off.what ?? "") && !/^- Secret scanning: off/m.test(off.what) && /o\/r\/settings\/security_analysis/.test(off.what),
+  "if secret scanning or its push protection is off in a public repository, the look's issue names the setting, the owner's to switch on (needs-owner)", JSON.stringify(off));
+const [on] = scanningOf(ctx(), answer(false, "enabled", "enabled")), [priv] = scanningOf(ctx(), answer(true, "disabled", "disabled"));
+ok(on.what === null && !on.unread && priv.what === null && !priv.unread, "both on closes the issue, and so does a private repository, where GitHub may bill them");
+said.length = 0;
+const [hidden] = scanningOf(ctx(), answer(false, null, null)), [none] = scanningOf(ctx(), () => ({ why: "GitHub answered 403" }));
+ok(hidden.what === null && /admins alone/.test(hidden.unread ?? "") && none.what === null && none.unread && said.length === 2 && said.every(l => /^Secret scanning was not read this run: /.test(l)),
+  "where GitHub shows the token no state, as it shows a job's, the run says it read nothing and the issue stays as it stands", JSON.stringify(said));
+const asked = [];
+scanningOf(ctx(), r => { asked.push(r); return answer(false, "enabled", "enabled")(r); });
+ok(asked.join() === "repos/o/r" && scanningOf(ctx("# Core manifest\n"), () => { throw new Error("read"); }).length === 0,
+  "it asks GitHub one read of the repository alone, and in a project nothing: the steps and the settings read it from the host");
+const states = { "secret-scanning": { given: false, said: "not given" }, "push-protection": { given: true, said: "given" } };
+ok(/^- Secret scanning \(Settings, Advanced Security\): not given\./m.test(settingsTask("o/r", states) ?? ""),
+  "in a project, the look's issue \"Settings only the owner gives\" names secret scanning where it is off");
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exitCode = 1;
