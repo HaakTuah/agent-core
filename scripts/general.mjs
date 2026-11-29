@@ -5,6 +5,8 @@
 // of the account the core is under (core-address.mjs), which the rules name only as the *owner's account*.
 // A word may name folders it is not read in ("outside"), and be matched in its own case ("case"), as a model's name
 // is, which stands in a tool's part alone (tasks/roles.md, "The rules name tiers, never a model"; #467).
+// A model is named by its family alone, in a tool's part too: its version or id fails wherever it stands (tools/claude.md,
+// "Name models by family alone"; core archive 81).
 // A word may also name folders ("added") whose dated records it reads only where a change adds a line, against the
 // commit --base names: there the owner is never "he" or "his" in new text, while older records stay as they were
 // (core archive 201). A line quoted with ">", the owner's own words, is not read. Without
