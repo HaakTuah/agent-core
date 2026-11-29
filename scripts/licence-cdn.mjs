@@ -10,6 +10,7 @@ const NETWORKS = { "unpkg.com": "", "cdn.jsdelivr.net": "npm/", "esm.sh": "" };
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u; // (npm's names: lowercase, digits and . _ ~ -)
 // (semver as npm writes it: no leading zeros, no build metadata, which npm drops from a lock file's version)
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9a-z-][0-9a-z.-]*)?$/iu;
+const ADDRESS = new RegExp(`(?:https:)?//(?:${Object.keys(NETWORKS).map((h) => h.replaceAll(".", "\\.")).join("|")})\\.?/[^\\s"'<>]*`, "giu");
 const REFERENCES = { amp: "&", commat: "@", sol: "/", colon: ":", period: ".", lowbar: "_", tilde: "~" };
 /** An attribute value as a browser reads it: the numeric and the few named character references an address may hold. */
 const decoded = (v) => v.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));?/giu, (m, d, h, n) => {
@@ -39,10 +40,15 @@ export function cdnScripts(text) {
   for (const [i, k] of starts.entries()) {
     // (each tag is read to the next "<script" at most, so a tag left open, or one in a comment or a value, neither hides the
     // tag after it nor makes the reading quadratic)
-    const tag = attributesOf(text, k + 7, starts[i + 1] ?? text.length);
+    const limit = starts[i + 1] ?? text.length, tag = attributesOf(text, k + 7, limit);
     const src = attribute(tag.attributes, "src");
-    const p = src === undefined ? null : packageOf(src);
-    if (p) found.set(`${p.name}@${p.version}`, p);
+    // (a tag cut off or left open is not read to its end, and a quote in it may hide the address of the next: every address of
+    // a listed host in its text is read as well, so such a tag fails closed)
+    const addresses = tag.end < 0 ? decoded(text.slice(k, limit)).match(ADDRESS) ?? [] : [];
+    for (const a of [...(src === undefined ? [] : [src]), ...addresses]) {
+      const p = packageOf(a);
+      if (p) found.set(`${p.name}@${p.version}`, p);
+    }
   }
   return [...found.values()];
 }
@@ -53,8 +59,9 @@ export function cdnScripts(text) {
 export function named(locks) {
   const set = new Set();
   for (const packages of locks) for (const [k, v] of Object.entries(packages ?? {})) {
-    const at = k.lastIndexOf("node_modules/");
-    if (at >= 0 && typeof v?.version === "string" && (v.name === undefined || v.name === k.slice(at + 13))) set.add(`${k.slice(at + 13)}@${v.version}`);
+    const at = /(?:^|\/)node_modules\/(?!.*node_modules\/)/u.exec(k)?.index ?? -1;
+    const tail = at < 0 ? "" : k.slice(k.indexOf("node_modules/", at) + 13);
+    if (at >= 0 && typeof v?.version === "string" && (v.name === undefined || v.name === tail)) set.add(`${tail}@${v.version}`);
   }
   return set;
 }
