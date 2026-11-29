@@ -64,7 +64,7 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   the jobs that run are the project's own pull-request jobs, as at any sync. Reason: the host's dependency review runs
   only on a pull request, so a read-only trial cannot see it; at release 6, both of the owner's games failed it at their
   syncs after the cut (#1310). Held by `scripts/trial-draft.mjs`, which reads the draft's checks beside those of the
-  project's `main` and gives no answer for a draft of a repository the core's owner does not own, behind a stop switch,
+  project's `main`, names apart one that passed on `main` with no run at all on the draft, holding nothing (#1599), and gives no answer for a draft of a repository the core's owner does not own, behind a stop switch,
   no longer a draft or pinned elsewhere, and by `scripts/release.mjs` with `scripts/release-trial.mjs` and `scripts/trial-draft-record.mjs`, which cut
   nothing where a check failed on the draft that passed on `main` or ran on the draft alone, or where the record holds fewer
   drafts than the owner's own projects found; that the draft merges no sooner, by the host, which merges no draft, and

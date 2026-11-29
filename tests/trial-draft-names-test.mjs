@@ -1,6 +1,7 @@
 // Tests of how the draft in a release's trial names each check (#1334; scripts/trial-draft-checks.mjs): by its
 // workflow and job, so one workflow's job stands for no other's; a workflow run failed with no failed job of its own a
-// check of its own; a skip after passing on main read through a rename or a move alone; a check tied to no workflow
+// check of its own; a skip after passing on main read through a rename or a move alone; a check passed on main with no
+// run at all on the draft named apart; a check tied to no workflow
 // or a status kept apart; and two checks on one name, in one commit or across the two, giving no answer. The rest:
 // tests/trial-draft-test.mjs. No call reaches the network, and no process is started. Node's own modules.
 //
@@ -49,4 +50,20 @@ ok(app.failed?.includes("CI: lint (no workflow)") && app.answer?.draftFailedAlon
   && /^two checks of main's newest commit and the draft meet on the name "audit \(could not start\)"/.test(labelled[0].why ?? "") && labelled[1].failed?.includes("audit (could not start)") && labelled[1].answer?.draftPassedAlone === 1
   && appStatus[0].answer?.draftSkippedAfter === 1 && appStatus[1].answer?.draftFailedAfter === 1 && /meet on the name "app"/.test(appStatus[2].why ?? ""),
   "  a check tied to no workflow named as a workflow's job or a workflow run's own failure, and a status named as any check, is kept apart under its own name, so it hides no skip or failure of it, and two checks meeting on one name from two workflows or jobs, in one commit or across main's and the draft's, give no answer, saying its mend", JSON.stringify([app, clash.why, crossed.why, statuses, statusRenamed.why, labelled, appStatus]));
+// (a check that passed on main with no run at all on the draft: a workflow whose pull_request `types:` leave out the
+// draft's events, or whose `paths:` keep it from starting, leaves no mark there; named apart, counted and held nowhere)
+const mainDocs = { mainFlows: [F("Types", 5, "success"), F("Paths", 6, "success"), F("CI", 7, "success")], mainRuns: [J("labelled", 5, "success"), J("docs", 6, "success"), J("lint", 7, "success"), J("old", 7, "failure")] };
+const noMark = at({ ...mainDocs, draftFlows: [F("CI", 8, "success")], draftRuns: [J("lint", 8, "success")] });
+const movedAway = at({ ...mainDocs, draftFlows: [F("CI checks", 8, "success"), F("Types", 9, "success"), F("Paths", 10, "success")], draftRuns: [J("lint", 8, "skipped"), J("labelled", 9, "skipped"), J("docs", 10, "success")] });
+const base = at({});
+// (a pull-request-only workflow's job of the same name hides no push's job; a draft check that ran under main's own name hides no other workflow's job of its job name)
+const sameJob = at({ mainFlows: [F("CI", 5, "success")], mainRuns: [J("test", 5, "success")], draftFlows: [F("PR checks", 6, "success")], draftRuns: [J("test", 6, "success")] });
+const twoLint = at({ mainFlows: [F("CI", 5, "success"), F("Other", 6, "success")], mainRuns: [J("lint", 5, "success"), J("lint", 6, "success")], draftFlows: [F("CI", 7, "success")], draftRuns: [J("lint", 7, "skipped")] });
+ok(JSON.stringify(noMark.absent) === JSON.stringify(["Types: labelled", "Paths: docs"]) && noMark.answer?.draftPassedBoth === 2 && !noMark.skipped.length
+  && JSON.stringify(Object.entries(noMark.answer)) === JSON.stringify(Object.entries({ ...base.answer, draftPassedBoth: 2 })) && base.absent.length === 0,
+  "  a check that passed on main with no run at all on the draft, a workflow its pull_request types or paths leave out, is named apart and changes no count, a failed one on main being no such check", JSON.stringify([noMark, base]));
+ok(movedAway.absent.length === 0 && movedAway.answer?.draftSkippedAfter === 2,
+  "  a check that passed on main and is skipped on the draft under a workflow renamed is no absent one, the skip being named as it was", JSON.stringify(movedAway));
+ok(JSON.stringify(sameJob.absent) === JSON.stringify(["CI: test"]) && JSON.stringify(twoLint.absent) === JSON.stringify(["Other: lint"]),
+  "  a job of the same name that ran in a workflow of the draft alone hides no job of main's, nor does a skipped one under a name main holds hide another workflow's job of its name", JSON.stringify([sameJob.absent, twoLint.absent]));
 done("the names of the draft's checks in a release's trial");
