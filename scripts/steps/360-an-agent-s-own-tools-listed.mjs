@@ -1,6 +1,6 @@
 // The step of setup/sync-notes/360-an-agent-s-own-tools-listed.md, which steps.mjs, beside this folder, loads with the rest in the order
 // of their names.
-import { coreOf, kitHooks, check as toolsCheck } from "../agent-tools.mjs";
+import { afresh, coreOf, kitHooks, check as toolsCheck } from "../agent-tools.mjs";
 import { listed, markOf, show } from "../agent-tools-entries.mjs";
 import { NOT_KIT_WHY, NO_COMMAND_WHY } from "../agent-tools-read.mjs";
 import { listing } from "../agent-tools-listing.mjs";
@@ -24,6 +24,8 @@ function reading(p) {
   let config = null;
   try { config = JSON.parse(p.read(file) ?? "null"); } catch { /* (read as no list, below) */ }
   if (p.read(".codex/config.toml") !== null && !installed("smol-toml")) return { unread: `The core's packages are not installed, so \`.codex/config.toml\` could not be read for the tools it configures: run \`if [ -f ${copyAt(p)}scripts/install.mjs ]; then node ${copyAt(p)}scripts/install.mjs; fi\`, then \`node ${copyAt(p)}scripts/steps.mjs\` again.` };
+  // (read as the commits stand now, as the check itself reads them, never as an earlier reading in this process saw "HEAD")
+  afresh();
   const head = readProject(p.root), list = listed(config, file) ?? { keys: new Set(), problems: [] };
   const { problems, missing, pins, sources } = toolsCheck(head, list, kitHooks(undefined, coreOf(p.manifest)), file);
   // (a hook whose command is not the kit's form, or of a type that runs no command, is weighed, below; any other source, a

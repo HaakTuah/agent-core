@@ -43,6 +43,7 @@
     "tests/agent-tools-case-test.mjs": "tools",
     "tests/git-objects-test.mjs": "tools",
     "tests/helper-call-test.mjs": "rest",
+    "tests/merge-report-test.mjs": "rest",
     "tests/work-saved-test.mjs": "rest",
     "tests/session-cost-test.mjs": "rest",
     "tests/queue-test.mjs": "rest",
