@@ -481,6 +481,10 @@ export const lockPathOk = (path) => path === "" || (!path.includes("\\") && path
 /** Whether a lock entry is a package an install puts into a folder: the one test for every reader of a lock file. */
 export const lockInstalled = (path) => path.includes("node_modules/");
 
+/** Whether a lock entry comes inside another's archive: marked inBundle, and naming no address of its own, since npm
+ *  fetches one that names one. */
+export const lockBundled = (entry) => entry?.inBundle === true && !entry.resolved;
+
 /** The name a lock entry's path installs it under: what follows the path's last "node_modules/". */
 export const lockName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);
 
@@ -511,15 +515,19 @@ export function lockRead(packages, workspaces) {
 /** The name and version a lock entry is known by, as "data", "fonts" and "accepted" name it, or undefined: its registry
  *  address's; or, for one bundled in another's archive (inBundle, naming no address of its own, so the archive brings
  *  it), the name its lock path gives and the lock's version, where that archive's own entry, the folder it lies in, is
- *  known so in turn, since the archive's integrity holds what it brings (#1605). A link is known by none, and so is a
- *  bundled entry whose "name" is not its folder's: npm writes one only for an alias, another package. */
-export function knownAs(packages, path) {
+ *  known so in turn, since the archive's integrity holds what it brings (#1605). That folder must be one an install
+ *  fetches: in a node_modules folder, and none of `own`, the folders a link names and the workspaces, which are the
+ *  project's own files whatever address the lock gives them. A link is known by none, and so is a bundled entry whose
+ *  "name" is not its folder's: npm writes one only for an alias, another package. */
+export function knownAs(packages, path, own = new Set()) {
   const entry = packages[path];
   if (!entry || entry.link) return undefined;
   const name = registryName(entry.resolved);
   if (name !== undefined) return { name, version: registryVersion(entry.resolved) };
   const cut = path.lastIndexOf("/node_modules/"), named = lockName(path);
-  if (entry.inBundle !== true || entry.resolved || cut < 0 || (entry.name !== undefined && entry.name !== named) || !knownAs(packages, path.slice(0, cut))) return undefined;
+  if (!lockBundled(entry) || cut < 0 || (entry.name !== undefined && entry.name !== named)) return undefined;
+  const folder = path.slice(0, cut);
+  if (!lockInstalled(folder) || own.has(folder) || !knownAs(packages, folder, own)) return undefined;
   return { name: named, version: entry.version };
 }
 
@@ -536,11 +544,12 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
   if (odd) throw new Error(`${lockPath} holds an entry at ${quotedAlone(odd[0]).slice(0, 200)} that is not written as npm writes one. Mend: write it anew with npm, never by hand: its install, given --package-lock-only`);
   const workspaces = workspacesIn(read("package.json"), posix.join(base, "package.json"));
   const shipped = ships ? shippedPaths(lock.packages, workspaces, (dir) => read(posix.join(dir, "package.json"))) : new Set();
+  const own = new Set([...workspaces, ...Object.values(lock.packages).filter((e) => e.link).map((e) => e.resolved)]);
   return lockRead(lock.packages, workspaces)
     .map(({ path, entry: target }) => {
       const entry = lock.packages[path];
       const name = lockName(path);
-      const known = knownAs(lock.packages, path);
+      const known = knownAs(lock.packages, path, own);
       return { name, version: target.version, license: target.license, resolved: entry.resolved, knownName: known?.name, knownVersion: known?.version, shipped: shipped.has(path), lockPath };
     });
 }
