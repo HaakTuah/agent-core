@@ -16,7 +16,7 @@ import { RUNNING } from "./review-codex.mjs";
 // each line stands on its own, with no quotes, as the count of reviews reads it)
 export const NEW_LINE = "⏎";
 export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
-export const FORM = form("Security");
+const FORM = form("Security");
 export const CHECKS = `fallback reviews, posts ${FORM}`;
 export const HIDDEN = `Codex open finding hidden. Mend: ${CHECKS}`;
 export function mendsFor(read) {
