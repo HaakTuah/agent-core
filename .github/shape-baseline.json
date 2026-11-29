@@ -19,6 +19,7 @@
     "changes"
   ],
   "grown": {
+    "process: tests/merge-report-test.mjs -> node:child_process": "What it guards is the hook as Claude Code runs it (#1181): its exit code, 2 to refuse a turn's end and 0 to let it end, and the reason it prints on stderr, which only a process of its own gives.",
     "process: tests/printer-test.mjs -> node:child_process": "What it guards is a program's output as a step's log reads it through the printer (#1356): what a program it starts prints on each stream, its exit code and signal, a stream that is a file, a start that fails, and checks.mjs run as a workflow runs it, which only another process gives.",
     "process: tests/look-split-test.mjs -> node:child_process": "What it guards is the default branch's history as git reads it (#1413, point 6): commits dated before and after the day the question moved to the look, a shallow clone and no repository, which only git writes.",
     "process: tests/tool-ways-test.mjs -> node:child_process": "What it guards is the entry-file check run as a project's workflow runs it, against a base: its exit code and what it prints with its mend, with a submodule only git's index holds, and the links and submodule of a scratch repository that only git writes.",
@@ -145,6 +146,7 @@
     "process: tests/git-objects-test.mjs -> node:child_process": true,
     "process: tests/held-test.mjs -> node:child_process": true,
     "process: tests/helper-call-test.mjs -> node:child_process": true,
+    "process: tests/merge-report-test.mjs -> node:child_process": true,
     "process: tests/holders-test.mjs -> node:child_process": true,
     "process: tests/host-test.mjs -> node:child_process": true,
     "process: tests/hostile-build-files-test.mjs -> scripts/check-runs.mjs": true,

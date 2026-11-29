@@ -225,7 +225,7 @@ export function projectAt(from) {
 }
 
 /** The commands of Claude Code's hooks (.claude/settings.json) for a core at another path than core/, as the starter
- *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, helper, stop }. Each reads its script
+ *  kit writes them for core/ (setup/template/claude-settings.json.tmpl): { start, helper, stop, report }. Each reads its script
  *  from main's own tree, never the working tree's (floor rule 3); where a submodule carries the core, from the library's
  *  commit main pins, read in the superproject's own module repository (`git rev-parse --git-path modules/<library>`),
  *  never in the library's folder, which a branch can commit as it likes (#930). The start first stops a session whose floor cannot be read at the path (tasks/repositories.md, "A
@@ -243,10 +243,11 @@ export function hookCommands(core) {
     start: `bash -c '[ -f ${dir}/${core.path}floor/security.md ] || { ${stop}; exit 0; }; f=$(${read("work-saved.sh")}) || { echo "Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on."; exit 0; }; bash -c "$f" work-saved start'`,
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     stop: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved stop'`,
+    report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
   };
 }
 
-/** The text of Claude Code's settings as the starter kit writes it (core/), with its three hooks' commands those for the
+/** The text of Claude Code's settings as the starter kit writes it (core/), with its four hooks' commands those for the
  *  copy at `core.path` (hookCommands), as a project whose manifest names another path holds them; unchanged where the
  *  path is core/, where `core` is null, or where the text has no such hook (an older kit's keeps its own). */
 export function hooksAt(text, core) {
@@ -256,6 +257,8 @@ export function hooksAt(text, core) {
     const hook = settings.hooks?.[event]?.[0]?.hooks?.[0];
     if (hook) hook.command = command;
   }
+  const report = settings.hooks?.Stop?.[0]?.hooks?.[1]; // (the merge-report hook, beside the work-saved one)
+  if (report) report.command = commands.report;
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
 

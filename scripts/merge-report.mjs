@@ -1,0 +1,114 @@
+// The merge-report hook ("A builder reports its merge when it happens" in roles/builder.md; #1181), for Claude Code:
+// as a builder's turn ends, it refuses the end once where the session's record shows its pull request put on
+// auto-merge and no check-in set since, so the builder stays to report the merge to the session that started it.
+// What it reads is the record alone (Claude Code's transcript, whose path the hook is given), never the host:
+// - auto-merge on: the last call that turned it on with no error (the GitHub tool's `enable_pr_auto_merge`, or
+//   `gh pr merge --auto` in a shell), with no call after it that turned it off (`disable_pr_auto_merge`,
+//   `gh pr merge --disable-auto`) or merged the pull request (`merge_pull_request`), each with no error;
+// - a check-in: a `send_later` call after it with no error, or a subscription to the pull request's activity
+//   (`subscribe_pr_activity`) standing at the end, whenever it was taken, since it wakes the builder until it is ended
+//   (`unsubscribe_pr_activity`);
+// - started by an orchestrator: the session's first message, its brief, names an orchestrator; a session whose brief
+//   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
+// A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
+// lines in the record (`isSidechain`) are not the builder's and are skipped.
+// It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot read
+// (no input, no record, a record past MAX bytes) lets the turn end too; a line that is no JSON is skipped.
+// Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
+// Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
+// writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
+//
+//   node core/scripts/merge-report.mjs --command    prints the hook's command as .claude/settings.json holds it (JSON)
+//   echo '{"transcript_path":"<the record>","stop_hook_active":false}' | node core/scripts/merge-report.mjs
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+
+// The hook's command, one line: main's copy of this script, given to node as text; where main holds none yet, or there
+// is no repository, the turn ends (as with helper-call.mjs).
+export const COMMAND = `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-replace-objects show refs/remotes/origin/main:core/scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e "$f"'`;
+
+// A record larger than this is not read: the turn ends.
+export const MAX = 64 * 1024 * 1024;
+
+export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
+  `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
+  `"A builder reports its merge when it happens"). Mend: subscribe to the pull request's activity where you can, ` +
+  `else set a check-in about 10 minutes out (send_later) and set it again at each check-in until the pull request ` +
+  `merges or closes; where it has merged, report the merge to that session now. Asked once: your next stop goes through.`;
+
+const short = name => (typeof name === "string" ? name.split("__").pop() : "");
+const words = content => (typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "");
+
+// What a shell command does to auto-merge: "on", "off", or null.
+function shell(command) {
+  if (typeof command !== "string" || !/\bgh\s+pr\s+merge\b/u.test(command)) return null;
+  if (/--disable-auto\b/u.test(command)) return "off";
+  return /--auto\b/u.test(command) ? "on" : null;
+}
+
+// What a call does, by its tool's name and input: "on", "off", "checkin", "subscribe", "unsubscribe", or null.
+export function kind(name, input) {
+  switch (short(name)) {
+    case "enable_pr_auto_merge": return "on";
+    case "disable_pr_auto_merge": case "merge_pull_request": return "off";
+    case "send_later": return "checkin";
+    case "subscribe_pr_activity": return "subscribe";
+    case "unsubscribe_pr_activity": return "unsubscribe";
+    case "Bash": return shell(input?.command);
+    default: return null;
+  }
+}
+
+// The record's text (JSON lines) read: { brief, calls }, the brief the first message's words (null where none) and the
+// calls the kinds of those that did something, in order, each with no error.
+export function read(record) {
+  const calls = [], failed = new Set();
+  let brief = null;
+  for (const line of String(record).split("\n")) {
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    if (!e || typeof e !== "object" || e.isSidechain === true) continue;
+    const content = e.message?.content;
+    if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
+    if (!Array.isArray(content)) continue;
+    for (const b of content) {
+      if (b?.type === "tool_use") calls.push({ id: b.id, kind: kind(b.name, b.input) });
+      else if (b?.type === "tool_result" && b.is_error === true) failed.add(b.tool_use_id);
+    }
+  }
+  return { brief, calls: calls.filter(c => c.kind && !failed.has(c.id)).map(c => c.kind) };
+}
+
+// Why the turn may not end, given the record's text, or null where it may.
+export function refusal(record) {
+  const { brief, calls } = read(record);
+  if (!brief || !/\borchestrator\b/iu.test(brief)) return null;
+  let on = -1, subscribed = false;
+  calls.forEach((c, i) => {
+    if (c === "on") on = i;
+    else if (c === "off") on = -1;
+    else if (c === "subscribe" || c === "unsubscribe") subscribed = c === "subscribe";
+  });
+  return on < 0 || subscribed || calls.slice(on + 1).includes("checkin") ? null : WHY;
+}
+
+// Why the turn may not end, given Claude Code's JSON for the hook (as text), or null where it may.
+export function verdict(text, read = file => fs.readFileSync(file, "utf8")) {
+  try {
+    const input = JSON.parse(text);
+    if (input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
+    if (fs.statSync(input.transcript_path).size > MAX) return null;
+    return refusal(read(input.transcript_path));
+  } catch { return null; }
+}
+
+// Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way).
+const direct = () => { try { return !process.argv[1] || [process.argv[1], fs.realpathSync(process.argv[1])].some(p => import.meta.url === pathToFileURL(p).href); } catch { return false; } };
+if (direct()) {
+  if (process.argv[2] === "--command") console.log(JSON.stringify(COMMAND));
+  else {
+    let why = null;
+    try { why = verdict(fs.readFileSync(0, "utf8")); } catch { /* no input to read: the turn ends */ }
+    if (why) { console.error(why); process.exitCode = 2; }
+  }
+}

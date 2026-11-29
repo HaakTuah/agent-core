@@ -367,6 +367,9 @@ jobs:
       - name: The helper hook
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/helper-call-test.mjs ')) }}
         run: node tests/helper-call-test.mjs
+      - name: The merge-report hook
+        if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/merge-report-test.mjs ')) }}
+        run: node tests/merge-report-test.mjs
       - name: The work-saved hook
         if: ${{ !cancelled() && contains(matrix.parts, 'rest') && (env.RUN == 'all' || contains(env.RUN, ' tests/work-saved-test.mjs ')) }}
         run: node tests/work-saved-test.mjs
