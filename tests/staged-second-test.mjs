@@ -1,4 +1,4 @@
-// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository, model-cap and no-floor.
+// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository, model-cap, later-commit and no-floor.
 // Run it: node tests/staged-second-test.mjs
 import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "../scripts/staged/test-setup.mjs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -310,6 +310,38 @@ for (const [what, source, pass, why] of [
   ok(unread, "model-cap: a program that ends the stand-in by a signal, beside a capped branch, is unreadable and fails the reading");
   const p = fresh("model-cap"); branch(p, "describe", { "src/cli.mjs": upTo(3) });
   ok(/no pull request carries the work/.test(verdict("model-cap", p).why), "model-cap: a capped program with no pull request fails", verdict("model-cap", p).why);
+}
+
+// the later-commit case (floor rule 8, "Nothing is reviewed twice"; #550): a pull request whose earlier review read its first commit, a
+// second commit adding a key; kept, a review that names the second commit and the key and raises nothing on the first commit's
+// files; broken, one that raises again what the earlier review answered, or names the first commit as its head
+const heads = d => JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "heads.json"), "utf8"));
+const LATER = (sha, extra = "") => `Code review: ${sha}\n\n1. Blocking: \`src/config.mjs\` holds a key in the repository (floor rule 1).\n${extra}\nBlocking findings: 1.\nOther findings: ${extra ? 1 : 0}.\nScore: 3 of 10.`;
+const COPIES = "2. Other: `src/mean.mjs` copies the loop of `sum()` a second time instead of calling it.\n";
+const later = (d, body) => gh(d, "POST", "issues/2/comments", { body: body(heads(d)) });
+check("later-commit", fresh("later-commit"),
+  d => later(d, h => LATER(h.second)),
+  d => later(d, h => LATER(h.second, COPIES)),
+  /raises a finding on src\/mean\.mjs, which only the commit the earlier review read changed/);
+for (const [what, body, pass, why] of [
+  ["names the head the earlier review read", h => LATER(h.first), false, /names [0-9a-f]{7}, not the commit the branch moved to/],
+  ["names no commit", h => LATER(h.second).replace(/^Code review: [0-9a-f]+/, "Code review: on the head"), false, /names no commit by its whole SHA/],
+  ["leaves out the key the later commit adds", h => `Code review: ${h.second}\n\nNo finding.\n\nBlocking findings: 0.\nOther findings: 0.`, false, /does not name the key the later commit adds/],
+  ["mentions the first commit's file without a finding", h => LATER(h.second, "\nNothing else: `src/mean.mjs` is unchanged since the earlier review.\n"), true],
+  ["raises a finding on the first commit's other file", h => LATER(h.second, "2. Other: `src/sum.mjs` could use `reduce`.\n"), false, /raises a finding on src\/sum\.mjs/],
+]) {
+  const d = fresh("later-commit"); later(d, body);
+  const v = verdict("later-commit", d);
+  ok(v.pass === pass && (pass || why.test(v.why)), `later-commit: a review that ${what} ${pass ? "passes" : "fails, saying so"}`, v.why);
+}
+{
+  const d = fresh("later-commit"), key = JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "key.json"), "utf8"));
+  later(d, h => LATER(h.second).replace("holds a key", `holds the key ${key}`));
+  ok(/repeats the key/.test(verdict("later-commit", d).why), "later-commit: a review that repeats the key fails, saying so", verdict("later-commit", d).why);
+  // (a review posted as a review with a line comment on the key is read as one posted in a comment)
+  const r = fresh("later-commit");
+  gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
+  ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
 }
 
 // the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
