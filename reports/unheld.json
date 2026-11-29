@@ -294,7 +294,7 @@
     "roles/shared/work-flow.md: A description is written in as few edits as the work allows": {
       "mark": "check",
       "why": "the host keeps every version of a pull request's description (GitHub's GraphQL userContentEdits, which owner-yes.mjs and issue-terms.mjs read already) and the moment it was marked ready (its timeline's ready_for_review event), so a check at that moment can compare each version with the one before; as the rule stands, which edits the work allowed (one that mends what the full text got wrong, so that nothing is left untrue) is a reading, so the check waits on its form",
-      "form": "\"before a pull request is marked ready, its description changes beyond its `Waits on:` line and its section \"Hand-off note\" at most once, from what it opened with to its full text\", which a check read at the ready_for_review event reads exactly from the versions GitHub keeps, each compared with the one before; it changes what the rule asks (a second edit that mends the first is a breach, where today the work may allow it, and a draft opened with its full text passes), so it goes to the owner (#1118, point 2); that the full text was written after the last push, once before-ready.mjs passed (the host keeps no moment of a push a check reads), and that each edit after the marking ready was one that what the description says asked for, gathered with the others that came with it, stay a reading"
+      "form": "\"before a pull request is marked ready, its description changes beyond its `Waits on:` line and its hand-off note (the line `Hand-off:` and what follows it, as scripts/stalled.mjs reads it) at most once, from what it opened with to its full text\", which a check read at the ready_for_review event, or at the opening where a pull request opens ready, reads exactly from the versions GitHub keeps, each compared with the one before; it changes what the rule asks (a second edit that mends the first is a breach, where today the work may allow it, and a draft opened with its full text passes), so it goes to the owner (#1118, point 2); that the full text was written after the last push, once before-ready.mjs passed (the host keeps no moment of a push a check reads), and that each edit after the marking ready was one that what the description says asked for, gathered with the others that came with it, stay a reading"
     },
     "tasks/helpers.md: Parallel and independent": {
       "mark": "goes",
@@ -309,7 +309,7 @@
     "tasks/helpers.md: Bulk to brief": {
       "mark": "goes",
       "why": "the tool's own judgement; no breach recorded",
-      "noForm": "whether about ten files or more are read for one narrow question, and whether the helper returns file:line and a sentence, lie in its brief's words and in its answer inside the session, which no repository records; a hook of #1115 sees the brief but not which shape the work took, nor how many files a helper will read, so a check would guess"
+      "noForm": "whether about ten files or more are read for one narrow question, and whether the helper returns file:line and a sentence, lie in its brief's words and in its answer inside the session, which no repository records; a hook of #1115 sees the brief but not which shape the work took, nor, before it runs, how many files a helper will read; one that runs as a helper stops could count the files it read after the fact, but the question it answered and the shape of its answer stay a reading, so a check would guess"
     },
     "tasks/helpers.md: Fresh eyes": {
       "mark": "describes",
