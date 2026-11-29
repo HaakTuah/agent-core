@@ -7,7 +7,7 @@ import { inProject } from "./guards.mjs";
 export const FILE = "scripts/holders";
 const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
-export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "setup/template/claude-settings.json.tmpl"]);
+export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 
 // One holder as an entry names it for the rule `key`: { kind, by, part }, the line of what is wrong, with its mend,

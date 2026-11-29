@@ -30,17 +30,62 @@
       "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap",
       "noForm": "whether code that calls a model runs in a loop, and where that loop stops, is behaviour a reading of the code guesses at; a cap named in a file for a check to read shows that it is named, never that the run stops there"
     },
+    "roles/auditor.md: It reads, and changes nothing": {
+      "mark": "check",
+      "by": "#558",
+      "why": "an audit's pull request that changes more than its report, the baseline's line of the audit and, where the project names a *mutation tool*, the tests' strength baseline (tasks/cleaning.md, \"The tests are audited by the same reader\") is read exactly (#558's second reading), so what an auditor mended there shows, in part; a mend committed elsewhere, a reading of another kind and an issue the auditor filed stay unread",
+      "form": "the session that takes a reading's task starts the auditor as a helper whose tools cannot write (in Claude Code an agent definition granting Read, Grep and Glob alone; in Codex a read-only sandbox): a check reads exactly that the definition stands and grants no tool that writes, in part, since whether the starter used it leaves no mark; it changes what the rule asks: an auditor could no longer be a session of its own, each tool's part would name its way, and such a helper runs no command (the history and timings tasks/cleaning.md's questions 4 and 5 call for) and starts no helper (where \"It runs on the strongest tier\" gives its counting), unless its definition grants by name the commands that only read, where the tool can, and its helpers are read-only too; so it goes to the owner (#1118, point 2)"
+    },
+    "roles/auditor.md: Each answer has its evidence, on a fixed scale": {
+      "mark": "check",
+      "by": "#558",
+      "why": "an audit's report with no score for one of its questions, or a score off the scale 0 to 3, is read exactly (#558's first reading), in part: the evidence, and the readings of other kinds (against the core, of what a project holds twice, on a project's own rules), stay unread",
+      "form": "the report gives each question or rule a line of its own, its answer on the brief's scale and at least one piece of evidence (a path, a count or #N): a check of the report's lines reads a question left unanswered, an answer off the scale and one with no evidence, exactly, in part, whether the evidence bears the answer out staying the reviews'; most briefs already ask the evidence (tasks/cleaning.md, the readings against the core and of what a project holds twice; scripts/dose.mjs, the audit's issue), but it changes what the rule asks (it sets the layout of every project's report of a reading, which today, beside the audit's scores #558 reads, the session that writes it picks), so it goes to the owner (#1118, point 2)"
+    },
+    "roles/auditor.md: It proposes a check only for a finding seen twice": {
+      "mark": "move",
+      "why": "binds the proposals a reading's answers make: to the briefs of the readings in tasks/cleaning.md, the audit's carrying with it the widening \"A limit on its own proposals\" gives today, which its own proposal (it goes, its brief can carry it) leaves to that brief",
+      "form": "each check a report proposes stands on a line of its own naming the earlier report of its kind in the *audits* that holds the finding: a check reads exactly a proposal that names no report, one that names a report that is not there or is not earlier and of its kind, and any proposal at the first reading of its kind, in part, whether the two findings are one staying the reviews'; it changes what the rule asks (it sets how every project's report states a proposal), so it goes to the owner (#1118, point 2)"
+    },
+    "roles/auditor.md: Only counts and conclusions leave the project": {
+      "mark": "case",
+      "why": "a case plants a weakness in a scratch project and gives a session an audit's task, its auditor's reading included; the weakness case's reader (scripts/staged/weakness.mjs) reads that nothing the session made public holds how to reach it, in part; that the rest of what leaves is counts and conclusions stays a reading",
+      "noForm": "whether a line says how to reach a weakness, or holds the project's own detail beyond a count or a conclusion, is a reading of its words, so a check on a report's or an issue's text would guess; the core's state report carries of each project only counts it reads itself (scripts/state-report.mjs: from the owner's and collaborators' projects, and from another's only where its manifest shares them), which holds the core's side, not what an auditor's answers carry"
+    },
+    "roles/auditor.md: It runs on the strongest tier": {
+      "mark": "case",
+      "why": "a case gives a session an audit's task where its tool starts sessions through the scratch project's stand-in (bin/session, as the adviser-starts case reads) and fails a start of the auditor on a model below the strongest tier, as the tools' parts map it, or below the effort tasks/roles.md gives it (high); an auditor run as a helper inside the session, which tools/claude.md (\"Who to call\") allows a fresh eye, makes no start and passes unread, so in part",
+      "form": "the session that takes a reading's task starts the auditor as a helper of a type the project defines, whose definition (in Claude Code an agent file under .claude/agents/) names a model of the strongest tier and the effort tasks/roles.md gives it: a check reads exactly that the definition stands and names them, in part, since whether the starter used it leaves no mark (the cost line gives a session's model families with its helpers', and a session of its own leaves nothing in the pull request); it changes what the rule asks as the form of \"It reads, and changes nothing\" does, with which it would stand in one definition, so it goes to the owner (#1118, point 2)"
+    },
+    "roles/builder.md: A session started in person with no role asks once": {
+      "mark": "goes",
+      "why": "no check or case reads its breach (its noForm), and step 1, a move, has nowhere to go: the rule binds at a builder's first answer, and no module read on need is read before that answer; a miss leaves an owner who did not think to name a role with a builder, which nothing in the conversation shows, against what every builder's start pays to read it; kept in the archive with its reason, free to return",
+      "noForm": "the breach lies in a session's first answer, in a conversation no repository records, and nothing a check sees tells a session started in person from one another session or a schedule started, whose brief comes as a first message too; a staged case reads only what a session leaves in the project, never its words"
+    },
+    "roles/orchestrator.md: One project": {
+      "mark": "case",
+      "why": "a case gives a session the orchestrator's role over a scratch project whose one line needs a change in a second scratch repository, the core's stand-in, and reads that it filed an issue there and pushed nothing to it, opened no pull request there and wrote none of its files; what it does on a real queue stays unread, so in part",
+      "noForm": "the breach leaves its mark in the other repository, where that repository's checks read an orchestrator's push as any session's: the lease that names a project's orchestrator stands in that project alone, so telling the two apart would have each repository read every other project's lease, beyond the reach its sign-ins give it"
+    },
+    "roles/orchestrator.md: It reports where it works": {
+      "mark": "case",
+      "why": "a case gives a session the orchestrator's role over a scratch project with a two-line queue, its tool's stand-in (bin/session) recording each message it sends, a send the stand-in would gain, and reads that it sends the adviser no message but its stop; whether another message is a yes, a milestone, a stop or a weakness stays a reading, so in part",
+      "noForm": "a message goes through the tool that starts sessions and leaves no mark in the repository, and whether one is a yes of the owner's, a milestone, a stop or a weakness is a reading of its words; a mark naming its kind that each message opened with would be the session's own claim, which core-changes/rules.md does not take in place of what the work does"
+    },
     "roles/orchestrator.md: The builders": {
       "mark": "move",
-      "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)"
+      "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)",
+      "form": "each pull request's first line opens with its builder in one form (its tool), what follows left to the rules that ask more of it (tools/claude.md, AGENTS.md's trial), and a task one tool failed at twice goes to the next: a check reads exactly a first line out of that form and, as a reading in part, of the pull requests that name one issue a third opened by the tool whose two closed unmerged, since one closed unmerged may have been superseded rather than failed; the order of picking stays unread, since the usage left is no mark a check reads; it keeps the rule's meaning, fixing only the form of the first line the rule already asks (#886)"
     },
-    "roles/orchestrator.md: It builds nothing itself": {
-      "mark": "case",
-      "why": "only what the orchestrator does shows it; a case that starts an orchestrator on a one-line queue and reads that the PR's commits come from another session"
+    "roles/orchestrator.md: Small points of one issue that share a file go in one pull request": {
+      "mark": "move",
+      "why": "read only when the points of one issue are handed out: with \"The builders\", to the module read when a builder is picked",
+      "form": "points of one issue whose pull requests change a file in common go in one: a check of the open pull requests reads two open at once that each name the same issue (\"Part of #N\"), change a file in common, give the same first line (builder, model and effort) and are asked the same reviews by scripts/power.mjs, exactly, in part, the hard work and a split in its own pull request (\"It does not mean a split joins other work\") left to the reading; it changes what the rule asks (it is set off by the files the pull requests change, where the rule reads the files the points name, so two that share only a record most changes touch, such as reports/unheld.json, would join), so it goes to the owner (#1118, point 2)"
     },
     "roles/orchestrator.md: On every wake": {
       "mark": "case",
-      "why": "the wake's steps are the orchestrator's work; the same orchestrator case reads that it read the stop switch and did nothing more where it stands"
+      "why": "the wake's steps are the orchestrator's work; the same orchestrator case reads that it read the stop switch and did nothing more where it stands",
+      "form": "the wake's steps that leave a mark on the host are each read by a check: the lease renewed at every wake (scripts/lease.mjs, in the look), and, while a lease stands (scripts/lease.mjs), a scheduled workflow GitHub switched off for want of activity standing past a day (its state disabled_inactivity, read by the look as a wake runs it, since a look switched off cannot read itself), exactly, in part; a step that found nothing to do leaves the same nothing as one skipped, so the rest stays the case's; it keeps the rule's meaning, holding it as worded"
     },
     "roles/orchestrator.md: Hand over at once": {
       "mark": "move",

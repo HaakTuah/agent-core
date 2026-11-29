@@ -14,7 +14,8 @@ import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { listed } from "../scripts/agent-tools-entries.mjs";
-import { run, project, withPlugins, withHook, listing, PLUGIN, KIT, MAIN_HOOK, TREE_HOOK, pr, git, asserting } from "../scripts/agent-tools-scratch.mjs";
+import { fetchedBy } from "../scripts/hook-source.mjs";
+import { run, project, change, withPlugins, withHook, listing, PLUGIN, KIT, MAIN_HOOK, TREE_HOOK, pr, git, asserting } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -133,6 +134,18 @@ const promptWeigh = notDone(project({ ".claude/settings.json": promptSettings, .
 ok(promptWeigh.includes("whether it does is a security judgement, not a mend") && promptWeigh.includes("never taking one out before then") && promptWeigh.includes('("from": "the working tree")') && !promptWeigh.includes("take out what nobody meant"),
   "a listed prompt hook is given to a task weighed by a security judgement, marked \"the working tree\", never a mend that takes it out", promptWeigh);
 ok(!notDone(project({ ".claude/settings.json": promptSettings, ...listing({ kind: "hook", name: promptName, publisher: "this project", from: "the working tree" }) }), step).length, "and reads done once marked");
+// (read again in the same process after a commit that brings a kit hook and the script it fetches, as a sync's pull request
+// does, the step reads the commit as it stands, never an earlier reading's "HEAD", which held no such file)
+{
+  const kit = JSON.parse(KIT), scripts = Object.values(kit.hooks).flat().flatMap(g => g.hooks).map(h => fetchedBy(h.command));
+  const synced = project({ ".claude/settings.json": { ...kit, hooks: {} } });
+  const first = notDone(synced, step);
+  change(synced, { ".claude/settings.json": KIT, ...Object.fromEntries(scripts.map(f => [f, "exit 0\n"])) });
+  git(synced, "add", "-A");
+  git(synced, "commit", "-q", "-m", "sync");
+  const again = notDone(synced, step);
+  ok(!first.length && !again.length, "and reads done again after a commit that brings the kit's hook and its script, read in the same process", JSON.stringify(again));
+}
 ok(listed({ lockfiles: [] }, "c") === null, "a config with no \"agentTools\" holds no list");
 passes(run(project({ ".gitignore": ".claude/settings.local.json\n", ".claude/settings.local.json": { enabledPlugins: { "helper@example-market": true } }, ...listing() })), "a settings.local.json git ignores is a person's own, and not read");
 fails(run(pr(project({ ".mcp.json": { mcpServers: { files: { command: "files-server" } } }, ...listing({ kind: "server", name: "files", publisher: "Example Tools", version: "2.0.0" }) }), { "checks/licences.json": { lockfiles: [] } })),

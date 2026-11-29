@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { differences, fresh, kind } from "../scripts/fresh.mjs";
-import { TEMPLATES } from "../scripts/init.mjs";
+import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { heldKitIn, declare } from "../scripts/steps-kit.mjs";
 import { STEPS, notDone, project, report } from "../scripts/steps.mjs";
 import { READ_MOST } from "../scripts/own-files.mjs";

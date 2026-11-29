@@ -28,3 +28,11 @@ merges, not the building").
 - a reviewer: the PR, ready; back, findings, each blocking or not.
 - the stand-in: a point left open; back, the owner's likely answer, sure or unsure.
 - the design session: a rule the owner's words leave open; back, the rule.
+
+**A builder reports its merge when it happens** (#1181). By default a builder whose PR is on auto-merge stays until it
+merges, then tells whoever started it, woken by the host's events on the PR where it can be, else by a
+check-in about 10 minutes out, set again until it merges or closes. The one condition that changes it: one no
+orchestrator started stops as now. It does not mean a sleep, a poll or a check-in on the owner's computer (floor rule
+8), nor that the orchestrator sets no wakes.
+Reason: #1155's merge waited 42 minutes for the orchestrator's next wake, idling the lines behind it. Held by Claude's
+Stop hook, `scripts/merge-report.mjs`; elsewhere, by nothing yet.
