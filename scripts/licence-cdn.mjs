@@ -37,17 +37,17 @@ export function packageOf(src) {
 export function cdnScripts(text) {
   const found = new Map();
   const starts = [...scriptStarts(text)];
-  let cut = false; // (whether the tag before was cut off at the next start)
+  let cut = false; // (whether a tag before was cut off at the next start: from the first, every span is searched for addresses)
   for (const [i, k] of starts.entries()) {
     // (each tag is read to the next "<script" at most, so a tag left open, or one in a comment or a value, neither hides the
     // tag after it nor makes the reading quadratic)
     const limit = starts[i + 1] ?? text.length, tag = attributesOf(text, k + 7, limit);
     const src = attribute(tag.attributes, "src");
     // (a tag cut off or left open is not read to its end, and a "<script" in a quoted value cuts the tag it stands in short of
-    // its src: every address of a listed host in the text of such a tag, and of the tag after it, is read as well, so they
+    // its src: every address of a listed host in the text of such a tag, and of each tag after it, is read as well, so they
     // fail closed)
     const addresses = tag.end < 0 || cut ? decoded(text.slice(k, limit)).match(ADDRESS) ?? [] : [];
-    cut = tag.end < 0;
+    cut ||= tag.end < 0;
     for (const a of [...(src === undefined ? [] : [src]), ...addresses]) {
       const p = packageOf(a);
       if (p) found.set(`${p.name}@${p.version}`, p);
