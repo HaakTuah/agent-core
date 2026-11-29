@@ -36,8 +36,8 @@ const gitIn = dir => args => execFileSync("git", args, { cwd: dir, encoding: "ut
 // wherever it stands, an account being no part of what the look may log.
 export const loginsMasked = text => text.replace(/\/collaborators\/[^/\s"]+/gu, "/collaborators/<login>");
 export const routeSaid = route => loginsMasked(route.split("?")[0]);
-const ghApi = (route, head = false) => {
-  const r = spawnSync("gh", ["api", ...(head ? ["-i"] : []), route], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 60000 });
+export const ghApi = (route, head = false, run = spawnSync) => {
+  const r = run("gh", ["api", ...(head ? ["-i"] : []), route], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 60000 });
   if (r.status !== 0) throw new Error(`gh could not read ${routeSaid(route)}: ${loginsMasked(String(r.stderr ?? r.error)).trim().slice(0, 200)}`);
   return r.stdout;
 };
