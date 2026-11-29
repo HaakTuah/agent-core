@@ -3,8 +3,8 @@
 // *progress file* merges "after #n", while an open pull request of that line ahead changes a file it changes too
 // (tasks/planning.md, "One at a time orders the merges, not the building"; roles/shared/work-flow.md, "Lanes beside
 // the main lane"). Two open pull requests that change one file are expected; only such a pair is listed. Beside them,
-// a lane stacked on another's: an open pull request of this repository's own branches that merges into a branch other
-// than the default one (roles/shared/work-flow.md, "The next task" and "Work from `main`"). Read exactly:
+// a pull request off the default branch: an open one of this repository's own branches that merges into a branch
+// other than the default one (roles/shared/work-flow.md, "The next task" and "Work from `main`"). Read exactly:
 // the lines as queue.mjs reads them, the pull requests of this repository's own branches as look-pulls.mjs gives them,
 // each joined to its line by the issues its description names as its own (owner-yes.mjs's issuesOf), and the files
 // each changes as GitHub lists them, and the branch each merges into beside the default one, as the pull request gives
@@ -46,9 +46,10 @@ export function outOfOrder({ lines, pulls, filesOf }) {
   return pairs;
 }
 
-// Each lane stacked on another's: { number, base }, an open pull request of this repository's own branches whose base,
-// a branch's name, is not the default branch; one whose base or default branch the host gives as no name is not read.
-export function stacked(pulls) {
+// Each pull request off the default branch: { number, base }, an open one of this repository's own branches whose
+// base, a branch's name, is not the default branch; one whose base or default branch the host gives as no name is not
+// read.
+export function offDefault(pulls) {
   const named = b => typeof b === "string" && b !== "";
   return pulls.filter(p => p.own && whole(p.number) && named(p.base) && named(p.trunk) && p.base !== p.trunk).map(p => ({ number: p.number, base: p.base }));
 }
@@ -56,8 +57,8 @@ export function stacked(pulls) {
 // A file's name as the issue quotes it: a code span of plain text, never markup.
 const quoted = name => `\`${plain(name).replace(/`/g, "'")}\``;
 
-// The issue's body, given the pairs, the progress file's path and the stacked lanes; null, which closes it, where there
-// are neither.
+// The issue's body, given the pairs, the progress file's path and the pull requests off the default branch; null,
+// which closes it, where there are neither.
 export function orderBody(pairs, file, lanes = []) {
   if (!pairs.length && !lanes.length) return null;
   return [...(pairs.length ? [`Ready pull requests that would merge out of order (\`core/scripts/look.mjs\`; the core's tasks/planning.md, "One at a time orders the merges, not the building"): each one's line in the *progress file* (\`${plain(file)}\`) merges after a line whose pull request is still open, and the two change a file in common. Each is a task an agent takes alone: the later one's auto-merge goes off, or it goes back to draft, until the one ahead has merged; then it brings its branch up to date and answers its checks and reviews on the result.`,
@@ -85,7 +86,7 @@ export function orderFinding({ repo, manifest, pulls, gh = ghApi, read }, add) {
     const queue = progressRead(manifest, read);
     if (queue.unread) return add(TITLES.order, null, queue.unread);
     const seen = new Map(), files = n => (seen.has(n) ? seen.get(n) : seen.set(n, filesOf(repo, n, gh)).get(n));
-    add(TITLES.order, orderBody(outOfOrder({ lines: linesOf(queue.text), pulls, filesOf: files }), queue.file, stacked(pulls)));
+    add(TITLES.order, orderBody(outOfOrder({ lines: linesOf(queue.text), pulls, filesOf: files }), queue.file, offDefault(pulls)));
   } catch {
     add(TITLES.order, null, "the progress file or the files a pull request changes could not be read");
   }

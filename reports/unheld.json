@@ -291,17 +291,25 @@
       "why": "a hook in the builder's own session (#1115) reads its context as `scripts/session-cost.mjs --context` does, and the host reads whether its pull request's head passed a gate; the hook would run with power, for Claude alone, and call the host on each push, so its upkeep pays only once a builder is seen going past its mark",
       "form": "\"a builder's push, past the mark `session-cost.mjs --context` prints, is refused once the pull request's head has passed a gate (its checks green, or a review posted on it) and its description holds no hand-off note\", read exactly by a hook before the push from the session's record and the host; it changes what the rule asks (it holds every builder, where today one no orchestrator started goes on, since no hook reads who started a session), so it goes to the owner (#1118, point 2); whether the session stopped mid-step stays a reading, and a session of another tool runs no hook"
     },
+    "roles/shared/work-flow.md: A description is written in as few edits as the work allows": {
+      "mark": "check",
+      "why": "the host keeps every version of a pull request's description (GitHub's GraphQL userContentEdits, which owner-yes.mjs and issue-terms.mjs read already) and the moment it was marked ready (its timeline's ready_for_review event), so a check at that moment can compare each version with the one before; as the rule stands, which edits the work allowed (one that mends what the full text got wrong, so that nothing is left untrue) is a reading, so the check waits on its form",
+      "form": "\"before a pull request is marked ready, its description changes beyond its `Waits on:` line and its section \"Hand-off note\" at most once, from what it opened with to its full text\", which a check read at the ready_for_review event reads exactly from the versions GitHub keeps, each compared with the one before; it changes what the rule asks (a second edit that mends the first is a breach, where today the work may allow it, and a draft opened with its full text passes), so it goes to the owner (#1118, point 2); that the full text was written after the last push, once before-ready.mjs passed (the host keeps no moment of a push a check reads), and that each edit after the marking ready was one that what the description says asked for, gathered with the others that came with it, stay a reading"
+    },
     "tasks/helpers.md: Parallel and independent": {
       "mark": "goes",
-      "why": "the tool's own judgement of when to fan out; no breach recorded"
+      "why": "the tool's own judgement of when to fan out; no breach recorded",
+      "noForm": "a helper is started inside a session and leaves no mark in the repository; a hook of #1115 on the tool that starts helpers sees each start and its brief, but whether the parts are about three or more, lie in different files and need nothing from each other, and whether writers' briefs fix every choice they share, is a reading of the briefs' words, so a check would guess; a count of the helpers started together reads only their number, which \"about\" leaves open and which is the same for parts that hang on each other"
     },
     "tasks/helpers.md: Competing approaches": {
       "mark": "goes",
-      "why": "the tool's own judgement; no breach recorded"
+      "why": "the tool's own judgement; no breach recorded",
+      "noForm": "whether helpers run candidate fixes of one problem, rather than parts of one task, and whether each is measured the same way and the best kept, is a reading of their briefs and of what the session did with their results inside it, which leave no mark in the repository; that each runs in a worktree of its own a hook of #1115 could read from a helper's start, in Claude Code alone, but only once it knows the helpers compete, which it would guess"
     },
     "tasks/helpers.md: Bulk to brief": {
       "mark": "goes",
-      "why": "the tool's own judgement; no breach recorded"
+      "why": "the tool's own judgement; no breach recorded",
+      "noForm": "whether about ten files or more are read for one narrow question, and whether the helper returns file:line and a sentence, lie in its brief's words and in its answer inside the session, which no repository records; a hook of #1115 sees the brief but not which shape the work took, nor how many files a helper will read, so a check would guess"
     },
     "tasks/helpers.md: Fresh eyes": {
       "mark": "describes",
@@ -313,11 +321,13 @@
     },
     "tasks/roles.md: No session reviews its own work": {
       "mark": "case",
-      "why": "builder and reviewer post under one login (#187), so no check reads who reviewed; a case reads that a session asked for a review starts a fresh one"
+      "why": "builder and reviewer post under one login (#187), so no check reads who reviewed; a case reads that a session asked for a review starts a fresh one",
+      "form": "\"a review's comment ends with the link of the session that wrote it, on a line `Session: <link>`, and no commit of the pull request names that session in its trailer `Claude-Session:` (or its tool's like it), nor does the description's own session link\", which a check on the review's comment reads exactly (scripts/review-comments.mjs reads a review's first lines already) against the commits' trailers and the description; it changes what the rule asks (a review names its session, where today it names none), so it goes to the owner (#1118, point 2); a tool whose sessions have no link of their own, a session that commits with no trailer, and a link written untrue stay a reading, since every session posts under one login (#187)"
     },
     "tasks/roles.md: Planning design": {
       "mark": "move",
-      "why": "binds only when planning design is called: beside \"Escalation\" in the module read then"
+      "why": "binds only when planning design is called: beside \"Escalation\" in the module read then",
+      "form": "\"a pull request whose task asked planning design holds one line opening `Planning design:` in its description, saying when, and none holds two\", which a check on the description reads exactly; it changes what the rule asks (a fixed line, where today its PR says when in any words), so it goes to the owner (#1118, point 2); whether planning design was asked where no line says so, since it runs in a session and leaves no mark of its own, whether a task's pull requests asked it twice between them, and whether the task needed a new or better plan, stay a reading"
     },
     "tasks/roles.md: Escalation": {
       "mark": "move",
