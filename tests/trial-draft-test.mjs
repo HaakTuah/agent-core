@@ -65,7 +65,7 @@ ok(heldJob.answer && pushOnly.answer && mainOnly.answer && heldBeside[0].skipped
 ok(gate.answer?.draftGated === 1 && gate.gated.join() === "dependency review" && gate.failed.length === 0, "  a check the builder named as failing for being a draft is counted apart and named apart", JSON.stringify(gate));
 const gatedSkip = readDraft("o/p", "7", TRIED, ["dependency review"], host({ skipReview: "after" }));
 ok(gatedSkip.answer?.draftGated === 1 && gatedSkip.answer.draftSkippedAfter === 0 && gatedSkip.gated.join() === "dependency review" && gatedSkip.skippedAfter.length === 0,
-  "  so is one it named as skipping after passing on main", JSON.stringify(gatedSkip));
+  "  so is one it named as skipping after passing on main, for being a draft or for its own event or path condition, which holds the cut unnamed (heldBeside above); that its condition stood before the sync is its builder's reading, held by no test", JSON.stringify(gatedSkip));
 ok(many.answer?.draftPassedAlone === 150 && unstarted.answer?.draftFailedAlone === 2 && unstarted.failed.includes("audit (could not start)") && unstartedBoth.answer?.draftFailedBoth === 1 && !unstartedBoth.failed.includes("audit (could not start)"),
   "  every page of the checks is read, and a workflow that could not start counts as failed: on the draft alone the release's, on main too standing before", JSON.stringify([many.answer, unstarted.failed, unstartedBoth.answer]));
 
