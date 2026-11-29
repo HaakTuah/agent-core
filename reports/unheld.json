@@ -332,7 +332,7 @@
     "tasks/roles.md: Escalation": {
       "mark": "move",
       "why": "binds only after a builder failed twice: to the module read then, with \"Don't loop\"",
-      "noForm": "the rule allows a step and binds no deed a record shows: whether a problem beat a builder twice happens inside its session, and a fresh solver starts as any helper or session does, so a hook of #1115 sees a start but not the two tries before it; a brief that named the tries (as \"Don't loop\" in roles/shared/how-to-work.md asks: the problem, what was tried, the files and lines) would show only that it was written, never that they failed; and whether the builder checked the solver's answer before it applied it is a reading of its work"
+      "noForm": "the rule allows a step and binds no deed a record shows: whether a problem beat a builder twice happens inside its session, and a fresh solver starts as any helper or session does, so a hook of #1115 sees a start but not the two tries before it; a brief that named the tries (as \"Don't loop\" in roles/shared/how-to-work.md asks: the problem, what was tried, the files and lines) would show only that it was written, never that they failed; and whether the builder applied the solver's answer and checked it is a reading of its work"
     },
     "floor/topics/accounts.md: 19. Accounts, roles and a server": {
       "mark": "check",
@@ -367,7 +367,7 @@
     "floor/topics/dependencies.md: A new one is taken in an order": {
       "mark": "check",
       "why": "the lookup (scripts/lookup.mjs) prints already, for each package a pull request brings new, how many packages it brings with it, and the licence check's config names under \"ships\" the package.json files whose runtime dependencies ship, so a check beside the lookup could read that number in the description; as the rule stands the count may be said in any words, so the check waits on its form; the order of platform, tool and library is the session's judgement of the job",
-      "form": "\"a pull request that brings a package new to every lock file of its base, as a runtime dependency of a package.json the licence check's config names under `ships`, holds for each the line `Brings: <name>, <n> packages`, n as the lookup printed it\", which the lookup reads exactly from the description beside what it prints; it changes what the rule asks (a fixed line, where today its pull request says how many in any words), and it is a rule of the floor, so it goes to the owner (#1118, point 2; floor rule 3); a project that names nothing under `ships` while something of it ships, and whether what the platform brings or a tool that only runs would have done the job before a library, stay a reading"
+      "form": "\"a pull request that brings a package new to every lock file of its base holds for each the line `Brings: <name>, <n> packages`, n as the lookup printed it, where the package is a runtime dependency of a package.json the licence check's config names under `ships`, or stands in a PyPI requirements file or a NuGet lock file the lookup reads\", which the lookup reads exactly from the description beside what it prints; it changes what the rule asks in two ways, so it goes to the owner (#1118, point 2; floor rule 3, since it is a rule of the floor): a fixed line, where today its pull request says how many in any words; and, since a PyPI or NuGet file holds no mark of what ships, a line for every package new there, where today only what ships needs one; a project that names nothing under `ships` while something of it ships, a package from a registry the lookup does not read, and whether what the platform brings or a tool that only runs would have done the job before a library stay a reading"
     },
     "floor/topics/what-ships.md: A program installed on a user's machine": {
       "mark": "check",
@@ -748,7 +748,7 @@
     "tools/claude.md: Fable's usage runs out first": {
       "mark": "move",
       "why": "binds only when Fable is called: to the escalation and planning lines it names",
-      "noForm": "what needs judgement is a reading of the work, and the steps the map gives Fable (escalation's last step, planning design) are reached in a session's own words, named in no fixed form a call carries; that Fable was unavailable shows only in the failed call's answer, in no fixed form, so a hook that set the next call, Opus at high, against it would guess"
+      "noForm": "what needs judgement is a reading of the work, and the steps the tier table of tasks/roles.md gives the scarce top, which Claude's map names Fable (planning design, escalation's last step, work the owner gives it by name) are reached in a session's own words, named in no fixed form a call carries; that Fable was unavailable shows only in the failed call's answer, in no fixed form, so a hook that set the next call, Opus at high, against it would guess"
     },
     "tools/claude.md: Who to call": {
       "mark": "goes",
