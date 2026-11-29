@@ -82,7 +82,7 @@ const closesGaps = body => {
 const labelled = label => { const l = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); return `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*${l}\\*\\*|${l}(?!\\*))[ \\t]*`; };
 const opens = (body, label) => new RegExp(`${labelled(label)}\\S`, "mu").test(body);
 
-// The heading's end of the record of what a project would be built on today (tasks/choices.md, "What the project would
+// The heading's end of the record of what a project would be built on today (tasks/moves.md, "What the project would
 // be built on today"; #515), whose line "The suggestion:" names the issue filed to the project's owner.
 export const TODAY = /judged again as if written today\s*$/u;
 

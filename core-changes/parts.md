@@ -10,7 +10,7 @@ Read in the core by whoever replaces a part of the core, weighs one, fixes a bug
   it on the owner's word: whoever takes that line replaces the part, and from then on the core follows the tool's
   releases by `tasks/updates.md` in place of keeping a version of its own. "The same level or better" is shown: the tool
   and the part run on the same inputs (the core's own repository, the projects the upgrade test writes of each kind, and
-  the part's own fixtures), and the pull request states what each found that the other did not, as `tasks/choices.md`
+  the part's own fixtures), and the pull request states what each found that the other did not, as `tasks/moves.md`
   asks of a trial. Where the tool defines the thing otherwise than the core (what a copy is, what counts as a branch),
   its definition is taken unless the comparison shows it worse for what the rule is for, and the pull request says
   which; and that pull request adds a sync note whose step has a project's list for that check written anew at the sync

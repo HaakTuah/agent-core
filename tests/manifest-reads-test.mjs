@@ -72,6 +72,9 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(placeOf("repositories.md", plain).take === false && placeOf("repositories.md", { ...plain, oneRepository: false }).take === true && placeOf("repositories.md", { ...plain, oneRepository: null }).choice === true, "the module of several repositories is placed by the Core line, and asked where it cannot be read");
   ok(placeOf("screens.md", { ...plain, screen: true }).take === true && placeOf("screens.md", plain).choice === true && placeOf("planning.md", plain).choice === true, "a screen's file takes the module of screens; with none, and for a module no fact decides, it is taken by choice and asked");
   const names = ["a.md", "game-design.md", "planning.md", "repositories.md", "x.md"];
+  const split = (list, more) => toPlace(kit(list, more), ["choices.md", "moves.md"], plain).map(l => `${l.name}:${l.take}:${!!l.choice}:${l.why}`).join();
+  ok(split("`choices.md`") === "moves.md:true:false:split from choices.md, which it takes" && split("`a.md`", "Not taken: `choices.md`.\n") === "moves.md:false:false:split from choices.md, which it leaves out"
+    && split("`a.md`") === "choices.md:true:true:undefined,moves.md:true:true:undefined", "a module split from one the list takes is taken with it, and left out with it, never asked; where that one is placed by neither, it is placed as any");
   ok(toPlace(kit("all"), names, plain).length === 0 && toPlace(kit("everything"), names, plain) === null, "a list that says all places nothing, and one that cannot be read gives null, never a guess");
   const left = toPlace(kit("`a.md`", "Not taken: `x.md`.\n"), names, plain);
   ok(left.map(l => l.name).join() === "game-design.md,planning.md,repositories.md", "a module the line Not taken names, with no reason too, is never placed", JSON.stringify(left));
