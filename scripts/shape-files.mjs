@@ -9,10 +9,10 @@ import path from "node:path";
 import os from "node:os";
 import { inProject } from "./guards.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
+import { SAFE } from "./revision.mjs";
 
 // ---- the project's files ----
 
-const SAFE = ["-c", "core.fsmonitor=false"];
 export const git = (args, opts = {}) => execFileSync("git", [...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"], ...opts });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
 const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);

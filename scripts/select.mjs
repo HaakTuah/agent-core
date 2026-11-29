@@ -31,6 +31,7 @@ import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { selection } from "./select-reach.mjs";
 import { copyOf, pinsOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
+import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 
 class Refused extends Error {}
@@ -80,9 +81,9 @@ function options(rest, self) {
 // The base SELECT_BASE names, checked to be a commit here; "" where none is told.
 function baseOf() {
   const base = process.env.SELECT_BASE || "";
-  let known = true;
-  if (base) try { git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]); } catch { known = false; }
-  if (base && (!/^\w[\w./^~-]*$/u.test(base) || !known)) refuse(`SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history");
+  let known = REVISION.test(base);
+  if (base && known) try { git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]); } catch { known = false; }
+  if (base && !known) refuse(`SELECT_BASE (${JSON.stringify(base).slice(0, 80)}) is no commit here`, "set it to the pull request's base, such as origin/main fetched first, or HEAD^1 of the merge a pull request's run checks out with two commits of history");
   return base;
 }
 
