@@ -1,6 +1,6 @@
 {
   "rule": "tasks/cleaning.md: In the core's own repository",
   "mark": "goes",
-  "why": "binds only the core's own audit, whose issue scripts/dose.mjs writes with it already (\"is also given what node scripts/read-total.mjs --candidates prints\")",
-  "noForm": "the list read-total.mjs --candidates prints moves with the last 30 merged pull requests, so a check run later cannot rebuild the one the reader was shown; that the reader was given it lies in its brief, inside the session that started it; and whether a part of a file is all most of its readers need is a reading"
+  "why": "binds only the core's own audit, whose issue scripts/dose.mjs writes with it already (\"is also given what node scripts/read-total.mjs --candidates prints\"), as \"A cut or a join lowers the total read\" says too",
+  "form": "\"the core's audit report gives each file `node scripts/read-total.mjs --candidates` prints at the audit's base a line of its own, opening with the file's path, then `a part is enough` or `read whole`\", which a check reads exactly against the list rebuilt at that base (its tree and the last 30 pull requests merged into its history fix it); it changes what the rule asks (a fixed line for each file, where today the reader says it in any layout), so it goes to the owner (#1118, point 2); that the reader was given the list, which lies in its brief, and whether a part is all most of its readers need stay a reading"
 }
