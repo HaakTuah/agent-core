@@ -3,9 +3,10 @@
 // GitHub's API through gh, for the repository origin's address names: issues switched on, and the account gh is signed
 // in as may write them (triage or more), or, for an app's token such as GitHub's job's, the job's workflow grants it
 // `issues: write` (asked()). Switched off, not reachable for that account (GitHub answers that it finds no such
-// repository), no right to write, or a host without them (an origin not on github.com) all count as no. An origin that is
-// none or a folder names no host, so nothing is asked, as below (#1361, point 17). Only an answer decides: where gh is not installed, answers for no account, answers for an app's token whose job's grant
-// is not read here, or gives no answer at all (no network, a rate limit, a fault of GitHub's), nothing is asked, so that
+// repository), no right to write, or a host without them (an origin not on github.com) all count as no. An origin that
+// is none or a folder names no host, so nothing is asked, as below (#1361, point 17). Only an answer decides: where gh
+// is not installed, answers for no account, answers for an app's token whose job's grant is not read here, or gives no
+// answer at all (no network, a rate limit, a fault of GitHub's), nothing is asked, so that
 // a passing fault never moves the inbox, and it says what to ask with the session's own GitHub tools. It prints where
 // the inbox is and, where the place must change, the mend, worded so a session acts on it with no rule file open; one
 // place at a time, the open files are moved over once issues can be reached. It sends GitHub no request but a GET
