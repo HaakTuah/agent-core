@@ -74,8 +74,8 @@ They read and change no rule.
 | #1412, #1435, #1436 | builder; on Sonnet (#767); one at a time | |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
 | #760, #1420, #1483, #1516 | builder; on Opus at high; one at a time | |
-| #1696 | builder; on Sonnet (#767) | |
-| #1708 | builder; on Opus at high | |
+| #1696 | builder; on Opus at high, since it moves a guard of `scripts/revision.mjs` | |
+| #1708 | builder; on Opus at high; point 1 a protected file, what it asks of a project said | |
 
 ## Not taken up
 
