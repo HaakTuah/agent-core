@@ -69,21 +69,23 @@ orderFinding({ repo: "o/r", manifest: null, pulls: null, gh, read: () => { throw
 ok(got.length === 1 && /open pull requests could not be read/.test(got[0].unread), "pull requests not read are said so, and nothing else is read");
 
 // ---- secret scanning off, in the core (#553, point 2) ----
-const said = [], ctx = (manifest = null) => ({ repo: "o/r", manifest, say: l => said.push(l) });
-const answer = (priv, scan, push) => route => (route === "repos/o/r" ? { body: { private: priv, ...(scan ? { security_and_analysis: { secret_scanning: { status: scan }, secret_scanning_push_protection: { status: push } } } : {}) } } : { why: "no such route" });
+const ctx = (manifest = null) => ({ repo: "o/r", manifest });
+const answer = (priv, scan, push, admin = false) => route => (route === "repos/o/r" ? { body: { private: priv, permissions: { admin }, ...(scan ? { security_and_analysis: { secret_scanning: { status: scan }, secret_scanning_push_protection: { status: push } } } : {}) } } : { why: "no such route" });
 const [off] = scanningOf(ctx(), answer(false, "enabled", "disabled"));
-ok(off.title === TITLES.scanning && off.owner === true && /^- Secret scanning's push protection: off\.$/m.test(off.what ?? "") && !/^- Secret scanning: off/m.test(off.what) && /o\/r\/settings\/security_analysis/.test(off.what),
-  "if secret scanning or its push protection is off in a public repository, the look's issue names the setting, the owner's to switch on (needs-owner)", JSON.stringify(off));
+ok(off.title === TITLES.scanning && off.owner === true && /^- Secret scanning's push protection: off\.$/m.test(off.what ?? "") && !/^- Secret scanning: off/m.test(off.what) && /o\/r\/settings\/security_analysis/.test(off.what) && /the owner switches each on/.test(off.what),
+  "if secret scanning or its push protection is off in a public repository, the look's issue names the setting, the owner's to switch on (needs-owner) where the sign-in may not", JSON.stringify(off));
+const [task] = scanningOf(ctx(), answer(false, "disabled", "enabled", true));
+ok(task.owner === false && /^- Secret scanning: off\.$/m.test(task.what ?? "") && /a session switches each on/.test(task.what) && !/the owner switches/.test(task.what),
+  "where the sign-in that read it may change the repository's settings, the issue is a session's task (queued), not the owner's", JSON.stringify(task));
 const [on] = scanningOf(ctx(), answer(false, "enabled", "enabled")), [priv] = scanningOf(ctx(), answer(true, "disabled", "disabled"));
 const [both] = scanningOf(ctx(), answer(false, "disabled", "disabled"));
 ok(/\n\n- Secret scanning: off\.\n- Secret scanning's push protection: off\.$/.test(both.what ?? ""), "each setting off is named, under a blank line", both.what);
-ok(on.what === null && !on.unread && priv.what === null && !priv.unread && on.owner === true && priv.owner === true, "both on closes the issue, and so does a private repository, where GitHub may bill them");
+ok(on.what === null && !on.unread && priv.what === null && !priv.unread, "both on closes the issue, and so does a private repository, where GitHub may bill them");
 const odd = [{ body: "text" }, { body: {} }, { body: { private: "false" } }, { body: { private: false, security_and_analysis: { secret_scanning: { status: "enabled" } } } }, { body: { private: false, security_and_analysis: { secret_scanning: { status: "enabled" }, secret_scanning_push_protection: { status: "unknown" } } } }].map(a => scanningOf(ctx(), () => a)[0]);
 ok(odd.every(f => f.what === null && f.unread) && odd.slice(0, 3).every(f => /no answer/.test(f.unread)), "an answer out of GitHub's form, no repository's or one setting's state missing or unknown, is read as nothing");
-said.length = 0;
 const [hidden] = scanningOf(ctx(), answer(false, null, null)), [none] = scanningOf(ctx(), () => ({ why: "GitHub answered 403" }));
-ok(hidden.what === null && /admins alone/.test(hidden.unread ?? "") && none.what === null && none.unread && said.length === 2 && said.every(l => /^Secret scanning was not read this run: /.test(l)),
-  "where GitHub shows the token no state, as it shows a job's, the run says it read nothing and the issue stays as it stands", JSON.stringify(said));
+ok(hidden.what === null && /may not see its security settings/.test(hidden.unread ?? "") && none.what === null && none.unread === "GitHub answered 403",
+  "where GitHub shows the token no state, as it shows a job's, the issue stays as it stands, said once, as owner-settings.mjs's scanOf reads it", JSON.stringify([hidden, none]));
 const asked = [];
 scanningOf(ctx(), r => { asked.push(r); return answer(false, "enabled", "enabled")(r); });
 ok(asked.join() === "repos/o/r" && scanningOf(ctx("# Core manifest\n"), () => { throw new Error("read"); }).length === 0,
