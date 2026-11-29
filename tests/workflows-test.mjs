@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { TEMPLATES } from "../scripts/init.mjs";
+import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { holds } from "../scripts/workflow-run.mjs";
 import { draftHoles, foreignBreaks, foreignBroken, keysTwice, lines, readable, reads, unlinked, unparsed, unreadied } from "../scripts/workflows.mjs";

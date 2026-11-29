@@ -83,7 +83,7 @@ export function converged(to, now, want, older = [], there = () => true, stub = 
 }
 
 // The workflows of the core's whose check the one job of core.yml runs, as a private project's starter kit writes it
-// (init.mjs, `oneJob`), each by the key of its `with:` that runs it there.
+// (kit-files.mjs, `oneJob`), each by the key of its `with:` that runs it there.
 export const CORE_YML = ".github/workflows/core.yml";
 export const FOLDED = { ".github/workflows/copies.yml": "copies", ".github/workflows/pr-description.yml": "description", ".github/workflows/signatures.yml": "signatures", ".github/workflows/nuget.yml": "nuget" };
 

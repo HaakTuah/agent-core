@@ -48,7 +48,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
-import { fill, oneJob, readyOnly } from "../scripts/init.mjs";
+import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";

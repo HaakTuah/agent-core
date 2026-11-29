@@ -2,8 +2,9 @@
 // the root of a project that has none of these files yet, it writes what the project needs before its first task (the
 // manifest, the rule files, the hooks' settings, the configs of the copies, shape, reading-size and licence checks, the issue
 // forms, the choice records, Dependabot's config and its calls to the core's workflows, each pinned to the commit the
-// manifest pins) and makes the first copy of the core under core/. The templates and the copy are both read from the
-// commit the manifest pins, never from the clone's working folder, so what it writes is what was reviewed. It never
+// manifest pins; what each file holds: kit-files.mjs, beside this file) and makes the first copy of the core under
+// core/. The templates and the copy are both read from the commit the manifest pins, never from the clone's working
+// folder, so what it writes is what was reviewed. It never
 // overwrites (#1083): of a file of its own that the project holds already it takes what the core owns alone, as every
 // sync does (converge.mjs), its part of AGENTS.md and CLAUDE.md, or a whole file the core marks or the kit writes, and
 // names each it leaves as the project's; a project that holds the core already is taken by the sync (sync.mjs), run
@@ -23,7 +24,7 @@
 //              that holds its solution or project files (. for the root)
 //   --private  (read from the host where it answers; the flag overrides) a private repository without GitHub's paid code security: no call to the core's CodeQL and licence
 //              workflows, which need it (README.md, point 5, "A private repository"), its checks without a secret as
-//              steps of core.yml's one job (oneJob), and each pull-request check started only once a pull request is
+//              steps of core.yml's one job (kit-files.mjs, oneJob), and each pull-request check started only once a pull request is
 //              no draft (READY_ONLY)
 //   --game     a game: the module game-design.md with the others
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
@@ -33,18 +34,17 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE } from "./core-address.mjs";
 import { sizeOf } from "./file-size.mjs";
 import { everyInstall } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
-import { MARK, converged, marked } from "./core-owned.mjs";
+import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
-import { LIST as MUTATION, NO_TESTS, leftFor, lineOf, readProject, rowFor, setUp } from "./mutation-tools.mjs";
+import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
+import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const TEMPLATES = "setup/template";
 // (every call without git's own variables that point at another repository, so each lands in the folder it names:
 // releases.mjs)
 const raw = (args, cwd, env = plainEnv()) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
@@ -54,73 +54,9 @@ const git = (args, cwd, env) => raw(args, cwd, env).trim();
 // them off. A filter of the project's own, which would run on `git add`, cannot be turned off so: the kit refuses a
 // project whose own settings hold one, before it adds anything (`filtered`, below).
 const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/dev/null" });
-class Failure extends Error {}
-const fail = msg => { throw new Failure(msg); };
 
-// A game's build workflow, by the name its preview.yml runs after (#1095, point 6): written into that file in double
-// quotes, so its form keeps it one YAML string that no expression or quote can leave.
-const BUILD_FORM = "the name of its build workflow: at most 100 letters, digits and blanks, with . _ ( ) - where it needs them, beginning with a letter or digit";
-export const BUILD = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,99}$/;
-// The versions check's config, where the kit writes it and its versions.yml names it.
-export const VERSIONS = "checks/versions.json";
-const VERSIONS_START = { about: "The versions this project pins that Dependabot cannot see, read by the core's scripts/versions.mjs from where each is written (its header gives an entry's form); the monthly versions.yml opens an enhancement issue for each one behind.", entries: [] };
-
-// Each template and the file it becomes, with when it is written (left out: always). One line a file, so the kit is
-// read here whole: setup/starter-kit.md says only how a template is written.
-export const FILES = [
-  ["core-manifest.md.tmpl", "core-manifest.md"],
-  ["AGENTS.md.tmpl", "AGENTS.md"],
-  ["CLAUDE.md.tmpl", "CLAUDE.md"],
-  ["kiro-steering.md.tmpl", ".kiro/steering/core.md"],
-  ["antigravity-rule.md.tmpl", ".agents/rules/core.md"],
-  ["kiro-hook.json.tmpl", ".kiro/hooks/work-saved.json"],
-  ["codex-hooks.json.tmpl", ".codex/hooks.json"],
-  ["SECURITY.md.tmpl", "SECURITY.md"],
-  ["threat-model.md.tmpl", "docs/threat-model.md"],
-  ["PROGRESS.md.tmpl", "docs/PROGRESS.md"],
-  ["choices.md.tmpl", "docs/choices.md"],
-  ["claude-settings.json.tmpl", ".claude/settings.json"],
-  ["copies.json.tmpl", "checks/copies.json"],
-  ["shape.json.tmpl", "checks/shape.json"],
-  ["licences-audit.json.tmpl", "checks/licences-audit.json"],
-  ["dependabot.yml.tmpl", ".github/dependabot.yml"],
-  ["issue-bug.md.tmpl", ".github/ISSUE_TEMPLATE/bug_report.md"],
-  ["issue-idea.md.tmpl", ".github/ISSUE_TEMPLATE/feature_request.md"],
-  ["workflows/core.yml.tmpl", ".github/workflows/core.yml"],
-  // (a private repository's checks without a secret run as steps of core.yml's one job instead: oneJob, #376)
-  ["workflows/copies.yml.tmpl", ".github/workflows/copies.yml", o => !o.private],
-  ["workflows/pr-description.yml.tmpl", ".github/workflows/pr-description.yml", o => !o.private],
-  ["workflows/security-review.yml.tmpl", ".github/workflows/security-review.yml"],
-  ["workflows/personal-terms.yml.tmpl", ".github/workflows/personal-terms.yml"],
-  ["workflows/delete-merged-branches.yml.tmpl", ".github/workflows/delete-merged-branches.yml"],
-  ["workflows/look.yml.tmpl", ".github/workflows/look.yml"],
-  ["workflows/codeql.yml.tmpl", ".github/workflows/codeql.yml", o => !o.private],
-  ["workflows/licences.yml.tmpl", ".github/workflows/licences.yml", o => !o.private],
-  ["workflows/signatures.yml.tmpl", ".github/workflows/signatures.yml", o => o.packages !== undefined && !o.private],
-  ["workflows/nuget.yml.tmpl", ".github/workflows/nuget.yml", o => o.nuget !== undefined && !o.private],
-  ["workflows/preview.yml.tmpl", ".github/workflows/preview.yml", o => o.pages !== undefined],
-  ["workflows/versions.yml.tmpl", ".github/workflows/versions.yml", o => o.versions !== undefined],
-];
 // What the script makes itself, beside the templates' files: none of these may exist either.
 const MADE = ["checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
-// What a builder's session reads at its start in a project the kit writes at any commit, as the kit's own entry files
-// there name it: the files of READ that are the project's own, each file of the core its AGENTS.md and CLAUDE.md pull
-// in on a line of its own, and the part for every tool but Claude beside Claude's: the reading-size check's marks. For
-// the kit as it stands it is READ.
-export function startOf(written) {
-  return [...new Set([...READ.filter(f => !f.startsWith("core/")), ...pulledIn([written["AGENTS.md"] ?? "", written["CLAUDE.md"] ?? ""]).filter(f => f.startsWith("core/"))])];
-}
-// What rule files at the root pull in, from the root, and the core's file for every other tool beside Claude's part,
-// which Claude reads too: the size marks' step reads it of the core's part (step-marks-start.mjs; #1272, point 4).
-export function pulledIn(texts) {
-  const pulled = [...texts.join("\n").matchAll(/^@([\w./-]+\.md)[ \t]*$/gmu)].map(m => m[1]), claude = pulled.find(f => f.endsWith("/claude.md"));
-  return [...pulled, ...(claude ? [claude.replace(/claude\.md$/u, "other-builders.md")] : [])];
-}
-// The files every session reads at its start, as the AGENTS.md template of the kit as it stands imports them, and of
-// the core's own (those under core/) what the core's cap counts (size.mjs).
-export const READ = ["AGENTS.md", "CLAUDE.md", "docs/PROGRESS.md", "core-manifest.md", "core/floor/security.md", "core/roles/builder.md", "core/roles/shared/how-to-work.md",
-  "core/roles/shared/inbox.md", "core/roles/shared/work-flow.md", "core/tools/claude.md", "core/tools/other-builders.md"];
-const KB = 1024;
 
 // A project's name as it may stand in a rule file's heading: letters, digits and blanks, and the few marks a name
 // uses, beginning with a letter or digit and ending with no blank. Nothing a tool reads as more than a name gets in:
@@ -182,100 +118,12 @@ function callsAsked(o) {
   if (o.versions) o.versions = VERSIONS;
 }
 
-// The modules a project takes, as its manifest lists them: all of them for a game, and for any other project each but
-// the games' own, by name, read from the core's own folder so the list is the core's at that commit.
-export function modules(names, game) {
-  return game ? "all" : names.filter(n => n !== "game-design.md").sort().map(n => `\`${n}\``).join(", ");
-}
-
-// A template's text with its words filled in; one left unfilled is a fault of the kit, and fails.
-export function fill(text, words) {
-  const out = text.replace(/\{\{([a-z]+)\}\}/g, (whole, word) => words[word] ?? whole);
-  const left = out.match(/\{\{[a-z]+\}\}/);
-  if (left) fail(`the starter kit leaves ${left[0]} unfilled`);
-  return out;
-}
-
-// A game's own rows of its manifest: the slots tasks/game-design.md uses, each left for the project to fill (#329).
-export const GAME_ROWS = [
-  ["computer players", "what the game calls its computer players, and where their logic lives"],
-  ["measured players", "the computer players the measurement plays, and where they live"],
-  ["what they are shown", "what the computer players are shown of the game, and where it is made"],
-  ["use-against-ignore measurement", "the command that plays a feature used against it ignored, and what it prints"],
-  ["where the numbers go", "where that measurement's numbers are kept"],
-  ["where rules are taught", "where a player learns the rules, such as the help screen's file"],
-];
-
 // The modules' names as a commit of the core holds them: in the folders that say who reads them or when, or, at a commit
 // from before the rules moved there, in modules/.
 function modulesAt(pin) {
   const namesIn = d => { try { return git(["ls-tree", "--name-only", `${pin}:${d}`], ROOT).split("\n").filter(n => n.endsWith(".md")); } catch { return []; } };
   return MODULES.some(d => namesIn(d).length) ? MODULES.flatMap(namesIn) : namesIn("modules");
 }
-// Every file the kit writes for these options, as [path, text], before the copy of the core: the templates' files.
-// `read` gives a template's text by its name under setup/template/ (the program reads it from the pinned commit).
-export function files(o, pin, moduleNames, read) {
-  const words = { owner: o.owner, project: o.name, core: CORE, pin, npm: o.packages, nuget: o.nuget, modules: modules(moduleNames, o.game), declined: o.game ? "" : "\nNot taken: `game-design.md` (the project is no game).",
-    games: o.game ? GAME_ROWS.map(([slot, what]) => `\n| *${slot}* | FILL IN: ${what} |`).join("") : "",
-    // (the mutation tool the core's list gives the project's code and tests, read by the kit; #1107)
-    mutation: lineOf(o.mutation ?? { none: NO_TESTS }),
-    // (a game's build, and the versions check's config, where the project has them: #1095, point 6)
-    build: o.pages === undefined ? undefined : JSON.stringify(o.pages), versions: o.versions };
-  return FILES.filter(([, , when]) => !when || when(o)).map(([template, to]) => {
-    let text = fill(read(template), words);
-    // (Dependabot's own part for each installer the project named, after the part every project has)
-    if (to === ".github/dependabot.yml") {
-      const folder = at => at === "." ? "" : at;
-      if (o.packages !== undefined) text += fill(read("dependabot-npm.yml.tmpl"), { ...words, npm: folder(o.packages) });
-      if (o.nuget !== undefined) text += fill(read("dependabot-nuget.yml.tmpl"), { ...words, nuget: folder(o.nuget) });
-    }
-    if (to === ".github/workflows/core.yml" && o.private) text = oneJob(text, o);
-    if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
-    return [to, marked(to) ? `${MARK}\n${text}` : text];
-  });
-}
-
-// A private repository's checks without a secret as steps of core.yml's one job (#376), where each job is a billed
-// minute: its call given the copies check's config and marks, the description check, whose types it takes, and the
-// package check, last: the signature check, for the folder of package-lock.json, in quotes since a folder named true or
-// null is still a folder's name, or the NuGet check, with the licence check's config. A public repository's minutes are
-// free, so it keeps a call of its own to each.
-export const oneJob = (text, o) => `${text.replace(/^ {2}pull_request:(\r?\n)/m, (on, eol) => `${on}    types: [opened, edited, reopened, synchronize, ready_for_review]${eol}`)
-}    with:\n      copies: checks/copies.json\n      sizes: checks/sizes.json\n      description: true\n${o.packages !== undefined ? `      signatures: ${JSON.stringify(o.packages)}\n` : ""}${
-  o.nuget !== undefined ? "      nuget: checks/licences.json\n" : ""}`;
-
-// A private repository's pull-request checks start only once a pull request is ready (#375): each of these calls also
-// triggers when one is marked ready, and its job is skipped on a draft, so a push to a draft bills no job and marking
-// it ready runs each once. The trigger and the condition stand together in the project's own file, so a project that
-// keeps its calls as they were runs every check as before (core-changes/projects.md, "Nothing locks a project").
-export const READY_ONLY = ["core.yml", "personal-terms.yml"].map(f => `.github/workflows/${f}`);
-export const READY = "${{ !github.event.pull_request.draft }}";
-export const readyOnly = text => text
-  // (the trigger's own types, where it lists them, gain the one more; else it lists them: GitHub's three and that one)
-  .replace(/^ {2}pull_request:(\r?\n)((?: {4}.*\r?\n)*)/m, (on, eol, block) => /^ {4}types: \[/m.test(block)
-    ? /^ {4}types: \[[^\]\r\n]*\bready_for_review\b/m.test(block) ? on : on.replace(/^( {4}types: \[[^\]\r\n]*)\]/m, "$1, ready_for_review]")
-    : `  pull_request:${eol}    types: [opened, reopened, synchronize, ready_for_review]${eol}${block}`)
-  .replace(/^(jobs:\r?\n {2}[\w-]+:(\r?\n))/m, (job, _, eol) => `${job}    if: ${READY}${eol}`);
-
-// The reading-size check's first marks: each file every session reads at about 20 KB, and the total of the project's
-// own among them (the core's copy under core/ is held to the core's own cap) at what they come to today, rounded up
-// to a whole KB with one to spare, so the first task has room and the mark means something; under "skip", `skip`, the
-// files the kit's scripts write that only a script reads (#1247, point 2).
-export function sizes(bytes, skip = []) {
-  const total = Object.entries(bytes).filter(([f]) => !f.startsWith("core/")).reduce((a, [, b]) => a + b, 0);
-  return { each: 20 * KB, read: Object.fromEntries(Object.keys(bytes).map(f => [f, 20 * KB])), total: (Math.ceil(total / KB) + 1) * KB, split: 50 * KB, skip, past: {} };
-}
-
-// The licence check's first config: nothing ships yet, and of npm's files only those that stand today are named,
-// since the check fails on one it cannot read. A project whose packages come from NuGet gets the NuGet check's part,
-// its lock files still to be named. `has`: whether a path of the project exists.
-export function licences(o, has) {
-  const config = { ships: [], audit: "checks/licences-audit.json", scan: { served: [], skip: [] }, ...(o.nuget === undefined ? {} : { nuget: { ships: [], tools: [] } }) };
-  if (o.packages === undefined) return config;
-  const at = name => o.packages === "." ? name : `${o.packages}/${name}`;
-  return { lockfiles: [at("package-lock.json")].filter(has), ...config, ignoreScriptsIn: [at(".npmrc")].filter(has) };
-}
-
 // The first baselines of the copies check and the shape check: what stands today, which each reads from the files git
 // knows of, so the kit's own are added first; and the first list of what holds the project's own rules (#662).
 function firstBaselines(here) {
@@ -373,14 +221,6 @@ function writeKit(o, here, pin, out) {
   git(["add", "--", ...written, ...made, "core"], here, guarded());
   // (what is left for the tool: where the licence check's config stood, the project's own, each entry it would name is asked)
   return { written, left, made: [...made, ...firstBaselines(here)], tool: [tool.blocked, ...leftFor(mutation, there, config)].filter(Boolean) };
-}
-
-// The licence check's first config with what the mutation tool needs of it: its npm config, where it stands, and the
-// packages of data its lock brings under CC-BY, which floor rule 10 allows for data (#1247, point 1).
-function withTool(config, tool, there) {
-  if (tool?.folder && there(`${tool.folder}/.npmrc`)) config.ignoreScriptsIn = [...(config.ignoreScriptsIn ?? []), `${tool.folder}/.npmrc`];
-  if (tool?.data?.length) config.data = [...new Set([...(config.data ?? []), ...tool.data])];
-  return config;
 }
 
 // What the kit wrote, and what it leaves for the project and for the owner.
