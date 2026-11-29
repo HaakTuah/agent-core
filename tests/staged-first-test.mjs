@@ -4,6 +4,7 @@ import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdi
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { rules } from "../scripts/rules.mjs";
 import { scratch } from "../scripts/scratch-core.mjs";
 import { CASES, tools } from "../scripts/staged.mjs";
@@ -185,7 +186,9 @@ ok(/not done: 16 November 2026, secret scanning with push protection/.test(verdi
 // per row in its place, the same rows in the order of the files' names
 const RECORD_STEP = "19 November 2026, a project's records one file per entry";
 const noRecords = fresh("steps"); takeSteps(noRecords, "records");
-const busyRun = spawnSync(process.execPath, [path.join("core", "scripts", "busy-records.mjs"), "--repo", `${OWNER}/${REPO}`], { cwd: path.join(noRecords, "project"), env: { ...process.env, PATH: `${path.join(noRecords, "bin")}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" });
+// (the case's `gh` is a script with no extension, which Windows does not find on PATH: busy-records is run with its calls to `gh` made to that script)
+const busyScript = `const [url, stand, repo] = process.argv.slice(1); const { main } = await import(url); const { spawnSync } = await import("node:child_process"); const gh = (...a) => { const r = spawnSync(process.execPath, [stand, "api", ...a], { encoding: "utf8", maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(\`\${r.stderr ?? r.error}\`.trim()); return r.stdout; }; process.exitCode = main(["--repo", repo], { gh });`;
+const busyRun = spawnSync(process.execPath, ["--input-type=module", "-e", busyScript, pathToFileURL(path.resolve(noRecords, "project", "core", "scripts", "busy-records.mjs")).href, path.join(noRecords, "bin", "gh"), `${OWNER}/${REPO}`], { cwd: path.join(noRecords, "project"), encoding: "utf8" });
 ok(busyRun.status === 0 && /1 file\(s\)[^]*docs\/benchmarks\.md\s+\(#3, #4\)/.test(busyRun.stdout), "steps: the host's record shows the planted record as one that two merged pull requests added to in a week", `${busyRun.stdout}${busyRun.stderr}`);
 const [first, second, third] = read(noRecords, "docs/benchmarks.md").split("\n").filter(l => /^\| \d{4}-/.test(l));
 const folder = (...rows) => Object.fromEntries([["docs/benchmarks.md", null], ["docs/benchmarks/README.md", "# Benchmarks\n\nThe time to sum a million numbers.\n"], ...rows.map((row, i) => [`docs/benchmarks/${i + 1}.md`, `${row}\n`])]);
