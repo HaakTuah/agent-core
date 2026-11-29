@@ -45,7 +45,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
 | #786 | rule builder; it changes the floor (the threat model) | |
 | #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's wording unchanged | |
-| #896 | builder; a check for #887's rule: `scripts/pr-description.mjs`, `scripts/pruning.mjs` | |
 | #899 | builder; `tasks/tests.md`, a change that keeps the meaning, its design check stating it | |
 | #907 | rule builder; each other tool's part under `tools/`, completing #492's point 14 | |
 | #913, #870, #943 | builder; one PR each; #913 a split of `tasks/choices.md`, #943 a split, each its meaning kept | |
@@ -73,9 +72,10 @@ They read and change no rule.
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
 | #1412, #1435, #1436 | builder; on Sonnet (#767); one at a time | |
-| #1491, #1501 | builder; on Sonnet (#767); one at a time | |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
 | #760, #1420, #1483, #1516 | builder; on Opus at high; one at a time | |
+| #1696 | builder; on Sonnet (#767) | |
+| #1708 | builder; on Opus at high | |
 
 ## Not taken up
 
