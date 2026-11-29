@@ -38,6 +38,7 @@ import path from "node:path";
 import { aLogin } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { EDITED } from "./owner-yes.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 
@@ -167,7 +168,7 @@ export function clean(all, terms, { edit = editGh, dry = false, gh = ghApi } = {
 // call; one that cannot be read, or whose history runs past its first hundred, is counted unread.
 export function versions(nodes, terms, gh = ghApi) {
   const held = new Set(), unread = new Set();
-  const q = "query($ids:[ID!]!){nodes(ids:$ids){id ...on UserContentEditable{userContentEdits(first:100){pageInfo{hasNextPage}nodes{diff}}}}}";
+  const q = `query($ids:[ID!]!){nodes(ids:$ids){id ...on ${EDITED}{userContentEdits(first:100){pageInfo{hasNextPage}nodes{diff}}}}}`;
   for (let i = 0; i < nodes.length; i += 50) {
     const batch = nodes.slice(i, i + 50);
     let got = null;
