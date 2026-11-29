@@ -33,7 +33,6 @@
 import { inParser } from "./parser.mjs";
 import { COMMENT_READ } from "./code-shape.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
-import { saysMend } from "./mend.mjs";
 
 /** The file `src` read: { functions: [{ name, line, lines, depth, branches }] in the order their bodies open, null where
  *  they cannot be told; imports: [{ level, module, names, line, dynamic, types }]; toks: [{ t, v, line }]; comments:
@@ -44,7 +43,7 @@ export function pythonTree(src) {
   try { const r = inParser(import.meta.url, "read", src); return r && { ...r, toks: unpacked(r.toks) }; } catch (e) {
     if (e?.kind === "read") return null;
     // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719)
-    const mended = saysMend(e?.message);
+    const mended = / Mend: /u.test(e?.message ?? "");
     if (e?.kind === "load") throw new Error(`The parser or Python's grammar could not be loaded: ${mended ? e.message : `${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
     throw e;
   }
