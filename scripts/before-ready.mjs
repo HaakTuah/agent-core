@@ -113,7 +113,7 @@ function checks({ tree, scratch, project, body, env }) {
   }
   let steps;
   try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}`); return ["the steps"]; }
-  if (!answers(env)) console.log(`note the line checks that read the base through GitHub were not run (gh could not answer for ${env.GITHUB_REPOSITORY || "an unknown repository"}): "Waits on:", "Read for it:", the cost line, "Number:", the weakened tests and how done will be judged. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again; the host runs them`);
+  if (!answers(env)) console.log(`note the line checks that read the base through GitHub were not run (gh could not read the repository): "Waits on:", "Read for it:", the cost line, "Number:", the weakened tests and how done will be judged. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again; the host runs them`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
     const script = path.join(scratch, "step.sh");

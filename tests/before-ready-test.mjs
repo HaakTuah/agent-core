@@ -86,7 +86,7 @@ const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); 
 const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}:${process.env.PATH}` }; delete e.GITHUB_REPOSITORY; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
 const body = description("## What the owner can try\nNone.\n");
 let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
-ok(/note the line checks that read the base through GitHub were not run \(gh could not answer for example-owner\/example-repo\): .*Waits on.*Read for it/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
+ok(/note the line checks that read the base through GitHub were not run \(gh could not read the repository\): .*Waits on.*Read for it/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
 out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
 ok(!/line checks that read the base/u.test(out), "where gh answers, nothing is said of them", out);
 // (a base the branch cannot merge into)
