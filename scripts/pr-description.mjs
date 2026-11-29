@@ -46,9 +46,11 @@
 // HEAD_SINCE, that its description names no archive key its head's archive does not hold and leaves no placeholder in
 // ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
 // links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
+// And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
+// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
 // the run that asks them.
 // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
 // description workflow (.github/workflows/pr-description.yml).
@@ -101,6 +103,10 @@ export const REASONS_SINCE = "2026-11-19T00:00:00Z";
 // The day from which the owner's yes is asked of a pull request that changes the floor or the review guidelines
 // (owner-yes.mjs, beside this file; #549), as the lines above are.
 export const YES_SINCE = "2026-11-18T00:00:00Z";
+
+// The day from which, in the core's own repository, a rule a pull request adds or changes that a reading alone holds is
+// asked its line "Reading only:" (pr-form.mjs, beside this file; #896, part 1), as the lines above are.
+export const FORM_SINCE = "2026-11-29T00:00:00Z";
 
 // The day from which a description is asked to name no archive key its head does not hold and to leave no placeholder
 // in (pr-head.mjs, beside this file; #1136), as the lines above are, and whether it is asked.
@@ -216,6 +222,14 @@ if (guard(import.meta.url)) {
       if (mend) mends.push(mend);
       else console.log(entries ? `ok   the lines "Number:" under "${HOLDS}" are in step with the ${entries.changed.length} entr${entries.changed.length === 1 ? "y" : "ies"} whose number this pull request adds or changes` : `ok   the lines "Number:" are not held to the entries here: this is no core's own repository, or the change could not be read against its base`);
     } else if (parts.includes(HOLDS)) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
+    if (created >= FORM_SINCE && then?.includes("export const FORM_SINCE")) {
+      // (the core's own repository alone, whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too:
+      // in a project the core's rules move only at a sync, the core's pull request having held them)
+      const { READING, formMend, readingOnlyAt } = await import("./pr-form.mjs");
+      const asked = coreAtBase(process.cwd()) === "" ? readingOnlyAt(process.cwd()) : null, mend = asked && formMend(process.env.PR_BODY, asked);
+      if (mend) mends.push(mend);
+      else console.log(asked ? `ok   each of the ${asked.length} rule${asked.length === 1 ? "" : "s"} this pull request adds or changes that a reading alone holds has its line "${READING}"` : `ok   the line "Reading only:" is not asked here: this is no core's own repository, or the change could not be read against its base`);
+    } else console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) mends.push(mend);

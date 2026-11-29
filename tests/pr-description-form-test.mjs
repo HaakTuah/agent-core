@@ -1,0 +1,61 @@
+// Checks the description check's line "Reading only:" (scripts/pr-form.mjs; #896, part 1): a rule a pull request adds
+// or whose own text it changes, held by a reading alone, is named on that line under "What holds it" with why, and the
+// rules it reads so from git, in a scratch repository whose rules and holders are made up when the test runs. Run by
+// the core's tests workflow (.github/workflows/tests.yml).
+//
+//   node tests/pr-description-form-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { mended } from "../scripts/mend.mjs";
+import { formMend, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
+import { rulesOf } from "../scripts/rules.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+let failed = 0;
+const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail}`); } };
+
+// ---- which rules are asked ----
+const BASE = "# X\n\n- **Kept.** It stays.\n- **Changed.** It was so.\n  - **Its item.** Under it.\n- **Moved.** It goes elsewhere.\n";
+const HEAD = "# X\n\n- **Kept.** It stays.\n- **Changed.** It is so now.\n  - **Its item.** Under it.\n- **Parent.** Over it.\n  - **Child.** Was one way.\n- **New.** It joins.\n- **Held.** By a check.\n- **Cased.** By a case.\n- **Hooked.** By a hook.\n- **Told.** It describes.\n";
+const PARENT_BASE = "# Y\n\n- **Parent.** Over it.\n  - **Child.** Was another way.\n";
+const by = { "tasks/x.md: Held": [{ kind: "check", by: "scripts/a.mjs", part: false }], "tasks/x.md: Cased": [{ kind: "case", by: "c", part: true }],
+  "tasks/x.md: Hooked": [{ kind: "check", by: "scripts/merge-report.mjs", part: false }], "tasks/x.md: Told": [{ kind: "describes", by: "", part: false }], "tasks/x.md: New": [{ kind: "audit", by: "", part: false }] };
+const asked = readingOnly({ head: [...rulesOf("tasks/x.md", HEAD)], base: [...rulesOf("tasks/x.md", BASE), ...rulesOf("tasks/y.md", PARENT_BASE), ...rulesOf("tasks/z.md", "- **Moved.** It goes elsewhere.\n")], heldBy: k => by[k] });
+ok(JSON.stringify(asked.map(r => r.lead)) === JSON.stringify(["Changed", "Child", "New", "Hooked"]),
+  "a rule changed, one new held by the audit alone, one whose item alone changed (the item asked, never its parent), and one held by a hook alone are asked; one kept, one moved unchanged between files, one held by a check or a staged case and one that describes are not", JSON.stringify(asked));
+
+// ---- the line ----
+const holds = (...lines) => `## What holds it\n${lines.join("\n")}\n## Readings taken\nReading only: Changed: a reason that stands outside the part\n`;
+const two = [{ key: "tasks/x.md: Changed", lead: "Changed" }, { key: "tasks/x.md: New one", lead: "New one" }];
+ok(formMend(holds("- **Reading only:** \"Changed\": a check would ask a line the work never writes.", "  Reading only: `new   ONE`, since only what a session does shows it"), two) === null
+  && formMend("No part at all.", []) === null && formMend(holds("None"), []) === null,
+  "a line for each rule, past a list's mark and bold, its lead in any case, spacing or quotes, with why, passes; so does a description where nothing is asked");
+const lacking = formMend(holds("Reading only: Changed: a check would ask too much.", "Reading only: New one.", "Number: findings; outcome: fast"), two);
+ok(/^1 rule this pull request adds or changes is held by a reading alone, with no line "Reading only:" under "What holds it" that names its lead and why: "tasks\/x\.md: New one"\. Mend: /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
+  "a line that names the lead with no reason fails, naming the rule, with the mend", String(lacking));
+const outside = formMend(holds(), two), absent = formMend("## Readings taken\nReading only: Changed: why it is so here.\n", two);
+ok(/2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(outside ?? "") && /Mend: .*add the heading "## What holds it" and, under/u.test(absent ?? "") && !/add the heading/u.test(outside),
+  "a line outside \"What holds it\" stands for nothing, and where the part is missing the mend says to add it", `${outside}\n${absent}`);
+
+// ---- read from git: the merge commit against its base ----
+// (a stand-in for git that answers rev-parse, ls-tree and show over the base's files, as rulesAt asks them, so no process is
+// started; the head is the folder itself)
+const dir = scratchDir("pr-form-"), write = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
+const baseFiles = { "AGENTS.md": "# A\n\n- **Own.** It was.\n", "tasks/x.md": BASE };
+const git = (...a) => {
+  if (a[0] === "rev-parse") return `${"b".repeat(40)}\n`;
+  if (a[0] === "ls-tree") { const asked = a.slice(a.indexOf("--") + 1); return Object.keys(baseFiles).filter(f => asked.some(x => f === x || f.startsWith(`${x}/`))).join("\n"); }
+  if (a[0] === "show") return baseFiles[a[1].slice(a[1].indexOf(":") + 1)];
+  throw new Error(`not asked: ${a.join(" ")}`);
+};
+try {
+  write("tasks/x.md", "# X\n\n- **Kept.** It stays.\n- **Changed.** It is so now.\n  - **Its item.** Under it.\n- **Held.** By a check.\n");
+  write("AGENTS.md", "# A\n\n- **Own.** It is.\n");
+  write("scripts/holders/tasks-x-md--held.json", JSON.stringify({ rule: "tasks/x.md: Held", holder: "check: GitHub's setting" }));
+  const read = readingOnlyAt(dir, git);
+  ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed"]), "from git, a rule of AGENTS.md and one of a module the head changes are asked, and a new one its entry holds by a check is not", JSON.stringify(read));
+  ok(readingOnlyAt(dir, () => { throw new Error("no base"); }) === null, "where the base cannot be read, nothing is asked");
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);
