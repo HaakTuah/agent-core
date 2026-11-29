@@ -31,8 +31,8 @@
 // where none is found, waits, as before.
 // Dependabot's own pull request (opened by it from a branch of the repository, every commit of it written by Dependabot
 // and signed by GitHub, so that one somebody else has pushed to, or brought up to date by a merge, is its own no
-// longer) passes where no review of Codex's has begun on it, save while the code-review verdict waits (withCode, below;
-// #1339): floor rule 17 holds it (with a branch of the repository,
+// longer) passes where no review of Codex's has begun on it, save while the code-review verdict waits (withCode, in
+// review-status.mjs; #1339): floor rule 17 holds it (with a branch of the repository,
 // its status is written when the first comment that counts arrives, which is Codex's summary once the code review rule
 // 17 asks for is asked). A pull request that needs no security review and gets none by itself says so in a comment of
 // that kind, which its code reviewer checks (tasks/reviews.md, point 3); the status then says a review is posted, and
@@ -88,9 +88,6 @@ import { postedBy, reviewersOf } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { CHECKS, HIDDEN, mendsFor, status, withCode } from "./review-status.mjs";
-// (read from here still by look-pulls.mjs, look-checks.mjs and owner-settings.mjs)
-export { writersOf } from "./review-writers.mjs";
-export { CONTEXT } from "./review-status.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
 

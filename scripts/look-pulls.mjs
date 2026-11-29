@@ -9,7 +9,7 @@ import { WAITS, waitsOn } from "./pr-description.mjs";
 import { copyOf, readCore } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
 import { fileAt, statesOf, unplaced } from "./queue.mjs";
-import { writersOf } from "./security-review.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 
 // A pull request's checks, from its head commit's check runs and its combined commit status (the reviews' statuses,
