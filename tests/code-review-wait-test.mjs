@@ -138,6 +138,11 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: by another\n${lines}`)]), false, BLOCKS)
     && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${"f".repeat(40)}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
     "one that blocks is settled only by a newer one that stands for the head, never by one of an earlier commit, of none named or of another pull request's; a fix's review of the head settles one of an earlier commit");
+  // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
+  const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
+  const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];
+  ok(is(had(fixed, round), true, "only checked fixes") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
+    "a review that blocks is settled by a later one of its fix, and the review then stands across the checked fixes after it; with no review of its fix it holds");
   ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)], line, code, owned, [], false), true, `before this check came, so not waited for: ${BLOCKS}`), "a pull request from before the check is told of a review that blocks, never held");
   ok(is(had([...ran, now(`Design check: ${OLD}\n${lines}`), now(`Code review: of ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run")
     && is(had([{ ...ran[0], body: ran[0].body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":` + JSON.stringify({ ...secDone, has_any_findings: true, has_unresolved_findings: true })) }, now(`Design check: ${OLD}\n${lines}`)], line, tasks, core), false, "no design check"),
