@@ -3,5 +3,6 @@
   "holder": "check: scripts/stalled.mjs",
   "behind": [
     "#1182"
-  ]
+  ],
+  "number": "check fires; outcome: fast"
 }
