@@ -1,6 +1,7 @@
 // What a commit's checks said on the host, for the draft in a release's trial (trial-draft.mjs, beside this file;
 // #1334): each check run, status and workflow run read page by page, each check named by its workflow and job, and read
-// beside the other commit's, a rename's skip, a name two workflows meet on and the checks still waiting. Node alone.
+// beside the other commit's, a rename's skip, a check with no run on the draft at all, a name two workflows meet on and
+// the checks still waiting. Node alone.
 import { asText } from "./guards.mjs";
 
 // What each check said, from GitHub's check runs and statuses: skipped, passed, failed or waiting, a name twice its worse.
@@ -100,12 +101,14 @@ export function alignedOf(then, now) {
 }
 
 // The checks that passed on `main` and have no run at all on the draft, not even a skipped one (#1599): a job of a push
-// alone, or of a workflow whose `pull_request` types or paths keep it from starting on the draft, which leaves no mark
-// there. Counted nowhere, only named, so the trial's builder says whether each is a push's job. A name the draft holds
-// under another name, a job renamed or moved to another workflow, is read through alignedOf and named by none here.
+// alone, a check of an outside CI or an app that did not report, or a job of a workflow whose `pull_request` types or
+// paths keep it from starting on the draft, which leaves no mark there. Counted nowhere, only named, so the trial's
+// builder says which each is. One whose job name a draft check skipped under a name main lacks (a workflow renamed, or
+// a job moved to another) is read through alignedOf and named by none here; a name that ran is never taken for it,
+// since a pull-request-only workflow's job of the same name would hide a push's job unseen.
 export function absentOf(then, now) {
   const job = (side, n) => side.pairOf.get(n)?.[1] ?? n;
-  const moved = new Set(Object.keys(now.said).filter(n => !Object.hasOwn(then.active, n)).map(n => job(now, n)));
+  const moved = new Set(Object.keys(now.said).filter(n => now.said[n] === "skipped" && !Object.hasOwn(then.active, n)).map(n => job(now, n)));
   return Object.keys(then.active).filter(n => then.active[n] === "passed" && !Object.hasOwn(now.said, n) && !moved.has(job(then, n)));
 }
 

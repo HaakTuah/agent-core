@@ -41,7 +41,7 @@ import { absentOf, alignedOf, checksAt, crossedOf, waitingOf } from "./trial-dra
 // carries it goes to a file outside every repository alone, and the record keeps none.
 export const repoHash = id => createHash("sha256").update(String(id)).digest("hex").slice(0, 12);
 
-// The counts of the draft's checks beside main's; one run on main alone (a push's job) is not counted here (absentOf names it), and one skipped
+// The counts of the draft's checks beside main's; one run on main alone (a push's job) is not counted here (absentOf names it where it passed), and one skipped
 // on the draft is counted apart, measuring nothing there, as not run after where it passed on main, save one gated.
 export function draftCounts(main, draft, gates = []) {
   const out = Object.fromEntries(DRAFT_COUNTS.map(k => [k, 0]));
@@ -171,6 +171,6 @@ if (started(import.meta.url)) {
   for (const name of got.failed ?? []) console.log(`  failed on the draft: ${asText(name)}`);
   for (const name of got.gated ?? []) console.log(`  set apart as the draft's gate: ${asText(name)}`);
   for (const name of got.skipped ?? []) console.log(`  skipped on the draft, measuring nothing there${got.skippedAfter.includes(name) ? ", passed on main, so not run after: it holds the cut unless set apart with --gate, for a condition that stood before the sync" : ""}: ${asText(name)}`);
-  for (const name of got.absent ?? []) console.log(`  passed on main, no run at all on the draft, so measured nothing there: say in the record's pull request whether it is a job of a push alone, or of a workflow its pull_request types or paths leave out (it holds nothing by itself): ${asText(name)}`);
+  for (const name of got.absent ?? []) console.log(`  passed on main, no run at all on the draft, so measured nothing there: say in the record's pull request whether it is a job of a push alone, a workflow its pull_request types or paths leave out, or a status or an app's check that did not report (it holds nothing by itself): ${asText(name)}`);
   console.log(`${LINE}${JSON.stringify(got.answer)}`);
 }
