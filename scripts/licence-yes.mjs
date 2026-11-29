@@ -96,11 +96,19 @@ export function yesFaults(name, a, shipped, others, lists, where) {
   if (never.length) faults.push(`${name}: accepted, and under ${never[0]}, terms floor rule 10 never allows. Mend: take that yes out and replace the package; no yes takes these terms in`);
   const other = said.find((l) => l.trim() !== String(a.licence).trim() && readable(l, ids));
   if (other !== undefined) faults.push(`${name}: accepted under ${a.licence}, and recorded as under ${other}, and another licence is another yes. Mend: replace it, or file an issue asking the owner's yes under ${other}`);
-  // (a reading by hand stands for no yes: every licence it names is on the tools' list, and what it names never ships)
-  if (a.read !== undefined && (/LicenseRef-/u.test(String(a.licence)) || !readable(a.licence, new Set(lists.allowedFor("", false))))) faults.push(`${name}: read by hand as under ${a.licence}, which is not on the tools' list, so a reading stands for no yes. Mend: replace it, or file an issue asking the owner's yes, which goes in "yes" in place of "read"`);
+  faults.push(...readFaults(name, a, shipped, lists));
   if (!readable(a.licence, ids)) faults.push(`${name}: accepted under "${a.licence}", which no machine can read. Mend: name it by an SPDX id this check knows, or as LicenseRef-<a name for it>, as LicenseRef-Vendor-EULA for one that was bought`);
-  if (shipped && a.read !== undefined) faults.push(`${name}: read by hand as a tool that only runs, and it is held as what ships: what ships under a licence only a reading by hand gives waits for the owner's yes (floor rule 10). Mend: replace it, or file an issue asking the owner's yes for it as what ships, in "yes" in place of "read"`);
-  else if (shipped && a.ships !== true) faults.push(`${name}: accepted as a tool that only runs ("ships": false), and it is held as what ships: and a yes for a tool is no yes for what ships (floor rule 10). Mend: replace it, or file an issue asking the owner's yes for it as what ships`);
+  if (shipped && a.ships !== true && a.read === undefined) faults.push(`${name}: accepted as a tool that only runs ("ships": false), and it is held as what ships: and a yes for a tool is no yes for what ships (floor rule 10). Mend: replace it, or file an issue asking the owner's yes for it as what ships`);
   if (where && shipped && !a.notice?.trim()) faults.push(`${name}: it ships, so its notice ships too (floor rule 10). Mend: give its yes in ${where} its "notice"`);
+  return faults;
+}
+
+/** What stands against a reading by hand that stands for a yes (yesFaults, above): every licence it names is on the
+ *  tools' list, and what it names never ships; none where `a` holds no "read". */
+function readFaults(name, a, shipped, lists) {
+  if (a.read === undefined) return [];
+  const faults = [];
+  if (/LicenseRef-/u.test(String(a.licence)) || !readable(a.licence, new Set(lists.allowedFor("", false)))) faults.push(`${name}: read by hand as under ${a.licence}, which is not on the tools' list, so a reading stands for no yes. Mend: replace it, or file an issue asking the owner's yes, which goes in "yes" in place of "read"`);
+  if (shipped) faults.push(`${name}: read by hand as a tool that only runs, and it is held as what ships: what ships under a licence only a reading by hand gives waits for the owner's yes (floor rule 10). Mend: replace it, or file an issue asking the owner's yes for it as what ships, in "yes" in place of "read"`);
   return faults;
 }
