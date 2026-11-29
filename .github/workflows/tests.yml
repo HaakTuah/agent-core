@@ -419,15 +419,15 @@ jobs:
           PART: ${{ matrix.part }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
       # (here, not in the suites: a scratch project each, which on Windows would run the suites past their time; a third
-      # each, a job of its own on Windows, and on Linux the first, then the second and third, each under the mark, in the
-      # job "staged"; none after the upgrade test's parts; #715)
+      # each, a job of its own on Windows, and on Linux the first, the second and the third, each under the mark, in the
+      # job "staged"; none after the upgrade test's parts; #715, #937)
       - name: The staged cases, each read as set, kept and broken; what is due, and when they hold a release
-        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-test.mjs ')) }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ')) }}
         env:
-          STAGED: ${{ matrix.part == 'staged' && 'first second,third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'all' }}
+          STAGED: ${{ matrix.part == 'staged' && 'first second third' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || 'all' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
           failed=0
-          for part in $STAGED; do node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node tests/staged-test.mjs --part "$part" || failed=1; done
+          for part in $STAGED; do node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite staged -- node "tests/staged-$part-test.mjs" || failed=1; done
           exit "$failed"
 
   # (the one check the ruleset asks for by name: it passes only where the suites, the staged cases and the upgrade test
