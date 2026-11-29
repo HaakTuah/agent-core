@@ -80,7 +80,7 @@ export const TEMPLATED = ["enhancement", "bug"];
 // The headings of each issue template in `dir` (Markdown files alone; an issue form in YAML is read by GitHub, which
 // asks its fields), by the labels its front matter gives (the key `labels`, read by the core's YAML reader,
 // parse-yaml.mjs: a text of names split at commas, or a list of them): { labels, unread }, `labels` a Map of each label
-// to the set of its templates' headings, compared as norm gives them; `unread`, each template it could not read, with
+// to the set of its templates' headings (each label in lower case, as GitHub compares names in any case), compared as norm gives them; `unread`, each template it could not read, with
 // why (no plain file, longer than TEMPLATE_MOST, front matter not closed or no YAML it reads, the YAML package not
 // installed), which the check names so that no template's issues go unasked in silence. A folder that is not there
 // gives none, so no heading is asked.
@@ -116,7 +116,7 @@ function templateOf(dir, d) {
   // (a fault of the YAML is named without its mend, which speaks of workflows; the package not installed, with its own)
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
   const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels : [];
-  const names = (typeof given === "string" ? given.split(",") : Array.isArray(given) ? given : []).filter(n => typeof n === "string").map(n => n.trim()).filter(Boolean);
+  const names = (typeof given === "string" ? given.split(",") : Array.isArray(given) ? given : []).filter(n => typeof n === "string").map(n => n.trim().toLowerCase()).filter(Boolean);
   return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
 }
 
@@ -180,7 +180,8 @@ function senderLabels({ issues, mine, count }) {
 }
 
 function templateHeadings({ issues, mine, names, templates }) {
-  const kinds = i => names(i).filter(n => TEMPLATED.includes(n));
+  // (a label's name in any case, as GitHub compares them; templatesIn keys them in lower case)
+  const kinds = i => names(i).map(n => n.toLowerCase()).filter(n => TEMPLATED.includes(n));
   // (the headings of the templates that give the issue's labels; none where no template gives them, so none is asked)
   const wanted = i => new Set(kinds(i).flatMap(k => [...(templates.labels.get(k) ?? [])]));
   const bare = i => { const want = wanted(i); return want.size > 0 && !headings(seen(i.body)).some(h => want.has(norm(h))); };

@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, templatesIn, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -139,6 +139,15 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       "a template it cannot read (no plain file, too long, front matter not closed or no YAML it reads) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
     const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));
     ok(named?.items.length === 4 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
+    ok(templatesIn(path.join(tmp, "upper")).labels.size === 0 && (fs.mkdirSync(path.join(tmp, "upper")), fs.writeFileSync(path.join(tmp, "upper", "b.md"), "---\nlabels: Bug\n---\n**What happened**\n"), [...templatesIn(path.join(tmp, "upper")).labels.keys()].join() === "bug"),
+      "a template's label in another case is keyed as GitHub compares it, in lower case");
+    // (gather reads the templates of the folder it runs in, beside what gh gives)
+    const root = path.join(tmp, "repo"), here = process.cwd();
+    fs.mkdirSync(path.join(root, ".github", "ISSUE_TEMPLATE"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".github", "ISSUE_TEMPLATE", "bug_report.md"), "---\nlabels: bug\n---\n**What happened**\n");
+    let gathered;
+    try { process.chdir(root); gathered = gather("someone/x", SINCE, () => "[]"); } finally { process.chdir(here); }
+    ok([...(gathered?.templates?.labels?.get("bug") ?? [])].join() === "what happened", "the check's gathering reads the issue templates of the folder it runs in", JSON.stringify(gathered?.templates));
     ok(templatesIn(path.join(tmp, "none")).labels.size === 0 && templatesIn(path.join(tmp, "none")).unread.length === 0, "a folder that is not there gives no template, so no heading is asked");
     const at = { assignees: [{ login: owner }] };
     const issue = (number, body, labels, extra = {}) => ({ number, user: me, created_at: late, body, labels: L("queued", "by:builder", ...labels), ...at, ...extra });
@@ -152,9 +161,10 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       issue(56, "No headings.", ["enhancement"], { assignees: [] }),
       issue(57, "No headings.", ["question"], { assignees: [] }),
       issue(58, "No headings.", ["bug"], { user: other, assignees: [] }),
+      issue(59, "No headings.", ["BUG"]),
     ] }).find(f => f.what.startsWith("The headings of its template"));
-    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee)",
-      "an issue labelled bug with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
+    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee),#59 (no heading of its template)",
+      "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
     ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
