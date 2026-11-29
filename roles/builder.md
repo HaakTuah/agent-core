@@ -30,10 +30,8 @@ merges, not the building").
 - the design session: a rule the owner's words leave open; back, the rule.
 
 **A builder reports its merge when it happens** (#1181). By default a builder whose pull request is on auto-merge stays
-until it merges, then tells the session that started it: woken by the host's events on the pull request where its tool
-can be (Claude's subscription to its activity), else by a check-in about 10 minutes out, set again at each until it
-merges or closes. The one condition that changes it: one no orchestrator started stops as now. It does not mean a wait
-inside a turn (no sleep or polling), nor that the orchestrator stops its own wakes. Reason: a merge's word waited for
-the orchestrator's next wake (#1155 merged at 18:38 UTC on 23 November 2026, the wake set for 19:20), idling every line
-behind it. Held by Claude's Stop hook, `scripts/merge-report.mjs`, which refuses a turn's end once where the record
-shows auto-merge on and no check-in since; where a tool has none, by nothing yet.
+until it merges, then tells the session that started it, woken by the host's events on the pull request where its tool
+can be, else by a check-in about 10 minutes out, set again at each until it merges or closes. The one condition that
+changes it: one no orchestrator started stops as now. It does not mean a sleep or a polling loop, nor that the
+orchestrator sets no wakes. Reason: #1155's merge waited 42 minutes for the orchestrator's next wake, idling the lines
+behind it. Held by Claude's Stop hook, `scripts/merge-report.mjs`; in other tools, by nothing yet.
