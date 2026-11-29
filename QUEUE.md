@@ -17,7 +17,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
-| #1668 | builder | |
+| #1668 | builder | #1118's eleventh batch (#1665) |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; one PR each | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
 | #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | after #1133, #1356 |
