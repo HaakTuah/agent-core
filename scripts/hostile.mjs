@@ -75,9 +75,9 @@ export function configProject(name, { core = false, git = true } = {}) {
   return { tmp, p, outside, write, gitP, run, fails, confined };
 }
 
-/** The scratch project the tests of what a pull request changes (tests/hostile-pr-changes-*-test.mjs) share the setup
+/** The scratch project the tests of what a pull request changes (the hostile-pr-changes files of tests/) share the setup
  *  of: a core of two files, and a project that holds its copy, pinned to it, following the core's main, with a bare
- *  origin, `MAIN` its one commit and `PIN` the core's. It gives `tmp`, `theCore`, `origin`, `p`, `env` (git rewrites
+ *  origin, `MAIN` its one commit and `PIN` the core's. It gives `tmp`, `origin`, `p`, `env` (git rewrites
  *  the core's address to `theCore`), `git(dir, ...args)`, `write(file, text)` into the project, `run(script, args, more)`
  *  of the core's scripts in it, `branch(name, change)` (a branch off main with the change committed and checked out),
  *  `link(to, file)`, `outside` (a folder with a file the project does not hold), `lines(out)`, `NAMES` (whether this
@@ -139,5 +139,5 @@ export function prProject(name) {
   // (a path with "..", or an absolute one, cannot be carried: git keeps no such path in a tree, its index refusing it,
   // so of the file paths a branch can hold only links leading out, and names with a line's end or control characters,
   // are tried)
-  return { tmp, theCore, origin, p, env, git, NAMES, MANY, write, run, lines, PIN, MAIN, MANIFEST, WORKFLOW, branch, link, outside };
+  return { tmp, origin, p, env, git, NAMES, MANY, write, run, lines, PIN, MAIN, MANIFEST, WORKFLOW, branch, link, outside };
 }

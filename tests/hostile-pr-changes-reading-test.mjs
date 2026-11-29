@@ -1,4 +1,6 @@
-// Hostile tests of one input the core names under floor rule 5 (floor/topics/input.md): what a pull request changes, as reading.mjs's reader of a changed path and of the checkout's rule files (#848, #1382, #673), on a checkout made here.
+// Hostile tests of one input the core names under floor rule 5 (floor/topics/input.md): what a pull request changes,
+// as reading.mjs's reader of a changed path and of the checkout's rule files (#848, #1382, #673), on a checkout made
+// here.
 // Each case is tried with what a branch could hold, as its shape allows: too long, the wrong type, markup, a file path,
 // a number out of range, and nothing at all; each refuses, taking nothing of it as a pass. Test data is made up. Run by
 // the core's tests workflow (.github/workflows/tests.yml); split from one file by the reader each case tests (#852). Git
