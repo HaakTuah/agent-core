@@ -56,7 +56,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
 | #1123 | rule builder; release 9 | after #974, #1060 |
 | #1566 | rule builder; release 9; `roles/adviser.md` | after #1123 |
-| #1534, #1503, #1484, #971 | rule builder; meaning kept, what needs the owner left open; one at a time | after #1118's open batches |
+| #1534, #1503, #1484, #971, #1626, #1532 | rule builder; meaning kept, no new rule; one at a time | after #1118's open batches; #1532 after #760 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -72,10 +72,10 @@ They read and change no rule.
 | #558 | builder | #557 |
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
-| #1626, #449 | builder; on Sonnet (#767) | after #1118's open batches |
 | #1412, #1435, #1436 | builder; on Sonnet (#767); one at a time | |
-| #1494, #1482, #1423, #1420, #1483, #1530, #619, #1501, #1491, #1492, #760, #1516 | builder; on Sonnet (#767) | |
-| #1532 | builder; on Sonnet (#767); save the owner's point | after #760 |
+| #1491, #1501 | builder; on Sonnet (#767); one at a time | |
+| #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
+| #760, #1420, #1483, #1516 | builder; on Opus at high; one at a time | |
 
 ## Not taken up
 
