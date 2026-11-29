@@ -1,5 +1,5 @@
 // Checks scripts/revision.mjs: a revision's name is taken only in a form no option, path or space can have, git runs
-// with core.fsmonitor off, and no other script of the core writes the form out again. Run by the core's tests workflow
+// with core.fsmonitor off, and no other script of the core writes the form's text out again. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/revision-test.mjs
@@ -22,7 +22,7 @@ ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 const form = String.raw`/^\w[\w./^~-]*$/`, own = [];
 for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs")) if (fs.readFileSync(path.join(scripts, name), "utf8").includes(form)) own.push(name);
-ok(own.length === 0, "no other script of the core writes the form out: it takes it from scripts/revision.mjs", own.join(", "));
+ok(own.length === 0, "no other script of the core writes the form's text as scripts/revision.mjs writes it: each takes it from there", own.join(", "));
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;
