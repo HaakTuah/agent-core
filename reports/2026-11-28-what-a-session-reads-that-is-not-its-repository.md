@@ -40,13 +40,16 @@ numbers are given in the tables below for each role and each kind.
   the core and in a project alike. Over every file, the share is higher where a module mixes the core's own steps with a project's:
   `tasks/tools.md` (8.0 KB core alone of 17.9 KB) and `tasks/cleaning.md` (3.2 KB core alone and 5.4 KB project alone,
   of 22.9 KB).
-- **Point 6, for its first half:** the floor's start file is 10.0 KB in 63 blocks. 9.4 KB applies everywhere. The rest
-  is 0.3 KB for a project alone (the pure sync), 0.1 KB for the core alone (its release), and 0.1 KB each for a team,
-  Claude's settings file and the owner's computer; 0.4 KB is read through a placeholder. Point 6's own test (can any
+- **Point 6, for its first half:** the floor's start file is 10.0 KB in 63 blocks. 9.4 KB applies everywhere, 0.4 KB
+  of it read through a placeholder. The rest is 0.3 KB for a project alone (the pure sync), 0.1 KB for the core alone
+  (its release), and 0.1 KB each for a team, Claude's settings file and the owner's computer. Point 6's own test (can any
   task break the line, would a check catch it at that moment) is that point's to take, and is not read here.
 - **In the core,** the same start is 25% not about it or behind a placeholder for a builder (2.2 KB and 5.4 KB). What
   is not about the core is the lines for a project alone and for a screen. Of the 406.5 KB of every file, 79.4 KB is
   not about the core, most of it the game and screen modules it does not take.
+- **Over every file, placeholders hold** 66.1 KB of the core's 406.5 KB (16%) and 73.0 KB of a project's 338.9 KB
+  (22%). In a project, 43% of the game module and 43% of the screen modules name a slot. A rendering with
+  the slots filled (point 9) would change the task modules more than any start.
 
 ## Each role's start
 
@@ -63,7 +66,7 @@ KB, in the core and in the projects. "Blocks" gives both counts: the blocks the 
 | stand-in | 18.9 | 109 / 109 | 14.3 | 3.6 | 1.0 | 24% | 14.8 | 3.6 | 0.5 | 22% |
 
 Each start counts Claude's part (`tools/claude.md`, 1.5 KB). In the core a builder also reads the core's `AGENTS.md`
-and `CLAUDE.md` (18.2 KB). In a project it reads that project's own files instead. These are the repository's own text,
+and `CLAUDE.md` (17.7 KB). In a project it reads that project's own files instead. These are the repository's own text,
 about it by definition, and are not tagged.
 
 ## Each kind of task
@@ -75,37 +78,36 @@ projects. A project's kinds leave out `core-changes/` (#1202), so some of its ki
 | --- | --- | --- | --- | --- | --- | --- |
 | account | 1.2 | 8 / 8 | 0% | 1.2 | 8 / 8 | 0% |
 | alert | 7.7 | 41 / 41 | 14% | 7.7 | 41 / 41 | 13% |
-| audit | 81.9 | 79 / 79 | 18% | 49.1 | 60 / 60 | 24% |
-| brief | 2.3 | 18 / 18 | 0% | 2.3 | 18 / 18 | 0% |
+| audit | 81.9 | 79 / 79 | 36% | 49.1 | 60 / 60 | 32% |
+| brief, helper | 2.3 | 18 / 18 | 0% | 2.3 | 18 / 18 | 0% |
 | bug | 26.0 | 31 / 31 | 26% | 19.8 | 26 / 26 | 32% |
-| choice | 28.7 | 52 / 52 | 17% | 22.5 | 47 / 47 | 16% |
-| cleaning, sweep | 22.9 | 40 / 40 | 47% | 22.9 | 40 / 40 | 37% |
-| cloud | 9.3 | 20 / 20 | 0% | 9.3 | 20 / 20 | 0% |
+| choice | 28.7 | 52 / 52 | 17% | 22.5 | 47 / 47 | 22% |
+| cleaning, sweep | 22.9 | 40 / 40 | 47% | 22.9 | 40 / 40 | 43% |
+| cloud | 9.3 | 20 / 20 | 26% | 9.3 | 20 / 20 | 26% |
 | dependency | 8.5 | 49 / 49 | 12% | 8.5 | 49 / 49 | 11% |
 | feature | 4.4 | 7 / 7 | 30% | 4.4 | 7 / 7 | 30% |
-| game-rule | 24.6 | 74 / 74 | 100% | 24.6 | 74 / 74 | 0% |
+| game-rule | 24.6 | 74 / 74 | 100% | 24.6 | 74 / 74 | 43% |
 | hand-off, orchestrator | 17.9 | 20 / 20 | 15% | 17.9 | 20 / 20 | 59% |
-| helper | 2.3 | 18 / 18 | 0% | 2.3 | 18 / 18 | 0% |
-| host | 19.5 | 29 / 29 | 36% | 19.5 | 29 / 29 | 36% |
+| host | 19.5 | 29 / 29 | 49% | 19.5 | 29 / 29 | 49% |
 | input | 3.6 | 16 / 16 | 0% | 3.6 | 16 / 16 | 0% |
 | licence | 1.8 | 12 / 12 | 14% | 1.8 | 12 / 12 | 14% |
-| planning | 7.2 | 8 / 8 | 71% | 7.2 | 8 / 8 | 56% |
-| polish, screen | 40.7 | 125 / 125 | 100% | 40.7 | 125 / 125 | 0% |
-| port | 42.3 | 73 / 73 | 28% | 42.3 | 73 / 73 | 23% |
+| planning | 7.2 | 8 / 8 | 74% | 7.2 | 8 / 8 | 58% |
+| polish, screen | 40.7 | 125 / 125 | 100% | 40.7 | 125 / 125 | 43% |
+| port | 42.3 | 73 / 73 | 28% | 42.3 | 73 / 73 | 26% |
 | repositories | 7.4 | 9 / 9 | 95% | 7.4 | 9 / 9 | 95% |
 | review | 22.4 | 39 / 39 | 35% | 22.4 | 39 / 39 | 35% |
 | role | 5.5 | 17 / 17 | 18% | 5.5 | 17 / 17 | 11% |
 | rule | 28.7 | 23 / 23 | 0% | (core only) | | |
 | security-review | 20.4 | 113 / 113 | 6% | 20.4 | 113 / 113 | 6% |
 | system | 19.8 | 26 / 26 | 35% | 19.8 | 26 / 26 | 32% |
-| team | 8.4 | 18 / 18 | 57% | 8.4 | 18 / 18 | 57% |
-| test | 46.0 | 46 / 46 | 24% | 46.0 | 46 / 46 | 21% |
+| team | 8.4 | 18 / 18 | 75% | 8.4 | 18 / 18 | 75% |
+| test | 46.0 | 46 / 46 | 29% | 46.0 | 46 / 46 | 26% |
 | tool | 22.0 | 40 / 40 | 12% | 22.0 | 40 / 40 | 48% |
-| trial | 37.6 | 53 / 53 | 13% | 22.5 | 47 / 47 | 16% |
+| trial | 37.6 | 53 / 53 | 45% | 22.5 | 47 / 47 | 22% |
 | update | 20.6 | 69 / 69 | 13% | 14.4 | 64 / 64 | 10% |
 | way | 9.3 | 28 / 28 | 17% | 9.3 | 28 / 28 | 62% |
-| workflow | 26.9 | 29 / 29 | 15% | 26.9 | 29 / 29 | 12% |
-| every file | 406.5 | 1017 / 1017 | 31% | 338.9 | 969 / 969 | 26% |
+| workflow | 26.9 | 29 / 29 | 25% | 26.9 | 29 / 29 | 21% |
+| every file | 406.5 | 1017 / 1017 | 36% | 338.9 | 969 / 969 | 34% |
 
 ## How it was tagged
 
@@ -118,8 +120,8 @@ projects. A project's kinds leave out `core-changes/` (#1202), so some of its ki
     `no-issues`, a tool (`claude`, `codex`, `copilot`, `kiro`, `antigravity`, `other-builder`), or a way sessions run
     (`cloud`, `side-by-side`, `terminal`, `owner-computer`).
 
-  A block counts as read through a placeholder where it is tagged `always` and names a slot of the manifest in italics
-  (`README.md`, "Slots"). The script finds these; no one tags them by hand. A block is tagged by the case it does its
+  A block counts as read through a placeholder where it applies, whatever its tag, and names a slot of the manifest in
+  italics (`README.md`, "Slots"), a name wrapped across lines too. The script finds these; no one tags them by hand. A block is tagged by the case it does its
   work in, so a general rule with a clause for a team stays `always`. The count is therefore a floor on what is
   narrower than its file.
 - **Who tagged.** This builder tagged whole files where the file is read only in one case: `core-changes/` as `core`,
