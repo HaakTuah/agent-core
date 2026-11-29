@@ -22,8 +22,9 @@
 //   - an open issue or pull request whose newest verdict of the stand-in's, from the day above, marks it neither sure
 //     nor unsure on its first line, as stand-in-record.mjs reads it (whether a call of taste was marked unsure stays a
 //     reading);
-//   - an open issue whose newest verdict of the stand-in's, from the day above, is a sure no with no note in the
-//     owner's voice after it (the inbox's "Other ideas are cheap to file": "a no closes it");
+//   - an open issue, not queued, whose newest verdict of the stand-in's, from the day above, is a sure no with no note
+//     in the owner's voice after it, where the owner's account filed it or an owner's own comment took it up before the
+//     verdict (the inbox's "Other ideas are cheap to file": "a no closes it");
 //   - a queued issue with SEVERAL notes in the owner's voice newer than its current text (its description, or its
 //     newest note from the owner's account that says "This is the issue's current text.", as last edited, or that
 //     says the description above was updated in the same step and is the issue's current text).
@@ -228,47 +229,51 @@ function strayViewItems({ issues, comments, mine, names, fresh }) {
       ...comments.filter(c => voiced.some(i => i.number === c.issue) && mine(c.user) && byAgent(c.body) && fresh(c.created_at) && strayViews(c.body).length).map(c => c.html_url ?? `#${c.issue}`)] };
 }
 
+// Whether the newest verdict in `all` (an issue's notes from the owner's account, oldest first) is the stand-in's sure
+// `kind`, with no note in the owner's voice after it: the verdict decided the issue, as the inbox's "Other ideas are
+// cheap to file" says ("a yes is queued last and marked stand-in-yes ...; a no closes it").
+const decidedBy = (all, kind) => {
+  const last = all.findLastIndex(c => verdict(c.body));
+  return last >= 0 && verdict(all[last].body).kind === kind && verdict(all[last].body).sure === "sure" && !all.slice(last + 1).some(c => ownVoiceNote(c.body));
+};
+
 // The notes of an issue's thread that the owner's account wrote, oldest first.
 const ownerNotes = (notes, mine, i) => [...(notes.get(i.number) ?? [])].filter(c => mine(c.user)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
 function standInMarks({ issues, notes, mine, names }) {
   // (the stand-in's mark: its newest verdict a sure yes and no note in the owner's voice after it)
-  const onYes = i => {
-    const all = ownerNotes(notes, mine, i);
-    const last = all.findLastIndex(c => verdict(c.body));
-    return last >= 0 && verdict(all[last].body).kind === "yes" && verdict(all[last].body).sure === "sure" && !all.slice(last + 1).some(c => ownVoiceNote(c.body));
-  };
+  const onYes = i => decidedBy(ownerNotes(notes, mine, i), "yes");
   const queued = issues.filter(i => names(i).includes("queued") && notes.has(i.number));
   return { what: "The mark stand-in-yes, where the project lets the stand-in's sure yes queue an idea (core/roles/shared/inbox.md), on a queued issue whose newest verdict is that yes with no note in the owner's voice after it; off once the owner's own word confirms or corrects it",
     items: [...queued.filter(i => onYes(i) && !names(i).includes("stand-in-yes")).map(i => `#${i.number} (to mark)`),
       ...issues.filter(i => names(i).includes("stand-in-yes") && notes.has(i.number) && !onYes(i)).map(i => `#${i.number} (to take off)`)] };
 }
 
-// The stand-in's newest verdict on each open item, by the item's number: from the owner's account with an agent's line,
-// from the check's day; an older one is left as the record, since a newer verdict supersedes it.
-function newestVerdicts(comments, mine, fresh) {
+// The stand-in's newest verdict on each open item, where its first line marks it neither sure nor unsure (the inbox's
+// "The stand-in": "marked sure or unsure"); an older one is left as the record, since a newer verdict supersedes it.
+function verdictSureness({ comments, mine, fresh }) {
   const newest = new Map();
   for (const c of comments) {
     if (!mine(c.user) || !byAgent(c.body) || !fresh(c.created_at) || !verdict(c.body)) continue;
     const was = newest.get(c.issue);
     if (!was || String(c.created_at) > String(was.created_at)) newest.set(c.issue, c);
   }
-  return newest;
-}
-
-// Where the newest verdict's first line marks it neither sure nor unsure (the inbox's "The stand-in": "marked sure or unsure").
-function verdictSureness({ comments, mine, fresh }) {
   return { what: `The stand-in's verdict marked sure or unsure on its first line (core/roles/shared/inbox.md, "The stand-in"; a call of taste is always unsure), where the newest on an item marks neither: call the stand-in again for a verdict that marks it, the unmarked one kept as it stands`,
-    items: [...newestVerdicts(comments, mine, fresh).values()].filter(c => verdict(c.body).sure === "unmarked").map(c => c.html_url ?? `#${c.issue}`) };
+    items: [...newest.values()].filter(c => verdict(c.body).sure === "unmarked").map(c => c.html_url ?? `#${c.issue}`) };
 }
 
 // An open issue whose newest verdict is the stand-in's sure no, with no note in the owner's voice after it (the inbox's
-// "Other ideas are cheap to file": "a no closes it"); a pull request is no idea, so none is read.
-function standInNo({ issues, comments, mine, fresh }) {
-  const open = new Set(issues.map(i => i.number));
-  const after = c => comments.some(n => n.issue === c.issue && mine(n.user) && ownVoiceNote(n.body) && String(n.created_at) > String(c.created_at));
-  return { what: `An idea the stand-in's sure no decided, closed (core/roles/shared/inbox.md, "Other ideas are cheap to file": "a no closes it"), where it stands open with no note in the owner's voice after that verdict: close it as not planned, the verdict's why kept as it stands`,
-    items: [...newestVerdicts(comments, mine, fresh).values()].filter(c => open.has(c.issue) && verdict(c.body).kind === "no" && verdict(c.body).sure === "sure" && !after(c)).map(c => `#${c.issue}`) };
+// "Other ideas are cheap to file": "a no closes it"), read from the comments since the check's day, which gather reads
+// for every open item, where standInMarks reads a queued issue's whole thread. A pull request is no idea, so none is
+// read; nor a queued issue, which the owner's yes, relayed by the pull request that queued it, took up after the no;
+// nor another account's issue before the owner's own comment takes it up, since no verdict decides that one.
+function standInNo({ issues, comments, mine, names, fresh }) {
+  const thread = i => comments.filter(c => c.issue === i.number && mine(c.user) && fresh(c.created_at)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  // (an owner's own comment, as stand-in-record.mjs reads another account's idea taken up: one after the verdict is the
+  // owner's word, which decidedBy reads as deciding it, so only one before the verdict lets it be listed)
+  const takenUp = (i, all) => mine(i.user) || all.some(c => !byAgent(c.body));
+  return { what: `An idea the stand-in's sure no decided, closed (core/roles/shared/inbox.md, "Other ideas are cheap to file": "a no closes it"), where it stands open and not queued with no note in the owner's voice after that verdict: close it as not planned, the verdict's why kept as it stands`,
+    items: issues.filter(i => !names(i).includes("queued")).filter(i => { const all = thread(i); return decidedBy(all, "no") && takenUp(i, all); }).map(i => `#${i.number}`) };
 }
 
 // A note that says the description is the issue's current text, as a chat session's note writes it when it updates the
