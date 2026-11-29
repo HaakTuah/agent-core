@@ -136,17 +136,20 @@ for (const [name, why] of Object.entries(NOT_CHECKS)) ok(fs.existsSync(path.join
 // folder (ending in /) naming what lies under it, and a script's line claims its test too, tests/<its name>-test.mjs.
 // The inventory says on a line that opens "Challenged" the day a fresh session challenged it (#593, point 3).
 const LEAVES = "What the inventory leaves out";
+// the one reader of INVENTORY.md's lines: each block (a line and the indented lines wrapped under it) joined into one,
+// in time linear in its length (a split on the line breaks and a trim of each piece, never a pattern around a break)
+const inventoryBlocks = text => String(text).split(/\r?\n(?! )/u).map(b => b.split(/\r?\n/u).map(s => s.trim()).join(" "));
 function inventoryOf(text) {
   const parts = new Set(), leaves = new Map();
   let phase = "above";
-  for (const block of String(text).split(/\r?\n(?! )/u)) {
+  for (const block of inventoryBlocks(text)) {
     const heading = /^(#{1,6})\s+(.*)$/u.exec(block);
     if (heading) {
       if (heading[1] === "##") phase = heading[2].trim() === LEAVES ? "leaves" : phase === "above" ? "parts" : phase === "parts" ? "parts" : "below";
       continue;
     }
     if (!/^- /u.test(block) || phase === "above" || phase === "below") continue;
-    const [names, ...rest] = block.replace(/\s*\r?\n\s*/gu, " ").split(": ");
+    const [names, ...rest] = block.split(": ");
     for (const m of names.matchAll(/`([^`]+)`/gu)) {
       if (phase === "leaves") leaves.set(m[1], rest.join(": ").trim());
       else parts.add(m[1]);
@@ -227,10 +230,12 @@ ok(gone.length === 0, `each file a line of the inventory names is there${gone.le
   : ""}`);
 // a part's line that records a trial of a maintained tool (*Tried:*) says which of the part's bugs the tool reads
 // (*Replayed:*; tasks/choices.md, "A trial of a maintained tool replays the part's past bugs"; #593)
-const unreplayed = text => text.split(/\r?\n(?! )/u).filter(l => /^- /u.test(l)).map(l => l.replace(/\s*\r?\n\s*/gu, " "))
+const unreplayed = text => inventoryBlocks(text).filter(l => /^- /u.test(l))
   .filter(l => /\*Tried:\*/u.test(l) && !/\*Replayed:\*/u.test(l)).map(l => l.split(": ")[0].replace(/^- /u, ""));
 ok(unreplayed("- `a.mjs`: reads.\n  *Tried:* a tool, 2 s.\n- `b.mjs`: reads. *Tried:* a tool. *Replayed:* #1 read.\n- `c.mjs`: reads.").join() === "`a.mjs`",
   "a part's line that records a trial and replays none of its bugs is found, one that replays them or records no trial is not");
+ok(inventoryBlocks("- `a`: x\r\n  wrapped \n    more\n- `b`: y").join("|") === "- `a`: x wrapped more|- `b`: y" && inventoryBlocks("- a" + " ".repeat(40000) + "b").length === 1,
+  "the one reader joins a line's wrapped parts with one space each, and reads a long run of spaces as one line");
 const notReplayed = unreplayed(inventoryText);
 ok(notReplayed.length === 0, `each part of the inventory that records a trial says which of the part's bugs the tool reads and which it does not${notReplayed.length
   ? `: not so for ${notReplayed.join(", ")}. Mend: for each bug filed against the part, run the tool on the test cases its merged fix added or changed, taken from those on the default branch and never from the issue's text, and add to its line "*Replayed:*" with each bug's number and whether the tool reads its case or not ("none" where no bug was filed; a bug whose fix added or changed no test case named as not run), as tasks/choices.md says ("A trial of a maintained tool replays the part's past bugs")`
