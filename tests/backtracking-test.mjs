@@ -1,0 +1,121 @@
+// Holds every pattern of the core's scripts to read any text in time in step with its length: none may have two repeats
+// that can read the same run of one character in more than one way, side by side or one inside the other, which a
+// pattern tries each way of before it gives up, so that a long run of that character takes time out of step with it
+// (floor/topics/weaknesses.md, "A weakness fixed twice is fixed at its root"). Each pattern written in a script, as a
+// literal or as `new RegExp` of a string, is found on the parser the core installs (parser.mjs) and read by scslre,
+// the reader of patterns eslint-plugin-regexp's rule against such repeats runs, a devDependency of the core's lock file
+// installed in the core's own repository alone, as tests/readers-test.mjs's references are. It reports what that rule
+// does by default (its kinds "Trade" and "Self"); a pattern that moves its start along a long run, read once for each
+// place it could start ("Move"), it leaves to the pattern's author, as that rule does, and a pattern built at run time
+// from other text it cannot read, and counts. A pattern held here only because its text is bounded stands in
+// tests/backtracking.json with why; one listed there that no longer stands fails, so the list only shrinks.
+//
+//   node tests/backtracking-test.mjs
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { load } from "../scripts/parser.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 4000)}`}`); } };
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const require = createRequire(path.join(root, ".packages", "package.json"));
+let analyse, RegExpParser;
+try { ({ analyse } = require("scslre")); ({ RegExpParser } = require("@eslint-community/regexpp")); }
+catch (e) { console.error(`FAIL: the reader of patterns is not installed (${e.code ?? e.message}). Mend: run node scripts/install.mjs in the core's own repository, which installs it from .packages/package-lock.json, then run this again`); process.exit(1); }
+const parser = await load();
+const regexpParser = new RegExpParser();
+
+// The patterns written in `src`, a file of JavaScript: { patterns: [{ line, literal }], unread }, each literal as
+// /source/flags, `unread` the count of `new RegExp` (or `RegExp(`) calls whose pattern is no string the file spells out.
+function patternsOf(src) {
+  const tree = parser.parse("javascript", src);
+  const patterns = [];
+  let unread = 0;
+  try {
+    const stack = [tree.rootNode];
+    while (stack.length) {
+      const node = stack.pop();
+      for (let i = node.childCount - 1; i >= 0; i--) stack.push(node.child(i));
+      const line = node.startPosition.row + 1;
+      if (node.type === "regex") patterns.push({ line, literal: node.text });
+      else if ((node.type === "new_expression" && node.childForFieldName("constructor")?.text === "RegExp")
+        || (node.type === "call_expression" && node.childForFieldName("function")?.text === "RegExp")) {
+        const [source, flags] = [0, 1].map(i => node.childForFieldName("arguments")?.namedChild(i));
+        // (a string in double quotes, or in single quotes with no quote escaped, read as JSON reads it; any other is unread)
+        const spelled = n => {
+          if (n?.type !== "string") return null;
+          try { return JSON.parse(n.text[0] === "'" ? `"${n.text.slice(1, -1).replace(/"/gu, '\\"')}"` : n.text); } catch { return null; }
+        };
+        const s = spelled(source), f = flags ? spelled(flags) : "";
+        if (s === null || f === null) unread++;
+        else patterns.push({ line, literal: `/${s.replace(/\//gu, "\\/")}/${f}` });
+      }
+    }
+  } finally { tree.delete(); }
+  return { patterns, unread };
+}
+
+// Each way `literal` can read one run in more than one way, as words with the mend; none where there is none.
+function faultsOf(literal) {
+  const { reports } = analyse(regexpParser.parseLiteral(literal), { reportTypes: { Move: false } });
+  return reports.map(r => {
+    const run = JSON.stringify(r.character.pick.repeat(3) + "…");
+    const how = r.type === "Trade" ? `its repeats ${r.startQuant.raw} and ${r.endQuant.raw} can each read a run of ${run}` : `its repeat ${r.quant.raw} inside ${r.parentQuant.raw} can read a run of ${run} in either`;
+    return `${how}, so a long run of it takes time out of step with its length${r.exponential ? ", doubling with each character" : ""}`;
+  });
+}
+
+const MEND = "Mend: rewrite it so that no two repeats can read the same character where one meets the other: narrow one's class to what the other cannot read (\\s to [ \\t] where no line break can come), take the run between optional parts into one repeat (\\s*(?:-\\s*)? for \\s*-?\\s*), or end the first at a lookahead the next cannot pass (\\s*(?!\\s)(.*) where the first never gives back); each rewrite reads every text it read before as it did. Where the text is bounded, as by a length checked before, list it in tests/backtracking.json with why";
+
+// The faults of the scripts of `files` ({ file: text }), against `left` (tests/backtracking.json's entries): each as
+// words, and the entries that no longer stand.
+function faults(files, left) {
+  const found = [], seen = new Set();
+  let unread = 0, patterns = 0;
+  for (const [file, src] of Object.entries(files)) {
+    const read = patternsOf(src);
+    unread += read.unread;
+    patterns += read.patterns.length;
+    for (const { line, literal } of read.patterns) {
+      const its = faultsOf(literal);
+      if (!its.length) continue;
+      const entry = left.find(e => e.file === file && e.pattern === literal);
+      if (entry) { seen.add(entry); continue; }
+      found.push(`${file}:${line}: the pattern ${literal} reads some text in time out of step with its length: ${its.join("; ")}. ${MEND}`);
+    }
+  }
+  const stale = left.filter(e => !seen.has(e)).map(e => `tests/backtracking.json lists ${e.pattern} in ${e.file}, which no longer stands there with a fault. Mend: take its entry out`);
+  return { found, stale, unread, patterns };
+}
+
+// --- the reader, on scripts written here ---
+{
+  const bad = String.raw`const a = /^\s*(?:[-*]|\d+\.)?\s*P/u;` + "\n" + String.raw`const b = new RegExp("^(a+)+$");` + "\n";
+  const good = String.raw`const a = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?P/u;` + "\n" + String.raw`const b = new RegExp("^a+$", "u");` + "\n" + "const c = new RegExp(`^${x}$`);\n";
+  const r = faults({ "scripts/bad.mjs": bad, "scripts/good.mjs": good }, []);
+  ok(r.found.length === 2 && r.found[0].startsWith("scripts/bad.mjs:1: the pattern /^\\s*(?:[-*]|\\d+\\.)?\\s*P/u") && / Mend: /u.test(r.found[0]),
+    "two repeats side by side that can read the same run fail, by file, line and pattern, with the mend", r.found.join("\n"));
+  ok(r.found.length === 2 && /^scripts\/bad\.mjs:2: .*doubling with each character/u.test(r.found[1]), "a repeat inside a repeat, written as new RegExp of a string, fails, and says it doubles", r.found.join("\n"));
+  ok(r.patterns === 4 && r.unread === 1, "a pattern rewritten so one repeat stops where the next starts passes; one built from other text is counted as unread", JSON.stringify(r));
+  const listed = faults({ "scripts/bad.mjs": bad }, [{ file: "scripts/bad.mjs", pattern: String.raw`/^\s*(?:[-*]|\d+\.)?\s*P/u`, why: "bounded" }, { file: "scripts/gone.mjs", pattern: "/a/", why: "bounded" }]);
+  ok(listed.found.length === 1 && listed.stale.length === 1 && listed.stale[0].includes("scripts/gone.mjs"), "a pattern the list names passes; an entry that no longer stands fails", JSON.stringify(listed));
+  ok(!faults({ "scripts/m.mjs": String.raw`const t = s.replace(/\s+$/u, "");` + "\n" }, []).found.length, "a pattern that only moves its start along a run is left to its author");
+}
+
+// --- the core's own scripts ---
+{
+  const files = Object.fromEntries(execFileSync("git", ["ls-files", "--", "scripts"], { cwd: root, encoding: "utf8" }).split("\n")
+    .filter(f => /\.[cm]?js$/u.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]));
+  const left = JSON.parse(fs.readFileSync(path.join(root, "tests", "backtracking.json"), "utf8")).left;
+  ok(left.every(e => typeof e.file === "string" && typeof e.pattern === "string" && typeof e.why === "string" && e.why.trim()), "each entry of tests/backtracking.json names its file, its pattern and why");
+  const r = faults(files, left);
+  ok(!r.found.length, `each of the ${r.patterns} patterns of the core's ${Object.keys(files).length} scripts reads any text in time in step with its length, save those tests/backtracking.json lists (${r.unread} built at run time are not read)`, r.found.join("\n"));
+  ok(!r.stale.length, "each entry of tests/backtracking.json still stands", r.stale.join("\n"));
+}
+
+console.log(`${count - failed} of ${count} passed`);
+process.exit(failed ? 1 : 0);
