@@ -147,7 +147,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      (`scripts/sync.mjs`, `scripts/steps.mjs`), the reader of the checks that read nothing (`scripts/read-nothing.mjs`,
      from the steps and the state report, listing files by the shape check's own lister) and the scheduled look
      (`scripts/look.mjs`); limits: 64 MB of a file the steps read, past which it is reported unread, and none of their
-     own in count, since a project's config is its own; hostile tests: `tests/hostile-configs-test.mjs`.
+     own in count, since a project's config is its own; hostile tests: a file for each reader,
+     `tests/hostile-configs-copies-test.mjs`, `tests/hostile-configs-reading-size-test.mjs`,
+     `tests/hostile-configs-shape-test.mjs`, `tests/hostile-configs-size-test.mjs`,
+     `tests/hostile-configs-manifest-reads-test.mjs`, `tests/hostile-configs-manifest-link-test.mjs`,
+     `tests/hostile-configs-licences-test.mjs`, `tests/hostile-configs-steps-test.mjs` and
+     `tests/hostile-configs-read-nothing-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
