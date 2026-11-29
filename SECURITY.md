@@ -227,8 +227,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      it fetched before is trusted as the machine's own SDK is, and run only for a build and machine its list holds; the
      file carries no version number of its own form, the SDK it names being a build the machine holds already, or one
      the list holds or refuses; limits: 64 KB of the file, nested no deeper than JSON's bounded reader allows (200), 80
-     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; hostile tests:
-     `tests/toolchain-test.mjs`.
+     characters of the SDK it names, 900 s for the download and for each run, 256 MB of a run's output; and, beside it,
+     the npm the trial's runs are given where the machine's own is older (#1598, point 2): the machine's npm read only
+     as an exact version, and the core's own lock file for npm (`tests/trial-npm/`) read bounded, its package list
+     naming one package, at the version its lock entry holds, at or above the least npm that checks a keyless
+     provenance, from the registry's own address, with a SHA-512 integrity, linking programs of plain names; installed
+     by the machine's npm with `npm ci` from that lock file alone, run from the file system's root, no install script
+     run, and no git, web, file or folder address taken: npm's settings refuse them where the machine's npm reads
+     them, and under an older one, which ignores them, the check of the one entry the root reaches holds it, npm taking
+     the rest from that archive; so npm checks the archive by the lock's integrity; each program
+     it links run to give its version before the folder takes its place; a folder it installed before is trusted as the
+     machine's own npm is, on each of its programs giving the lock's version, with no integrity checked again, and is
+     put first on the PATH for both runs: a project's check run as the same user could rewrite it between the runs,
+     which reaches nothing the threat model protects beyond what the SDK's folder reaches, since a trial's machine runs
+     only the owner's own projects; limits: 256 KB of each of its files, the same nesting, the same 900 s and 256 MB;
+     hostile tests: `tests/toolchain-test.mjs`.
    - what the daily try of the core reads of the owner's own projects (`scripts/daily-try.mjs`): GitHub's list of the
      owner's repositories and their manifests, the verdicts the projects' checks write before and after the sync, and
      the counts line ending each runner's log; a repository is kept only where its owner's login is the owner's, a
@@ -252,9 +265,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    taken and none of its code run, and which the scan runs with no Python; and, for a release's trial alone, the .NET
    SDK a project's `global.json` pins, which `scripts/toolchain.mjs` fetches by curl from the publisher's own host over
    HTTPS where its own list holds the SHA-512 of that build for that machine, checked before the archive
-   is opened, to a folder outside every repository (#1361, point 21).
+   is opened, to a folder outside every repository (#1361, point 21), and beside it, where the machine's own npm is
+   older, npm at the version the Node of `.node-version` brings, named in a lock file of its own in npm's form
+   (`tests/trial-npm/package-lock.json`, which the licence check reads and Dependabot's alerts watch) and installed
+   from it by the machine's npm with `npm ci`, checked by the lock's integrity, running no install script, to a folder
+   outside every repository (#1598, point 2).
 17. **Dependabot** updates the workflows' GitHub actions and the packages of the core's lock files, `package-lock.json`
-    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release.
+    and `.packages/requirements.txt` (`.github/dependabot.yml`), each a week after its release; the trial's npm, in
+    `tests/trial-npm/`, it proposes for a security advisory alone, since that moves with `.node-version` (#1598).
 
 The threat model's part: the core has no users of its own; what an attacker would want of it is a rule loosened here
 that every project then takes, so a change reaches a project only through a sync PR there: a pure sync gets no review
