@@ -1,9 +1,12 @@
-// Each test of the core runs in its tests workflow (#1546): every file tests/*-test.mjs is run by a line of
+// Each test of the core runs in its tests workflow (#1546): every file tests/*-test.mjs is run either by a line of
 // .github/workflows/tests.yml that is no comment, as `node [<option> …] tests/<file>`, wherever on the line (a run line,
-// a loop, a command another script starts after `--`). A name only in a comment or in a step's condition runs nothing,
-// so it is none. It fails each test no line runs, saying its mend. This repository only: no project runs it. Its tests
-// workflow runs it on every pull request here and every push to main. It checks the repository it lies in, from any
-// directory; Node's own modules only.
+// a loop, a command another script starts after `--`), or by the step that runs scripts/tests-run.mjs, in the part
+// tests/parts.json gives it or, where it names none and no line runs it, its default there (#1133). A name only in a
+// comment or in a step's condition runs nothing, so it is none. It fails each test nothing runs, so each where the
+// workflow has no step of tests-run.mjs and no line of its own runs it, and a map that names a file not there, a part
+// no job of the suites carries or the part network (tests-run.mjs, problems), each saying its mend. This repository
+// only: no project runs it. Its tests workflow runs it on every pull request here and every push to main. It checks
+// the repository it lies in, from any directory; Node's own modules only.
 //
 //   node scripts/tests-named.mjs
 import fs from "node:fs";
@@ -12,23 +15,18 @@ import { fileURLToPath } from "node:url";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { WORKFLOW } from "./tests-parts.mjs";
+import { MAP, TESTS, partsCarried, problems, readMap, runIn } from "./tests-run.mjs";
 
-export const TESTS = "tests";
 const TEST = /-test\.mjs$/u;
-const RUN = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
+const RUNNER = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
 
-// The tests the workflow's text runs: the set of their paths ("tests/<file>").
-export function runIn(text) {
-  const run = new Set();
-  for (const line of String(text).split(/\r?\n/u)) {
-    if (/^\s*#/u.test(line)) continue;
-    for (const m of line.matchAll(RUN)) run.add(m[1]);
-  }
-  return run;
-}
+// Whether a line of the workflow's text that is no comment runs scripts/tests-run.mjs.
+export const runsRunner = text => String(text).split(/\r?\n/u).some(line => !/^\s*#/u.test(line) && RUNNER.test(line));
 
-// The tests of `files` (the names in tests/) that the workflow's text runs nowhere, as "tests/<file>", in order.
-export function unnamed(text, files) {
+// The tests of `files` (the names in tests/) that the workflow's text runs nowhere, by a line of its own or, where
+// `runner`, through tests-run.mjs, as "tests/<file>", in order.
+export function unnamed(text, files, runner = runsRunner(text)) {
+  if (runner) return [];
   const run = runIn(text);
   return files.filter(f => TEST.test(f)).map(f => `${TESTS}/${f}`).filter(f => !run.has(f)).sort();
 }
@@ -42,9 +40,18 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
   } catch (e) {
     return { status: 1, out: [], err: [`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }
-  const gone = unnamed(text, files);
-  if (gone.length) return { status: 1, out: [], err: gone.map(f => `FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: add a step that runs \`node ${f}\` to a part of the job suites there, its condition gated as its neighbours' are`) };
-  return { status: 0, out: [`each of the ${files.filter(f => TEST.test(f)).length} tests of ${TESTS}/ is run by ${WORKFLOW}`], err: [] };
+  const runner = runsRunner(text), err = [];
+  if (runner) {
+    let mapText = null;
+    try { mapText = fs.readFileSync(path.join(root, MAP), "utf8"); } catch (e) { err.push(`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
+    const map = mapText === null ? null : readMap(mapText), carried = partsCarried(text);
+    if (map?.refused) err.push(`FAIL: ${map.refused}`);
+    else if (map && !carried) err.push(`FAIL: ${WORKFLOW}: the parts its suites carry could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON(... || '<the full run's list>') }}", its last list the full run's`);
+    else if (map) err.push(...problems(map, files, carried).map(p => `FAIL: ${p}`));
+  }
+  err.push(...unnamed(text, files, runner).map(f => `FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: run node scripts/tests-run.mjs with the job's parts in a step of the job suites there, as main's does, which runs each test no line names in its part of ${MAP}`));
+  if (err.length) return { status: 1, out: [], err };
+  return { status: 0, out: [`each of the ${files.filter(f => TEST.test(f)).length} tests of ${TESTS}/ is run by ${WORKFLOW}, by a line of its own or in its part of ${MAP}`], err: [] };
 }
 
 function main() {
