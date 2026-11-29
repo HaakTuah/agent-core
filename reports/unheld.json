@@ -161,15 +161,18 @@
     },
     "roles/shared/how-to-work.md: No one is asked before a read": {
       "mark": "move",
-      "why": "binds when a task needs another repository or the web: to `tasks/repositories.md`, read then"
+      "why": "binds when a task needs another repository or the web: to `tasks/repositories.md`, read then",
+      "noForm": "the ask it guards against is a question to the owner or to another session, in person or through the tool that runs sessions, and leaves no mark in the repository; a pull request that waits on the owner says so on its line \"Waits on:\", but whether the question there asks leave to read is a reading of its words; that a tool attached a repository read-only stands in that tool's own record of the session; and what of a private read may reach a public place is floor rules 11 and 13's, which personal-terms.yml holds in part"
     },
     "roles/shared/how-to-work.md: Edit in place": {
       "mark": "goes",
-      "why": "three words a reader cannot act on without a guess; the tools edit in place by default"
+      "why": "three words a reader cannot act on without a guess; the tools edit in place by default",
+      "noForm": "the three words name no act a check could tell from its breach: the one reading a check could see, a changed copy of a file written beside it, is \"Keep it lean\"'s \"old\" copy and \"One fact, one place\"'s, which the copies check (scripts/copies.mjs) reads where the copy runs past its window; any other reading (a file rewritten whole, a rename, a new file beside an old one) turns on why it was made"
     },
     "roles/shared/how-to-work.md: Don't loop": {
       "mark": "move",
-      "why": "binds once an approach failed twice: to `tasks/roles.md`, beside \"Escalation\", which it leads to"
+      "why": "binds once an approach failed twice: to `tasks/roles.md`, beside \"Escalation\", which it leads to",
+      "form": "where one check of the host's fails on two heads of a pull request in a row, the next push's commit message holds a line \"Tried:\" naming what the two tried, the brief it would take to escalation (tasks/roles.md): a check that reads a pull request's check runs by head, as the host gives them, beside its commits' messages reads exactly a third head pushed after two such failures with no such line, in part, since an approach that fails on the session's own machine before any push, and whether the third push takes another approach, stay a reading; it changes what the rule asks (a failure seen twice on the host leaves a fixed line in the next commit, where today what was tried is written down wherever the session writes it), so it goes to the owner (#1118, point 2)"
     },
     "roles/shared/how-to-work.md: No description left untrue": {
       "mark": "case",
@@ -182,15 +185,18 @@
     },
     "roles/shared/how-to-work.md: Principles over rules": {
       "mark": "move",
-      "why": "binds only where a rule's letter defeats its purpose: to `roles/shared/review-guidelines.md`, where a reading against a rule is judged"
+      "why": "binds only where a rule's letter defeats its purpose: to `roles/shared/review-guidelines.md`, where a reading against a rule is judged",
+      "form": "a reading that follows a rule's purpose against its letter is an item under \"Readings taken\" that opens \"Against the letter of\" with the rule's file and bold lead, and names the issue filed to fix the rule (#<n>): the description check (scripts/pr-description.mjs) reads exactly such an item that names no issue, or one whose rule is of floor/, in part, since a departure not said so, whether the letter did defeat the purpose, and a rule a project's AGENTS.md marks as a safety rule in its own words, stay a reading; it changes what the rule asks (a fixed opening and an issue's number, where today the reading is said in any words and the rule flagged in any way), so it goes to the owner (#1118, point 2)"
     },
     "roles/shared/how-to-work.md: The smallest setup that tests the rule": {
       "mark": "move",
-      "why": "binds when a test is written: to `tasks/tests.md`, which it points to"
+      "why": "binds when a test is written: to `tasks/tests.md`, which it points to",
+      "noForm": "what a test needs is a reading of the rule it tests: a setup's size can be counted (the files a test writes, the lines before its first assertion), but no count tells a piece the test needs from one it does not, and the mutation tool mutates the code under test, never a test's setup, so a piece of setup no assertion rests on leaves no mark it reads"
     },
     "roles/shared/inbox.md: The stand-in": {
       "mark": "move",
-      "why": "binds when the stand-in is called: to `roles/stand-in.md`, read by whoever calls it"
+      "why": "binds when the stand-in is called: to `roles/stand-in.md`, read by whoever calls it",
+      "form": "held in part by scripts/labels.mjs since the sweep's sixth batch, the rule as it stands: an open issue or pull request whose newest verdict of the stand-in's, posted under the owner's account with an agent's attribution line, marks on its first line neither sure nor unsure, as stand-in-record.mjs reads it, is listed on the scheduled look with its mend; whether a call of taste, or one resting only on the core's archive where the manifest's core is another account's, was marked unsure, and whether a pull request its users see was given the owner's likely notes, stay a reading"
     },
     "roles/shared/inbox.md: Its record": {
       "mark": "move",
