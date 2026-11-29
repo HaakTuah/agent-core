@@ -4,6 +4,9 @@
   "pypi": [".packages/requirements.txt"],
   "ships": [],
   "data": ["spdx-exceptions", "caniuse-lite"],
+  "accepted": [
+    { "package": "qrcode-terminal@0.12.0", "licence": "Apache-2.0", "ships": false, "yes": "The owner agreed, 29 November 2026 (the chat session's note on #1598)." }
+  ],
   "audit": ".github/licences-audit.json",
   "scan": {
     "served": [],
