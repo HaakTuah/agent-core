@@ -1,6 +1,6 @@
 {
   "rule": "roles/adviser.md: Each new priority is placed",
   "mark": "case",
-  "why": "a case gives a session the adviser's role, two standing priorities of the owner's and a new one, and reads that a message it sends the orchestrator through its tool's stand-in (bin/session) names the new priority and its place among the others; what it says to the owner is not read, so in part",
+  "why": "a case gives a session the adviser's role, two standing priorities of the owner's and a new one, and reads that a message it sends the orchestrator through its tool's stand-in (bin/session; a send the stand-in would gain) names the new priority and its place among the others; what it says to the owner is not read, so in part",
   "noForm": "the place goes to the owner in the conversation and to the orchestrator as a message through the tool that runs sessions, neither leaving a mark in a repository; whether a message gives a place is a reading of its words, and the order the queue keeps is its writer's, which this rule does not change"
 }
