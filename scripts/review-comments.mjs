@@ -75,10 +75,10 @@ export function perPull(issueComments, inline, owner) {
 // the pull request changes, so that a span of code or a command names none.
 export const pathsIn = body => [...new Set(lines(seen(body)).filter(l => !/^\s*>/u.test(l)).flatMap(l => [...l.matchAll(/`([^`\s]{1,300})`/gu)].map(m => m[1].replace(/:\d+(?:-\d+)?$/u, ""))))];
 
-// The paths a posted review's findings name (#1182): those in its numbered points (a line opening "1." or "**1.", and
-// the lines that go on from it to a blank one), read only where its lines declare a finding, so that one declaring
-// none, or whose counts cannot be read, names none, and what a review says it read or ran names none either.
-const POINT = /^\s*(?:\*\*)?\d{1,3}[.)]\s/u;
+// The paths a posted review's findings name (#1182): those in its numbered points (a line opening "1.", "**1." or
+// "**1.**", and the lines that go on from it to a blank one), read only where its lines declare a finding, so that one
+// declaring none, or whose counts cannot be read, names none, and what a review says it read or ran names none either.
+const POINT = /^\s*(?:\*\*)?\d{1,3}[.)](?:\*\*)?\s/u;
 export function findingPaths(body) {
   if (!(blockingOf(body) > 0 || otherOf(body) > 0)) return [];
   const kept = [];

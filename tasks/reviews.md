@@ -168,10 +168,10 @@ path `scripts/stage-order.mjs`. What reviewers judge by: `roles/shared/review-gu
      commit> HEAD -- <file>`). Which finding is new, the reviewer says. The builder files such a finding in the pull
      request's follow-up issue and does not fix it there, save a security finding or one a failing test shows; the
      orchestrator gives the builder the line and escalates a builder that does not. It does not mean that a pull request
-     fails for its count of rounds, that a finding's newness is guessed, or that a security finding or one a failing
-     test shows stops blocking. Reason: the escalation after three rounds, held by reading alone, was not followed:
-     #1131 went past nine rounds with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test
-     reading a pull request at its fourth round.
+     fails for its count of rounds, or that a finding's newness is guessed; what still blocks, the rule above says.
+     Reason: the escalation after three rounds, held by reading alone, was not followed: #1131 went past nine rounds
+     with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its
+     fourth round.
 7. **The fallback reviewer's brief,** written as `tasks/helpers.md` says, hands it the diff, the task's text, the
    *review reference*, the review guidelines (the core's and the project's), the project's `SECURITY.md` and threat
    model with the floor, and its stance (point 1), and nothing else.

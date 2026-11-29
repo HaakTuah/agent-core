@@ -119,7 +119,7 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
   ok(same(named("No blocking finding.\nNo other finding.\n\nRan `tests/a-test.mjs` and `scripts/a.mjs`: all pass."), [])
     && same(named("Blocking findings: x.\n\n1. `scripts/a.mjs` breaks."), []),
     "a posted review that declares no finding, or whose counts cannot be read, names no file", "");
-  ok(same(named("Blocking findings: 0.\nOther findings: 1.\n\nRead `scripts/c.mjs` whole; ran `tests/c-test.mjs`.\n\n- Checked `scripts/d.mjs`.\n\n1. Not blocking. `scripts/a.mjs:3`\n   goes on in `tests/b.mjs`.\n\nApproach: `scripts/e.mjs`."), ["scripts/a.mjs", "tests/b.mjs"]),
+  ok(same(named("Blocking findings: 0.\nOther findings: 1.\n\nRead `scripts/c.mjs` whole; ran `tests/c-test.mjs`.\n\n- Checked `scripts/d.mjs`.\n\n1. Not blocking. `scripts/a.mjs:3`\n   goes on in `tests/b.mjs`.\n\n**2.** Not blocking. `scripts/f.mjs`\n\nApproach: `scripts/e.mjs`."), ["scripts/a.mjs", "tests/b.mjs", "scripts/f.mjs"]),
     "a posted review's findings name the paths of its numbered points, the lines going on from each to a blank one, and none of what it read or ran", "");
 }
 
