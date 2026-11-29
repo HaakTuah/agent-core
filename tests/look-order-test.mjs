@@ -1,9 +1,9 @@
 // Tests of the scheduled look's two readings of #553: the pull requests that would merge out of order (look-order.mjs;
-// #1180), with the lanes stacked on another's (#1118), and, in the core, secret scanning off in its public repository (look-host.mjs's scanningOf). Node's own
+// #1180), with the pull requests off the default branch (#1118), and, in the core, secret scanning off in its public repository (look-host.mjs's scanningOf). Node's own
 // modules only; GitHub's answers are stand-ins, and no call to gh is made.
 //
 //   node tests/look-order-test.mjs
-import { FILES_MOST, filesOf, orderBody, orderFinding, outOfOrder, stacked } from "../scripts/look-order.mjs";
+import { FILES_MOST, filesOf, orderBody, orderFinding, outOfOrder, offDefault } from "../scripts/look-order.mjs";
 import { scanningOf } from "../scripts/look-host.mjs";
 import { settingsTask } from "../scripts/host.mjs";
 import { linesOf } from "../scripts/queue.mjs";
@@ -46,22 +46,22 @@ ok(/^Ready pull requests that would merge out of order \(`core\/scripts\/look\.m
 ok(Object.values(TITLES).every(t => /^[A-Z][a-z ]+[a-z]$/.test(t)) && new Set(Object.values(TITLES)).size === Object.keys(TITLES).length && TITLES.order === "Pull requests that would merge out of order" && TITLES.scanning === "Secret scanning is off",
   "each kind of issue the look keeps has a title of its own, found again by it");
 
-// lanes stacked on another's (roles/shared/work-flow.md, "The next task"; #1118)
+// pull requests off the default branch (roles/shared/work-flow.md, "The next task"; #1118)
 const into = (number, base, o = {}) => pr(number, "Fixes #10", { base, trunk: "main", ...o });
-const lanesOf = pulls => stacked(pulls).map(l => `${l.number}>${l.base}`).join();
+const lanesOf = pulls => offDefault(pulls).map(l => `${l.number}>${l.base}`).join();
 ok(lanesOf([into(1, "sweep-a"), into(2, "main"), into(3, "release", { draft: true })]) === "1>sweep-a,3>release",
   "an open pull request of this repository's own branches that merges into a branch other than the default one is listed, a draft too, since its one mend, a base changed to the default branch, is a draft's too; one into the default branch is none");
 ok(lanesOf([into(1, "trunk", { trunk: "trunk" }), into(2, "main", { trunk: "trunk" })]) === "2>main",
   "the default branch is the repository's own, whatever its name");
 ok(lanesOf([into(1, "sweep-a", { own: false }), into(0, "sweep-a"), into("4", "sweep-a"), into(5, "", {}), into(6, "sweep-a", { trunk: "" }), into(7, null), pr(8, "Fixes #10")]) === "",
-  "a fork's pull request is no lane, a number that is no whole number is not read, and a base or default branch given as no name is never read as stacked");
+  "a fork's pull request is no lane, a number that is no whole number is not read, and a base or default branch given as no name is never read as off it");
 const lanesBody = orderBody([], "QUEUE.md", [{ number: 1, base: "sweep-`a`\n- @someone" }]);
 ok(/^Pull requests that merge into a branch other than the default one \(`core\/scripts\/look\.mjs`[^\n]*"The next task"[^\n]*\n\n- #1, into `sweep-'a' - @someone`\.$/.test(lanesBody ?? "") && !/\n- @/.test(lanesBody),
-  "the issue names each stacked lane and the branch it merges into, a code span of plain text, under its own opening", lanesBody);
+  "the issue names each pull request off the default branch and the branch it merges into, a code span of plain text, under its own opening", lanesBody);
 const long = orderBody([], "QUEUE.md", [{ number: 2, base: "b".repeat(5000) }]);
 ok(/^- #2, into `b+…?`\.$/m.test(long ?? "") && long.length < 1500, "a base name far too long is cut, as plain() cuts any name the host gives", String(long?.length));
 const bothBody = orderBody([{ later: 2, lines: [20], after: 10, ahead: 1, files: ["a"] }], "QUEUE.md", [{ number: 3, base: "b" }]);
-ok(/^Ready pull requests[^\n]*\n\n- #2 [^\n]*\n\nPull requests that merge into a branch other than the default one[^\n]*\n\n- #3, into `b`\.$/.test(bothBody ?? ""), "pairs and stacked lanes stand in one issue, each part under its own opening", bothBody);
+ok(/^Ready pull requests[^\n]*\n\n- #2 [^\n]*\n\nPull requests that merge into a branch other than the default one[^\n]*\n\n- #3, into `b`\.$/.test(bothBody ?? ""), "pairs and pull requests off the default branch stand in one issue, each part under its own opening", bothBody);
 
 // filesOf, and the finding as the look reads it
 const routes = [];
@@ -73,7 +73,7 @@ ok(got.length === 1 && got[0].title === TITLES.order && /#2 \(the line of #20, a
 got.length = 0;
 orderFinding({ repo: "o/r", manifest: null, pulls: [pr(1, "Fixes #10", { base: "main", trunk: "main" }), pr(7, "Part of #99", { base: "sweep-a", trunk: "main" })], gh, read: () => queue }, add);
 ok(got.length === 1 && /^Pull requests that merge into a branch other than the default one[^\n]*\n\n- #7, into `sweep-a`\.$/.test(got[0].what ?? ""),
-  "the look's issue lists a stacked lane where no pair would merge out of order", JSON.stringify(got));
+  "the look's issue lists a pull request off the default branch where no pair would merge out of order", JSON.stringify(got));
 got.length = 0;
 orderFinding({ repo: "o/r", manifest: null, pulls: null, gh, read: () => queue }, add);
 orderFinding({ repo: "o/r", manifest: null, pulls: [pr(1, "Fixes #10"), pr(2, "Fixes #20")], gh: () => JSON.stringify([{ name: "a.md" }]), read: () => queue }, add);
