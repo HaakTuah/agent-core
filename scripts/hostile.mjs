@@ -8,7 +8,8 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "./check-runs.mjs";
 import { mended } from "./mend.mjs";
 import { parserLeftOut } from "./packages.mjs";
-import { root, scratchDir, OWNER } from "./scratch-core.mjs";
+import { CORE } from "./core-address.mjs";
+import { root, scratchDir, scratchEnv, OWNER } from "./scratch-core.mjs";
 
 // A scratch folder under the temporary one (`scratchDir`: removed on exit, or by the next test's start where this one
 // was stopped), and `fresh(files)`, a new project in it holding `files`
@@ -72,4 +73,71 @@ export function configProject(name, { core = false, git = true } = {}) {
   const fails = r => r.status === 1 && mended(r.out, { from: p }) && !raw(r.out);
   const confined = (...names) => fs.readdirSync(outside).sort().join() === names.sort().join() && fs.readdirSync(tmp).filter(n => n !== OWNER).sort().join() === "outside,project";
   return { tmp, p, outside, write, gitP, run, fails, confined };
+}
+
+/** The scratch project the tests of what a pull request changes (the hostile-pr-changes files of tests/) share the setup
+ *  of: a core of two files, and a project that holds its copy, pinned to it, following the core's main, with a bare
+ *  origin, `MAIN` its one commit and `PIN` the core's. It gives `tmp`, `origin`, `p`, `env` (git rewrites
+ *  the core's address to `theCore`), `git(dir, ...args)`, `write(file, text)` into the project, `run(script, args, more)`
+ *  of the core's scripts in it, `branch(name, change)` (a branch off main with the change committed and checked out),
+ *  `link(to, file)`, `outside` (a folder with a file the project does not hold), `lines(out)`, `NAMES` (whether this
+ *  system names a file with a line's end), `MANY` (how many files a case of many adds), `MANIFEST` and `WORKFLOW`. */
+export function prProject(name) {
+  const tmp = scratchDir(`hostile-pr-changes-${name}-`);
+  const theCore = path.join(tmp, "the-core"), origin = path.join(tmp, "origin.git"), p = path.join(tmp, "project");
+  const env = scratchEnv(theCore, tmp);
+  const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
+  // (whether this system's files can be named with a line's end or a control character: Windows's cannot)
+  const NAMES = process.platform !== "win32";
+  // (how many files a pull request adds at most, in the cases of many: each is written and committed, which on Windows is slow)
+  const MANY = 1000;
+  const write = (f, text) => { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), text); };
+  const run = (script, args = [], more = {}) => {
+    const started = Date.now(), r = spawnSync(process.execPath, [path.join(root, "scripts", script), ...args], { cwd: p, env: { ...env, ...more }, encoding: "utf8", maxBuffer: 1 << 28 });
+    return { status: r.status, out: `${r.stdout}${r.stderr}`, ms: Date.now() - started };
+  };
+  const lines = out => out.split("\n");
+
+  // ---- a core of two files, and a project that holds its copy, pinned, following the core's main ----
+  fs.mkdirSync(path.join(theCore, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(theCore, "README.md"), "a core for the test\n");
+  fs.writeFileSync(path.join(theCore, "scripts/x.mjs"), "export const x = 1;\n");
+  git(tmp, "init", "-q", "-b", "main", theCore);
+  git(theCore, "add", "-A");
+  git(theCore, "commit", "-q", "-m", "the core");
+  const PIN = git(theCore, "rev-parse", "HEAD");
+  git(tmp, "init", "-q", "--bare", "-b", "main", origin);
+  git(tmp, "init", "-q", "-b", "main", p);
+  // (git for Windows stops at a path of 260 characters unless told otherwise, and the case "long-name" holds a file name of 254 characters,
+  // one short of the longest a name can be (255), which with this folder's own path passes it: the name stays at what the case proves, and git takes long paths here; #1038)
+  git(p, "config", "core.longpaths", "true");
+  git(p, "remote", "add", "origin", origin);
+  fs.cpSync(theCore, path.join(p, "core"), { recursive: true, filter: s => path.basename(s) !== ".git" });
+  const MANIFEST = `# Core manifest\n\nCore: ${CORE} at ${PIN}, copied whole under core/\n\n| Slot | Here |\n| --- | --- |\n| *follows* | \`main\` |\n`;
+  write("core-manifest.md", MANIFEST);
+  const WORKFLOW = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - name: say\n        run: echo hi\n";
+  write(".github/workflows/a.yml", WORKFLOW);
+  write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: ["test/"] }));
+  write("src/a.mjs", "export const a = 1;\n");
+  write("test/a.test.mjs", 'import { a } from "../src/a.mjs";\nconsole.log(a);\n');
+  git(p, "add", "-A");
+  git(p, "commit", "-q", "-m", "main");
+  git(p, "push", "-q", "origin", "main");
+  const MAIN = git(p, "rev-parse", "HEAD");
+  // A branch off main with `change` made and committed, checked out in the project.
+  const branch = (name, change) => {
+    git(p, "checkout", "-q", "-B", name, MAIN);
+    change();
+    git(p, "add", "-A");
+    git(p, "commit", "-q", "--allow-empty", "-m", name);
+  };
+  const link = (to, f) => { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.symlinkSync(to, path.join(p, f)); };
+  const outside = path.join(tmp, "outside");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "secret.txt"), "not the project's\n");
+
+  // (a path with "..", or an absolute one, cannot be carried: git keeps no such path in a tree, its index refusing it,
+  // so of the file paths a branch can hold only links leading out, and names with a line's end or control characters,
+  // are tried)
+  return { tmp, origin, p, env, git, NAMES, MANY, write, run, lines, PIN, MAIN, MANIFEST, WORKFLOW, branch, link, outside };
 }
