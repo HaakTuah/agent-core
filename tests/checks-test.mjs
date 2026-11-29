@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
-import { COPIES } from "../scripts/checks.mjs";
+import { COPIES, notRun } from "../scripts/checks.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { npmRefused } from "../scripts/npm-reads.mjs";
 import { unrunWhy } from "../scripts/check-calls.mjs";
@@ -184,6 +184,12 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   ok(advised.status === 0 && /Advisory: nothing fails for it yet/.test(advised.out), "where advisory, it fails nothing", advised.out);
   fs.rmSync(path.join(dir, "fails.txt"));
 }
+// (#1361, point 19, #1412: a check is read as not run only where it did not pass, a program it started was not found and
+// none it started failed: its four cases)
+{
+  const was = { lacked: 1, broke: 1 };
+  ok(!notRun(true, was, { lacked: 2, broke: 1 }) && !notRun(false, was, { lacked: 1, broke: 2 }) && notRun(false, was, { lacked: 2, broke: 1 }) && !notRun(false, was, { lacked: 2, broke: 2 }), "a check is not run only where it failed with a program lacking and none it started failed: not where it passed, nor where one failed without any lacking, nor where one lacked and one failed");
+}
 // (#1361, point 19: a restore whose dotnet is not on this machine did not run, in each of two calls, the run exiting 127
 // with its mend; with a check that failed beside them, the run failed)
 if (process.platform !== "win32") {
@@ -199,7 +205,7 @@ if (process.platform !== "win32") {
     && !/A restore from a lock file failed/.test(alone.out) && !/checks failed/.test(alone.out) && mended(alone.out), "nuget: a restore whose dotnet is not on this machine did not run, in each of two calls: it says so with its mend and exits 127, as a shell does for a command not found", alone.out);
   fs.writeFileSync(path.join(dir, "fails.txt"), "lookup.mjs");
   const beside = lacked();
-  ok(beside.status === 1 && /^\d of \d+ checks failed, each saying its mend above: Each package new/m.test(beside.out) && /could not run here, since this machine lacks dotnet/.test(beside.out), "  and where a check failed beside them, the run fails", beside.out);
+  ok(beside.status === 1 && /^2 of \d+ checks failed, each saying its mend above: Each package new/m.test(beside.out) && /could not run here, since this machine lacks dotnet/.test(beside.out), "  and where a check failed beside them, the run fails", beside.out);
 }
 // nuget: the read before the restore runs whatever the look says it ran; each project is restored into a folder of its
 // own and read at once with --restored and its lock file, the read before it not (after a restore, the script reads

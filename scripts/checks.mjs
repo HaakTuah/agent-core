@@ -82,7 +82,7 @@ function main() {
   const results = [];
   // (a check that failed where a program it starts could not be found, and nothing it started failed, did not run:
   // #1361, point 19)
-  const check = (name, fn) => { console.log(`== ${name}`); const { lacked, broke } = starts, passed = fn(); results.push([name, passed, !passed && starts.lacked > lacked && starts.broke === broke]); return passed; };
+  const check = (name, fn) => { console.log(`== ${name}`); const before = { ...starts }, passed = fn(); results.push([name, passed, notRun(passed, before, starts)]); return passed; };
   try {
     // (first, each NuGet call's lookup of the packages new to the project, floor topic 15: before any part runs a
     // restore, which runs the pull request's own build files, so that no config's restore runs before another's lookup)
@@ -204,6 +204,8 @@ function baseCommit(base, exits = true) {
 // one started failed, so that a check is read as not run only where it lacked a program and nothing it started failed
 // (#1361, point 19).
 const lacking = new Set(), starts = { lacked: 0, broke: 0 };
+// Whether a check that did not pass did not run: a program it started was not found, and none it started failed.
+export const notRun = (passed, before, after) => !passed && after.lacked > before.lacked && after.broke === before.broke;
 // (the host's words where the SDK band a project's global.json pins is not on this machine, and the program said lacking
 // for it, which the mend asks installed: #1361, point 10)
 const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/iu, SDK_BAND = "the .NET SDK band the global.json names";
