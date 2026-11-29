@@ -26,6 +26,8 @@ const names = recs => recs.map(r => r.name).join();
 ok(names(argued(unsigned, "").unsigned) === "one platform", "a record of a choice already made that a change adds with no line \"Reopens it:\" is read as unsigned");
 ok(names(argued(emptySign, "").unsigned) === "one database", "a bold label with nothing after it names no sign");
 ok(names(argued(`${signed}\n${unsigned}`, signed).unsigned) === "one platform", "beside one that stood, only the one the change adds is read");
+ok(names(argued(unsigned.replace("one platform", "bound to one platform"), unsigned).unsigned) === "bound to one platform",
+  "a record is known by its name, so one that stood unsigned and whose heading a change renames reads as one it adds");
 
 // ---- known clean cases ----
 ok(argued(signed, "").unsigned.length === 0, "one with its lines \"Stood before:\" and \"Reopens it:\" is clean");
@@ -45,6 +47,8 @@ try {
   let c = check(base);
   ok(c.status === 1 && /FAIL: `docs\/choices\.md`: the record "one platform", a choice already made that this change adds, says when it stood on its line "Stood before:" but names no sign on a line that opens "Reopens it:"/.test(c.out) && mended(c.out),
     "the check fails a change that adds one unsigned, saying its mend", c.out);
+  ok(/`docs\/choices\.md`: every record this change adds is argued in full; 1 of a choice already made with no sign; 2 listed, not failed\.$/m.test(c.out),
+    "and its last line counts it, never saying all is well beside a failure", c.out);
   fs.writeFileSync(path.join(hist, "docs/choices.md"), `${signed}\n${unsigned}- Reopens it: its tests cannot run where its sessions work.\n`);
   c = check(base);
   ok(c.status === 0 && !/FAIL/.test(c.out), "and passes it once it names its sign", c.out);

@@ -18,7 +18,8 @@ export function argued(head, base) {
   // (a stack's record this change adds that does not say what the core cannot read in it; one that stood is no task,
   // but a first audit's record of a choice already made is asked the line, which it can write, unlike the argued lines;
   // and such a record this change adds, its line "Stood before:" written, is asked its line "Reopens it:" too, which
-  // that rule asks of it beside "Stood before:")
+  // that rule asks of it beside "Stood before:"; a record is known by its name, so one whose heading a change renames
+  // reads as one it adds, as a stack's does, and its mend is the sign the rule asks of it anyway)
   return { failed: lacking.filter(r => !old(r)), listed: lacking.filter(old), gapless: recs.filter(r => !r.gaps && !before.has(r.name)),
     unsigned: recs.filter(r => r.stood && !r.sign && !before.has(r.name)) };
 }
@@ -97,5 +98,5 @@ export function checkOf(got, base, root = ".") {
     ...failed.map(r => `FAIL: \`${got.file}\`: the record "${r.name}", which this change adds, is argued on no line that opens ${r.lacks.map(l => `"${l}"`).join(", ")}. ${MEND}argue it as ${rule}, says, each on its own line in the record: "Looked for:", the challenger's search for options the list lacks, with the writer's answer to each; "The blind pick:", the pick of a fresh session given the problem and the criteria and never the record; "The judgment:", the decision of a fresh session that wrote no part of it. A record of a choice the project had already made, as a first audit writes it, takes instead a line that opens "Stood before:", saying when.`),
     ...unsigned.map(r => `FAIL: \`${got.file}\`: the record "${r.name}", a choice already made that this change adds, says when it stood on its line "Stood before:" but names no sign on a line that opens "Reopens it:". ${MEND}add the line "Reopens it:" with the measurable sign that would reopen the choice ("its tests cannot run where its sessions work"), as core/tasks/choices.md, "The choices a project already made are recorded too", says.`),
     ...listed.map(r => `- listed, not failed: "${r.name}" ${r.stood ? "records a choice already made" : "stood before this change"}, argued on no line that opens ${r.lacks.map(l => `"${l}"`).join(", ")}`),
-    `\`${got.file}\`: ${failed.length ? `${failed.length} record${failed.length === 1 ? "" : "s"} this change adds not argued in full` : "every record this change adds is argued in full"}${listed.length ? `; ${listed.length} that stood before listed` : ""}.`], failed.length + gapless.length + unsigned.length > 0];
+    `\`${got.file}\`: ${failed.length ? `${failed.length} record${failed.length === 1 ? "" : "s"} this change adds not argued in full` : "every record this change adds is argued in full"}${gapless.length ? `; ${gapless.length} of a stack with no line "${UNREAD}"` : ""}${unsigned.length ? `; ${unsigned.length} of a choice already made with no sign` : ""}${listed.length ? `; ${listed.length} listed, not failed` : ""}.`], failed.length + gapless.length + unsigned.length > 0];
 }

@@ -66,10 +66,10 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
 
   It does not mean that what is common is wrong: how well agents write a language is a criterion like any other, once
   named and weighed; nor that the lines above are asked of a record that stood before them, or of one that records a
-  choice already made, which `core/scripts/choices.mjs` lists and never fails for them. Nothing waits for the owner beyond what
-  floor rule 14 names: the record is how the reading is taken, not a question. Reason: fresh sessions advise what is
-  most common, and both of the owner's first projects paid for an early choice, one with a rewrite into another
-  language.
+  choice already made, which `core/scripts/choices.mjs` lists and never fails for its lines `Looked for:`,
+  `The blind pick:` and `The judgment:`. Nothing waits for the owner beyond what floor rule 14 names: the record is how
+  the reading is taken, not a question. Reason: fresh sessions advise what is most common, and both of the owner's
+  first projects paid for an early choice, one with a rewrite into another language.
 - **A choice of stack ends with what the core cannot read in it** (#486). By default the record of a choice of stack,
   its heading naming the stack, closes with one line that opens `The core cannot read:`, naming each of the core's
   checks that cannot yet read the stack picked with the issue the session that writes the record files to the core for
