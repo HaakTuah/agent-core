@@ -15,7 +15,8 @@ import path from "node:path";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { library, reading } from "./reading.mjs";
 import { ROOT, rules } from "./rules.mjs";
-import { codexs, WRITERS } from "./security-review.mjs";
+import { codexs } from "./review-codex.mjs";
+import { WRITERS } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 

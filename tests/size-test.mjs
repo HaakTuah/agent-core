@@ -36,7 +36,7 @@ ok([at(0), at("052"), at("5e1"), at("-1"), "let CAP = 52 * 1024;\n", "export con
   "a block or line spelled any other way, two of them, a role named twice, or no text at all gives no caps");
 
 // whose comment answers
-// (the repository's owner, "someone", whose answer counts with no right read: security-review.mjs, counted)
+// (the repository's owner, "someone", whose answer counts with no right read: review-writers.mjs, counted)
 const comment = (body, author_association = "OWNER", login = "someone") => ({ body, author_association, user: { login, type: "User" } });
 const owner = whoseOf("someone", []), raised = (base, head, comments, running = capsOf(head)) => raisedWith(base, head, comments, running, owner);
 const right = (login, role_name, permission, push) => ({ role_name, permission, user: { login, type: "User", permissions: { push } } });

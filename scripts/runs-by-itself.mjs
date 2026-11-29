@@ -1,6 +1,6 @@
 // What runs by itself, or decides what does, as floor rule 8's proof that a change to it is only comments and steps'
 // names reads it (comment-only.mjs, beside this file; floor rule 3): the files that proof reads (RUNS) and those it
-// refuses outright (RUNS_TOO). power.mjs seeds what runs with power from RUNS_TOO, and security-review.mjs reads RUNS,
+// refuses outright (RUNS_TOO). power.mjs seeds what runs with power from RUNS_TOO, and review-two.mjs reads RUNS,
 // so whoever changes what one of them counts as running by itself changes it here, for all three (#1341). Data alone.
 
 export const RUNS = /(?:^|\/)(?:\.(?:github|claude)(?:\/|$)|action\.ya?ml$)/iu; // what runs by itself, as far as the proof reads it

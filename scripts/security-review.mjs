@@ -77,87 +77,22 @@
 //         their rights (collaborators/<login>/permission, as a JSON list); PURE for the head pure-sync.mjs proved;
 //         QUEUE for the head the caller's queue-only.mjs proved (#750); CODE for the file scripts/code-review-wait.mjs
 //         printed into for the same head, whose waiting this status waits for too (withCode; #1339).
+// Its parts stand beside it, each read on its own (#931): how Codex's summary and findings are read
+// (review-codex.mjs), whose posted review counts (review-writers.mjs), what a review of one commit stands for
+// (review-stands.mjs), floor rule 3's count and the pins (review-two.mjs), and the status posted (review-status.mjs).
 import { readFileSync } from "node:fs";
 import { copyHeld } from "./core-path.mjs";
-import { RUNS } from "./runs-by-itself.mjs";
-import { mayRun } from "./power.mjs";
-import { blockingOf } from "./review-lines.mjs";
 import { guard } from "./mend.mjs";
+import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from "./review-codex.mjs";
+import { postedBy, reviewersOf } from "./review-writers.mjs";
+import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
+import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
+import { CHECKS, HIDDEN, mendsFor, status, withCode } from "./review-status.mjs";
+// (read from here still by look-pulls.mjs, look-checks.mjs and owner-settings.mjs)
+export { writersOf } from "./review-writers.mjs";
+export { CONTEXT } from "./review-status.mjs";
 
-export const CODEX = "chatgpt-codex-connector[bot]";
 export const DEPENDABOT = "dependabot[bot]";
-// the first two lines of the summary Codex's app keeps: the second is its state, as JSON (GitHub's API gives its braces
-// as they are; one written as &#123; or &#125;, as a delivery may show it, is read as one too)
-const SUMMARY = /^<!-- codex-pull-request-review-summary -->\r?\n<!-- codex-review-state:v1 ([^\r\n]{1,4000}) -->\r?\n/u;
-export const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's
-export const POSTED = /^(?:\*\*)?Security review:/u;
-export const FINDING = /^<!-- codex-security-review-finding:v1 -->/u; // how a finding of Codex's security review opens
-const SHA = /^[0-9a-f]{40}$/u;
-// who posts the review a waiting status asks for, and when, the actor first, since a commit status shows only a short
-// description (#395; tasks/reviews.md, point 3). Where Codex's app starts the review by itself (its summary holds
-// a security review, or cannot be read), the fallback reviewer, after its own check of the newest commit, never Codex asked by
-// a comment, which it answers with a code review; elsewhere, the security reviewer the project uses, asked again.
-// (what a posted review carries, which the count of reviews reads: its kind and the whole SHA it read, and the lines
-// "Blocking findings: N." and "Other findings: M." (or "No blocking finding.", "No other finding."; #299, #403), "⏎"
-// between them for a new line, named here as one so that each mend says it whole within GitHub's 140 characters, the
-// situation before it worded short to leave it room; the code-review wait names its own kind. The mend says the
-// reviewer reviews before it posts: a review is what the line stands for, never the line alone. "⏎" is never typed:
-// each line stands on its own, with no quotes, as the count of reviews reads it)
-export const NEW_LINE = "⏎";
-export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
-const FORM = form("Security");
-const CHECKS = `fallback reviews, posts ${FORM}`;
-const HIDDEN = `Codex open finding hidden. Mend: ${CHECKS}`;
-function mendsFor(read) {
-  const app = read.unread === true || (read.review !== null && typeof read.review === "object");
-  // (one begun gets about 30 minutes, one not begun about 5: point 3)
-  const begun = RUNNING.includes(read.review?.status);
-  return app ? { post: CHECKS, none: `wait ${begun ? "30 min for Codex's" : "5 min"}; then the fallback reviewer reviews, posts one` }
-    : { post: `your reviewer reviews, posts ${FORM}`, none: "your security reviewer reviews; with Codex's app, the fallback reviewer after 5 min" };
-}
-// the words Codex's app writes for a review under way; any other (completed, none, or one not known) is none running,
-// so that a form nobody documents can never hold a pull request for good (scripts/code-review-wait.mjs reads them too)
-export const RUNNING = ["running", "queued", "pending", "in_progress"];
-// what follows a review's commit where it stands for the head, as a status says it: updates from main alone, or light
-// commits too (#1134, point 1; tasks/reviews.md, "What a posted review stands for")
-const since = (chain, at) => (chain === undefined || chain.has(at) ? "updates from main" : "light commits or updates from main");
-export const CONTEXT = "security-review";
-
-export const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry) => entry !== null && typeof entry === "object");
-export const codexs = (comment) => comment.user?.login === CODEX && comment.user.type === "Bot" && typeof comment.body === "string";
-const newest = (times) => times.reduce((latest, at) => (at > latest ? at : latest), -Infinity); // -Infinity: none
-
-// what the summary Codex's app keeps says of its reviews: { state, at, body }, the whole state, when the summary last
-// changed (GitHub's updated_at, as given) and its text, or {} where there is no summary, and { unread: true } where a
-// summary of Codex's is there but its state cannot be read, a form nobody documents having changed (core archive 201).
-// The app keeps one summary and edits it, so the first comment of its that opens as one is read, never a later
-// look-alike. scripts/code-review-wait.mjs reads its code review from it too.
-export const OPENS = /^<!-- codex-pull-request-review-summary -->/u;
-export function codexState(comments) {
-  for (const comment of flat(comments)) {
-    if (!codexs(comment) || !OPENS.test(comment.body)) continue;
-    const text = SUMMARY.exec(comment.body)?.[1];
-    let state;
-    try { state = text === undefined ? undefined : JSON.parse(text.replaceAll("&#123;", "{").replaceAll("&#125;", "}")); } catch { state = undefined; }
-    if (state === null || typeof state !== "object" || !("security_review" in state)) return { unread: true };
-    return { state, at: comment.updated_at, body: comment.body };
-  }
-  return {};
-}
-// the row of the summary's table for its security review, while it runs: "🔄 **Running** since" the time it began
-const SINCE = /^\| 🔒 \*\*Security Review\*\* \| 🔄 \*\*Running\*\* since <relative-time datetime="([0-9T:.Z-]{1,40})">/mu;
-// of its security review: { review, began }, review undefined where there is none it can read, or { unread: true };
-// began is when the review began as a number (NaN where no time can be read): its row's time, where that is no later
-// than the summary's last change, or else that change; changed is that last change (NaN where it cannot be read)
-function codex(comments) {
-  const read = codexState(comments);
-  if (!read.state) return read;
-  const changed = Date.parse(read.at), since = Date.parse(SINCE.exec(read.body)?.[1]);
-  return { review: read.state.security_review, began: since <= changed ? since : changed, changed };
-}
-// what the check says where Codex's summary is there but cannot be read: a warning beside the status, which waits or
-// passes as it would with no summary at all
-export const UNREAD = "Codex's summary is on the pull request, but its state cannot be read: its form may have changed, and scripts/security-review.mjs must learn it";
 
 // { sha, done, why }, or undefined for a pull request with nothing to mark (closed, a draft, no commit to name). more:
 // { reviewers, the accounts besides the repository's owner whose posted review counts; rights, GitHub's answers on
@@ -182,9 +117,6 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
   return warning ? { ...verdict, warning } : verdict;
 }
-// whether a comment stands as it was first posted: GitHub's two times for it the same, never edited since (a reaction
-// changes neither)
-export const asPosted = (comment) => typeof comment.created_at === "string" && comment.updated_at === comment.created_at;
 // what a waiting status says where a review that would count was edited after it was posted
 export const EDITED = "a \"Security review:\" was edited after it was posted, so counts no longer. Mend: post it again as a new comment";
 // whether a pull request is held by this check: always where the workflow found it held (BOUND, given as text, not
@@ -194,17 +126,6 @@ export function boundOf(held, pull, since) {
   if (held !== "false") return true;
   const opened = Date.parse(pull?.created_at), came = Date.parse(since);
   return !(Number.isFinite(opened) && Number.isFinite(came) && opened < came);
-}
-// the posted reviews that count (all), and whether one that would count was edited since it was posted (edited)
-export function postedBy(pull, list, bound, reviewers, rights) {
-  const whose = counted(pull, reviewers, writersOf(rights));
-  const writers = list.filter((comment) => typeof comment.body === "string" && POSTED.test(comment.body) && WRITERS.includes(comment.author_association));
-  // (a review counts only from an account counted, on every pull request; of one whose head does not hold this check
-  // as the default branch does, which stood before it came, an edited one counts too: core-changes/projects.md, "Nothing locks a
-  // project")
-  const theirs = writers.filter((comment) => whose(comment.user));
-  const all = bound ? theirs.filter(asPosted) : theirs;
-  return { all, edited: all.length < theirs.length };
 }
 // whether Codex's own review runs, the posted reviews that count while it does, and when its summary last changed
 function sinceBegun(all, read) {
@@ -218,22 +139,6 @@ function sinceBegun(all, read) {
   const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
   return { running, posted, changed };
 }
-// the commits a review stands for the head from: the head, and each reached from it through updates from main alone,
-// and, of a review that found nothing blocking, through the commits that touch nothing that runs with power too
-// (#1134, point 1: `light`, as power.mjs reads them; a review with a blocking finding asks one of the fix, as before;
-// given no list of the commits, a workflow older than this script, any review stands for it, as before)
-function forTheHead(pull, commits, sha, merges, posted, light) {
-  const chain = commits === undefined ? undefined : standsFrom(pull, flat(commits), sha, merges);
-  const carried = chain === undefined || light === undefined ? chain : standsFrom(pull, flat(commits), sha, merges, light);
-  // (Codex's review is read at one only where it found nothing open: codexClear)
-  const stand = (at) => chain === undefined || carried.has(at);
-  const forHead = chain === undefined ? posted : posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
-  // the merge from main where the chain stops for want of proof (#323): a review of it, or of a later commit, stands
-  const cut = chain === undefined ? undefined : unproved(pull, flat(commits), sha, merges);
-  // (whether every posted review that stands names only commits light commits follow, so that the status says so)
-  const lightly = chain !== undefined && forHead.length > 0 && !forHead.some((comment) => named(comment.body).some((at) => chain.has(at)));
-  return { chain, stand, forHead, cut, lightly };
-}
 // Codex's own running, begun after every review posted, is waited for
 function begunAfter(verdict, { sha, running, all, posted, bound }) {
   if (!(running && !verdict.done && all.length > 0 && posted.length === 0)) return verdict;
@@ -241,116 +146,7 @@ function begunAfter(verdict, { sha, running, all, posted, bound }) {
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: "before this check came, so not waited for: Codex's security review began after every \"Security review:\"" };
 }
-// floor rule 3's two, where what runs with power changed beyond its pins and no proof of comments alone is posted (a
-// pure sync needs neither: floor rule 8). What runs with power is `power`, as power.mjs read it (#1134, point 4); where
-// it ran and could not read it (null), each changed file that may run (any but text, data and pictures) and each that
-// runs by itself beyond .github/ (an agent tool's folder, the install and build files), as power.mjs's mayRun reads them; where it did not run (a
-// default branch whose core is older), what runs by itself alone, as that core reads it
-const withPower = (file, copy, power) => (power instanceof Set ? [file.filename, file.previous_filename].some((name) => typeof name === "string" && power.has(name))
-  : runs(file, copy) || (power === null && [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && mayRun(name))));
-function floorTwo(verdict, { sha, pull, files, posted, review, bound, pure, copy, power }) {
-  if (!(verdict.done && pure !== true && files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha)))) return verdict;
-  const codexDone = review !== null && typeof review === "object" && review.status === "completed";
-  if ((codexDone ? 1 : 0) + posted.length < 2) {
-    const why = `floor rule 3 asks two. Mend: the fallback reviewer reviews, posts the second, or comment-only.mjs's printout for ${sha.slice(0, 7)}`;
-    // a pull request whose head does not hold this check as the default branch does stood before it came: reported
-    return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
-  }
-  return { ...verdict, why: `${verdict.why}; floor rule 3's two are there` };
-}
 
-// whose posted review counts (#99): the repository's owner's, the accounts the project names (the workflow's input
-// "reviewers"), and a person's account the host lets write (#412), each by its login in any case, as GitHub reads one;
-// nobody else's, a member's or a collaborator's who may only read or triage neither, nor an app's. One login may post
-// the builder's work and its review alike: that this tells no one apart stays with the reviews (#187)
-const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/u;
-export const reviewersOf = (text) => (typeof text === "string" ? text.split(/[\s,]+/u) : []).filter((name) => LOGIN.test(name));
-export function counted(pull, reviewers, writers) {
-  const names = new Set([pull.base?.repo?.owner?.login, ...(Array.isArray(reviewers) ? reviewers : [])].filter((name) => typeof name === "string" && LOGIN.test(name)).map((name) => name.toLowerCase()));
-  return (user) => typeof user?.login === "string" && (names.has(user.login.toLowerCase()) || (user.type === "User" && writers.has(user.login.toLowerCase())));
-}
-// the logins, in lower case, of the people the host lets write, from GitHub's answers on rights
-// (repos/<owner>/<repo>/collaborators/<login>/permission), read strictly: a person's account (of type User, no app's),
-// its role write, maintain or admin, and its permission the one GitHub gives that role (write, write, admin), and where
-// the answer says whether it may push, true; anything else, a custom role among them, is read as no right to write
-const ROLES = { write: "write", maintain: "write", admin: "admin" };
-const writes = (answer) => answer !== null && typeof answer === "object" && typeof answer.role_name === "string" && Object.hasOwn(ROLES, answer.role_name) && answer.permission === ROLES[answer.role_name]
-  && answer.user !== null && typeof answer.user === "object" && answer.user.type === "User" && typeof answer.user.login === "string" && LOGIN.test(answer.user.login) && !answer.user.login.endsWith("[bot]")
-  && (answer.user.permissions === undefined || answer.user.permissions?.push === true);
-export const writersOf = (rights) => new Set(flat(rights).filter(writes).map((answer) => answer.user.login.toLowerCase()));
-// the commits a comment names by their whole SHA, all forty characters (a shorter one can be made to match another)
-export const named = (body) => (typeof body === "string" ? body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? [] : []).map((at) => at.toLowerCase());
-// the commits a review of which stands for the head (#99): the head, and each reached from it by first parents through
-// merges whose second parent is no commit of the pull request's (updates from main, as GitHub's "Update branch" makes:
-// nothing is reviewed twice, floor rule 8). Given the merges proved (clean-merges.mjs: each one's tree the merge git
-// makes of its parents, #323), it goes past those alone, and a review of the merge where it stops, which saw that
-// merge's own tree, still stands. Given `past` (a Set or an array of SHAs), it goes too past each commit of it whose one
-// parent is a commit of the pull request's (#1134, point 1). A list GitHub cut short (250 commits) proves no update from
-// main: the head alone then. scripts/code-review-wait.mjs and scripts/clean-merges.mjs read it too.
-export function standsFrom(pull, commits, head, merges, past) {
-  const chain = new Set([head]);
-  // (a count that is no whole number of at least none proves nothing: the head alone)
-  if (!Number.isInteger(pull.commits) || pull.commits < 0 || commits.length < pull.commits) return chain;
-  const proved = merges === undefined ? undefined : new Set(Array.isArray(merges) ? merges : []);
-  const by = new Map(commits.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
-  const passes = new Set(Array.isArray(past) || past instanceof Set ? past : []);
-  for (let at = before(head, by, passes, proved); at !== null && !chain.has(at) && chain.size <= by.size; at = before(at, by, passes, proved)) chain.add(at);
-  return chain;
-}
-// the commit a review of `at`'s carries back to, or null: the parent of a commit of `passes` whose one parent is the
-// pull request's own, or the first parent of a merge from main, proved where `proved` is given
-function before(at, by, passes, proved) {
-  const parents = by.get(at)?.parents;
-  if (!Array.isArray(parents) || parents.some((parent) => typeof parent?.sha !== "string")) return null;
-  if (passes.has(at) && parents.length === 1 && by.has(parents[0].sha)) return parents[0].sha;
-  if (parents.length !== 2 || by.has(parents[1].sha) || (proved !== undefined && !proved.has(at))) return null;
-  return parents[0].sha;
-}
-// the update from main where the chain stops for want of proof (#323), or undefined where nothing stops it so: the
-// last commit the chain reaches, where without the proof it reaches further
-export function unproved(pull, commits, head, merges) {
-  if (merges === undefined) return undefined;
-  const chain = standsFrom(pull, commits, head, merges);
-  return standsFrom(pull, commits, head).size > chain.size ? [...chain].at(-1) : undefined;
-}
-
-// whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the
-// list whole, one file, Markdown, none of what runs by itself; scripts/code-review-wait.mjs reads it too
-export const queueOnly = (pull, files, copy) => files !== undefined && whole(pull, files) && flat(files).length === 1 && /\.md$/iu.test(String(flat(files)[0].filename)) && !runs(flat(files)[0], copy);
-// whether GitHub gave every file the pull request changes (it gives at most 3000): a list cut short is read as one
-// that changes what runs by itself, never as one that does not
-export const whole = (pull, files) => Number.isInteger(pull.changed_files) && pull.changed_files >= 0 && flat(files).length >= pull.changed_files;
-// what runs by itself, as comment-only.mjs reads it, the copy of the core aside (only a sync changes it, and its code
-// passed its reviews in the core's own pull request: floor rule 8), under core/ or the path the default branch's manifest
-// names (`copy`, core-path.mjs's copyHeld, given by the script's caller); a file moved counts on either side
-const runs = (file, copy) => [file.filename, file.previous_filename].some((name) => typeof name === "string" && !aside(name, copy) && RUNS.test(name));
-// (a name under the copy: none where the caller found no copy, null, as in the core's own repository; core/ where a caller
-// gives none, undefined, as an older default branch's does)
-const aside = (name, copy) => copy !== null && name.startsWith(copy ?? "core/");
-// a `uses:` line pinned to a whole SHA, with the note after it if any: [the line with the pin and note set aside]
-const USES = /^(\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?[^\s"'@#]+@)[0-9a-f]{40}(["']?)(?:\s+#\s*[\w.+-]*)?$/u;
-// whether a file, as GitHub's API gives it among a pull request's files, only moves pins: changed in place, and in
-// each hunk of its patch the removed and added lines pair one to one, each pair a `uses:` line whose whole SHA moved
-// and that differs in nothing else but the note after it, a version's word (a patch GitHub leaves out, a file too
-// large, is no proof); or, given another pattern, lines it reads alike once its groups alone are kept
-export function pinsAlone(file, pinned = USES) {
-  if (file?.status !== "modified" || typeof file.patch !== "string" || file.patch === "") return false;
-  const hunks = [];
-  for (const line of file.patch.split("\n")) {
-    if (line.startsWith("@@")) hunks.push({ "-": [], "+": [] });
-    else if (hunks.length && (line[0] === "-" || line[0] === "+")) hunks.at(-1)[line[0]].push(line.slice(1));
-  }
-  const bare = (line) => pinned.exec(line)?.slice(1).join("\u0000");
-  const pin = (line) => /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u.exec(line)?.[0];
-  return hunks.length > 0 && hunks.every((hunk) => hunk["-"].length === hunk["+"].length
-    && hunk["-"].every((line, i) => bare(line) !== undefined && bare(line) === bare(hunk["+"][i]) && pin(line) !== pin(hunk["+"][i])));
-}
-// whether a posted review holds what comment-only.mjs printed on this head: comments and steps' names alone
-const ALONE = /^\s*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/mu;
-export const commentsAlone = (body, sha) => typeof body === "string" && ALONE.test(body) && new RegExp(`^\\s*checked head ${sha}(?![0-9a-f])`, "mu").test(body);
-// whether a completed review says no finding is open: only false, or null, which Codex gives where it found nothing;
-// true, or a value of any other type, is read as one open
-const noneOpen = (review) => review.has_unresolved_findings === false || review.has_unresolved_findings === null;
 function judgeWith(given) {
   const { sha, forHead, bind, review, bound, cut, lightly } = given;
   const short = sha.slice(0, 7);
@@ -430,54 +226,6 @@ function codexNotRun({ sha, short, review, pure, queue, forHead, postedWhy, pull
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const dependabots = (pull, all, sha) => pull.user?.login === DEPENDABOT && pull.user.type === "Bot" && typeof pull.head.repo?.full_name === "string" && pull.head.repo.full_name === pull.base?.repo?.full_name
   && all.length > 0 && all.every(its) && all.some((commit) => commit.sha === sha);
-
-// the commits power.mjs read as light, from the file it wrote (POWER, set by the workflow where it ran), or undefined
-// where it did not run or wrote no list, so that a review stands as before
-export function lightOf(file, read) {
-  if (!file) return undefined;
-  const light = read(file)?.light;
-  return Array.isArray(light) ? light.filter((at) => typeof at === "string" && SHA.test(at)) : undefined;
-}
-// the paths power.mjs read as running with power, from the same file: a Set, null where it wrote none it could read,
-// or undefined where it did not run
-export function powerFilesOf(file, read) {
-  if (!file) return undefined;
-  const power = read(file)?.power;
-  return Array.isArray(power) && power.every((name) => typeof name === "string") ? new Set(power) : null;
-}
-
-// the code-review status's verdict folded in (#1339): the security-review status, which a ruleset requires (the core's; a
-// project's where its owner makes it so), also waits while the code-review status waits, which none requires,
-// so that a pull request that needs a code review merges only after one is posted, in its form. `code` is
-// what scripts/code-review-wait.mjs printed for the same head ({ sha, done, why }), or undefined where the workflow ran
-// none (a default branch whose core is older); one it ran that cannot be read is read as waiting, never as a pass;
-// `pure`, where pure-sync.mjs proved the head a pure sync, which needs no review at all (floor rule 8), whatever the
-// code-review status reads of a shape it does not prove (a workflow the kit renders anew, beyond its pins), so that the
-// sync, merged by hand, is held by no wait of a review
-// (its why carried whole where it fits, with room for "Advisory: " and "; summary unreadable" in GitHub's 140
-// characters; else what it waits for with a mend that points to that status's own, which GitHub shows beside this
-// one; else that pointer alone)
-export const CODE_UNREAD = "code-review not worked out. Mend: run this job again; failing again, mend scripts/code-review-wait.mjs";
-export const CODE_WAITS = "code-review waits. Mend: do what the code-review status's own mend says; this status then follows it";
-const POINTS = "Mend: do what the code-review status's own mend says";
-export function withCode(verdict, code, pure = false) {
-  if (verdict === undefined || code === undefined || !verdict.done || pure) return verdict;
-  const read = code !== null && typeof code === "object" && code.sha === verdict.sha && typeof code.done === "boolean" && typeof code.why === "string";
-  if (read && code.done) return verdict;
-  if (!read) return { ...verdict, done: false, why: CODE_UNREAD };
-  const whole = `code-review waits: ${code.why}`, short = `code-review waits: ${code.why.split(/\. Mend: /u)[0]}. ${POINTS}`;
-  return { ...verdict, done: false, why: [whole, short].find((why) => why.length <= 110) ?? CODE_WAITS };
-}
-
-// the commit status GitHub is given: while advisory always a pass, saying what the check would have done (context: the
-// status's name, this check's unless scripts/code-review-wait.mjs gives its own)
-export function status(verdict, advisory, url, context = CONTEXT) {
-  const state = verdict.done || advisory ? "success" : "pending";
-  // (where Codex's summary cannot be read, the status says so too, where the owner sees it; GitHub takes 140 characters,
-  // and a prefix of about the same length either way leaves each mend room whole, advisory or not: #403)
-  const description = `${advisory ? "Advisory: " : verdict.done ? "" : "Waiting: "}${verdict.why}${verdict.warning ? "; summary unreadable" : ""}`.slice(0, 140);
-  return { state, description, context, ...(typeof url === "string" && /^https:\/\/[\w./-]{1,200}$/u.test(url) ? { target_url: url } : {}) };
-}
 
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);

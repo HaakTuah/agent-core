@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { UNREAD, status } from "../scripts/security-review.mjs";
+import { UNREAD } from "../scripts/review-codex.mjs";
+import { status } from "../scripts/review-status.mjs";
 import { CONTEXT, judge } from "../scripts/code-review-wait.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
@@ -16,7 +17,7 @@ let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
 const HEAD = "c".repeat(40);
 const OLD = "d".repeat(40);
-// (its owner, "someone", is whose posted reviews count with no right read: security-review.mjs, counted)
+// (its owner, "someone", is whose posted reviews count with no right read: review-writers.mjs, counted)
 const pull = { state: "open", draft: false, head: { sha: HEAD }, base: { repo: { owner: { login: "someone" } } } };
 const secDone = { commit_sha: HEAD, has_any_findings: null, has_unresolved_findings: null, status: "completed" };
 // the summary as Codex's app writes it and GitHub's API gives it, with its code review in the state given

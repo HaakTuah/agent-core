@@ -95,7 +95,7 @@ const unextended = (name) => path.posix.extname(name) === "";
 const placed = (name) => ACTION.test(name) || name.startsWith(".claude/") || RUNS_TOO.test(name);
 // whether a path is one that may run: any but text, data and pictures
 export const runnable = (name) => ACTION.test(name) || !INERT.test(name);
-// whether a path may run with power, read by its name alone: where the set could not be read (security-review.mjs)
+// whether a path may run with power, read by its name alone: where the set could not be read (review-two.mjs)
 export const mayRun = (name) => placed(name) || runnable(name);
 
 // The set of a tree: `paths`, every file's path; `read(path)`, its text, or null where it cannot be read or is too large;

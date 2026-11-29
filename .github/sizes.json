@@ -118,8 +118,8 @@
       "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md; what stands is the measure of each role's start, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
     },
     "scripts/security-review.mjs": {
-      "mark": 39696,
-      "why": "#931: along what it reads, Codex's summary, who counts as a reviewer, what a review stands for, floor rule 3's count and the status posted."
+      "mark": 25001,
+      "why": "#931 split its parts out along what it reads (review-codex.mjs, review-writers.mjs, review-stands.mjs, review-two.mjs, review-status.mjs); what stands is its header, which says what the whole check holds and leaves to the reviews, and judge() with the verdict's steps, which read one another's results, so one who changes a step reads the rest."
     },
     "scripts/pointers.mjs": {
       "mark": 26061,

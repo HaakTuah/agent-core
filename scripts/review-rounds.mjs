@@ -1,12 +1,12 @@
 // The rounds of review a pull request took (#477), which review-record.mjs, beside this file, prints: each head of the
 // pull request a review was asked or posted on is a round, the first among them, and an update from the default branch
 // (a merge whose second parent is no commit of the pull request's) counts with the commit before it, as a review of that
-// commit stands for it (security-review.mjs, standsFrom). A round found something blocking where a review on it did.
+// commit stands for it (review-stands.mjs, standsFrom). A round found something blocking where a review on it did.
 // It is a count, read at the reviews of the core the owner asks for and at the pruning of the rules, and at the
 // orchestrator's wake, where a pull request at round LOOP is named with the files unchanged since (loopOf; #1182):
 // nothing fails or waits for it. What a comment says (which review it is, the head it names, whether it blocks) review-record.mjs reads;
 // this file folds those heads into rounds. Node's own modules.
-import { standsFrom } from "./security-review.mjs";
+import { standsFrom } from "./review-stands.mjs";
 
 export const LAST = 30, MOST = 5;
 
