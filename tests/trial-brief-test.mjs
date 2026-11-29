@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { brief, briefFor, run } from "../scripts/trial-brief.mjs";
+import { brief, briefFor, carryWhy, run } from "../scripts/trial-brief.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { ownCount } from "../scripts/release-trial.mjs";
@@ -77,6 +77,29 @@ ok(named.length === Object.keys(takes).length && named.every(f => Object.hasOwn(
 const missing = Object.entries(takes).flatMap(([f, opts]) => { const src = fs.readFileSync(path.join(ROOT, "scripts", f), "utf8"); return opts.filter(o => !src.includes(`"${o}"`) && !src.includes(`${o} `)).map(o => `${f} ${o}`); });
 ok(!missing.length, "each option the brief gives a script is one that script reads", missing.join(", "));
 
+// the host's answers on the core's runs, as stand-ins: the commit's push checks and the tests' runs on it, main's tip
+const push = (...conclusions) => ({ total_count: conclusions.length, workflow_runs: conclusions.map(c => ({ name: "tests", path: ".github/workflows/tests.yml", status: c ? "completed" : "in_progress", conclusion: c })) });
+const hourly = (conclusion = "success") => ({ workflow_runs: [{ path: ".github/workflows/tests.yml", event: "schedule", status: "completed", conclusion, run_started_at: "2026-11-29T10:00:00Z", id: 1 }] });
+const host = ({ tip = SHA, pushed = push("success"), full = hourly() } = {}) => (...a) => {
+  if (a[0] === `repos/${CORE}/commits/main`) return `${tip}\n`;
+  if (a[0].includes("/workflows/tests.yml/runs")) return JSON.stringify(full);
+  if (a[0].includes("/actions/runs")) return JSON.stringify(pushed);
+  throw new Error("gh: Not Found (HTTP 404)");
+};
+const core = host();
+ok(carryWhy(SHA, host()) === null, "a commit whose push checks passed and whose tests in full passed can carry the cut");
+const none = carryWhy(SHA, host({ full: { workflow_runs: [] } }));
+ok(/cannot carry the cut/.test(none ?? "") && /start the tests workflow on main by hand/.test(none ?? "") && /Mend: start the tests workflow by hand on main's newest commit/.test(none ?? ""), "with no run of the tests in full on main's newest commit, no brief, and the mend is to start it by hand", none ?? "");
+const behind = carryWhy(SHA, host({ tip: "f".repeat(40), full: { workflow_runs: [] } }));
+ok(/main has moved on from it/.test(behind ?? "") && /Mend: start the tests workflow by hand on main's newest commit/.test(behind ?? ""), "with none on a commit main has moved on from, the refusal says no run can be started there any more", behind ?? "");
+ok(/cancelled/.test(carryWhy(SHA, host({ pushed: push("cancelled") })) ?? ""), "a push run cancelled by the next push holds the trial");
+ok(/in_progress/.test(carryWhy(SHA, host({ pushed: push("success", null) })) ?? ""), "a push run still going holds the trial");
+ok(/failure/.test(carryWhy(SHA, host({ full: hourly("failure") })) ?? ""), "a failed run of the tests in full holds the trial");
+const unreadable = carryWhy(SHA, () => { throw new Error("gh: connection refused"); });
+ok(/could not be read/.test(unreadable ?? "") && /Mend: run it again where gh answers/.test(unreadable ?? ""), "where the runs cannot be read, the trial is refused, never taken as passed");
+const refused = briefFor(SHA, [], host({ pushed: push("cancelled") }));
+ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FAIL: ${refused.why}`), "no brief for a commit that cannot carry the cut, and the failure says the mend", refused.why ?? "");
+
 // the projects found through gh: the account's own that pin a copy, not the core, not another's
 {
   const manifest = Buffer.from(`# Core manifest\n\nCore: ${CORE} at ${SHA}, copied whole under core/ (never edited here).\n`).toString("base64");
@@ -86,6 +109,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   const whole = { "repos/example-owner/game-copy": { full_name: "example-owner/game-copy", fork: true, owner: own, parent: { owner: own }, source: { owner: own } }, "repos/example-owner/shared": { full_name: "example-owner/shared", fork: true, owner: own, parent: { owner: theirs }, source: { owner: theirs } },
     "repos/example-owner/no-field": { full_name: "example-owner/no-field", fork: false, owner: own }, "repos/example-owner/half": { full_name: "example-owner/half", fork: true, owner: own, parent: { owner: own }, source: { owner: theirs } } };
   const gh = (...a) => {
+    if (a[0].startsWith(`repos/${CORE}/`)) return core(...a);
     if (a[0] === "user") return "example-owner\n";
     if (a[0].startsWith("user/repos")) return JSON.stringify(a[0].includes("page=1") ? repos : []);
     if (Object.hasOwn(whole, a[0])) return JSON.stringify(whole[a[0]]);
@@ -105,7 +129,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   ok(ownCount(rows) === 3 && (rows.match(/^- a project of another owner: /gm) ?? []).length === 3, "--projects names as the owner's own the same three, and the forks of another's beside another owner's project as another owner's", rows);
   const unread = briefFor(SHA, [], (...a) => { if (a[0] === "repos/example-owner/shared") throw new Error("gh: HTTP 502 Bad Gateway"); return gh(...a); });
   ok(!unread.text && /Mend: run it again where gh answers/.test(unread.why ?? ""), "where a fork's own answer cannot be read, no brief, never the fork read as the owner's own or not", unread.why ?? "");
-  const down = briefFor(SHA, [], () => { throw new Error("gh: connection refused"); });
+  const down = briefFor(SHA, [], (...a) => { if (a[0].startsWith(`repos/${CORE}/`)) return core(...a); throw new Error("gh: connection refused"); });
   ok(!down.text && /nothing read is not none found\. Mend: run it again where gh answers/.test(down.why ?? ""), "where gh gives no answer, no brief, and the mend says why");
   const empty = briefFor(SHA, [], (...a) => a[0] === "user" ? "example-owner\n" : a[0].startsWith("user/repos") ? "[]" : gh(...a));
   ok(!empty.text && /Mend: run it again where gh answers/.test(empty.why ?? ""), "where gh lists no repository at all, no brief, never one that records a trial of none");

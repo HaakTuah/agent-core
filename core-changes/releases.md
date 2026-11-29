@@ -20,8 +20,10 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   start of the `release` workflow, by whoever starts it. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, or that a release is cut on a merge alone or from a commit whose push's checks failed (floor rule 12).
+  The brief refuses a commit that cannot carry the cut (#1673): its push's checks not passed, or no run of the tests in
+  full passed on it, naming the mend, the tests workflow started by hand on `main`'s newest commit and that commit tried.
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
-  again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, and
+  again on a newer commit. Held by `tests/release-test.mjs`, for the commit read, the refusals and the step that reads it, `tests/trial-brief-test.mjs`, for the brief's refusal, and
   by `tests/workflows-test.mjs`, for the runs read on it. **Each release is tried on a real project first** (#1084). By default, before the `release` workflow
   is started, the orchestrator has a builder at the strongest tier try the release on a copy of a project that takes the
   core and whose owner allows it, the owner's own as `scripts/state-report.mjs --projects` finds them, read-only,

@@ -15,6 +15,8 @@ import { aCommit, aRepository } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
+import { ghApi } from "./labels.mjs";
+import { fullRun, held } from "./release.mjs";
 
 // The place outside every repository that holds the clones, the verdicts and the readings, and the clone of the core at
 // the commit tried, as the brief names them.
@@ -94,11 +96,28 @@ export function brief(sha, own, other = [], named = []) {
   ].join("\n");
 }
 
+// Why the commit `sha` cannot carry the cut, or null (core-changes/releases.md, "A release is cut from the commit its
+// trial tried"; #1673): its push's checks have not all passed, or no run of the tests in full stands on it that passed
+// (release.mjs's own reading, held and fullRun, as the cut asks). Read through `gh`; a read that fails refuses too.
+export function carryWhy(sha, gh = ghApi) {
+  const mend = "Mend: start the tests workflow by hand on main's newest commit (its page under Actions), naming no part, wait for its run and the push's checks to pass, then try that commit";
+  try {
+    const route = `repos/${CORE}/actions`;
+    const tip = gh(`repos/${CORE}/commits/main`, "--jq", ".sha").trim();
+    const list = JSON.parse(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
+    const full = JSON.parse(gh(`${route}/workflows/tests.yml/runs?head_sha=${sha}&branch=main&per_page=100`));
+    const reasons = [...held(list), ...[fullRun(full, sha !== tip)].filter(Boolean)];
+    return reasons.length ? `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. ${mend}` : null;
+  } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs; ${mend.replace("Mend: s", "s")}`; }
+}
+
 // The brief at `sha` with another owner's projects `other`, the owner's own found through `gh` among those `named`, or
 // all the account reaches, or { why } it is none.
 export function briefFor(sha, other, gh, named = []) {
   if (!aCommit(sha)) return { why: "the commit tried is no full SHA. Mend: give the full 40-character SHA of the core's commit under trial, as `git rev-parse <it>` prints it" };
   if ([...other, ...named].some(n => !aRepository(n))) return { why: "an --other or --repo is no <owner>/<name> of a repository. Mend: give each repository as its owner and name, joined by a slash" };
+  const blocked = carryWhy(sha, gh);
+  if (blocked) return { why: blocked };
   let own;
   try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: "gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account" }; }
   const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));
