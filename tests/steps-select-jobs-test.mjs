@@ -161,6 +161,15 @@ running(REAL);
 const [runNamed, runNamedMs] = timed(attempt);
 ok(typeof runNamed === "string" && runNamed.includes("its job `ui`") && runNamedMs < 5000, `the same \`run:\` with a tracked name at its end names its job: in ${runNamedMs} ms`, runNamed);
 
+// (a step of the shape check's suites is read line by line, so a `run:` at the reader's limit made of its start, never completed, costs no more than the lines it holds)
+const SUITE_START = "node core/scripts/shape.mjs --suite x ";
+const [slow, slowMs] = timed(() => said([job("node", RULES + `      - run: ${SUITE_START.repeat(Math.floor((LONGEST - 200) / SUITE_START.length))}\n`)]));
+ok(typeof slow === "string" && slowMs < 5000, `a \`run:\` of ${Math.floor(LONGEST / 1e3)} thousand characters of a suite's start, never completed, beside a test: answered in ${slowMs} ms`, slow);
+const SUITE_LINES = (head, line) => said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n      - run: |\n${head}          ${line}\n`]);
+ok(SUITE_LINES("          npm ci\n", `${SUITE}`)?.includes("its job `node`"), "a suite's line beside others of one step, ungated: named");
+ok(SUITE_LINES("", `# ${SUITE}`) === null, "a suite's line that is a comment runs nothing: done");
+ok(SUITE_LINES("", SUITE.replace("core/", "tools/")) === null, "a script of the project's own named shape.mjs is not the core's: done");
+
 for (const f of fs.readdirSync(flows)) fs.rmSync(path.join(flows, f));
 for (const [f, text] of kept) fs.writeFileSync(path.join(flows, f), text);
 done("the tests a change can reach, in several jobs");

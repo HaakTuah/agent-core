@@ -75,9 +75,11 @@ function testFiles(p) {
 // that names a test or starts a suite through the shape check's `--suite`, is true only through an output of a job it needs that a step of it reading the change's files sets (gatedBy, below).
 const selectRunOf = copy => new RegExp(`(^|[\\s;&|])node\\s+${inCopy(copy)}scripts/select\\.mjs(?=\\s|$)`, "mu");
 
-// (a step the shape check starts a suite through, `shape.mjs <config> --suite <name> -- <command>`, is a suite the project names, which
-// runs whole where no file is named: tasks/tests.md, "A time mark measures and never fails")
-const SUITE_STEP = /(^|[\s;&|])node\s+\S*scripts\/shape\.mjs\b[^\n]*\s--suite\s+\S+\s+--(?=\s|$)/mu;
+// (a step the shape check starts a suite through, `shape.mjs <config> --suite <name> -- <command>`, of the core's copy, a
+// line of its script that is no comment, is a suite the project names, which runs whole where no file is named:
+// tasks/tests.md, "A time mark measures and never fails"; each line read once, from the first place the script starts, so it stays linear)
+const SUITE_TAIL = /\s--suite\s+\S+\s+--(?=\s|$)/u;
+const suiteRunOf = copy => { const start = new RegExp(`(^|[\\s;&|])node\\s+${inCopy(copy)}scripts/shape\\.mjs(?=\\s|$)`, "u"); return run => run.split("\n").some(line => { if (/^\s*#/u.test(line)) return false; const m = start.exec(line); return !!m && SUITE_TAIL.test(line.slice(m.index + m[0].length)); }); };
 
 const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
@@ -120,11 +122,11 @@ export function selectionRuns(p) {
   const NAMES = new RegExp(`(^|[\\s'"=])(\\./)?(${tests.map(escaped).join("|")})(?=$|[\\s'";&|)])`, "mu");
   // (a workflow the reader could not read is told, where it may select or run a test: either could change the answer)
   readable(p, text => text.includes("select.mjs") || NAMES.test(text));
-  const SELECT_RUN = selectRunOf(copyAt(p)), copy = copyAt(p);
+  const SELECT_RUN = selectRunOf(copyAt(p)), SUITE_RUN = suiteRunOf(copyAt(p)), copy = copyAt(p);
   const jobs = Object.entries(p.workflows).filter(([, { yaml }]) => onPullRequests(yaml?.on)).flatMap(([file, { yaml }]) => Object.entries(yaml.jobs ?? {})
     .map(([name, job]) => ({ at: `\`.github/workflows/${file}\`, its job \`${name}\``, steps: stepsOf(job), envs: [job?.env, yaml.env], job, all: yaml.jobs, paths: byPaths(yaml.on) })));
   const selects = ({ steps, envs }) => steps.some(step => typeof step?.run === "string" && SELECT_RUN.test(step.run) && [step.env, ...envs].some(e => typeof e?.SELECT_BASE === "string" && e.SELECT_BASE.trim() !== ""));
-  const names = step => typeof step?.run === "string" && NAMES.test(step.run), suiteRun = step => typeof step?.run === "string" && SUITE_STEP.test(step.run), naming = jobs.filter(({ steps }) => steps.some(names));
+  const names = step => typeof step?.run === "string" && NAMES.test(step.run), suiteRun = step => typeof step?.run === "string" && SUITE_RUN(step.run), naming = jobs.filter(({ steps }) => steps.some(names));
   const byChange = ({ job, all, paths, steps }) => { const needs = [job?.needs].flat().filter(n => typeof n === "string"); return paths || gatedBy(job?.if, needs, all) || steps.filter(step => names(step) || suiteRun(step)).every(s => gatedBy(s.if, needs, all)); };
   const unselected = naming.filter(job => !selects(job) && !byChange(job));
   if (!unselected.length && (naming.length || jobs.some(selects))) return null;
