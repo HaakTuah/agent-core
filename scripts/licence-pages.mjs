@@ -9,7 +9,7 @@
  * `end` is -1 where the tag has none.
  */
 const HTML_SPACE = /[\t\n\f\r ]/u; // (HTML's whitespace, ASCII only: a no-break space is part of a name or value)
-function attributesOf(text, at) {
+export function attributesOf(text, at) {
   const s = { attributes: [], state: "before", name: "", value: "", quote: "" };
   for (let k = at; k < text.length; k++) if (readAttributeChar(s, text[k])) return { attributes: s.attributes, end: k };
   return { attributes: s.attributes, end: -1 };
