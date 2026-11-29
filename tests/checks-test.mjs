@@ -313,6 +313,10 @@ if (process.platform !== "win32") {
   const none = run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, PATH: nonpm });
   ok(none.status === 127 && /^The package manager could not be started \(spawnSync npm ENOENT\)\. Mend: install npm beside Node/m.test(none.out) && /could not run here, since this machine lacks npm/.test(none.out)
     && !/--allow-remote/.test(none.out) && !/checks failed/.test(none.out) && mended(none.out), "signatures: with no npm on this machine, it did not run, saying to install npm beside Node, and gives no refusal", none.out);
+  // (#1436, point 1: the same, with the folder handed to --signatures missing: ENOENT then names the folder, not npm, so no
+  // mend sends the session to install npm)
+  const gone = run(dir, ["signatures", "--signatures", "no-such-folder"], { BASE_SHA: base, PATH: nonpm });
+  ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out), "signatures: with no npm and the folder missing, no mend says to install npm", gone.out);
   const now = under("11.15.0");
   ok(now.status === 0 && /^ran npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none$/m.test(now.out) && /^ran npm audit signatures$/m.test(now.out), "and under npm 11.15.0, which reads them all, it installs and checks the signatures", now.out);
 }

@@ -213,10 +213,10 @@ const SDK_LACKING = /compatible .{0,20}SDK was not found|requested SDK version/i
 // run, so a .NET SDK band they lack is the pull request's own global.json pinning one they do not have, and whatever else
 // is lacking is still asked installed (#1435, point 2).
 export const unrunMend = (wants, env = process.env) => {
-  const install = what => `install ${what} on this machine, or run the job where it is (the host's runners), and run this again.`;
+  const install = (what, where = "or run the job where it is (the host's runners)") => `install ${what} on this machine, ${where}, and run this again.`;
   const others = wants.split(", ").filter(w => w !== SDK_BAND).join(", ");
   if (env.RUNNER_ENVIRONMENT !== "github-hosted" || others === wants) return install(wants);
-  return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others)}`}`;
+  return `this job already runs on the host's runners, so the likely cause is this pull request's own global.json, which pins a .NET SDK band they do not have: pin one they have (or have the workflow install the band), and run this again.${others && ` Also ${install(others, "or have the workflow install it")}`}`;
 };
 // Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
 // one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
@@ -239,8 +239,10 @@ const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}sc
 // checked: each written out whole through the printer, on Windows through its shell, where the program is a script. Whether each passed.
 // (Windows' shell, by the path the system names, never a cmd.exe the checked-out folder holds)
 const COMSPEC = process.env.ComSpec || "cmd.exe";
-// (the mend only where npm itself is not on this machine; on Windows what fails to start is the shell: #1361, point 9)
-const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform !== "win32" && r.error?.code === "ENOENT"
+// (the mend only where npm itself is not on this machine: not where the folder to run in is missing, which ENOENT says too, as
+// begun() tests; and not on Windows, where what fails to start is the shell, and a machine there with no npm gets no such mend,
+// a limit: the probe in unread() runs on other systems alone, as node.sh does; #1361, point 9; #1436)
+const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform !== "win32" && r.error?.code === "ENOENT" && (!cwd || fs.existsSync(cwd))
   ? "install npm beside Node (the script that fetches Node brings Node alone), then run this check again." : "");
 // (only under an npm that reads each setting that keeps the install to the registry: an older one, npm 10 that Node 22
 // brings among them, ignores them without a word and would fetch any git, web or file source the lock file names; #704)
