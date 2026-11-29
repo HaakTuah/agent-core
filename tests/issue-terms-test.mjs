@@ -70,6 +70,9 @@ function github({ versions = {}, now = {}, extra = [], pages = {} } = {}) {
     if (right) { const login = right[1], role = rights[login]; if (!role) throw new Error("no"); return JSON.stringify({ role_name: role, permission: role === "maintain" ? "write" : role, user: { login, type: "User", permissions: { push: role !== "read" && role !== "triage" } } }); }
     if (args[0].startsWith("repos/o/r/issues?state=open&labels=")) { owed.push(args[0]); return JSON.stringify(/[?&]page=1$/.test(args[0]) ? owing : []); }
     if (args[0] in now || args[0] in byRoute) { const got = args[0] in now ? now[args[0]] : byRoute[args[0]]; if (got === null) throw new Error("gone"); return JSON.stringify(got); }
+    // (GitHub's GraphQL refuses a query whose fragment names a type its schema does not hold: of those that give a
+    // text's edits, it holds the interface Comment; gh then exits non-zero)
+    if (args[0] === "graphql" && ![...args.join(" ").matchAll(/\.\.\. ?on (\w+)/gu)].every(([, type]) => type === "Comment")) throw new Error("undefinedType");
     if (args[0] === "graphql") return JSON.stringify({ data: { nodes: args.filter(a => a.startsWith("ids[]=")).map(a => a.slice(6)).map(id => ({ id, userContentEdits: { pageInfo: { hasNextPage: Boolean(pages[id]) }, nodes: (versions[id] ?? []).map(diff => ({ diff })) } })) } });
     const route = args[0], first = /[?&]page=1$/.test(route);
     if (route.startsWith(`repos/${repo}/issues?`)) return JSON.stringify(first ? [issue, clean, closed, open] : []);
@@ -168,6 +171,13 @@ ok(history.out.includes(`earlier versions hold a term: ${cleaned.html_url}`), "-
 {
   const got = versions(["C1", "C2", "C3"], terms, () => JSON.stringify({ data: { nodes: [{ id: "C1" }, null, { id: "C3", userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [{ diff: `x ${term}` }] } }] } }));
   ok(got.unread.has("C1") && got.unread.has("C2") && got.held.has("C3") && got.held.size === 1, "a history given without its edits, or a node gone, is unread, and the rest are still read", JSON.stringify({ held: [...got.held], unread: [...got.unread] }));
+}
+
+// a query of edits GitHub's schema refuses leaves every text unread, never clear
+{
+  const got = versions(["C1"], terms, (...args) => { if (!/\.\.\.on Comment\{/u.test(args.join(" "))) throw new Error("undefinedType"); return JSON.stringify({ data: { nodes: [{ id: "C1", userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [{ diff: `x ${term}` }] } }] } }); });
+  const refused = versions(["C1"], terms, () => { throw new Error("undefinedType"); });
+  ok(got.held.has("C1") && got.unread.size === 0 && refused.unread.has("C1") && refused.held.size === 0, "the query of edits names the interface GitHub's schema holds, so a whole read finds a term; one the host refuses is unread", JSON.stringify({ held: [...got.held], unread: [...refused.unread] }));
 }
 
 // GitHub's older node ids, Base64 with padding, are read

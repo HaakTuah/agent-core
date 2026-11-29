@@ -137,7 +137,7 @@ const lastOf = runs => runs.reduce((a, b) => (startOf(b) > startOf(a) || (startO
 // never one that named the parts it ran; one by hand whose name is neither counts only where it did not pass, so a name
 // GitHub gives otherwise can hold a release and never let one stand (tests-parts.mjs, FULL; #954).
 const byHand = r => r?.display_title === FULL || (r?.conclusion !== "success" && !String(r?.display_title ?? "").startsWith(NARROWED));
-const inFull = list => (Array.isArray(list?.workflow_runs) ? list.workflow_runs : []).filter(r => r?.path === TESTS
+export const inFull = list => (Array.isArray(list?.workflow_runs) ? list.workflow_runs : []).filter(r => r?.path === TESTS
   && (r?.event === "schedule" || (r?.event === "workflow_dispatch" && byHand(r))));
 // (it holds while any full run on the commit is unfinished, and reads the newest: an hourly run skips only where none
 // other is going and the newest passed, so a skipped one is the newest only where nothing started after it)

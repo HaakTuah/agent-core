@@ -1196,8 +1196,8 @@ let synced = null; // (the npm project of the newest release started from, once 
 // (a part of the older release, where only one release comes before the commit under test, would prove nothing it names)
 ok(starts.length > 1 || !process.env.GITHUB_ACTIONS || !/^older-(npm|dotnet)$/.test(PART), `on GitHub's runners two releases of the core's come before the commit under test, for the part "${PART}" to start from`);
 // (the private project's calls as a kit wrote them before the one job, whose cases below need a start that wrote them:
-// release 5's kit, a tag never moved, stands in as a fixed start, in the part "older-pre" (the shortest of the older
-// part's jobs, so none passes its time) where it is no longer one of the last two releases; #1302)
+// release 5's kit, a tag never moved, stands in as a fixed start, in the part "older-pre" where it is no longer one of
+// the last two releases; #1302. With it that part is the longest, its job's limit set above it: #1718)
 const FIXED = "release-5";
 for (const tag of [...starts, ...(cut.includes(FIXED) && !starts.includes(FIXED) ? [FIXED] : [])]) {
   const fixed = !starts.includes(tag), release = tag === starts.at(-1) ? "newer" : "older";

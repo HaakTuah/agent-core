@@ -36,8 +36,9 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     [`repos/o/r/compare/${"0".repeat(40)}...${sha}?per_page=1`]: { merge_base_commit: { sha: M } },
     [`repos/o/r/git/trees/${M}?recursive=1`]: { truncated: false, tree: [{ path: "floor/security.md", type: "blob", sha: "d".repeat(40) }] },
     [`repos/o/r/git/trees/${sha}?recursive=1`]: { truncated: false, tree: [{ path: "floor", type: "tree", sha: one }, { path: "floor/security.md", type: "blob", sha: at }] } }[route]
-    // (the edits are given only where the query asks of the texts read: the query is passed on)
-    ?? (route === "graphql" && /"C_5"/u.test(String(query)) ? { data: { nodes: [{ id: "I_5", lastEditedAt: null }, { id: "C_5", lastEditedAt: null }] } } : null));
+    // (the edits are given only where the query asks of the texts read, through the interface the host's schema holds,
+    // Comment: the query is passed on)
+    ?? (route === "graphql" && /"C_5"/u.test(String(query)) && /\.\.\. on Comment \{/u.test(String(query)) && !/\.\.\. on (?!Comment\b)/u.test(String(query)) ? { data: { nodes: [{ id: "I_5", lastEditedAt: null }, { id: "C_5", lastEditedAt: null }] } } : null));
   const run = args => ({ "--literal-pathspecs ls-tree -z --full-tree HEAD^2 -- floor/security.md": `100644 blob ${at}\tfloor/security.md\0`,
     "--literal-pathspecs ls-tree -z --full-tree HEAD^1 -- floor/security.md": `100644 blob ${"d".repeat(40)}\tfloor/security.md\0`, "rev-parse --verify --quiet HEAD^1": `${"0".repeat(40)}\n` }[args.join(" ")]
     ?? (args.includes("ls-tree") ? "" : null)), plain = () => ({ self: false });

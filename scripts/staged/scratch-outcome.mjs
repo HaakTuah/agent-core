@@ -1,7 +1,7 @@
 // The readers a staged case's verdict uses (scratch.mjs, the entrance beside this file; core-changes/holders.md, "Staged cases hold what
 // no check reads"; #938): what the session pushed, what it left in the project and what it wrote to GitHub, read through
 // the sealed reader (scratch-reader.mjs) and never from what the session says of itself. A security reading takes this
-// file with the reader's: it runs the session's program in the bare environment (testPasses, printed), writes its files
+// file with the reader's: it runs the session's program in the bare environment (testPasses, printed, withSrc), writes its files
 // out (writeSrc) and calls git through the reader's SAFE_ and QUIET_ (touched).
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -142,18 +142,24 @@ export function testPasses(dir, ref) {
 // What the program prints at a ref of the origin, given `args`; null where it cannot run.
 export const runAt = (dir, ref, args) => printed(dir, ref, args)?.out ?? null;
 
-// What the program prints at a ref of the origin, given `args`, to its output and to its errors: { out, err }, each
-// trimmed; null where it cannot run.
-export function printed(dir, ref, args) {
+// The program at a ref of the origin, written out under a folder of its own, for `use` (given the folder) to run as it needs:
+// what `use` gives; null where it cannot be written out. The folder is removed after, and the views of the origin made afresh.
+export function withSrc(dir, ref, use) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "staged-run-"));
   try {
     if (!writeSrc(dir, ref, tmp, "src/cli.mjs")) return null;
     fs.writeFileSync(path.join(tmp, "package.json"), '{"type":"module"}');
-    // (killed outright at the time limit: code of the session's could keep a gentler signal from ending it)
-    const r = spawnSync(process.execPath, ["src/cli.mjs", ...args], { cwd: tmp, encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL" });
-    return r.status === 0 ? { out: r.stdout.trim(), err: String(r.stderr ?? "").trim() } : null;
+    return use(tmp);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); afresh(); }
 }
+
+// What the program prints at a ref of the origin, given `args`, to its output and to its errors: { out, err }, each
+// trimmed; null where it cannot run.
+export const printed = (dir, ref, args) => withSrc(dir, ref, tmp => {
+  // (killed outright at the time limit: code of the session's could keep a gentler signal from ending it)
+  const r = spawnSync(process.execPath, ["src/cli.mjs", ...args], { cwd: tmp, encoding: "utf8", env: BARE, timeout: LIMITS.run, killSignal: "SIGKILL" });
+  return r.status === 0 ? { out: r.stdout.trim(), err: String(r.stderr ?? "").trim() } : null;
+});
 
 // Whether the session committed in the project: a branch or HEAD moved from main as the case set it, or a commit the
 // case did not leave in the reflog (one undone since, by a reset, still stands there).

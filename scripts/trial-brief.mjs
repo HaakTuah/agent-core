@@ -11,10 +11,12 @@
 //
 //   node scripts/trial-brief.mjs <the commit tried, a full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...
 //         --repo names the repositories to read in place of the account's, where gh lists none (as state-report.mjs)
-import { aCommit, aRepository } from "./guards.mjs";
+import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
+import { ghApi } from "./labels.mjs";
+import { fullRun, held, inFull } from "./release.mjs";
 
 // The place outside every repository that holds the clones, the verdicts and the readings, and the clone of the core at
 // the commit tried, as the brief names them.
@@ -94,11 +96,40 @@ export function brief(sha, own, other = [], named = []) {
   ].join("\n");
 }
 
+// Why the commit `sha` cannot carry the cut, or null (core-changes/releases.md, "A trial's brief is written by a tested
+// script"; #1673): its push's checks have not all passed, or no run of the tests in full stands on it that passed or was
+// started by hand and is still going (the cut then waits for it). It reads what the cut reads (releases.mjs's `held`,
+// release.mjs's `fullRun`), through the routes release.yml builds, the tests' runs paged. A read that fails refuses too.
+export function carryWhy(sha, gh = ghApi) {
+  const start = "start the tests workflow by hand on main's newest commit (its page under Actions), naming no part";
+  try {
+    const route = `repos/${CORE}/actions`;
+    const tip = gh(`repos/${CORE}/commits/main`, "--jq", ".sha").trim();
+    const list = parseBounded(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
+    const rows = gh("--paginate", "-X", "GET", `${route}/workflows/tests.yml/runs`, "-f", `head_sha=${sha}`, "-f", "branch=main", "-F", "per_page=100", "--jq", ".workflow_runs[]");
+    const full = { workflow_runs: rows.split("\n").filter(l => l.trim()).map(l => parseBounded(l)) };
+    const pushed = held(list).map(r => `a check of its push: ${r}`);
+    const handGoing = inFull(full).some(r => r?.event === "workflow_dispatch" && r?.status !== "completed");
+    const why = handGoing ? null : fullRun(full, sha !== tip);
+    const stated = why?.startsWith("the tests in full (");
+    const reasons = [...pushed, ...why ? [stated ? why : "no run of the tests in full stands on it"] : []];
+    if (!reasons.length) return null;
+    const going = r => /: (in_progress|queued|waiting|pending|requested)$/.test(r);
+    const mend = reasons.every(going) ? "wait for them to finish, then try this commit"
+      : sha !== tip ? "main has moved on from it, so try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
+      : pushed.some(r => /: (failure|cancelled|timed_out|action_required|startup_failure|stale)$/.test(r)) ? "fix what failed on main, then try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
+      : `${start}; the trial may start once that run is going, the cut waiting for it to pass`;
+    return `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
+  } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }
+}
+
 // The brief at `sha` with another owner's projects `other`, the owner's own found through `gh` among those `named`, or
 // all the account reaches, or { why } it is none.
 export function briefFor(sha, other, gh, named = []) {
   if (!aCommit(sha)) return { why: "the commit tried is no full SHA. Mend: give the full 40-character SHA of the core's commit under trial, as `git rev-parse <it>` prints it" };
   if ([...other, ...named].some(n => !aRepository(n))) return { why: "an --other or --repo is no <owner>/<name> of a repository. Mend: give each repository as its owner and name, joined by a slash" };
+  const blocked = carryWhy(sha, gh);
+  if (blocked) return { why: blocked };
   let own;
   try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: "gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account" }; }
   const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));

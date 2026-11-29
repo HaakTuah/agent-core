@@ -383,8 +383,9 @@ export function lineMend(body, called, command) {
 }
 
 // git, read only: its output, or null where it fails. The settings that run commands (fsmonitor, hooks) are turned
-// off; it never asks for a sign-in, never fetches what a clone made without its files lacks, and is given ten seconds
-// a call, the hook's line eight for all of them, so that a session's start is held no longer than that.
+// off (revision.mjs's SAFE, written out, since this file stands alone: tests/revision-test.mjs holds the two alike); it
+// never asks for a sign-in, never fetches what a clone made without its files lacks, and is given ten seconds a call,
+// the hook's line eight for all of them, so that a session's start is held no longer than that.
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
 let until = Infinity; // (the hook's line has eight seconds for all its calls together: past them each call fails at once)
 const git = (dir, ...args) => {
