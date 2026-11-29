@@ -15,6 +15,9 @@ import { mended } from "../scripts/mend.mjs";
   const ours = (more = {}) => ({ entry: "Bark pack", licence: "LicenseRef-Vendor-EULA", ships: true, yes: said, ...more });
   const bought = (accepted, e = paid) => (dir) => { json("audit.json", (j) => { j.entries = j.entries.filter((x) => x.name !== "Bark sounds").concat(e); })(dir); json("licences.json", (j) => { j.accepted = accepted; })(dir); };
   const bare = shipped("LGPL-3.0-only");
+  // (a tool's licence on the tools' list, read by hand: the reading stands in "read" in place of a yes; #1632)
+  const readOf = (more = {}) => ({ package: "mossgrip-lib@1.0.0", licence: "Apache-2.0", ships: false, read: "its LICENSE file in the package, 29 November 2026", ...more });
+  const tool = (license, accepted) => (dir) => { LOCK(license)(dir); json("licences.json", (j) => { j.accepted = accepted; })(dir); };
   for (const [what, change] of [
     ["a shipped package under LGPL, with the owner's yes for that version and its notice", shipped("LGPL-3.0-only", [yes()])],
     ["a shipped package whose lockfile names no licence, read by hand and bought", shipped(undefined, [yes({ licence: "LicenseRef-Vendor-EULA" })])],
@@ -23,6 +26,7 @@ import { mended } from "../scripts/mend.mjs";
     ["a tool a script installs, off the tools' list, with the owner's yes for its version", (dir) => { json("audit.json", (j) => { j.entries.find((x) => x.name === "mossgrip-cli").licence = "LicenseRef-Vendor-EULA"; })(dir); json("licences.json", (j) => { j.accepted = [ours({ entry: "mossgrip-cli", version: "1.2.3", ships: false })]; })(dir); }],
     ["a yes whose licence is a whole expression", shipped(undefined, [yes({ licence: "LicenseRef-A AND (MIT OR LGPL-3.0-only)" })])],
     ["a bought package whose own fields name no licence but say UNLICENSED, read by hand", shipped("UNLICENSED", [yes({ licence: "LicenseRef-Vendor-EULA" })])],
+    ["a tool whose lockfile names no licence, read by hand as under one on the tools' list, with no yes (#1632)", tool(undefined, [readOf()])],
   ]) { const f = run(change); ok(f.length === 0, `passes ${what}`, f.join("\n")); }
   for (const [what, change, why] of [
     ["a shipped package under LGPL with no yes, and says where one goes", bare, /off the list for what ships: mossgrip-lib@1\.0\.0 \(LGPL-3\.0-only\).*Mend: .*goes in the config's "accepted"/],
@@ -37,6 +41,14 @@ import { mended } from "../scripts/mend.mjs";
     ["a yes with no words of the owner's", shipped("LGPL-3.0-only", [yes({ yes: " " })]), /"accepted" is not in the form it reads\. Mend: write it as a list of/],
     ["a yes with a key it does not know", shipped("LGPL-3.0-only", [yes({ why: "needed" })]), /"accepted" is not in the form it reads/],
     ["a yes naming a package with no version", shipped("LGPL-3.0-only", [yes({ package: "mossgrip-lib" })]), /"accepted" is not in the form it reads/],
+    ["a tool with no licence and no reading, and says a reading by hand may go in \"read\"", tool(undefined), /off the tools' list: mossgrip-lib@1\.0\.0 \(no licence\).*Mend: .*record that reading in the config's "accepted" as "read"/],
+    ["a reading by hand for what ships", shipped(undefined, [readOf()]), /read by hand as a tool that only runs, and it is held as what ships/],
+    ["a reading by hand that names a licence off the tools' list", tool(undefined, [readOf({ licence: "LicenseRef-Vendor-EULA" })]), /read by hand as under LicenseRef-Vendor-EULA, which is not on the tools' list, so a reading stands for no yes/],
+    ["a reading by hand that names terms the floor never allows", tool(undefined, [readOf({ licence: "SSPL-1.0" })]), /accepted, and under SSPL-1\.0, terms floor rule 10 never allows/],
+    ["a reading by hand marked as what ships", tool(undefined, [readOf({ ships: true })]), /"accepted" is not in the form it reads/],
+    ["a reading by hand beside a yes", tool(undefined, [readOf({ yes: said })]), /"accepted" is not in the form it reads/],
+    ["a reading by hand with no words", tool(undefined, [readOf({ read: " " })]), /"accepted" is not in the form it reads/],
+    ["a reading by hand for an audit entry", bought([{ entry: "Bark pack", licence: "MIT", ships: false, read: "its page" }]), /"accepted" is not in the form it reads/],
     ["a yes given twice", shipped("LGPL-3.0-only", [yes(), yes()]), /names one twice: package mossgrip-lib@1\.0\.0/],
     ["a yes for a package that comes from elsewhere than the registry", (dir) => { shipped("LGPL-3.0-only", [yes()])(dir); json("package-lock.json", (j) => { j.packages["node_modules/mossgrip-lib"].resolved = "https://mossgrip.example/mossgrip-lib/-/mossgrip-lib-1.0.0.tgz"; })(dir); }, /off the list for what ships: mossgrip-lib@1\.0\.0/],
     ...["AND", "MIT AND", "see the vendor's page"].map((words) => [`a yes whose licence reads "${words}", which is no whole expression`, shipped(undefined, [yes({ licence: words })]), /which no machine can read/]),
