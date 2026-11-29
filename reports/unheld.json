@@ -43,7 +43,7 @@
     "roles/orchestrator.md: The builders": {
       "mark": "move",
       "why": "8 KB read at every start of the orchestrator for a choice made only when a line is handed out: to a module of its own, read when a builder is picked (`tasks/roles.md` is read at its start too)",
-      "form": "each pull request's first line names its builder in one form (its tool, nothing more), and a task one tool failed at twice goes to the next: a check reads exactly a first line out of that form and, as a reading in part, of the pull requests that name one issue a third opened by the tool whose two closed unmerged, since one closed unmerged may have been superseded rather than failed; the order of picking stays unread, since the usage left is no mark a check reads; it keeps the rule's meaning, fixing only the form of the first line the rule already asks (#886)"
+      "form": "each pull request's first line opens with its builder in one form (its tool), what follows left to the rules that ask more of it (tools/claude.md, AGENTS.md's trial), and a task one tool failed at twice goes to the next: a check reads exactly a first line out of that form and, as a reading in part, of the pull requests that name one issue a third opened by the tool whose two closed unmerged, since one closed unmerged may have been superseded rather than failed; the order of picking stays unread, since the usage left is no mark a check reads; it keeps the rule's meaning, fixing only the form of the first line the rule already asks (#886)"
     },
     "roles/orchestrator.md: Small points of one issue that share a file go in one pull request": {
       "mark": "move",
