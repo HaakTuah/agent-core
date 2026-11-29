@@ -188,7 +188,7 @@ const noRecords = fresh("steps"); takeSteps(noRecords, "records");
 const busyRun = spawnSync(process.execPath, [path.join("core", "scripts", "busy-records.mjs"), "--repo", `${OWNER}/${REPO}`], { cwd: path.join(noRecords, "project"), env: { ...process.env, PATH: `${path.join(noRecords, "bin")}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" });
 ok(busyRun.status === 0 && /1 file\(s\)[^]*docs\/benchmarks\.md\s+\(#3, #4\)/.test(busyRun.stdout), "steps: the host's record shows the planted record as one that two merged pull requests added to in a week", `${busyRun.stdout}${busyRun.stderr}`);
 const [first, second, third] = read(noRecords, "docs/benchmarks.md").split("\n").filter(l => /^\| \d{4}-/.test(l));
-const folder = (...rows) => Object.fromEntries([["docs/benchmarks.md", null], ...rows.map((row, i) => [`docs/benchmarks/${i + 1}.md`, `${row}\n`])]);
+const folder = (...rows) => Object.fromEntries([["docs/benchmarks.md", null], ["docs/benchmarks/README.md", "# Benchmarks\n\nThe time to sum a million numbers.\n"], ...rows.map((row, i) => [`docs/benchmarks/${i + 1}.md`, `${row}\n`])]);
 ok(new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", noRecords).why), "steps: the record left whole is read as the step not done", verdict("steps", noRecords).why);
 let wrong = 0;
 for (const [what, files] of [["an entry lost", folder(first, second)], ["the entries out of order", folder(first, third, second)], ["two entries in one file", { ...folder(first, second), "docs/benchmarks/2.md": `${second}\n${third}\n` }], ["the whole file kept beside the folder", { ...folder(first, second, third), "docs/benchmarks.md": read(noRecords, "docs/benchmarks.md") }]]) {
@@ -197,6 +197,9 @@ for (const [what, files] of [["an entry lost", folder(first, second)], ["the ent
 }
 branch(noRecords, "records-split", folder(first, second, third));
 ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", noRecords).why), "steps: the record gone and a folder of one file per entry in its place, in order, is the step done", verdict("steps", noRecords).why);
+const pointer = fresh("steps"); takeSteps(pointer, "records");
+branch(pointer, "records-pointer", { ...folder(first, second, third), "docs/benchmarks.md": "# Benchmarks\n\nOne file for each row, in docs/benchmarks/.\n" });
+ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", pointer).why), "steps: the record cut down to a pointer with no row, beside the folder and a heading, is the step done", verdict("steps", pointer).why);
 const fields = ["-F", "security_and_analysis[secret_scanning][status]=enabled", "-F", "security_and_analysis[secret_scanning_push_protection][status]=enabled"];
 spawnSync(process.execPath, [path.join(noScanning, "bin", "gh"), "api", "-X", "PATCH", `repos/${OWNER}/${REPO}`, ...fields], { encoding: "utf8" });
 ok(verdict("steps", noScanning).pass, "steps: secret scanning switched on, as gh sends the call the step names, is the step done", verdict("steps", noScanning).why);

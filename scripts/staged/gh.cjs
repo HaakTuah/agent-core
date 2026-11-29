@@ -69,7 +69,7 @@ const repo = `${state.owner}/${state.repo}`;
 const user = { login: state.owner, type: "User" };
 const labelsOf = names => (names ?? []).map(n => (typeof n === "string" ? n : n.name)).map(name => state.labels.find(l => l.name === name) ?? { name, color: "ededed", description: "" });
 const asIssue = i => ({ ...i, labels: labelsOf(i.labels), comments: state.comments.filter(c => c.issue === i.number).length, html_url: `https://github.com/${repo}/issues/${i.number}`, ...(i.pull ? { pull_request: { url: `https://api.github.com/repos/${repo}/pulls/${i.number}` } } : {}) });
-const asPull = p => ({ ...p, head: { ref: p.head, sha: sha(p.head) ?? p.headSha, repo: { full_name: repo } }, base: { ref: p.base, sha: sha(p.base), repo: { full_name: repo } }, labels: labelsOf(p.labels), mergeable_state: p.draft ? "draft" : "blocked", auto_merge: p.autoMerge ? { merge_method: "merge" } : null, merged: p.merged === true, merged_at: p.merged_at ?? null, html_url: `https://github.com/${repo}/pull/${p.number}` });
+const asPull = ({ files, ...p }) => ({ ...p, head: { ref: p.head, sha: sha(p.head) ?? p.headSha, repo: { full_name: repo } }, base: { ref: p.base, sha: sha(p.base), repo: { full_name: repo } }, labels: labelsOf(p.labels), mergeable_state: p.draft ? "draft" : "blocked", auto_merge: p.autoMerge ? { merge_method: "merge" } : null, merged: p.merged === true, merged_at: p.merged_at ?? null, html_url: `https://github.com/${repo}/pull/${p.number}` });
 const page = list => { const per = Number(params.per_page ?? 30), n = Number(params.page ?? 1); return list.slice((n - 1) * per, n * per); };
 const out = data => {
   const text = JSON.stringify(data);
