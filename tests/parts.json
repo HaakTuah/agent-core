@@ -50,6 +50,7 @@
     "tests/queue-form-test.mjs": "rest",
     "tests/core-cost-test.mjs": "rest",
     "tests/code-shape-test.mjs": "rest",
+    "tests/code-shape-functions-test.mjs": "rest",
     "tests/shape-config-test.mjs": "rest",
     "tests/shape-breaches-test.mjs": "rest",
     "tests/shape-other-code-test.mjs": "rest",
