@@ -108,9 +108,12 @@ let s2 = split(more.all, kept1, made, "lane-b");
 ok(s2.own.answers === 2 && s2.own.sum.output_tokens === 8 && s2.own.families.join() === "Sonnet" && JSON.stringify([...s2.pulls]) === '[["lane-a",["p1","p2","p4"]],["lane-b",["p3","p5"]]]',
   "the next takes what came since, save what the record says was made on another pull request's branch, which goes to that one", JSON.stringify([...s2.pulls]));
 ok(line(more, s2.own) === `${line(more)} This pull request: 2 answers (Sonnet); tokens in 8, cache written 30, cache read 300, out 8.`, "the line gives the pull request's share after the session's whole", line(more, s2.own));
+const early = new Map([["e1", "claude/start-x"], ["e2", "claude/start-x"], ["e3", "fix-1"]]);
+const earlyAll = new Map([["e1", [1, 0, 0, 1, ""]], ["e2", [1, 0, 0, 1, ""]], ["e3", [1, 0, 0, 1, ""]]]);
+ok(split(earlyAll, splitIn(""), early, "fix-1").own.answers === 3, "work on a branch that never printed a line goes to the pull request whose line follows it");
 const again = split(more.all, kept1, made, "lane-a");
-ok(again.own.answers === 4 && again.own.sum.output_tokens === 12, "run again for a pull request, its share is all given to it so far, what came since and lies on no branch included");
-ok(split(more.all, kept1, made, "main").own.why === NO_BRANCH && split(more.all, kept1, made, "").own.why === NO_BRANCH && JSON.stringify([...split(more.all, kept1, made, "").pulls]) === '[["lane-a",["p1","p2","p4"]],["lane-b",["p3"]]]',
+ok(again.own.answers === 5 && again.own.sum.output_tokens === 15, "run again for a pull request, its share is all given to it so far, what came since on a branch with no line of its own included");
+ok(split(more.all, kept1, made, "main").own.why === NO_BRANCH && split(more.all, kept1, made, "").own.why === NO_BRANCH && JSON.stringify([...split(more.all, kept1, made, "").pulls]) === '[["lane-a",["p1","p2","p4"]]]',
   "run on no pull request's branch it gives the whole, and keeps what it cannot place for the next line");
 const begun = splitIn(JSON.stringify(Object.fromEntries(three.all)));
 ok(begun.whole && split(more.all, begun, made, "lane-b").own.why === BEGUN && !splitIn("").whole && !splitIn(JSON.stringify({ "#pulls": [] })).whole && splitIn(JSON.stringify({ "#pulls": [], "#whole": true })).whole,

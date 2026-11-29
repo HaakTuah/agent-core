@@ -6,9 +6,9 @@
 // family, and which pull request's branch each was given to. Each run adds what the record holds now, and the line is
 // the tally's, so it never drops within a session while the tally stands (a tally lost, or answers that came and went
 // between two runs, and it is a floor again). A pull request's own share: the answers no run had given to one yet go
-// to the branch the record says each was made on where that is a pull request's (any but the default branch and a
-// detached head), else to the branch the script is run on, so its first takes what came before it. Where it is run on
-// no such branch, or its tally was begun before it kept the split, the line says it gives the session's whole. Where
+// to the branch the record says each was made on where a line was given for it before, else to the branch the script
+// is run on where that is a pull request's (any but the default branch and a detached head), so its first takes what
+// came before it. Where it is run on no such branch, or its tally was begun before it kept the split, the line says it gives the session's whole. Where
 // it cannot tell (another tool, no session id, no record and no tally), it prints nothing and exits 0, so no session
 // works this out by hand: the description says "No cost line: the script printed none." in its place
 // (pr-description.mjs, beside this file; #302). A --condenses it cannot read, one that leaves a mark under MIN_MARK, or
@@ -118,14 +118,15 @@ export function splitIn(text) {
 }
 
 /** Gives each answer of `all` (cost()) no run has given to a pull request yet to one: the branch the record says it was
- *  made on (`made`) where that is a pull request's, else `branch`, the one the line is for, where that is one. Returns
+ *  made on (`made`) where a line was given for that branch before, else `branch`, the one the line is for, where that
+ *  is a pull request's, so a branch that never prints a line keeps nothing from the pull request that follows. Returns
  *  the split to keep and this pull request's share (summed), or, with `why`, the reason the line gives the whole. */
 export function split(all, kept, made, branch, base = "main") {
   const pulls = new Map([...kept.pulls].map(([b, ids]) => [b, [...ids]]));
   const given = new Set([...pulls.values()].flat());
   for (const id of all.keys()) {
     if (given.has(id)) continue;
-    const to = pullBranch(made.get(id), base) || pullBranch(branch, base);
+    const on = made.get(id), to = pulls.has(on) && pullBranch(on, base) ? on : pullBranch(branch, base);
     if (!to) continue;
     if (!pulls.has(to)) pulls.set(to, []);
     pulls.get(to).push(id);
