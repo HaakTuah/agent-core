@@ -17,7 +17,7 @@ import { readyOnlyHolds } from "../scripts/step-checks-ready.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { keysOnce } from "../scripts/step-checks-workflow-text.mjs";
 import { LONGEST, twice, uncommented } from "../scripts/yaml-keys.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, root as coreRoot, scratchDir } from "../scripts/scratch-core.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 
 let failed = 0;
@@ -480,7 +480,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
-  const online = shells.map(s => String(s.run).replace(/\s+#.*$/u, "").trim());
+  // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)
+  const online = shells.map(s => String(s.run).replace(/\s+#.*$/u, "").trim().replace(/^node scripts\/printer\.mjs /u, ""));
   ok(tests.jobs.suites.defaults?.run?.shell === "${{ matrix.os == 'ubuntu-latest' && matrix.parts != 'network' && format('bash {0}/scripts/offline.sh {{0}}', github.workspace) || 'bash' }}"
     && shells.every(s => s.shell === "bash") && online.length === Object.keys(ONLINE).length && online.every(r => r in ONLINE),
     "on Linux, but in the part network, each step of the suites runs with the network cut off, and only those listed with why name their own shell to reach it (#770)",
@@ -657,9 +658,11 @@ function nugetStepCases(run) {
   const put = (root, f, text, mode) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text, mode ? { mode } : undefined); };
   // (a stand-in for the check: it says it ran, and what the checkout then holds beside what git knows)
   const STUB = `import { execFileSync } from "node:child_process";\nconsole.log("ran " + execFileSync("git", ["status", "--porcelain", "--ignored", "--untracked-files=all"], { encoding: "utf8" }).trim().length);\n`;
+  // (the stand-in and the printer the step runs it through, with what the printer loads: scripts/printer.mjs)
+  const core = root => { put(root, "core/scripts/checks.mjs", STUB); for (const f of loadedBy("printer.mjs")) put(root, `core/scripts/${f}`, fs.readFileSync(path.join(coreRoot, "scripts", f), "utf8")); };
   const step = (cwd, coreAt) => spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { cwd, env: { ...env, CORE_AT: coreAt, CONFIG: "c.json", BASE: "HEAD^1", ADVISORY: "false" }, encoding: "utf8" });
   const repo = path.join(dir, "p"); fs.mkdirSync(repo); git(repo, "init", "-q");
-  put(repo, "core/scripts/checks.mjs", STUB); put(repo, "a.txt", "a\n"); put(repo, "b.txt", "b\n"); put(repo, "c.sh", "echo c\n"); put(repo, ".gitignore", "*.log\n");
+  core(repo); put(repo, "a.txt", "a\n"); put(repo, "b.txt", "b\n"); put(repo, "c.sh", "echo c\n"); put(repo, ".gitignore", "*.log\n");
   git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "one");
   put(repo, "a.txt", "changed\n"); fs.rmSync(path.join(repo, "b.txt")); fs.chmodSync(path.join(repo, "c.sh"), 0o755); put(repo, "u.txt", "u\n"); put(repo, "x.log", "x\n"); put(repo, "node_modules/p/index.js", "x\n");
   let r = step(repo, "core/");
@@ -682,7 +685,7 @@ function nugetStepCases(run) {
   fs.writeFileSync(path.join(repo, ".git/index"), index);
   // (the submodule that carries the core, which the job checked out: put back and cleaned too, its own empty submodule
   // folders checked as the project's are)
-  const lib = path.join(dir, "lib"); fs.mkdirSync(lib); git(lib, "init", "-q"); put(lib, "core/scripts/checks.mjs", STUB); put(lib, "core/x.txt", "x\n"); git(lib, "add", "-A"); git(lib, "commit", "-q", "-m", "lib");
+  const lib = path.join(dir, "lib"); fs.mkdirSync(lib); git(lib, "init", "-q"); core(lib); put(lib, "core/x.txt", "x\n"); git(lib, "add", "-A"); git(lib, "commit", "-q", "-m", "lib");
   const carried = path.join(dir, "q"); fs.mkdirSync(carried); git(carried, "init", "-q"); put(carried, "a.txt", "a\n"); git(carried, "add", "-A"); git(carried, "commit", "-q", "-m", "one");
   git(carried, "submodule", "add", "-q", lib, "vendor/lib"); git(carried, "commit", "-q", "-m", "the library");
   put(carried, "vendor/lib/core/.packages/node_modules/ajv/index.js", "x\n"); put(carried, "vendor/lib/core/x.txt", "changed\n");
@@ -703,7 +706,7 @@ function nugetStepCases(run) {
 // the look did)
 {
   const job = parseYaml(fs.readFileSync(path.join(wfDir, "look.yml"), "utf8")).jobs.look, steps = job.steps ?? [];
-  const look = steps.findIndex(s => /^node "\$CORE_AT"scripts\/look\.mjs$/.test(String(s.run ?? "")));
+  const look = steps.findIndex(s => /^node "\$CORE_AT"scripts\/printer\.mjs node "\$CORE_AT"scripts\/look\.mjs$/.test(String(s.run ?? "")));
   const terms = steps.findIndex(s => /issue-terms\.mjs/.test(String(s.run ?? "")));
   const lookStep = steps[look] ?? {}, termsStep = steps[terms] ?? {};
   ok(look >= 0 && terms > look && lookStep["timeout-minutes"] > 5 && lookStep["timeout-minutes"] < job["timeout-minutes"]

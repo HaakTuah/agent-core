@@ -48,6 +48,7 @@ import { started } from "./started.mjs";
 import { liesOutside } from "./guards.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { asLog } from "./printer.mjs";
 import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
 
 // The core's workflows a project calls that only the host can run, each with why: check-test.mjs holds that every
@@ -98,8 +99,9 @@ const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", 
 // letters' case, as the check matches it: a workflow's, a job's or a step's name too, not only what a step printed.
 const TERMS = (process.env.PERSONAL_TERMS ?? "").split(/\r?\n/).map(t => t.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
 const mask = text => TERMS.reduce((t, term) => t.replace(new RegExp(term.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "gi"), "***"), String(text));
-const say = text => console.log(mask(text));
-const warn = text => console.error(mask(text));
+// (each line as the printer writes it, so that what a step printed reads as text alone, a job's log or not: printer.mjs)
+const say = text => console.log(asLog(mask(text)));
+const warn = text => console.error(asLog(mask(text)));
 const fail = (what, mend) => { warn(`FAIL ${what} ${MEND}${mend}`); process.exit(1); };
 const call = new RegExp(`^${CORE_SOURCE}/\\.github/workflows/([\\w.-]+)@([0-9a-f]{40})$`, "i");
 
@@ -281,7 +283,7 @@ export function context(p) {
   try { repo = /[:/]([^/:]+\/[^/]+?)(?:\.git)?$/.exec(git(root, "remote", "get-url", "origin"))?.[1] ?? repo; } catch { /* (no origin) */ }
   // (whose account holds the repository, as the host says it, asked only where the manifest has no owner's row: core.yml
   // reads it there, #481)
-  const held = owner ? null : hostSaid(console.error)();
+  const held = owner ? null : hostSaid(warn)();
   const repository = { default_branch: defaultBranch, private: false, full_name: repo, ...(held ? { owner: held } : {}) };
   const pull = { number: 0, state: "open", draft: false, title, body, base: { sha: base, ref: "main" }, head: { sha: head, ref: p.branch, repo: { full_name: repo } }, user: { login: owner } };
   return { event_name: p.event, repository: repo, repository_owner: held?.login ?? repo.split("/")[0], actor: owner, server_url: "https://github.com", run_id: "0", token: "", sha: head,

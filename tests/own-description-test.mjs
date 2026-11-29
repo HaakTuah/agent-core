@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { checkoutStandIn, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { checkoutStandIn, loadedBy, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
 const { ok, done } = tally();
@@ -31,6 +31,8 @@ process.exit(code);
 `;
 fs.mkdirSync(repo);
 git("init", "-q", "-b", "main");
+// (the printer the step runs each script through, as it stands here: scripts/printer.mjs)
+for (const f of loadedBy("printer.mjs")) write(`scripts/${f}`, fs.readFileSync(path.join(root, "scripts", f), "utf8"));
 write("scripts/install.mjs", "");
 write("scripts/pr-description.mjs", standIn("description", "DESCRIPTION_EXIT"));
 write("scripts/queue.mjs", standIn("queue", "QUEUE_EXIT"));

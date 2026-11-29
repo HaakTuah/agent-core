@@ -11,7 +11,7 @@ import { installed } from "../scripts/packages.mjs";
 import { keysOf } from "../scripts/schemas.mjs";
 import { actionLists, alongside, coreConfig, check, licenceOk, loadConfig, movedOff, policy, registryName, registryOverrides, registryVersion, releaseAge, scriptsOff, WAIT } from "../scripts/licences.mjs";
 import { execFileSync } from "node:child_process";
-import { cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -316,6 +316,64 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
     for (const [k, v] of [["GITHUB_EVENT_NAME", was.event], ["LOOKUP_BASE", was.base]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// a package bundled in another's archive (inBundle, with no address of its own) is known by the name its lock path
+// gives and the lock's version, where the archive that brings it is known by its registry address, so "data", "fonts"
+// and "accepted" match it; with no such archive above it, by nothing (#1605)
+{
+  const dir = scratchDir("licences-bundled-");
+  const reg = (n, v) => `https://registry.npmjs.org/${n}/-/${n}-${v}.tgz`;
+  const run = (packages, config, workspaces = undefined) => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", workspaces, dependencies: { "moss-kit": "1.0.0" } }));
+    writeFileSync(join(dir, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": { name: "p", workspaces, dependencies: { "moss-kit": "1.0.0" } }, ...packages } }));
+    return check({ ships: ["package.json"], lockfiles: ["package-lock.json"], ...config }, dir);
+  };
+  const kit = { "node_modules/moss-kit": { version: "1.0.0", license: "MIT", resolved: reg("moss-kit", "1.0.0"), integrity: "sha512-x", bundleDependencies: ["moss-words"], dependencies: { "moss-words": "^2.0.0" } } };
+  const words = (extra = {}) => ({ "node_modules/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true, ...extra } });
+  const yes = (licence = "CC-BY-4.0") => ({ package: "moss-words@2.0.0", licence, ships: true, yes: "The owner agreed to it.", notice: "moss-words, under its licence" });
+  // (off its list, as what ships or, where nothing the project ships reaches it, as a tool)
+  const off = (r) => r.failures.some((f) => /^off the (list for what ships|tools' list): moss-words@2\.0\.0 /u.test(f));
+  try {
+    const bare = run({ ...kit, ...words() }, {});
+    const named = run({ ...kit, ...words({ name: "moss-words" }) }, { data: ["moss-words"] });
+    const font = run({ ...kit, ...words({ license: "OFL-1.1" }) }, { fonts: ["moss-words"] });
+    const deep = run({ ...kit, ...words({ license: "MIT", dependencies: { "moss-dict": "1.0.0" } }), "node_modules/moss-kit/node_modules/moss-words/node_modules/moss-dict": { version: "1.0.0", license: "CC-BY-4.0", inBundle: true } }, { data: ["moss-dict"] });
+    ok(off(bare) && named.failures.length === 0 && font.failures.length === 0 && deep.failures.length === 0,
+      'a package bundled in a registry archive is matched against "data" and "fonts" by the name its lock path gives, nested bundles too; named in neither, it is held to the plain list', JSON.stringify([bare, named, font, deep]));
+    const accepted = run({ ...kit, ...words({ license: "LGPL-3.0-only" }) }, { accepted: [yes("LGPL-3.0-only")] });
+    const other = run({ ...kit, ...words({ license: "LGPL-3.0-only", version: "2.1.0" }) }, { accepted: [yes("LGPL-3.0-only")] });
+    ok(accepted.failures.length === 0 && other.failures.some((f) => f.includes("moss-words@2.1.0")) && other.failures.some((f) => f.includes("nothing installs")),
+      'a yes in "accepted" names a bundled package by that name and the lock\'s version: another version is another yes', JSON.stringify([accepted, other]));
+    // (known by nothing: an entry with an address of its own, one whose archive is no registry's, one at the top with
+    // no archive above it, one bundled in a link's folder or a workspace, one with no mark, and an alias, whose "name"
+    // is another's)
+    const cases = [
+      ["an address of its own, off the registry", { ...kit, ...words({ resolved: "https://moss.example.invalid/moss-words-2.0.0.tgz" }) }],
+      ["an archive that is no registry's", { "node_modules/moss-kit": { ...kit["node_modules/moss-kit"], resolved: "https://moss.example.invalid/moss-kit-1.0.0.tgz" }, ...words() }],
+      ["no archive above it", { ...kit, "node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
+      ["a link's folder", { "node_modules/moss-kit": { resolved: "vendor/moss-kit", link: true }, "vendor/moss-kit": { version: "1.0.0", license: "MIT" }, "vendor/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
+      ["no mark of being bundled", { ...kit, ...words({ inBundle: false }) }],
+      ["an alias, its own name another package's", { ...kit, ...words({ name: "moss-code" }) }],
+      // (a folder of the project's own is no archive, whatever registry address the lock gives it by hand)
+      ["a link's folder, given a registry address", { "node_modules/moss-kit": { resolved: "node_modules/.own/moss-kit", link: true }, "node_modules/.own/moss-kit": { version: "1.0.0", license: "MIT", resolved: reg("moss-kit", "1.0.0") }, "node_modules/.own/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
+      ["a folder in no node_modules that nothing links to, given a registry address", { ...kit, "vendor/moss-kit": { version: "1.0.0", license: "MIT", resolved: reg("moss-kit", "1.0.0") }, "vendor/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
+      ["a folder in no node_modules, given a registry address", { "node_modules/moss-kit": { resolved: "vendor/moss-kit", link: true }, "vendor/moss-kit": { version: "1.0.0", license: "MIT", resolved: reg("moss-kit", "1.0.0") }, "vendor/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
+    ];
+    mkdirSync(join(dir, "vendor/moss-kit"), { recursive: true });
+    writeFileSync(join(dir, "vendor/moss-kit/package.json"), JSON.stringify({ name: "moss-kit", dependencies: { "moss-words": "^2.0.0" } }));
+    mkdirSync(join(dir, "node_modules/.own/moss-kit"), { recursive: true });
+    writeFileSync(join(dir, "node_modules/.own/moss-kit/package.json"), JSON.stringify({ name: "moss-kit", dependencies: { "moss-words": "^2.0.0" } }));
+    const unknown = cases.filter(([, packages]) => !off(run(packages, { data: ["moss-words"] })));
+    // (and a workspace, in a node_modules folder or not, given a registry address)
+    for (const w of ["node_modules/moss-kit", "packages/moss-kit"]) {
+      mkdirSync(join(dir, w), { recursive: true });
+      writeFileSync(join(dir, w, "package.json"), JSON.stringify({ name: "moss-kit", dependencies: { "moss-words": "^2.0.0" } }));
+      const packages = { [w]: { version: "1.0.0", license: "MIT", resolved: reg("moss-kit", "1.0.0") }, [`${w}/node_modules/moss-words`]: { version: "2.0.0", license: "CC-BY-4.0", inBundle: true }, ...(w.startsWith("packages") ? { "node_modules/moss-kit": { resolved: w, link: true } } : {}) };
+      if (!off(run(packages, { data: ["moss-words"] }, [w]))) unknown.push([`a workspace at ${w}, given a registry address`]);
+    }
+    ok(unknown.length === 0, 'a bundled entry with no registry archive above it, in a folder of the project\'s own, an alias, or one that is not bundled and names no registry address, matches no "data"', unknown.map(([what]) => what).join("; "));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 process.exit(failed ? 1 : 0);

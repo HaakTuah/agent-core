@@ -15,7 +15,7 @@ const wfDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".gi
 
 const jobs = ["tests.yml", "release.yml"].flatMap(f => Object.entries(parseYaml(fs.readFileSync(path.join(wfDir, f), "utf8")).jobs).map(([name, j]) => ({ name: `${f}/${name}`, steps: j.steps ?? [] })));
 const at = (j, re) => j.steps.findIndex(s => re.test(String(s.run ?? "").trim()));
-const short = jobs.filter(j => at(j, /tests\/upgrade-test\.mjs/) >= 0 && !(at(j, /^node scripts\/install\.mjs all\b/) >= 0 && at(j, /^node scripts\/install\.mjs all\b/) < at(j, /tests\/upgrade-test\.mjs/))).map(j => j.name);
+const short = jobs.filter(j => at(j, /tests\/upgrade-test\.mjs/) >= 0 && !(at(j, /^(node scripts\/printer\.mjs )?node scripts\/install\.mjs all\b/) >= 0 && at(j, /^(node scripts\/printer\.mjs )?node scripts\/install\.mjs all\b/) < at(j, /tests\/upgrade-test\.mjs/))).map(j => j.name);
 ok(jobs.filter(j => at(j, /tests\/upgrade-test\.mjs/) >= 0).length >= 2 && !short.length, "each job that runs the upgrade test installs every package of the core's, the parser's among them, in a step before it (#903)", short.join(", "));
 
 process.exit(failed ? 1 : 0);
