@@ -5,9 +5,11 @@
 // the file's own folder, `..` resolved, or by the last parts of its path ("layout" for tools/layout); a pattern by its
 // part before its first wildcard; the literal pieces of a template literal or a Python f-string each as a string of
 // its own. The root counts where a call is handed `.`, `./` or a pattern that starts with a wildcard; the file's own
-// folder where a line that lists names its own place (`__dirname`, `import.meta.dirname` or `.url`, `__file__`); a
-// folder the file lies in, the root among them, only where the line that lists names it, so
-// `ROOT = path.join(__dirname, "..")` then `readdirSync(ROOT)` reaches no folder. It names more, never less: a string
+// folder where a line that lists names its own place (`__dirname`, `import.meta.dirname` or `.url`, `__file__`), or
+// where a call is handed alone a variable assigned from it (`here = path.dirname(fileURLToPath(import.meta.url))`, then
+// `readdirSync(here)`), or from it joined with `..` alone (`ROOT = path.join(__dirname, "..")`, then
+// `readdirSync(ROOT)`; #1494), so a variable the file only names its place with reaches nothing; a folder the file lies
+// in, the root among them, only where the line that lists names it or is handed such a variable. It names more, never less: a string
 // that only shares a folder's name ties the file to that folder all the same. What it cannot tell (a folder built from
 // no string the file holds, a call not in LISTS, a string longer than twice the longest path, read as naming none) the
 // test's builder names under "select.whole" (tasks/tests.md). Node's own modules alone.
@@ -22,6 +24,22 @@ const STRING = /((?<![\w$])(?:[rR]?[fF]|[fF][rR]))?(["'`])((?:(?!\2)[^\\\n]|\\.)
 const ROOT = /(?<![\w$])(?!(?:join|split|indexOf|lastIndexOf|includes|startsWith|endsWith|replace|replaceAll|search|match|matchAll|concat|padStart|padEnd|trim|at|test|exec|push|has|get|set|add|log)\s*\()[A-Za-z_$][\w$]*\s*\(\s*(["'`])(?:\.\/?|\*[^"'`$\n]*)\1/u;
 // The file's own place.
 const OWN = /(?<![\w$])(?:__dirname|__file__|import\.meta\.(?:dirname|url))(?![\w$])/u;
+// A variable's assignment (its name, then what it is given), and a string that only climbs (`..`, `../..`).
+const ASSIGN = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=(?![=>])\s*(.*)$/u;
+const CLIMB = /^\.\.(?:\/\.\.)*\/?$/u;
+
+// Cut `s` at each piece of code between `open` and `}`: one scan, each `}` looked for once from its opening, so a
+// string of many openings and no `}` never takes time in step with its square.
+function cut(s, open) {
+  const pieces = [];
+  let at = 0;
+  for (;;) {
+    const from = s.indexOf(open, at), to = from < 0 ? -1 : s.indexOf("}", from + open.length);
+    if (to < 0) return [...pieces, s.slice(at)];
+    pieces.push(s.slice(at, from));
+    at = to + 1;
+  }
+}
 
 /** Of `files`, the folders they lie in, for `listed`: { by, under, pace }, `by` each folder by its last part, `under`
  *  each folder's files at any depth. `pace` is asked for each folder and each file, and again by `listed`, so a path of
@@ -54,19 +72,51 @@ export function folders(files, pace = () => {}) {
 export function listed(file, text, { by, under, pace = () => {}, long = 0 }) {
   const out = new Set(), all = text.split("\n"), lines = all.filter((l) => LISTS.test(l));
   if (!lines.length) return out;
-  // (each folder named is taken once, however many strings name it; a string longer than any path can name, past
-  // twice the longest and 64 more for `..` and `./`, names none, so resolving it never takes time in step with its square)
+  // (each folder named is taken once, however many strings name it; a piece of a string longer than any path can name,
+  // past twice the longest and 64 more for `..` and `./`, names none, so resolving it never takes time in step with its
+  // square; a template's `${…}` code is not held to it, only the literal pieces)
   const own = path.posix.dirname(file), dirs = new Set(), most = 2 * long + 64;
   if (lines.some((l) => OWN.test(l))) dirs.add(own);
   if (ROOT.test(text)) dirs.add(".");
-  for (const line of all) for (const [, f, q, s] of line.matchAll(STRING)) {
-    pace();
-    if (s.length > most) continue;
-    const pieces = q === "`" ? s.split(/\$\{[^}]*\}/u) : f ? s.split(/\{[^}]*\}/u) : [s];
-    for (const piece of pieces) for (const dir of named(piece, line, own, by, under, pace)) dirs.add(dir);
-  }
+  const here = places(all, own, pace);
+  for (const line of lines) for (const [name, dir] of here) if (handed(line, name, true)) dirs.add(dir);
+  for (const dir of strung(all, own, most, by, under, pace)) dirs.add(dir);
   for (const dir of dirs) { pace(); for (const f of under.get(dir) ?? []) if (f !== file) out.add(f); }
   return out;
+}
+
+// The folders the strings of `all` name, each template's or f-string's literal piece as a string of its own and held to `most`.
+function strung(all, own, most, by, under, pace) {
+  const dirs = new Set();
+  for (const line of all) for (const [, f, q, s] of line.matchAll(STRING)) {
+    pace();
+    const pieces = q === "`" ? cut(s, "${") : f ? cut(s, "{") : [s];
+    for (const piece of pieces) if (piece.length <= most) for (const dir of named(piece, line, own, by, under, pace)) dirs.add(dir);
+  }
+  return dirs;
+}
+
+// The variables of `all`, the file's lines, assigned from the file's own place or from another such variable and only
+// climbed from with `..`, each with the folder it holds (none that climbs out of the repository): name -> folder.
+function places(all, own, pace) {
+  const here = new Map();
+  for (const line of all) {
+    const [, name, rhs] = line.match(ASSIGN) ?? [];
+    if (!name) continue;
+    pace();
+    const strings = [...rhs.matchAll(STRING)].map((m) => m[3]);
+    let dir = OWN.test(rhs) ? own : [...here].find(([n]) => handed(rhs, n))?.[1];
+    if (dir === undefined) continue;
+    for (const s of strings) dir = CLIMB.test(s) && dir !== undefined ? path.posix.join(dir, s) : undefined;
+    if (dir !== undefined && dir !== ".." && !dir.startsWith("../")) here.set(name, dir);
+  }
+  return here;
+}
+
+// The variable `name`, as an identifier, in `line`; `alone`, handed alone to a call that lists.
+function handed(line, name, alone = false) {
+  const id = `(?<![\\w$.])${name.replace(/\$/gu, "\\$")}(?![\\w$])`;
+  return new RegExp(alone ? `${LISTS.source}\\s*${id}\\s*[,)]` : id, "u").test(line);
 }
 
 // The folders a string `s` of `line`, in a file of the folder `own`, names: by its path from the root or from `own`, or
