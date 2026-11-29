@@ -63,6 +63,7 @@ for (const [what, html] of [["a script start in a comment", `<!-- <script a=" --
   ok(stands(run(both(lock(), write("site/index.html", html)), lock()), "mossgrip@1.2.3").length === 1, `${what} does not hide the tag after it`);
 ok(stands(run(both(lock(), write("site/index.html", `<script data-x="<script a='" src="${MOSS}"></script>`)), lock()), "mossgrip@1.2.3").length === 1, "a tag cut at an inner start, whose quote swallows the address, is read for the addresses in its text");
 ok(run(both(write("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "evilnode_modules/mossgrip": { version: "1.2.3", license: "MIT" } } })), json("licences.json", (j) => { j.lockfiles = ["package-lock.json"]; }), write("package.json", "{}"), page(MOSS)), lock()).length === 1, "a key that only ends in node_modules/ names nothing");
+ok(stands(run(both(lock(), write("site/index.html", `<script data-x="<script>" src="${MOSS}"></script>`)), lock()), "mossgrip@1.2.3").length === 1, "a script start in a quoted value, ahead of the src, does not hide the src");
 ok(run(both(lock(), page("https://unpkg.com/x@1.2.3%2f..%2fevil@9.9.9/a.js")), lock()).length === 0, "an escaped slash is no separator: the address is not read");
 
 // the base: what stood before is reported and passes; one added, moved to another version or left by a lock file fails
