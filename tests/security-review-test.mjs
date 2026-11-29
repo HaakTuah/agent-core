@@ -218,6 +218,8 @@ ok(is(two([summary(open), finding("2026-11-12T10:30:00Z"), said("Security review
     "a fix's review of the head that declares none settles one of an earlier commit that blocks");
   ok(is(both([on(HEAD, blocks, 10), on(SEEN, clear, 11)], { light: [HEAD] }), false, BLOCKS) && is(both([on(SEEN, clear, 10)], { light: [HEAD] }), true, "light commits"),
     "a review carried to the head across a light commit settles none that blocks on the head, though it stands for the head where none blocks");
+  ok(is(both([on(HEAD, `${blocks}\nRead: git diff ${SEEN} ${HEAD}`, 10), on(SEEN, clear, 11)]), false, BLOCKS) && is(both([on(HEAD, blocks, 10), on(SEEN, `${clear}\nRead before ${HEAD}`, 11)]), false, BLOCKS),
+    "a review names the commit it read on its first line alone: one further down neither keeps an earlier review from settling it nor lets a later one settle");
   ok(is(two([posts(blocks, 10)], undefined, false), true, `before this check came, so not waited for: ${BLOCKS}`) && is(two([said(`Security review: ${HEAD}\n${blocks}`)]), true, "a security review is posted"),
     "a pull request from before the check is told, never held; a review posted before the lines were asked is not read for them");
 }

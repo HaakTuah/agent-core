@@ -138,6 +138,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: by another\n${lines}`)]), false, BLOCKS)
     && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${"f".repeat(40)}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
     "one that blocks is settled only by a newer one that stands for the head, never by one of an earlier commit, of none named or of another pull request's; a fix's review of the head settles one of an earlier commit");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "one that blocks naming two commits is settled only by a newer one that follows both, never by one of the earlier");
   // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
   const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
   const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];

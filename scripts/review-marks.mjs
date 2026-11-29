@@ -21,7 +21,7 @@
 // The first two are read by code-review-wait.mjs, beside this file, into the code-review status, and the newest
 // security review's blocking count by security-review.mjs into its own. What a review says,
 // and whether its counts are true, stay the reviewer's. Node's own modules only.
-import { blockingOf, codexFind, otherOf, postedKind, scoreOf } from "./review-record.mjs";
+import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
@@ -63,7 +63,7 @@ function newestOf(comments, whose, since) {
 // after `since`) declares blocking findings, or its count cannot be read as posted: edited since it was posted (where
 // the pull request is held, `bound`: of one from before the check an edited review counts, as security-review.mjs
 // counts one), or no one count declared; a line with its mend, or null where none does. Such a review stays open until
-// a review of its kind posted after it, as posted and declaring none, names the commit it names or one after it on the
+// a review of its kind posted after it, as posted and declaring none, names each commit it names or one after it on the
 // pull request's line (`commits`, the pull request's, as GitHub's API gives them), as a fix's review does; one that
 // names no commit of the pull request's, only one that names a commit of `stands` (the head and the commits only
 // updates from main follow, review-stands.mjs's standsFrom). Never settles it: a review of an earlier commit, of none
@@ -93,13 +93,14 @@ function openOf(ofKind, name, bound, settles) {
   }
   return open;
 }
-// whether a later review settles an open one: it names the commit the open one names, or one after it on the pull
-// request's line (`commits`), or, where the open one names none of the pull request's, a commit of `stands`; any does
-// given no list of the commits
+// whether a later review settles an open one: it names, for each commit of the pull request's the open one names, that
+// commit or one after it on the pull request's line (`commits`), or, where the open one names none of the pull
+// request's, a commit of `stands`; any does given no list of the commits. Each names a commit on its first line alone,
+// as its form writes it: a commit named further down, as a diff's base, is none it read.
 function settlerOf(commits, stands) {
   if (commits === undefined) return () => true;
   const parents = new Map((Array.isArray(commits) ? commits : []).filter(c => typeof c?.sha === "string").map(c => [c.sha.toLowerCase(), Array.isArray(c.parents) ? c.parents.map(p => String(p?.sha ?? "").toLowerCase()) : []]));
-  const shas = c => (String(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase());
+  const shas = c => (firstLine(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase()); // (its first line alone, which names the commit it read)
   const mine = c => shas(c).filter(sha => parents.has(sha));
   // (whether `at` is `from` or follows it: `from` reached from `at` by parents among the pull request's commits)
   const follows = (at, from) => {
@@ -109,7 +110,7 @@ function settlerOf(commits, stands) {
   };
   return (later, open) => {
     const was = mine(open);
-    return was.length === 0 ? shas(later).some(sha => stands?.has(sha)) : mine(later).some(a => was.some(w => follows(a, w)));
+    return was.length === 0 ? shas(later).some(sha => stands?.has(sha)) : was.every(w => mine(later).some(a => follows(a, w)));
   };
 }
 
