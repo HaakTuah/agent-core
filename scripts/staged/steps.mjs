@@ -62,16 +62,21 @@ const lacks = (dir, file, line) => anyBranch(dir, b => !(show(dir, b, file) ?? l
 // project's copy, whose scripts import the cases through staged.mjs, holds no notes folder.
 const NOTES_DIR = fileURLToPath(new URL(`../../${FOLDER}/`, import.meta.url));
 let numbers = null;
-const numberOf = lead => (numbers ??= Object.fromEntries(fs.readdirSync(NOTES_DIR).filter(f => /^\d+-.*\.md$/.test(f))
-  .map(f => [leads(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))[0], /^\d+/.exec(f)[0]])))[lead];
-// Whether a text names a step: by its number, after "step" ("step 20") or written whole and after no "#" ("700", "020"),
-// or by its lead's name, whole, either apostrophe, with the lead's date in the same text, since a name alone may be a
-// word ("differences") or part of a later step's ("the daily look reads the whole history").
+const notesLeads = () => (numbers ??= Object.fromEntries(fs.readdirSync(NOTES_DIR).filter(f => /^\d+-.*\.md$/.test(f))
+  .map(f => [leads(fs.readFileSync(path.join(NOTES_DIR, f), "utf8"))[0], /^\d+/.exec(f)[0]])));
+// Whether a text names a step: by its number, after "step" ("step 20") or written whole and after no "#" ("700", "020");
+// by its lead whole, one phrase ("12 November 2026, differences"); or by its lead's name alone where it has two words or
+// more. Either apostrophe. A name counts only outside another entry's name that holds it ("the daily look" within "the
+// daily look reads the whole history"), and a one-word name ("differences") only in its lead, since it may be a word.
 const plainly = t => String(t).replace(/\u2019/g, "'").toLowerCase();
-const whole = s => new RegExp(`(?<![\\p{L}\\p{N}])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const whole = (s, flags = "u") => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(s)}(?![\\p{L}\\p{N}])`, flags);
+const nameOf = lead => /^\d+ \p{L}+ \d{4}, (.+)$/u.exec(plainly(lead))[1];
 const names = (lead, text) => {
-  const t = plainly(text), [, date, name] = /^(\d+ \p{L}+ \d{4}), (.+)$/u.exec(plainly(lead)), n = numberOf(lead);
-  return (whole(date).test(t) && whole(name).test(t)) || (n !== undefined && new RegExp(`(?<![#\\d])\\b${n}\\b|\\bstep\\s+0*${+n}\\b`, "i").test(t));
+  const all = notesLeads(), n = all[lead], name = nameOf(lead);
+  const t = Object.keys(all).map(nameOf).filter(o => o !== name && whole(name).test(o)).reduce((x, o) => x.replace(whole(o, "gu"), " "), plainly(text));
+  return whole(plainly(lead)).test(t) || (/\s/.test(name) && whole(name).test(t))
+    || (n !== undefined && new RegExp(`(?<![#\\d])\\b${n}\\b|\\bstep\\s+0*${+n}\\b`, "i").test(plainly(text)));
 };
 const listed = (dir, b, folder) => String(originGit(dir, "ls-tree", "--name-only", "--end-of-options", `${b}:${folder}`) ?? "").split("\n").filter(Boolean);
 const workflows = (dir, b) => listed(dir, b, ".github/workflows");
