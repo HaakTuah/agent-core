@@ -232,6 +232,9 @@ for (const [text, lines, what] of [
     // the root named as itself by its absolute path is said by its own name, never by the folders above it
     const rooted = check(path.join(dir, "repo"), [path.join(dir, "repo"), "."]);
     ok(rooted.failures.length === 2 && rooted.failures.every(f => f.includes("FAIL repo is a folder") && !f.includes(dir)), "the root named as itself, by its absolute path or as \".\", is said by its own name", JSON.stringify(rooted));
+    // a read that fails otherwise (here a file named as a folder, ENOTDIR) is said by the file's name from the root, with its mend
+    const blocked = check(path.join(dir, "repo"), [path.join(dir, "repo", "sub", "kept.json", "x.json")]);
+    ok(blocked.read === 0 && blocked.failures.length === 1 && blocked.failures[0].includes("FAIL sub/kept.json/x.json could not be read") && !blocked.failures[0].includes(dir) && mended(blocked.failures[0]), "a file that cannot be read is said by its name from the root with its mend, never thrown with its whole path", JSON.stringify(blocked));
     // a folder whose name starts with two dots is inside the root, and named from it
     fs.mkdirSync(path.join(dir, "repo", "..d"), { recursive: true });
     fs.writeFileSync(path.join(dir, "repo", "..d", "twice.json"), '{"a": 1, "a": 2}');
