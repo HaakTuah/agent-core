@@ -57,6 +57,7 @@ const ELSEWHERE = {
   "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
   "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
+  "toolchain.mjs": "a toolchain for a release's trial, in a folder under the home folder outside every repository",
   "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's",
   "mutate.mjs": "a mutation run's files", "stryker.mjs": "a mutation run's config and report", "stryker-plugin.mjs": "a mutation run's report",
   "npm-once.mjs": "a program fetched to a cache", "nuget-fetch.mjs": "a program fetched to a cache", "session-cost.mjs": "its own part of a session's cost", "before-ready.mjs": "a step and a description in a temporary folder, for the checks it runs",
