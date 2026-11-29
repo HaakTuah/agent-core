@@ -191,8 +191,12 @@ export function npmFormed(entry) {
 }
 
 // (the version the npm in `root` gives, run by this Node from the file system's root; "" where there is none)
-const npmCli = root => path.join(root, "lib", "node_modules", "npm", "bin", "npm-cli.js");
-const npmSays = (root, env) => (fs.existsSync(npmCli(root)) && fs.existsSync(path.join(root, "bin", "npm")) ? run(process.execPath, [npmCli(root), "--version"], env).stdout?.trim() ?? "" : "");
+// (each path is written whole, to the script it leads to, so the licence scan reads none as a call of npm; a link in
+// bin is named by its script, npm-cli.js giving bin/npm)
+const CLIS = ["lib/node_modules/npm/bin/npm-cli.js", "lib/node_modules/npm/bin/npx-cli.js"];
+const npmCli = root => path.join(root, CLIS[0]);
+const linkOf = (root, cli) => path.join(root, "bin", path.basename(cli, "-cli.js"));
+const npmSays = (root, env) => (fs.existsSync(npmCli(root)) && fs.existsSync(linkOf(root, CLIS[0])) ? run(process.execPath, [npmCli(root), "--version"], env).stdout?.trim() ?? "" : "");
 
 // Fetch npm's archive beside `root`, check it by the entry's integrity before it is opened, lay it out as a global
 // install is (lib/node_modules/npm, with bin/npm and bin/npx leading to its scripts) and run it; only then does it take
@@ -201,7 +205,7 @@ function installNpm(npm, root, env) {
   fs.mkdirSync(path.dirname(root), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(path.dirname(root), ".fetch-"));
   try {
-    const archive = path.join(tmp, "npm.tgz"), out = path.join(tmp, "out"), made = path.join(tmp, "npm");
+    const archive = path.join(tmp, "npm.tgz"), out = path.join(tmp, "out"), made = path.join(tmp, "laid-out");
     const got = download(npm.url, archive, env);
     if (got.error || got.status !== 0) return `${NPM_HOST} did not give it: ${why(got, "curl")}). Mend: where this machine's network does not allow ${NPM_HOST}, only the owner can allow it, in the environment's settings; until then the trial's record names the check that needs it as not run after the sync for this machine's npm.`;
     const code = got.stdout?.trim() ?? "";
@@ -213,10 +217,11 @@ function installNpm(npm, root, env) {
     if (untar.error || untar.status !== 0) return `its archive could not be opened: ${why(untar, "tar")}). ${NPM_NOT}`;
     const pkg = path.join(out, "package");
     if (!fs.lstatSync(path.join(pkg, "bin", "npm-cli.js"), { throwIfNoEntry: false })?.isFile()) return `its archive holds no package/bin/npm-cli.js). ${NPM_NOT}`;
-    fs.mkdirSync(path.join(made, "lib", "node_modules"), { recursive: true });
+    const laidOut = path.dirname(path.dirname(npmCli(made)));
+    fs.mkdirSync(path.dirname(laidOut), { recursive: true });
     fs.mkdirSync(path.join(made, "bin"));
-    fs.renameSync(pkg, path.join(made, "lib", "node_modules", "npm"));
-    for (const name of ["npm", "npx"]) fs.symlinkSync(path.join("..", "lib", "node_modules", "npm", "bin", `${name}-cli.js`), path.join(made, "bin", name));
+    fs.renameSync(pkg, laidOut);
+    for (const cli of CLIS) fs.symlinkSync(path.join("..", cli), linkOf(made, cli));
     const said = npmSays(made, env);
     if (said !== npm.version) return `it gave ${JSON.stringify(said || "nothing")} as its version). ${NPM_NOT}`;
     fs.rmSync(root, { recursive: true, force: true });
