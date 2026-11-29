@@ -25,8 +25,8 @@ ok(!missed.length, `the core's SECURITY.md lists its inputs under rule 5, each n
 
 const security = read("SECURITY.md"), workflow = read(".github/workflows/tests.yml"), map = readMap(read(MAP)), carried = partsCarried(workflow);
 const rule5 = /^5\. [\s\S]*?(?=^\d+\. |^#|(?![\s\S]))/mu.exec(security)?.[0] ?? "";
-// (an input names its hostile tests after those words, each in backticks, up to the sentence's end: one file, or a file for each reader)
-const named = new Set([...rule5.matchAll(/hostile\s+tests:((?:[^`.]|`[^`]*`)*)/gu)].flatMap(m => [...m[1].matchAll(/`(tests\/hostile-[a-z-]+-test\.mjs)`/gu)].map(x => x[1])));
+// (an input names its hostile tests after those words, each in backticks, up to the sentence's or clause's end: one file, or a file for each reader)
+const named = new Set([...rule5.matchAll(/hostile\s+tests:((?:[^`.;]|`[^`]*`)*)/gu)].flatMap(m => [...m[1].matchAll(/`(tests\/hostile-[a-z-]+-test\.mjs)`/gu)].map(x => x[1])));
 const files = fs.readdirSync(path.join(root, "tests")).filter(f => /^hostile-[a-z-]+-test\.mjs$/u.test(f)).map(f => `tests/${f}`);
 ok(files.length > 0 && named.size > 0, "the core has files of hostile tests, and its rule 5 names them");
 for (const f of files) {

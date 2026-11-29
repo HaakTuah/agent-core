@@ -1,6 +1,6 @@
-// Hostile tests of licences.mjs's loadConfig (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests
-// of the readers of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and
-// Node's own modules.
+// Hostile tests of licences.mjs's loadConfig (SECURITY.md, rule 5; the cases each file tries stand in
+// scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's tests workflow
+// (.github/workflows/tests.yml). Git and Node's own modules.
 //
 //   node tests/hostile-configs-licences-test.mjs
 import path from "node:path";
@@ -10,7 +10,7 @@ import { BIG, configProject, thrown, timed } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const { p, write, confined } = configProject("licences");
+const { p, write, confined } = configProject("licences", { git: false });
 let said, ms;
 
 const lic = c => { write("checks/licences.json", typeof c === "string" ? c : JSON.stringify(c)); return thrown(() => loadConfig(path.join(p, "checks/licences.json"))); };

@@ -1,6 +1,6 @@
-// Hostile tests of shape.mjs's parseConfig and where (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests
-// of the readers of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and
-// Node's own modules.
+// Hostile tests of shape.mjs's parseConfig and where (SECURITY.md, rule 5; the cases each file tries stand in
+// scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's tests workflow
+// (.github/workflows/tests.yml). Git and Node's own modules.
 //
 //   node tests/hostile-configs-shape-test.mjs
 import { mended } from "../scripts/mend.mjs";

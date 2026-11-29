@@ -49,12 +49,12 @@ export const timed = fn => { const t = Date.now(), v = fn(); return [v, Date.now
 /** Whether a pipe, which never ends, was made at `at`; false where none can be made (Windows). */
 export const pipe = at => process.platform !== "win32" && spawnSync("mkfifo", [at]).status === 0;
 
-/** A scratch project under `tmp`, a git repository holding `a.md`, and `outside` beside it, which nothing may write in:
- *  `p`, `outside`, `write(file, text)` into the project, `gitP(...args)`, `run(script, ...args)` of the copy of the core
+/** A scratch project under `tmp`, a git repository (unless `git: false`) holding `a.md`, and `outside` beside it, which
+ *  nothing may write in: `p`, `outside`, `write(file, text)` into the project, `gitP(...args)`, `run(script, ...args)` of the copy of the core
  *  under `core/` (with `core`: its scripts, packages, floor and kit, which are tracked as a project's own would be), and
  *  `fails(run)`, whether a run fails with its mend. `confined(...names)` says whether `outside` holds `names` alone and
  *  the folder nothing but the two folders, which a test that ends asks. */
-export function configProject(name, { core = false } = {}) {
+export function configProject(name, { core = false, git = true } = {}) {
   const tmp = scratchDir(`hostile-configs-${name}-`);
   const p = path.join(tmp, "project"), outside = path.join(tmp, "outside");
   fs.mkdirSync(outside);
@@ -65,10 +65,10 @@ export function configProject(name, { core = false } = {}) {
     const started = Date.now(), r = spawnSync(process.execPath, [path.join(p, "core/scripts", script), ...args], { cwd: p, encoding: "utf8", maxBuffer: 1 << 28, timeout: 60000 });
     return { status: r.status, out: `${r.stdout}${r.stderr}`, ms: Date.now() - started };
   };
-  gitP("init", "-q", "-b", "main");
+  if (git) gitP("init", "-q", "-b", "main");
   if (core) for (const part of ["scripts", ".packages", "floor", "setup"]) fs.cpSync(path.join(root, part), path.join(p, "core", part), { recursive: true, filter: parserLeftOut });
   write("a.md", "a file of the project's own\n");
-  gitP("add", "-A");
+  if (git) gitP("add", "-A");
   const fails = r => r.status === 1 && mended(r.out, { from: p }) && !raw(r.out);
   const confined = (...names) => fs.readdirSync(outside).sort().join() === names.sort().join() && fs.readdirSync(tmp).filter(n => n !== OWNER).sort().join() === "outside,project";
   return { tmp, p, outside, write, gitP, run, fails, confined };

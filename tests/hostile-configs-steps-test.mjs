@@ -1,6 +1,6 @@
-// Hostile tests of steps.mjs's notDone with the step for rule 5's inputs (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests
-// of the readers of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and
-// Node's own modules.
+// Hostile tests of steps.mjs's notDone with the step for rule 5's inputs (SECURITY.md, rule 5; the cases each file
+// tries stand in scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's
+// tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
 //
 //   node tests/hostile-configs-steps-test.mjs
 import fs from "node:fs";

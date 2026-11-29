@@ -1,6 +1,6 @@
-// Hostile tests of size.mjs's capsOf, answered and --raise (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests
-// of the readers of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and
-// Node's own modules.
+// Hostile tests of size.mjs's capsOf, answered and --raise (SECURITY.md, rule 5; the cases each file tries stand in
+// scripts/hostile.mjs, "what the tests of the readers of a project's configs share"). Run by the core's tests workflow
+// (.github/workflows/tests.yml). Git and Node's own modules.
 //
 //   node tests/hostile-configs-size-test.mjs
 import { spawnSync } from "../scripts/check-runs.mjs";
@@ -9,7 +9,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { answered, capsOf, whoseOf } from "../scripts/size.mjs";
 import { BIG, raw, timed } from "../scripts/hostile.mjs";
-import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { OWNER, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 // (the size check counts an answer from the repository's owner, "someone" here, with no right read)
@@ -36,4 +36,5 @@ for (const [text, what] of [["", "empty"], ["null", "null"], ["{", "no JSON"]]) 
   const q = spawnSync(process.execPath, [path.join(root, "scripts/size.mjs"), "--raise", sizeBase, comments], { cwd: tmp, encoding: "utf8" });
   ok(q.status === 1 && mended(`${q.stdout}${q.stderr}`) && !raw(q.stderr), `size.mjs: --raise refuses with its mend comments that are ${what}`);
 }
+ok(fs.readdirSync(tmp).filter(n => n !== OWNER).sort().join() === "comments.json,size-base.mjs", "size.mjs: nothing was written outside its scratch folder");
 done("size.mjs's hostile configs");

@@ -1,6 +1,7 @@
-// Hostile tests of manifest-reads.mjs's notes, step-checks-modules.mjs, core-owned.mjs's stubs and the copy's modules (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests
-// of the readers of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and
-// Node's own modules.
+// Hostile tests of manifest-reads.mjs's notes, step-checks-modules.mjs, core-owned.mjs's stubs and the copy's modules
+// (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests of the readers of a
+// project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and Node's own
+// modules.
 //
 //   node tests/hostile-configs-manifest-reads-test.mjs
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import { BIG, configProject, pipe, thrown, timed } from "../scripts/hostile.mjs"
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const { p, outside, confined } = configProject("manifest-reads");
+const { p, outside, confined } = configProject("manifest-reads", { git: false });
 let said, ms;
 pipe(path.join(outside, "pipe"));
 
