@@ -11,7 +11,7 @@
 //
 //   node scripts/trial-brief.mjs <the commit tried, a full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...
 //         --repo names the repositories to read in place of the account's, where gh lists none (as state-report.mjs)
-import { aCommit, aRepository } from "./guards.mjs";
+import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
@@ -105,9 +105,9 @@ export function carryWhy(sha, gh = ghApi) {
   try {
     const route = `repos/${CORE}/actions`;
     const tip = gh(`repos/${CORE}/commits/main`, "--jq", ".sha").trim();
-    const list = JSON.parse(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
+    const list = parseBounded(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
     const rows = gh("--paginate", "-X", "GET", `${route}/workflows/tests.yml/runs`, "-f", `head_sha=${sha}`, "-f", "branch=main", "-F", "per_page=100", "--jq", ".workflow_runs[]");
-    const full = { workflow_runs: rows.split("\n").filter(l => l.trim()).map(l => JSON.parse(l)) };
+    const full = { workflow_runs: rows.split("\n").filter(l => l.trim()).map(l => parseBounded(l)) };
     const pushed = held(list).map(r => `a check of its push: ${r}`);
     const handGoing = inFull(full).some(r => r?.event === "workflow_dispatch" && r?.status !== "completed");
     const why = handGoing ? null : fullRun(full, sha !== tip);
@@ -117,7 +117,7 @@ export function carryWhy(sha, gh = ghApi) {
     const going = r => /: (in_progress|queued|waiting|pending|requested)$/.test(r);
     const mend = reasons.every(going) ? "wait for them to finish, then try this commit"
       : sha !== tip ? "main has moved on from it, so try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
-      : pushed.some(r => !going(r)) ? "fix what failed on main, then try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
+      : pushed.some(r => /: (failure|cancelled|timed_out|action_required|startup_failure|stale)$/.test(r)) ? "fix what failed on main, then try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
       : `${start}; the trial may start once that run is going, the cut waiting for it to pass`;
     return `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
   } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }

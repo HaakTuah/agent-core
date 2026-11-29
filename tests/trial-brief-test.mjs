@@ -99,6 +99,8 @@ const nar = carryWhy(SHA, host({ full: narrowed }));
 ok(/no run of the tests in full stands on it/.test(nar ?? ""), "a hand-started run that named its parts, still going, is no run in full, so the brief is refused (#954)", nar ?? "");
 const fixed = carryWhy(SHA, host({ pushed: push("failure") }));
 ok(/Mend: fix what failed on main, then try main's newest commit/.test(fixed ?? ""), "a failed push check of main's tip is mended by a fix and the newest commit, never by a run of the tests", fixed ?? "");
+const unread = carryWhy(SHA, host({ pushed: { total_count: 0, workflow_runs: [] } }));
+ok(/no check has passed on it yet/.test(unread ?? "") && !/fix what failed/.test(unread ?? ""), "a push with no check run on it yet is not mended as a failure", unread ?? "");
 const failedFull = carryWhy("e".repeat(40), host({ full: hourly("failure"), pushed: push("success") }));
 ok(/Mend: main has moved on from it/.test(failedFull ?? "") && !/wait for/.test(failedFull ?? ""), "a failed run in full on a commit main has moved on from is mended by a trial on main's newest commit", failedFull ?? "");
 const hourlyGoing = { workflow_runs: [{ ...going.workflow_runs[0], event: "schedule" }] };
