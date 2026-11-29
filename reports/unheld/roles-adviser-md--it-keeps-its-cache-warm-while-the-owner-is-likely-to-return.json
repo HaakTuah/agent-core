@@ -1,0 +1,6 @@
+{
+  "rule": "roles/adviser.md: It keeps its cache warm while the owner is likely to return",
+  "mark": "check",
+  "by": "#1052",
+  "why": "#1052's point 6 has the cost script count, for each session, each time it wrote its context anew after an idle hour, and the monthly state report show it for the adviser; such a rewrite within about nine hours of the owner's last message is the breach, read from the session's own record; one where the owner said they were leaving, or was likely asleep, is told apart only by the owner's words in the conversation, so in part"
+}
