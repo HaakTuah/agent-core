@@ -46,16 +46,22 @@ export function checksAt(repo, sha, ask) {
   const flows = pagesOf(`repos/${repo}/actions/runs?head_sha=${sha}`, "workflow_runs", ask);
   if (flows.why) return flows;
   const label = w => `${w.name ?? "a workflow"} (${w.status !== "completed" ? "workflow" : w.conclusion === "startup_failure" ? "could not start" : "failed outside its jobs"})`;
-  const ownFailed = w => runs.items.some(r => r?.check_suite?.id != null && r.check_suite.id === w.check_suite_id && RUN[r.conclusion] === "failed");
-  // a workflow run cancelled before any job started, which a newer run of the same workflow superseded, measures nothing
-  const superseded = w => w?.conclusion === "cancelled" && flows.items.some(o => o?.name === w.name && o.status === "completed" && o.conclusion !== "cancelled" && o.run_number > w.run_number);
-  const open = flows.items.filter(w => w?.status !== "completed" || (RUN[w?.conclusion] === "failed" && !ownFailed(w) && !superseded(w)));
+  const open = openFlows(flows.items, runs.items);
   const { jobs, statuses, pairOf, clash } = keyed(runs.items, flows.items, status.items, open.map(w => [label(w), w.name ?? "a workflow"]));
   if (clash) return { why: clashWhy(clash, `of ${sha.slice(0, 7)}`) };
   const unstarted = open.map(w => ({ name: label(w), status: w.status === "completed" ? "completed" : "queued", conclusion: "failure", person: w.status === "waiting" }));
   const unfinished = open.filter(w => w.status !== "completed").map(w => ({ name: label(w), flow: w.name }));
   const notHeld = r => r?.status !== "waiting" && !r?.person;
   return { said: saidOf([...jobs, ...unstarted], statuses), active: saidOf([...jobs, ...unstarted].filter(notHeld), statuses), flows: new Set(flows.items.map(w => w?.name)), unfinished, pairOf };
+}
+
+// The workflow runs that are a check of their own: one not finished, or one that failed with no failed job of its own
+// (one that could not start among them); a run cancelled before any job started, which a newer run of the same
+// workflow superseded, measures nothing.
+function openFlows(flows, runs) {
+  const ownFailed = w => runs.some(r => r?.check_suite?.id != null && r.check_suite.id === w.check_suite_id && RUN[r.conclusion] === "failed");
+  const superseded = w => w?.conclusion === "cancelled" && flows.some(o => o?.name === w.name && o.status === "completed" && o.conclusion !== "cancelled" && o.run_number > w.run_number);
+  return flows.filter(w => w?.status !== "completed" || (RUN[w?.conclusion] === "failed" && !ownFailed(w) && !superseded(w)));
 }
 
 // Why two checks meeting on one name, `name`, give no answer, with its mend: a session of the trial writes nothing in
