@@ -331,7 +331,8 @@
     },
     "tasks/roles.md: Escalation": {
       "mark": "move",
-      "why": "binds only after a builder failed twice: to the module read then, with \"Don't loop\""
+      "why": "binds only after a builder failed twice: to the module read then, with \"Don't loop\"",
+      "noForm": "the rule allows a step and binds no deed a record shows: whether a problem beat a builder twice happens inside its session, and a fresh solver starts as any helper or session does, so a hook of #1115 sees a start but not the two tries before it; a brief that named the tries (as \"Don't loop\" in roles/shared/how-to-work.md asks: the problem, what was tried, the files and lines) would show only that it was written, never that they failed; and whether the builder applied the solver's answer and checked it is a reading of its work"
     },
     "floor/topics/accounts.md: 19. Accounts, roles and a server": {
       "mark": "check",
@@ -362,6 +363,11 @@
       "mark": "check",
       "by": "#553",
       "why": "whether it is on is GitHub's setting, which `gh api repos/<owner>/<repo>` answers exactly under `security_and_analysis`; the sync's step leaves it unread, so the look reads it and files the issue"
+    },
+    "floor/topics/dependencies.md: A new one is taken in an order": {
+      "mark": "check",
+      "why": "the lookup (scripts/lookup.mjs) prints already, for each package a pull request brings new, how many packages it brings with it, and the licence check's config names under \"ships\" the package.json files whose runtime dependencies ship, so a check beside the lookup could read that number in the description; as the rule stands the count may be said in any words, so the check waits on its form; the order of platform, tool and library is the session's judgement of the job",
+      "form": "\"a pull request that brings a package new to every lock file of its base holds for each the line `Brings: <name>, <n> packages`, n as the lookup printed it, where the package is a runtime dependency of a package.json the licence check's config names under `ships`, or stands in a PyPI requirements file or a NuGet lock file the lookup reads\", which the lookup reads exactly from the description beside what it prints; it changes what the rule asks in two ways, so it goes to the owner (#1118, point 2; floor rule 3, since it is a rule of the floor): a fixed line, where today its pull request says how many in any words; and, since a PyPI or NuGet file holds no mark of what ships, a line for every package new there, where today only what ships needs one; a project that names nothing under `ships` while something of it ships, a package from a registry the lookup does not read, and whether what the platform brings or a tool that only runs would have done the job before a library stay a reading"
     },
     "floor/topics/what-ships.md: A program installed on a user's machine": {
       "mark": "check",
@@ -730,21 +736,24 @@
       "mark": "describes",
       "why": "what a tool's part holds, and where the parts stand"
     },
+    "tools/claude-auto-mode.md: The owner may allow three steps once": {
+      "mark": "check",
+      "why": "the entries stand in the owner's user settings, outside every repository, and only the owner adds them, so what a check can hold is the session's side, that no session writes them; a hook of #1115 before a file tool's call reads the path and the text it writes",
+      "form": "\"no session writes a key `autoMode` into a settings file of Claude Code (`settings.json` or `settings.local.json`, in any folder) through its file tools\", which a hook before an Edit or a Write reads exactly from the call's path and text; it keeps what the rule asks, since with \"Auto mode may refuse\" before it no session writes such an entry, so it needs no yes; the hook is a protected file that runs with power (floor rule 3), so its pull request passes two security reviews; an entry a shell command writes, whose text a session can build from pieces, and whether a session asked for the entries to be added stay a reading"
+    },
     "tools/claude.md: Pass both model and effort": {
       "mark": "check",
       "why": "held by the hook scripts/helper-call.mjs, which every Claude session runs; holders.mjs counts a hook as no holder since another tool never runs it, yet this rule binds Claude alone: whether a hook holds a rule of its own tool's part is the owner's to say"
     },
-    "tools/claude.md: Name models by family alone": {
-      "mark": "goes",
-      "why": "a phrase with no reason and no breach recorded; the model ids are the tool's own"
-    },
     "tools/claude.md: Fable's usage runs out first": {
       "mark": "move",
-      "why": "binds only when Fable is called: to the escalation and planning lines it names"
+      "why": "binds only when Fable is called: to the escalation and planning lines it names",
+      "noForm": "what needs judgement is a reading of the work, and the steps the tier table of tasks/roles.md gives the scarce top, which Claude's map names Fable (planning design, escalation's last step, work the owner gives it by name) are reached in a session's own words, named in no fixed form a call carries; that Fable was unavailable shows only in the failed call's answer, in no fixed form, so a hook that set the next call, Opus at high, against it would guess"
     },
     "tools/claude.md: Who to call": {
       "mark": "goes",
-      "why": "the table above says it, and the tool picks helpers by its own judgement"
+      "why": "the table above says it, and the tool picks helpers by its own judgement",
+      "form": "\"where the share of the pull request on the line scripts/session-cost.mjs prints names Sonnet and not Opus, the description's first line names Sonnet\", which a check on the description reads exactly, both lines standing in it already (scripts/pr-description.mjs asks the cost line); it keeps what the rule asks of a Sonnet builder's pull request, so it needs no yes; a Sonnet builder that handed work to Opus names both on that line and escapes, and whether a helper for judgement ranks above its caller, whether a fresh eye was called, and what a Sonnet builder handed on stay a reading"
     },
     "tools/claude.md: Who builds": {
       "mark": "describes",

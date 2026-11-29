@@ -73,6 +73,14 @@ r = words({}, { "tasks/b.md": "# A module\n\nThe builder runs on Opus.\n", "tool
 ok(r.status === 1 && r.out.includes("tasks/b.md:3") && !r.out.includes("tools/c.md") && mended(r.out), "a model's name fails in a module and passes in a tool's part (#467)", r.out);
 r = words({}, { "tasks/b.md": "# A module\n\nA fable, and an opus.\n", "tools/c.md": "# A part\n" }, true, models);
 ok(r.status === 0, "a word matched in its own case passes in another case", r.out);
+// (a model's version or id, in a tool's part too: tools/claude.md, "Name models by family alone"; the core's own entry)
+const family = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "general.json"), "utf8")).words.find(w => w.say.includes("Name models by family alone"));
+const versions = { ...config, paths: ["floor", "tasks", "tools"], words: [...config.words, family] };
+const breaches = ["Strongest: Opus 5.5.", "Middle: Sonnet-4.", "Light: Haiku4.", "Scarce top: Fable 5.2.", "An id: claude-opus-5-5.", "An id run together: claude-sonnet5.", "An old id: claude-3-5-sonnet.", "An old name: Claude 3.5 Sonnet.", "Another: Claude 3 Opus."];
+r = words({}, { "tools/c.md": `# A part\n\n${breaches.join("\n")}\n`, "tasks/b.md": "# A module\n\nOn Fable 5.2.\n" }, true, versions);
+ok(Boolean(family) && r.status === 1 && breaches.every((_, k) => r.out.includes(`FAIL tools/c.md:${k + 3}:`)) && r.out.includes("FAIL tasks/b.md:3:") && r.out.includes("\"Opus 5\" names a model's version or id. Mend: say the model's family alone") && mended(r.out), "each form of a model's version or id fails on its own line, in a tool's part and in a module, with its own reason", r.out);
+r = words({}, { "tools/c.md": "# A part\n\nStrongest: Opus, at high; middle, Sonnet; light, Haiku; scarce top, Fable.\nThe claude-code CLI, an opus 5, Haiku, 3 of them.\nA MagnumOpus5, a preclaude-3 and a NotClaude 3 Opus.\nA list run together: Haiku,3.\nClaude Opus, and Claude 3 builders.\n" }, true, versions);
+ok(Boolean(family) && r.status === 0, "a family's name alone, a word in another case, a number after a comma (with or without a space), a name inside a word and a number with no family after it pass", r.out);
 const bad = spawnSync(process.execPath, [script, "general.json", "--base", "--ext-diff"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
 const none = spawnSync(process.execPath, [script, "general.json", "--base", "no-such-commit"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });
 ok(bad.status === 1 && none.status === 1 && /--base needs a commit/.test(bad.stdout + none.stdout) && mended(bad.stdout) && mended(none.stdout), "a --base that is an option, or no commit, is refused", `${bad.stdout}${bad.stderr}${none.stdout}`);
