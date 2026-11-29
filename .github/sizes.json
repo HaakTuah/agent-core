@@ -204,7 +204,9 @@
     "tests/look-test.mjs": { "mark": 28635, "why": "The look's cases share the idle list's and the late findings' fixtures; split further, each file would build them again (#852, point 1; the state report's cases moved to tests/state-report-test.mjs)." },
     "tests/reading-test.mjs": { "mark": 31106, "why": "Split by the part of reading.mjs each case tests in #852." },
     "tests/shape-readers-csharp-test.mjs": { "mark": 29169, "why": "#884: C#'s reader alone; its cases share the held-out file and the sizes of its checks, which a further split would write again." },
-    "tests/shape-test.mjs": { "mark": 91943, "why": "#884: along its sections, in step with scripts/shape.mjs." },
+    "tests/shape-breaches-test.mjs": { "mark": 20719, "why": "#884: each kind of breach and what covers an entry, on the survey of files the cases make; 1% past the mark, and a split would write that survey's helpers again." },
+    "tests/shape-runs-test.mjs": { "mark": 31602, "why": "#884: whole runs in the one scratch repository its cases build; split, each file would build it again, adding to the suite's time (tasks/tests.md)." },
+    "tests/shape-verdict-test.mjs": { "mark": 34004, "why": "#884: the verdict against a base, whose cases share the baselines and bases they build one from another; split, each file would write them again." },
     "tests/code-review-wait-test.mjs": {
       "mark": 33431,
       "why": "One script's cases (code-review-wait.mjs: judge() on a pull request's comments, on its commits and files, and the reviews' marks, then the command) on the fixtures they share (`pull`, `summary`, `said`, `is`); split along the script's parts, each file would write them again, and a session changing judge() reads each case (#1008)."

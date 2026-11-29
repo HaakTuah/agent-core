@@ -67,7 +67,7 @@ const CHECKS = {
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
   "scripts/reading.mjs": "tests/reading-test.mjs",
   "scripts/select.mjs": "tests/select-test.mjs",
-  "scripts/shape.mjs": "tests/shape-test.mjs",
+  "scripts/shape.mjs": "tests/shape-runs-test.mjs",
   "scripts/choices.mjs": "tests/choices-check-test.mjs",
   "scripts/strength.mjs": "tests/strength-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",

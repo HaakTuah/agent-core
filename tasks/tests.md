@@ -55,7 +55,7 @@ reads is the *shape check*'s config.
   report gives the trend; nor that a long measurement joins a suite, nor that a suite's own failure is the mark's, nor
   that a suite is dropped to meet it: what guards a promise stays. Reason: every session waits on the tests, and under
   floor rule 12 a red default branch stops all merging, where of the core's 8 red runs on it in 24 hours at least 3 were
-  a suite past its mark on a slow runner. Held by the shape check's test (`tests/shape-test.mjs`), which reads the
+  a suite past its mark on a slow runner. Held by the shape check's test (`tests/shape-runs-test.mjs`), which reads the
   warning and the pass, and by the audit's fifth question.
 - **No test run on a draft** (#733). By default the job that runs a project's tests on its host starts on a pull request
   once it is marked ready, and again on each push after, and runs nothing on a draft. Nothing changes it. The trigger is
