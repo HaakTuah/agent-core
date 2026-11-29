@@ -24,7 +24,7 @@
 // code in its { } read after it, its format and conversion passed over) and sign ("punct", one for each character but
 // :=), as the lexer gave them; comments are none, and are read apart, each with its line, for a change's marks.
 //
-// Where the lexer misread, the grammar reads as the definition says (tests/shape-readers-test.mjs holds each such case),
+// Where the lexer misread, the grammar reads as the definition says (tests/shape-readers-python-test.mjs holds each such case),
 // and where the grammar misreads, the reader mends it from the tree (signsInFormats, below). It never guesses: a file the
 // grammar cannot read whole (Python newer than the grammar the core installs, or no Python) has no functions told, and
 // the shape check counts it and says so (shape.mjs, "lost"); its imports are those the grammar read whole, outside what

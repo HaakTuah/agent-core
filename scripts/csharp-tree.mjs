@@ -34,7 +34,7 @@
 // functions told, and the shape check counts it and says so, and fails one a pull request brings (shape.mjs, "lost");
 // its usings and declarations are those the grammar read whole, and the selection runs a test that reaches the file as
 // one that reaches every file, since the part lost may hold a using (shape.mjs, "unsure"). A file past LARGEST, or one
-// it cannot read in time, has none told. Proven old against new by tests/shape-readers-test.mjs, and against counts taken by hand.
+// it cannot read in time, has none told. Proven old against new by tests/shape-readers-csharp-test.mjs, and against counts taken by hand.
 import { commentLines } from "./code-shape.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
