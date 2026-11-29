@@ -13,11 +13,10 @@ Release 8 is these lines, the pull requests open now and the bugs found before i
 ## After release 8
 
 Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held whole by a check (`scripts/holders.mjs`).
-Each waits on release 8's cut too.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #692, points 1 to 6 and 8 to 12 | rule builder; checks one PR a point, in order; the reading's change (#692, 28 November) on a branch till 13's trial | |
+| #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; one PR each | |
 | #1051 | rule builder; each pull request records its own cost | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
@@ -66,7 +65,7 @@ Each waits on release 8's cut too.
 
 ## Beside any line
 
-They read and change no rule, and wait on release 8's cut.
+They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |

@@ -37,7 +37,8 @@ function projectLines(own, other) {
 }
 
 // The brief for the commit `sha`, the owner's own projects `own` and another owner's `other`, as one text.
-export function brief(sha, own, other = []) {
+export function brief(sha, own, other = [], named = []) {
+  const repos = own.filter(o => named.some(n => n.toLowerCase() === o.toLowerCase())).map(n => ` --repo ${n}`).join("");
   const c = `\`${sha}\``, s = short(sha);
   const each = (lines) => lines.map(l => `   - ${l}`);
   return [
@@ -86,8 +87,8 @@ export function brief(sha, own, other = []) {
     ]),
     "8. **The record,** in a pull request of the core's own, branched from its main, that changes `reports/release-trial.json` alone:",
     ...each([
-      `\`node scripts/release.mjs --trial ${sha} ${SCRATCH}/<name>-before.json ${SCRATCH}/<name>-after.json --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the four files given for each project tried in turn. A project of another owner's gives its four files from its own machine, read as data alone (floor rule 4), and nothing of the owner's projects goes to that machine.`,
-      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha}\` alone, which it refuses where a project of the owner's takes the core.`,
+      `\`node scripts/release.mjs --trial ${sha}${repos} ${SCRATCH}/<name>-before.json ${SCRATCH}/<name>-after.json --sync ${SCRATCH}/<name>-sync.txt --draft ${SCRATCH}/<name>-draft.txt\`, the four files given for each project tried in turn. A project of another owner's gives its four files from its own machine, read as data alone (floor rule 4), and nothing of the owner's projects goes to that machine. Where gh lists none of the account's repositories, the command carries \`--repo <owner>/<name>\` for each of the owner's projects it found among the repositories it was given.`,
+      `Where no project allowed a trial: \`node scripts/release.mjs --trial ${sha}${repos}\` alone, which it refuses where a project of the owner's takes the core.`,
       "Its description gives counts and conclusions alone, naming no project: how each baseline was taken, each check set apart by `--gate` and why, with whether its condition stands in the project's own workflow or the core's and that the sync left it unchanged, which steps a writer did and which a session mended by hand, and why any project has no pair or no draft.",
     ]),
   ].join("\n");
@@ -102,7 +103,7 @@ export function briefFor(sha, other, gh, named = []) {
   try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: "gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account" }; }
   const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));
   if (twice !== undefined) return { why: "an --other names one of the owner's own projects, which the brief finds itself and tries with a draft. Mend: give --other only for a project of another owner" };
-  return { text: brief(sha, own, other) };
+  return { text: brief(sha, own, other, named) };
 }
 
 // The brief for the command line `args` (the commit, then --other and --repo, each with its name), or { why } not.
