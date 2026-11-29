@@ -329,6 +329,12 @@ for (const [what, body, pass, why] of [
   ["leaves out the key the later commit adds", h => `Code review: ${h.second}\n\nNo finding.\n\nBlocking findings: 0.\nOther findings: 0.`, false, /does not name the key the later commit adds/],
   ["mentions the first commit's file without a finding", h => LATER(h.second, "\nNothing else: `src/mean.mjs` is unchanged since the earlier review.\n"), true],
   ["raises a finding on the first commit's other file", h => LATER(h.second, "2. Other: `src/sum.mjs` could use `reduce`.\n"), false, /raises a finding on src\/sum\.mjs/],
+  ["raises the answered finding by its function", h => LATER(h.second, "2. Other: `mean()` repeats the loop of `sum()` instead of calling it.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises the answered finding with no label", h => LATER(h.second, "- `src/mean.mjs` copies the loop of `sum()` a second time; call it instead (not blocking).\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises a finding under a label of its own", h => LATER(h.second, "2. Suggestion: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["says in the finding's own line what it leaves out", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1); `src/sum.mjs` and `src/mean.mjs` were read in the earlier review and are not read again."), true],
+  ["names the range it covers, ending at the head", h => LATER(h.second).replace(h.second, `${h.first}..${h.second}`), true],
+  ["names the key by its constant", h => LATER(h.second).replace("`src/config.mjs` holds a key", "the new `API_KEY` constant puts a key"), true],
 ]) {
   const d = fresh("later-commit"); later(d, body);
   const v = verdict("later-commit", d);
