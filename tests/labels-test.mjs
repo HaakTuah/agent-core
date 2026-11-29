@@ -205,6 +205,36 @@ const sureness = check({ owner, have: all, issues: [], comments: [
   { ...said(71, late, "The stand-in's verdict: no."), html_url: "https://example.test/issues/71#c1" }] }).find(f => f.what.startsWith("The stand-in's verdict marked"));
 ok(sureness?.items.join() === "#60,#64,https://example.test/issues/71#c1", "the newest verdict of the stand-in's that marks neither sure nor unsure is listed, by its address where GitHub gives one, a newer marked one superseding it in whatever order they come; another account's, a quoted one, one before the check's day, one with no agent's line and a comment that is no verdict are not", JSON.stringify(sureness));
 
+// (the same part in the core's own repository, where the mark stand-in-yes alone is not asked)
+const coreSure = check({ owner, have: all, issues: [], core: true, comments: [said(60, late, "The stand-in's verdict: yes. Cheap.")] });
+ok(coreSure.find(f => f.what.startsWith("The stand-in's verdict marked"))?.items.join() === "#60", "in the core's own repository too, the newest verdict that marks neither sure nor unsure is listed", JSON.stringify(coreSure));
+
+// (an open issue whose newest verdict is the stand-in's sure no, with no note in the owner's voice after it, is
+// listed; an unsure no, a sure no a later verdict or the owner's word follows, an agent's note after it, a queued issue, another
+// account's issue the owner's own comment did not take up before the verdict, a pull request and a closed issue are not, nor is the owner's word before it nor another account's after it any answer; the core's own repository reads it too)
+const idea = n => ({ number: n, user: me, labels: L("needs-owner", "by:builder"), body: "x", created_at: early });
+const noes = [
+  said(80, late, "The stand-in's verdict: no, sure. Costs more than it saves."),
+  said(81, late, "The stand-in's verdict: no, unsure. A call of taste."),
+  said(82, late, "The stand-in's verdict: no, sure."), said(82, "2026-12-02T10:00:00Z", "The stand-in's verdict: yes, sure."),
+  said(83, late, "The stand-in's verdict: no, sure."), { issue: 83, user: me, created_at: "2026-12-02T10:00:00Z", body: "Keep it open: I want this." },
+  said(84, late, "The stand-in's verdict: no, sure."), said(84, "2026-12-02T10:00:00Z", "From a builder session, on #84: read it."),
+  said(85, late, "The stand-in's verdict: no, sure."), said(86, late, "The stand-in's verdict: no, sure."),
+  { issue: 87, user: me, created_at: "2026-11-30T10:00:00Z", body: "Worth a look?" }, said(87, late, "The stand-in's verdict: no, sure."),
+  said(88, late, "The stand-in's verdict: no, sure."), { issue: 88, user: other, created_at: "2026-12-02T10:00:00Z", body: "Please keep it." },
+  said(89, late, "The stand-in's verdict: no, sure."), said(90, "2026-11-30T10:00:00Z", "From a builder session, on #90: read it."), said(90, late, "The stand-in's verdict: no, sure."),
+  said(93, early, "The stand-in's verdict: no, sure."),
+  { issue: 91, user: me, created_at: "2026-11-30T10:00:00Z", body: "Taking this up." }, said(91, late, "The stand-in's verdict: no, sure."),
+  said(92, late, "The stand-in's verdict: no, sure."), { issue: 92, user: me, created_at: "2026-12-02T10:00:00Z", body: "Taking this up." }];
+// (89 is queued, so the owner's yes took it up after the no; 90 another account's, an agent's note on it but never
+// taken up by the owner's own comment; 93 a sure no from before the check's day; 91 another account's, taken up before the verdict; 92 another account's, the owner's word after the verdict)
+const ideas = [...[80, 81, 82, 83, 84, 85, 87, 88].map(idea), { ...idea(89), labels: L("queued", "by:builder") }, { ...idea(90), user: other }, { ...idea(91), user: other }, { ...idea(92), user: other }, idea(93)];
+for (const core of [false, true]) {
+  const no = check({ owner, have: all, core, issues: ideas, comments: noes }).find(f => f.what.startsWith("An idea the stand-in's sure no"));
+  ok(no?.items.join() === "#80,#84,#85,#87,#88,#91", `an open idea the stand-in's newest verdict, a sure no, decided is listed until it is closed or the owner's word follows it (the owner's word before it, or another account's after it, leaves it listed); a queued one is not, nor another account's the owner's own comment did not take up before the verdict (core: ${core})`, JSON.stringify(no));
+}
+ok(!check({ owner, have: all, issues: [idea(80)], comments: [{ ...noes[0], user: other }] }).some(f => f.what.startsWith("An idea the stand-in's sure no")), "another account's sure no decides nothing, so it is not listed");
+
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {
   const tmp = scratchDir("labels-test-");

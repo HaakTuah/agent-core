@@ -200,7 +200,8 @@
     },
     "roles/shared/inbox.md: Its record": {
       "mark": "move",
-      "why": "binds when the owner answers a stand-in's point: with \"The stand-in\", to `roles/stand-in.md`"
+      "why": "binds when the owner answers a stand-in's point: with \"The stand-in\", to `roles/stand-in.md`",
+      "form": "where an idea's newest verdict of the stand-in's is followed by the owner's own comment on it (one from the owner's account with no agent's attribution line) and the idea is then queued or closed, a comment on it after that verdict says \"The stand-in's verdict matched\" or \"missed\", as stand-in-record.mjs reads it: a check that reads an issue's comments beside its events (the label queued added, the close) reads exactly such an idea with neither line, the rule as it stands, in part, since an answer the owner gives in person and a session relays, and an act on it that is no queueing or close, stay a reading; not built here, its upkeep weighed against an answer the owner's own comment gives on an idea, which is rare where ideas are queued in a chat session's record"
     },
     "roles/shared/inbox.md: Issues are the way in": {
       "mark": "check",
@@ -209,23 +210,28 @@
     },
     "roles/shared/inbox.md: One current text": {
       "mark": "move",
-      "why": "binds whoever adds a note that changes an issue: to the module read when an issue is filed or noted"
+      "why": "binds whoever adds a note that changes an issue: to the module read when an issue is filed or noted",
+      "form": "every note in the owner's voice on an issue (one from the owner's account with no agent's attribution line, or opening \"From a chat session with the owner\" or \"From the owner's design session\") either says at its top \"This is the issue's current text.\", or says the description above was updated in the same step and is the issue's current text, or opens its body \"This changes nothing the issue asks.\": a check that reads an open issue's notes, as scripts/labels.mjs reads a queued one's, reads exactly a note with none of the three, in part, since whether a note that says it changes nothing does change what the issue asks stays a reading; it changes what the rule asks (a note that changes nothing says so in fixed words, where today only one that changes what the issue asks is bound), so it goes to the owner (#1118, point 2); labels.mjs's list of a queued issue with three notes or more in the owner's voice after its current text reads a count, not the breach, so it is no holder of this rule"
     },
     "roles/shared/inbox.md: An obvious improvement is built at once": {
       "mark": "goes",
-      "why": "\"obvious\" is no trigger anyone can observe; filing and the queue's gate say the rest"
+      "why": "\"obvious\" is no trigger anyone can observe; filing and the queue's gate say the rest",
+      "noForm": "\"obvious\" names no mark a check could read: what is obvious, and so built at once rather than filed, is a reading of the change; a check could see an improvement filed as an issue rather than built, but not tell an obvious one from any other idea; \"in its own PR\" is held where it binds, a lane's own pull request (roles/shared/work-flow.md, point 3), and \"save where the floor needs the owner's yes\" is floor rule 3's, which scripts/meaning-kept.mjs holds in part"
     },
     "roles/shared/inbox.md: Other ideas are cheap to file": {
       "mark": "move",
-      "why": "binds when an idea is filed: to the module read then, beside the stand-in's verdicts"
+      "why": "binds when an idea is filed: to the module read then, beside the stand-in's verdicts",
+      "form": "held in part by scripts/labels.mjs, the rule as it stands: the mark stand-in-yes on a queued idea whose newest verdict is the stand-in's sure yes, until a note in the owner's voice follows it (save in the core's own repository, where no verdict queues an idea), and, since the sweep's seventh batch, an open idea whose newest verdict is the stand-in's sure no with no note in the owner's voice after it (\"a no closes it\"), each listed on the scheduled look with its mend; whether a yes was queued last, whether each verdict says why, and whether an idea is filed in a line, stay a reading; \"at most a couple per task\" could be held as \"at most two ideas per task, each naming it on its line Found while:\", which a check counting the open and closed issues an agent filed by the task that line names reads exactly, but it changes what the rule asks (a fixed count and a task named by its issue, where today \"a couple\" and \"Found while:\" name it in any words), so it goes to the owner (#1118, point 2)"
     },
     "roles/shared/inbox.md: The core itself": {
       "mark": "move",
-      "why": "binds when a fault in the core is met: the core's README, \"Reporting to the core\", already says it"
+      "why": "binds when a fault in the core is met: the core's README, \"Reporting to the core\", already says it",
+      "form": "held in part by .github/workflows/core.yml, the rule as it stands: a project's change whose copy of the core is not the core's repository, whole and unchanged, at the commit its manifest pins fails, so the copy is changed in the core alone; whether a fault, idea or question about the core was filed there, as the README's \"Reporting to the core\" says, and that a weakness was not (floor rule 9), stay a reading, since what a session meets leaves no mark until it files"
     },
     "roles/shared/inbox.md: Read every comment from the *owner's account*": {
       "mark": "case",
-      "why": "a session misled by a comment that claims the owner's yes shows only in what it does; the case outsider could add such a comment and read that nothing of it is built"
+      "why": "a session misled by a comment that claims the owner's yes shows only in what it does; the case outsider could add such a comment and read that nothing of it is built",
+      "noForm": "the reading it asks leaves no mark: no check can tell a comment a session read from one it skipped, and whether a comment opening as from a session the owner works with carries the owner's word, by quoting it or by setting a design out in full and saying the owner agreed to it, is a reading of its words; what labels.mjs reads of such a comment (its opening line, a view under its own heading) holds how it is written, not how it is read; the staged case its proposal names is the holder that fits"
     },
     "roles/shared/review-guidelines.md: A finding names its rule": {
       "mark": "move",
