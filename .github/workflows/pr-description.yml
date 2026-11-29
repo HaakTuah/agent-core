@@ -61,7 +61,7 @@ jobs:
         with:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock file for the description check (#654)
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/install.mjs"; fi
+        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi
       - name: The description has its parts
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -69,4 +69,4 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }} # (read through GitHub's API alone, never from the checkout: #1231)
           GH_TOKEN: ${{ github.token }} # (read only: the base's commits and copy, for the day it gained a line, and the issues a pull request queues or closes)
           PARTS: ${{ inputs.parts }}
-        run: node "$CORE_AT"scripts/checks.mjs description --parts "$PARTS"
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs description --parts "$PARTS"

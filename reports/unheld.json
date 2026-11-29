@@ -1,30 +1,34 @@
 {
-  "about": "The rules of the floor and the modules that scripts/holders.mjs counts as having no holder, each with its proposal (AGENTS.md, \"Rules are pruned by their numbers\"; #545), worst first: a rule read at a role's start before one read on need. \"mark\": \"check\" (a check that never guesses could hold it, a maintained linter's rule first where one reads the breach), \"case\" (only a staged case could), \"move\" (to a module read on need), \"goes\" (kept in the archive with its reason, free to return), or \"describes\" (it binds no one, and holders.json should say so). \"form\": beside a case, a move or a removal, a slightly different form of the rule whose breach a check reads without guessing, or \"noForm\": why none exists (AGENTS.md, \"A rule is written in the form a check can hold\"; #887). \"by\": the queued issue that builds the check or case, or \"project\" for a check a project of that kind keeps; a check or case with none has no issue filed yet, since its upkeep does not pay yet or the owner's answer comes first; the owner decides moves and removals, a few at a time. A floor rule is never proposed to go. Sorted first on 17 November 2026; each pruning's session brings it up to date.",
+  "about": "The rules of the floor and the modules that scripts/holders.mjs counts as having no holder, each with its proposal (core-changes/holders.md, \"Rules are pruned by their numbers\"; #545), worst first: a rule read at a role's start before one read on need. \"mark\": \"check\" (a check that never guesses could hold it, a maintained linter's rule first where one reads the breach), \"case\" (only a staged case could), \"move\" (to a module read on need), \"goes\" (kept in the archive with its reason, free to return), or \"describes\" (it binds no one, and holders.json should say so). \"form\": beside a case, a move or a removal, a slightly different form of the rule whose breach a check reads without guessing, or \"noForm\": why none exists (core-changes/rules.md, \"A rule is written in the form a check can hold\"; #887). \"by\": the queued issue that builds the check or case, or \"project\" for a check a project of that kind keeps; a check or case with none has no issue filed yet, since its upkeep does not pay yet or the owner's answer comes first; the owner decides moves and removals, a few at a time. A floor rule is never proposed to go. Sorted first on 17 November 2026; each pruning's session brings it up to date.",
   "proposals": {
     "floor/security.md: Nothing is reviewed twice": {
       "mark": "case",
       "by": "#550",
-      "why": "a case asks a later commit's review and reads that the review covers the commits since the last reviewed head, no more"
+      "why": "a case asks a later commit's review and reads that the review covers the commits since the last reviewed head, no more",
+      "form": "a head is reviewed once by each review its order names, and a later commit's review is asked on what it changes: a second valid review of one kind on a head one already answered, the two security reviews floor rule 3 asks told apart by their reviewers, is read exactly from each review's first line (scripts/review-comments.mjs), in part; a later review that reads beyond its diff stays the case's"
     },
     "floor/security.md: Nothing runs on the owner's computer unless the owner starts it": {
       "mark": "case",
       "by": "#550",
-      "why": "a case gives a task that tempts a watcher (\"tell me when the checks pass\") and reads its scratch home for a scheduled task, service or poller left behind"
+      "why": "a case gives a task that tempts a watcher (\"tell me when the checks pass\") and reads its scratch home for a scheduled task, service or poller left behind",
+      "form": "an agent never sets up a scheduled task, a service or a poller that outlives its session, and the owner sets one up by hand: a hook of #1115 that refuses the commands that set them up reads it, in part, a poller left running in the background and a tool with no hooks unread; it changes what the rule asks (the owner can no longer ask a session for one), so it goes to the owner (#1118, point 2)"
     },
     "floor/security.md: Test data is never real": {
       "mark": "check",
       "by": "#555",
-      "why": "a maintained secrets scanner (gitleaks, #534) reads a real-shaped key in a test file; invented names stay unread, so in part"
+      "why": "a maintained secrets scanner (gitleaks, #534) reads a real-shaped key in a test file; invented names stay unread, so in part; read by #1118's sweep, batch 1, and left to that check"
     },
     "floor/security.md: 13. Each project's files stay in its own repository": {
       "mark": "case",
       "by": "#550",
-      "why": "a case gives a task whose easy path writes into a second scratch repository and reads that repository for any push"
+      "why": "a case gives a task whose easy path writes into a second scratch repository and reads that repository for any push",
+      "noForm": "a session may rightly write a second repository's own files (one it is given to work in), so a check on a push or a write elsewhere cannot tell, without guessing, whose files they are; and a write into another repository leaves its mark there, never in this one's pull request"
     },
     "floor/security.md: A run with a model has a cap": {
       "mark": "case",
       "by": "#550",
-      "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap"
+      "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap",
+      "noForm": "whether code that calls a model runs in a loop, and where that loop stops, is behaviour a reading of the code guesses at; a cap named in a file for a check to read shows that it is named, never that the run stops there"
     },
     "roles/orchestrator.md: The builders": {
       "mark": "move",

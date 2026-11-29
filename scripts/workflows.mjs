@@ -54,7 +54,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged } from "./guards.mjs";
+import { logged, opener } from "./guards.mjs";
 import { DEEPEST, LONGEST, pruned, twice } from "./yaml-keys.mjs";
 import { didNotRun, installed, loadSync, unreached } from "./packages.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
@@ -425,7 +425,7 @@ if (guard(import.meta.url)) {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   const found = compared(head.found, held), twice = core && !skipped && head.unrun.includes("actionlint") ? twiceUnfetched(texts) : { fails: [] };
-  for (const name of head.unrun) console.log(`::warning::The workflow check did not run ${name}: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so its findings decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
+  for (const name of head.unrun) console.log(`${opener("warning")}The workflow check did not run ${name}: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so its findings decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
   for (const line of [...ready.notes, ...odd.notes, ...found.notes, ...bad.fails, ...ready.fails, ...odd.fails, ...found.fails, ...twice.fails]) console.log(logged(line));
   failed += bad.fails.length + ready.fails.length + odd.fails.length + found.fails.length + twice.fails.length;
   const noted = ready.notes.length + odd.notes.length + found.notes.length;

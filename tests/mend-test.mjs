@@ -98,6 +98,7 @@ const NOT_CHECKS = {
   "scripts/release.mjs": "cuts a release, started by hand on main",
   "scripts/tests-parts.mjs": "picks the jobs a start of the tests by hand that names parts runs: no pull request starts it",
   "scripts/site-publish.sh": "publishes a preview of a pull request's site",
+  "scripts/printer.mjs": "runs the script a step names and passes on what it prints as text alone, exiting as that script did; it fails nothing of its own",
   "scripts/nuget-look.sh": "decides whether the NuGet check restores, and fails nothing by itself: checks.mjs runs it, whose test reads its mends",
   "scripts/sync.mjs": "named in core.yml's mends, as what a session runs to mend the copy",
   "scripts/pure-sync.mjs": "run by security-review.yml as a proof alone: where it fails, the sync is not proved pure and the status says its own mend",

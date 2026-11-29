@@ -75,12 +75,12 @@ jobs:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock files for the daily look (#654; the parser's too, since the dose reads C#'s functions on it, #719)
         timeout-minutes: 5 # (2 seconds in recent runs; the registry may not answer)
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/install.mjs"; fi; fi
+        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi; fi
       - name: One issue while the core is ahead of the project's copy
         timeout-minutes: 5 # (the core-moved job's own limit, core-moved.yml)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node "$CORE_AT"scripts/core-moved.mjs
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/core-moved.mjs
       - name: The scheduled look
         if: ${{ !cancelled() }}
         timeout-minutes: 12 # (a project's first run files the most issues and is the slowest, #1311)
@@ -89,11 +89,11 @@ jobs:
           # (whether the call passes the secret PERSONAL_TERMS, true or false, for the owner's settings the look reads:
           # its value never reaches this step; #1092)
           TERMS_GIVEN: ${{ secrets.PERSONAL_TERMS != '' }}
-        run: node "$CORE_AT"scripts/look.mjs
+        run: node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/look.mjs
       - name: Personal terms taken out of issues and comments (floor rule 11; counts alone, never a term or where one stood)
         if: ${{ !cancelled() }}
         timeout-minutes: 10 # (about 5 minutes on the slowest recent day, 290 seconds)
         env:
           GH_TOKEN: ${{ github.token }}
           TERMS: ${{ secrets.PERSONAL_TERMS }}
-        run: if [ -f "${CORE_AT}scripts/issue-terms.mjs" ]; then node "$CORE_AT"scripts/issue-terms.mjs; fi
+        run: if [ -f "${CORE_AT}scripts/issue-terms.mjs" ]; then node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/issue-terms.mjs; fi

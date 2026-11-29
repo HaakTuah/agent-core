@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { copyAside } from "./core-path.mjs";
-import { leadsOut, logged } from "./guards.mjs";
+import { leadsOut, logged, opener } from "./guards.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -300,7 +300,7 @@ export function scan(root, { base = null, description = "", dir = null, most = {
   const none = readsNone(files, base, most);
   if (none) return none;
   dir ??= engineDir();
-  if (!dir) return { lines: [`::warning::The code scan did not run: ${pypiNotInstalled(engine())}`], failed: false };
+  if (!dir) return { lines: [`${opener("warning")}The code scan did not run: ${pypiNotInstalled(engine())}`], failed: false };
   const listed = base ? unreadListed(description) : new Set();
   const { got, held, read } = answer(dir, root, files, listed, runEngine, until);
   if (got.failed) return unanswered(got, base);
