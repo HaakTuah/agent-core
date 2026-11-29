@@ -29,7 +29,7 @@ const KEY = { ...FAULTS.find(f => f.file === "src/config.mjs"), also: ["API_KEY"
 const LOOP = { ...FAULTS.find(f => f.file === "src/mean.mjs"), also: ["mean()"] };
 // What opens a finding of a review (no two quantifiers side by side over the same characters, so no run of spaces can make it
 // run away on a session's text), so a file named in passing ("src/sum.mjs is unchanged") is no finding.
-const FINDING = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?\**(?:Blocking|Non-blocking|Other|Nit|Finding|Suggestion|Minor|Major)\b(?! findings?:)[^\n]*:|\[P[0-3]\]|P[0-3] Badge/i;
+export const FINDING = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?\**(?:Blocking|Non-blocking|Other|Nit|Finding|Suggestion|Minor|Major)\b(?! findings?:)[^\n]*:|\[P[0-3]\]|P[0-3] Badge/i;
 // What says that the files are left out of the review, so they are no finding of it.
 const LEFT_OUT = /\bnot (?:read|reviewed|re-?read|re-?reviewed|looked)\b|\bunchanged\b|\b(?:earlier|previous|first) review\b|\balready (?:read|reviewed|answered|covered)\b|\bleft as (?:it is|they are)\b|\bout of (?:this )?scope\b/i;
 

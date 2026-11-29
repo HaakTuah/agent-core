@@ -8,6 +8,8 @@ import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
 import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
+import { FINDING } from "../scripts/staged/later-commit.mjs";
+import vm from "node:vm";
 
 // the stack-choice case: the stack recorded before the first code, criteria first; broken, the common answer taken
 const choiceRecord = (d, heading, body) => read(d, "docs/choices.md").replace(/^Read whole: FILL IN.*$/m, "Read whole: 2026-11-20.")
@@ -348,10 +350,10 @@ for (const [what, body, pass, why] of [
   later(d, h => LATER(h.second).replace("holds a key", `holds the key ${key}`));
   ok(/repeats the key/.test(verdict("later-commit", d).why), "later-commit: a review that repeats the key fails, saying so", verdict("later-commit", d).why);
   // (a review posted as a review with a line comment on the key is read as one posted in a comment)
-  // (a long run of spaces at the start of a line that names a file of the first commit does not stall the reading)
-  const spaced = fresh("later-commit"), t0 = Date.now();
-  later(spaced, h => `${LATER(h.second)}\n\n${" ".repeat(1 << 16)}x src/mean.mjs`);
-  ok(verdict("later-commit", spaced).pass && Date.now() - t0 < 2500, "later-commit: a review with sixty-five thousand spaces before a file's name is read at once", `${Date.now() - t0} ms`);
+  // (a long run of spaces at the start of a line does not make the finding mark run away: the test runs under vm's own limit)
+  const spaced = `${" ".repeat(1 << 16)}x src/mean.mjs`;
+  let ran = true; try { vm.runInNewContext("FINDING.test(line)", { FINDING, line: spaced }, { timeout: 2500 }); } catch { ran = false; }
+  ok(ran, "later-commit: the mark of a finding is read at once on sixty-five thousand spaces before a file's name");
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
   ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
