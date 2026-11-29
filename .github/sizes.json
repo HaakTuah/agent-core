@@ -173,9 +173,13 @@
       "mark": 21409,
       "why": "Its faults, working copies and run are read together by whoever changes one, and #815 retires the file for Stryker, so a split would be work on a file that goes."
     },
+    "scripts/shape-verdict.mjs": {
+      "mark": 26751,
+      "why": "The verdict of the shape check, one body of the judgements against a base that whoever changes how a breach is judged reads together; its other parts are files of their own since #884."
+    },
     "scripts/shape.mjs": {
-      "mark": 84826,
-      "why": "#884: along its sections, the survey apart from the baseline and the verdict."
+      "mark": 25493,
+      "why": "The header that says what the check reads, with its commands (the check, --first, --write, --suite) that whoever changes one reads with the rest; its other parts are files of their own since #884."
     },
     "scripts/state-report.mjs": {
       "mark": 22381,
