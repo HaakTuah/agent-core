@@ -5,7 +5,8 @@
 //
 //   node tests/review-rounds-test.mjs
 import { reviewEvents } from "../scripts/review-record.mjs";
-import { commitOf, headAt, median, roundsLines, roundsOf, wanted } from "../scripts/review-rounds.mjs";
+import { commitOf, headAt, LOOP, loopLines, loopOf, median, roundHeads, roundsLines, roundsOf, wanted } from "../scripts/review-rounds.mjs";
+import { pathsIn } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -84,6 +85,37 @@ ok(roundsLines(counted, counted, "2026-11-14", rounds).includes("; none merged b
 const few = new Map(all.map(m => [m.number, { rounds: m.number === 95 ? 3 : 0, blocking: 0 }]));
 ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: #95 3 rounds.") && roundsLines(counted, all, null, new Map()).endsWith("- the most rounds among them: none read."),
   "a pull request with no round read is never among the most");
+
+// A pull request at its fourth round (tasks/reviews.md, point 6, "Loops end by themselves"; #1182): the files a finding
+// of that round or a later one names, unchanged since an earlier round, as the head's diff from each round's commit reads.
+{
+  const five = [commit("a", 0, "0"), commit("b", 10, "a"), commit("c", 20, "b"), commit("e", 30, "c"), commit("d", 40, "e")];
+  const round = (c, files = [], blocking = false) => ({ sha: sha(c), blocking, files });
+  ok(same(roundHeads([round("c"), round("a"), round("b"), round("a")], five).map(h => [h.sha[0], h.events.length]), [["a", 2], ["b", 1], ["c", 1]]),
+    "the rounds stand in the order their commits were made, each with the reviews read on it");
+  const asked = [], since = { a: ["x.mjs", "y.mjs"], b: ["y.mjs"], c: [] }, changed = s => (asked.push(s[0]), since[s[0]] ? new Set(since[s[0]]) : null);
+  ok(LOOP === 4 && loopOf([round("a"), round("b"), round("c", ["x.mjs"])], five, changed) === null && !asked.length,
+    "three rounds are no loop, and nothing is read for them");
+  const at4 = loopOf([round("a"), round("b", ["z.mjs"]), round("c"), round("e", ["x.mjs", "y.mjs", "w.mjs"], true)], five, changed);
+  ok(same(at4, { rounds: 4, files: [{ file: "x.mjs", round: 2, sha: sha("b") }, { file: "y.mjs", round: 3, sha: sha("c") }, { file: "w.mjs", round: 1, sha: sha("a") }], unread: [] }) && same(asked, ["a", "b", "c"]),
+    "at its fourth round each file a finding of it names is listed with the earliest earlier round since which it has not changed, one a finding of an earlier round alone names is not, and each round's changes are read once",
+    JSON.stringify(at4));
+  const gone = loopOf([round("a"), round("b"), round("e"), round("d", ["x.mjs"])], five, s => s[0] === "a" ? null : new Set(["x.mjs"]));
+  ok(same(gone, { rounds: 4, files: [], unread: [1] }), "a file changed since every round it could be read from is not listed, and a round whose changes could not be read is named", JSON.stringify(gone));
+  const text = loopLines([{ number: 7, title: "A lane", ...at4 }, { number: 8, title: "Other", ...gone }, { number: 9, title: "Unread", problem: "rate limit" }]);
+  ok(text.startsWith("At round 4 of review or past it (tasks/reviews.md, point 6, \"Loops end by themselves\"): 2 open. Its builder files each finding its reviewer says is new")
+    && text.includes("does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. The orchestrator escalates a builder that does not.")
+    && text.includes(`\n  #7 (A lane): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: x.mjs (since round 2, ${"b".repeat(12)}), y.mjs (since round 3, ${"c".repeat(12)}), w.mjs (since round 1, ${"a".repeat(12)})\n`)
+    && text.includes("\n  #8 (Other): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: none read; the changes since round 1 could not be read\n")
+    && text.endsWith("\n  #9 (Unread): its rounds could not be read (rate limit)"),
+    "the lines name the mend in words a session acts on, each pull request's rounds, its files and what could not be read", text);
+  ok(loopLines([]) === "No pull request at its round 4 of review or past it.", "none in a loop is one line");
+  ok(same(pathsIn("Blocking: `scripts/a.mjs:12` breaks, and `tests/b.mjs:3-9`, `scripts/a.mjs`.\n> `quoted.mjs`\n```\n`fenced.mjs`\n```\n`node x --y` <!-- `hidden.mjs` -->"), ["scripts/a.mjs", "tests/b.mjs"]),
+    "a posted review names the paths in its code spans, a line or range left out, none quoted, fenced or hidden; a span with a space names none");
+  const evs = reviewEvents([issue(OWNER, `Code review: ${sha("d")}\n\nBlocking findings: 1.\nOther findings: 0.\n\n1. \`x.mjs:4\` reads past the end.`, 41)],
+    [{ ...find("P1", "e"), path: "y.mjs" }, { ...find("P2", "e"), path: undefined }], OWNER);
+  ok(same(evs.map(e => e.files), [["x.mjs"], ["y.mjs"], []]), "a posted review's files are its paths, a find of Codex's the file it is on, and one with no file names none", JSON.stringify(evs));
+}
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

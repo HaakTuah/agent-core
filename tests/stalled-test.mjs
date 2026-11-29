@@ -3,7 +3,7 @@
 // program's own and are not made here.
 //
 //   node tests/stalled-test.mjs
-import { goesOn, handedOff, MERGES_SKIPPED, namesNext, NOTICE, openPulls, print, readStates, reported, stalled, standingStill, statesIn } from "../scripts/stalled.mjs";
+import { changedSince, goesOn, handedOff, loops, MERGES_SKIPPED, namesNext, NOTICE, openPulls, paged, print, readStates, reported, stalled, standingStill, statesIn } from "../scripts/stalled.mjs";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 
@@ -85,6 +85,48 @@ ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-
   let threw = false;
   try { openPulls(repo, route => { if (route.includes("/pulls?")) return row; throw new Error("no"); }); } catch { threw = true; }
   ok(threw, "the head commit that cannot be read still throws, as before");
+}
+
+// A pull request at its fourth round of review (tasks/reviews.md, point 6, "Loops end by themselves"; #1182), read as
+// `loops` reads it through a fake `api`: its comments, its inline finds, its commits, its files and the comparisons.
+{
+  const repo = "o/r", sha = c => c.repeat(40), at = m => `2026-11-27T10:${String(m).padStart(2, "0")}:00Z`, json = rows => rows.map(r => JSON.stringify(r)).join("\n");
+  const commits = ["a", "b", "c", "d"].map((c, i) => ({ sha: sha(c), at: at(i * 10), parents: [{ sha: i ? sha("abcd"[i - 1]) : sha("0") }] }));
+  const owner = { login: "o", type: "User" }, codex = { login: "chatgpt-codex-connector[bot]", type: "Bot" };
+  const review = (c, body) => ({ at: at(59), user: owner, body: `Code review: ${sha(c)}\n\nBlocking findings: 1.\nOther findings: 0.\n\n${body}` });
+  const asked = [];
+  const api = (route, jq) => {
+    asked.push(route);
+    if (/\/issues\/7\/comments\?/.test(route)) return json([review("a", "`x.mjs:1` is wrong."), review("b", "`y.mjs`"), review("c", "`x.mjs`"), review("d", "`x.mjs:9`, `y.mjs:2`, `z.mjs` and `elsewhere.mjs`.")]);
+    if (/\/pulls\/7\/comments\?/.test(route)) return json([{ in_reply_to_id: null, at: at(58), commit_id: sha("d"), original_commit_id: sha("d"), path: "w.mjs", user: codex, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub> A point**" }]);
+    if (/\/pulls\/7\/commits\?/.test(route)) return json(commits);
+    if (/\/pulls\/7\/files\?/.test(route)) return json(["x.mjs", "y.mjs", "z.mjs", "w.mjs"]);
+    const m = /compare\/(\w)\w+\.\.\.(\w+)$/.exec(route);
+    if (m) return JSON.stringify({ a: ["ahead", 0, 3, ["y.mjs", "z.mjs", "w.mjs"]], b: ["ahead", 0, 2, ["z.mjs", "w.mjs"]], c: ["ahead", 0, 4, ["z.mjs", "w.mjs", "new.mjs", "old.mjs"]] }[m[1]]);
+    if (/\/issues\/8\/comments\?/.test(route)) return json([review("a", "`x.mjs`")]);
+    if (/\/8\//.test(route)) return route.includes("/commits") ? json(commits) : "";
+    throw new Error("rate limit");
+  };
+  const pulls = [7, 8, 9].map(number => ({ number, title: `t${number}`, ref: `lane/${number}`, sha: sha("d"), own: true }));
+  const got = loops(repo, api, [...pulls, { number: 10, ref: "dependabot/x", sha: sha("d"), own: true }, { number: 11, ref: "fork", sha: sha("d"), own: false }], "o");
+  ok(JSON.stringify(got) === JSON.stringify([
+    { number: 7, title: "t7", rounds: 4, files: [{ file: "x.mjs", round: 1, sha: sha("a") }, { file: "y.mjs", round: 2, sha: sha("b") }], unread: [] },
+    { number: 9, title: "t9", problem: "rate limit" },
+  ]), "a pull request at its fourth round lists each file its finding names that the pull request changes and that has not changed since an earlier round; one at its first is left out, one that cannot be read is named, and Dependabot's and a fork's are not read", JSON.stringify(got));
+  ok(!asked.some(r => /\/pulls\/8\/files|\/(10|11)\//.test(r)) && asked.filter(r => r.includes("/compare/")).length === 3,
+    "the files and the comparisons are read only of a pull request in a loop, each round's once");
+}
+ok(changedSince("o/r", () => JSON.stringify(["ahead", 0, 2, ["a.mjs", "b.mjs"]]), "1", "2").has("b.mjs")
+  && changedSince("o/r", () => JSON.stringify(["identical", 0, 0, []]), "1", "2").size === 0
+  && changedSince("o/r", () => JSON.stringify(["diverged", 1, 2, ["a.mjs"]]), "1", "2") === null
+  && changedSince("o/r", () => JSON.stringify(["ahead", 0, 300, ["a.mjs"]]), "1", "2") === null
+  && changedSince("o/r", () => { throw new Error("no"); }, "1", "2") === null,
+  "the files changed since a round are read from the comparison, and none where the branch was rewritten, GitHub's most is reached or it cannot be read");
+{
+  const routes = [], rows = n => Array.from({ length: n }, (_, i) => JSON.stringify(i)).join("\n");
+  const got = paged((route) => (routes.push(route), route.endsWith("page=1") ? rows(100) : rows(3)), "repos/o/r/pulls/1/files", ".");
+  ok(got.length === 103 && routes.join() === "repos/o/r/pulls/1/files?per_page=100&page=1,repos/o/r/pulls/1/files?per_page=100&page=2"
+    && paged(() => rows(100), "x?a=1", ".", 2).length === 200, "a list is read a page at a time until a page holds fewer than 100 rows, and no further than its most");
 }
 
 console.log(`\n${count - failed} of ${count} passed`);

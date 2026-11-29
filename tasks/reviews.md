@@ -156,7 +156,21 @@ path `scripts/stage-order.mjs`. What reviewers judge by: `roles/shared/review-gu
      that changes it: after the third round, a new finding in code an earlier round read, unchanged since (`git diff
      --quiet <the commit it named> HEAD -- <the file>`); the builder files it in point 5's follow-up issue, unfixed,
      and it holds no merge. It does not mean a security finding, or one a failing test shows, stops blocking. Reason:
-     47 of 371 pull requests took six rounds or more, one 67. Held by none yet.
+     47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
+     rule says; which finding is new, by no check.
+   - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
+     only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").
+     Nothing changes it. The trigger is a pull request reaching its fourth round, as that script counts rounds: at the
+     orchestrator's wake `scripts/stalled.mjs` says so, naming the mend above in words a session acts on with no rule
+     file open, and lists what it can read exactly: each file a finding of that round or a later one names (the file a
+     find of Codex's is on, or a path in a code span of a posted review) that the pull request changes and that has not
+     changed since an earlier round read it (`git diff --quiet <that round's commit> HEAD -- <file>`). Which finding is
+     new, the reviewer says. The builder files such a finding in the pull request's follow-up issue and does not fix it
+     there, save a security finding or one a failing test shows; the orchestrator gives the builder the line and
+     escalates a builder that does not. It does not mean that a pull request fails for its count of rounds, that a
+     finding's newness is guessed, or that a security finding or one a failing test shows stops blocking. Reason: the
+     escalation after three rounds, held by reading alone, was not followed: #1131 went past nine rounds with 18 asks of
+     Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its fourth round.
 7. **The fallback reviewer's brief,** written as `tasks/helpers.md` says, hands it the diff, the task's text, the
    *review reference*, the review guidelines (the core's and the project's), the project's `SECURITY.md` and threat
    model with the floor, and its stance (point 1), and nothing else.

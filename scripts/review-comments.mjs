@@ -1,7 +1,7 @@
 // How a comment on a pull request is read as a review (review-record.mjs, beside this file, counts what they found): which
 // posted review a comment is (postedKind), the counts and the score its lines declare (blockingOf, otherOf, scoreOf,
 // read by review-lines.mjs and given on from here) and the stance (stanceOf), what a find of Codex's is (codexFind), what each of the reviews did on one pull request
-// (perPull), the heads they were asked or posted on (reviewEvents), the rules a pull request's findings name
+// (perPull), the heads they were asked or posted on and the files their findings name (reviewEvents), the rules a pull request's findings name
 // (rulesNamed) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
@@ -70,17 +70,27 @@ export function perPull(issueComments, inline, owner) {
   return { codexCode: codex("code"), postedCode: posted("code"), postedAdversarial: posted("code", "adversarial"), postedRegular: posted("code", "regular"), codexSecurity: codex("security"), postedSecurity: posted("security"), postedDesign: posted("design") };
 }
 
+// The paths a posted review names, each in a code span of its own outside a quote or a fence, a line or a range after
+// it (`scripts/a.mjs:12`, `:12-20`) left out: what a check reads as the files its findings name, which keeps only those
+// the pull request changes, so that a span of code or a command names none.
+export const pathsIn = body => [...new Set(lines(seen(body)).filter(l => !/^\s*>/u.test(l)).flatMap(l => [...l.matchAll(/`([^`\s]{1,300})`/gu)].map(m => m[1].replace(/:\d+(?:-\d+)?$/u, ""))))];
+
+// The file an inline comment is on, as a list of it alone, or none.
+const fileOf = comment => typeof comment.path === "string" && comment.path ? [comment.path] : [];
+
 // What a pull request's reviews were asked or posted on, for its rounds (review-rounds.mjs): { sha, at, blocking }, sha
 // the commit the review names (a posted review's first line, the commit a receipt of Codex's names, the one a find of
 // Codex's was made on, and the one each review its summary says completed read, the newest alone, as its app keeps it)
 // and at the time it was asked or posted, read where no commit is named. A review asked is a line
 // "@codex review" alone, in a comment of the owner's account; a note that no security review is needed is none.
+// Each posted review and each find of Codex's also gives `files`: the paths it names (pathsIn), or the file an inline
+// find is on (#1182).
 export function reviewEvents(issueComments, inline, owner) {
   const mine = c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase();
   const out = [];
   for (const c of issueComments) {
     const kind = mine(c) ? postedKind(c.body) : null;
-    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0 });
+    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, files: pathsIn(c.body) });
     else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false });
     else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false });
   }
@@ -88,7 +98,7 @@ export function reviewEvents(issueComments, inline, owner) {
   for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false });
   for (const c of [...inline, ...issueComments]) {
     const find = codexFind(c);
-    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking });
+    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, files: fileOf(c) });
   }
   return out;
 }
