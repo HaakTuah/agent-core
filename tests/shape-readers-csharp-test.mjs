@@ -2,7 +2,7 @@
 // csharp-tree.mjs) on files made for it: the functions it finds, with their lines, depth and branch points; what a brace
 // or a keyword in a string or a comment is; what each file imports and where it leads; the packages a project declares;
 // and what no file can do to it. Python's cases: tests/shape-readers-python-test.mjs; the check's own use of the readers,
-// and of those of JSX and of the shared space: shape-test.mjs. Run by the core's tests workflow
+// and of those of JSX and of the shared space: tests/shape-other-code-test.mjs. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-readers-csharp-test.mjs

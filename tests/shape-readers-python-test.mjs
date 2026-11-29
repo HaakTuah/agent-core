@@ -2,7 +2,7 @@
 // files made for it: the functions it finds, with their lines, depth and branch points; what a bracket or a keyword in a
 // string or a comment is; what each file imports and where it leads; and the packages a project declares. C#'s cases:
 // tests/shape-readers-csharp-test.mjs; the check's own use of the readers, and of those of JSX and of the shared space:
-// shape-test.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
+// tests/shape-other-code-test.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/shape-readers-python-test.mjs
 import { STDLIB, pythonPackages, readPython, resolvePython } from "../scripts/shape-python.mjs";
