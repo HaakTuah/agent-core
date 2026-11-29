@@ -267,12 +267,17 @@ export const loggedAlone = value => {
 project's files write it with one, and run the check again; where they write none, read this message's own mend in the \
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
+/** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
+ *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
+ *  the check's own (mend.mjs). */
+export const MARKER_LIKE = /mend\s*[:\uFF1A\uFE13\uFE55\u2236\uA789]/giu;
+export const unmarked = text => String(text).replace(MARKER_LIKE, found => `"${found.slice(0, 4)}"${found.slice(4)}`);
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own
- *  mend, and each "Mend: " in it written "mend: ", so the line holds one mend, the caller's. */
+ *  mend, and each marker in it written as unmarked() writes it, so the line holds one mend, the caller's. */
 export const loggedCause = value => {
   const { cut, took } = cutAlone(value);
-  return logged(`${cut}${took ? `; ${CUT_SAID}` : ""}`.replace(/Mend: /gu, "mend: "));
+  return unmarked(logged(`${cut}${took ? `; ${CUT_SAID}` : ""}`));
 };
 
 /** How deep a value read from a project's JSON may nest, in objects and lists, before a check refuses it: far past any

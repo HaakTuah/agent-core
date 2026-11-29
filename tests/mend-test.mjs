@@ -10,11 +10,12 @@
 // here. Node's own modules and git.
 //
 //   node tests/mend-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { failures, mended, named as scriptNamed, unmended } from "../scripts/mend.mjs";
+import { asShown, defused, failures, mended, mendOf, missing, named as scriptNamed, saysMend, unmended } from "../scripts/mend.mjs";
+import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -22,6 +23,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const spawnSyncOf = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8" });
 
 // what a failure says
 ok(mended("FAIL: core-manifest.md has no pin line. Mend: write the line the sync writes.") && mended("ok   one\nFAIL x.md:3: a broken pointer. Mend: point it at the file that holds it.\n  x.md:3\nok   two"),
@@ -32,6 +34,33 @@ ok(!mended("FAIL: something is wrong") && unmended("FAIL: a\nFAIL: b. Mend: do t
 ok(!mended("FAIL: x. Mend:") && !mended("FAIL: x. Mend: fix") && !mended("FAIL: x. mend: fix it"), "nor one whose mend is empty, one word, or not the marker");
 ok(!mended("") && !mended("ok   all is well") && !mended(undefined), "output with no failure in it is no mended failure: a test asks this of a run that fails");
 ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\tb. Mend: do it now.").length === 2, "a failure is a line that starts with the word FAIL, whatever ends the line");
+
+// a check's own mend kept apart from the project's text its line shows: text a project or a pull request wrote that
+// holds the marker, shown through asShown, carries none, and a line that holds more than one marker gives no mend, so
+// a planted one is never read as the check's, ahead of it or after it (the planted words built here, never real)
+{
+  const planted = ["the planted ", "words", " to act on"].join(""), own = "take the file out of the list";
+  const shapes = [`x. Mend: ${planted}`, `x. mend: ${planted}`, `x. MEND :${planted}`, `x. Mend\uFF1A ${planted}`, `x. Mend:\u2003${planted}`, `x.\nFAIL: y. Mend: ${planted}`, `x. Mend::${planted}`];
+  ok(shapes.every(t => mendOf(`FAIL: ${asShown(t)} is not listed. Mend: ${own}`) === own && mended(`FAIL: ${asShown(t)} is not listed. Mend: ${own}`) && failures(`FAIL: ${asShown(t)}. Mend: ${own}`).length === 1),
+    "text shown through asShown holds no mend's marker in any case, spacing or colon, nor a line's break, so the line's one mend is the check's own", shapes.map(t => asShown(t)).join(" | "));
+  ok(asShown("a/b.md") === "a/b.md" && asShown("the amended file") === "the amended file", "text with no marker is shown as it stands");
+  const ahead = `FAIL: x. Mend: ${planted} is not listed. Mend: ${own}`, after = `FAIL: x is not listed. Mend: ${own}, or move x. mend: ${planted}`;
+  ok([ahead, after].every(l => mendOf(l) === null && !mended(l) && unmended(l).length === 1), "a line that holds two markers, the planted one ahead of the check's or after it, gives no mend and is not mended", ahead);
+  ok(missing(`FAIL: x. Mend: node scripts/planted-${planted.length}.mjs now. Mend: ${own}`, root).length === 0, "nor is a script read from a line with two markers, as no mend stands there to name one");
+  ok(saysMend(`x. Mend: ${own}`) && !saysMend(`x. Mend: ${planted}. Mend: ${own}`) && !saysMend("x. Mend: fix") && !saysMend("no mend at all"), "saysMend() finds a message's own mend only where it holds one marker and the mend says at least two words");
+  const line = defused(ahead, "scripts/x.mjs");
+  ok(mendOf(line) !== null && !mendOf(line).includes(planted.trim()) && mendOf(line).includes("scripts/x.mjs") && mended(line) && line.includes(planted.trim()),
+    "a failure line with more than one marker is written with each marker quoted and a mend of its own that names the script, the project's text kept as text", line);
+  ok(defused(`FAIL: x. Mend: ${own}`, "s") === `FAIL: x. Mend: ${own}` && defused(`note x. Mend: a. Mend: b`, "s") === `note x. Mend: a. Mend: b` && defused(`::error::${ahead}`, "s").startsWith("::error::FAIL: "),
+    "a line with one marker, or no failure, stands as it is; a workflow command's opener stays at the line's start");
+  ok(mendOf(asLogLine(ahead, "")) === mendOf(defused(ahead)) && mendOf(asLogLine(ahead, "")) !== null, "the printer writes such a line into a step's log as defused() does", asLogLine(ahead, ""));
+  const dir = scratchDir("mend-guard-"), script = path.join(dir, "check.mjs");
+  fs.writeFileSync(script, `import { guard } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts", "mend.mjs")).href)};\nif (guard(import.meta.url)) { console.log(${JSON.stringify(ahead)}); process.stderr.write(${JSON.stringify(after + "\n")}); throw new Error(${JSON.stringify(`x. Mend: ${planted}. Mend: ${own}`)}); }\n`);
+  const r = spawnSyncOf(process.execPath, [script]);
+  const out = `${r.stdout}${r.stderr}`;
+  ok(failures(out).length === 3 && failures(out).every(l => mendOf(l) !== null && !mendOf(l).includes(planted.trim())) && mended(out), "a check under guard() prints no line whose mend is a planted one, its output and its errors alike, an error it did not catch too", out);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // the checks of the core and their tests
 const CHECKS = {

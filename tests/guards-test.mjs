@@ -163,8 +163,8 @@ ok(seen("``` not a fence `\nshown").includes("shown") && seen("```\nhidden").tri
   ok(wrapped.every(w => w.split("Mend: ").length === 2 && mended(`FAIL: ${w}`) && !w.includes(pass) && w.includes("[cut]") && w.includes(`; the words from an address to a later "@" may hold a sign-in`)),
     "a message inside a failure's line, as its cause, is cut as one printed alone and says so in words, the line's one mend the caller's", JSON.stringify(wrapped.map(w => w.replaceAll(pass, "<pass>"))));
   const cause = "Unexpected token in \"a. Mend: b\"";
-  ok(loggedCause(cause) === "Unexpected token in \"a. mend: b\"" && loggedCause("plain") === "plain" && loggedCause(`https://${user}:${pass}@example.invalid/x`) === "https://example.invalid/x",
-    "a cause keeps no \"Mend: \" marker of its own and adds nothing where the cut took no mend", loggedCause(cause));
+  ok(loggedCause(cause) === "Unexpected token in \"a. \"Mend\": b\"" && loggedCause("x. mend :y and MEND\uFF1A z") === "x. \"mend\" :y and \"MEND\"\uFF1A z" && loggedCause("plain") === "plain" && loggedCause(`https://${user}:${pass}@example.invalid/x`) === "https://example.invalid/x",
+    "a cause keeps no mend's marker of its own, in any case, spacing or colon, and adds nothing where the cut took no mend", loggedCause(cause));
   ok(noSignIn(`https://${user}:${pass}@sha256:${"0".repeat(32)}/x`) === `https://sha256:${"0".repeat(32)}/x`, "a host named as a digest, with a port and a path after it, is no digest");
   ok(!loggedAlone(`could not read https://${user}:${pass} x@example.invalid/x`).includes(pass), "a value printed on its own to the log has its sign-in cut whole");
   const refused = "checks/https:shape.json cannot be read. Mend: write it as \"src/\" names it, or mail me@example.invalid";

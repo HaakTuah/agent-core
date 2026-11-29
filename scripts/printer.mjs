@@ -4,7 +4,9 @@
 // on one line, each "::" and "##[" broken), a tab kept; only the openers the core's own scripts write to say a warning,
 // an error, a notice or a value to mask (OWN) stand at a line's start, and only behind the mark the printer gives its
 // program for that run (guards.mjs, MARK; a script writes them with opener()), the mark taken off and the rest of their
-// line as text, so no such line sets a command's parameters, an output or anything else. A workflow step that runs a script of the core directly runs
+// line as text, so no such line sets a command's parameters, an output or anything else; and a failure's line that
+// holds more than one mend's marker is written as defused() writes it (mend.mjs), so none a project's text shows stands
+// as the check's own. A workflow step that runs a script of the core directly runs
 // it through this, and checks.mjs and check.mjs pass each program's output through it, so a script needs no break of
 // its own; tests/printer-test.mjs fails a step of the core's workflows that runs one otherwise.
 //
@@ -24,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MARK, asText, markOf, withoutMark } from "./guards.mjs";
+import { defused } from "./mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
@@ -32,12 +35,13 @@ import { lookOnlyOnPath } from "./workflow-run.mjs";
 const OWN = /^::(?:error|warning|notice|add-mask)::/u;
 
 /** One line as a step's log is to read it: text alone, but one of the core's own openers (OWN) at its start behind
- *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text. By default the mark is this
+ *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text;
+ *  a failure's line with more than one mend's marker as defused() writes it. By default the mark is this
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
 export const asLogLine = (line, mark = markOf(), out = mark) => {
   const rest = mark && line.startsWith(mark) ? line.slice(mark.length) : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
-  const text = own === undefined ? rest : rest.slice(own.length);
+  const text = defused(own === undefined ? rest : rest.slice(own.length));
   return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */

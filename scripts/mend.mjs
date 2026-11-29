@@ -2,7 +2,9 @@
 // each is a line of the check's output that starts "FAIL" (after the workflow command that opens it, "::error::" or
 // one like it, where one does), or, of a check that marks a pull request with a status that waits, the status's
 // description, which starts "Waiting: ". It says what is wrong and where, then "Mend: " and what a session does about
-// it, in words it acts on with no rule file open. Lines after a failure that do not start so are its details (the
+// it, in words it acts on with no rule file open: its one marker, the check's own, so a project's text the line shows
+// goes through asShown(), which writes any marker in it so that it is none, and a line that holds more than one gives
+// no mend (mendOf), and is written under guard() and by the printer with a mend of its own (defused). Lines after a failure that do not start so are its details (the
 // files, the lines), read with it. Each check's own test reads its failures here (tests/mend-test.mjs holds that it
 // does). A check's entry runs through guard(), so that an error it did not catch fails with its mend too (#1140, point
 // 1); and a mend that names a script to run (`node <path>`) names one that is there from the folder the check ran in,
@@ -12,10 +14,11 @@
 //   import { guard, mended, unmended } from "./mend.mjs";
 //   if (guard(import.meta.url)) { ... }      (a check's entry, in place of started())
 //   mended(output, { from: <the folder it ran in, the process's own where none is given> })
+//   console.error(`FAIL: ${asShown(<a project's text>)} is not listed. Mend: <what to do>`)
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged, loggedAlone, loggedCause } from "./guards.mjs";
+import { MARKER_LIKE, logged, loggedAlone, loggedCause, unmarked } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -23,8 +26,29 @@ export const MEND = "Mend: ";
 // back to leave their job unrun (#1435); a name follows, then a colon.
 export const UNRUN_WORDS = "checks could not run here, since this machine lacks";
 const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
-// a mend of at least two words after the marker, so that "Mend: " alone, or one word, is none
-const SAID = /Mend: \S+\s+\S/u;
+// a mend of at least two words, so that "Mend: " alone, or one word, is none
+const SAID = /^\S+\s+\S/u;
+
+/** The mend a line says: the words after its marker, where the line holds that one marker and nothing else that reads
+ *  as one (guards.mjs, MARKER_LIKE: "mend:" in any case or spacing); null where it holds none or more than one, since
+ *  then the check's own cannot be told from a project's text the line shows. */
+export function mendOf(line) {
+  const text = String(line ?? ""), found = text.match(MARKER_LIKE) ?? [];
+  return found.length === 1 && text.includes(MEND) ? text.slice(text.indexOf(MEND) + MEND.length) : null;
+}
+/** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
+ *  own to a message it caught. */
+export const saysMend = text => SAID.test(mendOf(text) ?? "");
+/** A project's text, or a pull request's, as a failure's line shows it: on one line, as logged() prints it to a log,
+ *  and holding no marker (guards.mjs, unmarked), so the line's one mend is the check's. */
+export const asShown = text => unmarked(logged(text));
+/** A failure line that holds more than one marker, written with each quoted (unmarked) and a mend of its own naming the
+ *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
+export function defused(line, script = "the script that printed it") {
+  const text = String(line);
+  if (!FAILURE.test(text) || (text.match(MARKER_LIKE) ?? []).length < 2) return text;
+  return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
+}
 
 // The failures in a check's output (its stdout and stderr as one text), one line each.
 export function failures(output) {
@@ -33,14 +57,14 @@ export function failures(output) {
 
 // The failures that do not say their mend: an empty list where each does.
 export function unmended(output) {
-  return failures(output).filter(line => !SAID.test(line));
+  return failures(output).filter(line => !SAID.test(mendOf(line) ?? ""));
 }
 
 // Each script a mend names to run (`node <path>`, the path written out, not a placeholder) whose file is not there from
 // the folder `from`: "<path> (in: <the failure>)" each. A path the same line tests for first (`[ -f <path> ]`) is
 // there or not by design, as the guarded install is, and is not read. A path may be relative, absolute or in quotes (#1488).
 const RUN = /\bnode\s+["'`]?((?:\/|[A-Za-z]:\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|sh))(?=$|[\s`'"),;:]|\.(?:\s|$))/gu;
-const mends = output => failures(output).filter(line => line.includes(MEND)).map(line => [line, line.slice(line.indexOf(MEND) + MEND.length)]);
+const mends = output => failures(output).filter(line => mendOf(line) !== null).map(line => [line, mendOf(line)]);
 export function missing(output, from) {
   const gone = [];
   for (const [line, mend] of mends(output)) {
@@ -101,6 +125,13 @@ export function guard(url) {
   if (guarded) return true;
   guarded = true;
   const script = named(url);
+  // (each line it prints, to its output or its errors, as defused() writes it, so a failure that shows a project's text
+  // holding a mend's marker gives the check's own mend or one of its own, never the planted one)
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream);
+    stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
+      ? String(chunk).split("\n").map(l => defused(l, script)).join("\n") : chunk, ...rest);
+  }
   const stop = error => {
     try { process.stderr.write(`${unknown(script, error)}\n`); } catch { /* the line cannot be written: the exit code still says it */ }
     process.exit(1);
