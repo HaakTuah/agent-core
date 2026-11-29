@@ -1,6 +1,6 @@
 // The marks reviews leave, as a check reads them (#551), for every project that takes the core:
 //   - What a posted review declares (tasks/reviews.md, point 3): of the comments that open "Security review:", "Code
-//     review:" or "Design check:" from an account whose review counts (`whose`, security-review.mjs's counted: the
+//     review:" or "Design check:" from an account whose review counts (`whose`, review-writers.mjs's counted: the
 //     repository's owner, an account the project names, or a person the host's rights let write, never GitHub's
 //     association alone, which in an organisation a member who may only read also has), posted on or after MARKS_SINCE, the newest of
 //     each kind declares its blocking findings and its other findings on lines of their own, as review-record.mjs,
@@ -19,7 +19,7 @@
 // The first two are read by code-review-wait.mjs, beside this file, into the code-review status. What a review says,
 // and whether its counts are true, stay the reviewer's. Node's own modules only.
 import { blockingOf, codexFind, otherOf, postedKind, scoreOf } from "./review-record.mjs";
-import { WRITERS, asPosted } from "./security-review.mjs";
+import { WRITERS, asPosted } from "./review-writers.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
@@ -29,7 +29,7 @@ export const SCORE_SINCE = "2026-11-20T00:00:00Z";
 export const DESIGNED = /^(?:floor|roles|tasks|tools)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
 const SHAS = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu;
-// A posted review's form, as security-review.mjs's form() writes it with the score's line after (#710), for each kind:
+// A posted review's form, as review-status.mjs's form() writes it with the score's line after (#710), for each kind:
 // each mend that names it says it whole within GitHub's 140 characters, the situation before it worded short to leave
 // it room; the code-review status's own mends name it too (code-review-wait.mjs). (The security-review status's own
 // mends, worded to that limit already, name the form without the score: a review posted by one of them is asked its
@@ -56,7 +56,7 @@ export const designAsked = (pull, files, core, since = MARKS_SINCE) => core && S
   && files.some(f => [f?.filename, f?.previous_filename].some(n => typeof n === "string" && DESIGNED.test(n)));
 
 // Whether a "Design check:" from an account whose review counts (`whose`), as first posted, names a commit of `chain`
-// (the head and the commits that only updates from main follow, as security-review.mjs's standsFrom gives them), or,
+// (the head and the commits that only updates from main follow, as review-stands.mjs's standsFrom gives them), or,
 // declaring no blocking finding, one of `carried` (those the pull request's own fixes follow too, #1134, point 1).
 export const designed = (comments, whose, chain, carried = chain) => comments.some(c => postedKind(c?.body) === "design" && counts(c, whose) && asPosted(c)
   && (String(c.body).match(SHAS) ?? []).some(sha => chain.has(sha.toLowerCase()) || (carried.has(sha.toLowerCase()) && blockingOf(c.body) === 0)));
@@ -76,7 +76,7 @@ export const pullOf = c => Number(/\/pulls\/(\d+)$/u.exec(String(c?.pull_request
 // The late findings (tasks/reviews.md, "A late review is still read"): of `inline` (review comments, any pull
 // request's, as GitHub's API gives them), Codex's findings made on or after `since` and after their pull request merged
 // (`merged`, a Map of the pull request's number to when it merged), with no reply from an account the host lets write
-// (`writers`, the logins in lower case that security-review.mjs's writersOf reads from the host's rights: another
+// (`writers`, the logins in lower case that review-writers.mjs's writersOf reads from the host's rights: another
 // account's reply is data, floor rule 4, and in an organisation a member or collaborator may only read):
 // [{ pull, url, review, at }]. (A finding Codex posts as an issue comment is not read: an issue comment has no reply
 // GitHub ties to it, so whether it was answered could only be guessed.)

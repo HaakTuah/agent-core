@@ -1,0 +1,86 @@
+// Checks the merge-report hook (scripts/merge-report.mjs; roles/builder.md, "A builder reports its merge when it
+// happens"; #1181): on a record of a builder an orchestrator started, put on auto-merge, it refuses the turn's end once
+// where no check-in was set since and lets it end where one was; it lets every turn end at the second ask, in a session
+// no orchestrator started, and wherever it cannot read the record; and the program says so by its exit. Run by the
+// core's tests workflow (.github/workflows/tests.yml). The records are invented, in Claude Code's transcript form.
+//
+//   node tests/merge-report-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { COMMAND, MAX, WHY, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "merge-report.mjs");
+const tmp = scratchDir("merge-report-test-");
+
+// One record: the brief, then each call as an answer's tool use and its result.
+let n = 0;
+const brief = text => ({ type: "user", message: { role: "user", content: text } });
+const call = (name, input = {}, error = false) => {
+  const id = `toolu_${++n}`;
+  return [
+    { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] } },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: error, content: "done" }] } },
+  ];
+};
+const record = (...entries) => entries.flat().map(e => JSON.stringify(e)).join("\n") + "\n";
+const ORCH = brief("You are a builder of the project, started by its orchestrator (session_x). Your line is #7.");
+const ON = call("mcp__github__enable_pr_auto_merge", { pullNumber: 7 });
+const later = () => call("mcp__claude-code-remote__send_later", { delay_minutes: 10, message: "check #7" });
+
+ok(refusal(record(ORCH, ON)) === WHY, "a record with auto-merge on and no check-in since is refused, saying the mend");
+ok(/10 minutes out/u.test(WHY) && /report the merge/u.test(WHY) && /next stop goes through/u.test(WHY), "the reason says the check-in, the report and that it asks once");
+ok(refusal(record(ORCH, ON, later())) === null, "a record with a check-in set since auto-merge went on lets the turn end");
+ok(refusal(record(ORCH, later(), ON)) === WHY, "a check-in set before auto-merge went on is none");
+ok(refusal(record(ORCH, ON, call("mcp__claude-code-remote__send_later", {}, true))) === WHY, "a check-in whose call failed is none");
+ok(refusal(record(ORCH, call("mcp__claude-code-remote__subscribe_pr_activity", { pullNumber: 7 }), ON)) === null, "a subscription to the pull request standing at the end lets it end, whenever it was taken");
+ok(refusal(record(ORCH, call("mcp__claude-code-remote__subscribe_pr_activity"), call("mcp__claude-code-remote__unsubscribe_pr_activity"), ON)) === WHY, "one ended before is none");
+ok(refusal(record(ORCH)) === null && refusal(record(ORCH, call("mcp__github__enable_pr_auto_merge", {}, true))) === null, "no auto-merge, or a call to turn it on that failed, lets it end");
+ok(refusal(record(ORCH, ON, call("mcp__github__disable_pr_auto_merge"))) === null && refusal(record(ORCH, ON, call("mcp__github__merge_pull_request"))) === null, "auto-merge turned off, or the pull request merged, after it lets it end");
+ok(refusal(record(ORCH, ON, call("mcp__github__merge_pull_request"), ON)) === WHY, "auto-merge turned on again after that is read again");
+ok(refusal(record(ORCH, call("Bash", { command: "gh pr merge 7 --auto --merge" }))) === WHY && refusal(record(ORCH, call("Bash", { command: "gh pr merge 7 --auto" }), call("Bash", { command: "gh pr merge 7 --disable-auto" }))) === null, "gh's own command to turn it on, and off, is read the same");
+// (a cloud session's REST calls through its proxy, as tasks/github-calls.md gives them, and several on one line)
+const sh = command => call("Bash", { command });
+const AUTO = "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge";
+ok(refusal(record(ORCH, sh(AUTO))) === WHY && refusal(record(ORCH, sh(AUTO.replace("-X PUT", "--method=put")))) === WHY, "a cloud session's REST call that turns auto-merge on is read as on");
+ok(refusal(record(ORCH, sh(AUTO), sh("gh api -X DELETE repos/o/r/pulls/7/ccr/auto_merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh pr merge 7 --merge"))) === null,
+  "and DELETE on it, a REST merge or gh's merge after it turns it off");
+ok(kind("Bash", { command: "gh api repos/o/r/pulls/7/ccr/auto_merge" }) === null && kind("Bash", { command: "gh api repos/o/r/pulls/7/merge" }) === null && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/merge/x" }) === null, "a read of those paths, or another path below them, is none");
+ok(kind("Bash", { command: 'git commit -m "Fixes #1617; gh pr merge 12 --auto and gh pr merge --disable-auto"' }) === null && kind("Bash", { command: "git commit -m 'names gh pr merge'" }) === null && kind("Bash", { command: "echo gh pr merge 12" }) === null && kind("Bash", { command: 'git commit -m "x" && gh pr merge 12 --auto' }) === "on" && kind("Bash", { command: "gh pr merge --disable-auto" }) === "off" && kind("Bash", { command: "gh pr merge 12" }) === "off", "a commit message that names gh pr merge reads null; real calls read as before");
+ok(kind("Bash", { command: `gh api -X PUT repos/o/r/pulls/7/update-branch && ${AUTO}` }) === "on" && kind("Bash", { command: `${AUTO}; gh pr merge 7 --disable-auto` }) === "off", "on one line, the last command that does anything is what it does");
+// (a subscription, or a call that turns auto-merge off, to another pull request than the one put on auto-merge is none)
+const sub = pullNumber => call("mcp__claude-code-remote__subscribe_pr_activity", { pullNumber });
+ok(refusal(record(ORCH, sub(8), ON)) === WHY && refusal(record(ORCH, sub(7), ON)) === null && refusal(record(ORCH, call("mcp__claude-code-remote__subscribe_pr_activity", {}), ON)) === null,
+  "a subscription counts for the pull request put on auto-merge, or where it names none, never for another");
+ok(refusal(record(ORCH, ON, call("mcp__github__merge_pull_request", { pullNumber: 8 }))) === WHY && refusal(record(ORCH, ON, sh("gh pr merge 8 --disable-auto"))) === WHY && refusal(record(ORCH, sh(AUTO), sh("gh pr merge 7 --merge"))) === null,
+  "and a merge or auto-merge turned off for another pull request leaves it on");
+ok(pullOf("Bash", { command: `gh api -X PUT repos/o/r/pulls/9/update-branch && ${AUTO}` }) === 7 && pullOf("x__enable_pr_auto_merge", { pullNumber: "12" }) === 12 && pullOf("Bash", { command: "gh pr merge --auto" }) === null, "the pull request is read from the acting command or the tool's input");
+ok(kind("other__enable_pr_auto_merge") === "on" && kind("Bash", { command: "gh pr view 7" }) === null && kind("Read") === null, "a tool is read by its name's last part; any other call is none");
+ok(refusal(record(brief("Fix the bug in the parser."), ON)) === null, "a session whose brief names no orchestrator is refused nothing");
+ok(refusal(record(ORCH, ON.map(e => ({ ...e, isSidechain: true })))) === null, "a helper's calls are not the builder's");
+ok(refusal(`${record(ORCH, ON)}{"cut off`) === WHY, "a line that is no JSON is skipped");
+
+// verdict: what the hook is given
+const file = path.join(tmp, "record.jsonl");
+fs.writeFileSync(file, record(ORCH, ON));
+ok(verdict(JSON.stringify({ transcript_path: file, stop_hook_active: false })) === WHY, "the hook's input with the record's path is refused once");
+ok(verdict(JSON.stringify({ transcript_path: file, stop_hook_active: true })) === null, "at the second ask in a row the turn ends");
+ok(verdict(JSON.stringify({ transcript_path: path.join(tmp, "none.jsonl") })) === null && verdict("not json") === null && verdict("{}") === null, "no record, no input in form: the turn ends");
+ok(verdict(JSON.stringify({ transcript_path: file }), () => "x".repeat(10)) === null && MAX > 0, "the record is read through what it is given");
+
+// the program, by its exit
+const run = (input, args = []) => spawnSync(process.execPath, [script, ...args], { input, encoding: "utf8" });
+const refused = run(JSON.stringify({ transcript_path: file, stop_hook_active: false }));
+ok(refused.status === 2 && refused.stderr.includes("auto-merge"), "the program refuses with exit 2, the reason on stderr");
+ok(run(JSON.stringify({ transcript_path: file, stop_hook_active: true })).status === 0 && run("").status === 0, "and ends with 0 at the second ask and with no input");
+ok(JSON.parse(run("", ["--command"]).stdout) === COMMAND, "--command prints the hook's command");
+const settings = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "..", ".claude", "settings.json"), "utf8"));
+ok(settings.hooks.Stop.some(s => s.hooks?.some(h => h.command === COMMAND.replace(":core/scripts/", ":scripts/"))), "the core's .claude/settings.json runs it, letter for letter, as a Stop hook, from main's scripts/");
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(failed ? `${failed} failed` : "all passed");
+process.exitCode = failed ? 1 : 0;

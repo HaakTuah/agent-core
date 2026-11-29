@@ -134,14 +134,17 @@ function sourcesOf(head, list, file, problems) {
   }
   return { sources, marked };
 }
-// The whole check, from the project's root: { fail, notes }.
-function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
-  // (each run reads the commits as they stand when it starts: what an earlier run in the same process listed of "HEAD"
-  // may be another commit's)
+// What git was asked of the commits in this process, forgotten, so a reading sees them as they stand when it starts:
+// what an earlier reading listed of "HEAD" may be another commit's, which a file committed since reads as no plain file.
+export function afresh() {
   listings.clear();
   shown.clear();
   modules.clear();
   forget();
+}
+// The whole check, from the project's root: { fail, notes }.
+function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
+  afresh();
   let config;
   try { config = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch (e) {
     return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };

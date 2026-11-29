@@ -1,5 +1,6 @@
 {
   "rule": "roles/shared/work-flow.md: Lanes beside the main lane",
+  "holder": ["check: scripts/look.mjs, in part"],
   "behind": [
     11,
     "#1180"

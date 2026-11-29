@@ -15,7 +15,7 @@
 // Usage (in that clone):  node scripts/clean-merges.mjs <the pull request, as GitHub's API gives it> <its commits, the same>
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { standsFrom } from "./security-review.mjs";
+import { standsFrom } from "./review-stands.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 

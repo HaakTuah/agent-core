@@ -16,7 +16,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FINDING, codexState, codexs, flat, judge, postedBy, writersOf } from "./security-review.mjs";
+import { FINDING, codexState, codexs, flat } from "./review-codex.mjs";
+import { postedBy, writersOf } from "./review-writers.mjs";
+import { judge } from "./security-review.mjs";
 import { parseBounded } from "./guards.mjs";
 
 export const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "reports", "security-review-host");
@@ -61,7 +63,7 @@ function commitDiffers(n, said, reviews) {
   return [];
 }
 // an unresolved thread a Codex security finding opened, where the status passed with no "Security review:" posted
-// after that finding that the status counts (security-review.mjs, postedBy)
+// after that finding that the status counts (review-writers.mjs, postedBy)
 function threadsOpen(n, record) {
   if (!Array.isArray(record.threads)) return [];
   const [pull, comments, findings] = atMerge(record);
@@ -92,7 +94,7 @@ export function compareRights(rights) {
   return out;
 }
 // the two listed on purpose, as the host's answer gives them: an app's account, which writersOf() never counts, and a
-// custom role, which counts for no one (security-review.mjs, writersOf)
+// custom role, which counts for no one (review-writers.mjs, writersOf)
 const onPurpose = (answer) => answer.user?.type !== "User" || !ROLES.includes(answer.role_name);
 
 // the recordings in a folder, each as { file, record }

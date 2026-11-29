@@ -10,6 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { notDone, STEPS } from "../scripts/steps.mjs";
+import { runsRunner } from "../scripts/tests-named.mjs";
+import { MAP, NETWORK, partsCarried, readMap, runIn } from "../scripts/tests-run.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -21,14 +23,18 @@ ok(step.length === 1, "the sync's step for named inputs is there to read the cor
 const missed = notDone(root, step);
 ok(!missed.length, `the core's SECURITY.md lists its inputs under rule 5, each naming hostile tests that are there${missed.length ? `: ${missed.map(m => m.mend).join(" ")}` : ""}`);
 
-const security = read("SECURITY.md"), workflow = read(".github/workflows/tests.yml");
+const security = read("SECURITY.md"), workflow = read(".github/workflows/tests.yml"), map = readMap(read(MAP)), carried = partsCarried(workflow);
 const rule5 = /^5\. [\s\S]*?(?=^\d+\. |^#|(?![\s\S]))/mu.exec(security)?.[0] ?? "";
 const named = new Set([...rule5.matchAll(/hostile\s+tests:\s+`(tests\/hostile-[a-z-]+-test\.mjs)`/gu)].map(m => m[1]));
 const files = fs.readdirSync(path.join(root, "tests")).filter(f => /^hostile-[a-z-]+-test\.mjs$/u.test(f)).map(f => `tests/${f}`);
 ok(files.length > 0 && named.size > 0, "the core has files of hostile tests, and its rule 5 names them");
 for (const f of files) {
   ok(named.has(f), `${f} is named by an input in SECURITY.md, rule 5${named.has(f) ? "" : `. Mend: name it there, after the words "hostile tests:" of the input it tries, or take the file out`}`);
-  ok(workflow.includes(`run: node ${f}\n`), `${f} is run by the tests workflow${workflow.includes(`run: node ${f}\n`) ? "" : `. Mend: give it a step in .github/workflows/tests.yml, as the other hostile tests have`}`);
+  // (by a line of its own, or by the step of tests-run.mjs in its part of tests/parts.json, or its default there, which
+  // a job of a pull request's run carries and is not network; #1133)
+  const part = map.parts?.[f] ?? map.default;
+  const run = runIn(workflow).has(f) || (runsRunner(workflow) && !map.refused && part !== NETWORK && Boolean(carried?.has(part)));
+  ok(run, `${f} is run by the tests workflow on every pull request${run ? "" : `. Mend: run it in .github/workflows/tests.yml by the step of scripts/tests-run.mjs, as main's does, its part in ${MAP} one a job of a pull request's run carries`}`);
 }
 for (const f of named) ok(files.includes(f), `${f}, named in SECURITY.md, rule 5, is there${files.includes(f) ? "" : ". Mend: write it, or name the file that holds that input's hostile tests"}`);
 

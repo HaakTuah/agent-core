@@ -5,7 +5,8 @@
 // with, the look's own job writes (look.mjs, through host.mjs).
 import { Unread, calls, given } from "./workflow-calls.mjs";
 import { callsPosting } from "./review-caller.mjs";
-import { CONTEXT, reviewersOf, writersOf } from "./security-review.mjs";
+import { reviewersOf, writersOf } from "./review-writers.mjs";
+import { CONTEXT } from "./review-status.mjs";
 import { toMake } from "./labels.mjs";
 import { lastRun } from "./look-keep.mjs";
 import { MISSED } from "./look-kinds.mjs";
@@ -87,7 +88,7 @@ export function scanning(p, h) {
 }
 
 // Step 560: no account the call to `security-review.yml` names in `reviewers` is one the host lets write
-// (security-review.mjs's writersOf, from `h.rights`, each login's answer).
+// (review-writers.mjs's writersOf, from `h.rights`, each login's answer).
 // The accounts the project's calls to the core's security-review.yml name in `reviewers`, as written (host.mjs reads
 // their rights by these).
 export const reviewersNamed = p => [...new Set(given(p, "security-review.yml", "reviewers").flatMap(({ value }) => reviewersOf(value)))];

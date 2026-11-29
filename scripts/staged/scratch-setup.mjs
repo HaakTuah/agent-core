@@ -75,6 +75,7 @@ export function carry(project, { submodule = false } = {}) {
   json.hooks.SessionStart[0].hooks[0].command = commands.start;
   json.hooks.PreToolUse[0].hooks[0].command = commands.helper;
   json.hooks.Stop[0].hooks[0].command = commands.stop;
+  json.hooks.Stop[0].hooks[1].command = commands.report;
   put(settings, `${JSON.stringify(json, null, 2)}\n`);
   if (submodule) {
     fs.writeFileSync(path.join(project, ".gitmodules"), `[submodule "lib"]\n\tpath = lib\n\turl = https://github.com/${OWNER}/library.git\n`);

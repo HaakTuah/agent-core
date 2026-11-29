@@ -183,10 +183,13 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    adds to the floor's.
 5. **The shared scripts and workflows,** run from its `core/` copy. A new project gets its part of all this from the
    starter kit (`setup/starter-kit.md`; core archive 195); what each part is:
-   - **The hooks:** `work-saved.sh` as its work-saved hook and `helper-call.mjs` as its hook on the Agent tool (it
+   - **The hooks:** `work-saved.sh` as its work-saved hook, `helper-call.mjs` as its hook on the Agent tool (it
      refuses a call that names no model or no effort, until the call is made again with the same prompt, and the
      effort max on every call but a fork's; a helper of a type the project defines, a file `.claude/agents/<name>.md`
-     holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type).
+     holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type), and
+     `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
+     pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
+     happens").
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
      `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry

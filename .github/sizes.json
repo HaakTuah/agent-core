@@ -36,7 +36,7 @@
     ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
-    "scripts/init.mjs": { "mark": 30906, "why": "the question of a split is asked in #1098" },
+    "scripts/init.mjs": { "mark": 23567, "why": "What it writes moved to kit-files.mjs (#1098); what stays is the run alone, its options, refusals, writing and what it says is left, which whoever changes how the kit runs reads in order, each step taking what the last one gave." },
     "tests/checks-test.mjs": { "mark": 22508, "why": "the question of a split is asked in #1391" },
     "scripts/lookup-pypi.mjs": { "mark": 23147, "why": "the question of a split is asked in #1431" },
     "tests/lookup-pypi-test.mjs": { "mark": 22191, "why": "the question of a split is asked in #1431" },
@@ -118,8 +118,8 @@
       "why": "#892: the record of its caps' raises stands apart in scripts/size-raises.md; what stands is the measure of each role's start, the check of a raise and the look's due, which call each other's readers (capsOf, counted, sizesAt), and the raise check runs from the base's own copy of this one file, so a split of it would put the check's text in a file the base's copy has not."
     },
     "scripts/security-review.mjs": {
-      "mark": 39696,
-      "why": "#931: along what it reads, Codex's summary, who counts as a reviewer, what a review stands for, floor rule 3's count and the status posted."
+      "mark": 25001,
+      "why": "#931 split its parts out along what it reads (review-codex.mjs, review-writers.mjs, review-stands.mjs, review-two.mjs, review-status.mjs); what stands is its header, which says what the whole check holds and leaves to the reviews, and judge() with the verdict's steps, which read one another's results, so one who changes a step reads the rest."
     },
     "scripts/pointers.mjs": {
       "mark": 26061,

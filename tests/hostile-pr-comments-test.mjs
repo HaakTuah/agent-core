@@ -1,6 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): the comments and
 // reviews on a pull request, their bodies and authors, as GitHub's API gives them. They are read by the security-review
-// check (security-review.mjs: judge, codexState, codexs, reviewersOf, named, commentsAlone, standsFrom, whole), the
+// check (security-review.mjs: judge; its parts review-codex.mjs: codexState, codexs; review-writers.mjs:
+// reviewersOf; review-stands.mjs: named, standsFrom; review-two.mjs: commentsAlone, whole), the
 // code-review wait (code-review-wait.mjs: judge) and the size check's reader of the "Leanness check:" answer (size.mjs:
 // answered, raised, capsOf, and its run with --raise), the tools reader (tools-read.mjs: tally, said), and the late
 // findings' reader (review-marks.mjs: repliersOf, lateOf; look.mjs: lateFinding), whose replier's login goes into a
@@ -14,7 +15,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { judge as codeJudge } from "../scripts/code-review-wait.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CODEX, codexState, codexs, commentsAlone, judge, named, reviewersOf, standsFrom, status, whole } from "../scripts/security-review.mjs";
+import { CODEX, codexState, codexs } from "../scripts/review-codex.mjs";
+import { reviewersOf } from "../scripts/review-writers.mjs";
+import { named, standsFrom } from "../scripts/review-stands.mjs";
+import { commentsAlone, whole } from "../scripts/review-two.mjs";
+import { status } from "../scripts/review-status.mjs";
+import { judge } from "../scripts/security-review.mjs";
 import { lateFinding } from "../scripts/look.mjs";
 import { lateOf, repliersOf } from "../scripts/review-marks.mjs";
 import { answered as answeredBy, capsOf, raised as raisedBy, whoseOf } from "../scripts/size.mjs";
