@@ -58,7 +58,8 @@ jobs:
         env:
           CONFIG: ${{ inputs.config || '.github/versions.json' }}
           SCRIPT: ${{ inputs.config && format('{0}scripts/versions.mjs', env.CORE_AT) || 'scripts/versions.mjs' }}
-        run: node "$SCRIPT" "$CONFIG" --issues > "$RUNNER_TEMP/behind.json"
+          PRINTER: ${{ inputs.config && format('{0}scripts/printer.mjs', env.CORE_AT) || 'scripts/printer.mjs' }}
+        run: node "$PRINTER" node "$SCRIPT" "$CONFIG" --issues > "$RUNNER_TEMP/behind.json"
       - name: An issue for each, unless one is open
         env:
           GH_TOKEN: ${{ github.token }}

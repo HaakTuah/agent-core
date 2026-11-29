@@ -94,26 +94,39 @@ const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !/^::(
   const SCRIPT = /scripts\/[\w.-]+\.(?:mjs|sh)$/u, THE_PRINTER = /scripts\/printer\.mjs$/u;
   // (the steps a job with no Node runs, where no printer can run, each with why)
   const UNPRINTED = { "preview.yml": "a job of bash alone that sets up no Node, whose site-publish.sh prints its own fixed words, commit names and git's" };
+  // (a program named by a variable alone, "$SCRIPT", is read as the script the step's, job's or workflow's env names in
+  // its value; one no env gives is counted as unprinted, since what it runs cannot be read)
+  const UNKNOWN = "scripts/a-variable-no-env-gives.mjs";
+  const named = (text, env) => {
+    const variable = /^\$\{?(\w+)\}?$/u.exec(text)?.[1];
+    if (!variable) return text;
+    if (!Object.hasOwn(env, variable)) return UNKNOWN;
+    return String(env[variable]).match(/[^\s'"]*scripts\/[\w.-]+\.(?:mjs|sh)/gu)?.at(-1) ?? String(env[variable]);
+  };
   /** Each command of a step's run that starts a script of the core with Node or bash other than through the printer:
-   *  directly, or behind an array the run fills with the printer (`printed=(node .../scripts/printer.mjs)`). */
-  const unprinted = run => {
+   *  directly, behind a variable its env gives, or behind an array the run fills with the printer
+   *  (`printed=(node .../scripts/printer.mjs)`). */
+  const unprinted = (run, env = {}) => {
     const commands = bashCommands(run);
     const arrays = new Set(commands.flat().map(w => /^(\w+)=\(node\s*"?(\S+)\)$/u.exec(w.text)).filter(m => m && THE_PRINTER.test(m[2].replace(/"$/u, ""))).map(m => `\${${m[1]}[@]}`));
-    return commands.filter(words => words.some((w, i) => /^(?:node|bash|sh)$/u.test(w.text) && SCRIPT.test(words.slice(i + 1).find(x => !x.text.startsWith("-"))?.text ?? "")
-      && !THE_PRINTER.test(words.slice(i + 1).find(x => !x.text.startsWith("-"))?.text ?? "")
-      && !words.slice(0, i).some(x => THE_PRINTER.test(x.text) || arrays.has(x.text)))).map(words => words.map(w => w.text).join(" "));
+    const program = (words, i) => named(words.slice(i + 1).find(x => !x.text.startsWith("-"))?.text ?? "", env);
+    return commands.filter(words => words.some((w, i) => /^(?:node|bash|sh)$/u.test(w.text) && SCRIPT.test(program(words, i))
+      && !THE_PRINTER.test(program(words, i))
+      && !words.slice(0, i).some(x => THE_PRINTER.test(named(x.text, env)) || arrays.has(x.text)))).map(words => words.map(w => w.text).join(" "));
   };
   ok(unprinted('node "$CORE_AT"scripts/checks.mjs copies').length === 1 && unprinted("out=$(bash core/scripts/site-publish.sh pr-1)").length === 1 && unprinted("timeout 9 node -e 0 && env A=b node $ROOT/scripts/x.mjs").length === 1
     && !unprinted('node "$CORE_AT"scripts/printer.mjs node "$CORE_AT"scripts/checks.mjs copies').length && !unprinted('printed=(node "$R/scripts/printer.mjs")\nenv A=b timeout 9 "${printed[@]}" node "$R/scripts/x.mjs" > f').length
-    && unprinted('other=(node "$R/scripts/printer.mjs")\n"${printed[@]}" node "$R/scripts/x.mjs"').length === 1 && !unprinted("node tests/a-test.mjs && git show HEAD:scripts/size.mjs").length,
-    "the reader: a script run directly, in a command's output or behind env and timeout is found, one behind the printer or an array filled with it is not, nor a test or a script git only shows");
+    && unprinted('other=(node "$R/scripts/printer.mjs")\n"${printed[@]}" node "$R/scripts/x.mjs"').length === 1 && !unprinted("node tests/a-test.mjs && git show HEAD:scripts/size.mjs").length
+    && unprinted('node "$SCRIPT" a > f', { SCRIPT: "${{ inputs.c && format('{0}scripts/x.mjs', env.CORE_AT) || 'scripts/x.mjs' }}" }).length === 1 && unprinted('node "$S" a').length === 1
+    && !unprinted('node "$P" node "$SCRIPT" a', { P: "core/scripts/printer.mjs", SCRIPT: "scripts/x.mjs" }).length && !unprinted('node "$T"', { T: "tests/a-test.mjs" }).length,
+    "the reader: a script run directly, in a command's output, behind env and timeout, behind a variable its env names it in or one no env gives is found; one behind the printer, named or by a variable, or an array filled with it is not, nor a test or a script git only shows");
   const found = [], steps = { read: 0, unread: [] };
   for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter(f => /\.ya?ml$/u.test(f)).sort()) {
     const workflow = parseYaml(fs.readFileSync(path.join(root, ".github/workflows", file), "utf8"));
     for (const [id, job] of Object.entries(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
       if (typeof step.run !== "string") continue;
       steps.read++;
-      try { for (const command of unprinted(step.run)) if (!UNPRINTED[file]) found.push(`${file} ${id}: ${command}`); } catch (e) { steps.unread.push(`${file} ${id}: ${e.message}`); }
+      try { for (const command of unprinted(step.run, { ...workflow.env, ...job.env, ...step.env })) if (!UNPRINTED[file]) found.push(`${file} ${id}: ${command}`); } catch (e) { steps.unread.push(`${file} ${id}: ${e.message}`); }
     }
   }
   ok(steps.read > 100 && !steps.unread.length && !found.length,

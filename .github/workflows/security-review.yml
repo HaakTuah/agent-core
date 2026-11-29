@@ -374,9 +374,10 @@ jobs:
             echo "The pull request is closed or a draft: nothing to say."
             exit 0
           fi
-          jq -r '.status | "\(.state): \(.description)"' "$d/out.json"
+          # (what the scripts wrote to their files is printed through the printer too, as their own output is)
+          jq -r '.status | "\(.state): \(.description)"' "$d/out.json" | "${printed[@]}" cat
           # (a summary of Codex's it cannot read: the check's own fixed words, never the comment's)
-          if jq -e '.warning' "$d/out.json" > /dev/null; then echo "::warning::$(jq -r '.warning' "$d/out.json")"; fi
+          if jq -e '.warning' "$d/out.json" > /dev/null; then jq -r '"::warning::\(.warning)"' "$d/out.json" | "${printed[@]}" cat; fi
           if ! jq '.status' "$d/out.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then
             echo "::error::FAIL the security-review status of $sha could not be posted: the host refused it or gave no answer within 20 seconds (its error, if any, is above), so the code-review status was not posted either. Mend: where no error shows above (the 20 seconds ran out), or it is a lost connection, a 5xx or a rate limit, run this job again from the pull request's checks; otherwise mend what it names, then run it again."
             false
@@ -384,7 +385,7 @@ jobs:
           # the second status, code-review, as worked out above
           # (a fault in posting it warns and leaves the job as green as the security-review status left it)
           if [ -f "$d/code.json" ]; then
-            if jq -r '.status | "\(.state): \(.description)"' "$d/code.json" \
+            if jq -r '.status | "\(.state): \(.description)"' "$d/code.json" | "${printed[@]}" cat \
               && jq '.status' "$d/code.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then :
             else echo "::warning::the code-review status could not be written: its post failed"; fi
           fi
