@@ -61,8 +61,8 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const wrong = [yesOf({ paths: floor, body: pr("> Queue it, and my yes is given for the floor."), texts }), yesOf({ paths: floor, body: pr(said), texts: [] }), yesOf({ paths: floor, body: pr("Queue it from its current text") , texts }), yesOf({ paths: floor, body: pr(said, "Builds the floor change."), texts })];
   ok(wrong.every(w => w.mend && mended(`FAIL ${w.mend}`)) && /no line it quotes/.test(wrong[0].mend) && /no line it quotes/.test(wrong[1].mend) && /quotes nothing/.test(wrong[2].mend) && /names no issue/.test(wrong[3].mend),
     "words not on the issue, words found only in a text of an account without the higher right, a yes not quoted with >, and no issue named each fail, saying the mend");
-  ok(yesOf({ paths: [], body: "x", texts: [] }).note && yesOf({ paths: floor, body: pr("> Not on the issue."), texts, read: false }).note && yesOf({ paths: floor, body: pr(said), texts, read: false }).note?.startsWith("the owner's yes is quoted"),
-    "a change of no such file is asked nothing; where a text or a right could not be read the line is said, never failed, and a quote found in what was read still passes");
+  ok(yesOf({ paths: [], body: "x", texts: [] }).note && mended(`FAIL ${yesOf({ paths: floor, body: pr("> Not on the issue."), texts, read: false }).mend}`) && yesOf({ paths: floor, body: pr(said), texts, read: false }).note?.startsWith("the owner's yes is quoted"),
+    "a change of no such file is asked nothing; where the texts could not be read whole a quote not found fails, saying the mend, and a quote found in what was read still passes");
   ok(issuesOf("Fixes #548. Part of #545, closes #12, resolved #7, Fixes #548").join() === "548,545,12" && issuesOf("See #3 and #4.").length === 0, "the issues a description names as its own, at most three, each once; one only mentioned is none");
   ok(found("my yes for […] is given", [readable("my yes for the floor is given")]) && !found("my yes for […] is given", [readable("my yes for"), readable("is given")]) && !found("[…]", [readable("x")]), "the pieces of a quote stand in one text, and a quote of marks alone is none");
   const later = [readable("We will look at this later.")];
@@ -113,8 +113,8 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     "a text whose editors run past the host's first hundred, are not given, or are none though it was edited, is unread, never counted", JSON.stringify([many, blank]));
   const full = Array.from({ length: 100 }, (_, i) => ({ user: { login: "keeper" }, body: `> the owner's note ${i}`, node_id: `N_${i}` }));
   const long = textsOf("o/r", [9], (route, query) => (/comments\?per_page=100&page=\d$/.test(route) ? full : edited()(route, query)));
-  ok(!long.read && long.texts.length === 301 && yesOf({ paths: floor, body: pr("> owner's note 7"), texts: long.texts, read: long.read }).note?.startsWith("the owner's yes is quoted") && yesOf({ paths: floor, body: pr("> a line not read"), texts: long.texts, read: long.read }).note,
-    "comments past the pages read leave it unread, their texts asked of the host a hundred at a time: a quote found in them still passes, one not found is said, never failed", `${long.read} ${long.texts.length}`);
+  ok(!long.read && long.texts.length === 301 && yesOf({ paths: floor, body: pr("> owner's note 7"), texts: long.texts, read: long.read }).note?.startsWith("the owner's yes is quoted") && /stands word for word in what one run reads of #9: each issue's description and its first 300 comments[\s\S]*Mend: quote the owner's yes from a text among those/.test(yesOf({ paths: floor, body: pr("> a line not read"), texts: long.texts, read: long.read }).mend ?? ""),
+    "comments past the pages read leave it unread, their texts asked of the host a hundred at a time: a quote found in them still passes, one not found fails, saying what one run reads", `${long.read} ${long.texts.length}`);
   // a read the host does not answer fails where no quote is found, naming what went unread, so a cause that leaves every
   // read unread shows in the run; a whole read passes a quote found and fails one not found
   const whole = textsOf("o/r", [9], edited());
@@ -124,9 +124,9 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const shut = [textsOf("o/r", [9], (route, query) => (route === "graphql" ? null : edited()(route, query))), textsOf("o/r", [9], (route, query) => (route.endsWith("/permission") ? null : edited()(route, query))), textsOf("o/r", [10], edited())];
   ok(shut.every(got => !got.read && got.refused.length > 0 && /did not answer this run's reads of [^.]+, so neither the owner's yes nor a design check's statement could be read whole\. Mend:/.test(yesOf({ paths: floor, body: pr("> a line not read"), ...got }).mend ?? "")),
     "edits, an account's right or an issue the host does not answer fail a quote not found, naming what was not read, with its mend", JSON.stringify(shut.map(g => g.refused)));
-  ok(yesOf({ paths: floor, body: pr("> my yes, as a maintainer"), ...shut[1], texts: whole.texts }).note?.startsWith("the owner's yes is quoted") && /did not answer this run's reads of the design check's merge base/.test(yesOf({ paths: floor, body: pr("> x y z", "No issue"), texts: [], refused: ["the design check's merge base"] }).mend ?? "")
+  ok(yesOf({ paths: floor, body: pr("> my yes, as a maintainer"), ...shut[1], texts: whole.texts }).note?.startsWith("the owner's yes is quoted") && /names no issue\. Mend: name the issue[\s\S]*did not answer this run's reads of the design check's merge base/.test(yesOf({ paths: floor, body: pr("> x y z", "No issue"), texts: [], refused: ["the design check's merge base"] }).mend ?? "")
     && many.refused.includes("a text's editors") && long.refused.length === 0,
-    "a quote found still passes; a design check's read not answered fails before the mend for an issue not named; comments past the pages read are a bound, not a refusal");
+    "a quote found still passes; where no issue is named, the mend asks for one and says what the design check's read left unanswered; comments past the pages read are a bound, not a refusal");
 }
 // a yes taken as obvious names the comment that holds the stand-in's verdict, and never one the floor keeps (pr-obvious.mjs; #1632)
 {
