@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: No stopgaps",
   "mark": "goes",
-  "why": "the design check reads it; no check can"
+  "why": "the design check reads it; no check can",
+  "noForm": "whether something is built for the meantime, or a lever comes without its counterweight, is a reading of the change against the finished game, which no file sets out; a mark in the code such as a TODO would fail a named bridge the rule allows and miss a stand-in that carries none"
 }

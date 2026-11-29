@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: A game's own scene is no desktop program's window",
+  "mark": "goes",
+  "why": "it narrows tasks/screens.md point 15 for a game's playing scene, and the critique and the pictures at each window size, which hold that point, read it",
+  "noForm": "point 15 itself has no check, only the critique and the pictures, so its exception has none to narrow; and which screen is a game's playing scene and which its menus and settings is a reading of the game, where no file names them"
+}

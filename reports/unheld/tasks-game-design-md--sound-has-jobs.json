@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Sound has jobs",
   "mark": "goes",
-  "why": "the critique asks it; no check holds it"
+  "why": "the critique asks it; no check holds it",
+  "form": "with \"Nothing is told by sound alone\" (its file in reports/unheld/): \"the game's list of sounds gives each sound with a job its voice, a name the builder writes, and no job has two voices\", which a check reads exactly from the list; it changes what the rule asks (the same list), so it goes to the owner with that one (#1118, point 2); whether the sounds given one voice sound alike, whether a sound sounds as its job asks, and whether the music leaves the sounds clear, stay the owner's taste and the critique's"
 }

@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Nothing is told by sound alone",
   "mark": "goes",
-  "why": "the critique asks it; no check holds it"
+  "why": "the critique asks it; no check holds it",
+  "form": "with \"Sound has jobs\" (its file in reports/unheld/): \"a game lists each sound it plays in one file its manifest names, each with its job, `confirm`, `warn`, `change` or `none`, and, for each with a job, the sign the screen shows with it\", which a check reads exactly against the sound files the game ships; it changes what the rule asks (a fixed list, where today the builder pairs a sound with a sign in any way), so it goes to the owner (#1118, point 2); whether the screen shows the sign at all, and at the same moment, which the list only declares, and whether a sound marked `none` tells nothing, stay a reading"
 }

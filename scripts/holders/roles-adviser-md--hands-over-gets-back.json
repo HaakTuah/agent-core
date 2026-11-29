@@ -1,0 +1,5 @@
+{
+  "rule": "roles/adviser.md: Hands over, gets back",
+  "holder": "describes",
+  "behind": ["#492"]
+}
