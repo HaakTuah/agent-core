@@ -26,10 +26,11 @@ ok(own.length === 0, "no other script of the core writes the form's text as scri
 
 // (the setting, too, is written once: a script that runs git takes SAFE and adds its own after it; reading.mjs alone
 // writes SAFE's text out, since a hook hands it to node as plain text, with nothing beside it to import, #1696)
-const ALONE = "reading.mjs", setting = /["'`]core\.fsmonitor\b/u, writes = [];
+const ALONE = "reading.mjs", setting = /["'`]core\.fsmonitor\b/iu, writes = [];
 for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs" && f !== ALONE)) if (setting.test(fs.readFileSync(path.join(scripts, name), "utf8"))) writes.push(name);
-ok(writes.length === 0, "no other script of the core writes git's fsmonitor setting out, in its arguments or its environment: each takes SAFE from scripts/revision.mjs", writes.join(", "));
-ok(fs.readFileSync(path.join(scripts, ALONE), "utf8").includes(SAFE.map(a => JSON.stringify(a)).join(", ")), `${ALONE}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them`);
+ok(writes.length === 0, "no other script at the top of scripts/ writes git's fsmonitor setting out, in its arguments or its environment: each takes SAFE from scripts/revision.mjs", writes.join(", "));
+const call = `spawnSync("git", ["--no-optional-locks", ${SAFE.map(a => JSON.stringify(a)).join(", ")}, `;
+ok(fs.readFileSync(path.join(scripts, ALONE), "utf8").includes(call), `${ALONE}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, call);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

@@ -1,7 +1,7 @@
 // How the core's scripts read a git revision they are given, written once (#760): the form a revision's name must
 // have, so that no option or path reaches git, and the settings git runs with, so that no command of the project's git
-// settings runs as it reads: every script of the core that turns them off takes them, save reading.mjs, which stands
-// alone (#1696). A script that needs more of git's settings off adds them after these. It imports nothing.
+// settings runs as it reads: every script at the top of scripts/ that turns them off takes them, save reading.mjs,
+// which stands alone; work-saved.sh, a shell script, and staged/scratch-reader.mjs write their own (#1696). A script that needs more of git's settings off adds them after these. It imports nothing.
 //
 //   import { REVISION, SAFE } from "./revision.mjs";
 

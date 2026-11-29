@@ -55,7 +55,9 @@ const git = (args, cwd, env) => raw(args, cwd, env).trim();
 // them off: revision.mjs's settings and the hooks after them, each "-c key=value" given through git's environment. A
 // filter of the project's own, which would run on `git add`, cannot be turned off so: the kit refuses a project whose
 // own settings hold one, before it adds anything (`filtered`, below).
-const GUARDS = [...SAFE, "-c", "core.hooksPath=/dev/null"].filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
+const SETTINGS = [...SAFE, "-c", "core.hooksPath=/dev/null"];
+if (SETTINGS.some((a, i) => i % 2 === 0 && a !== "-c")) throw new Error("revision.mjs's SAFE holds more than \"-c key=value\" pairs, which init.mjs gives git through its environment. Mend: keep SAFE to such pairs, or give init.mjs the rest as git's own arguments");
+const GUARDS = SETTINGS.filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
 const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: String(GUARDS.length), ...Object.fromEntries(GUARDS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) });
 
 // What the script makes itself, beside the templates' files: none of these may exist either.
