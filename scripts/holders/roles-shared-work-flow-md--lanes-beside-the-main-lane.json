@@ -1,4 +1,7 @@
 {
   "rule": "roles/shared/work-flow.md: Lanes beside the main lane",
-  "behind": [11]
+  "behind": [
+    11,
+    "#1180"
+  ]
 }

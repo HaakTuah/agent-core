@@ -63,7 +63,7 @@ function named(text, strict) {
 }
 // What a line waits on beyond the issues it names: its words with each reference ("#n", "#n's points 1 to 3") and the
 // words that join them taken out; a line whose words keep anything else (a hold, the owner's word) still waits.
-const beyond = words => String(words).replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ").replace(/\b(?:and|after|then|or)\b|[,;.]/gu, " ").trim();
+const beyond = words => String(words).replace(/#\d{1,9}(?:'s\s+points?\s+[\d\s,]+(?:(?:to|and)\s+\d+)?)?/gu, " ").replace(/\b(?:and|after|then|or)\b|[,;.]/giu, " ").trim();
 
 // What a line waits on, read in its two forms: { waits, after }, `after` the numbers each clause (up to a ";") names
 // after the word "after", `waits` the rest.
@@ -71,8 +71,8 @@ function waitsOf(words) {
   const waits = [], after = [];
   for (const clause of String(words).split(";")) {
     const at = clause.search(/\bafter\b/iu);
-    waits.push(...numbers(at < 0 ? clause : clause.slice(0, at)));
-    if (at >= 0) after.push(...numbers(clause.slice(at)));
+    for (const n of numbers(at < 0 ? clause : clause.slice(0, at))) waits.push(n);
+    if (at >= 0) for (const n of numbers(clause.slice(at))) after.push(n);
   }
   return { waits: [...new Set(waits)], after: [...new Set(after)] };
 }
