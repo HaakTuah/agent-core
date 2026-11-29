@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: worst first",
+  "mark": "goes",
+  "why": "the look's cleaning issue lists the files in that order, and its builder takes the first"
+}

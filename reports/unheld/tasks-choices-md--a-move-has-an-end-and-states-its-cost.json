@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: A move has an end and states its cost",
+  "mark": "check",
+  "why": "neither the state report nor the look reads a move in steps (#548): with a label for a move's issue, the look could keep an issue for one with no step merged in 30 days, in part; the cost its last pull request states stays the review's"
+}

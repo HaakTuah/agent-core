@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: Every move passes the same gates",
+  "mark": "case",
+  "why": "joined with #515 days ago and not yet met; which PRs move code cannot be read without guessing, so the case stack-choice could read it once a move is staged"
+}

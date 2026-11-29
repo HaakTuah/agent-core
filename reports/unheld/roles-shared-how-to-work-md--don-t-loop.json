@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: Don't loop",
+  "mark": "move",
+  "why": "binds once an approach failed twice: to `tasks/roles.md`, beside \"Escalation\", which it leads to",
+  "form": "where one check of the host's fails on two heads of a pull request in a row, the next push's commit message holds a line \"Tried:\" naming what the two tried, the brief it would take to escalation (tasks/roles.md): a check that reads a pull request's check runs by head, as the host gives them, beside its commits' messages reads exactly a third head pushed after two such failures with no such line, in part, since an approach that fails on the session's own machine before any push, and whether the third push takes another approach, stay a reading; it changes what the rule asks (a failure seen twice on the host leaves a fixed line in the next commit, where today what was tried is written down wherever the session writes it), so it goes to the owner (#1118, point 2)"
+}

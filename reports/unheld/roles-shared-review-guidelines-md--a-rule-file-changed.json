@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A rule file changed",
+  "mark": "move",
+  "why": "binds only where a rule file changes: to a module `scripts/reading.mjs --changed` prints for such a PR"
+}

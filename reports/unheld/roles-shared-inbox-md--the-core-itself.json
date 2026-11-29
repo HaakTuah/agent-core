@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: The core itself",
+  "mark": "move",
+  "why": "binds when a fault in the core is met: the core's README, \"Reporting to the core\", already says it",
+  "form": "held in part by .github/workflows/core.yml, the rule as it stands: a project's change whose copy of the core is not the core's repository, whole and unchanged, at the commit its manifest pins fails, so the copy is changed in the core alone; whether a fault, idea or question about the core was filed there, as the README's \"Reporting to the core\" says, and that a weakness was not (floor rule 9), stay a reading, since what a session meets leaves no mark until it files"
+}

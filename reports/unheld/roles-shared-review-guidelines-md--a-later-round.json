@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A later round",
+  "mark": "goes",
+  "why": "restates floor rule 8, \"Nothing is reviewed twice\", and point 6 of `tasks/reviews.md`",
+  "noForm": "what a later round reads, and whether a point is something new about work the reviewer already saw, are readings of the review's text: review-rounds.mjs counts the rounds and findingPaths reads the files a finding names, but a finding on a file the fix left unchanged is allowed where it blocks, so neither reads the breach; past the third round, letting a merge pass a blocking finding where its code is unchanged would need the status to tell a new point from an old one, and one a failing test shows from any other, which it could only guess"
+}

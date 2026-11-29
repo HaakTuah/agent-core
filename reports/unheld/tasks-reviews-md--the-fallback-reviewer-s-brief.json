@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: The fallback reviewer's brief",
+  "mark": "describes",
+  "why": "it lists what point 2's brief holds; `tasks/helpers.md`, \"A brief is written as a rule is\", binds its writing"
+}

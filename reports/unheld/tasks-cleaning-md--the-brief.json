@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: The brief",
+  "mark": "check",
+  "by": "#558",
+  "why": "an audit's pull request that changes more than its report and the baseline's line of the audit is read exactly: the reader changed nothing"
+}

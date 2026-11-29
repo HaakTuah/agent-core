@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Every game says what it is for, on one page",
+  "mark": "check",
+  "by": "project",
+  "why": "the *game page* is read exactly where the manifest names it: the game project's own check of its headings"
+}

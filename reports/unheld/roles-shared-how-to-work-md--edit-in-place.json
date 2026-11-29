@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: Edit in place",
+  "mark": "goes",
+  "why": "three words a reader cannot act on without a guess; the tools edit in place by default",
+  "noForm": "the three words name no act a check could tell from its breach: the one reading a check could see, a changed copy of a file written beside it, is \"Keep it lean\"'s \"old\" copy and \"One fact, one place\"'s, which the copies check (scripts/copies.mjs) reads where the copy runs past its window; any other reading (a file rewritten whole, a rename, a new file beside an old one) turns on why it was made"
+}

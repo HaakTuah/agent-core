@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: One current text",
+  "mark": "move",
+  "why": "binds whoever adds a note that changes an issue: to the module read when an issue is filed or noted",
+  "form": "every note in the owner's voice on an issue (one from the owner's account with no agent's attribution line, or opening \"From a chat session with the owner\" or \"From the owner's design session\") either says at its top \"This is the issue's current text.\", or says the description above was updated in the same step and is the issue's current text, or opens its body \"This changes nothing the issue asks.\": a check that reads an open issue's notes, as scripts/labels.mjs reads a queued one's, reads exactly a note with none of the three, in part, since whether a note that says it changes nothing does change what the issue asks stays a reading; it changes what the rule asks (a note that changes nothing says so in fixed words, where today only one that changes what the issue asks is bound), so it goes to the owner (#1118, point 2); labels.mjs's list of a queued issue with three notes or more in the owner's voice after its current text reads a count, not the breach, so it is no holder of this rule"
+}

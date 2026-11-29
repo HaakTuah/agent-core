@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: a package that binds the code to one platform, swapped for one that does not",
+  "mark": "goes",
+  "why": "says only that such a swap is ordinary cleaning, which nothing else denies"
+}

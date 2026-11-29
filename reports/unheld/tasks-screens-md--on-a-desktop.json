@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/screens.md: On a desktop",
+  "mark": "goes",
+  "why": "binds only a desktop program, of which the owner has none yet"
+}

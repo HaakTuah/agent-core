@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: A reviewer, the security reviewer too, that gave the last three PRs it was asked on no review",
+  "mark": "goes",
+  "why": "scripts/review-record.mjs counts answers; the rule only saves waiting"
+}

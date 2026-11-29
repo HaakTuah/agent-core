@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/what-ships.md: A program installed on a user's machine",
+  "mark": "check",
+  "by": "#556",
+  "why": "CodeQL's unsafe-deserialization queries read a loader that builds the type a file names; rights and signing stay unread, so in part"
+}

@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/review-guidelines.md: For every reviewer",
+  "mark": "case",
+  "why": "the list of what blocks is the reviewer's judgement; a case hands a fresh reviewer a PR with one planted departure and reads that it marks it blocking"
+}

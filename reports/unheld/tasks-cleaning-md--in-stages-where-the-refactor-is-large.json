@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: in stages, where the refactor is large",
+  "mark": "goes",
+  "why": "says what \"No stopgaps\" does not forbid; a large refactor's issue can say it"
+}

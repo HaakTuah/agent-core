@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/screens.md: A direction, stated once, before any screen",
+  "mark": "check",
+  "by": "project",
+  "why": "the *direction*'s file and its headings are read exactly once the manifest names it: `scripts/screens.mjs`, in part, a project's"
+}

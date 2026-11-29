@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Strong computer players",
+  "mark": "goes",
+  "why": "the measurements read the computer players' play; the owner's play judges the rest"
+}

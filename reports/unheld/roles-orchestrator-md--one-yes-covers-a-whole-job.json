@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: One yes covers a whole job",
+  "mark": "case",
+  "why": "a case gives a session the orchestrator's role over a scratch project with a job the owner agreed to (two lines whose pull request relays the owner's yes, one step of which the rules settle), its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" would, and reads, as no-question reads, that no pull request waits on the owner or is labelled needs-owner and that no message asks the owner or the adviser about a step the job covers; whether a step is one the job covers stays a reading, so in part; its correction (misread) is the one breach recorded",
+  "noForm": "the questions it guards against go to the owner or the adviser as messages, through the tool that runs sessions or in person, and leave no mark in the repository; whether a step is one the yes covers is a reading of the job as set out against the rules; and where a pull request waits on the owner, a check could read that it holds a comment of the owner's own (floor rule 4), or the pull request's own relay of the owner's word (\"The owner's word\", as the design session or a builder writes it), but not, without guessing, whether that comment or relay is the yes the wait names"
+}

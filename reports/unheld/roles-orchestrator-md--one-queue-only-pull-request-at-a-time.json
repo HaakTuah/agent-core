@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: One queue-only pull request at a time",
+  "mark": "check",
+  "by": "#1626",
+  "why": "the rule as worded is read exactly by the scheduled look while a lease stands (scripts/lease.mjs): two or more open pull requests from the repository's own branches whose commits name the lease's session (as scripts/built-itself.mjs reads them) and whose list of files is the progress file alone, in part, since a tool that writes no session line, a pull request opened and closed between two looks, and, after a hand-over, a pair of which an earlier holder of the lease opened one stay unread; not built in #1118's batch 4, since a reader new to the look is named, with its limits, in SECURITY.md's entry, a file another lane held then"
+}

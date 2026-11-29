@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: Other ideas are cheap to file",
+  "mark": "move",
+  "why": "binds when an idea is filed: to the module read then, beside the stand-in's verdicts",
+  "form": "held in part by scripts/labels.mjs, the rule as it stands: the mark stand-in-yes on a queued idea whose newest verdict is the stand-in's sure yes, until a note in the owner's voice follows it (save in the core's own repository, where no verdict queues an idea), and, since the sweep's seventh batch, an open idea whose newest verdict is the stand-in's sure no with no note in the owner's voice after it (\"a no closes it\"), each listed on the scheduled look with its mend; whether a yes was queued last, whether each verdict says why, and whether an idea is filed in a line, stay a reading; \"at most a couple per task\" could be held as \"at most two ideas per task, each naming it on its line Found while:\", which a check counting the open and closed issues an agent filed by the task that line names reads exactly, but it changes what the rule asks (a fixed count and a task named by its issue, where today \"a couple\" and \"Found while:\" name it in any words), so it goes to the owner (#1118, point 2)"
+}

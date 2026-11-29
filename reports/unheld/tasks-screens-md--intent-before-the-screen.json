@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/screens.md: Intent before the screen",
+  "mark": "check",
+  "by": "project",
+  "why": "a PR that changes a screen with no three lines under the heading the critique reads is read exactly: `scripts/screens.mjs`, a project's"
+}

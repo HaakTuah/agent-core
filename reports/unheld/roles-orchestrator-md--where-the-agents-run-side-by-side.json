@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: Where the agents run side by side",
+  "mark": "move",
+  "why": "binds only on the server the owner set up: to `setup/server.md`, read there",
+  "noForm": "the sessions, their clones and their states live on the machine the owner set up and in the tool that runs them, not in the repository or on the host, so a project's checks cannot see whether two sessions share a clone or one was started outside the tool; a check on that machine would be something running on the owner's computer, which floor rule 8 allows only where the owner starts it; and a wake on a session's change of state leaves the same nothing as a session that never changed"
+}

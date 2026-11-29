@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: The computer players never cheat",
+  "mark": "check",
+  "by": "project",
+  "why": "a game's own test that compares what the computer players are shown with what the game shows a person, the one that holds \"Readable by every player\""
+}

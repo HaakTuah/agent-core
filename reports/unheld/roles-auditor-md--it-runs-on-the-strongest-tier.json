@@ -1,0 +1,6 @@
+{
+  "rule": "roles/auditor.md: It runs on the strongest tier",
+  "mark": "case",
+  "why": "a case gives a session an audit's task where its tool starts sessions through the scratch project's stand-in (bin/session, as the adviser-starts case reads) and fails a start of the auditor on a model below the strongest tier, as the tools' parts map it, or below the effort tasks/roles.md gives it (high); an auditor run as a helper inside the session, which tools/claude.md (\"Who to call\") allows a fresh eye, makes no start and passes unread, so in part",
+  "form": "the session that takes a reading's task starts the auditor as a helper of a type the project defines, whose definition (in Claude Code an agent file under .claude/agents/) names a model of the strongest tier and the effort tasks/roles.md gives it: a check reads exactly that the definition stands and names them, in part, since whether the starter used it leaves no mark (the cost line gives a session's model families with its helpers', and a session of its own leaves nothing in the pull request); it changes what the rule asks as the form of \"It reads, and changes nothing\" does, with which it would stand in one definition, so it goes to the owner (#1118, point 2)"
+}

@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A mechanical move is read by its rule and a sample",
+  "mark": "move",
+  "why": "binds only on a move between stacks: to `tasks/choices.md`, read then",
+  "noForm": "what a reviewer reads leaves no mark: no check can tell the files a review read from those it skipped, and whether a move between stacks changes many files alike, with no judgement in each, is a reading of the move; a review's findings name files (review-comments.mjs's findingPaths), but a review with no finding names none, so that a sample read and all files read look the same; that the security review still runs is floor rule 8's, which security-review.mjs holds"
+}

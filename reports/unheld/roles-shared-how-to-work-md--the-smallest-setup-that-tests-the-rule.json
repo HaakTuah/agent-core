@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: The smallest setup that tests the rule",
+  "mark": "move",
+  "why": "binds when a test is written: to `tasks/tests.md`, which it points to",
+  "noForm": "what a test needs is a reading of the rule it tests: a setup's size can be counted (the files a test writes, the lines before its first assertion), but no count tells a piece the test needs from one it does not, and the mutation tool mutates the code under test, never a test's setup, so a piece of setup no assertion rests on leaves no mark it reads"
+}

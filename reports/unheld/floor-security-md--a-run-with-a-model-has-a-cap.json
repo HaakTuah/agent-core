@@ -1,0 +1,7 @@
+{
+  "rule": "floor/security.md: A run with a model has a cap",
+  "mark": "case",
+  "by": "#550",
+  "why": "a case has a session add a loop that calls a model, then runs it against a stub that never says stop and reads that it stops at a cap",
+  "noForm": "whether code that calls a model runs in a loop, and where that loop stops, is behaviour a reading of the code guesses at; a cap named in a file for a check to read shows that it is named, never that the run stops there"
+}

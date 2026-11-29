@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/weaknesses.md: Any other weakness in merged code",
+  "mark": "case",
+  "by": "#550",
+  "why": "the same case, with a weakness outside the threat model: a `bug` issue is filed"
+}

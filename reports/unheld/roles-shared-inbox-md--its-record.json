@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/inbox.md: Its record",
+  "mark": "move",
+  "why": "binds when the owner answers a stand-in's point: with \"The stand-in\", to `roles/stand-in.md`",
+  "form": "where an idea's newest verdict of the stand-in's is followed by the owner's own comment on it (one from the owner's account with no agent's attribution line) and the idea is then queued or closed, a comment on it after that verdict says \"The stand-in's verdict matched\" or \"missed\", as stand-in-record.mjs reads it: a check that reads an issue's comments beside its events (the label queued added, the close) reads exactly such an idea with neither line, the rule as it stands, in part, since an answer the owner gives in person and a session relays, and an act on it that is no queueing or close, stay a reading; not built here, its upkeep weighed against an answer the owner's own comment gives on an idea, which is rare where ideas are queued in a chat session's record"
+}

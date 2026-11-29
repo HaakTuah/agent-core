@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: A move that pays is built in steps; one that must happen at once is capped",
+  "mark": "case",
+  "why": "joined with #515 days ago and not yet met; the case stack-choice could read a move queued in steps"
+}
