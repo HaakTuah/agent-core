@@ -57,15 +57,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      a regular file, read by the manifest's reader (`scripts/core-path.mjs`), which here refuses a link where the
      manifest's other readers follow one, past which, or where it is a link, it is read as no rules file; and of the
      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
-     such file, the whole suite runs; and of the files of each open pull request as GitHub lists them, which the look's reader of a ready pull request and an open one
-     ahead of it that change one file (`scripts/look-order.mjs`) takes as names alone, quoted and made plain and never read, run or followed, a list of 3,000 files
-     or more, which GitHub may cut, not read, the reading said unread; hostile tests: `tests/hostile-pr-changes-test.mjs`, for the
+     such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
+     of two that change one file (`scripts/look-order.mjs`, which reads their descriptions too, for the three issues each names at most) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
+     answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: `tests/hostile-pr-changes-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
      `tests/look-order-test.mjs`.
    - a *progress file* as a pull request changes it, a fork's among them, the path a project's manifest gives it, and
      GitHub's list of open issues: read by the queue's reader (`scripts/queue.mjs`), and by the scheduled look's reader
      of the work standing still (`scripts/look.mjs`, its reader `scripts/look-pulls.mjs`, through `queue.mjs`'s placing
-     and reading) and of the pull requests that would merge out of order (`scripts/look-order.mjs`, which takes the file through `look-pulls.mjs`'s `progressRead` and reads its lines with `queue.mjs`'s `linesOf`), with the open issues titled as the orchestrator's notice and their authors' rights, and, with the file
+     and reading), with the open issues titled as the orchestrator's notice and their authors' rights, and of the pull requests that would merge out of order (`scripts/look-order.mjs`, which takes the file through `look-pulls.mjs`'s `progressRead` and reads its lines with `queue.mjs`'s `linesOf`), and, with the file
      as each commit since the newest release holds it, GitHub's list of the issues closed since it, and for each line
      closed its issue, its closer's right and, where that closer is no writer, its events and the pull requests of the
      commit that closed it, by the reader of
