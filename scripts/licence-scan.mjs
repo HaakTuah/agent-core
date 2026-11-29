@@ -266,7 +266,8 @@ function fetchesRead(c, f, text) {
 /** The scripts the page `f`, holding `text`, loads from a content network that no lock file names at that exact version
  *  (#701), each a failure, but reported where the base held the same one so, as `pinned` holds a download. */
 function cdnNamed(c, f, text) {
-  const locks = named(c.locks.map((l) => l.packages));
+  c.named ??= named(c.locks.map((l) => l.packages)); // (once for the scan)
+  const locks = c.named;
   const missing = cdnScripts(text).filter((p) => !has(locks, p));
   if (!missing.length) return;
   const was = c.base ? atBase(c, f) : null;

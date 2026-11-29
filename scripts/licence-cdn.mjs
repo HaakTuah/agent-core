@@ -62,9 +62,9 @@ export function cdnScripts(text) {
 export function named(locks) {
   const set = new Set();
   for (const packages of locks) for (const [k, v] of Object.entries(packages ?? {})) {
-    const at = /(?:^|\/)node_modules\/(?!.*node_modules\/)/u.exec(k)?.index ?? -1;
-    const tail = at < 0 ? "" : k.slice(k.indexOf("node_modules/", at) + 13);
-    if (at >= 0 && typeof v?.version === "string" && (v.name === undefined || v.name === tail)) set.add(`${tail}@${v.version}`);
+    const at = k.lastIndexOf("node_modules/"); // (a key's own name follows its last, which starts the key or follows a "/")
+    const tail = at >= 0 && (at === 0 || k[at - 1] === "/") ? k.slice(at + 13) : null;
+    if (tail !== null && typeof v?.version === "string" && (v.name === undefined || v.name === tail)) set.add(`${tail}@${v.version}`);
   }
   return set;
 }
