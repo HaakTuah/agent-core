@@ -10,11 +10,12 @@
 // and prints, week by week, how many of each merged, the share that was the core's upkeep (sync and upkeep together)
 // and the lines of its own work that changed. With --split it prints the same for all before a day and all from it
 // on, as for the day the project took the core. Weeks and days are UTC's. With --cost it also reads each pull request's description (gh, page by
-// page) for the line session-cost.mjs prints, and says what a pull request took: the answers and output tokens a
-// session's line rose by since that session's pull request before it. That line was no steady count before
+// page) for the line session-cost.mjs prints, and says what a pull request took: the answers and output tokens of its
+// own share, where the line gives one (#1051), else what its session's line rose by since that session's pull request
+// before it. That line was no steady count before
 // session-cost.mjs kept a tally of its own (a session's record can lose answers, and the line then dropped), and
-// drops still where a tally is lost, so a pull request is priced only where its session's line rose in every part,
-// the rest are counted as not priced, and what is printed is a floor. It reads; it writes nothing and
+// drops still where a tally is lost, so a pull request with no share of its own is priced only where its session's
+// line rose in every part, the rest are counted as not priced, and what is printed is a floor. It reads; it writes nothing and
 // changes nothing. With --cap it reads the same and says the cap of a move that must happen all at once (core/tasks/
 // choices.md, "A move that pays is built in steps"; #515): what the pull requests merged in the 14 days up to the
 // newest merge took; with --pulls, what the pull requests named took, a move's own. Git, gh for --cost, --cap and
@@ -58,12 +59,16 @@ export function weekOf(iso) {
   return d.toISOString().slice(0, 10);
 }
 
-// The counts of a session-cost line, or null where the text has none.
+// The counts of a session-cost line, or null where the text has none: the session's whole, and as `own` the pull
+// request's own share where the line gives it (#1051), else null.
+const COUNTS = String.raw`([\d,]+) answers[^;]*; tokens in ([\d,]+), cache written ([\d,]+), cache read ([\d,]+), out ([\d,]+)\.`;
+const LINE = new RegExp(String.raw`^Session so far: ${COUNTS}(?: This pull request: ${COUNTS})?`, "mu");
+const countsOf = found => { const [answers, input, written, read, out] = found.map(n => Number(n.replace(/,/g, "")));
+  return [answers, input, written, read, out].every(Number.isSafeInteger) ? { answers, input, written, read, out } : null; };
 export function reading(body) {
-  const m = /^Session so far: ([\d,]+) answers.*?tokens in ([\d,]+), cache written ([\d,]+), cache read ([\d,]+), out ([\d,]+)\./m.exec(String(body ?? ""));
-  if (!m) return null;
-  const [answers, input, written, read, out] = m.slice(1).map(n => Number(n.replace(/,/g, "")));
-  return [answers, input, written, read, out].every(Number.isSafeInteger) ? { answers, input, written, read, out } : null;
+  const m = LINE.exec(String(body ?? ""));
+  const whole = m && countsOf(m.slice(1, 6));
+  return whole && { ...whole, own: m[6] === undefined ? null : countsOf(m.slice(6, 11)) };
 }
 
 // The session a description names (the link a cloud session ends it with: the last, so a link it quotes of another
@@ -80,22 +85,26 @@ export function readings(rows, repo, oldest) {
     .map(([number, , body]) => ({ number, session: sessionOf(body), reading: reading(body) }));
 }
 
-// What each pull request took: `pulls` are { number, session, reading } in any order. A pull request is priced by how
-// far its session's line rose since that session's pull request before it, and only where every part of the line rose
-// or stood: the first of a session, one with no session or no line, and one whose line dropped are not priced. Nor is
-// the one after a pull request of that session with no line, since what rose since the reading before belongs to both.
-// Each priced one: the answers, output tokens and tokens carried in (input, cache written and read) it rose by.
+// What each pull request took: `pulls` are { number, session, reading } in any order. A line that gives the pull
+// request's own share (#1051) prices it by that share, where it holds an answer, whatever its session. Else a pull
+// request is priced by how far its session's line rose since that session's pull request before it, and only where
+// every part of the line rose or stood: the first of a session, one with no session or no line, and one whose line
+// dropped are not priced. Nor is the one after a pull request of that session with no line, since what rose since the
+// reading before belongs to both. Each priced one: the answers, output tokens and tokens carried in (input, cache
+// written and read) it took.
 export function priced(pulls) {
   const last = new Map(), took = new Map();
+  const read = r => r.input + r.written + r.read; // (what went into the answers, the cache included)
   for (const p of [...pulls].sort((a, b) => a.number - b.number)) {
+    const own = p.reading?.own;
+    if (own?.answers) took.set(p.number, { answers: own.answers, out: own.out, into: read(own) });
     if (!p.session) continue;
     if (!p.reading) { last.delete(p.session); continue; }
     const before = last.get(p.session);
     last.set(p.session, p.reading);
-    if (!before) continue;
-    const rose = Object.keys(p.reading).every(k => p.reading[k] >= before[k]);
+    if (!before || own) continue;
+    const rose = ["answers", "input", "written", "read", "out"].every(k => p.reading[k] >= before[k]);
     if (rose && p.reading.answers > before.answers) {
-      const read = r => r.input + r.written + r.read; // (what went into the answers, the cache included)
       took.set(p.number, { answers: p.reading.answers - before.answers, out: p.reading.out - before.out, into: read(p.reading) - read(before) });
     }
   }
