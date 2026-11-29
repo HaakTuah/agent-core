@@ -79,6 +79,16 @@ ok(trees(core) === 1 && git(core, "branch", "--show-current").trim() === "change
 fs.appendFileSync(path.join(core, "head.md"), "not committed\n");
 ok(/note what is not committed is not read/u.test(run(core, description("## What the owner can try\nNone.\n"), "--base", "main").out), "what is not committed is said, never read");
 git(core, "checkout", "-q", "--", "head.md");
+// the host's read of the base (#1707): the step is given the repository from origin's address, and where gh cannot answer
+// for it, the line checks that read it are named as not run, never passed in silence
+git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
+const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
+const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}:${process.env.PATH}` }; delete e.GITHUB_REPOSITORY; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
+const body = description("## What the owner can try\nNone.\n");
+let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
+ok(/note the line checks that read the base through GitHub were not run \(gh could not answer for example-owner\/example-repo\): .*Waits on.*Read for it/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
+out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
+ok(!/line checks that read the base/u.test(out), "where gh answers, nothing is said of them", out);
 // (a base the branch cannot merge into)
 git(core, "checkout", "-q", "main"); write(core, "head.md", "another\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "a conflict"); git(core, "checkout", "-q", "change");
 r = run(core, description("## What the owner can try\nNone.\n"), "--base", "main");
