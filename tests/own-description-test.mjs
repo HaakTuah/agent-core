@@ -43,7 +43,7 @@ git("commit", "-q", "-m", "the base");
 const BASE = git("rev-parse", "HEAD");
 // a pull request's merge commit: one commit on the base, which the checkout's HEAD^1 reads as the base
 const change = (file) => { git("checkout", "-q", "--detach", BASE); write(file, `${file} changed\n`); git("add", "-A"); git("commit", "-q", "-m", `changes ${file}`); return git("rev-parse", "HEAD"); };
-const HEADS = { floor: change("floor/security.md"), scripts: change("scripts/other.mjs"), notes: change("notes.txt"), queue: change("QUEUE.md") };
+const HEADS = { floor: change("floor/security.md"), agents: change("AGENTS.md"), "core-changes": change("core-changes/x.md"), scripts: change("scripts/other.mjs"), notes: change("notes.txt"), queue: change("QUEUE.md") };
 
 // ---- one run of the workflow on a pull request: its head, whether it is a draft, which scripts fail ----
 function run({ head, draft, description = 0, queue = 0, login = "someone" }) {
@@ -101,11 +101,12 @@ for (const draft of [false, true]) {
 }
 
 // ---- the parts the description is asked for, by the paths changed ----
-for (const [head, parts] of [["floor", "+What holds it|What it asks of a project"], ["scripts", "+What it asks of a project"], ["notes", "+"]]) {
+// (AGENTS.md and core-changes/ hold the core's own rules, so they are asked what holds them, and nothing of a project: #1708, point 1)
+for (const [head, parts] of [["floor", "+What holds it|What it asks of a project"], ["agents", "+What holds it"], ["core-changes", "+What holds it"], ["scripts", "+What it asks of a project"], ["notes", "+"]]) {
   for (const draft of [false, true]) {
     const r = run({ head, draft });
     const asked = r.calls.filter(([n]) => n === "description").map(([, ...a]) => a.join(" "));
-    ok(asked.length === 1 && asked[0] === parts, `a change to ${head === "notes" ? "no rule, script or workflow" : `${head}/`} asks the description for "${parts}" ${draft ? "on a draft" : "ready"}`, JSON.stringify(r.calls));
+    ok(asked.length === 1 && asked[0] === parts, `a change to ${head === "notes" ? "no rule, script or workflow" : head === "agents" ? "AGENTS.md" : `${head}/`} asks the description for "${parts}" ${draft ? "on a draft" : "ready"}`, JSON.stringify(r.calls));
   }
 }
 

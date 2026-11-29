@@ -64,8 +64,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   session that reads it. Held, for the pruning, by `scripts/pruning.mjs`, whose test reads that the list gives each rule
   with no holder its checkable form or the reason it has none, or says it has neither yet, and whose `--record` refuses
   to end a pruning while a case, a move or a removal has neither; for the reason, in the core's own repository, by the
-  description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check or staged
-  case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
+  description check (`scripts/pr-form.mjs`), which fails a pull request that adds or changes a rule no check (named by the
+  path of a script, test, workflow or setup file, or by a setting `scripts/holder-form.mjs` lists: #1708) or staged case holds without a line `Reading only: <its lead>: <why>` under "What holds it"; whether a form exists, by no check,
   since none can tell without guessing.
 - **A rule is written to one pattern.** Whoever writes or changes a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` writes it in six parts: the default first, then the one condition that changes it; a trigger someone
