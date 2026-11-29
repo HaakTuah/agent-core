@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/input.md: 6. Nothing untrusted becomes markup or code",
+  "holder": [
+    "check: CodeQL's queries js/xss, js/reflected-xss, js/stored-xss, js/xss-through-dom, js/code-injection, cs/web/xss and cs/code-injection, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge, in part",
+    "check: scripts/code-scan.mjs, in part"
+  ]
+}

@@ -1,4 +1,5 @@
 {
   "rule": "floor/topics/accounts.md: 19. Accounts, roles and a server",
+  "holder": ["check: CodeQL's queries js/insufficient-password-hash, js/weak-cryptographic-algorithm, js/insecure-randomness and cs/weak-encryption, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge, in part"],
   "behind": [227]
 }

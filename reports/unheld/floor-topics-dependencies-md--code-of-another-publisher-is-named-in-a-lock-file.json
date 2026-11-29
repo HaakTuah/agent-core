@@ -1,0 +1,5 @@
+{
+  "rule": "floor/topics/dependencies.md: Code of another publisher is named in a lock file",
+  "mark": "check",
+  "why": "a page's script loaded from a content network names its package and version in its address where the network serves a registry's packages (cdn.jsdelivr.net/npm/<name>@<version>, unpkg.com/<name>@<version>), so a check on the files a pull request adds or alters reads exactly whether a lock file of the project holds that package at that version; it holds the rule as worded for those addresses, in part; a script from a network that names no registry's package, a file copied into the repository and what ships with no page stay a reading"
+}

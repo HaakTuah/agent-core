@@ -56,6 +56,21 @@ function routes(app, db) {
   app.get("/l", (req, res) => exec(UPTIME, () => res.end())); // SAFE
   app.get("/m", (req, res) => res.send("eval(" + "x)")); // SAFE
   app.get("/n", (req, res) => fs.readFile("config.json", () => {})); // SAFE
+  const twice = new Function("a", "return a * 2"); // BAD
+  const one = Function("return 1"); // BAD
+  window.eval("1 + 1"); // BAD
+  globalThis.eval("2"); // BAD
+  setTimeout("tick()", 10); // BAD
+  setInterval(\`poll()\`, 50); // BAD
+  setTimeout("go(" + twice(1) + ")", 5); // BAD
+  setInterval("poll()", 5); // BAD
+  setTimeout(\`tick()\`, 1); // BAD
+  setInterval("p" + twice(2), 2); // BAD
+  setTimeout(() => one(), 10); // SAFE
+  setInterval(twice, 50); // SAFE
+  db.eval("1"); // SAFE
+  const evaluate = x => x; evaluate("1"); // SAFE
+  const text = "new Function(x) and setTimeout('y')"; // SAFE
 }
 module.exports = routes;
 `,
