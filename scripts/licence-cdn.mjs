@@ -7,7 +7,8 @@ import { attribute, attributesOf, scriptStarts } from "./licence-pages.mjs";
 
 // (host, then what stands before the package's name in the path: jsDelivr serves other registries too, npm's under /npm/)
 const NETWORKS = { "unpkg.com": "", "cdn.jsdelivr.net": "npm/", "esm.sh": "" };
-const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u; // (npm's names: lowercase, digits and . _ ~ -)
+const PART = "[a-z0-9][a-z0-9._~-]*"; // (npm's names: lowercase, digits and . _ ~ -)
+const NAME = new RegExp(`^(?:@${PART}/)?${PART}$`, "u");
 // (semver as npm writes it: no leading zeros, no build metadata, which npm drops from a lock file's version)
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9a-z-][0-9a-z.-]*)?$/iu;
 const ADDRESS = new RegExp(`(?:https:)?//(?:${Object.keys(NETWORKS).map((h) => h.replaceAll(".", "\\.")).join("|")})\\.?/[^\\s"'<>]*`, "giu");
