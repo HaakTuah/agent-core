@@ -6,8 +6,8 @@ import fs from "node:fs";
 export const LINE = "draft answer: ";
 
 // Each class of a check by what it said on main and on the draft; failed on the draft after passing on main, or run on
-// it alone (the dependency review) and failed, is the release's and holds the cut; `--gate` sets a failure or a skip apart, for a condition that
-// stood before the sync.
+// it alone (the dependency review) and failed, is the release's and holds the cut; `--gate` sets a failure or a skip
+// apart, for a condition that stood before the sync.
 export const DRAFT_COUNTS = ["draftPassedBoth", "draftFixedAfter", "draftFailedBoth", "draftFailedAfter", "draftFailedAlone", "draftPassedAlone", "draftGated", "draftSkipped", "draftSkippedAfter"];
 
 // Why no draft was opened, as `none` reads it, with the record's count it adds to.
