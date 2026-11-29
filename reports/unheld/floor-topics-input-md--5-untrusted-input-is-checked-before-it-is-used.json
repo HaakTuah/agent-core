@@ -1,6 +1,0 @@
-{
-  "rule": "floor/topics/input.md: 5. Untrusted input is checked before it is used",
-  "mark": "check",
-  "by": "#556",
-  "why": "CodeQL's queries on tainted input (request forgery, code injection, path traversal) read the breach where data flows; name them, in part"
-}

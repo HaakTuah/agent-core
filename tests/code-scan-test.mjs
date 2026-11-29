@@ -56,6 +56,30 @@ function routes(app, db) {
   app.get("/l", (req, res) => exec(UPTIME, () => res.end())); // SAFE
   app.get("/m", (req, res) => res.send("eval(" + "x)")); // SAFE
   app.get("/n", (req, res) => fs.readFile("config.json", () => {})); // SAFE
+  const twice = new Function("a", "return a * 2"); // BAD
+  const one = Function("return 1"); // BAD
+  window.eval("1 + 1"); // BAD
+  globalThis.eval("2"); // BAD
+  setTimeout("tick()", 10); // BAD
+  setInterval(\`poll()\`, 50); // BAD
+  setTimeout("go(" + twice(1) + ")", 5); // BAD
+  setInterval("poll()", 5); // BAD
+  setTimeout(\`tick()\`, 1); // BAD
+  setInterval("p" + twice(2), 2); // BAD
+  setTimeout(\`go(\${req.query.n})\`, 1); // BAD
+  setInterval(\`\${req.body.code}\`, 1); // BAD
+  window.setTimeout("tick()", 1); // BAD
+  globalThis.setInterval("p" + twice(3), 1); // BAD
+  self.setTimeout(\`t\${twice(4)}()\`, 1); // BAD
+  self.eval("3"); // BAD
+  setTimeout(() => one(), 10); // SAFE
+  setInterval(twice, 50); // SAFE
+  db.eval("1"); // SAFE
+  clock.setTimeout("tick()", 1); // SAFE
+  mysetTimeout("tick()", 1); // SAFE
+  setTimeoutLater("tick()", 1); // SAFE
+  const evaluate = x => x; evaluate("1"); // SAFE
+  const text = "new Function(x) and setTimeout('y')"; // SAFE
 }
 module.exports = routes;
 `,
