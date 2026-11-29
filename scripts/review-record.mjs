@@ -5,7 +5,7 @@
 // many it blocked, how many blocking points it raised and how many other points:
 //   Codex's code review      its own account (`chatgpt-codex-connector[bot]`, a Bot): a top-level inline comment with a
 //                            P-badge and no security marker is a find; P0 and P1 block (roles/shared/review-guidelines.md),
-//                            P2 and P3 count as other points; it ran where its summary (scripts/security-review.mjs
+//                            P2 and P3 count as other points; it ran where its summary (scripts/review-codex.mjs
 //                            `codexState`; perPull, review-comments.mjs) says completed, or a receipt or a find of it is there
 //   Codex's security review  the same, for the finds that open with its security marker
 //   posted reviews           comments of the owner's account (--owner, else the repository's account: floor rule 4)

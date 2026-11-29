@@ -6,7 +6,8 @@
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
 import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
-import { FINDING, codexState, codexs, named } from "./security-review.mjs";
+import { FINDING, codexState, codexs } from "./review-codex.mjs";
+import { named } from "./review-stands.mjs";
 
 export { blockingOf, otherOf, scoreOf };
 

@@ -38,7 +38,7 @@ import path from "node:path";
 import { aLogin } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
-import { writersOf } from "./security-review.mjs";
+import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 
 export const DAYS = 8;

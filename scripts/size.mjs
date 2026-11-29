@@ -11,7 +11,7 @@
 // session's answer stands in the pull request as a comment that opens "Leanness check:"
 // (roles/shared/review-guidelines.md, "A mark on what every session reads"), and with --raise this script fails a pull
 // request that raises a role's cap and has no such comment from an account the security-review check counts
-// (security-review.mjs's counted: the repository's owner, or a person whose rights the host gives as letting them
+// (review-writers.mjs's counted: the repository's owner, or a person whose rights the host gives as letting them
 // write, read by the size workflow for those who posted one), and one that raises it by more than one step. It holds
 // that the comment is there, not what it says, when it was written or that a fresh session wrote it: whether the
 // session found too little room stays with the reviews, as does any change to this check itself and the first cap of a
@@ -44,7 +44,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { counted as bytesOf, sizeOf } from "./file-size.mjs";
 import { gather, library, real, reading } from "./reading.mjs";
-import { counted as countedBy, writersOf } from "./security-review.mjs";
+import { counted as countedBy, writersOf } from "./review-writers.mjs";
 import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
 
@@ -152,7 +152,7 @@ export function answered(comments, whose = () => false) {
     && WRITERS.includes(c.author_association) && typeof c.body === "string" && ANSWER.test(c.body) && whose(c.user) === true);
 }
 // Whose answer counts: the repository's owner (`owner`, a login) and the people the host's answers on rights
-// (`rights`, as security-review.mjs's writersOf reads them) let write.
+// (`rights`, as review-writers.mjs's writersOf reads them) let write.
 export const whoseOf = (owner, rights) => countedBy({ base: { repo: { owner: { login: owner } } } }, [], writersOf(rights));
 
 // What is wrong with a pull request's raise of a cap, as one line; null where nothing is: no cap is raised, or one is

@@ -37,7 +37,7 @@
 // repository, a design-checked pull request's design check of its head; a review counts for these only as the
 // security-review status counts one (REVIEWERS, RIGHTS). It prints, as JSON, the commit to
 // mark, the status to give it, named "code-review", and the verdict (done, why), which the security-review status,
-// required where this one is not, waits on too (security-review.mjs, withCode; #1339), or {} for a pull request that
+// required where this one is not, waits on too (review-status.mjs, withCode; #1339), or {} for a pull request that
 // is closed or a draft. While
 // "advisory" (the workflow's input, on unless turned off) the status is always a pass that says what the check would
 // have done, as the security-review status's.
@@ -55,7 +55,12 @@ import { copyHeld, coreItself } from "./core-path.mjs";
 import { blockingOf, codexFind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
-import { RUNNING, UNREAD, WRITERS, asPosted, boundOf, codexState, counted, pinsAlone, queueOnly, reviewersOf, standsFrom, status, unproved, whole, writersOf } from "./security-review.mjs";
+import { RUNNING, UNREAD, codexState } from "./review-codex.mjs";
+import { WRITERS, asPosted, counted, reviewersOf, writersOf } from "./review-writers.mjs";
+import { standsFrom, unproved } from "./review-stands.mjs";
+import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
+import { status } from "./review-status.mjs";
+import { boundOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
 
 export const CONTEXT = "code-review";
