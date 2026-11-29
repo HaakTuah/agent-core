@@ -22,6 +22,8 @@
 //   - an open issue or pull request whose newest verdict of the stand-in's, from the day above, marks it neither sure
 //     nor unsure on its first line, as stand-in-record.mjs reads it (whether a call of taste was marked unsure stays a
 //     reading);
+//   - an open issue whose newest verdict of the stand-in's, from the day above, is a sure no with no note in the
+//     owner's voice after it (the inbox's "Other ideas are cheap to file": "a no closes it");
 //   - a queued issue with SEVERAL notes in the owner's voice newer than its current text (its description, or its
 //     newest note from the owner's account that says "This is the issue's current text.", as last edited, or that
 //     says the description above was updated in the same step and is the issue's current text).
@@ -171,7 +173,7 @@ export function check({ issues, comments = [], notes = new Map(), owner, have, s
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
-  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, currentTexts]
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, standInNo, currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   return [...found, ...unmarked(issues, comments, mine, names)];
 }
@@ -242,17 +244,31 @@ function standInMarks({ issues, notes, mine, names }) {
       ...issues.filter(i => names(i).includes("stand-in-yes") && notes.has(i.number) && !onYes(i)).map(i => `#${i.number} (to take off)`)] };
 }
 
-// The stand-in's newest verdict on each open item, where its first line marks it neither sure nor unsure (the inbox's
-// "The stand-in": "marked sure or unsure"); an older one is left as the record, since a newer verdict supersedes it.
-function verdictSureness({ comments, mine, fresh }) {
+// The stand-in's newest verdict on each open item, by the item's number: from the owner's account with an agent's line,
+// from the check's day; an older one is left as the record, since a newer verdict supersedes it.
+function newestVerdicts(comments, mine, fresh) {
   const newest = new Map();
   for (const c of comments) {
     if (!mine(c.user) || !byAgent(c.body) || !fresh(c.created_at) || !verdict(c.body)) continue;
     const was = newest.get(c.issue);
     if (!was || String(c.created_at) > String(was.created_at)) newest.set(c.issue, c);
   }
+  return newest;
+}
+
+// Where the newest verdict's first line marks it neither sure nor unsure (the inbox's "The stand-in": "marked sure or unsure").
+function verdictSureness({ comments, mine, fresh }) {
   return { what: `The stand-in's verdict marked sure or unsure on its first line (core/roles/shared/inbox.md, "The stand-in"; a call of taste is always unsure), where the newest on an item marks neither: call the stand-in again for a verdict that marks it, the unmarked one kept as it stands`,
-    items: [...newest.values()].filter(c => verdict(c.body).sure === "unmarked").map(c => c.html_url ?? `#${c.issue}`) };
+    items: [...newestVerdicts(comments, mine, fresh).values()].filter(c => verdict(c.body).sure === "unmarked").map(c => c.html_url ?? `#${c.issue}`) };
+}
+
+// An open issue whose newest verdict is the stand-in's sure no, with no note in the owner's voice after it (the inbox's
+// "Other ideas are cheap to file": "a no closes it"); a pull request is no idea, so none is read.
+function standInNo({ issues, comments, mine, fresh }) {
+  const open = new Set(issues.map(i => i.number));
+  const after = c => comments.some(n => n.issue === c.issue && mine(n.user) && ownVoiceNote(n.body) && String(n.created_at) > String(c.created_at));
+  return { what: `An idea the stand-in's sure no decided, closed (core/roles/shared/inbox.md, "Other ideas are cheap to file": "a no closes it"), where it stands open with no note in the owner's voice after that verdict: close it as not planned, the verdict's why kept as it stands`,
+    items: [...newestVerdicts(comments, mine, fresh).values()].filter(c => open.has(c.issue) && verdict(c.body).kind === "no" && verdict(c.body).sure === "sure" && !after(c)).map(c => `#${c.issue}`) };
 }
 
 // A note that says the description is the issue's current text, as a chat session's note writes it when it updates the
