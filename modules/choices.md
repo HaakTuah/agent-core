@@ -2,12 +2,4 @@
 
 [`tasks/choices.md`](../tasks/choices.md) holds these rules now: read it whole.
 
-Now in [`tasks/moves.md`](../tasks/moves.md): **What the project would be built on today**.
-
-Now in [`tasks/moves.md`](../tasks/moves.md): **A move that pays is built in steps; one that must happen at once is capped**.
-
-Now in [`tasks/moves.md`](../tasks/moves.md): **Every move passes the same gates**.
-
-Now in [`tasks/moves.md`](../tasks/moves.md): **A move has an end and states its cost**.
-
-Now in [`tasks/moves.md`](../tasks/moves.md): **A trial of a maintained tool replays the part's past bugs**.
+Now in [`tasks/moves.md`](../tasks/moves.md): the five rules of a move off what a project is built on (what it would be built on today, building in steps, the gates every move passes, its end and cost, and a tool's trial).
