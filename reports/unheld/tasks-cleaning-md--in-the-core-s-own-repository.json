@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: In the core's own repository",
+  "mark": "goes",
+  "why": "binds only the core's own audit, whose issue scripts/dose.mjs writes with it already (\"is also given what node scripts/read-total.mjs --candidates prints\")",
+  "noForm": "the list read-total.mjs --candidates prints moves with the last 30 merged pull requests, so a check run later cannot rebuild the one the reader was shown; that the reader was given it lies in its brief, inside the session that started it; and whether a part of a file is all most of its readers need is a reading"
+}

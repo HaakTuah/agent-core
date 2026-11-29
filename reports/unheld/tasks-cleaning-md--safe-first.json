@@ -1,5 +1,6 @@
 {
   "rule": "tasks/cleaning.md: safe first",
   "mark": "goes",
-  "why": "the audit's fifth question asks it, and \"How cleaning is done\" asks behaviour proven unchanged"
+  "why": "the audit's fifth question asks it, and \"How cleaning is done\" asks behaviour proven unchanged",
+  "noForm": "whether a boundary moves and whether the project's tests can prove that nothing changed are readings of the code and of the tests' reach; the tests' strength baseline lists faults no test catches only where the project names a mutation tool, and a file with none listed may still be untested in the part that moves, so a check that failed a cleaning pull request on it would guess"
 }
