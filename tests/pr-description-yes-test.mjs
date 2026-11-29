@@ -121,5 +121,7 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     "a line that links no comment fails, an issue alone being no verdict, with its mend");
   ok(/changes floor\/security\.md, whose yes stays the owner's \(floor rule 14\)\. Mend:/.test(obviousMend(verdict, ["floor/security.md"]) ?? ""),
     "a line in a pull request that changes a file asking the owner's yes fails, naming it, with its mend");
+  ok(["- Taken as obvious: #7", "**Taken as obvious:** #7", "1. `Taken as obvious:` #7"].every((l) => /links no comment/.test(obviousMend(l, []) ?? "")) && ["- **Taken as obvious:**", "* Taken as obvious:"].every((l) => /changes floor\/security\.md/.test(obviousMend(`${l} https://github.com/o/r/issues/7#issuecomment-12`, ["floor/security.md"]) ?? "")),
+    "a line written as a list's item, in bold or as code is read as one");
 }
 process.exit(failed ? 1 : 0);
