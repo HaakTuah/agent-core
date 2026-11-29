@@ -12,6 +12,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { MARK, opener } from "../scripts/guards.mjs";
+import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
 import { asLog, asLogLine, printedSync } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -37,6 +39,13 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken", asLogLine(`${M}::error file=a::x`, M, ""));
   ok(asLogLine("::warning::x", M, "") === ": :warning: :x" && asLogLine(`${ABOVE}::add-mask::x`, M, "") === `${ABOVE}: :add-mask: :x` && asLogLine("::notice::x", "") === ": :notice: :x" && asLogLine("::error::x") === ": :error: :x",
     "an opener with no mark, or another, is broken, and with no mark given every opener is", asLogLine("::warning::x", M, ""));
+  const alike = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].every(v => {
+    if (v === undefined) delete process.env[MARK]; else process.env[MARK] = v;
+    return opener("warning") === packagesOpener("warning");
+  });
+  delete process.env[MARK];
+  ok(alike && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
+    "packages.mjs, which runs alone, writes an opener behind the mark as guards.mjs does, and takes the mark off a line's opener alone");
   const once = asLog(`a\tb::c\r\n${M}::notice::d\n`, M, ABOVE), twice = asLog(once, ABOVE, ABOVE);
   ok(once === `a\tb: :c\n${ABOVE}::notice::d\n` && twice === once, "a tab is kept, a line's carriage return dropped, a kept opener passed on behind the mark above, and a script that prints it again changes nothing", JSON.stringify(once));
 }
