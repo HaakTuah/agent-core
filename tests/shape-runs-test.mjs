@@ -1,16 +1,21 @@
-// Tests the shape check (scripts/shape.mjs): whole runs in a scratch repository: the first baseline, a new breach of each kind failing with its mend, the check turned off, the command and its flags, and a suite held to its time. Each failure is read for its mend (mend.mjs). The other parts of
-// its cases: tests/shape-*-test.mjs, which share tests/shape-helpers.mjs. Run by the core's tests workflow
-// (.github/workflows/tests.yml).
+// Tests the shape check (scripts/shape.mjs): whole runs in a scratch repository: the first baseline, a new breach of
+// each kind failing with its mend, the check turned off, the command and its flags, and a suite held to its time.
+// Each failure is read for its mend (mend.mjs). The other parts of its cases: tests/shape-*-test.mjs, which share
+// scripts/shape-scratch.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/shape-runs-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { notLinked, offBy, parseConfig, scanMend, where } from "../scripts/shape.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
-import { config, csLong, long, mended, same, script, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "./shape-helpers.mjs";
+import { fileURLToPath } from "node:url";
+import { mended as mendedFrom } from "../scripts/mend.mjs";
+import { projectOf, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
+const mended = output => mendedFrom(output, { from: projectOf() }); // its mends name the copy's paths (`node core/scripts/...`), as a project's session reads them
+const script = fileURLToPath(new URL("../scripts/shape.mjs", import.meta.url));
 
 // ---- whole runs, in a scratch repository ----
 const dir = scratchDir("shape-test-");

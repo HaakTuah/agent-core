@@ -1,5 +1,7 @@
-// Tests the shape check (scripts/shape.mjs): the verdict against a base: what a baseline lists, a baseline that only shrinks against the base, an entry that joins because the check reads more, one given its reason, a raised mark and a reader the baseline does not name yet. Each failure is read for its mend (mend.mjs). The other parts of
-// its cases: tests/shape-*-test.mjs, which share tests/shape-helpers.mjs. Run by the core's tests workflow
+// Tests the shape check (scripts/shape.mjs): the verdict against a base: what a baseline lists, a baseline that only
+// shrinks against the base, an entry that joins because the check reads more, one given its reason, a raised mark
+// and a reader the baseline does not name yet. Each failure is read for its mend (mend.mjs). The other parts of its
+// cases: tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-verdict-test.mjs
@@ -8,7 +10,7 @@ import { parseBaseline, survey, unclaimed, verdict, where } from "../scripts/sha
 import { READERS } from "../scripts/shape-readers.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { config, cfg, csLong, long, lostBaseline, mended, same, two, screenCfg, reachCfg, fn, lostJsx, nested, loose, dn, stale, listed, pairs, paired } from "./shape-helpers.mjs";
+import { config, cfg, csLong, long, lostBaseline, mended, same, two, screenCfg, reachCfg, fn, lostJsx, nested, loose, dn, stale, listed, pairs, paired } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
 

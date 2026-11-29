@@ -1,14 +1,12 @@
-// What the cases of the shape check's tests (tests/shape-*-test.mjs) share: the config they parse, a function of so many
-// lines in JavaScript or C#, a baseline that lists nothing, and the readers of what the check says. Not a test itself:
-// tests-run.mjs runs only tests/*-test.mjs.
-import { fileURLToPath } from "node:url";
-import { mended as mendedFrom } from "../scripts/mend.mjs";
-import { parseConfig } from "../scripts/shape.mjs";
-import { READERS } from "../scripts/shape-readers.mjs";
-import { projectOf } from "../scripts/scratch-core.mjs";
+// What the cases of the shape check's tests (tests/shape-*-test.mjs) share: the config they parse, a function of so
+// many lines in JavaScript or C#, a baseline that lists nothing, and the readers of what the check says. Kept in
+// scripts/, since tests/ holds the core's tests alone (#614).
+import { mended as mendedFrom } from "./mend.mjs";
+import { parseConfig } from "./shape.mjs";
+import { READERS } from "./shape-readers.mjs";
+import { projectOf } from "./scratch-core.mjs";
 
 export const mended = output => mendedFrom(output, { from: projectOf() }); // its mends name the copy's paths (`node core/scripts/...`), as a project's session reads them
-export const script = fileURLToPath(new URL("../scripts/shape.mjs", import.meta.url));
 export const ids = found => [...found.entries.keys()].sort();
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const config = extra => JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], ...extra });

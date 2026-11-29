@@ -1,11 +1,12 @@
-// Tests the shape check (scripts/shape.mjs): the config it refuses (parseConfig): each way a config of the check is wrong, and what a right one reads. Each failure is read for its mend (mend.mjs). The other parts of
-// its cases: tests/shape-*-test.mjs, which share tests/shape-helpers.mjs. Run by the core's tests workflow
+// Tests the shape check (scripts/shape.mjs): the config it refuses (parseConfig): each way a config of the check is
+// wrong, and what a right one reads. Each failure is read for its mend (mend.mjs). The other parts of its cases:
+// tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-config-test.mjs
 import { LONG, MARKS, parseConfig, where } from "../scripts/shape.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { config, long, mended, same, two } from "./shape-helpers.mjs";
+import { config, long, mended, same, two } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
 

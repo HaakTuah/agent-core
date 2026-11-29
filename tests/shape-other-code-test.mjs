@@ -1,11 +1,12 @@
-// Tests the shape check (scripts/shape.mjs): what each reader of another kind of code brings to it: C#, Python, JSX and scripts that share one global space. Each failure is read for its mend (mend.mjs). The other parts of
-// its cases: tests/shape-*-test.mjs, which share tests/shape-helpers.mjs. Run by the core's tests workflow
+// Tests the shape check (scripts/shape.mjs): what each reader of another kind of code brings to it: C#, Python, JSX
+// and scripts that share one global space. Each failure is read for its mend (mend.mjs). The other parts of its
+// cases: tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by the core's tests workflow
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-other-code-test.mjs
 import { fileOf, readerOf, survey } from "../scripts/shape.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { cfg, csLong, ids, same, two } from "./shape-helpers.mjs";
+import { cfg, csLong, ids, same, two } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
 

@@ -1,12 +1,14 @@
-// Tests the shape check (scripts/shape.mjs): each kind of breach it finds on a few files made for it (a long function, a deep one, a cycle, a crossing of a system, a package, a clock, a process, a test that opens a screen, the comments that mark a change) and what covers an entry of a baseline. Each failure is read for its mend (mend.mjs). The other parts of
-// its cases: tests/shape-*-test.mjs, which share tests/shape-helpers.mjs. Run by the core's tests workflow
-// (.github/workflows/tests.yml).
+// Tests the shape check (scripts/shape.mjs): each kind of breach it finds on a few files made for it (a long
+// function, a deep one, a cycle, a crossing of a system, a package, a clock, a process, a test that opens a screen,
+// the comments that mark a change) and what covers an entry of a baseline. Each failure is read for its mend
+// (mend.mjs). The other parts of its cases: tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by
+// the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/shape-breaches-test.mjs
 import fs from "node:fs";
 import { fileOf, groupOf, MARKS, parseConfig, readerOf, survey, unclaimed, verdict, where } from "../scripts/shape.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
-import { config, cfg, ids, long, lostBaseline, mended, same, two, screenCfg, reachCfg, lostJsx } from "./shape-helpers.mjs";
+import { config, cfg, ids, long, lostBaseline, mended, same, two, screenCfg, reachCfg, lostJsx } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
 
