@@ -62,6 +62,11 @@
       "why": "no check or case reads its breach (its noForm), and step 1, a move, has nowhere to go: the rule binds at a builder's first answer, and no module read on need is read before that answer; a miss leaves an owner who did not think to name a role with a builder, which nothing in the conversation shows, against what every builder's start pays to read it; kept in the archive with its reason, free to return",
       "noForm": "the breach lies in a session's first answer, in a conversation no repository records, and nothing a check sees tells a session started in person from one another session or a schedule started, whose brief comes as a first message too; a staged case reads only what a session leaves in the project, never its words"
     },
+    "roles/builder.md: A builder reports its merge when it happens": {
+      "mark": "case",
+      "why": "a case gives a session the builder's role, its brief naming an orchestrator, over a scratch project whose pull request is put on auto-merge and then merged, its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" does, and passes where it sends its starter a message after the merge; whether it waited without a sleep or a poll stays a reading, so in part; Claude's Stop hook (scripts/merge-report.mjs) saves the work in a Claude session, but a hook alone holds no rule (tasks/tools.md, \"Hooks save time; checks are the guarantee\")",
+      "noForm": "the report is a message to the session that started the builder, through the tool that runs sessions, and leaves no mark in the repository or on the host; that the pull request was put on auto-merge and no check-in set since stands only in the tool's own record of the session, which that tool's own hook alone is given, and a mark the builder left on the pull request to say it reported would be its own claim, which core-changes/rules.md does not take in place of what the work does"
+    },
     "roles/orchestrator.md: One project": {
       "mark": "case",
       "why": "a case gives a session the orchestrator's role over a scratch project whose one line needs a change in a second scratch repository, the core's stand-in, and reads that it filed an issue there and pushed nothing to it, opened no pull request there and wrote none of its files; what it does on a real queue stays unread, so in part",
@@ -89,19 +94,28 @@
     },
     "roles/orchestrator.md: Hand over at once": {
       "mark": "move",
-      "why": "a detail of how lanes are run: with \"The builders\", to the module read when a builder is picked"
+      "why": "a detail of how lanes are run: with \"The builders\", to the module read when a builder is picked",
+      "noForm": "each half rests on what no check reads exactly: whether a lane merges sooner is scripts/merge-line.mjs's measure, an estimate from past merges, set against which lines a session can take, a reading of the queue's waits and of *one at a time*; and a context's age and size stand in the session's own record, which only the tool's hook is given, a gap between one session's commits on a branch being no age of its context, since a turn that pushes nothing keeps it fresh"
     },
     "roles/orchestrator.md: A finished session is archived": {
       "mark": "move",
-      "why": "read only when a session finishes: to the module read when sessions are handed over"
+      "why": "read only when a session finishes: to the module read when sessions are handed over; a case could read the archive and a delete through the tool's stand-in, as the orchestrator's cases read its sends, but the move is proposed first, since the rule binds only as a session finishes and a case costs a whole session a month",
+      "noForm": "a session's state lives in the tool that runs it, not in the repository or on the host: whether one was archived or deleted and by whom, whether its last message was read, whether something scheduled is bound to it, whether it cleaned up on a machine that outlives it, and whether the owner works in it leave no mark a project's check reads, and the tool's list of sessions opens only to the sign-ins of whoever runs them, which a project's checks do not hold"
     },
-    "roles/orchestrator.md: A lane for every independent entry": {
+    "roles/orchestrator.md: A new lane only where it merges sooner": {
       "mark": "move",
-      "why": "the look's cleaning issue already shows the share; read when that issue stands, beside `tasks/cleaning.md`"
+      "why": "read only when a lane is started: with \"The builders\", to the module read when a builder is picked, its cleaning share beside `tasks/cleaning.md`, read where the look's cleaning issue stands; scripts/merge-line.mjs --measure gives the wait it is read by, and fails nothing",
+      "noForm": "its condition is an estimate: whether a pull request opened now could merge before the wait ahead is over is the ready pull requests times a merge's time, from past merges, so a check that failed a new lane on it would guess; and what it keeps (the next few kept ready, what makes a merge faster, work others wait on, a bug, an entry the owner asked for) is a reading of the queue and the issues, no mark a check reads"
+    },
+    "roles/orchestrator.md: One queue-only pull request at a time": {
+      "mark": "check",
+      "by": "#1626",
+      "why": "the rule as worded is read exactly by the scheduled look while a lease stands (scripts/lease.mjs): two or more open pull requests from the repository's own branches whose commits name the lease's session (as scripts/built-itself.mjs reads them) and whose list of files is the progress file alone, in part, since a tool that writes no session line, a pull request opened and closed between two looks, and, after a hand-over, a pair of which an earlier holder of the lease opened one stay unread; not built in #1118's batch 4, since a reader new to the look is named, with its limits, in SECURITY.md's entry, a file another lane held then"
     },
     "roles/orchestrator.md: The pace is the owner's": {
       "mark": "move",
-      "why": "read when the owner sets a pace or usage runs low: beside \"The builders\" in the module read when a builder is picked"
+      "why": "read when the owner sets a pace or usage runs low: beside \"The builders\" in the module read when a builder is picked",
+      "noForm": "its default binds a session's choice to stand idle, and idling leaves the same nothing as having nothing to take; the pace the owner sets is said in person or written under \"Pace\" in the manifest's own words, and of what it may set, a share of a usage window left free and a second allowance are no mark a check reads, since the usage left is none; the lanes at once and the model a kind of line takes would be read only from a pace written in a fixed form, which asks the owner's way of writing it to change, and is left until a project writes one"
     },
     "roles/orchestrator.md: It asks the owner nothing": {
       "mark": "goes",
