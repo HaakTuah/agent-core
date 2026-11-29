@@ -239,7 +239,7 @@ const npmSays = (root, npm, env) => {
 // those the machine's npm (`own`) reads: npm 11.14 refuses the registry's own packages under --allow-remote=none
 // (npm-reads.mjs), and an older npm ignores them, the lock's check holding what it fetches. What went wrong, or "".
 const NPM_ALLOW = ["allow-git", "allow-remote", "allow-file", "allow-directory"];
-function installNpm(npm, folder, root, own, env) {
+function installNpm(npm, root, folder, own, env) {
   fs.mkdirSync(path.dirname(root), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(path.dirname(root), ".fetch-"));
   try {
@@ -276,7 +276,7 @@ export function npmFetched({ project = process.cwd(), folder = NPM_LOCK, home = 
   // (a folder fetched before is trusted as the machine's own npm is, but only where each program it links gives the
   // lock's version: SECURITY.md says so)
   if (npmSays(root, npm, env) === version) return [`toolchain: npm ${version} present in ${root} (the machine's own is ${own}); ${exported}`];
-  const failed = installNpm(npm, folder, root, own, env);
+  const failed = installNpm(npm, root, folder, own, env);
   return [failed ? `NOT FETCHED: npm ${version} (the machine's own is ${own}; ${failed}` : `toolchain: npm ${version} installed in ${root} from the core's lock file, checked by its integrity (the machine's own is ${own}); ${exported}`];
 }
 
