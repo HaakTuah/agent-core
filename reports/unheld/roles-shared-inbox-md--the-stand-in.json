@@ -1,6 +1,0 @@
-{
-  "rule": "roles/shared/inbox.md: The stand-in",
-  "mark": "move",
-  "why": "binds when the stand-in is called: to `roles/stand-in.md`, read by whoever calls it",
-  "form": "held in part by scripts/labels.mjs since the sweep's sixth batch, the rule as it stands: an open issue or pull request whose newest verdict of the stand-in's, posted under the owner's account with an agent's attribution line, marks on its first line neither sure nor unsure, as stand-in-record.mjs reads it, is listed on the scheduled look with its mend; whether a call of taste, or one resting only on the core's archive where the manifest's core is another account's, was marked unsure, and whether a pull request its users see was given the owner's likely notes, stay a reading"
-}

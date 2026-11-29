@@ -1,5 +1,0 @@
-{
-  "rule": "roles/shared/how-to-work.md: A choice that one pull request cannot reverse gets a record",
-  "mark": "describes",
-  "why": "a pointer to `tasks/choices.md`, whose rule \"A choice that is hard to undo gets a record\" scripts/choices.mjs holds in part"
-}

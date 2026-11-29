@@ -1,6 +1,0 @@
-{
-  "rule": "roles/shared/inbox.md: Issues are the way in",
-  "mark": "check",
-  "by": "#554",
-  "why": "an issue the owner's account filed, labelled `enhancement` or `bug`, with none of its template's headings or no assignee, is read exactly; the look lists it, in part (searching first stays unread)"
-}
