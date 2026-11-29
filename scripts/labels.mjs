@@ -12,7 +12,8 @@
 //     not "The session's view (not a decision)";
 //   - an open issue the *owner's account* filed, labelled `enhancement` or `bug`, with none of the headings of the
 //     template that gives that label (.github/ISSUE_TEMPLATE/, read as text: a Markdown heading or a line wholly in
-//     bold, never what it says), or with no assignee (#554; whether it was searched for first stays unread);
+//     bold, never what it says), or with no assignee (#554; whether it was searched for first stays unread), and each
+//     template it could not read, with why, so no kind of issue goes unasked in silence;
 //   - an open issue labelled `correction` that the owner's account filed without the lines that name the pull request
 //     it corrects and its kind, in its body or a note of that account (outcomes.mjs, beside this file, counts them);
 //   - a queued issue whose newest verdict is the stand-in's sure yes, with no note in the owner's voice after it,
@@ -35,6 +36,7 @@ import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
 import { broughtBy } from "./review-record.mjs";
 import { timeOf } from "./moment.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
@@ -76,21 +78,46 @@ const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim();
 export const TEMPLATED = ["enhancement", "bug"];
 
 // The headings of each issue template in `dir` (Markdown files alone; an issue form in YAML is read by GitHub, which
-// asks its fields), by the labels its front matter gives: a Map of each label to the set of its templates' headings,
-// compared as norm gives them. A folder that is not there gives none, so no heading is asked.
+// asks its fields), by the labels its front matter gives (the key `labels`, read by the core's YAML reader,
+// parse-yaml.mjs: a text of names split at commas, or a list of them): { labels, unread }, `labels` a Map of each label
+// to the set of its templates' headings, compared as norm gives them; `unread`, each template it could not read, with
+// why (no plain file, longer than TEMPLATE_MOST, front matter not closed or no YAML it reads, the YAML package not
+// installed), which the check names so that no template's issues go unasked in silence. A folder that is not there
+// gives none, so no heading is asked.
+export const TEMPLATE_MOST = 64 * 1024;
 export function templatesIn(dir = ".github/ISSUE_TEMPLATE") {
-  const by = new Map();
-  let files = [];
-  try { files = fs.readdirSync(dir).filter(f => f.endsWith(".md")).sort(); } catch { return by; }
-  for (const f of files) {
-    const text = fs.readFileSync(`${dir}/${f}`, "utf8").replaceAll("\r\n", "\n");
-    const front = text.startsWith("---\n") ? text.slice(4, Math.max(4, text.indexOf("\n---", 4))) : "";
-    const line = front.split("\n").find(l => /^labels\s*:/.test(l)) ?? "";
-    const labels = line.replace(/^labels\s*:/, "").replace(/[[\]]/g, "").split(",").map(l => l.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-    const own = headings(seen(front ? text.slice(text.indexOf("\n---", 4) + 4) : text)).map(norm);
-    for (const l of labels) by.set(l, new Set([...(by.get(l) ?? []), ...own]));
+  const labels = new Map(), unread = [];
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.name.endsWith(".md")).sort((a, b) => a.name.localeCompare(b.name)); } catch { return { labels, unread }; }
+  for (const d of entries) {
+    const got = templateOf(dir, d);
+    if (got.why) { unread.push(`${d.name} (${got.why})`); continue; }
+    for (const l of got.labels) labels.set(l, new Set([...(labels.get(l) ?? []), ...got.headings]));
   }
-  return by;
+  return { labels, unread };
+}
+
+// (parse-yaml.mjs's words where the YAML package is not installed, before its own reason and mend)
+const UNINSTALLED = "the check did not run, no YAML read: ";
+// One template's labels and headings, or { why } it was not read (templatesIn).
+function templateOf(dir, d) {
+  // (a folder, a link or a device by the name is not read: only a plain file the repository holds)
+  if (!d.isFile()) return { why: "no plain file" };
+  let text;
+  try {
+    if (fs.statSync(`${dir}/${d.name}`).size > TEMPLATE_MOST) return { why: `longer than ${TEMPLATE_MOST} bytes` };
+    text = fs.readFileSync(`${dir}/${d.name}`, "utf8");
+  } catch { return { why: "it could not be read" }; }
+  const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  if (all[0]?.trimEnd() !== "---") return { labels: [], headings: headings(seen(all.join("\n"))).map(norm) };
+  const close = all.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+  if (close < 0) return { why: "its front matter has no closing ---" };
+  let read;
+  // (a fault of the YAML is named without its mend, which speaks of workflows; the package not installed, with its own)
+  try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
+  const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels : [];
+  const names = (typeof given === "string" ? given.split(",") : Array.isArray(given) ? given : []).filter(n => typeof n === "string").map(n => n.trim()).filter(Boolean);
+  return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
 }
 
 const ownVoiceNote = body => !byAgent(body) || /^From (?:a chat session with the owner|the owner's design session)\b/.test(first(body).trim());
@@ -123,15 +150,15 @@ function unmarked(issues, comments, mine, names) {
 // `comments`: comments on open issues and pull requests, each with `issue` (its number); `notes`: for each queued
 // issue's number, all its comments; `owner`: the owner's account; `have`: the repository's labels.
 // `core`: whether this is the core's own repository, where no verdict of the stand-in's queues an issue (the core's
-// AGENTS.md, "The queue"), so the mark stand-in-yes is not asked. `templates`: the issue templates' headings by label,
-// as templatesIn gives them.
-export function check({ issues, comments = [], notes = new Map(), owner, have, since = SINCE, core = false, templates = new Map() }) {
+// AGENTS.md, "The queue"), so the mark stand-in-yes is not asked. `templates`: the issue templates' headings by label
+// and those not read, as templatesIn gives them.
+export function check({ issues, comments = [], notes = new Map(), owner, have, since = SINCE, core = false, templates = { labels: new Map(), unread: [] } }) {
   const mine = u => String(u?.login ?? "").toLowerCase() === String(owner).toLowerCase();
   const names = i => (Array.isArray(i?.labels) ? i.labels : []).map(l => (typeof l === "string" ? l : l?.name)).filter(n => typeof n === "string");
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
-  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), currentTexts]
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   return [...found, ...unmarked(issues, comments, mine, names)];
 }
@@ -155,12 +182,17 @@ function senderLabels({ issues, mine, count }) {
 function templateHeadings({ issues, mine, names, templates }) {
   const kinds = i => names(i).filter(n => TEMPLATED.includes(n));
   // (the headings of the templates that give the issue's labels; none where no template gives them, so none is asked)
-  const wanted = i => new Set(kinds(i).flatMap(k => [...(templates.get(k) ?? [])]));
+  const wanted = i => new Set(kinds(i).flatMap(k => [...(templates.labels.get(k) ?? [])]));
   const bare = i => { const want = wanted(i); return want.size > 0 && !headings(seen(i.body)).some(h => want.has(norm(h))); };
   const unassigned = i => !(Array.isArray(i.assignees) && i.assignees.length) && !i.assignee;
   return { what: `The headings of its template (.github/ISSUE_TEMPLATE/, the one whose labels give it ${TEMPLATED.join(" or ")}) and the owner's account as its assignee, on each open issue the owner's account filed with either label (core/roles/shared/inbox.md, "Issues are the way in"): edit the issue to set its text under those headings, and assign it to the owner's account`,
     items: issues.filter(i => mine(i.user) && kinds(i).length && (bare(i) || unassigned(i)))
       .map(i => `#${i.number} (${[bare(i) && "no heading of its template", unassigned(i) && "no assignee"].filter(Boolean).join(", ")})`) };
+}
+
+function unreadTemplates({ templates }) {
+  return { what: `The issue templates (.github/ISSUE_TEMPLATE/) this check could not read, so the headings of the issues whose labels they give were not asked: make each a plain Markdown file whose front matter is closed by a line --- and holds YAML, or, where the YAML package is not installed, take the mend its reason gives, then run the check again`,
+    items: templates.unread ?? [] };
 }
 
 function foundLines({ issues, mine, fresh }) {

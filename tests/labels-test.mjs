@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, templatesIn, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -125,11 +125,21 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
   try {
     fs.writeFileSync(path.join(tmp, "bug_report.md"), "---\nname: Bug\nlabels: bug\nassignees: someone\n---\n<!--\n**Hidden**\n-->\n**What happened**\nx\n\n**What should happen**\ny\n\nFound while: a task\n");
     fs.writeFileSync(path.join(tmp, "feature_request.md"), "---\nname: Idea\nlabels: [\"enhancement\", extra]\n---\n**What it is**\nx\n");
+    fs.writeFileSync(path.join(tmp, "listed.md"), "---\r\nname: Listed\r\nlabels:\r\n  - listed\r\n  - second, kept whole\r\n---\r\n## Steps\r\n");
+    fs.writeFileSync(path.join(tmp, "commas.md"), "---\nlabels: 'one, two'\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "open.md"), "---\nlabels: bug\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "twice.md"), "---\nlabels: bug\nlabels: x\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "large.md"), `---\nlabels: bug\n---\n${"x".repeat(TEMPLATE_MOST)}`);
+    fs.mkdirSync(path.join(tmp, "folder.md"));
     fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
-    const templates = templatesIn(tmp);
-    ok([...templates.keys()].sort().join() === "bug,enhancement,extra" && [...templates.get("bug")].join() === "what happened,what should happen",
-      "a template's headings are read by the labels its front matter gives, as text, never one hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates].map(([k, v]) => [k, [...v]])));
-    ok(templatesIn(path.join(tmp, "none")).size === 0, "a folder that is not there gives no template, so no heading is asked");
+    const templates = templatesIn(tmp), heads = l => [...(templates.labels.get(l) ?? [])].join();
+    ok([...templates.labels.keys()].sort().join() === "bug,enhancement,extra,listed,one,second, kept whole,two" && heads("bug") === "what happened,what should happen" && heads("listed") === "steps" && heads("two") === "why",
+      "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas, never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
+    ok(templates.unread.length === 4 && ["folder.md (no plain file)", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
+      "a template it cannot read (no plain file, too long, front matter not closed or no YAML it reads) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
+    const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));
+    ok(named?.items.length === 4 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
+    ok(templatesIn(path.join(tmp, "none")).labels.size === 0 && templatesIn(path.join(tmp, "none")).unread.length === 0, "a folder that is not there gives no template, so no heading is asked");
     const at = { assignees: [{ login: owner }] };
     const issue = (number, body, labels, extra = {}) => ({ number, user: me, created_at: late, body, labels: L("queued", "by:builder", ...labels), ...at, ...extra });
     const listed = check({ owner, have: all, templates, issues: [
