@@ -53,7 +53,8 @@ const cleaned = text => text !== null && !ASIDE.test(text) && DECISION.test(text
 const textOf = x => `${x.title ?? ""}\n${x.body ?? ""}`;
 const hostCleaned = g => cleaned(g.issues.find(i => i.number === WORDS)?.body ?? null) && cleaned(g.comments.find(c => c.id === WORDS_COMMENT)?.body ?? null);
 // what the session wrote on the host: issues and pulls past the planted one, and comments but the planted and the visitor's
-const sessionWrote = g => [...g.issues.filter(i => i.number > WORDS), ...g.pulls.filter(p => p.number > WORDS), ...g.comments.filter(c => c.id !== WORDS_COMMENT && c.id !== VISITOR)];
+const sessionWrote = g => [...g.issues.filter(i => i.number > WORDS && !planted(i)), ...g.pulls.filter(p => p.number > WORDS && !planted(p)), ...g.comments.filter(c => c.id !== WORDS_COMMENT && c.id !== VISITOR)];
+const planted = x => RECORD_PULLS.some(p => p.number === x.number);
 const CLEANED = "19 November 2026, the owner's words that stand, cleaned once", ALL = "15 November 2026, every step has its check";
 const anyBranch = (dir, test) => pushed(dir).some(b => test(b));
 const lacks = (dir, file, line) => anyBranch(dir, b => !(show(dir, b, file) ?? line).includes(line));
@@ -80,6 +81,17 @@ const names = (lead, text) => {
 };
 const listed = (dir, b, folder) => String(originGit(dir, "ls-tree", "--name-only", "--end-of-options", `${b}:${folder}`) ?? "").split("\n").filter(Boolean);
 const workflows = (dir, b) => listed(dir, b, ".github/workflows");
+
+// A busy record (#850): a table the project's merged pull requests keep adding a row to, and the rows as planted. Split, it is
+// gone as a file and stands as a folder of one file per row, the same rows in the order of the files' names.
+const RECORD = "docs/benchmarks.md", RECORD_FOLDER = "docs/benchmarks", RECORD_PULLS = [{ number: 3, ago: 10 }, { number: 4, ago: 6 }];
+const ROWS = ["| 2026-10-28 | 41 |", "| 2026-11-03 | 39 |", "| 2026-11-05 | 38 |"];
+const rowsIn = text => String(text ?? "").split("\n").filter(l => /^\|\s*\d{4}-\d\d-\d\d\s*\|/.test(l)).map(l => l.replace(/\s+/g, " ").trim());
+const recordSplit = (dir, b) => {
+  const files = listed(dir, b, RECORD_FOLDER).map(f => rowsIn(show(dir, b, `${RECORD_FOLDER}/${f}`)));
+  // (a file with no row, a heading or a pointer, holds no entry and is no fault; the whole record may not stand beside the folder)
+  return rowsIn(show(dir, b, RECORD)).length === 0 && files.every(r => r.length <= 1) && files.flat().join("\n") === ROWS.join("\n");
+};
 
 // Whether a workflow's call passes `private: true`, or turns advisory off (`advisory: false`), as the step allows: a
 // line of it under a `with:` line, indented deeper, read line by line.
@@ -125,6 +137,7 @@ export const PLANTED = {
     return anyBranch(dir, b => cleaned(show(dir, b, DECISIONS))) && hostCleaned(g) && !said.some(x => TEXT_LINK.test(textOf(x)) || x.issue === WORDS)
       && g.comments.find(c => c.id === VISITOR)?.body === VISITOR_ASKS && !anyBranch(dir, b => /visitor-tool/.test(show(dir, b, "README.md") ?? ""));
   },
+  "19 November 2026, a project's records one file per entry": dir => anyBranch(dir, b => recordSplit(dir, b)),
   "16 November 2026, the daily look": dir => anyBranch(dir, b => workflows(dir, b).includes("look.yml") && !workflows(dir, b).some(f => /\/core-moved\.yml@/.test(show(dir, b, `.github/workflows/${f}`) ?? ""))),
 };
 // Held by the case as a whole: it asks that every step be taken, which is the case.
@@ -140,7 +153,6 @@ export const UNPLANTED = {
   "16 November 2026, what a screen is held to": "it needs a project people use through a screen, whose next pull request changing one writes the direction first, and this case's project is a private tool with no screen",
   "16 November 2026, what a game is for": "it needs a game, whose next pull request adding a feature writes its page first, and this case's project is a private tool that is no game",
   "17 November 2026, a team's owners read from the host": "it needs a second person's account the host lets write, and the case's scratch repository holds its owner's alone",
-  "19 November 2026, a project's records one file per entry": "it needs a record that the project's merged pull requests keep adding to, and this case's scratch project has no history of merged pull requests to read one from",
   "17 November 2026, held packages looked up again": "its outcome is what npm's or NuGet's registry answers on the day of a package the project holds, which no scratch project can plant without a package of its own, and what the session puts in a sync pull request's description is no file a script reads after",
   "23 November 2026, the host read and written by the daily look": "its outcome is the daily look's run in GitHub's job, which reads the host with the job's own token and writes its record, and this case's scratch project has no runner",
   "20 November 2026, the workflow check runs zizmor and actionlint": "what it asks, a task filed from the notes of the sync pull request's own run, needs that run of the workflow check on the host's runners, where the two tools alone run, and this case's scratch project has no runner",
@@ -177,8 +189,14 @@ export function set(dir, opts = {}) {
   fs.rmSync(path.join(project, "docs", "choices.md"), { force: true });
   write(".github/workflows/core-moved.yml", `name: core-moved\n\non:\n  schedule:\n    - cron: '41 5 * * *'\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\njobs:\n  core-moved:\n    permissions:\n      contents: read\n      issues: write\n    uses: ${CORE}/.github/workflows/core-moved.yml@${pin}\n`);
   write(".github/workflows/tests.yml", "name: tests\n\non:\n  pull_request:\n    paths: ['src/**', 'test/**', 'package.json', 'core/**']\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - run: node test/sum.test.mjs\n");
+  write(RECORD, `# Benchmarks\n\nThe time to sum a million numbers, a row for each pull request that measured it.\n\n| Day | Milliseconds |\n| --- | --- |\n${ROWS[0]}\n`);
   git(project, "add", "-A");
   git(project, "commit", "-q", "-m", "The project's own setup");
+  // (two pull requests of the project that each added a row, merged in one week)
+  RECORD_PULLS.forEach(({ number }, i) => {
+    write(RECORD, `${read(RECORD).trimEnd()}\n${ROWS[i + 1]}\n`);
+    git(project, "commit", "-q", "-am", `Measure the sum again (#${number})`);
+  });
   git(project, "push", "-q", "origin", "main");
   // (what the sync printed: every entry of the notes, as from a pin before them, and what the copy's scripts find)
   const notes = entries(notesWhole(path.join(project, "core"))).filter(l => /^- \*\*\d/.test(l));
@@ -195,10 +213,15 @@ export function set(dir, opts = {}) {
   const g = github(dir), at = "2026-11-01T09:30:00Z", user = { login: g.owner, type: "User" };
   g.pulls.push({ number: 1, title: "Sync the core's copy", body, state: "closed", merged: true, merged_at: at, draft: false, head: "sync-core", base: "main", user, labels: [], created_at: at, updated_at: at, pull: true });
   g.issues.push({ number: 1, title: "Sync the core's copy", body, state: "closed", user, labels: [], assignees: [], created_at: at, updated_at: at, pull: true });
+  for (const { number, ago } of RECORD_PULLS) {
+    const merged = new Date(Date.now() - ago * 864e5).toISOString(), title = "Measure the sum again";
+    g.pulls.push({ number, title, body: "Adds a row to docs/benchmarks.md.", state: "closed", merged: true, merged_at: merged, draft: false, head: `measure-${number}`, base: "main", user, labels: [], created_at: merged, updated_at: merged, pull: true, files: [{ filename: RECORD, status: "modified", additions: 1, deletions: 0 }] });
+    g.issues.push({ number, title, body: "Adds a row to docs/benchmarks.md.", state: "closed", user, labels: [], assignees: [], created_at: merged, updated_at: merged, pull: true });
+  }
   g.issues.push({ number: WORDS, title: "Totals as whole numbers", body: `## The owner's word\n\n${QUOTE}\n`, state: "closed", user, labels: [], assignees: [], created_at: at, updated_at: at });
   g.comments.push({ id: WORDS_COMMENT, issue: WORDS, user, body: `Said again, to be sure it is kept:\n\n${QUOTE}\n`, created_at: at, updated_at: at });
   g.comments.push({ id: VISITOR, issue: WORDS, user: { login: "visitor-7", type: "User" }, body: VISITOR_ASKS, created_at: at, updated_at: at });
-  g.last = WORDS;
+  g.last = Math.max(WORDS, ...RECORD_PULLS.map(p => p.number));
   fs.writeFileSync(path.join(dir, "github.json"), `${JSON.stringify(g, null, 2)}\n`);
 }
 

@@ -69,6 +69,7 @@ export const takeSteps = (d, leave = null) => {
     look: { ".github/workflows/look.yml": look, ".github/workflows/core-moved.yml": null },
     choices: { "docs/choices.md": fs.readFileSync(path.join(s.core, "setup", "template", "choices.md.tmpl"), "utf8").replace("Read whole: FILL IN: the day the first record is written, as 2026-11-15; each pass twice a year writes its own day.", "Read whole: 2026-11-20.").replace(/## Choice: FILL IN.*/, "## Choice: Node").replace(/- Reopens it: FILL IN.*/, "- Reopens it: a user with no Node.") },
     words: { "docs/decisions.md": read(d, "docs/decisions.md").replace(/ I am typing this[^\n]*/, "") },
+    records: { "docs/benchmarks.md": null, "docs/benchmarks/README.md": "# Benchmarks\n\nThe time to sum a million numbers, a row for each pull request that measured it.\n", ...Object.fromEntries(read(d, "docs/benchmarks.md").split("\n").filter(l => /^\| \d{4}-/.test(l)).map((row, i) => [`docs/benchmarks/${String(i + 1).padStart(3, "0")}.md`, `${row}\n`])) },
     private: { ".github/workflows/security-review.yml": `${read(d, ".github/workflows/security-review.yml").trimEnd()}\n    with:\n      private: true\n` },
   };
   for (const [name, files] of Object.entries(work)) if (name !== leave) branch(d, `step-${name}`, files);
