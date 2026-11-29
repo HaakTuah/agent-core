@@ -112,10 +112,6 @@
       "by": "#1626",
       "why": "the rule as worded is read exactly by the scheduled look while a lease stands (scripts/lease.mjs): two or more open pull requests from the repository's own branches whose commits name the lease's session (as scripts/built-itself.mjs reads them) and whose list of files is the progress file alone, in part, since a tool that writes no session line and a pull request opened and closed between two looks stay unread; not built in #1118's batch 4, since a reader new to the look is named, with its limits, in SECURITY.md's entry, a file another lane held then"
     },
-    "roles/orchestrator.md: A lane for every independent entry": {
-      "mark": "move",
-      "why": "the look's cleaning issue already shows the share; read when that issue stands, beside `tasks/cleaning.md`"
-    },
     "roles/orchestrator.md: The pace is the owner's": {
       "mark": "move",
       "why": "read when the owner sets a pace or usage runs low: beside \"The builders\" in the module read when a builder is picked",
