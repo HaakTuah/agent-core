@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/input.md: 6. Nothing untrusted becomes markup or code",
+  "mark": "check",
+  "by": "#556",
+  "why": "a maintained linter's rules read its second half exactly, ESLint's no-eval, no-implied-eval and no-new-func; CodeQL's XSS and code-injection queries read markup built from untrusted data: name both, in part"
+}

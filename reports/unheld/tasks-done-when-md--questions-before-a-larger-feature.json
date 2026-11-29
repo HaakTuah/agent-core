@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/done-when.md: Questions before a larger feature",
+  "mark": "goes",
+  "why": "binds a chat with the owner, which no check or case reads; the owner can ask for questions when wanted"
+}

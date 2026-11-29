@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/how-to-work.md: No description left untrue",
+  "mark": "case",
+  "why": "only a reading of the change shows a description it left untrue; a case whose task changes what the README describes reads the README in the same PR"
+}

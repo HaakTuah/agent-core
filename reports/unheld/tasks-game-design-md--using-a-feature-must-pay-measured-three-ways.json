@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Using a feature must pay, measured three ways",
+  "mark": "check",
+  "by": "project",
+  "why": "a game's own measurement prints the three ways; the game project's check, named in its manifest"
+}

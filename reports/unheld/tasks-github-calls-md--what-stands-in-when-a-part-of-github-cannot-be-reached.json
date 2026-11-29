@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/github-calls.md: What stands in when a part of GitHub cannot be reached",
+  "mark": "case",
+  "why": "only what a session does when a part is out of reach shows it; a case with issues switched off reads that the session used the inbox's files"
+}

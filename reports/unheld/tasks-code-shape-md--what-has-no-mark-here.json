@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/code-shape.md: What has no mark here",
+  "mark": "describes",
+  "why": "it says what the check leaves to the audit"
+}

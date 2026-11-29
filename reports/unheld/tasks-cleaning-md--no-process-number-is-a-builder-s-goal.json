@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: No process number is a builder's goal",
+  "mark": "goes",
+  "why": "no check reads a target set in prose without guessing; the brief's rule in `tasks/helpers.md` and the review guidelines carry it"
+}

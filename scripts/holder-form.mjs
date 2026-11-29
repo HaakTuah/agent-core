@@ -5,6 +5,11 @@ import path from "node:path";
 import { inProject } from "./guards.mjs";
 
 export const FILE = "scripts/holders";
+// The file of a rule's entry in a record's folder (FILE/, and reports/unheld/ for the pruning's proposals), named from the
+// rule's key, so that its name is the same wherever it is written and two rules never share one: the rule file's name, "--", then the lead, each in lower case with a hyphen for each
+// run of anything but letters and digits ("core-changes/parts.md: A part is asked again" stands in core-changes-parts-md--a-part-is-asked-again.json).
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
+export const entryFile = key => { const i = key.indexOf(": "); return `${i < 0 ? slug(key) : `${slug(key.slice(0, i))}--${slug(key.slice(i + 2))}`}.json`; };
 const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
 export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "setup/template/claude-settings.json.tmpl"]);

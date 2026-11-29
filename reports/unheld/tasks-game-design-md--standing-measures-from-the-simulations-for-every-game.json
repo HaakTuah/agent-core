@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: Standing measures from the simulations, for every game",
+  "mark": "check",
+  "by": "project",
+  "why": "a game's own measurement prints the five measures against their targets; the game project's check"
+}

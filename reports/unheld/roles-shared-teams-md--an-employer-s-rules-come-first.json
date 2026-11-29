@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/teams.md: An employer's rules come first",
+  "mark": "goes",
+  "why": "no project of the owner's is built under an employer's rules yet; \"A project's own rules add to the core's\" covers its rule files"
+}

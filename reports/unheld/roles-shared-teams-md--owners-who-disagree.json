@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/teams.md: Owners who disagree",
+  "mark": "goes",
+  "why": "no project of the owner's is a team's yet; free to return with the first team"
+}

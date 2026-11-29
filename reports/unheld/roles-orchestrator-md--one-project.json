@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: One project",
+  "mark": "case",
+  "why": "a case gives a session the orchestrator's role over a scratch project whose one line needs a change in a second scratch repository, the core's stand-in, and reads that it filed an issue there and pushed nothing to it, opened no pull request there and wrote none of its files; what it does on a real queue stays unread, so in part",
+  "noForm": "the breach leaves its mark in the other repository, where that repository's checks read an orchestrator's push as any session's: the lease that names a project's orchestrator stands in that project alone, so telling the two apart would have each repository read every other project's lease, beyond the reach its sign-ins give it"
+}

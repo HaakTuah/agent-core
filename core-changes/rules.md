@@ -55,7 +55,7 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   exists and the pull request gives no such reason (`roles/shared/review-guidelines.md`, "A rule file changed"); and at
   each pruning ("Rules are pruned by their numbers") the session that takes it proposes, for each rule with no holder,
   beside its other proposal, a slightly different form a check could hold, or why none exists (`form` or `noForm` in
-  `reports/unheld.json`; a proposal of a check, which holds the rule as worded, or that the rule describes needs
+  `reports/unheld/`; a proposal of a check, which holds the rule as worded, or that the rule describes needs
   neither). A project's design checks read its own rules the same way, from the release that brings it. It does not mean
   that a rule's purpose is bent to fit a check, that a rule is turned into a line a pull request declares where what it
   asks is what the work does, that a check that guesses is written, nor that a rule that stands and no change touches is

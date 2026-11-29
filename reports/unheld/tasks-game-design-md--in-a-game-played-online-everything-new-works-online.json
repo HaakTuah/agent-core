@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: In a game played online, everything new works online",
+  "mark": "goes",
+  "why": "binds only a game played online; its tests over the protocol hold it there"
+}

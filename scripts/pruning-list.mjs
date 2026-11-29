@@ -1,12 +1,13 @@
 // The list a pruning prints (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers"; #303): pure
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
-// proposals file UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
+// proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
 import fs from "node:fs";
 import path from "node:path";
 import { NUMBER } from "./outcomes.mjs";
 import { DIRECT, UNHELD, ordered } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { parseBounded } from "./guards.mjs";
+import { entryFile } from "./holder-form.mjs";
 
 export const MARKS = ["check", "case", "move", "goes", "describes"];
 export const EARLY = 20;
@@ -86,16 +87,32 @@ function closing({ all, numbers, now, early, unread }) {
   ];
 }
 
-// The proposals for the rules with no holder (UNHELD's "proposals"): { proposals: { key: { mark, by, why, form, noForm } }, wrong },
-// `wrong` the line of why a file that is there cannot be read, with its mend; none where there is no file.
+// The proposals for the rules with no holder, a file for each rule in UNHELD/ named as holder-form.mjs's entryFile names it
+// (#1668; split from one file, as scripts/holders/ was, so that two sweeps on different rules never write the same file):
+// { proposals: { key: { mark, by, why, form, noForm } }, wrong }, `wrong` the line of why a file that is there cannot be
+// read, with its mend, and none where there is no folder. A file is { "rule": the key, ... } and its parts: "mark", "check"
+// (a check that never guesses could hold the rule, a maintained linter's rule first where one reads the breach), "case"
+// (only a staged case could), "move" (to a module read on need), "goes" (kept in the archive with its reason, free to
+// return) or "describes" (it binds no one, and the holders' list should say so); "by", the queued issue that builds the
+// check or case, or "project" for a check a project of that kind keeps (none where no issue is filed yet, since its upkeep
+// does not pay yet or the owner's answer comes first); "why"; and, beside a case, a move or a removal, "form", a slightly
+// different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (core-changes/rules.md,
+// "A rule is written in the form a check can hold"; #887). A floor rule is never proposed to go. Each pruning's session
+// brings the folder up to date (core-changes/holders.md, "Rules are pruned by their numbers"; #545).
 export function readUnheld(root = ROOT) {
-  const file = path.join(root, UNHELD);
-  if (!fs.existsSync(file)) return { proposals: {}, wrong: null };
-  try {
-    const p = parseBounded(fs.readFileSync(file, "utf8"))?.proposals;
-    if (p && typeof p === "object" && !Array.isArray(p)) return { proposals: p, wrong: null };
-    return { proposals: {}, wrong: `\`${UNHELD}\` holds no object "proposals". Mend: write it as an object keyed by each rule's file and bold lead, each value { mark, by, why } and, beside a case, a move or a removal, form or noForm` };
-  } catch (e) { return { proposals: {}, wrong: `\`${UNHELD}\` cannot be read (${String(e.message).split("\n")[0]}). Mend: write it as JSON, its "proposals" an object keyed by each rule` }; }
+  const dir = path.join(root, UNHELD);
+  let files;
+  try { files = fs.readdirSync(dir).sort(); } catch (e) { return e.code === "ENOENT" ? { proposals: {}, wrong: null } : { proposals: {}, wrong: `\`${UNHELD}/\` cannot be read (${e.message}). Mend: write one file for each rule in it` }; }
+  const proposals = {}, faults = [];
+  for (const f of files) {
+    try {
+      const { rule, ...entry } = parseBounded(fs.readFileSync(path.join(dir, f), "utf8"));
+      if (typeof rule !== "string" || !rule) faults.push(`\`${UNHELD}/${f}\` is no object with a "rule". Mend: write it as { "rule": "<the rule's file and bold lead>", "mark": ... }, each value { mark, by, why } and, beside a case, a move or a removal, form or noForm`);
+      else if (f !== entryFile(rule)) faults.push(`\`${UNHELD}/${f}\` holds the rule "${rule}", which stands in ${entryFile(rule)}. Mend: rename the file to ${entryFile(rule)}`);
+      else proposals[rule] = entry;
+    } catch (e) { faults.push(`\`${UNHELD}/${f}\` cannot be read (${String(e.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule", its "mark", "by" and "why"`); }
+  }
+  return { proposals, wrong: faults.length ? faults.join("; ") : null };
 }
 
 // A value of the file as one line of plain text, so that no value can stand as a line of the list of its own.
@@ -120,15 +137,15 @@ export function unheldLines({ all, none, starts, toolStarts = new Set(), proposa
   const say = r => {
     const x = proposals[r.key], where = starts.has(r.key) ? "read at a role's start" : toolStarts.has(r.key) ? "read at its tool's start" : "read on need";
     const harm = rare(r, numbers[r.key]);
-    if (!x || !MARKS.includes(x.mark)) return `- ${r.key}: no holder, ${where}. No proposal yet: the session that takes the pruning gives it one in \`${UNHELD}\`, ${harm ? "a check or staged case that could hold it, since it guards against rare and severe harm" : "a check or staged case that could hold it, a move to a module read on need, or that it goes"}, and ${FORM}.`;
+    if (!x || !MARKS.includes(x.mark)) return `- ${r.key}: no holder, ${where}. No proposal yet: the session that takes the pruning gives it one in \`${UNHELD}/\`, ${harm ? "a check or staged case that could hold it, since it guards against rare and severe harm" : "a check or staged case that could hold it, a move to a module read on need, or that it goes"}, and ${FORM}.`;
     const warn = !["check", "case"].includes(x.mark) && harm ? " It guards against rare and severe harm, so it is proposed a holder, a check or a staged case, and nothing else." : "";
     return `- ${r.key}: no holder, ${where}. Its proposal: ${x.mark}${x.by ? ` (${flat(x.by)})` : x.mark === "check" || x.mark === "case" ? ", no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does" : ""}, ${flat(x.why) || "with no reason given"}.${form(x)}${warn}`;
   };
   return [
-    `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}\`). Each check is filed as an issue, which joins the queue without a further word; the moves and removals are the owner's, a few at a time.`,
+    `- No holder: ${keys.length} rule${keys.length === 1 ? "" : "s"} (\`scripts/holders.mjs\`), worst first, each with its proposal (\`${UNHELD}/\`). Each check is filed as an issue, which joins the queue without a further word; the moves and removals are the owner's, a few at a time.`,
     ...(wrong ? [`- ${wrong}; until it is, every rule below reads as having no proposal.`] : []),
     ...[...keys.filter(first), ...keys.filter(r => !first(r))].map(say),
-    ...(rest.length ? [`- Proposed for a rule that now has a holder or no longer stands, to take out of \`${UNHELD}\`: ${rest.map(flat).join("; ")}.`] : []),
+    ...(rest.length ? [`- Proposed for a rule that now has a holder or no longer stands, to take out of \`${UNHELD}/\`: ${rest.map(flat).join("; ")}.`] : []),
   ];
 }
 

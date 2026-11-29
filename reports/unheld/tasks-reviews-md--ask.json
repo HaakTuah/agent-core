@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: Ask",
+  "mark": "describes",
+  "why": "points to the tools' parts"
+}

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/screens.md: Readable and true",
+  "mark": "goes",
+  "why": "the critique asks it; its exact parts are the accessibility floor's, held by `scripts/screens.mjs`"
+}

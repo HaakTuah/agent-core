@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Everything new belongs",
+  "mark": "goes",
+  "why": "its exact part is the shape check's (one owner per piece of data); the rest is taste"
+}

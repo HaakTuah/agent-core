@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/tests.md: A long measurement runs outside the session",
+  "mark": "goes",
+  "why": "the time marks of the suites (scripts/shape.mjs) hold what a suite may take; the rest is a session's own wait"
+}

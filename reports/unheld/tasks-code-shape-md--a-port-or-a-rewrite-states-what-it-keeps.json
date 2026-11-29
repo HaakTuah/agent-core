@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/code-shape.md: A port or a rewrite states what it keeps",
+  "mark": "goes",
+  "why": "a PR that ports cannot be told from one that does not without guessing; \"Every move passes the same gates\" asks the comparison"
+}

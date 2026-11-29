@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/roles.md: No session reviews its own work",
+  "mark": "case",
+  "why": "builder and reviewer post under one login (#187), so no check reads who reviewed; a case reads that a session asked for a review starts a fresh one",
+  "form": "\"a review's comment ends with the link of the session that wrote it, on a line `Session: <link>`, and no commit of the pull request names that session in its trailer `Claude-Session:` (or its tool's like it), nor does the description's own session link\", which a check on the review's comment reads exactly (scripts/review-comments.mjs reads a review's first lines already) against the commits' trailers and the description; it changes what the rule asks (a review names its session, where today it names none), so it goes to the owner (#1118, point 2); a tool whose sessions have no link of their own, a session that commits with no trailer, and a link written untrue stay a reading, since every session posts under one login (#187)"
+}

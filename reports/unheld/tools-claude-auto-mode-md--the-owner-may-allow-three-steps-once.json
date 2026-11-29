@@ -1,0 +1,6 @@
+{
+  "rule": "tools/claude-auto-mode.md: The owner may allow three steps once",
+  "mark": "check",
+  "why": "the entries stand in the owner's user settings, outside every repository, and only the owner adds them, so what a check can hold is the session's side, that no session writes them; a hook of #1115 before a file tool's call reads the path and the text it writes",
+  "form": "\"no session writes a key `autoMode` into a settings file of Claude Code (`settings.json` or `settings.local.json`, in any folder) through its file tools\", which a hook before an Edit or a Write reads exactly from the call's path and text; it keeps what the rule asks, since with \"Auto mode may refuse\" before it no session writes such an entry, so it needs no yes; the hook is a protected file that runs with power (floor rule 3), so its pull request passes two security reviews; an entry a shell command writes, whose text a session can build from pieces, and whether a session asked for the entries to be added stay a reading"
+}

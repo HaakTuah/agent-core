@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: a drop says whether it rests on a fact",
+  "mark": "case",
+  "why": "`scripts/choices.mjs` reads a record's sign, its argued lines and `Stood before:`, never its drops (#548), and which line drops a candidate, and whether its reason is a fact, no check reads without guessing: the case stack-choice could read that its record marks each drop fact or assumption, in part"
+}

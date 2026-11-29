@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/hosts.md: Proven host by host",
+  "mark": "goes",
+  "why": "every project of the owner's runs on GitHub; free to return with the first other host"
+}

@@ -35,7 +35,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, counts, hook, holderOf } from "./holder-form.mjs";
+import { FILE, HOOKS, counts, entryFile, hook, holderOf } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
@@ -48,12 +48,7 @@ import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 
 // (what a project's own list reads, and the shared pieces, stay importable from here, as they were before the split)
-export { FILE, HOOKS, OWN, counts, ownHolders, ownReport, writeOwn };
-// The file of a rule's entry in FILE/, named from the rule's key, so that its name is the same wherever it is written
-// and two rules never share one: the rule file's name, "--", then the lead, each in lower case with a hyphen for each
-// run of anything but letters and digits ("core-changes/parts.md: A part is asked again" stands in core-changes-parts-md--a-part-is-asked-again.json).
-const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
-export const entryFile = key => { const i = key.indexOf(": "); return `${i < 0 ? slug(key) : `${slug(key.slice(0, i))}--${slug(key.slice(i + 2))}`}.json`; };
+export { FILE, HOOKS, OWN, counts, entryFile, ownHolders, ownReport, writeOwn };
 const ENTRY_FIELDS = ["rule", "holder", "behind", "number"];
 // What the entries of FILE/ name, merged as the one list they make ({ holders, behind, numbers }, each keyed by the rule),
 // and the items behind each rule, or the line of why they cannot be read (reasons.mjs, beside this file, reads it too).

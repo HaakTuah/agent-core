@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/roles.md: Escalation",
+  "mark": "move",
+  "why": "binds only after a builder failed twice: to the module read then, with \"Don't loop\"",
+  "noForm": "the rule allows a step and binds no deed a record shows: whether a problem beat a builder twice happens inside its session, and a fresh solver starts as any helper or session does, so a hook of #1115 sees a start but not the two tries before it; a brief that named the tries (as \"Don't loop\" in roles/shared/how-to-work.md asks: the problem, what was tried, the files and lines) would show only that it was written, never that they failed; and whether the builder applied the solver's answer and checked it is a reading of its work"
+}

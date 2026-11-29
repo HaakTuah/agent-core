@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/code-shape.md: A test taken out or weakened is said",
+  "mark": "check",
+  "by": "#557",
+  "why": "a PR that deletes a test file, or a test's case line, and names none under \"Readings taken\" is read exactly; a case skipped in a test framework is read by its linter's rule (eslint-plugin-jest's or vitest's no-disabled-tests) where a project lints; an assertion loosened stays unread, so in part"
+}
