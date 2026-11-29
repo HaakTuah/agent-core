@@ -7,7 +7,7 @@ import { FILES_MOST, filesOf, orderBody, orderFinding, outOfOrder } from "../scr
 import { scanningOf } from "../scripts/look-host.mjs";
 import { settingsTask } from "../scripts/host.mjs";
 import { linesOf } from "../scripts/queue.mjs";
-import { TITLES } from "../scripts/look.mjs";
+import { TITLES } from "../scripts/look-kinds.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -41,8 +41,8 @@ ok(of([pr(1, "Fixes #60"), pr(3, "Fixes #11")]) === "1>3" && of([pr(1, "Fixes #1
 const body = orderBody([{ later: 2, lines: [20], after: 10, ahead: 1, files: ["`x`\n- @someone", "b", "c", "d", "e", "f", "g"] }], "QUEUE.md");
 ok(/^- #2 \(the line of #20, after #10\) and #1, still open: both change `'x' - @someone`, `b`, `c`, `d`, `e` and 2 more\.$/m.test(body) && !/\n- @/.test(body) && orderBody([], "QUEUE.md") === null,
   "the issue names each pair and the files both change, a name as a code span of plain text that opens no line of its own; none, and it closes", body);
-const five = orderBody([{ later: 2, lines: [20], after: 10, ahead: 1, files: ["a", "b", "c", "d", "e"] }], "QUEUE.md");
-ok(/^Ready pull requests that would merge out of order \(`core\/scripts\/look\.mjs`[^\n]*\(`QUEUE\.md`\)[^\n]*\n\n- #2 [^\n]*`a`, `b`, `c`, `d`, `e`\.$/.test(five), "five files are named whole, under the issue's opening and a blank line", five);
+const five = orderBody([{ later: 2, lines: [20, 21], after: 10, ahead: 1, files: ["a", "b", "c", "d", "e"] }], "QUEUE.md");
+ok(/^Ready pull requests that would merge out of order \(`core\/scripts\/look\.mjs`[^\n]*\(`QUEUE\.md`\)[^\n]*\n\n- #2 \(the line of #20, #21, after #10\)[^\n]*`a`, `b`, `c`, `d`, `e`\.$/.test(five), "five files are named whole, under the issue's opening and a blank line", five);
 ok(Object.values(TITLES).every(t => /^[A-Z][a-z ]+[a-z]$/.test(t)) && new Set(Object.values(TITLES)).size === Object.keys(TITLES).length && TITLES.order === "Pull requests that would merge out of order" && TITLES.scanning === "Secret scanning is off",
   "each kind of issue the look keeps has a title of its own, found again by it");
 

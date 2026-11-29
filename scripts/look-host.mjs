@@ -61,7 +61,7 @@ export function scanningOf(ctx, ask = ghAsk) {
   if (manifest !== null) return [];
   const unread = why => { say(`Secret scanning was not read this run: ${why}.`); return [{ title: TITLES.scanning, what: null, unread: why }]; };
   const body = repo ? ask(`repos/${repo}`).body : null;
-  if (!body || typeof body !== "object" || typeof body.private !== "boolean") return unread("GitHub gave no answer for the repository here");
+  if (typeof body?.private !== "boolean") return unread("GitHub gave no answer for the repository here");
   if (body.private) return [{ title: TITLES.scanning, what: null, unread: null, owner: true }];
   const states = SCANS.map(([key, name]) => [name, body.security_and_analysis?.[key]?.status]);
   if (states.some(([, s]) => s !== "enabled" && s !== "disabled")) return unread("GitHub shows it to the repository's admins alone, and the token here is none of theirs");
