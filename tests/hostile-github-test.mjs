@@ -100,6 +100,8 @@ ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch).length === 0 && !i
   ok(asked.length === 1 && got.every(p => p.at === undefined), "a pull request's head given as a path is never put in a route");
 }
 {
+  // (a row as openPulls's jq gives it: number, title, head.ref, head.sha, head.repo.full_name, draft, body, labels,
+  // base.ref, base.repo.default_branch; the jq's field names themselves are read only against GitHub)
   const [got] = openPulls(repo, route => (route.includes("/pulls?") ? JSON.stringify([5, "t", "c", "x", repo, false, "", [], "sweep-a", "main"]) : at(0)));
   ok(got.base === "sweep-a" && got.trunk === "main", "a pull request's base and the default branch are kept as GitHub gives them, for the look's stacked lanes (#1118)");
 }

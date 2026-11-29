@@ -64,7 +64,7 @@ export function orderBody(pairs, file, lanes = []) {
     "",
     ...pairs.map(p => `- #${p.later} (the line of ${p.lines.map(n => `#${n}`).join(", ")}, after #${p.after}) and #${p.ahead}, still open: both change ${p.files.slice(0, NAMED).map(quoted).join(", ")}${p.files.length > NAMED ? ` and ${p.files.length - NAMED} more` : ""}.`)] : []),
     ...(pairs.length && lanes.length ? [""] : []),
-    ...(lanes.length ? [`Pull requests stacked on another lane (\`core/scripts/look.mjs\`; the core's roles/shared/work-flow.md, "The next task"): each merges into a branch other than the default one, where every task's pull request merges into the default branch. Each is a task an agent takes alone: its base is changed to the default branch, or it waits as a draft until the branch it is stacked on has merged.`,
+    ...(lanes.length ? [`Pull requests that merge into a branch other than the default one (\`core/scripts/look.mjs\`; the core's roles/shared/work-flow.md, "The next task" and "Work from \`main\`"): every task's pull request merges into the default branch, and none is stacked on another's. Each is a task an agent takes alone: its base is changed to the default branch, a draft's too.`,
       "",
       ...lanes.map(l => `- #${l.number}, into ${quoted(l.base)}.`)] : [])].join("\n");
 }
