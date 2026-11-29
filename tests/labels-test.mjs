@@ -1,15 +1,16 @@
 // Tests of the labels and openers (labels.mjs): the list's shape, by its schema, an agent's attribution line, a
-// comment's opening line, the "Found while:" line, a view's heading, the labels to make, what the check reports of each
+// comment's opening line, the "Found while:" line, a view's heading, the labels to make, an issue's template headings and
+// assignee, what the check reports of each
 // kind and of none; and, on Linux and macOS, the script itself where gh gives no answer, which reports that and fails
 // nothing, and the day it reads from in a full clone, a shallow one and where git cannot start. Node's own modules, git,
-// and ajv for the schema (schemas.mjs).
+// ajv for the schema (schemas.mjs) and the YAML package for the templates (parse-yaml.mjs).
 //
 //   node tests/labels-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -117,6 +118,60 @@ ok(/^The labels and openers in someone\/x \(core\/scripts\/labels\.mjs\): \d kin
 ok(cameOn("") === SINCE && cameOn("2026-11-10T09:00:00+00:00") === SINCE && cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z") === "2027-02-01T09:00:00Z" && cameOn("not a date") === SINCE,
   "items and comments are read from the day the project's copy gained the check, never before the rule came", cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z"));
 ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One state label")).what), "the state's mend names one for another account's issue too");
+
+// (an issue the owner's account filed, labelled bug or enhancement, has a heading of its template and an assignee; #554)
+{
+  const tmp = scratchDir("labels-templates-");
+  try {
+    fs.writeFileSync(path.join(tmp, "bug_report.md"), "---\nname: Bug\nlabels: bug\nassignees: someone\n---\n<!--\n**Hidden**\n-->\n**What happened**\nx\n\n**What should happen**\ny\n\nFound while: a task\n");
+    fs.writeFileSync(path.join(tmp, "feature_request.md"), "---\nname: Idea\nlabels: [\"enhancement\", extra]\n---\n**What it is**\nx\n");
+    fs.writeFileSync(path.join(tmp, "listed.md"), "---\r\nname: Listed\r\nlabels:\r\n  - listed\r\n  - second, kept whole\r\n---\r\n## Steps\r\n");
+    fs.writeFileSync(path.join(tmp, "commas.md"), "---\nlabels: 'one, two'\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "bare.md"), "---\nname: Bare\nlabels:\n---\n**Why**\n");
+    fs.writeFileSync(path.join(tmp, "open.md"), "---\nlabels: bug\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "twice.md"), "---\nlabels: bug\nlabels: x\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "large.md"), `---\nlabels: bug\n---\n${"x".repeat(TEMPLATE_MOST)}`);
+    fs.mkdirSync(path.join(tmp, "folder.md"));
+    fs.writeFileSync(path.join(tmp, "mapped.md"), "---\nlabels: { bug: 1 }\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "numbered.md"), "---\nlabels: [bug, 1]\n---\n**What happened**\n");
+    fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
+    const templates = templatesIn(tmp), heads = l => [...(templates.labels.get(l) ?? [])].join();
+    ok([...templates.labels.keys()].sort().join() === "bug,enhancement,extra,listed,one,second, kept whole,two" && heads("bug") === "what happened,what should happen" && heads("listed") === "steps" && heads("two") === "why",
+      "a template's headings are read by the labels its front matter gives, by the YAML reader, a list in either form or a text split at commas (a bare key none, and nothing to mend), never a heading hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates.labels].map(([k, v]) => [k, [...v]])));
+    ok(templates.unread.length === 6 && ["folder.md (no plain file)", "mapped.md (its labels are neither", "numbered.md (its labels are neither", "open.md (its front matter has no closing ---)", "large.md (longer than"].every(u => templates.unread.some(t => t.startsWith(u))) && templates.unread.some(t => t.startsWith("twice.md (")),
+      "a template it cannot read (no plain file, too long, front matter not closed, no YAML it reads, or labels neither a text nor a list of names) is named with why, and its labels give no heading", JSON.stringify(templates.unread));
+    const named = check({ owner, have: all, templates, issues: [] }).find(f => f.what.startsWith("The issue templates"));
+    ok(named?.items.length === 6 && /were not asked/.test(named.what) && /run the check again/.test(named.what), "the check names each template it could not read, so no kind of issue goes unasked in silence", JSON.stringify(named));
+    ok(templatesIn(path.join(tmp, "upper")).labels.size === 0 && (fs.mkdirSync(path.join(tmp, "upper")), fs.writeFileSync(path.join(tmp, "upper", "b.md"), "---\nlabels: Bug\n---\n**What happened**\n"), [...templatesIn(path.join(tmp, "upper")).labels.keys()].join() === "bug"),
+      "a template's label in another case is keyed as GitHub compares it, in lower case");
+    // (gather reads the templates of the folder it runs in, beside what gh gives)
+    const root = path.join(tmp, "repo"), here = process.cwd();
+    fs.mkdirSync(path.join(root, ".github", "ISSUE_TEMPLATE"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".github", "ISSUE_TEMPLATE", "bug_report.md"), "---\nlabels: bug\n---\n**What happened**\n");
+    let gathered;
+    try { process.chdir(root); gathered = gather("someone/x", SINCE, () => "[]"); } finally { process.chdir(here); }
+    ok([...(gathered?.templates?.labels?.get("bug") ?? [])].join() === "what happened", "the check's gathering reads the issue templates of the folder it runs in", JSON.stringify(gathered?.templates));
+    ok(templatesIn(path.join(tmp, "none")).labels.size === 0 && templatesIn(path.join(tmp, "none")).unread.length === 0, "a folder that is not there gives no template, so no heading is asked");
+    const at = { assignees: [{ login: owner }] };
+    const issue = (number, body, labels, extra = {}) => ({ number, user: me, created_at: late, body, labels: L("queued", "by:builder", ...labels), ...at, ...extra });
+    const listed = check({ owner, have: all, templates, issues: [
+      issue(50, "**What happened**\nIt broke.", ["bug"]),
+      issue(51, "It broke, and here is why.", ["bug"]),
+      issue(52, "## What should happen:\nIt works.", ["bug"]),
+      issue(53, "<!--\n**What happened**\n-->\nIt broke.", ["bug"]),
+      issue(54, "**What it is**\nAn idea.", ["bug"]),
+      issue(55, "**What it is**\nAn idea.", ["enhancement"], { assignees: [] }),
+      issue(56, "No headings.", ["enhancement"], { assignees: [] }),
+      issue(57, "No headings.", ["question"], { assignees: [] }),
+      issue(58, "No headings.", ["bug"], { user: other, assignees: [] }),
+      issue(59, "No headings.", ["BUG"]),
+    ] }).find(f => f.what.startsWith("The headings of its template"));
+    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee),#59 (no heading of its template)",
+      "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
+    ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
+    ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
 
 const yes = note("2026-11-14T05:00:00Z", "**The stand-in's verdict: yes, sure.** Cheap and exact.");
 // (a correction names what it corrects and its kind, in its body or a note of the owner's account)
