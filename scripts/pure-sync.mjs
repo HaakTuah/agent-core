@@ -144,8 +144,11 @@ function tracked(sha, to) {
 
 // Whether the project is private, as the host says it of the checkout's repository, from GitHub's event, gh or a read
 // with no sign-in alone (host-private.mjs); never from a test's stand-in, nor in the merge's gate, that waives the
-// reviews, from an answer given as CORE_PRIVATE. A trial's reading, which proves no merge, takes that answer where the
-// host gave none, as a trial holding no sign-in on a private project must, and says so (#1361, point 16).
+// reviews, from an answer given as CORE_PRIVATE. A trial's reading, which proves no merge, takes that answer, `true` or
+// `false` in that form alone, where the host gave none or could not be asked, the clone's origin, nor that of the clone
+// it was made from, naming no repository on github.com (as a trial clone with no origin), as a trial holding no sign-in
+// on a private project must, and says so (#1361, point 16); where the host answered, its answer stands, whatever
+// CORE_PRIVATE says (#1420).
 function heldPrivate() {
   const held = privateOf(process.cwd(), { env: { ...process.env, CORE_HOST_ANSWERS: "", CORE_PRIVATE: "" } });
   if (!tried || !held.unread || !/^(true|false)$/u.test(process.env.CORE_PRIVATE ?? "")) return held;
