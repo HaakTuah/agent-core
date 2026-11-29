@@ -63,7 +63,7 @@ jobs:
       - name: TEMPORARY proof (to be taken out)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --input-type=module -e 'import { textsOf } from "./scripts/owner-yes.mjs"; for (const n of [1725, 549]) { const g = textsOf(process.env.GITHUB_REPOSITORY, [n]); console.log(`proof #${n}: read ${g.read}, texts counted ${g.texts.length}`); }'
+        run: node scripts/proof-tmp.mjs
       - name: A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)
         env:
           GH_TOKEN: ${{ github.token }} # (read only: the state of each issue the queue names)
