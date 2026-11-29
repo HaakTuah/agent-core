@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { START, gather, ownPaths } from "./reading.mjs";
-import { root, scratchDir } from "./scratch-core.mjs";
+import { root, scratchDir, withoutGitVars } from "./scratch-core.mjs";
 
 export const file = path.join(root, "scripts", "reading.mjs");
 export const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -42,8 +42,7 @@ run.at = (script, cwd, args, env = process.env) => { const r = spawnSync(process
  *  reading.mjs run in it. */
 export function scratchProject(prefix, { copy = ["floor", "tasks", "roles", "scripts", ".packages", "core-changes"], files = {} } = {}) {
   const tmp = scratchDir(prefix), project = path.join(tmp, "project");
-  const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
-  const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+  const env = { ...withoutGitVars(), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...args) => execFileSync("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   for (const part of copy) fs.cpSync(path.join(root, part), path.join(project, "core", part), { recursive: true });
   fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n\nFloor: whole. Modules: `screens.md`, `updates.md`, `choices.md`, `helpers.md`, `reviews.md`, `tools.md`.\nNot taken: `game-design.md` (no game).\n");
