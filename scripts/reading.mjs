@@ -50,9 +50,9 @@ export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-ch
 export const HERE = "core-changes";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
 export const MODULES = ["roles/shared", "tasks", "tools"];
-// What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update. The
+// What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt`, not a `requirements-*.txt` a hand writes. The
 // patterns stand here once, and each file an update calls names the kind alone.
-export const KINDS_BY_PATH = ["*.lock", "*.lockb", "*.lock.json", "*-lock.json", "*-lock.yaml", "*-shrinkwrap.json", "go.sum"].map(pattern => ({ path: pattern, kind: "update" }));
+export const KINDS_BY_PATH = ["*.lock", "*.lockb", "*.lock.json", "*-lock.json", "*-lock.yaml", "*-shrinkwrap.json", "go.sum", "requirements.txt"].map(pattern => ({ path: pattern, kind: "update" }));
 // The floor's threat model, read with a security review, whose words are not changed to say so.
 export const FLOOR_WHEN = { "floor/threat-model.md": { kinds: ["security-review"], paths: [] } };
 const WORD = /^[a-z][a-z0-9-]{0,39}$/u;
