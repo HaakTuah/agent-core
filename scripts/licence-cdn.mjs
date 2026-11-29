@@ -21,9 +21,11 @@ const decoded = (v) => v.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));?/giu, (m, d, 
 export function packageOf(src) {
   let url;
   try { url = new URL(decoded(src).trim().replace(/^\/\//u, "https://")); } catch { return null; }
-  const prefix = NETWORKS[url.hostname];
+  const prefix = NETWORKS[url.hostname.replace(/\.$/u, "")];
   if (url.protocol !== "https:" || prefix === undefined || !url.pathname.startsWith(`/${prefix}`)) return null;
-  const parts = url.pathname.slice(prefix.length + 1).split("/");
+  let path;
+  try { path = decodeURIComponent(url.pathname); } catch { return null; }
+  const parts = path.slice(prefix.length + 1).split("/");
   const named = parts[0].startsWith("@") ? `${parts[0]}/${parts[1] ?? ""}` : parts[0];
   const at = named.lastIndexOf("@");
   const name = named.slice(0, at), version = named.slice(at + 1);
@@ -34,8 +36,13 @@ export function packageOf(src) {
  *  is read wherever "<script" stands, in a comment too, as `executable` (licence-pages.mjs) reads a page. */
 export function cdnScripts(text) {
   const found = new Map();
+  let covered = 0;
   for (const k of scriptStarts(text)) {
-    const src = attribute(attributesOf(text, k + 7).attributes, "src");
+    if (k < covered) continue; // (one inside a tag already read: reading it again is quadratic on a tag left open)
+    const tag = attributesOf(text, k + 7);
+    if (tag.end < 0) { covered = text.length; }
+    else covered = tag.end + 1;
+    const src = attribute(tag.attributes, "src");
     const p = src === undefined ? null : packageOf(src);
     if (p) found.set(`${p.name}@${p.version}`, p);
   }

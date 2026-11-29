@@ -48,12 +48,15 @@ ok(run(both(lock(), write("site/index.html", `<p>&lt;script src="${MOSS}"&gt;</p
 ok(stands(run(both(lock(), write("site/index.html", `<SCRIPT defer SRC='${MOSS}' integrity="sha384-x" crossorigin=anonymous></SCRIPT>\n`)), lock()), "mossgrip@1.2.3").length === 1, "a tag in capitals, in single quotes, with an integrity attribute, is read");
 
 ok(stands(run(both(lock(["mossgrip", "1.2.3", "otherpkg"]), page(MOSS)), lock()), "mossgrip@1.2.3").length === 1, "an alias, a lock entry of that name that is another package's, does not name it");
-for (const [what, src] of [["a numeric reference for @", "https://unpkg.com/mossgrip&#64;1.2.3/x.js"], ["a hex one", "https://unpkg.com/mossgrip&#x40;1.2.3/x.js"], ["a named one, with the ampersand", "https://unpkg.com/mossgrip&commat;1.2.3/x.js"]])
+for (const [what, src] of [["a numeric reference for @", "https://unpkg.com/mossgrip&#64;1.2.3/x.js"], ["a hex one", "https://unpkg.com/mossgrip&#x40;1.2.3/x.js"], ["a dot after the host", "https://unpkg.com./mossgrip@1.2.3/x.js"], ["a named one, with the ampersand", "https://unpkg.com/mossgrip&commat;1.2.3/x.js"]])
   ok(stands(run(both(lock(), page(src)), lock()), "mossgrip@1.2.3").length === 1, `${what} is read as a browser reads it`);
 for (const [what, src] of [["a leading zero", "https://unpkg.com/mossgrip@01.2.3/x.js"], ["build metadata", "https://unpkg.com/mossgrip@1.2.3+b.1/x.js"], ["a capital in the name", "https://unpkg.com/Mossgrip@1.2.3/x.js"]])
   ok(run(both(lock(), page(src)), lock()).length === 0, `${what} is not read`);
 ok(run(both(lock(["@bark/moss-ui", "2.0.1"]), page("https://unpkg.com/@bark/moss-ui@2.0.1/m.js")), lock()).length === 0, "a scoped package named in a lock file passes");
 ok(run(both(write("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/bark/node_modules/mossgrip": { version: "1.2.3", license: "MIT" } } })), json("licences.json", (j) => { j.lockfiles = ["package-lock.json"]; }), write("package.json", "{}"), page(MOSS)), lock()).length === 0, "a nested entry names it too");
+
+ok(stands(run(both(lock(), page("https://unpkg.com/%40bark/moss-ui@2.0.1/m.js")), lock()), "@bark/moss-ui@2.0.1").length === 1, "a percent-encoded scope is read");
+{ const t = Date.now(); run(both(lock(), write("site/index.html", "<script " + "<script ".repeat(20000))), lock()); ok(Date.now() - t < 20000, "a tag left open with many tags in it is read once, not once for each"); }
 
 // the base: what stood before is reported and passes; one added, moved to another version or left by a lock file fails
 const PAGE = both(lock(), page(MOSS));
