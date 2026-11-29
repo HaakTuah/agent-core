@@ -3,17 +3,24 @@
 // named in a lock file" (#701). It reads only that form, and guesses nothing: a range, a tag, no version, a host not
 // listed here and a name a network gives that no registry names exactly (cdnjs's) are left to the review. Node's own
 // modules only (none).
-import { attributesOf } from "./licence-pages.mjs";
+import { attribute, attributesOf, scriptStarts } from "./licence-pages.mjs";
 
 // (host, then what stands before the package's name in the path: jsDelivr serves other registries too, npm's under /npm/)
 const NETWORKS = { "unpkg.com": "", "cdn.jsdelivr.net": "npm/", "esm.sh": "" };
-const NAME = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/u;
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9a-z][0-9a-z.-]*)?(?:\+[0-9a-z.-]+)?$/iu;
+const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u; // (npm's names: lowercase, digits and . _ ~ -)
+// (semver as npm writes it: no leading zeros, no build metadata, which npm drops from a lock file's version)
+const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9a-z-][0-9a-z.-]*)?$/iu;
+const REFERENCES = { amp: "&", commat: "@", sol: "/", colon: ":", period: ".", lowbar: "_", tilde: "~" };
+/** An attribute value as a browser reads it: the numeric and the few named character references an address may hold. */
+const decoded = (v) => v.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));?/giu, (m, d, h, n) => {
+  const code = d !== undefined ? Number(d) : h !== undefined ? parseInt(h, 16) : null;
+  return code !== null ? (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m) : REFERENCES[n.toLowerCase()] ?? m;
+});
 
 /** The package and exact version an address names, or null where it is none of the form. */
 export function packageOf(src) {
   let url;
-  try { url = new URL(src.trim().replace(/^\/\//u, "https://")); } catch { return null; }
+  try { url = new URL(decoded(src).trim().replace(/^\/\//u, "https://")); } catch { return null; }
   const prefix = NETWORKS[url.hostname];
   if (url.protocol !== "https:" || prefix === undefined || !url.pathname.startsWith(`/${prefix}`)) return null;
   const parts = url.pathname.slice(prefix.length + 1).split("/");
@@ -26,10 +33,9 @@ export function packageOf(src) {
 /** The packages the script tags of the page `text` load from a content network, each once, as { name, version }; a tag
  *  is read wherever "<script" stands, in a comment too, as `executable` (licence-pages.mjs) reads a page. */
 export function cdnScripts(text) {
-  const found = new Map(), lower = text.toLowerCase();
-  for (let k = lower.indexOf("<script"); k >= 0; k = lower.indexOf("<script", k + 7)) {
-    if (/[^\t\n\f\r />]/u.test(lower[k + 7] ?? ">")) continue; // (a longer tag name)
-    const src = attributesOf(text, k + 7).attributes.find(([n]) => n.toLowerCase() === "src")?.[1];
+  const found = new Map();
+  for (const k of scriptStarts(text)) {
+    const src = attribute(attributesOf(text, k + 7).attributes, "src");
     const p = src === undefined ? null : packageOf(src);
     if (p) found.set(`${p.name}@${p.version}`, p);
   }
@@ -37,5 +43,5 @@ export function cdnScripts(text) {
 }
 
 /** Whether one of the lock files' `packages` (npm's form, each a map of "node_modules/<name>" to its entry) names the
- *  package at that version. */
-export const named = (locks, { name, version }) => locks.some((packages) => Object.entries(packages ?? {}).some(([k, v]) => (k === `node_modules/${name}` || k.endsWith(`/node_modules/${name}`)) && v?.version === version));
+ *  package at that version (an alias, an entry whose own "name" is another package's, names that other package). */
+export const named = (locks, { name, version }) => locks.some((packages) => Object.entries(packages ?? {}).some(([k, v]) => (k === `node_modules/${name}` || k.endsWith(`/node_modules/${name}`)) && v?.version === version && (v.name === undefined || v.name === name)));

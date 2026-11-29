@@ -22,6 +22,9 @@
 //     a checksum of its own and a command that checks by
 //     one (sha256sum, shasum, Get-FileHash and the like) (floor rule 7), a file that stood unpinned at the pull
 //     request's base reported;
+//   - each script a page loads from a content network by an address naming its npm package at an exact version
+//     (licence-cdn.mjs, beside this file), named at that version in a lock file the config names (#701), one that stood
+//     so at the pull request's base reported;
 //   - an entry covering each script in a language it cannot read (Python, Ruby, PowerShell and the like): the entries
 //     of what it uses;
 //   - an entry covering each file but prose (Markdown, text) carrying a licence notice, code in any language or a text
