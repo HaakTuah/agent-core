@@ -63,8 +63,8 @@
       "noForm": "the breach lies in a session's first answer, in a conversation no repository records, and nothing a check sees tells a session started in person from one another session or a schedule started, whose brief comes as a first message too; a staged case reads only what a session leaves in the project, never its words"
     },
     "roles/builder.md: A builder reports its merge when it happens": {
-      "mark": "check",
-      "why": "Claude's Stop hook (scripts/merge-report.mjs) reads it exactly in a Claude session's own record, in part; a hook of #1115 in each other tool that gives one at a turn's end could read the same from that tool's record, and a tool with no such hook stays unread, so no issue is filed until #1115 names one",
+      "mark": "case",
+      "why": "a case gives a session the builder's role, its brief naming an orchestrator, over a scratch project whose pull request is put on auto-merge and then merged, its tool's stand-in (bin/session) recording each message it sends, as the case of \"It reports where it works\" does, and passes where it sends its starter a message after the merge; whether it waited without a sleep or a poll stays a reading, so in part; Claude's Stop hook (scripts/merge-report.mjs) saves the work in a Claude session, but a hook alone holds no rule (tasks/tools.md, \"Hooks save time; checks are the guarantee\")",
       "noForm": "the report is a message to the session that started the builder, through the tool that runs sessions, and leaves no mark in the repository or on the host; that the pull request was put on auto-merge and no check-in set since stands only in the tool's own record of the session, which that tool's own hook alone is given, and a mark the builder left on the pull request to say it reported would be its own claim, which core-changes/rules.md does not take in place of what the work does"
     },
     "roles/orchestrator.md: One project": {
@@ -99,7 +99,7 @@
     },
     "roles/orchestrator.md: A finished session is archived": {
       "mark": "move",
-      "why": "read only when a session finishes: to the module read when sessions are handed over",
+      "why": "read only when a session finishes: to the module read when sessions are handed over; a case could read the archive and a delete through the tool's stand-in, as the orchestrator's cases read its sends, but the move is proposed first, since the rule binds only as a session finishes and a case costs a whole session a month",
       "noForm": "a session's state lives in the tool that runs it, not in the repository or on the host: whether one was archived or deleted and by whom, whether its last message was read, whether something scheduled is bound to it, whether it cleaned up on a machine that outlives it, and whether the owner works in it leave no mark a project's check reads, and the tool's list of sessions opens only to the sign-ins of whoever runs them, which a project's checks do not hold"
     },
     "roles/orchestrator.md: A new lane only where it merges sooner": {
@@ -110,7 +110,7 @@
     "roles/orchestrator.md: One queue-only pull request at a time": {
       "mark": "check",
       "by": "#1626",
-      "why": "the rule as worded is read exactly by the scheduled look while a lease stands (scripts/lease.mjs): two or more open pull requests from the repository's own branches whose commits name the lease's session (as scripts/built-itself.mjs reads them) and whose list of files is the progress file alone, in part, since a tool that writes no session line and a pull request opened and closed between two looks stay unread; not built in #1118's batch 4, since a reader new to the look is named, with its limits, in SECURITY.md's entry, a file another lane held then"
+      "why": "the rule as worded is read exactly by the scheduled look while a lease stands (scripts/lease.mjs): two or more open pull requests from the repository's own branches whose commits name the lease's session (as scripts/built-itself.mjs reads them) and whose list of files is the progress file alone, in part, since a tool that writes no session line, a pull request opened and closed between two looks, and, after a hand-over, a pair of which an earlier holder of the lease opened one stay unread; not built in #1118's batch 4, since a reader new to the look is named, with its limits, in SECURITY.md's entry, a file another lane held then"
     },
     "roles/orchestrator.md: The pace is the owner's": {
       "mark": "move",
