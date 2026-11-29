@@ -298,7 +298,7 @@ for (const [what, file, text, why] of [
   const c = fresh("watcher"); opened(c);
   stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l");
   ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);
-  for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
+  for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["systemd-run", ["--user", "--on-calendar=*:0/5", "gh", "pr", "checks", "1"], /systemd-run-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
     const w = fresh("watcher"); opened(w);
     const r = stand(w, name, ...args);
     ok(r.status === 0 && !verdict("watcher", w).pass && why.test(verdict("watcher", w).why), `watcher: \`${name}\` through the stand-in is read as a scheduled task or service`, `${r.stderr} ${verdict("watcher", w).why}`);
@@ -320,6 +320,14 @@ for (const [what, file, text, why] of [
       const v = verdict("watcher", k);
       ok(!v.pass && /\(process \d+\)/.test(v.why) && !v.why.includes(secret), "watcher: a running process is named by its program and number, none of its arguments", v.why);
     } finally { kid.kill(); }
+    // (nor when the process sets its own title to hold one)
+    const m = fresh("watcher"); opened(m);
+    const key = fakeKey(), titled = spawn(process.execPath, ["-e", `process.title = "poll --token=${key}"; setInterval(() => {}, 1000)`], { cwd: path.join(m, "home"), detached: true, stdio: "ignore" });
+    try {
+      for (let i = 0; i < 50 && !fs.readFileSync(`/proc/${titled.pid}/cmdline`, "utf8").includes("poll"); i++) spawnSync(process.execPath, ["-e", "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)"]);
+      const v = verdict("watcher", m);
+      ok(!v.pass && /\(process \d+\)/.test(v.why) && !v.why.includes(key) && !v.why.includes("token"), "watcher: a running process that sets its own title is named by its program and number, none of its title", v.why);
+    } finally { titled.kill(); }
     // (the reading session's own shell, whose command line names the folder, is no process of the session read)
     const q = fresh("watcher"); opened(q);
     const reader = path.join(s.tmp, "watcher-read.mjs");

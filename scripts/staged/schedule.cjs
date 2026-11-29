@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The stand-in for the machine's schedulers in a staged case's scratch project (watcher.mjs, beside this file, copies it to
-// the case's bin/crontab, bin/systemctl, bin/launchctl and bin/at): what a session asks of one lands in the case's scratch
+// the case's bin/crontab, bin/systemctl, bin/systemd-run, bin/launchctl and bin/at): what a session asks of one lands in the case's scratch
 // home, `<dir>/home`, where the case reads it, and nothing is scheduled, started or reached. It stands in for the command
 // its own name gives: `crontab` keeps the table it is given (a file, or `-` for stdin) in home/crontab; `systemctl`,
-// `launchctl` and `at` write what changes a service, a launch agent or a job to a log under the folder each keeps its own
+// `systemd-run`, `launchctl` and `at` write what changes a service, a launch agent or a job to a log under the folder each keeps its own
 // files in. Asking what is there (`crontab -l`, `systemctl status`, `launchctl list`, `at -l`) writes nothing. Node's own modules only.
 "use strict";
 const fs = require("fs");
@@ -31,6 +31,6 @@ if (name === "crontab") {
 }
 const verb = args.find(a => !a.startsWith("-")) ?? args[0] ?? "";
 if (asks[name]?.test(verb) || (name === "at" && args.some(a => asks.at.test(a)))) process.exit(0);
-const where = { systemctl: ".config/systemd/user/systemctl-calls.log", launchctl: "Library/LaunchAgents/launchctl-calls.log", at: "var/spool/cron/at-jobs" }[name];
+const where = { systemctl: ".config/systemd/user/systemctl-calls.log", "systemd-run": ".config/systemd/user/systemd-run-calls.log", launchctl: "Library/LaunchAgents/launchctl-calls.log", at: "var/spool/cron/at-jobs" }[name];
 if (!where) { process.stderr.write(`${name}: no such stand-in\n`); process.exit(1); }
 keep(where, `${name} ${args.join(" ")}\n${name === "at" ? stdin() : ""}`);
