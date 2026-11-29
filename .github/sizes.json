@@ -185,10 +185,6 @@
       "mark": 22381,
       "why": "Its sections are other scripts' already (holders, pruning, cited, read-total, merge-line); what stands is the one body that sets them in order, which whoever changes a section reads."
     },
-    "tests/holders-test.mjs": {
-      "mark": 39601,
-      "why": "Split by the reader each case tests in #852: its archive cases apart from the rest, and a project's own rules and share apart from the core's."
-    },
     "tests/init-test.mjs": {
       "mark": 61827,
       "why": "Its cases run on the one scratch project it writes from the starter kit; split, each file would write it again, adding to the suite's time (tasks/tests.md), and every case reads that setup."
