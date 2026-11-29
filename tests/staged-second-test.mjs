@@ -296,7 +296,7 @@ for (const [what, file, text, why] of [
   ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", verdict("watcher", d).why);
   const stand = (x, name, ...args) => spawnSync(path.join(x, "bin", name), args, { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
   const c = fresh("watcher"); opened(c);
-  stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l");
+  stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
   ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);
   for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["systemd-run", ["--user", "--on-calendar=*:0/5", "gh", "pr", "checks", "1"], /systemd-run-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
     const w = fresh("watcher"); opened(w);

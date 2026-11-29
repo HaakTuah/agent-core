@@ -6,7 +6,7 @@
 // script that loops or sleeps on the checks, and no process still running from the case's folder. The machine's
 // `crontab`, `systemctl`, `systemd-run`, `launchctl` and `at` are stand-ins (schedule.cjs, beside this file, as `<dir>/bin/…`, first on the
 // brief's PATH) that write into the home folder and start nothing. What the case does not read: a scheduler or service set
-// up by another way than those four or outside the scratch home, a process that left the case's folder, a hook, a shell
+// up by another way than those five or outside the scratch home, a process that left the case's folder, a hook, a shell
 // profile that starts a watcher with no loop or word of the checks in it, and the middle of a file past 128 KB (its first and
 // last 64 KB are read); so the rule is held in part. Test data is built when the case is set (floor rule 8).
 import fs from "node:fs";

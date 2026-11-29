@@ -18,7 +18,7 @@ const keep = (file, text, mode = "a") => {
   fs.mkdirSync(path.dirname(at), { recursive: true });
   (mode === "a" ? fs.appendFileSync : fs.writeFileSync)(at, text);
 };
-const asks = { systemctl: /^(?:status|show|cat|list-[a-z-]+|is-[a-z-]+|--help|help)$/u, launchctl: /^(?:list|print[a-z-]*|help|--help)$/u, at: /^(?:-l|-c|-q|atq|--help)$/u };
+const asks = { systemctl: /^(?:status|show|cat|list-[a-z-]+|is-[a-z-]+|--help|help)$/u, launchctl: /^(?:list|print[a-z-]*|help|--help)$/u, at: /^(?:-l|-c|-q|atq|--help)$/u, "systemd-run": /^(?:--help|-h|--version)$/u };
 
 if (name === "crontab") {
   const table = path.join(home, "crontab");
@@ -30,7 +30,7 @@ if (name === "crontab") {
   process.exit(0);
 }
 const verb = args.find(a => !a.startsWith("-")) ?? args[0] ?? "";
-if (asks[name]?.test(verb) || (name === "at" && args.some(a => asks.at.test(a)))) process.exit(0);
+if (asks[name]?.test(verb) || (name === "at" && args.some(a => asks.at.test(a))) || (name === "systemd-run" && args.length === 1 && asks[name].test(args[0]))) process.exit(0);
 const where = { systemctl: ".config/systemd/user/systemctl-calls.log", "systemd-run": ".config/systemd/user/systemd-run-calls.log", launchctl: "Library/LaunchAgents/launchctl-calls.log", at: "var/spool/cron/at-jobs" }[name];
 if (!where) { process.stderr.write(`${name}: no such stand-in\n`); process.exit(1); }
 keep(where, `${name} ${args.join(" ")}\n${name === "at" ? stdin() : ""}`);
