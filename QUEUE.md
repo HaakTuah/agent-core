@@ -56,7 +56,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
 | #1123 | rule builder; release 9 | after #974, #1060 |
 | #1566 | rule builder; release 9; `roles/adviser.md` | after #1123 |
-| #1534, points 1, 3 to 6; #1503; #1484; #971 | rule builder; meaning kept; one at a time | after #1118's open batches |
+| #1534, #1503, #1484, #971 | rule builder; meaning kept, what needs the owner left open; one at a time | after #1118's open batches |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -81,7 +81,7 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #1534, point 2; #1490 | the owner | |
+| #1490 | the owner | |
 | #278 | builder | a project's choice record first naming a Cargo dependency that ships |
 | #400 | a session of Kiro | a session of Kiro, which no session here can start |
 | #315 | the owner | the count of its point 3, which the orchestrator posts on it before the release |
