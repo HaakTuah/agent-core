@@ -19,6 +19,9 @@
 //   - a queued issue whose newest verdict is the stand-in's sure yes, with no note in the owner's voice after it,
 //     that lacks the mark `stand-in-yes`, and one that keeps the mark after such a note (save in the core's own
 //     repository, where no verdict queues an issue);
+//   - an open issue or pull request whose newest verdict of the stand-in's, from the day above, marks it neither sure
+//     nor unsure on its first line, as stand-in-record.mjs reads it (whether a call of taste was marked unsure stays a
+//     reading);
 //   - a queued issue with SEVERAL notes in the owner's voice newer than its current text (its description, or its
 //     newest note from the owner's account that says "This is the issue's current text.", as last edited, or that
 //     says the description above was updated in the same step and is the issue's current text).
@@ -168,7 +171,7 @@ export function check({ issues, comments = [], notes = new Map(), owner, have, s
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
-  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), currentTexts]
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   return [...found, ...unmarked(issues, comments, mine, names)];
 }
@@ -237,6 +240,19 @@ function standInMarks({ issues, notes, mine, names }) {
   return { what: "The mark stand-in-yes, where the project lets the stand-in's sure yes queue an idea (core/roles/shared/inbox.md), on a queued issue whose newest verdict is that yes with no note in the owner's voice after it; off once the owner's own word confirms or corrects it",
     items: [...queued.filter(i => onYes(i) && !names(i).includes("stand-in-yes")).map(i => `#${i.number} (to mark)`),
       ...issues.filter(i => names(i).includes("stand-in-yes") && notes.has(i.number) && !onYes(i)).map(i => `#${i.number} (to take off)`)] };
+}
+
+// The stand-in's newest verdict on each open item, where its first line marks it neither sure nor unsure (the inbox's
+// "The stand-in": "marked sure or unsure"); an older one is left as the record, since a newer verdict supersedes it.
+function verdictSureness({ comments, mine, fresh }) {
+  const newest = new Map();
+  for (const c of comments) {
+    if (!mine(c.user) || !byAgent(c.body) || !fresh(c.created_at) || !verdict(c.body)) continue;
+    const was = newest.get(c.issue);
+    if (!was || String(c.created_at) > String(was.created_at)) newest.set(c.issue, c);
+  }
+  return { what: `The stand-in's verdict marked sure or unsure on its first line (core/roles/shared/inbox.md, "The stand-in"; a call of taste is always unsure), where the newest on an item marks neither: call the stand-in again for a verdict that marks it, the unmarked one kept as it stands`,
+    items: [...newest.values()].filter(c => verdict(c.body).sure === "unmarked").map(c => c.html_url ?? `#${c.issue}`) };
 }
 
 // A note that says the description is the issue's current text, as a chat session's note writes it when it updates the

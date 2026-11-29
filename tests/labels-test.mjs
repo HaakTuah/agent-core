@@ -191,6 +191,20 @@ ok(marked.find(f => f.what.includes("stand-in-yes"))?.items.join() === "#8 (to m
   "queued on the stand-in's sure yes: marked until a note in the owner's voice follows, and the mark taken off once one does; an agent's note changes nothing",
   JSON.stringify(marked));
 
+// (the stand-in's newest verdict on an item marks sure or unsure; an older one, another account's, a quoted one and
+// one before the day the check came are not read)
+const said = (issue, at, body, user = me) => ({ issue, user, created_at: at, body: `${body}${sig}` });
+const sureness = check({ owner, have: all, issues: [], comments: [
+  said(60, late, "The stand-in's verdict: yes. Cheap."),
+  said(61, late, "The stand-in's verdict: no, unsure. A call of taste."), said(62, late, "**The stand-in's verdict: later, sure.** Once measured."),
+  said(63, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(63, late, "The stand-in's verdict: yes, not sure."),
+  said(64, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes, sure."), said(64, late, "The stand-in's verdict: no."),
+  said(65, late, "The stand-in's verdict: yes.", other), said(66, late, "> The stand-in's verdict: yes."), said(67, "2026-01-01T10:00:00Z", "The stand-in's verdict: yes."),
+  { issue: 68, user: me, created_at: late, body: "The stand-in's verdict: yes." },
+  said(69, late, "The stand-in's verdict: yes, sure."), said(69, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(70, late, "From a builder session, on #70: started."),
+  { ...said(71, late, "The stand-in's verdict: no."), html_url: "https://example.test/issues/71#c1" }] }).find(f => f.what.startsWith("The stand-in's verdict marked"));
+ok(sureness?.items.join() === "#60,#64,https://example.test/issues/71#c1", "the newest verdict of the stand-in's that marks neither sure nor unsure is listed, by its address where GitHub gives one, a newer marked one superseding it in whatever order they come; another account's, a quoted one, one before the check's day, one with no agent's line and a comment that is no verdict are not", JSON.stringify(sureness));
+
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {
   const tmp = scratchDir("labels-test-");
