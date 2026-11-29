@@ -46,13 +46,14 @@ export function readingOnlyAt(root, git) {
 // (text compared as words: case, marks of code, bold and quotes, and spaces left out)
 const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").replace(/\s+/gu, " ").trim();
 
-// The mend where a rule of `asked` ([{ key, lead }]) has no line READING under HOLDS that names its lead and gives a
-// reason beyond it, two words at least; null where each has one, or none is asked.
+// The mend where a rule of `asked` ([{ key, lead }]) has no line READING under HOLDS whose text opens with its lead and
+// a colon, as "<its lead>: <why>", and gives a reason after it, two words at least, so that a line counts for one rule
+// alone; null where each has one, or none is asked.
 export function formMend(body, asked) {
   if (!asked.length) return null;
   const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reading only:\**\s*(.*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
-  const given = r => { const lead = words(r.lead); return lines.some(l => l.includes(lead) && (l.replace(lead, "").match(/\p{L}{2,}/gu) ?? []).length >= 2); };
+  const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
   const lacking = asked.filter(r => !given(r));
   if (!lacking.length) return null;
-  return `${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that names ${lacking.length === 1 ? "its" : "each one's"} lead and why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/; or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (core-changes/rules.md, "A rule is written in the form a check can hold")`;
+  return `${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/; or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (core-changes/rules.md, "A rule is written in the form a check can hold")`;
 }

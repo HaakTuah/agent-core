@@ -27,11 +27,14 @@ ok(JSON.stringify(asked.map(r => r.lead)) === JSON.stringify(["Changed", "Child"
 // ---- the line ----
 const holds = (...lines) => `## What holds it\n${lines.join("\n")}\n## Readings taken\nReading only: Changed: a reason that stands outside the part\n`;
 const two = [{ key: "tasks/x.md: Changed", lead: "Changed" }, { key: "tasks/x.md: New one", lead: "New one" }];
-ok(formMend(holds("- **Reading only:** \"Changed\": a check would ask a line the work never writes.", "  Reading only: `new   ONE`, since only what a session does shows it"), two) === null
+ok(formMend(holds("- **Reading only:** \"Changed\": a check would ask a line the work never writes.", "  Reading only: `new   ONE`: since only what a session does shows it"), two) === null
   && formMend("No part at all.", []) === null && formMend(holds("None"), []) === null,
   "a line for each rule, past a list's mark and bold, its lead in any case, spacing or quotes, with why, passes; so does a description where nothing is asked");
+const other = formMend(holds("Reading only: Changed, and New one too: a reason that stands for both.", "Reading only: Also Changed: a reason for another rule."), two);
+ok(/^2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(other ?? ""),
+  "a line counts only for the rule whose lead opens it, followed by a colon: one that names a lead further on, or one written for another rule, counts for neither", String(other));
 const lacking = formMend(holds("Reading only: Changed: a check would ask too much.", "Reading only: New one.", "Number: findings; outcome: fast"), two);
-ok(/^1 rule this pull request adds or changes is held by a reading alone, with no line "Reading only:" under "What holds it" that names its lead and why: "tasks\/x\.md: New one"\. Mend: /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
+ok(/^1 rule this pull request adds or changes is held by a reading alone, with no line "Reading only:" under "What holds it" that opens with its lead and a colon, then why: "tasks\/x\.md: New one"\. Mend: /u.test(lacking ?? "") && mended(`FAIL ${lacking}`),
   "a line that names the lead with no reason fails, naming the rule, with the mend", String(lacking));
 const outside = formMend(holds(), two), absent = formMend("## Readings taken\nReading only: Changed: why it is so here.\n", two);
 ok(/2 rules .* "tasks\/x\.md: Changed"; "tasks\/x\.md: New one"\. Mend: /u.test(outside ?? "") && /Mend: .*add the heading "## What holds it" and, under/u.test(absent ?? "") && !/add the heading/u.test(outside),
