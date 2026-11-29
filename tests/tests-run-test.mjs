@@ -53,7 +53,8 @@ ok(run("all") === run(undefined) && run("") === run(undefined) && run("none") ==
 
 // ---- the map, read and checked ----
 const carried = partsCarried(fs.readFileSync(path.join(root, WORKFLOW), "utf8"));
-ok(carried && ["rest", "third", "core", "scans", NETWORK].every(p => carried.has(p)), "the parts the suites carry are read from the workflow's matrix");
+ok(carried && ["rest", "third", "core", "scans"].every(p => carried.has(p)) && ![NETWORK, "faults", "places"].some(p => carried.has(p)),
+  "the parts the suites carry are read from the workflow's matrix, a pull request's and a push's list, so not those of the hourly run alone");
 const refusals = ["", "[]", '{"default":"third","parts":{}}', '{"default":"Third","linux":[],"parts":{}}', '{"default":"third","linux":[1],"parts":{}}', '{"default":"third","linux":[],"parts":{"tests/a-test.mjs":3}}', '{"default":"third","linux":[],"parts":{},"more":1}'];
 ok(refusals.every(t => readMap(t).refused && mended(`FAIL: ${readMap(t).refused}`)) && !readMap('{"default":"third","linux":[],"parts":{"tests/a-test.mjs":"rest"}}').refused,
   "a map that is no JSON, or not of its form, is refused, saying its mend");
@@ -93,6 +94,14 @@ try {
   const renamed = report(made);
   ok(runner(defaultPart, {}, "--list").stdout.includes("tests/versions-renamed-test.mjs") && renamed.status === 1 && renamed.err.length === 1 && renamed.err[0].includes("tests/versions-test.mjs is no test") && mended(renamed.err.join("\n"), { from: made }),
     "a test renamed runs, and the map's line for its old name fails with its mend, which changes no file under .github/", renamed.err.join(" | "));
+  // (a map that gives the part network, past its check: the runner runs none of it, in the network's job either)
+  const asMap = JSON.parse(fs.readFileSync(path.join(made, MAP), "utf8"));
+  for (const [given, map] of [["tests/zz-scratch-added-test.mjs", { ...asMap, parts: { ...asMap.parts, "tests/zz-scratch-added-test.mjs": NETWORK } }], ['its "default"', { ...asMap, default: NETWORK }]]) {
+    fs.writeFileSync(path.join(made, MAP), JSON.stringify(map));
+    const net = runner(NETWORK, { RUN: "all" });
+    ok(net.status === 1 && !/the scratch test ran|^---- /mu.test(net.stdout) && net.stderr.includes(`gives the part network to ${given}`) && mended(net.stderr, { from: made }),
+      `a map that gives the part network to ${given === 'its "default"' ? "its default" : "a test"} is refused by the runner itself, which runs none of its tests, saying its mend`, net.stdout + net.stderr);
+  }
   fs.rmSync(path.join(made, MAP));
   const noMap = runner(defaultPart);
   ok(noMap.status === 1 && mended(noMap.stderr, { from: made }), "where the map cannot be read it fails, saying its mend", noMap.stderr);

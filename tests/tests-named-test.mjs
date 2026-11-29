@@ -19,6 +19,8 @@ ok(unnamed("run: node tests/a-test.mjs\n", ["a-test.mjs", "b-test.mjs", "mutatio
 ok(unnamed("run: node tests/a-test.mjs\r\nrun: node tests/b-test.mjs\r\n", ["b-test.mjs", "a-test.mjs"]).length === 0, "line ends of Windows are read as Unix's");
 ok(runsRunner("        run: node scripts/printer.mjs node scripts/tests-run.mjs \"$PARTS\"\n") && !runsRunner("# run: node scripts/tests-run.mjs x\n") && !runsRunner("        run: node scripts/tests-run.mjsx\n")
   && unnamed("run: node scripts/tests-run.mjs x\n", ["a-test.mjs"]).length === 0, "the step of tests-run.mjs, by a line that is no comment, runs each test no line names");
+ok(unnamed("run: node scripts/tests-run.mjs x\n", ["a+b-test.mjs", "a b-test.mjs", "c-test.mjs"]).join() === "tests/a b-test.mjs,tests/a+b-test.mjs",
+  "but not one whose name holds a character the runner does not run, which nothing then runs");
 
 const made = scratchDir("tests-named-");
 try {
@@ -36,12 +38,27 @@ try {
   ok(bad.status === 1 && bad.err.length === 1 && bad.err[0].startsWith("FAIL: tests/b-test.mjs is run by no line") && mended(bad.err.join("\n"), { from: made }),
     `a test no line runs fails, saying its mend: ${bad.err}`);
   // (the step of tests-run.mjs and its map: each test runs in its part, or its default; a map line for a file not
-  // there fails, saying its mend)
-  const matrix = "jobs:\n  suites:\n    strategy:\n      matrix:\n        include: ${{ fromJSON(github.event_name == 'push' && '[]' || '[{\"os\":\"ubuntu-latest\",\"parts\":\"rest third\"}]') }}\n  upgrade:\n    strategy:\n      matrix:\n        include: ${{ fromJSON(github.event_name == 'push' && '[]' || '[{\"os\":\"ubuntu-latest\",\"part\":\"older\"}]') }}\n";
+  // there, or for a part only the hourly run carries, fails, saying its mend)
+  const pull = "(github.event_name == 'pull_request' || github.event_name == 'push')";
+  const matrix = `jobs:\n  suites:\n    strategy:\n      matrix:\n        include: \${{ fromJSON(${pull} && '[{"os":"ubuntu-latest","parts":"rest third"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","parts":"faults"}]' || '[{"os":"ubuntu-latest","parts":"rest third"},{"os":"windows-latest","parts":"faults"}]') }}\n  upgrade:\n    strategy:\n      matrix:\n        include: \${{ fromJSON(${pull} && '[{"os":"ubuntu-latest","part":"older"}]' || '[{"os":"ubuntu-latest","part":"older"}]') }}\n`;
   fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
   fs.writeFileSync(path.join(made, "tests/parts.json"), JSON.stringify({ default: "third", linux: [], parts: { "tests/a-test.mjs": "rest" } }));
+  fs.writeFileSync(path.join(made, "tests/a+b-test.mjs"), "");
+  const odd = report(made);
+  ok(odd.status === 1 && odd.err.length === 1 && odd.err[0].startsWith("FAIL: tests/a+b-test.mjs is run by no line") && /Mend: rename it/u.test(odd.err[0]) && mended(odd.err.join("\n"), { from: made }),
+    `a test whose name the runner does not run fails, saying its mend: ${odd.err}`);
+  fs.rmSync(path.join(made, "tests/a+b-test.mjs"));
   const mapped = report(made);
   ok(mapped.status === 0 && /in its part of tests\/parts\.json/u.test(mapped.out.join()), `a root that runs its tests through tests-run.mjs, by their parts, passes: ${mapped.err}`);
+  fs.writeFileSync(path.join(made, "tests/parts.json"), JSON.stringify({ default: "third", linux: [], parts: { "tests/a-test.mjs": "faults" } }));
+  const hourly = report(made);
+  ok(hourly.status === 1 && hourly.err.length === 1 && hourly.err[0].includes("tests/a-test.mjs is given the part faults, which no job of a pull request's run carries") && mended(hourly.err.join("\n"), { from: made }),
+    `a map line for a part only the hourly run carries, which would take the test off every pull request's run, fails, saying its mend: ${hourly.err}`);
+  fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix.replace(pull, "github.event_name == 'push'")}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
+  const unread = report(made);
+  ok(unread.status === 1 && unread.err.length === 1 && /carry on a pull request could not be read/u.test(unread.err[0]) && mended(unread.err.join("\n"), { from: made }),
+    `a workflow whose matrix gives a pull request's run no list of its own fails, saying its mend: ${unread.err}`);
+  fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
   fs.writeFileSync(path.join(made, "tests/parts.json"), JSON.stringify({ default: "third", linux: [], parts: { "tests/gone-test.mjs": "rest" } }));
   const stale = report(made);
   ok(stale.status === 1 && stale.err.length === 1 && stale.err[0].includes("tests/gone-test.mjs is no test") && mended(stale.err.join("\n"), { from: made }), `a map line for a file not there fails, saying its mend: ${stale.err}`);

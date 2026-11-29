@@ -5,15 +5,16 @@
 // plain test (an install, the network part, a platform's own set-up) and the runs of a test that take more than its
 // path (an argument, a part of their own), each a line of its own; a file the map names runs in its part beside such a
 // line (stryker-test.mjs, without Stryker and with it). tests-named.mjs fails a map that names a file not there or a
-// part no job of the workflow carries, and the part network, whose tests reach the network and are named in the
-// workflow alone.
+// part no job of a pull request's run carries (a part of the hourly run alone, faults or places, would take a test off
+// every pull request), and the part network, whose tests reach the network and are named in the workflow alone; this
+// refuses that part itself too, and runs nothing where the map gives it.
 //
 // Of those, it runs the files whose part is one of the words it is given (the job's "parts"), and of them those RUN
 // names, as select.mjs writes it (" <test> <test> ", "all" or "none"; unset, all), in the map's order, then the files
 // it does not name, in order of their names. Each runs with Node, from the repository's root, with the environment
 // this was given but the printer's mark (a test's output is text, as a step's was), though another failed; each is
 // said before it runs, with its seconds after. It fails where one failed, naming each and its mend, and where the map
-// cannot be read. This repository only; no project runs it. Node's own modules.
+// cannot be read or gives the part network. This repository only; no project runs it. Node's own modules.
 //
 //   node scripts/tests-run.mjs "<parts>" [--list]
 //       --list prints the files it would run, one a line, and runs none.
@@ -23,11 +24,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { WORKFLOW, fullLists } from "./tests-parts.mjs";
+import { WORKFLOW, pullLists } from "./tests-parts.mjs";
 
 export const MAP = "tests/parts.json";
 export const TESTS = "tests";
-const TEST = /^[\w.-]+-test\.mjs$/u;
+// (the name of a test file the runner runs; tests-named.mjs fails one of another name ending -test.mjs)
+export const TEST = /^[\w.-]+-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
 const RUN = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
@@ -43,9 +45,10 @@ export function runIn(text) {
   return run;
 }
 
-// The parts the suites' jobs of a full run carry, from the workflow's text (tests-parts.mjs); null where unread.
+// The parts the suites' jobs of a pull request's run and a push's carry, from the workflow's text (tests-parts.mjs);
+// null where unread.
 export function partsCarried(text) {
-  const lists = fullLists(text);
+  const lists = pullLists(text);
   return lists ? new Set(lists.suites.flatMap(x => String(x.parts ?? "").split(" ").filter(Boolean))) : null;
 }
 
@@ -61,15 +64,15 @@ export function readMap(text) {
   return { default: map.default, linux: new Set(map.linux), parts: map.parts };
 }
 
-// What is wrong with the map against the files of tests/ (`files`, their names) and the parts the workflow's jobs carry
-// (`carried`): each a line that says its mend.
+// What is wrong with the map against the files of tests/ (`files`, their names) and the parts a pull request's jobs
+// carry (`carried`): each a line that says its mend.
 export function problems(map, files, carried) {
   const there = new Set(files.filter(f => TEST.test(f)).map(f => `${TESTS}/${f}`)), out = [];
   const known = p => carried.has(p) && p !== NETWORK;
-  if (!known(map.default)) out.push(`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of the suites carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries, but network`);
+  if (!known(map.default)) out.push(`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of a pull request's run carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries on a pull request, but network`);
   for (const [f, p] of Object.entries(map.parts)) {
     if (!there.has(f)) out.push(`${MAP}: ${f} is no test of ${TESTS}/. Mend: take its line out, or name the file as it stands now`);
-    if (!known(p)) out.push(`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of the suites carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`);
+    if (!known(p)) out.push(`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of a pull request's run carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries on a pull request, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`);
   }
   for (const f of map.linux) if (!(f in map.parts)) out.push(`${MAP}: ${f}, under "linux", has no part under "parts". Mend: give it its part there, or take it out of "linux"`);
   return out;
@@ -87,7 +90,8 @@ export function plan({ map, files, own, parts, platform = process.platform, run 
     .filter(t => words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file));
 }
 
-// The whole of it, read where `root` stands: { tests } or { refused }.
+// The whole of it, read where `root` stands: { tests } or { refused }, refused too where the map gives the part network,
+// so that a map past its check runs no test of its in the network's job, which has the network up.
 export function read(root, parts, env = process.env) {
   let text, files, mapText;
   try {
@@ -99,6 +103,8 @@ export function read(root, parts, env = process.env) {
   }
   const map = readMap(mapText);
   if (map.refused) return map;
+  const given = [...(map.default === NETWORK ? ['its "default"'] : []), ...Object.keys(map.parts).filter(f => map.parts[f] === NETWORK)];
+  if (given.length) return { refused: `${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}` };
   return { tests: plan({ map, files, own: runIn(text), parts, run: env.RUN }) };
 }
 
