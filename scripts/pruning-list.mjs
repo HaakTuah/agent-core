@@ -1,13 +1,10 @@
 // The list a pruning prints (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers"; #303): pure
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
-import fs from "node:fs";
-import path from "node:path";
 import { NUMBER } from "./outcomes.mjs";
 import { DIRECT, UNHELD, ordered } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
-import { parseBounded } from "./guards.mjs";
-import { entryFile } from "./holder-form.mjs";
+import { readEntries } from "./holder-form.mjs";
 
 export const MARKS = ["check", "case", "move", "goes", "describes"];
 export const EARLY = 20;
@@ -100,19 +97,9 @@ function closing({ all, numbers, now, early, unread }) {
 // "A rule is written in the form a check can hold"; #887). A floor rule is never proposed to go. Each pruning's session
 // brings the folder up to date (core-changes/holders.md, "Rules are pruned by their numbers"; #545).
 export function readUnheld(root = ROOT) {
-  const dir = path.join(root, UNHELD);
-  let files;
-  try { files = fs.readdirSync(dir).sort(); } catch (e) { return e.code === "ENOENT" ? { proposals: {}, wrong: null } : { proposals: {}, wrong: `\`${UNHELD}/\` cannot be read (${e.message}). Mend: write one file for each rule in it` }; }
-  const proposals = {}, faults = [];
-  for (const f of files) {
-    try {
-      const { rule, ...entry } = parseBounded(fs.readFileSync(path.join(dir, f), "utf8"));
-      if (typeof rule !== "string" || !rule) faults.push(`\`${UNHELD}/${f}\` is no object with a "rule". Mend: write it as { "rule": "<the rule's file and bold lead>", "mark": ... }, each value { mark, by, why } and, beside a case, a move or a removal, form or noForm`);
-      else if (f !== entryFile(rule)) faults.push(`\`${UNHELD}/${f}\` holds the rule "${rule}", which stands in ${entryFile(rule)}. Mend: rename the file to ${entryFile(rule)}`);
-      else proposals[rule] = entry;
-    } catch (e) { faults.push(`\`${UNHELD}/${f}\` cannot be read (${String(e.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule", its "mark", "by" and "why"`); }
-  }
-  return { proposals, wrong: faults.length ? faults.join("; ") : null };
+  const { entries, faults, error } = readEntries(root, UNHELD, ["rule", "mark", "by", "why", "form", "noForm"], `{"rule": "<the rule's file and bold lead>", "mark": "check", "by": "#<issue>", "why": "..."}, beside a case, a move or a removal with its "form" or "noForm"`);
+  if (error) return { proposals: {}, wrong: error.code === "ENOENT" ? null : `\`${UNHELD}/\` cannot be read (${error.message}). Mend: write one file for each rule in it` };
+  return { proposals: Object.fromEntries(entries.map(({ rule, ...x }) => [rule, x])), wrong: faults.length ? faults.join("; ") : null };
 }
 
 // A value of the file as one line of plain text, so that no value can stand as a line of the list of its own.

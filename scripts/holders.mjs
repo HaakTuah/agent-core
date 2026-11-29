@@ -35,16 +35,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inStep, items, KEY, LAST_NUMBERED } from "./archive.mjs";
-import { FILE, HOOKS, counts, entryFile, hook, holderOf } from "./holder-form.mjs";
+import { FILE, HOOKS, counts, entryFile, hook, holderOf, own, readEntries } from "./holder-form.mjs";
 import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
-import { HERE, real } from "./reading.mjs";
-import { regularText } from "./core-path.mjs";
+import { HERE } from "./reading.mjs";
 import { FOLDERS, ROOT, ownFile, rules } from "./rules.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { CASES } from "./staged.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 
 // (what a project's own list reads, and the shared pieces, stay importable from here, as they were before the split)
@@ -54,39 +53,11 @@ const ENTRY_FIELDS = ["rule", "holder", "behind", "number"];
 // and the items behind each rule, or the line of why they cannot be read (reasons.mjs, beside this file, reads it too).
 // `faults`: each entry that is no file of its form, with its mend.
 export function named(root) {
-  const dir = path.join(root, FILE), json = { holders: {}, behind: {}, numbers: {} }, faults = [];
-  let files;
-  try { files = fs.readdirSync(dir).sort(); }
-  catch (e) { return { named: {}, behind: {}, numbers: {}, faults, wrong: `${FILE}/ cannot be read (${e.message}). Mend: write one file for each rule in it, as the ones that stand there are written` }; }
-  for (const f of files) {
-    const { entry, fault } = entryOf(dir, f);
-    if (fault) { faults.push(fault); continue; }
-    faults.push(...entryFaults(f, entry));
-    for (const [from, to] of [["holder", "holders"], ["behind", "behind"], ["number", "numbers"]]) if (from in entry) json[to][entry.rule] = entry[from];
-  }
+  const json = { holders: {}, behind: {}, numbers: {} };
+  const { entries, faults, error } = readEntries(root, FILE, ENTRY_FIELDS, `{"rule": "<the rule's file and lead>", "holder": ..., "behind": [...], "number": "..."}, each but "rule" only where the rule has one`);
+  if (error) return { named: {}, behind: {}, numbers: {}, faults, wrong: `${FILE}/ cannot be read (${error.message}). Mend: write one file for each rule in it, as the ones that stand there are written` };
+  for (const entry of entries) for (const [from, to] of [["holder", "holders"], ["behind", "behind"], ["number", "numbers"]]) if (from in entry) json[to][entry.rule] = entry[from];
   return { json, named: json.holders, behind: json.behind, numbers: json.numbers, faults };
-}
-
-// The text of the file at `rel` under `root`, where it and each folder on its way is a real one of the checkout's
-// (reading.mjs's real), read to at most a mebibyte (core-path.mjs's regularText); else null.
-const own = (root, rel) => real(root, rel) === "file" ? regularText(path.join(root, rel), { linked: false }) : null;
-
-// The entry the file `f` of FILE/ holds, or the line of why it is none, with its mend.
-function entryOf(dir, f) {
-  if (!f.endsWith(".json")) return { fault: `${FILE}/${f} is no entry, which is a file of JSON. Mend: move it out of ${FILE}/, or write the rule's entry in a file named ${f.replace(/\.[^.]*$/u, "")}.json` };
-  let e;
-  try { const text = own(dir, f); if (text === null) throw new Error("no regular file of the checkout's own, within a mebibyte"); e = parseBounded(text); }
-  catch (x) { return { fault: `${FILE}/${f} cannot be read (${String(x.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule" and its "holder", "behind" and "number"` }; }
-  if (e === null || typeof e !== "object" || Array.isArray(e) || typeof e.rule !== "string" || !e.rule) return { fault: `${FILE}/${f} is no object with a "rule". Mend: write it as {"rule": "<the rule's file and lead>", "holder": ..., "behind": [...], "number": "..."}, each but "rule" only where the rule has one` };
-  return { entry: e };
-}
-
-// What is wrong with an entry that is one: a part it does not read, a file not named from its rule.
-function entryFaults(f, e) {
-  const faults = [], extra = Object.keys(e).filter(k => !ENTRY_FIELDS.includes(k));
-  if (extra.length) faults.push(`${FILE}/${f} has "${extra.join('", "')}", which an entry does not read. Mend: keep "rule", "holder", "behind" and "number", and take the rest out`);
-  if (f !== entryFile(e.rule)) faults.push(`${FILE}/${f} holds the rule "${e.rule}", which stands in ${entryFile(e.rule)}. Mend: rename the file to ${entryFile(e.rule)}, so that two pull requests that add a rule never write the same file`);
-  return faults;
 }
 
 // (a part of the file as it holds its form, an object, else none: the schema says what it is)

@@ -60,13 +60,20 @@ const at2 = (entries, files = {}) => {
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(scratch, "reports", "unheld", f), text);
   return readUnheld(scratch);
 };
-const none0 = at2(null), empty = at2({}), bad = at2({}, { "a.json": "{" }), nameless = at2({}, { "b.json": '{"mark": "goes"}' }), misnamed = at2({}, { "c.json": '{"rule": "k", "mark": "goes"}' }), listed = at2({}, { "d.json": "[]" });
+const none0 = at2(null), empty = at2({}), bad = at2({}, { "a.json": "{" }), nameless = at2({}, { "b.json": '{"mark": "goes"}' }), misnamed = at2({}, { "c.json": '{"rule": "k", "mark": "goes"}' }), listed = at2({}, { "d.json": "[]" }), nulled = at2({}, { "f.json": "null" }), extra = at2({ "tasks/a.md: One": { mark: "goes", other: 1 } }), stray = at2({}, { "g.txt": "x" });
 const good = at2({ "tasks/a.md: One": { mark: "goes", why: "w" }, "tasks/a.md: Two": { mark: "check", by: "#1", form: "f" } });
-const seen = at2({ "tasks/a.md: One": { mark: "goes" } }, { "e.json": '{"rule": "k", "mark": "move"}' });
+const seen = at2({ "tasks/a.md: One": { mark: "goes" } }, { "e.json": "{" });
+fs.mkdirSync(path.join(scratch, "reports"), { recursive: true });
+fs.rmSync(path.join(scratch, "reports", "unheld"), { recursive: true, force: true }); fs.writeFileSync(path.join(scratch, "reports", "unheld"), "x");
+const plain = readUnheld(scratch);
+let linked = null;
+try { at2({}); fs.writeFileSync(path.join(scratch, "outside.json"), '{"rule": "tasks/a.md: One", "mark": "goes"}'); fs.symlinkSync(path.join(scratch, "outside.json"), path.join(scratch, "reports", "unheld", entryFile("tasks/a.md: One"))); linked = readUnheld(scratch); } catch { linked = null; }
 fs.rmSync(scratch, { recursive: true, force: true });
 ok(!none0.wrong && !Object.keys(none0.proposals).length && !empty.wrong && !Object.keys(empty.proposals).length, "no folder, or an empty one, reads as no proposals");
-ok([bad, nameless, misnamed, listed].every(r => /Mend: \S+ \S/u.test(r.wrong) && !Object.keys(r.proposals).length) && /e\.json/u.test(seen.wrong) && seen.proposals["tasks/a.md: One"].mark === "goes" && !seen.proposals.k,
-  "a file that is no JSON, no object with a rule or not named from its rule is said with its mend and its proposal left out, the others still read", JSON.stringify({ bad, nameless, misnamed, listed, seen }));
+ok([bad, nameless, listed, nulled, stray].every(r => /Mend: \S+ \S/u.test(r.wrong) && !Object.keys(r.proposals).length) && /Mend: rename the file to k\.json/u.test(misnamed.wrong) && /"other", which an entry does not read\. Mend: /u.test(extra.wrong) && /e\.json/u.test(seen.wrong) && seen.proposals["tasks/a.md: One"].mark === "goes",
+  "a file that is no JSON or object, has no rule, a part not read or a name not made from its rule, or is no .json, is said with its mend, the others still read", JSON.stringify({ bad, nameless, misnamed, listed, nulled, extra, stray, seen }));
+ok(/Mend: \S+ \S/u.test(plain.wrong) && !Object.keys(plain.proposals).length, "a folder that is a plain file is said with its mend", JSON.stringify(plain));
+ok(!linked || (/cannot be read/u.test(linked.wrong) && !Object.keys(linked.proposals).length), "a link in an entry's place is refused, as the list of holders refuses one", JSON.stringify(linked));
 ok(!good.wrong && JSON.stringify(good.proposals) === JSON.stringify({ "tasks/a.md: One": { mark: "goes", why: "w" }, "tasks/a.md: Two": { mark: "check", by: "#1", form: "f" } }),
   "a good folder is read as the one file was: each rule's proposal without its \"rule\", the rules keyed as the list reads them", JSON.stringify(good));
 const held = readUnheld();
