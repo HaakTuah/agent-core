@@ -25,8 +25,7 @@ import { fileURLToPath } from "node:url";
 import { copyTree } from "./copy-tree.mjs";
 import { CORE } from "./core-address.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
-import { BLOCKS } from "./core-owned.mjs";
-import { differences, fresh, kind } from "./fresh.mjs";
+import { differences, fresh, kind, mendOf } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
 import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
@@ -124,20 +123,21 @@ function steps(root, said) {
 }
 
 // The differences from a fresh start (fresh.mjs), each one the manifest does not declare: what wires the core counts,
-// the core's part of AGENTS.md and CLAUDE.md among it (#1361, points 27 and 28).
+// the core's part of AGENTS.md and CLAUDE.md among it (#1361, points 27 and 28), each with the mend fresh.mjs gives it.
 function freshStart(root, said) {
   const p = project(root), k = kind(p);
   if (k.unread) return said.unread("a fresh start", `not compared, since ${k.unread}`);
   for (const d of differences(p, fresh(p, undefined, { k }))) {
+    const mend = mendOf(d);
     // (one it could not compare, its packages not installed say, it names so: not read, counted neither way)
     if (/^[^:]*\bnot (compared|read)\b/u.test(d)) said.unread("a fresh start", d);
-    // (the core's part of AGENTS.md or CLAUDE.md, which the one process writes between its marks: it counts, and its mend
-    // is that process, never a declaration, which would stop the sync writing the part)
-    else if (BLOCKS.includes(d.slice(0, d.indexOf(":")))) said.way("beside a fresh start", `${d}, in the core's part of the file. Mend: run the copy's \`scripts/converge.mjs --write\` from the project's root, which writes the core's part between its marks as the starter kit writes it and keeps every line outside them; do not declare the file in ${MANIFEST}'s "Differences" for it, which stops the sync writing that part`);
-    // (the wording of an issue form, its rows and paragraphs, which an earlier kit wrote otherwise and the project keeps
+    // (the core's part of AGENTS.md or CLAUDE.md, which the one process writes between its marks, and a pointer outside
+    // it: each its own mend, never a declaration that would stop the sync writing the part)
+    else if (mend) said.way("beside a fresh start", `${d}${/: (lacks|still holds|differs in) the line /u.test(d) ? ", in the core's part of the file" : ""}. Mend: ${mend}`);
+    // (the wording of an issue form, its paragraphs, which an earlier kit wrote otherwise and the project keeps
     // as its own: advised, counted neither way; a file, a workflow's or the hooks' line and a config's key wire the core,
     // and count)
-    else if (/: (lacks the (row|paragraph) |still holds )/u.test(d) && !/: lacks .*\bthe (line|key) /u.test(d)) said.wording(d);
+    else if (/: (lacks the paragraph |still holds )/u.test(d) && !/: lacks .*\bthe (line|key) /u.test(d)) said.wording(d);
     else said.way("beside a fresh start", `${d}. Mend: make it as the starter kit writes it, or declare it in ${MANIFEST}'s "Differences", on the owner's word, by a line that quotes the file's path`);
   }
 }

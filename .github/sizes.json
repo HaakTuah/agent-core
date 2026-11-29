@@ -11,6 +11,9 @@
     "tests/mutation/package-lock.json"
   ],
   "past": {
+    "scripts/fresh.mjs": { "mark": 24437, "why": "One reader's: what the starter kit writes against what a project holds, its kind, its units and each difference's mend read by their headings; no part of it stands alone for a reader of the rest, the mends being said once here for attached.mjs too." },
+    "scripts/attached.mjs": { "mark": 21147, "why": "One verdict, each part read by its heading and run through the script that already reads it; none stands alone for a reader of the rest." },
+    "tests/steps-fresh-test.mjs": { "mark": 28238, "why": "One suite of fresh.mjs, its cases in order of what each reads; a reader of one difference reads that case by its comment, and a split would copy the scratch projects they share." },
     "scripts/workflow-run.mjs": {
       "mark": 22438,
       "why": "One runner of a workflow as GitHub runs it: its expression evaluator and job runner, read by their headings, found by searching; its YAML reader is split out (parse-yaml.mjs, #1056), and no other part stands alone for a reader of either."

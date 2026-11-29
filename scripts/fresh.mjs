@@ -1,17 +1,20 @@
 // A project beside a fresh start (core-changes/projects.md, "Nothing locks a project"; core archive 215): what the starter kit of the
-// copy this file lies in would write for a new project of the same kind today, against what the project holds, so
-// that an earlier sync taken in part, or a row filled poorly, shows where no step's check reads it (steps.mjs, beside
-// this file). It lists each difference: a file the kit writes that the project lacks (the configs beside its templates
-// too, at the paths the project names for them: kit-paths.mjs); of the core's part of AGENTS.md and CLAUDE.md, and of an
-// issue form, a paragraph of the kit's the project holds nowhere there (spacing made one: a reflowed line is none), and
-// of a table, a row whose first cell it lacks; of a workflow or the hooks' settings, a line of the kit's it lacks (a pin
-// and its version comment made one, as a sync moves them); of a
+// copy this file lies in would write for a new project set up as this one is today (its kind, below),
+// against what the project holds, so that an earlier sync taken in part, or a row filled poorly, shows where no step's
+// check reads it (steps.mjs, beside this file). It lists each difference: a file the kit writes that the project lacks
+// (the configs beside its templates too, at the paths the project names for them: kit-paths.mjs); of the core's part of
+// AGENTS.md and CLAUDE.md, a line of the kit's it lacks, and of an issue form, a paragraph of the kit's the project holds
+// nowhere there (spacing made one: a reflowed line is none); of a workflow or the hooks' settings, a line of the kit's
+// it lacks (a pin and its version comment made one, as a sync moves them); of a
 // check's config and of the list of what holds the project's own rules, a key of the kit's it lacks. The kit's other
 // Markdown, which the one process never writes where it stands (the manifest, SECURITY.md, the threat model, the choice
 // records), is compared only for being there; the progress file and a paragraph the kit leaves to the project ("FILL
-// IN") not at all (#1361, points 27 and 28). Each difference is declared in the manifest's "Differences" on the owner's
-// word, by a line quoting the file's path ("AGENTS.md"), so that file is not compared, or is a task the project's agents
-// take. The kind is read from the project: owner and name from the manifest and AGENTS.md, npm and NuGet from its calls
+// IN") not at all (#1361, points 27 and 28), but for the one line of AGENTS.md and of SECURITY.md that points to the
+// floor's rules and the review guidelines (POINTERS). Each difference is declared in the manifest's "Differences" on the
+// owner's word, by a line quoting the file's path ("AGENTS.md"), so that file is not compared, or is a task the
+// project's agents take; one in the core's part of AGENTS.md or CLAUDE.md is mended by converge.mjs alone, a
+// declaration of those files stopping the sync writing the part, and the part of one declared that has gone stale is
+// listed, to take the declaration out (mendOf). The kind is read from the project: owner and name from the manifest and AGENTS.md, npm and NuGet from its calls
 // to the core's signature and NuGet checks and a lock or project file of its own, a private repository from its host
 // (host-private.mjs; #1095, point 1), never from which workflows stand, a game from "Modules: all", its previews and the
 // versions check from its calls to preview.yml and versions.yml. Where the host cannot say whether it is private,
@@ -28,7 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
-import { corePath, hooksAt, readCore } from "./core-path.mjs";
+import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
@@ -41,7 +44,7 @@ import { privateOf } from "./host-private.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
-import { BLOCKS, partOf, whole } from "./core-owned.mjs";
+import { BLOCKS, partIn, partOf, whole } from "./core-owned.mjs";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (a call that cannot be read, a workflow in a form the core's reader does not know, counts as none here: steps.mjs
@@ -83,7 +86,7 @@ function signedIn(p, lock) {
 // solution's or project file's folder (`built`).
 const nugetFolder = (named, built) => named ? named[1].replace(/\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
-// The starter kit's options for a project of the same kind as `p` (steps.mjs reads it), and the pin its manifest names;
+// The starter kit's options for a project set up as `p` is, its kind as its files, calls and host give it (steps.mjs reads it), and the pin its manifest names;
 // `unread`, with its mend, where the host could not say whether the repository is private (`host`, as privateOf gives
 // it), so no reader writes or compares a kind it guessed.
 export function kind(p, host = privateOf(p.root)) {
@@ -110,20 +113,19 @@ export function kind(p, host = privateOf(p.root)) {
 
 const oneSpace = t => t.replace(/\s+/g, " ").trim();
 const pinsAsOne = t => t.replace(/@[0-9a-f]{40}(\s*#\s*v?[\w.-]+)?/g, "@<pin>");
-const firstCell = row => /^\|([^|]*)\|/.exec(row)?.[1]?.trim();
 const short = t => `${t.slice(0, 70)}${t.length > 70 ? "…" : ""}`;
 
-// What a file holds, as the comparison reads it: of Markdown, its tables' rows by their first cell and its prose with
-// the spacing made one; of a check's config (JSON), its keys, since their values are the project's to fill; of
-// anything else, the hooks' settings included, its lines, each with its spacing and a comma after it left out. `has` asks whether a unit of another such file
-// stands in this one; `units` are this one's own, a paragraph the kit leaves to the project (FILL IN) left out.
+// What a file holds, as the comparison reads it: of Markdown but the core's part of a rule file, its prose by paragraph, with
+// the spacing made one; of a check's config (JSON), its keys, since their values are the project's to fill; of anything
+// else, the core's part of a rule file (its import lines) and the hooks' settings included, its lines, each with its
+// spacing and a comma after it left out. `has` asks whether a unit of another such file stands in this one; `units`
+// are this one's own, a paragraph the kit leaves to the project (FILL IN) left out.
 function readAs(to, text) {
   const t = text.replace(/\r\n/g, "\n");
-  if (/\.md$/.test(to)) {
-    const rows = new Set(t.split("\n").filter(l => l.startsWith("|") && !/^\|[\s|:-]+\|$/.test(l)).map(firstCell));
-    const prose = oneSpace(pinsAsOne(t.split("\n").filter(l => !l.startsWith("|")).join("\n")));
-    const paras = t.split(/\n\s*\n/).filter(b => b.trim() && !b.includes("FILL IN")).map(b => oneSpace(pinsAsOne(b.split("\n").filter(l => !l.startsWith("|")).join("\n")))).filter(Boolean);
-    return { units: [...[...rows].map(r => ({ row: r })), ...paras.map(para => ({ para }))], has: u => u.row !== undefined ? rows.has(u.row) : prose.includes(u.para) };
+  if (/\.md$/.test(to) && !BLOCKS.includes(to)) {
+    const prose = oneSpace(pinsAsOne(t));
+    const paras = t.split(/\n\s*\n/).filter(b => b.trim() && !b.includes("FILL IN")).map(b => oneSpace(pinsAsOne(b))).filter(Boolean);
+    return { units: paras.map(para => ({ para })), has: u => prose.includes(u.para) };
   }
   if (/\.json$/.test(to) && to !== ".claude/settings.json") {
     let keys = null;
@@ -133,7 +135,7 @@ function readAs(to, text) {
   const lines = new Set(t.split("\n").map(l => pinsAsOne(l).trim().replace(/,$/, "")));
   return { units: [...lines].filter(l => l && !l.startsWith("#") && !l.includes("FILL IN")).map(line => ({ line })), has: u => lines.has(u.line) };
 }
-const named = u => u.row !== undefined ? `the row "${u.row}"` : u.para !== undefined ? `the paragraph "${short(u.para)}"` : u.key !== undefined ? `the key "${u.key}"` : `the line "${short(u.line)}"`;
+const named = u => u.para !== undefined ? `the paragraph "${short(u.para)}"` : u.key !== undefined ? `the key "${u.key}"` : `the line "${short(u.line)}"`;
 
 // Of the paragraphs and lines the project lacks (`lacking`) and those of an earlier kit's it still holds (`held`), each
 // pair that is one reworded (#1265, point 2): of one kind, sharing at least OPENING characters of opening, each lacked
@@ -163,31 +165,64 @@ function changed(want, had) {
   return `the starter kit writes "${stretch(want)}" where the project holds "${stretch(had)}"`;
 }
 
+// The one line of AGENTS.md and of SECURITY.md that the comparison would otherwise read nowhere, each the project's own
+// words outside the core's part: the pointer to the review guidelines and to the floor's rules, by its path in the copy.
+const POINTERS = { "AGENTS.md": "roles/shared/review-guidelines.md", "SECURITY.md": "floor/security.md" };
+
+// What converge.mjs leaves as it is, and fresh.mjs says so: a rule file whose core's part cannot be told apart.
+const APART = "the core's part cannot be told apart (its marks stand more than once or apart, or more than one run of import lines is the kit's)";
+
+// The differences of one file the kit writes, `want`, from the project's text of it, `text`, in the core's part of a rule
+// file or the whole: what it lacks of the kit's, and, of what an earlier kit wrote (`older`), what it still holds.
+function ofFile(to, want, text, older) {
+  const block = BLOCKS.includes(to), part = t => block ? partOf(t) : t;
+  if (block && partIn(text, new Set(part(want).split("\n").filter(l => /^@\S+$/u.test(l)))) === "many") return [`${to}: ${APART}`];
+  const have = readAs(to, part(text)), now = readAs(to, part(want));
+  if (have.unread) return [`${to}: its content cannot be read as JSON`];
+  const lacking = now.units.filter(u => !have.has(u));
+  const seen = new Set();
+  const held = older.flatMap(k => k.filter(([f]) => f === to).flatMap(([, then]) => readAs(to, part(then)).units))
+    .filter(u => !now.has(u) && have.has(u) && !seen.has(named(u)) && seen.add(named(u)));
+  const { pairs, lacks, left } = reworded(lacking, held);
+  return [...(lacks.length ? [`${to}: lacks ${lacks.map(named).join("; ")}`] : []),
+    ...(left.length ? [`${to}: still holds ${left.map(u => `${named(u)}, which the starter kit no longer writes`).join("; ")}`] : []),
+    ...pairs.map(([w, h]) => `${to}: differs in ${named(w)}: ${changed(textOf(w), textOf(h))}`)];
+}
+
 // The differences between what the kit writes, `kit` ([path, text]), and the project `p`, each a line to print: what
 // it lacks of the kit's, and, of what an earlier kit wrote (`older`, each a kit as `kit` is), what it still holds that
-// the kit no longer writes, the wording the core has left.
+// the kit no longer writes, the wording the core has left. A rule file declared in the manifest's "Differences" is
+// compared in the core's part alone, which the declaration leaves unwritten: where that has gone stale, one line says so.
 export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root));
   for (const [to, want] of kit) {
-    if (SKIPPED.has(to) || p.differences.some(l => l.includes(`"${to}"`))) continue;
+    const declared = p.differences.some(l => l.includes(`"${to}"`));
+    if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
     const text = p.read(to);
-    if (text === null) { out.push(`${to}: missing (the starter kit writes it today)`); continue; }
-    const block = BLOCKS.includes(to), part = t => block ? partOf(t) : t;
-    if (!block && !whole(to) && /\.md$/u.test(to)) continue;
-    const have = readAs(to, part(text)), now = readAs(to, part(want));
-    if (have.unread) { out.push(`${to}: its content cannot be read as JSON`); continue; }
-    const lacking = now.units.filter(u => !have.has(u));
-    const seen = new Set();
-    const held = older.flatMap(k => k.filter(([f]) => f === to).flatMap(([, then]) => readAs(to, part(then)).units))
-      .filter(u => !now.has(u) && have.has(u) && !seen.has(named(u)) && seen.add(named(u)));
-    const { pairs, lacks, left } = reworded(lacking, held);
-    if (lacks.length) out.push(`${to}: lacks ${lacks.map(named).join("; ")}`);
-    if (left.length) out.push(`${to}: still holds ${left.map(u => `${named(u)}, which the starter kit no longer writes`).join("; ")}`);
-    for (const [want, had] of pairs) out.push(`${to}: differs in ${named(want)}: ${changed(textOf(want), textOf(had))}`);
+    if (text === null) { if (!declared) out.push(`${to}: missing (the starter kit writes it today)`); continue; }
+    const pointer = `${copyAt(p)}${POINTERS[to]}`;
+    if (POINTERS[to] && !declared && !text.includes(pointer)) out.push(`${to}: lacks its pointer to ${pointer} (a line of the project's own words, outside the core's part)`);
+    if (!BLOCKS.includes(to) && !whole(to) && /\.md$/u.test(to)) continue;
+    const found = ofFile(to, want, text, older);
+    if (!declared) out.push(...found);
+    else if (found.length) out.push(`${to}: declared in the manifest's "Differences", so the sync does not write the core's part of it, which differs from the kit's (${found.map(f => f.slice(to.length + 2)).join("; ")})`);
   }
   return out;
+}
+
+// The mend of one line of `differences`, said once for the report here and for attached.mjs; null where the one every
+// other line has stands: make it as the starter kit writes it, or declare it in the manifest's "Differences".
+const WRITES = "it also rewrites or takes out every other file of the core's that differs from the kit's, workflows and settings among them, so run it in the sync's pull request, or in one of its own that asks floor rule 3's two security reviews, as what runs with power does";
+export function mendOf(d) {
+  const file = d.slice(0, d.indexOf(":"));
+  if (/: lacks its pointer to /.test(d)) return `write the line back as the starter kit writes it, in the project's own words outside the core's part, or declare ${file} in ${MANIFEST}'s "Differences", on the owner's word${BLOCKS.includes(file) ? ", which also stops the sync writing the core's part of it" : ""}`;
+  if (!BLOCKS.includes(file)) return null;
+  const declared = d.includes(": declared in the manifest's \"Differences\""), apart = d.includes("the core's part cannot be told apart");
+  const run = `run the copy's \`scripts/converge.mjs --write\` from the project's root, which writes ${/: missing /.test(d) ? "the file as the starter kit writes it" : "the core's part between its marks as the starter kit writes it and keeps every line outside them"} (${WRITES}); never declare the file in ${MANIFEST}'s "Differences" for it, which stops the sync writing that part`;
+  return [apart && "keep one pair of the core's marks, the opening mark first and the closing mark after it, and no more than one run of the kit's import lines, which converge.mjs needs to find the part (it leaves a file as it is otherwise)",
+    declared && `take the declaration of ${file} out of ${MANIFEST}'s "Differences", the project's own words outside the core's part staying its own`, run].filter(Boolean).join(", then ");
 }
 
 // A file of the kit's as a project whose manifest names the copy's path holds it (#628): the kit writes the copy as core/, and
@@ -249,8 +284,9 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
 }
 
 export function report(found) {
+  const line = d => `- ${d}${mendOf(d) ? `. Mend: ${mendOf(d)}` : ""}`;
   return found.length
-    ? [`Beside a fresh start (\`core/scripts/fresh.mjs\`): ${found.length} differences from what the starter kit writes today. Each is declared in the manifest's "Differences", on the owner's word, by a line that quotes the file's path, or is a task the project's agents take.`, ...found.map(d => `- ${d}`)].join("\n")
+    ? [`Beside a fresh start (\`core/scripts/fresh.mjs\`): ${found.length} differences from what the starter kit writes today. Each is mended as its line says where it gives a mend, and otherwise made as the starter kit writes it or declared in the manifest's "Differences", on the owner's word, by a line that quotes the file's path, or is a task the project's agents take.`, ...found.map(line)].join("\n")
     : "Beside a fresh start (`core/scripts/fresh.mjs`): no difference from what the starter kit writes today.";
 }
 

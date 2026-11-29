@@ -31,13 +31,20 @@ const imports = l => /^@\S+$/u.test(l);
 // import lines.
 export const partOf = t => blockOf(t) ?? lf(t).split("\n").filter(imports).join("\n");
 
+// Where the core's marks stand in a rule file's text: { at, end } for one pair, opening first; "many" where either stands
+// more than once or apart; null where neither stands.
+export function marksIn(text) {
+  const b = text.indexOf(BEGIN), e = text.indexOf(END);
+  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0) return { at: b, end: e + END.length };
+  return b >= 0 || e >= 0 ? "many" : null;
+}
+
 // Where the core's part stands in a rule file's text: { at, end } (end past its last line, its line end kept outside),
 // null where it has none, or "many" where it cannot be told which run of import lines it is. `kitLines` are the lines
 // every kit's part holds.
 export function partIn(text, kitLines) {
-  const b = text.indexOf(BEGIN), e = text.indexOf(END);
-  if (b >= 0 && e > b && text.indexOf(BEGIN, b + 1) < 0) return { at: b, end: e + END.length };
-  if (b >= 0 || e >= 0) return "many";
+  const marks = marksIn(text);
+  if (marks !== null) return marks;
   const lines = text.split("\n"), runs = [];
   let offset = 0, run = null;
   lines.forEach((l, i) => {

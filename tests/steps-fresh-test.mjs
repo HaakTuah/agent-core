@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { differences, fresh, kind } from "../scripts/fresh.mjs";
+import { differences, fresh, kind, mendOf, report as freshReport } from "../scripts/fresh.mjs";
 import { TEMPLATES } from "../scripts/kit-files.mjs";
 import { heldKitIn, declare } from "../scripts/steps-kit.mjs";
 import { STEPS, notDone, project, report } from "../scripts/steps.mjs";
@@ -29,7 +29,7 @@ fs.writeFileSync(agents, fs.readFileSync(agents, "utf8").replace(/\n## Starting 
   .replace(/at\nthe start of every task\./, "at the start\n  of every task.").replace("@core/roles/shared/inbox.md\n", ""));
 // (the project's own words in the files the one process never writes where they stand: no difference, #1361, point 27)
 const security = path.join(game, "SECURITY.md");
-fs.writeFileSync(security, fs.readFileSync(security, "utf8").replace(/\n\n[^\n#][^\n]*/, "\n\nThe game's own words on what it guards."));
+fs.writeFileSync(security, fs.readFileSync(security, "utf8").replace(/FILL IN: who may change[^\n]*/, "The game's own words on who may change the protected files."));
 fs.rmSync(path.join(game, "docs/threat-model.md"));
 fs.rmSync(path.join(game, ".github/workflows/look.yml"));
 const wf = path.join(game, ".github/workflows/copies.yml");
@@ -40,13 +40,81 @@ const cfg = path.join(game, "checks/copies.json");
 fs.writeFileSync(cfg, JSON.stringify({ baseline: "checks/copies-baseline.json", code: ["src"] }, null, 2));
 let found = differences(project(game), fresh(project(game)));
 const has = (file, what) => found.some(d => d.startsWith(`${file}:`) && d.includes(what));
-ok(found.length === 4 && has("AGENTS.md", "The core's part") && !has("AGENTS.md", "Starting a task") && has(".github/workflows/look.yml", "missing") && has("docs/threat-model.md", "missing") && has("checks/copies.json", "the key \"prose\""),
+ok(found.length === 4 && has("AGENTS.md", "lacks the line \"@core/roles/shared/inbox.md\"") && !has("AGENTS.md", "Starting a task") && has(".github/workflows/look.yml", "missing") && has("docs/threat-model.md", "missing") && has("checks/copies.json", "the key \"prose\""),
   "the core's part of a rule file, a file and a config's key that the project lacks are listed; a pin moved is no difference", found.join("\n"));
 ok(!found.some(d => /^(core-manifest|SECURITY)\.md:/.test(d)),
   "the project's own words, outside the core's part of AGENTS.md and in the manifest and SECURITY.md, are no difference (#1361, points 27 and 28)", found.join("\n"));
 declare(game, '"AGENTS.md": its own way of starting a task, on the owner\'s word.');
 found = differences(project(game), fresh(project(game)));
-ok(found.length === 3 && !found.some(d => d.startsWith("AGENTS.md:")), "a file the manifest's \"Differences\" quotes is not compared", found.join("\n"));
+ok(found.length === 4 && has("AGENTS.md", "declared in the manifest's \"Differences\", so the sync does not write the core's part") && has("AGENTS.md", "@core/roles/shared/inbox.md") && !has("AGENTS.md", "Starting a task"),
+  "a file the manifest's \"Differences\" quotes is not compared, but the core's part of a rule file it declares, which the sync then leaves unwritten, is listed once, to take the declaration out (#1492, point 7)", found.join("\n"));
+ok(/take the declaration of AGENTS\.md out of core-manifest\.md's "Differences"/.test(mendOf(found.find(d => d.startsWith("AGENTS.md:")))) && !/never declare the file/.test(mendOf("SECURITY.md: lacks its pointer to core/floor/security.md (x)")),
+  "the declared rule file's mend is to take the declaration out, then to run the one process", mendOf(found.find(d => d.startsWith("AGENTS.md:"))));
+
+// ---- the core's part by line, a pointer, a missing file, marks doubled, and what the report says each needs (#1492) ----
+const lone = kit("a-lone-npm-project", { packages: "." }, { held: false });
+const loneAt = f => path.join(lone, f), loneText = f => fs.readFileSync(loneAt(f), "utf8");
+const mark = "<!-- The core's part: a sync writes it; write yours outside. -->";
+// (the issue form's paragraph rewrapped and spaced otherwise is the kit's still: points 2 and 3)
+const form = ".github/ISSUE_TEMPLATE/bug_report.md", formWas = loneText(form), reflowed = formWas.replace("**What happened**\nIn plain words, and what you did just before.", "**What happened** In plain words,\n   and what you did    just before.");
+ok(reflowed !== formWas, "the issue form is rewrapped");
+fs.writeFileSync(loneAt(form), reflowed);
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 0, "a paragraph of a whole Markdown file of the core's, rewrapped and spaced otherwise, is no difference", found.join("\n"));
+fs.writeFileSync(loneAt(form), formWas.replace("In plain words, and what you did just before.", "In other words."));
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 1 && found[0].startsWith(`${form}: lacks the paragraph "**What happened** In plain words`), "a paragraph reworded is listed by its words", found.join("\n"));
+fs.writeFileSync(loneAt(form), formWas);
+// (the core's part: each import line named, so the rule that moved shows)
+const agentsWas = loneText("AGENTS.md");
+fs.writeFileSync(loneAt("AGENTS.md"), agentsWas.replace("@core/roles/builder.md\n", "").replace("@core/roles/shared/inbox.md\n", "@core/roles/shared/other.md\n"));
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 1 && found[0] === 'AGENTS.md: lacks the line "@core/roles/builder.md"; the line "@core/roles/shared/inbox.md"',
+  "the lines of the core's part the project lacks are each named, not the part as one paragraph (#1492, point 1)", found.join("\n"));
+fs.writeFileSync(loneAt("AGENTS.md"), agentsWas);
+// (the pointers outside the part, which the one process never writes)
+fs.writeFileSync(loneAt("AGENTS.md"), agentsWas.replace("core/roles/shared/review-guidelines.md", "docs/our-reviews.md"));
+fs.writeFileSync(loneAt("SECURITY.md"), loneText("SECURITY.md").replace("`core/floor/security.md`", "the floor"));
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 2 && found.some(d => d.startsWith("AGENTS.md: lacks its pointer to core/roles/shared/review-guidelines.md")) && found.some(d => d.startsWith("SECURITY.md: lacks its pointer to core/floor/security.md")),
+  "the pointer to the review guidelines and the one to the floor, which no other check reads, are each listed where the project's file lacks it (#1492, point 5)", found.join("\n"));
+const mended = mendOf(found[0]);
+ok(/outside the core's part/.test(mended) && !/converge/.test(mended) && /which also stops the sync writing the core's part/.test(mended) && !/which also stops/.test(mendOf(found[1])) && /declare SECURITY\.md/.test(mendOf(found[1])),
+  "and a pointer's mend writes it back or declares the file, says that a declared AGENTS.md also stops the part's sync, and never runs the one process", mended);
+fs.writeFileSync(loneAt("AGENTS.md"), agentsWas);
+declare(lone, '"SECURITY.md": its own opening.');
+fs.writeFileSync(loneAt("SECURITY.md"), "# Our own\n");
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 0, "a declared SECURITY.md is not read for its pointer", found.join("\n"));
+// (a file that is not there: one line saying so, with the one process that writes it; and marks doubled, with how to keep one pair)
+fs.rmSync(loneAt("CLAUDE.md"));
+found = differences(project(lone), fresh(project(lone)));
+const missing = found.find(d => d.startsWith("CLAUDE.md:"));
+ok(found.length === 1 && missing === "CLAUDE.md: missing (the starter kit writes it today)" && /writes the file as the starter kit writes it/.test(mendOf(missing)) && !/the core's part between its marks/.test(mendOf(missing)),
+  "a rule file that is not there is told so, its mend writing the file", `${found.join("\n")}\n${mendOf(missing)}`);
+fs.writeFileSync(loneAt("CLAUDE.md"), `${mark}\n${mark}\n@AGENTS.md\n@core/tools/claude.md\n<!-- The core's part ends. -->\n`);
+found = differences(project(lone), fresh(project(lone)));
+const doubled = found.find(d => d.startsWith("CLAUDE.md:"));
+ok(found.length === 1 && doubled.startsWith("CLAUDE.md: the core's part cannot be told apart (its marks stand more than once or apart") && /^keep one pair of the core's marks, the opening mark first/.test(mendOf(doubled)) && /, then run the copy's `scripts\/converge\.mjs --write`/.test(mendOf(doubled)),
+  "the core's marks doubled are told so, the mend saying to keep one pair before the one process is run again (it leaves such a file as it is)", `${found.join("\n")}\n${mendOf(doubled)}`);
+// (no marks, two runs of the kit's imports: the same cause, the same line; a declared file with doubled marks says to keep one pair before it says to take the declaration out)
+fs.writeFileSync(loneAt("CLAUDE.md"), "@AGENTS.md\n\nown words\n\n@core/tools/claude.md\n");
+found = differences(project(lone), fresh(project(lone)));
+ok(found.length === 1 && found[0].startsWith("CLAUDE.md: the core's part cannot be told apart"), "no marks and two runs of the kit's imports are told apart the same way", found.join("\n"));
+const own = kit("a-declaring-npm-project", { packages: "." }, { held: false });
+fs.writeFileSync(path.join(own, "CLAUDE.md"), `${mark}\n${mark}\n@AGENTS.md\n<!-- The core's part ends. -->\n`);
+declare(own, '"CLAUDE.md": its own first lines.');
+found = differences(project(own), fresh(project(own)));
+const both = mendOf(found.find(d => d.startsWith("CLAUDE.md: declared")));
+ok(found.length === 1 && /^keep one pair of the core's marks[^]*, then take the declaration of CLAUDE\.md out[^]*, then run the copy's/.test(both),
+  "a declared rule file whose marks are doubled is told to keep one pair, then to take the declaration out, then to run the one process", `${found.join("\n")}\n${both}`);
+
+// (the report: the mend of each line that has one, said once, with what the process also writes)
+const said = freshReport([doubled]);
+ok(said.includes(`${doubled}. Mend: keep one pair`) && /rewrites or takes out every other file of the core's that differs from the kit's, workflows and settings among them/.test(said) && /floor rule 3's two security reviews/.test(said),
+  "the report gives a rule file's line its mend, the one process alone, saying that it also rewrites the other files of the core's and what that asks", said);
+ok(freshReport(["docs/threat-model.md: missing (the starter kit writes it today)"]).split("\n")[1] === "- docs/threat-model.md: missing (the starter kit writes it today)",
+  "a line with no mend of its own is printed as it is, to be made as the kit writes it or declared");
 
 // ---- a project that lost its hooks' settings or its signature check: listed, however little of it is left ----
 const bare = kit("a-bare-npm-project", { packages: "." }, { held: false });
@@ -171,8 +239,8 @@ ok(!found.length, "a manifest whose \"Differences\" declares something, in place
 const older = path.join(tmp, "older", "setup", "template");
 fs.cpSync(path.join(root, TEMPLATES), older, { recursive: true });
 const LEFT = "Every builder reads the old way of starting a task, which the core has since left.";
-// (in a whole file of the core's, and in the core's part of a rule file, where the earlier part is the same words but a
-// line: that one reads as reworded; the earlier kit's words outside the part, and in the manifest, are the project's)
+// (in a whole file of the core's, and in the core's part of a rule file, where the earlier part holds one import more: that
+// one still held; the earlier kit's words outside the part, and in the manifest, are the project's)
 const OLD_IMPORT = "@core/roles/shared/old-way.md\n";
 const inPart = t => t.replace("<!-- The core's part ends. -->", `${OLD_IMPORT}<!-- The core's part ends. -->`);
 const asEarlier = (at, edit) => { const was = fs.readFileSync(at, "utf8"), now = edit(was); ok(now !== was, `${path.relative(tmp, at)} is written as the earlier kit wrote it`); fs.writeFileSync(at, now); };
@@ -189,7 +257,7 @@ for (const [at, edit] of earlier(f => path.join(another, f === "bug_report" ? ".
 const p1 = project(another);
 found = differences(p1, fresh(p1), [olderKit, olderKit]);
 ok(found.length === 2 && found.some(d => d.startsWith(".github/ISSUE_TEMPLATE/bug_report.md: still holds the paragraph \"Every builder reads") && d.includes("no longer writes"))
-  && found.some(d => d.startsWith("AGENTS.md: differs in the paragraph \"<!-- The core's part") && d.includes("old-way.md")) && !found.some(d => d.includes("Every builder reads") && d.startsWith("AGENTS.md") || d.startsWith("core-manifest.md")),
+  && found.some(d => d.startsWith("AGENTS.md: still holds the line \"@core/roles/shared/old-way.md\"") && d.includes("no longer writes")) && !found.some(d => d.includes("Every builder reads") && d.startsWith("AGENTS.md") || d.startsWith("core-manifest.md")),
   "what an earlier kit wrote and the kit no longer writes, still in a file or part of the core's, is listed once; in the project's own words, not at all", found.join("\n"));
 ok(!fresh(p1, path.join(tmp, "nowhere")).length, "an earlier copy with no starter kit gives no kit to compare");
 fs.rmSync(path.join(older, "choices.md.tmpl"));

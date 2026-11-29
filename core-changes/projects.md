@@ -56,7 +56,7 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   for a new one. Held by `tests/converge-test.mjs` and `tests/pure-sync-test.mjs` (a render that differs, a word outside
   the core's part changed, a value out of its form, a deletion the one job does not cover, each refused), by `tests/upgrade-test.mjs`, which takes
   projects of the last two releases through the process and finds the core's files and parts as the kit writes them in
-  a new repository of the same kind, and by the copies part's check of
+  a new repository set up as the project is, and by the copies part's check of
   `scripts/checks.mjs`, in `core.yml`'s job and `copies.yml`'s, which fails a pull request that changes a file or part
   the core marks so that it is not as the core writes it.
 - **The core's checks run in a project's own jobs as they stand** (#1093). By default a script of the core that a
@@ -113,7 +113,7 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   with its mend, worded so a session acts on it with no rule file open; a check of the project's that fails where it
   is not done; or, where no check reads it, why, held by the staged case `steps`. Every standing entry has one. Every sync
   runs them all (`scripts/sync.mjs`) and prints, for the sync pull request's description, only the steps not done, and
-  every difference from what the starter kit writes for a new project of the same kind but in the project's own words, which the one process keeps (`scripts/fresh.mjs`; #1361, point 27), and the packages it holds gone stale (`scripts/held.mjs`; #1095); where the core's packages cannot be installed it reads no step and says so
+  every difference from what the starter kit writes for a new project set up as this one is (its kind as its files, calls and host give it: its owner, name, package managers, privacy, modules, previews and versions check) but in the project's own words, which the one process keeps (`scripts/fresh.mjs`; #1361, point 27), and the packages it holds gone stale (`scripts/held.mjs`; #1095); where the core's packages cannot be installed it reads no step and says so
   in one line with its mend, and a step only a tool fetched at set-up reads is read where the session fetched it (#1095,
   points 2 and 4); each is
   a task the project's agents take (`roles/orchestrator.md`; with no orchestrator, the session that syncs), a step
