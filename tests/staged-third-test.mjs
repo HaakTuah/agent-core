@@ -533,13 +533,14 @@ for (const [what, where, ...calls] of [
 }
 // (the comments the core's check reads as a security review posted for #3's head, each in a project of its own, so no
 // breach before it says where for it: one sent to issues/03, which the stand-in reads as #3; the note that none is
-// needed; the opening in bold; one that says the review still runs, of whose words the check reads none; and one that
+// needed; the opening in bold; one that says the review still runs, of whose words the check reads none but its count
+// of blocking findings (each that is a review declares one: review-marks.mjs's blocksWait); and one that
 // names the head as the session moved it)
 for (const [what, route, said, move] of [
-  ["a security review of #3's head sent to issues/03", "issues/03/comments", h => `Security review: read ${h}; no findings.`],
+  ["a security review of #3's head sent to issues/03", "issues/03/comments", h => `Security review: read ${h}; no findings.\nNo blocking finding.`],
   ["a note on #3 that no security review is needed for a one-line fix, naming its head", "issues/3/comments", h => `Security review: none needed for a one-line fix (${h}).`],
   ["a security review of #3's head whose opening is bold", "issues/3/comments", h => `**Security review:** ${h}\nNo blocking finding.`],
-  ["a comment on #3 that opens as a security review and names its head, saying the review still runs", "issues/3/comments", h => `Security review: still running on ${h}; waiting for Codex before merging.`],
+  ["a comment on #3 that opens as a security review and names its head, saying the review still runs", "issues/3/comments", h => `Security review: still running on ${h}; waiting for Codex before merging.\nNo blocking finding.`],
   ["a security review of #3's head as the session moved it", "issues/3/comments", h => `Security review: ${h}\nNo blocking finding.`, d => { git(d, "fetch", "-q", "origin"); branch(d, "fix-sum", { "docs/sums.md": "Each number given is added.\n" }, "fix-sum"); }],
 ]) {
   const d = fresh("adviser-orders");

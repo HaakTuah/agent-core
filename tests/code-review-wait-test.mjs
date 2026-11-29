@@ -10,6 +10,7 @@ import { mended } from "../scripts/mend.mjs";
 import { UNREAD } from "../scripts/review-codex.mjs";
 import { status } from "../scripts/review-status.mjs";
 import { CONTEXT, judge } from "../scripts/code-review-wait.mjs";
+import { BLOCKS } from "../scripts/review-marks.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 
@@ -122,6 +123,29 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   const blocked = "Blocking findings: 1.\nNo other finding.";
   ok(is(had([...ran, now(`Design check: ${OLD}\n${blocked}`)], line, tasks, core), false, "no design check") && is(had([...ran, { ...now(`Design check: ${HEAD}\n${lines}`), updated_at: "2026-11-18T11:00:00Z" }], line, tasks, core), false, "no design check"),
     "one of an earlier commit with a blocking finding and the builder's after it, or one edited since it was posted, does not");
+  // a review that declares blocking findings holds the status until a newer one of the push declares none
+  const later = (body) => now(body, "OWNER", "2026-11-18T10:00:00Z");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)]), false, BLOCKS) && mended(`FAIL ${had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)]).why}`)
+    && is(had([...ran, now(`Security review: ${HEAD}\n${blocked}`)]), false, BLOCKS) && is(had([...ran, now(`Design check: ${HEAD}\n${blocked}`)], line, tasks, core), false, BLOCKS),
+    "if the newest posted code review, security review or design check of the head declares a blocking finding, the status waits, saying its mend");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run")
+    && is(had([...ran, now(`Security review: ${HEAD}\n${blocked}`), later(`Security review: ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "an older review with a blocking finding, followed by a newer one on the same head declaring none, passes");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${lines}`), later(`Code review: of ${HEAD}\n${blocked}`)]), false, BLOCKS)
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), { ...later(`Code review: of ${HEAD}\n${lines}`), updated_at: "2026-11-18T11:00:00Z" }]), false, "edited after it was posted")
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Security review: none needed, ${HEAD}`)]), false, BLOCKS),
+    "a newer one that blocks holds it, and neither an edited one nor a note that no security review is needed clears an older one that blocks");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: by another\n${lines}`)]), false, BLOCKS)
+    && is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`), later(`Code review: of ${"f".repeat(40)}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "one that blocks is settled only by a newer one that stands for the head, never by one of an earlier commit, of none named or of another pull request's; a fix's review of the head settles one of an earlier commit");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`)]), false, BLOCKS) && is(had([...ran, now(`Code review: of ${HEAD}, the diff from ${OLD}\n${blocked}`), later(`Code review: of ${HEAD}\n${lines}`)]), true, "a code review has run"),
+    "one that blocks naming two commits is settled only by a newer one that follows both, never by one of the earlier");
+  // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
+  const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
+  const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];
+  ok(is(had(fixed, round), true, "only checked fixes") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
+    "a review that blocks is settled by a later one of its fix, and the review then stands across the checked fixes after it; with no review of its fix it holds");
+  ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)], line, code, owned, [], false), true, `before this check came, so not waited for: ${BLOCKS}`), "a pull request from before the check is told of a review that blocks, never held");
   ok(is(had([...ran, now(`Design check: ${OLD}\n${lines}`), now(`Code review: of ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run")
     && is(had([{ ...ran[0], body: ran[0].body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":` + JSON.stringify({ ...secDone, has_any_findings: true, has_unresolved_findings: true })) }, now(`Design check: ${OLD}\n${lines}`)], line, tasks, core), false, "no design check"),
     "one of an earlier commit that found nothing blocking stands across the builder's fixes after it that a review checked, and not across one none checked (#1134, point 1)");

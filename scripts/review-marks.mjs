@@ -7,7 +7,9 @@
 //     beside this file, reads them (blockingOf, otherOf), and, posted on or after SCORE_SINCE, its score on a line
 //     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710); a note that none is needed
 //     declares nothing, and Codex's app,
-//     which posts in its own form under an account of its own, is not read here.
+//     which posts in its own form under an account of its own, is not read here. Where that newest declares blocking
+//     findings, or was edited since it was posted, the status waits until a new review of the push declares none
+//     (blocksWait).
 //   - The design check (tasks/reviews.md, point 4): in the core's own repository, a pull request that changes a file
 //     under floor/, roles/, tasks/ or tools/ (its *design-checked PRs*) has a "Design check:" from such an account,
 //     as first posted, naming by its whole SHA the head or a commit that only updates from main follow; one opened
@@ -16,9 +18,10 @@
 //   - A late review (tasks/reviews.md, "A late review is still read"): of Codex's findings in the last week (inline,
 //     with a priority badge), those made after their pull request merged with no reply, which the scheduled look lists
 //     (look.mjs, beside this file); a posted review's findings, written in its comment's text, are no check's to read.
-// The first two are read by code-review-wait.mjs, beside this file, into the code-review status. What a review says,
+// The first two are read by code-review-wait.mjs, beside this file, into the code-review status, and the newest
+// security review's blocking count by security-review.mjs into its own. What a review says,
 // and whether its counts are true, stay the reviewer's. Node's own modules only.
-import { blockingOf, codexFind, otherOf, postedKind, scoreOf } from "./review-record.mjs";
+import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
@@ -41,13 +44,74 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // (`whose`, a function of a comment's user), posted on or after `since`, the kinds whose newest declares no line of
 // its blocking findings or of its other findings, or, posted on or after `scored`, of its score: ["Code review", ...].
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE) {
+  return [...newestOf(comments, whose, since)].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (String(c.created_at) >= scored && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+}
+
+// Of the posted reviews among `comments` by an account whose review counts (`whose`), posted on or after `since`, the
+// newest of each kind: a Map of the kind ("security", "code", "design") to its comment.
+function newestOf(comments, whose, since) {
   const newest = new Map();
-  for (const c of comments) {
+  for (const c of Array.isArray(comments) ? comments : []) {
     const kind = postedKind(c?.body);
     if (!KINDS[kind] || !counts(c, whose) || String(c.created_at ?? "") < since) continue;
     if (!newest.has(kind) || String(c.created_at) >= String(newest.get(kind).created_at)) newest.set(kind, c);
   }
-  return [...newest].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (String(c.created_at) >= scored && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
+  return newest;
+}
+
+// What a status waits on where a posted review of a kind (of `kinds`, by an account whose review counts, posted on or
+// after `since`) declares blocking findings, or its count cannot be read as posted: edited since it was posted (where
+// the pull request is held, `bound`: of one from before the check an edited review counts, as security-review.mjs
+// counts one), or no one count declared; a line with its mend, or null where none does. Such a review stays open until
+// a review of its kind posted after it, as posted and declaring none, names each commit it names or one after it on the
+// pull request's line (`commits`, the pull request's, as GitHub's API gives them), as a fix's review does; one that
+// names no commit of the pull request's, only one that names a commit of `stands` (the head and the commits only
+// updates from main follow, review-stands.mjs's standsFrom). Never settles it: a review of an earlier commit, of none
+// named or of another pull request. Given no list of the commits (a workflow older than this script), any review
+// posted after it that declares none settles it. The security-review status reads it too (security-review.mjs), so that
+// neither passes while a review it reads says something blocks that no later review settled.
+export const BLOCKS = "a posted review declares blocking findings. Mend: fix them and have the reviewer post a new review of the push";
+export function blocksWait(comments, whose, { kinds = Object.keys(KINDS), bound = true, stands, commits, since = MARKS_SINCE } = {}) {
+  const posted = (Array.isArray(comments) ? comments : []).filter(c => counts(c, whose) && String(c?.created_at ?? "") >= since);
+  const settles = settlerOf(commits, stands);
+  for (const kind of kinds) {
+    const open = openOf(byPost(posted.filter(c => postedKind(c?.body) === kind)), KINDS[kind], bound, settles);
+    if (open.length) return open.at(-1).why; // (the newest still open named, which a new post mends)
+  }
+  return null;
+}
+// the reviews of one kind in the order posted; of two posted at one time, the later in the list as the newer
+const byPost = list => list.map((c, i) => [c, i]).sort(([a, i], [b, j]) => (String(a.created_at) < String(b.created_at) ? -1 : String(a.created_at) > String(b.created_at) ? 1 : i - j)).map(([c]) => c);
+// of reviews of one kind (`name`) in the order posted, those still open, each with what its status says: one that blocks,
+// declares no one count or was edited, settled by none posted after it that declares none (`settles`)
+function openOf(ofKind, name, bound, settles) {
+  let open = [];
+  for (const c of ofKind) {
+    const edited = bound && !asPosted(c), n = blockingOf(c.body);
+    if (!edited && n === 0) open = open.filter(o => !settles(c, o.c));
+    else open.push({ c, why: edited ? `a ${name} was edited after it was posted. Mend: post it again as a new comment` : n === null ? `${name} lacks lines. Mend: repost: ${formOf(name)}` : BLOCKS });
+  }
+  return open;
+}
+// whether a later review settles an open one: it names, for each commit of the pull request's the open one names, that
+// commit or one after it on the pull request's line (`commits`), or, where the open one names none of the pull
+// request's, a commit of `stands`; any does given no list of the commits. Each names a commit on its first line alone,
+// as its form writes it: a commit named further down, as a diff's base, is none it read.
+function settlerOf(commits, stands) {
+  if (commits === undefined) return () => true;
+  const parents = new Map((Array.isArray(commits) ? commits : []).filter(c => typeof c?.sha === "string").map(c => [c.sha.toLowerCase(), Array.isArray(c.parents) ? c.parents.map(p => String(p?.sha ?? "").toLowerCase()) : []]));
+  const shas = c => (firstLine(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase()); // (its first line alone, which names the commit it read)
+  const mine = c => shas(c).filter(sha => parents.has(sha));
+  // (whether `at` is `from` or follows it: `from` reached from `at` by parents among the pull request's commits)
+  const follows = (at, from) => {
+    const seen = new Set(), todo = [at];
+    while (todo.length) { const sha = todo.pop(); if (sha === from) return true; if (!seen.has(sha) && parents.has(sha)) { seen.add(sha); todo.push(...parents.get(sha)); } }
+    return false;
+  };
+  return (later, open) => {
+    const was = mine(open);
+    return was.length === 0 ? shas(later).some(sha => stands?.has(sha)) : was.every(w => mine(later).some(a => follows(a, w)));
+  };
 }
 
 // Whether a pull request of the core's (`core`: its base is the core's own repository) asks the design check: opened on
@@ -63,11 +127,11 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 
 // What the marks make a pull request wait on, a line with its mend, or null where they are kept.
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
-export function marksWait({ pull, comments, files, chain, carried, whose, core }) {
+export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return `${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return `no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
-  return null;
+  return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }
 
 // The pull request a review comment stands on, by its number, from GitHub's API's pull_request_url.

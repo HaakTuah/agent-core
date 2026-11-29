@@ -397,7 +397,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      found nothing blocking, the pull request's own commits after it that a review checked and found nothing blocking
      in (#1134); while the newest
      "Security review:", "Code review:" or "Design check:" posted from 18 November lacks its lines "Blocking findings:"
-     and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3); and, in the
+     and "Other findings:", or, posted from 20 November, its line "Score:" (`tasks/reviews.md`, point 3); while such a
+     review declares blocking findings and no review of its kind posted after it, of its commit or a later one, declares
+     none (the `security-review` status reads its own kind so too); and, in the
      core's own repository, while a pull request opened from that day that changes `floor/`, `roles/`, `tasks/` or
      `tools/` has no "Design check:" naming its head, or a commit only such updates follow (point 4); it advises as the
      first does, and while it waits, the `security-review` status waits too, saying why, so that the one status a

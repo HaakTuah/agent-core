@@ -10,7 +10,8 @@ export const POSTED = /^(?:\*\*)?Security review:/u;
 // whether a comment stands as it was first posted: GitHub's two times for it the same, never edited since (a reaction
 // changes neither)
 export const asPosted = (comment) => typeof comment.created_at === "string" && comment.updated_at === comment.created_at;
-// the posted reviews that count (all), and whether one that would count was edited since it was posted (edited)
+// the posted reviews that count (all), whether one that would count was edited since it was posted (edited), and
+// those that would count, edited or not (theirs), whose newest's blocking count the status reads
 export function postedBy(pull, list, bound, reviewers, rights) {
   const whose = counted(pull, reviewers, writersOf(rights));
   const writers = list.filter((comment) => typeof comment.body === "string" && POSTED.test(comment.body) && WRITERS.includes(comment.author_association));
@@ -19,7 +20,7 @@ export function postedBy(pull, list, bound, reviewers, rights) {
   // project")
   const theirs = writers.filter((comment) => whose(comment.user));
   const all = bound ? theirs.filter(asPosted) : theirs;
-  return { all, edited: all.length < theirs.length };
+  return { all, edited: all.length < theirs.length, theirs };
 }
 
 // whose posted review counts (#99): the repository's owner's, the accounts the project names (the workflow's input

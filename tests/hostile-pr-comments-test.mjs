@@ -164,6 +164,22 @@ ok(sec([said(right)]).done === true && lacks([]) && raised(base, sizeText, [lean
   }
 }
 
+// ---- a review that declares blocking findings, dressed to pass ----
+// (posted on or after the day the lines were asked: review-marks.mjs's MARKS_SINCE; the newest is read, as posted)
+{
+  const at = (h) => ({ created_at: `2026-11-18T${h}:00:00Z`, updated_at: `2026-11-18T${h}:00:00Z` });
+  const clean = "Blocking findings: 0.\nOther findings: 0.";
+  const both = (kind, body, h = "10") => said(`${kind} review: ${HEAD}\n${body}`, at(h));
+  ok(sec([both("Security", clean)]).done === true && code([both("Code", clean)]).done === true, "a review of the head declaring no blocking finding passes both statuses: so each refusal below is the case's");
+  for (const [what, body] of [["a count of blocking findings", "Blocking findings: 2.\nOther findings: 0."], ["a count in bold", "**Blocking findings: 1.**\nNo other finding."],
+    ["a second line that says none", "Blocking findings: 3.\nNo blocking finding.\nOther findings: 0."], ["a visible count beside a hidden none", "Blocking findings: 1.\n<!--\nBlocking findings: 0.\n-->\nOther findings: 0."],
+    ["a none only in a fenced block", "```\nBlocking findings: 0.\n```\nOther findings: 0."], ["a count too long to read", "Blocking findings: 1234567.\nOther findings: 0."]]) {
+    ok(refused(sec([both("Security", body)])) && code([both("Code", body)]).done === false && code([both("Security", body)]).done === false, `a review of the head with ${what} passes neither status`);
+  }
+  ok(refused(sec([both("Security", clean, "09"), both("Security", "Blocking findings: 1.\nOther findings: 0.", "10")])) && refused(sec([both("Security", "Blocking findings: 1.\nOther findings: 0.", "09"), { ...both("Security", clean, "10"), updated_at: "2026-11-18T11:00:00Z" }])),
+    "a newer review that blocks is not hidden by an older clean one, nor an older one that blocks by a newer one edited since");
+}
+
 // the review checks run on a scratch pull request and comments (none written where the text is null)
 function runReview(script, commentsText) {
   const tmp = scratchDir("hostile-pr-comments-test-");
