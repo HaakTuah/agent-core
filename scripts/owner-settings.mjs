@@ -58,8 +58,9 @@ function rulesOf(rules) {
   return { types, checks };
 }
 
-// Secret scanning or its push protection (`key`), from GitHub's answer for the repository.
-function scanOf(host, key) {
+// Secret scanning or its push protection (`key`), from GitHub's answer for the repository (also look-host.mjs's
+// scanningOf, in the core).
+export function scanOf(host, key) {
   const repo = host.repo.body;
   if (!repo) return unread(host.repo.why);
   const status = repo.security_and_analysis?.[key]?.status;

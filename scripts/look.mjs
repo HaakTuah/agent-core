@@ -12,6 +12,8 @@
 //     with no push for longer than stalled.mjs's hours: draft or ready, its checks, what its description says it waits
 //     on (pr-description.mjs) and for how long, a draft with green checks first; and one whose line and label
 //     needs-owner disagree.
+//   - Pull requests that would merge out of order (look-order.mjs; #553, point 1): a ready one whose line merges after
+//     a line whose pull request is still open, the two changing a file in common.
 //   - Checks failed on the default branch's newest commit, as GitHub lists that commit's latest check runs, so that
 //     a failure no session saw is still shown (#542; tasks/tests.md, "A check that fails on the default branch has an
 //     owner").
@@ -22,6 +24,8 @@
 //   - Labels and openers to mend (labels.mjs); in GitHub's job, the labels of the core's list made first (#1092); in
 //     the core, beside them, a question or idea from a project that names a rule of the core and leaves its reasons
 //     unsaid (reasons-said.mjs).
+//   - In the core, secret scanning or its push protection off in its public repository (look-host.mjs; #553, point 2),
+//     labelled needs-owner, where the token reads it, else said as not read.
 //   - In a project, the settings only the owner gives that the job's token reads as not given (host.mjs), with each
 //     write GitHub refused the job, labelled needs-owner; the host is read once, and the steps read on it run with
 //     the rest.
@@ -65,7 +69,7 @@ import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
-import { hostOf, recordRead, staleOf } from "./look-host.mjs";
+import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
 import { reasonsUnsaid } from "./reasons-said.mjs";
 import { pathIn } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -83,6 +87,7 @@ import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, bo
 import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
 import { MISSED, TITLES } from "./look-kinds.mjs";
 import { idleFinding } from "./look-pulls.mjs";
+import { orderFinding } from "./look-order.mjs";
 import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -171,11 +176,13 @@ function findingsOf(ctx, reach, last) {
   const findings = [];
   const add = (title, what, unread = null) => findings.push({ title, what, unread });
   const { host, refused } = hostOf(ctx, reach);
-  // pull requests that stand idle, the work standing still, and late review findings
-  idleFinding(repo, add, manifest, owner);
+  // pull requests that stand idle, the work standing still, those that would merge out of order, and late review findings
+  orderFinding({ repo, manifest, pulls: idleFinding(repo, add, manifest, owner) }, add);
   lateFinding(repo, add, at);
   // checks failed on the default branch
   redFinding(repo, add);
+  // secret scanning off, in the core alone (a project's steps and settings read it from the host)
+  findings.push(...scanningOf(ctx));
   // steps of a release not done, in a project
   let stepsLeft = null;
   if (manifest !== null) {

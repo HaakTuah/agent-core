@@ -11,6 +11,8 @@ export const TITLES = {
   late: "Late review findings to answer",
   still: "The work stands still",
   settings: "Settings only the owner gives",
+  order: "Pull requests that would merge out of order",
+  scanning: "Secret scanning is off",
 };
 
 // A daily look with a few hours' slack: a record older than this is a run missed (look.mjs; step 330's host check).

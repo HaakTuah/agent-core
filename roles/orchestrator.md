@@ -70,11 +70,11 @@ nothing yet.
 - **The scheduled look:** once a day, `core/scripts/look.mjs` keeps one issue, labelled `by:look` and `queued`
   (`needs-owner` in place of `queued` where its reader says it is the owner's to see: an audit that comes due again in
   debt with a baseline no smaller, the blind sample), for each thing that has stopped or is due: idle PRs (a draft with
-  green checks first), late review findings, a release's steps not done, a check failed on the default branch, the
+  green checks first), ready PRs that would merge out of order (`core/scripts/look-order.mjs`), late review findings, a release's steps not done, a check failed on the default branch, the
   labels and openers to mend, a run of its own missed, the cleaning and each audit the codebase's state makes due
   (`tasks/cleaning.md`), the pass over the choices that are hard to undo and a sign of theirs written in a measure that
-  holds (`tasks/choices.md`), and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed and a
-  release's trial due; once a month, the state report (`core/scripts/state-report.mjs`) and the blind sample. Its carriers: the project's daily job
+  holds (`tasks/choices.md`), and in the core alone staged cases due (`core/scripts/staged.mjs`), caps passed, a
+  release's trial due and secret scanning off where the token reads it; once a month, the state report (`core/scripts/state-report.mjs`) and the blind sample. Its carriers: the project's daily job
   (the starter kit's `look.yml`) and the orchestrator's wake; where issues cannot be reached, its files go to the inbox
   (`--inbox`).
   - Each issue is a task an orchestrator gives a lane like any other, the report too, save the blind sample, which only
