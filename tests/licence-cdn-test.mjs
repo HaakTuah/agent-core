@@ -59,6 +59,10 @@ ok(run(both(write("package-lock.json", JSON.stringify({ lockfileVersion: 3, pack
 ok(stands(run(both(lock(), page("https://unpkg.com/%40bark/moss-ui@2.0.1/m.js")), lock()), "@bark/moss-ui@2.0.1").length === 1, "a percent-encoded scope is read");
 ok(cdnScripts("<script " + "<script ".repeat(20000) + MOSS).length === 0, "a tag left open with many tags in it is read once, not once for each (quadratic, it would not end here)");
 
+for (const [what, html] of [["a script start in a comment", `<!-- <script a=" -->\n<script src="${MOSS}"></script>`], ["one in another tag's value", `<p title='<script a="'>\n<script src="${MOSS}"></script>`]])
+  ok(stands(run(both(lock(), write("site/index.html", html)), lock()), "mossgrip@1.2.3").length === 1, `${what} does not hide the tag after it`);
+ok(run(both(lock(), page("https://unpkg.com/x@1.2.3%2f..%2fevil@9.9.9/a.js")), lock()).length === 0, "an escaped slash is no separator: the address is not read");
+
 // the base: what stood before is reported and passes; one added, moved to another version or left by a lock file fails
 const PAGE = both(lock(), page(MOSS));
 f = run(both(lock(), append("README.md", "x\n")), PAGE);

@@ -23,8 +23,7 @@ export function packageOf(src) {
   try { url = new URL(decoded(src).trim().replace(/^\/\//u, "https://")); } catch { return null; }
   const prefix = NETWORKS[url.hostname.replace(/\.$/u, "")];
   if (url.protocol !== "https:" || prefix === undefined || !url.pathname.startsWith(`/${prefix}`)) return null;
-  let path;
-  try { path = decodeURIComponent(url.pathname); } catch { return null; }
+  const path = url.pathname.replace(/%40/giu, "@"); // (a scope's "@" only: any other escape might be read by a server as a separator)
   const parts = path.slice(prefix.length + 1).split("/");
   const named = parts[0].startsWith("@") ? `${parts[0]}/${parts[1] ?? ""}` : parts[0];
   const at = named.lastIndexOf("@");
@@ -36,12 +35,11 @@ export function packageOf(src) {
  *  is read wherever "<script" stands, in a comment too, as `executable` (licence-pages.mjs) reads a page. */
 export function cdnScripts(text) {
   const found = new Map();
-  let covered = 0;
-  for (const k of scriptStarts(text)) {
-    if (k < covered) continue; // (one inside a tag already read: reading it again is quadratic on a tag left open)
-    const tag = attributesOf(text, k + 7);
-    if (tag.end < 0) { covered = text.length; }
-    else covered = tag.end + 1;
+  const starts = [...scriptStarts(text)];
+  for (const [i, k] of starts.entries()) {
+    // (each tag is read to the next "<script" at most, so a tag left open, or one in a comment or a value, neither hides the
+    // tag after it nor makes the reading quadratic)
+    const tag = attributesOf(text, k + 7, starts[i + 1] ?? text.length);
     const src = attribute(tag.attributes, "src");
     const p = src === undefined ? null : packageOf(src);
     if (p) found.set(`${p.name}@${p.version}`, p);
