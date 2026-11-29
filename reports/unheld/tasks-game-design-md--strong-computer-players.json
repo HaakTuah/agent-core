@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Strong computer players",
   "mark": "goes",
-  "why": "the measurements read the computer players' play; the owner's play judges the rest"
+  "why": "the measurements read the computer players' play; the owner's play judges the rest",
+  "form": "\"a pull request that changes the computer players' play holds the simulation's line `Old against new: <wins of each>`, the new no worse by more than chance\", which a check reads exactly against the simulation's record; it changes what the rule asks (a measurement it does not ask today), so it goes to the owner (#1118, point 2); whether they play as well as they could, and whether each keeps its own style, stay a reading of their play"
 }

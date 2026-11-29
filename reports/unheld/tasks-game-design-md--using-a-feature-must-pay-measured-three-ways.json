@@ -2,5 +2,6 @@
   "rule": "tasks/game-design.md: Using a feature must pay, measured three ways",
   "mark": "check",
   "by": "project",
-  "why": "a game's own measurement prints the three ways; the game project's check, named in its manifest"
+  "why": "a game's own measurement prints the three ways; the game project's check, named in its manifest",
+  "form": "\"a pull request that adds or changes a feature holds, for each, the line `Feature: <name>` and beneath it the line the use-against-ignore measurement printed for it (how often each copy used it, how often it worked, and who came out ahead of the copies that never and always use it, by more than chance), or a line `Pays later: <stage>`\", which a check reads exactly against the measurement's own record of its run; it changes what the rule asks (fixed lines, where today the change says it in any words), so it goes to the owner (#1118, point 2); whether a pull request adds a feature it does not name, and the why a change gives, stay a reading"
 }

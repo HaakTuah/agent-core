@@ -2,5 +2,6 @@
   "rule": "tasks/game-design.md: The computer players never know who is a person",
   "mark": "check",
   "by": "project",
-  "why": "a game's own test that the computer players' input has no field for a person: the game project's, as \"Readable by every player\" is held"
+  "why": "a game's own test that the computer players' input has no field for a person: the game project's, as \"Readable by every player\" is held",
+  "form": "\"*what they are shown* is one value of a type the *game page* names, and the game's own test builds it for a seat a person takes and for the same seat a computer player takes, the game's state otherwise the same, and finds the two equal\", run with the setting off where the game has one; it changes what the rule asks (a named type and that test, where today the rule names no form), so it goes to the owner (#1118, point 2); a tell in play, such as how soon a computer player answers, stays a reading"
 }

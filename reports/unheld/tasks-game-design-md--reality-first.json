@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Reality first",
   "mark": "goes",
-  "why": "a design value the owner judges; no check or case reads it"
+  "why": "a design value the owner judges; no check or case reads it",
+  "noForm": "what the real world or the history holds, and whether it is interesting enough on its own, is a reading of sources against the game; no check tells what is invented from what was"
 }

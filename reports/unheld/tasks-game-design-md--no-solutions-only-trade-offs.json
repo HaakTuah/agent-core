@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: No solutions, only trade-offs",
   "mark": "goes",
-  "why": "\"Using a feature must pay\" measures it"
+  "why": "\"Using a feature must pay\" measures it",
+  "form": "with \"Using a feature must pay\"'s form (its file in reports/unheld/): \"no `Feature:` line's measurement shows the copies that always use it, or those that never do, ahead of those that use it where it fits\", which a check reads exactly from the same line; it changes what the rule asks with that one, so it goes to the owner (#1118, point 2); whether a feature makes a player safe stays a reading"
 }
