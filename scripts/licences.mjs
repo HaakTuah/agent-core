@@ -32,8 +32,9 @@
 // for the scan that nothing used is left out of the audit (licence-scan.mjs, beside this file, which says what it
 // finds). Every .npmrc in the project may hold only settings that leave where npm fetches from alone, since a data or
 // font package is known by its registry address, or that of the archive that bundles it (knownAs). "accepted" holds
-// what is off its list and the owner wants anyway, each with the owner's yes (licence-yes.mjs, beside this file, says
-// how one is written and what it never takes in).
+// what is off its list and the owner wants anyway, each with the owner's yes, and a tool whose licence on the tools'
+// list only a reading by hand gives, with that reading (licence-yes.mjs, beside this file, says how one is written and
+// what it never takes in).
 // A project whose packages come from NuGet names its lock files under "nuget", which the NuGet check reads (nuget.mjs,
 // beside this file) with this file's lists, the same audit and an "accepted" of its own. "pypi" names requirements
 // files in PyPI's lock form, which the lookup alone reads (lookup.mjs, beside this file; #716).
@@ -135,7 +136,8 @@ export function floorList(file = new URL("../floor/topics/licences.md", import.m
 /**
  * The two lists by what reaches users, each widened for what is named as data or assets (CC-BY) or fonts (OFL), never
  * across: `allowedFor(name, shipped, kind)`, where `kind` ("data", "asset", "font") is an audit entry's, and a package
- * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review;
+ * counts as data or a font only when the config names it. `tools` is the tools' list, for the dependency review, and
+ * `toolOk(expression)` whether an expression passes it as the list check reads one;
  * `never`, what no list and no yes takes in.
  */
 export function policy(config = {}) {
@@ -162,6 +164,7 @@ export function policy(config = {}) {
       return set.any;
     },
     tools: [...tools].filter((id) => !pd.any.includes(id)).sort(),
+    toolOk: (expression) => licenceOk(expression, sets.tools.any),
     never: NEVER,
   };
 }
@@ -387,7 +390,7 @@ export function loadConfig(path, root = null) {
   const npmName = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/u;
   const odd = [...(config.data ?? []), ...(config.fonts ?? [])].filter((n) => !npmName.test(n));
   if (odd.length) throw new Error(`"data" or "fonts" names what is no npm package name: ${odd.join(", ")}. Mend: name each package as npm does`);
-  acceptedList(config.accepted, "accepted", ACCEPTED_NPM, "<name>@<version>", { entries: true });
+  acceptedList(config.accepted, "accepted", ACCEPTED_NPM, "<name>@<version>", { entries: true, reads: true });
   if ((config.accepted ?? []).some((a) => a.entry !== undefined) && !config.audit) throw new Error('the config\'s "accepted" names an audit entry, and the config names no "audit". Mend: name the audit\'s file in "audit", or take that yes out');
   return config;
 }
@@ -665,7 +668,7 @@ function checkPackage(ctx, p) {
 /** The failure of a package off its list. */
 function offList(p) {
   const never = p.license !== undefined && NEVER.test(typeof p.license === "string" ? p.license : JSON.stringify(p.license));
-  return `off the ${p.shipped ? "list for what ships" : "tools' list"}: ${noSignInWhole(p.name)}@${noSignInWhole(p.version)} (${p.license === undefined ? "no licence" : typeof p.license === "string" ? noSignInWhole(p.license) : quotedAlone(p.license)}), in ${p.lockPath}${never ? ". Mend: replace it with a package under a licence on that list; floor rule 10 never takes these terms in" : `. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`}`;
+  return `off the ${p.shipped ? "list for what ships" : "tools' list"}: ${noSignInWhole(p.name)}@${noSignInWhole(p.version)} (${p.license === undefined ? "no licence" : typeof p.license === "string" ? noSignInWhole(p.license) : quotedAlone(p.license)}), in ${p.lockPath}${never ? ". Mend: replace it with a package under a licence on that list; floor rule 10 never takes these terms in" : `. Mend: replace it with a package under a licence on that list; ${p.shipped ? "" : `or, where a reading by hand finds it under one, record that reading in the config's "accepted" as "read", "ships": false, once nothing of it is bundled into what ships (floor rule 10; #1632); `}or, where the owner wants it anyway, file an issue asking the owner's yes, which goes in the config's "accepted" with the owner's words (floor rule 10)`}`;
 }
 
 /** The audit the config names, each entry held to its list and its notice: its entries, for the scan. */

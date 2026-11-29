@@ -54,3 +54,8 @@ The orchestrator's, raised one step on 27 November 2026 for #1413, point 7, "One
 merged after #1413's points 2 and 6: a fresh leanness check read the orchestrator's start whole with the three changes
 and found 20 bytes of sure room, in "It builds nothing itself", made, and about 275 more it was unsure of, not made,
 for 382 over.
+The builder's and the stand-in's, raised one step each on 29 November 2026 for #1632, "A yes whose answer is obvious is
+taken, not asked", the rule in `roles/stand-in.md` with its pointers in `AGENTS.md` and `roles/shared/inbox.md`: a fresh
+leanness check read the shared starts whole and found 17 bytes of sure room, a second "(floor rule 3)" in `AGENTS.md`,
+"Queued means wanted", which was made, and 32 more it called borderline, not made, for 85 over in the builder's start
+and 120 over in the stand-in's.

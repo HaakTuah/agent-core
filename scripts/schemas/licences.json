@@ -63,7 +63,7 @@
       }
     },
     "nuget": { "$comment": "the NuGet check's own (nuget.mjs)" },
-    "accepted": { "$comment": "the owner's yeses (licence-yes.mjs)" },
+    "accepted": { "$comment": "the owner's yeses, and the readings by hand that stand for none (licence-yes.mjs)" },
     "agentTools": { "$comment": "the agent tools check's own (agent-tools.mjs)" }
   }
 }

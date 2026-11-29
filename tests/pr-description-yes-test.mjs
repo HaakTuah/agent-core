@@ -8,6 +8,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { asking, coreAtBase, found, issuesOf, readable, textsOf, yesOf } from "../scripts/owner-yes.mjs";
 import { proven } from "../scripts/path-only.mjs";
+import { obviousMend } from "../scripts/pr-obvious.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -110,5 +111,17 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const long = textsOf("o/r", [9], (route, query) => (/comments\?per_page=100&page=\d$/.test(route) ? full : edited()(route, query)));
   ok(!long.read && long.texts.length === 301 && yesOf({ paths: floor, body: pr("> owner's note 7"), texts: long.texts, read: long.read }).note?.startsWith("the owner's yes is quoted") && yesOf({ paths: floor, body: pr("> a line not read"), texts: long.texts, read: long.read }).note,
     "comments past the pages read leave it unread, their texts asked of the host a hundred at a time: a quote found in them still passes, one not found is said, never failed", `${long.read} ${long.texts.length}`);
+}
+// a yes taken as obvious names the comment that holds the stand-in's verdict, and never one the floor keeps (pr-obvious.mjs; #1632)
+{
+  const verdict = "Taken as obvious: the trial fetches one pinned npm, https://github.com/o/r/issues/7#issuecomment-12";
+  ok(obviousMend("## Readings taken\nNone", ["floor/security.md"]) === null && obviousMend(verdict, []) === null && obviousMend(verdict, null) === null,
+    "no line asks nothing, and a line that links a comment passes where the pull request changes nothing that asks the owner's yes, or that cannot be read");
+  ok(/links no comment\. Mend: link/.test(obviousMend("Taken as obvious: the trial fetches one pinned npm, #7", []) ?? "") && /links no comment/.test(obviousMend(`${verdict}\n  Taken as obvious: https://github.com/o/r/issues/7`, []) ?? ""),
+    "a line that links no comment fails, an issue alone being no verdict, with its mend");
+  ok(/changes floor\/security\.md, whose yes stays the owner's \(floor rule 14\)\. Mend:/.test(obviousMend(verdict, ["floor/security.md"]) ?? ""),
+    "a line in a pull request that changes a file asking the owner's yes fails, naming it, with its mend");
+  ok(["- Taken as obvious: #7", "**Taken as obvious:** #7", "1. `Taken as obvious:` #7"].every((l) => /links no comment/.test(obviousMend(l, []) ?? "")) && ["- **Taken as obvious:**", "* Taken as obvious:"].every((l) => /changes floor\/security\.md/.test(obviousMend(`${l} https://github.com/o/r/issues/7#issuecomment-12`, ["floor/security.md"]) ?? "")),
+    "a line written as a list's item, in bold or as code is read as one");
 }
 process.exit(failed ? 1 : 0);

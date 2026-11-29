@@ -70,7 +70,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule
   joins only where that PR relays the owner's yes to its issue, as the chat session records it ("Whose words an issue
-  holds"): that PR is the gate, so no verdict of the stand-in's queues one here, a difference from `roles/shared/inbox.md`.
+  holds"), or takes it as obvious (`roles/stand-in.md`): that PR is the gate, so no verdict of the stand-in's queues a line here, a difference from `roles/shared/inbox.md`.
   A test, a check for a rule that already stands, a task the scheduled look opens (#248), a small finding of an
   audit (#259) and a change to a rule that keeps its meaning (#886, point 2) join without the owner's word: the design
   check of the PR that builds such a change states it, as `roles/shared/review-guidelines.md` says of the floor ("A
@@ -81,8 +81,8 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   file and leaves one.
 - **Queued means wanted: nothing queued waits for a second word.** Where the floor asks the owner's
   yes in a PR (floor rule 3), the yes the owner
-  gave when its issue was queued is that yes: the builder relays it into the PR word for word as it was recorded
-  (floor rule 3), and it covers the change as the issue describes it. A PR that goes beyond its issue is not covered by
+  gave when its issue was queued is that yes: the builder relays it into the PR word for word as it was recorded,
+  and it covers the change as the issue describes it. A PR that goes beyond its issue is not covered by
   it, and the design check says so.
 - **The file holds no note.** Where a module asks for one in the *progress file* (a lane that waits), it goes in the
   description of the line's own PR, which the next builder reads with the branch, as a hand-off note does

@@ -51,12 +51,12 @@ import { guard, named } from "./mend.mjs";
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
 // leanness check's numbers, stands in scripts/size-raises.md; whoever raises a cap adds its entry there.
 export const CAPS = {
-  builder: 32 * 1024,
+  builder: 33 * 1024,
   design: 34 * 1024,
   orchestrator: 50 * 1024,
   adviser: 34 * 1024,
   reviewer: 28 * 1024,
-  "stand-in": 20 * 1024,
+  "stand-in": 21 * 1024,
   auditor: 20 * 1024,
 };
 // The core's *progress file*, read at every session's start here, held to a mark of its own, below the general mark a

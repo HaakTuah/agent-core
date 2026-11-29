@@ -1,6 +1,7 @@
 // Hostile tests for one input the core reads (floor topic 5, "Every named input has hostile tests"): a pull request's
 // description, its body, which anyone who opens a pull request writes. It is read by the description check
-// (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY) and by the line
+// (pr-description.mjs: missing, asked, waitsOn, waitsMend, reasonsMend, and its run on PR_BODY; pr-obvious.mjs:
+// obviousMend) and by the line
 // "Read for it:" (reading.mjs: listed, lineMend) and the line "Never needed:" (read-total.mjs: neverNeeded, which the size
 // workflow hands it in PR_BODY); the description workflows (.github/workflows/pr-description.yml and
 // own-description.yml) hand it over in PR_BODY alone. Each case is refused: nothing of it is taken as a heading, a
@@ -16,6 +17,7 @@ import { PARTS, missing, reasonsMend, waitsMend, waitsOn } from "../scripts/pr-d
 import { lineMend, listed } from "../scripts/reading.mjs";
 import { neverNeeded } from "../scripts/read-total.mjs";
 import { SHOWN, headMends } from "../scripts/pr-head.mjs";
+import { obviousMend } from "../scripts/pr-obvious.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -120,6 +122,22 @@ const refused = (r) => r.status === 1 && mended(r.stdout) && !/\n\s+at /u.test(r
   ok([42, null, undefined, {}, [], { toString: () => "Reasons read: faked" }].every(body => mended(`FAIL ${reasonsMend(body, added)}`, { from: projectOf() })), "reasonsMend: a body of the wrong type is no line, and fails with its mend");
   ok(["**Reasons read:** x", "`Reasons read: x`", "> Reasons read: x", "<!-- Reasons read: x -->", "Reasons read:\u00a0\u200b"].every(body => reasonsMend(body, added) !== null), "reasonsMend: the label in markup, quoted, in a comment, or followed only by blanks is no line");
   ok(reasonsMend("", added) !== null && reasonsMend("Reasons read: x", "not a list") === null && reasonsMend("", []) === null, "reasonsMend: nothing at all fails where a difference is added; with none added, nothing is asked");
+}
+
+// the line "Taken as obvious:" (pr-obvious.mjs, #1632): too long, the wrong type, markup, a path, a number out of
+// range, nothing at all; none passes a line that links no comment, and none stands beside a file whose yes is the owner's
+{
+  const c = "https://github.com/a/b/issues/1#issuecomment-2", floor = ["floor/security.md"];
+  let slow = Date.now();
+  ok(/links no comment/u.test(obviousMend(`Taken as obvious: ${"https://github.com/aaaa.".repeat(200000)}`, [])) && obviousMend(`Taken as obvious: ${c}\n`.repeat(200000), []) === null && obviousMend(" ".repeat(5 * 1024 * 1024), []) === null && Date.now() - slow < 5000,
+    "obviousMend: a line of two hundred thousand links cut short is refused, a right line given two hundred thousand times passes and five megabytes of blanks are none, read in a few seconds");
+  ok([42, NaN, true, null, undefined, {}, []].every(body => obviousMend(body, floor) === null) && /links no comment/u.test(obviousMend({ toString: () => "Taken as obvious: yes" }, [])), "obviousMend: a body of the wrong type holds no line; one that writes itself as text is read as that text, its line refused");
+  ok(["> Taken as obvious: x", "<!-- Taken as obvious: x -->", "<b>Taken as obvious:</b> x", "Taken  as obvious: x"].every(body => obviousMend(body, floor) === null) && /links no comment/u.test(obviousMend("- **Taken as obvious:** <a href=x>the verdict</a>", [])),
+    "obviousMend: a line quoted, in a comment or in a tag is no line, so takes no yes; one in a list and bold is a line, and a tag in it links nothing");
+  ok(["../../etc/passwd", "https://github.com/a/b/issues/1", "https://github.com/a/b/issues/-1#issuecomment-2", "https://github.com/a/b/issues/1#issuecomment-", "https://github.com/a/b/issues/1#issuecomment-x"].every(p => /links no comment/u.test(obviousMend(`Taken as obvious: ${p}`, []))),
+    "obviousMend: a path, an issue with no comment, a negative number or a comment with no number links no comment");
+  ok(/stays the owner's/u.test(obviousMend(`Taken as obvious: ${c}`, floor)) && obviousMend(`Taken as obvious: ${c}`, []) === null && obviousMend("", floor) === null && /links no comment/u.test(obviousMend("Taken as obvious:", [])),
+    "obviousMend: a right line beside the floor is refused, alone it passes; nothing at all is no line, a bare line links nothing");
 }
 
 // the line "Never needed:" the total read takes (read-total.mjs, #469): too long, the wrong type, markup, a path, nothing
