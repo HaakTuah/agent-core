@@ -60,9 +60,9 @@ reads is the *shape check*'s config.
 - **No test run on a draft** (#733). By default the job that runs a project's tests on its host starts on a pull request
   once it is marked ready, and again on each push after, and runs nothing on a draft. Nothing changes it. The trigger is
   a workflow that runs tests on a pull request: whoever writes or changes it gives its trigger the types opened,
-  synchronize, reopened and ready_for_review and skips each of its jobs on a draft; and a builder, before it marks its
-  pull request ready, runs in its own working copy the suites its change reaches (`core/scripts/select.mjs`, with
-  `SELECT_BASE` the default branch). It does not mean a builder pushes less: it pushes after every commit
+  synchronize, reopened and ready_for_review and skips each of its jobs on a draft; and a builder runs in its own
+  working copy the suites its change reaches when `tasks/reviews.md`, point 10, says ("The session's own run comes
+  first"). It does not mean a builder pushes less: it pushes after every commit
   (`roles/shared/work-flow.md`). Reason: in the core 43% of the job-minutes of 24 hours went to runs that a newer push
   replaced before they finished. Held by `tests/workflows-test.mjs`, for the core's own workflow; in a project, by
   nothing yet: which of its workflows runs its tests cannot be read without guessing.
@@ -122,7 +122,7 @@ reads is the *shape check*'s config.
   it can, and passes without it, moves. Reason: a test that reaches the network takes its job's time from the slowest
   answer, and a fetch that failed on 17 November 2026 turned the default branch red (#542). Held, in the core, in part,
   by its `tests.yml`, which `tests/workflows-test.mjs` reads: the part `network` runs in no pull request's run nor a
-  push's, the mutation run on a pull request, which runs the tests its change names, leaving out those that reach the
+  push's, and the mutation run on a pull request runs the tests its change names, leaving out those that reach the
   network as failing as they stand (#772); which tests reach the network, by `scripts/offline.sh`, under which each step of its suites on Linux but the part `network` runs with the
   network cut off, a test that reaches it failing there, or stalling until its job's time runs out, its failure saying
   its mend where its output shows the fetch refused, save the steps that workflows test lists with why (#770).
