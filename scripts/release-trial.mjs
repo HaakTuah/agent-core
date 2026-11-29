@@ -148,7 +148,8 @@ export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|
 
 // Why the arguments of --trial are refused, or null: a commit that is no full SHA, a file of no pair, or one kept in the
 // core's own repository.
-function argsRefused(sha, files, syncs, drafts) {
+function argsRefused(sha, files, syncs, drafts, repoWhy) {
+  if (repoWhy) return repoWhy;
   if (!/^[0-9a-f]{40}$/.test(sha ?? "") || files.length % 2) return `--trial needs the full SHA of the commit tried, then for each project tried the file check.mjs --verdicts wrote before the update and the one it wrote after, each pair followed by \`--sync\` and the file that holds what pure-sync.mjs --trial printed of its sync (${RUNS}); no file where no project allowed a trial`;
   const inside = [...files, ...syncs.filter(Boolean), ...drafts.filter(d => d?.file).map(d => d.file)].find(f => !leadsOut(ROOT, f));
   return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed: write the runs' verdicts to a scratch folder outside every repository, and give those files` : null;
@@ -173,16 +174,22 @@ function pairsOf(files) {
   return { pairs };
 }
 
+// The --repo <owner>/<name> of the command line, as trial-brief.mjs and state-report.mjs take it (the repositories to read
+// the owner's projects from where gh lists none; #1598), and the rest, or { why } one names no repository.
+function reposIn(all) {
+  const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
+  const bad = all.at(-1) === "--repo" || !named.every(n => /^[\w-]+\/[\w.-]+$/.test(n) && !/\/\.+$/.test(n));
+  return { named, given, why: bad ? "--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash" : undefined };
+}
+
 // --trial <sha> [--repo <owner>/<name>]... [<before> <after> --sync <reading> --draft <reading>]...: writes the trial's record,
 // each pair one project's runs of check.mjs --verdicts, each `--sync` after it what pure-sync.mjs --trial printed of that
 // project's sync (#1261), and each `--draft` what trial-draft.mjs printed of its draft, or why none was opened (#1334).
 export function trial([sha, ...all], fail) {
-  // (--repo <owner>/<name>, as trial-brief.mjs and state-report.mjs take it: the repositories to read the owner's projects from where gh lists none; #1598)
-  const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
-  if (!named.every(n => /^[\w-]+\/[\w.-]+$/.test(n) && !/\/\.+$/.test(n)) || all.at(-1) === "--repo") return fail("--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash");
+  const { named, given, why: repoWhy } = reposIn(all);
   const { rest: args, drafts, why: draftWhy } = draftsIn(given);
   const { files, syncs } = syncsIn(args ?? []);
-  const refused = draftWhy ?? argsRefused(sha, files, syncs, drafts) ?? (files.length ? null : noneRefused(ownProjects(named)));
+  const refused = draftWhy ?? argsRefused(sha, files, syncs, drafts, repoWhy) ?? (files.length ? null : noneRefused(ownProjects(named)));
   if (refused) return fail(refused);
   const { pairs, why: pairWhy } = pairsOf(files);
   if (pairWhy) return fail(pairWhy);
