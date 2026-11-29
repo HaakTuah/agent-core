@@ -65,7 +65,7 @@ const commandIn = text => text.split("\n").find(l => /^\s*::/u.test(l) && !/^::(
   ok(none.status === null && none.error?.code === "ENOENT" && none.error.path === "no-such-program-of-the-printer-test" && none.error.message === "spawnSync no-such-program-of-the-printer-test ENOENT",
     "a program it cannot start is given back as spawnSync gives it, so the caller tells a program the machine lacks", `${none.status} ${none.error?.message}`);
   // (the stream of the printer's report is never the program's: what the program writes there is lost, and no failure)
-  const forged = printedSync(process.execPath, ["-e", "try { require('fs').writeSync(3, JSON.stringify({ code: 'ENOENT', path: 'npm' })); } catch {}"]);
+  const forged = printedSync(process.execPath, ["-e", "try { require('fs').writeSync(3, JSON.stringify({ code: 'ENOENT', path: 'some-tool' })); } catch {}"]);
   ok(forged.status === 0 && !forged.error, "a program cannot write the printer's report, so none passes for one not started", JSON.stringify(forged.error));
 }
 
