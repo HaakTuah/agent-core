@@ -44,8 +44,13 @@ import { asText } from "./guards.mjs";
 import { MOST, ownerAt, progressOf, readItem } from "./done-when.mjs";
 import { byAgent, LIST, opens } from "./labels.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
-import { RULES, ruleFiles } from "./rule-files.mjs";
+import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
+import { lookOnlyOnPath } from "./workflow-run.mjs";
+
+// (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
+// the PATH alone: workflow-run.mjs)
+lookOnlyOnPath();
 
 const SHA = /^[0-9a-f]{40}$/u;
 const RECORD = ["by:chat", "by:design"], NONE = new Set(["bug", "by:look"]), BARRED = ["on-hold", "stand-in-yes"];
@@ -198,7 +203,7 @@ export function judge(pull, files, { progress, owner, read, base, rules = [] }) 
 // whose form cannot be read
 function setFault(pull, progress, rules, form) {
   if (!Array.isArray(rules)) return "the project's rule files could not be read, whose change asks a code review (floor rule 8)";
-  if (RULES.test(progress) || rules.includes(progress)) return `${progress} is a rule file, whose change asks a code review (floor rule 8)`;
+  if (ruleByName(progress) || rules.some((rule) => folded(rule) === folded(progress))) return `${progress} is a rule file, whose change asks a code review (floor rule 8)`;
   return branchFault(pull) ?? (form === null ? `${progress} on the default branch could not be read` : null);
 }
 

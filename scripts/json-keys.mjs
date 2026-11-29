@@ -85,7 +85,7 @@ export const folder = name => `FAIL ${clip(name)} is a folder, not a JSON file. 
 export function check(root, files) {
   let read = 0;
   const failures = files.flatMap(f => {
-    const at = path.resolve(root, f), from = path.relative(root, at), name = from.startsWith("..") || path.isAbsolute(from) ? path.basename(at) : from || f;
+    const at = path.resolve(root, f), from = path.relative(root, at), name = from === ".." || from.startsWith(".." + path.sep) || path.isAbsolute(from) ? path.basename(at) : from || f;
     let text;
     try { text = fs.readFileSync(at, "utf8"); } catch (e) { if (e?.code === "ENOENT") return []; if (e?.code === "EISDIR") return [folder(name)]; throw e; }
     read++;

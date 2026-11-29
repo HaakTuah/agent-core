@@ -22,7 +22,7 @@
 // A run of these joined only by a comma, "and", "in", "of" or an opening bracket is one pointer: one file, its sections
 // and its points; a floor rule and an archive item stand alone. One of those two that leads nowhere fails the core's
 // own run, and is listed in a project's, so that a sync never fails a project's check over a citation of its own
-// (AGENTS.md of the core, "Nothing locks a project").
+// (core-changes/projects.md of the core, "Nothing locks a project").
 // The files an agent tool takes its instructions from are rule files too, read since #405 (rule-files.mjs, `toolFiles`).
 // Nothing locks a project: with POINTERS_BASE set to the pull request's base (as the copies workflow sets it), a broken
 // pointer in one of those files that the base held, in the same file and the same words, is noted and fails nothing,
@@ -39,13 +39,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { corePath, projectAt } from "./core-path.mjs";
+import { corePath, ownText, projectAt } from "./core-path.mjs";
 import { logged, loggedAlone } from "./guards.mjs";
 import { checkRules } from "./links.mjs";
 import { markdownReader } from "./markdown.mjs";
 import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.mjs";
 import { didNotRun, installed } from "./packages.mjs";
-import { readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
+import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -57,7 +57,7 @@ const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 <
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
 // (in a project, the package is installed first where it is not (packages.mjs; #1093, point 1); where it cannot be, the
-// check did not run, said as a warning that fails nothing (AGENTS.md of the core, "Nothing locks a project"; #654, point
+// check did not run, said as a warning that fails nothing (core-changes/projects.md of the core, "Nothing locks a project"; #654, point
 // 4); in the core's own run a package not installed fails, saying the mend: packages.mjs)
 if (!process.argv.includes("--core") && !installed("marked")) {
   console.log(didNotRun("The pointer check did not run", "marked"));
@@ -68,9 +68,14 @@ const readMarkdown = await markdownReader();
 // the broken pointers in its agent tools' files, each by its file and its words, as one JSON list; #405)
 const AT = process.argv.includes("--tools-at") ? process.argv[process.argv.indexOf("--tools-at") + 1] : null;
 if (AT !== null && !/^[0-9a-f]{40}$/u.test(AT ?? "")) { console.error("FAIL: --tools-at takes a commit's full SHA, which this script gives itself. Mend: run it without --tools-at"); process.exit(1); }
-// (at a commit, a link inside its tree followed as the work tree follows it: rule-files.mjs, `readAt`)
-const atCommit = AT ? readAt(AT) : null;
-const text = f => (AT ? atCommit(f) ?? "" : fs.readFileSync(f, 'utf8'));
+// (at a commit, a link inside its tree followed as the work tree follows it: rule-files.mjs, `readAt`; its text read to
+// the same bound as the work tree's, a larger file as empty there too)
+const BOUND = 1 << 20, place = AT ? placeAt(AT) : null, atCommit = AT ? readAt(AT, place) : null, atBounded = AT ? readAt(AT, place, { bound: BOUND }) : null;
+// (in the work tree, a file is read as ownText reads it: a regular file of the project's own, of at most the mebibyte
+// SECURITY.md gives an agent tool's files, a link inside the project followed; anything else reads as empty, and a rule
+// file so is failed below)
+const own = f => ownText(f, { bound: BOUND });
+const text = f => (AT ? atBounded(f) ?? "" : own(f) ?? "");
 // (a submodule's files too, at their paths from here: a library that carries the core brings its copy so; core-path.mjs)
 let tracked;
 try { tracked = (AT ? git(['ls-tree', '-r', '-z', '--name-only', AT]) : git(['ls-files', '-z', '--recurse-submodules'])).split('\0').filter(Boolean); }
@@ -82,7 +87,9 @@ function baseCommit() {
   if (!from) return null;
   try { return git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${from}^{commit}`]).trim(); } catch { console.error(`FAIL: ${logged(`POINTERS_BASE ${from} is not a commit here`)}. Mend: fetch it (git fetch origin <the base branch>) before the check runs`); process.exit(1); }
 }
-const show = AT ? f => (tracked.includes(f) ? atCommit(f) : null) : undefined, under = AT ? dir => tracked.filter(f => f.startsWith(`${dir}/`)) : undefined;
+// (at a commit, the reader carries where a path leads and the links on its way, as the work tree's does, so that both
+// list a tool's file that is a link, and each link of a chain, alike)
+const show = AT ? Object.assign(f => (tracked.includes(f) ? atCommit(f) : null), { where: atCommit.where, links: atCommit.links }) : undefined, under = AT ? dir => tracked.filter(f => dir === "." || f.startsWith(`${dir}/`)) : undefined;
 let RULES, TOOLS;
 try {
   // (an agent tool's files that no other way names a rule file, tracked, as git lists them)
@@ -94,6 +101,15 @@ try {
   RULES = AT ? [...TOOLS] : [...old, ...TOOLS];
 } catch (e) { console.error(`FAIL: ${loggedAlone(e.message)}`); process.exit(1); }
 for (const rf of RULES.filter(f => !tracked.includes(f))) { console.error(`FAIL: ${logged(`the rule file ${rf} is no tracked file`)}. Mend: add it to git, or take out the pointer that names it as a rule file`); process.exitCode = 1; }
+// (a rule file, a tool's or any other, past the bound or unread, that the pull request's base held as it stands, as git
+// compares it with the work tree, a link by its text, stood before the check read it: noted, as "Nothing locks a
+// project" asks; one the pull request brings or changes fails)
+const stoodAtBase = f => { const sha = process.env.POINTERS_BASE ? baseCommit() : null; if (!sha) return false; try { git(["diff", "--quiet", sha, "--", `:(literal)${f}`]); return true; } catch { return false; } };
+for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null)) {
+  const said = `the rule file ${rf} is no regular file of the project's own of at most ${BOUND >> 20} MiB (a link that leads out of the project or to no file, or a file past that size)`, mend = `make it a file of the project's own, or a link to one inside the project, and keep it under ${BOUND >> 20} MiB`;
+  if (stoodAtBase(rf)) { console.log(`note ${logged(said)} (the pull request's base held it as it stands, so it fails nothing: ${mend})`); continue; }
+  console.error(`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
+}
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = new Set(tracked.flatMap(f => f.split('/').slice(0, -1).map((_, i, p) => p.slice(0, i + 1).join('/') + '/')));
 const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();

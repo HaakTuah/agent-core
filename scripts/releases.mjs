@@ -1,5 +1,5 @@
 // The core's releases (README.md, "How a project takes the core", point 1): a release is a tag `release-N` on a commit
-// of the core's main, cut on the owner's word (AGENTS.md, "A release is cut on the owner's word"; release.mjs, beside
+// of the core's main, cut on the owner's word (core-changes/releases.md, "A release is cut on the owner's word"; release.mjs, beside
 // this file). A project follows either the core's main or its releases: what its manifest's *follows* row says, and
 // with no such row, main where its *owner's account* is the account the core is under, the releases where its owner is
 // another, who then takes only what the core's owner chose to hand on. The sync and the core-moved check (sync.mjs,
@@ -38,6 +38,12 @@ export const inBare = (dir, args, options = {}) =>
 // core's does it through this alone.
 export const untar = (dir, input) => execFileSync("tar", ["-x", "-f", "-"], { cwd: dir, input });
 const git = (args, dir) => inBare(dir, args).trim();
+// The git folder of `dir`, a work tree or a bare repository alike, to hand inBare: a work tree's (`.git` in it, a
+// folder or a linked work tree's file) as git itself gives it, found from that folder alone; else `dir`, the bare
+// repository. Without it a work tree, such as a runner's checkout, is refused as no repository (#1544).
+export const gitDirOf = dir => fs.existsSync(`${dir}/.git`)
+  ? execFileSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
+  : dir;
 const holds = (args, dir) => { try { git(args, dir); return true; } catch { return false; } };
 
 // A GitHub login: letters, digits and hyphens, as the row's form has it.
@@ -46,7 +52,7 @@ const LOGIN = /^[A-Za-z0-9-]+$/;
 // The repository's own account as the host gives it, { login, type } (type "User" where a person holds it, as GitHub
 // says), or null where it cannot be read: from the event GitHub's runner hands a workflow (GITHUB_EVENT_PATH), else
 // asked of gh for `repo` (owner/name: GITHUB_REPOSITORY, else origin's address on github.com). It reads, and never
-// guesses (AGENTS.md, "What can be read is never asked or declared"; #481).
+// guesses (core-changes/rules.md, "What can be read is never asked or declared"; #481).
 export function hostAccount(env = process.env, ask = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 })) {
   const said = o => (typeof o?.login === "string" && LOGIN.test(o.login) && typeof o?.type === "string" ? { login: o.login, type: o.type } : null);
   // (the event's own account, where the event is of the repository asked about: GITHUB_REPOSITORY, where it is set)
@@ -169,8 +175,10 @@ export function jumped(old, dir) {
 // main's first line, newest first, the first that `held` lets stand, as the host lists the runs its push to main
 // started (`ask`, the route's answer as text). { sha, said }, `sha` null where none of them passed, or where the host
 // cannot be asked: nothing is taken that was not read to pass, and a full SHA still takes any commit (sync.mjs).
+// `dir` holds main as refs/heads/main, a bare repository (fetchCore's) or a work tree (the daily try's checkout); where
+// it cannot be read, it throws.
 export function greenMain(dir, ask = route => execFileSync("gh", ["api", route], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }), depth = 30) {
-  const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], dir).split("\n").filter(x => SHA.test(x));
+  const shas = git(["rev-list", "--first-parent", "-n", String(depth), "refs/heads/main"], gitDirOf(dir)).split("\n").filter(x => SHA.test(x));
   for (const [i, sha] of shas.entries()) {
     let list;
     try { list = JSON.parse(ask(`repos/${CORE}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`)); }

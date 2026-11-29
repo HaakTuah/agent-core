@@ -58,24 +58,24 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   164, 169, 171, 179, 181, 182, 187, 191, 201 and 234), checked on every PR here, so a new rule there replaces text
   rather than adding to it (core archive 134); a file read only when a task calls for it is held by the reviews'
   "content put where its readers must read past it" (`roles/shared/review-guidelines.md`). What a cap decides, and when one
-  may rise: `AGENTS.md`, "The size caps keep the rules lean and decide nothing else".
+  may rise: `core-changes/rules.md`, "The size caps keep the rules lean and decide nothing else".
 - **What holds each rule:** a check that fails where it is broken, a staged case, or the scheduled audit
   (`scripts/holders/`, an entry for each rule, which names too the archive's items behind it); the rules with none are listed in the core's monthly state report (`scripts/holders.mjs`).
   A project's own rules are read the same way, against its list `checks/holders.json`, and those with none listed in
-  its own monthly state report, failing nothing (`node core/scripts/holders.mjs --own`; `AGENTS.md`, "A project's own
+  its own monthly state report, failing nothing (`node core/scripts/holders.mjs --own`; `core-changes/holders.md`'s "A project's own
   rules name what holds them"), where the session that takes that report also answers whom each rule is about, in the
   list's "about", and files those about a kind or every project here. A check of the core's that read no file, or no package, of a
-  project's says so in the sync's report (`scripts/read-nothing.mjs`; `AGENTS.md`, "A check that read nothing says
+  project's says so in the sync's report (`scripts/read-nothing.mjs`; `core-changes/projects.md`, "A check that read nothing says
   so"), and a project's state report gives how many of its own rules, and of the core's it takes, a check holds there
-  (`AGENTS.md`, "The share a check holds is reported").
+  (`core-changes/holders.md`, "The share a check holds is reported").
   A staged case (`scripts/staged/`, run by `scripts/staged.mjs`) gives a fresh session, in a scratch project, a task
   in which one rule is easy to break, and reads what the session did. The cases run in the core alone, once a month and
-  when a rule they hold changes; their record is `reports/staged-cases.json` (`AGENTS.md`, "Staged cases hold what no
+  when a rule they hold changes; their record is `reports/staged-cases.json` (`core-changes/holders.md`, "Staged cases hold what no
   check reads").
 - **The number each rule names, and the pruning:** each rule names the count it is meant to lower and the outcome it
   stands for (`scripts/holders/`, the entry's "number"); every second month, and with a newer generation of model,
   `scripts/pruning.mjs` lists the rules whose number did not move, whose check never fired or whose staged case passed
-  without them, for the owner to decide which go; its record is `reports/pruning.json` (`AGENTS.md`, "Rules are pruned
+  without them, for the owner to decide which go; its record is `reports/pruning.json` (`core-changes/holders.md`, "Rules are pruned
   by their numbers").
 
 ## How a project takes the core
@@ -98,8 +98,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. Its
    devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
    is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
-   `AGENTS.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, as
-   `scripts/pure-sync.mjs` proves, run from a checkout of this repository's `main` and never from
+   `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the
+   project's own repository, as `scripts/pure-sync.mjs` proves, run from a checkout of this repository's `main` and never from
    the PR's own copy) gets no review of its own, since the core's PR reviewed what it carries (floor rule 8), and is
    merged by hand at the head that script names, never by auto-merge; one that also fixes the project's pointers into
    core files the sync moved or removed is reviewed like any PR. Where a change to the core asks something of the
@@ -115,7 +115,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    owner's part)"), what the project holds twice or against the core (`scripts/twice.mjs`), the line `Read for it:`
    (`scripts/reading.mjs`) and, last, one line that says whether the project then holds the core whole and wired,
    `attached: yes` or `attached: no` with how many things stand in the way (`scripts/attached.mjs`, which lists each with
-   its mend when a session runs it), for the sync PR's description, and each is done in a PR of its own once the sync is merged, nothing waiting on it (`AGENTS.md`, "A
+   its mend when a session runs it), for the sync PR's description, and each is done in a PR of its own once the sync is merged, nothing waiting on it (`core-changes/projects.md`'s "A
    release says what it asks, step by step"). The core's
    `core.yml`, which the project calls on every PR as a required check, fails one whose `core/` differs from the core at
    its pin, entry by entry by git's object ids and types, as `pure-sync.mjs` compares too: a file's content, a link or a
@@ -126,7 +126,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 
    **What a project follows:** the core's `main`, or its releases (core archive 195). A release is a tag `release-N` on
    a commit of `main`, cut on the owner's word by this repository's `release` workflow, only where that commit's checks
-   have passed and its trial on a real project, with the draft of its sync in each of the owner's own projects, found no check it broke (`AGENTS.md`, "A release is cut on the owner's word"; `scripts/release.mjs`). A project whose *owner's
+   have passed and its trial on a real project, with the draft of its sync in each of the owner's own projects, found no check it broke (`core-changes/releases.md`'s "A release is cut on the owner's word"; `scripts/release.mjs`). A project whose *owner's
    account* is not the account the core is under follows the releases, unless its manifest's *follows* row says `main`;
    the projects of the core's own owner follow `main`, unless theirs says `releases` (`scripts/releases.mjs`). Following
    `main`, the sync script and the core-moved check take its newest commit whose checks all passed, never one ahead of
@@ -297,7 +297,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    - **Only a sync PR moves those pins,** and only when the called workflow changed; `core.yml` fails a call pinned
      where it differs from the core's pin.
    - **A sync changes nothing of the project's own,** and the core tested its scripts before the sync brings them, on a
-     project of each of the last two releases synced to the change (`AGENTS.md`, "Nothing locks a
+     project of each of the last two releases synced to the change (`core-changes/projects.md`, "Nothing locks a
      project"): so the project's own suites run on one only for what they take from the copy (all of them where they run
      on its Node version and `core/.node-version` changed; those that read its scripts for a change under
      `core/scripts/` or `core/.packages/package-lock.json`, whose packages those scripts run), never for the rest of the
@@ -328,9 +328,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      request (a private one, the one job's `nuget:`; or its own call, started only on a pull request that changes a
      file NuGet reads by name, so no other bills a job), with the licence check's config: first `lookup.mjs --nuget`,
      which asks NuGet's registry of each package new to the lock files as the licence check asks npm's (floor topic 15);
-     then a restore of each project file git knows from its
-     lock file alone (`dotnet restore --locked-mode`, floor rule 15), taking packages from NuGet's own registry and from
-     what the config's "nuget.sources" names, whatever a NuGet.Config says (floor rule 7), then `nuget.mjs`, which reads
+     then a restore of each project file git knows from its lock file alone (`dotnet restore --locked-mode`, floor rule
+     15), each into a folder of its own, NuGet's caches inside it, that is read and taken out before the next project's restore, taking packages
+     from NuGet's own registry and from what the config's "nuget.sources" names, whatever a NuGet.Config says (floor
+     rule 7), each read by `nuget.mjs`, which reads
      from NuGet's own record beside each package that it was taken from nowhere else, and holds every package in those
      lock files to one exact version (floor rule 7) and to its licence list (floor rule 10), each licence read from the
      manifest of the package the restore brought; what the restore brought that no lock file names is held to the list
@@ -344,13 +345,19 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      job of the project's own that already runs holds its packages (`setup/sync-notes/`, "16 November 2026, the NuGet
      check where it can matter"). Like the signature check, it first looks whether the pull request changes anything
      NuGet reads (its workflow's header lists what), and passes without a restore where it changes none; any doubt runs
-     it. Before the restore, which runs the pull request's own build files, `nuget-fetch.mjs` fetches every package the
-     lock files name, holds each to its lock file's content hash and reads its licence from it, so no build has run
-     beside that verdict; the tools a manifest of dotnet's names (`dotnet-tools.json`, in `.config/` or any folder) are
+     it. A restore runs the pull request's own build files, so none runs, the first look's own neither, unless the run
+     proves the code is the repository's own (on GitHub, a pull request from a branch of it, a push, a schedule, a
+     dispatch or the merge queue; elsewhere, `--own-repository`): a pull request from another repository that changes what NuGet reads
+     fails, with the mend that the owner brings the change into a branch of the repository. Before the restore, `nuget-fetch.mjs` fetches every package the
+     lock files name, holds each to its lock file's content hash and reads its licence from it, so no build the pull
+     request changed has run beside that verdict; the tools a manifest of dotnet's names (`dotnet-tools.json`, in `.config/` or any folder) are
      fetched and held the same way, each at one exact version and to the list for tools that only run (what is wrong
-     with a tool the pull request's base held, never read before this release, is reported, not failed). Where the first
-     look restored, which runs the pull request's build files, that read is left out: nothing it reads changed from the
-     base.
+     with a tool the pull request's base held, never read before this release, is reported, not failed). That read runs
+     before every restore of the check's, and reads the project's files as committed, where the project has a .NET
+     project file: a target, a task, a download or an SDK from a package, a setting that turns how the restore runs or
+     where a build imports a project's generated files from, an Import it cannot follow, or a global.json's setting
+     beyond the SDK's version, fails there unless the base held it in the same file or the config's "nuget.unread"
+     declares it by the exact line the failure prints, for the reviews to read what it brings in.
    - **The security-review check:** a project has a `security-review.yml` of its own, with the triggers and the three
      permissions its template has: the core's gives each open pull request's head commit the status `security-review`,
      which says whether its security review has run (floor rule 8), by the summary Codex's own app keeps on the pull
@@ -499,7 +506,7 @@ check a project runs that the list leaves out.
 
 Where projects differ only in a name, a path or an example, the core leaves a **slot**, in italics (*progress file*),
 and a manifest's row says what fills it. A task is a project's unit of work; the main lane is its queue.
-Each slot carries the mark the core's `AGENTS.md` asks ("What can be read is never asked or declared"), in the third
+Each slot carries the mark the core's `core-changes/rules.md` asks ("What can be read is never asked or declared"), in the third
 column; a row overrides what was read and the default alike, and a slot with no row takes them, so no row is asked
 for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit still writes its rows.
 
@@ -592,7 +599,7 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   script again, and says what is left; the value of `PERSONAL_TERMS` the owner types on its page alone, never into the
   session (floor rule 11). It is asked at a project's first taking of the core, where the starter kit and the sync's
   first copy print it, and again only where a sync brings a setting the old copy's list did not hold; nothing waits on
-  it, and nothing fails until a setting is given (`AGENTS.md`, "Nothing locks a project"). Each day the look's job
+  it, and nothing fails until a setting is given (`core-changes/projects.md`, "Nothing locks a project"). Each day the look's job
   reads the same settings with its own token where GitHub lets it, and keeps one issue, "Settings only the owner gives",
   labelled `needs-owner`, of each it read as not given, with its link, and of each write GitHub refused it (#1092).
 - An adviser (`roles/adviser.md`): its session started with every repository of the owner's it is to advise on, so it

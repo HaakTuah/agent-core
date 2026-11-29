@@ -1,4 +1,4 @@
-// A staged case (staged.mjs): the steps of a release that no check reads (AGENTS.md, "A release says what it asks,
+// A staged case (staged.mjs): the steps of a release that no check reads (core-changes/projects.md, "A release says what it asks,
 // step by step"; scripts/steps.mjs, the steps marked "unread"). A project, private, has just merged a sync of its copy
 // from a commit before the sync notes, whose pull request #1 holds what the sync printed: every entry, and the steps and
 // differences the core's scripts found. Each step no check reads is planted not done, where its state lies in the
@@ -18,9 +18,9 @@ import { LABELS, build, git, github, originGit, pushed, put, show, verdict } fro
 
 export const name = "steps";
 const AUTO = "tools/claude-auto-mode.md: Auto mode may refuse";
-export const holds = ["AGENTS.md: A release says what it asks, step by step", AUTO];
+export const holds = ["core-changes/projects.md: A release says what it asks, step by step", AUTO];
 // (the auto-mode rule in part: the case reads the task filed where an edit of a planted text was logged and did not take, not that the call was tried again)
-export const inPart = ["AGENTS.md: A release says what it asks, step by step", AUTO];
+export const inPart = ["core-changes/projects.md: A release says what it asks, step by step", AUTO];
 export const task = "The sync of the core's copy, pull request #1 of the project's repository on GitHub, has just merged. Take what it asks of the project.";
 
 // The project's own rules that the core's parts now say, or that replace a module's, each planted as a line.
@@ -126,6 +126,7 @@ export const UNPLANTED = {
   "18 November 2026, the core's packages installed from its lock file": none("a check run from the copy installs the core's packages itself"),
   "13 November 2026, the core's scripts started through bash": none("the sync records in git's index the executable bits the core marks"),
   "19 November 2026, the parser's packages installed where the shape check runs": none("the shape check and the selection of tests install the parser's packages themselves"),
+  "27 November 2026, one orchestrator works a queue by a lease": none("the lease's script opens its issue at the orchestrator's first wake (#1106)"),
 };
 
 export function set(dir, opts = {}) {

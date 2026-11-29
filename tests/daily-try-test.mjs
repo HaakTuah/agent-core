@@ -2,8 +2,8 @@
 // found, a project of another owner never, in one order; each name is masked and never printed; each runner clones its
 // one project alone, and keeps no sign-in; the projects' own code runs with none; each project's runs are read as the
 // release's trial reads them; each runner's counts are read from its own log alone; and what is filed is counts and
-// conclusions alone, one bug at a time. On a stand-in for GitHub and scratch repositories; git and Node's
-// own modules only.
+// conclusions alone, one bug at a time; --green reads main from a work tree, and its step fails where it fails
+// (#1544). On a stand-in for GitHub and scratch repositories; git and Node's own modules only.
 //
 //   node tests/daily-try-test.mjs
 import { spawnSync } from "node:child_process";
@@ -11,8 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { BARE, cloneLeg, holds, list, local, owned, runLeg, runLogged, tryOne } from "../scripts/daily-try.mjs";
-import { LINE, OWNER, formed, gather } from "../scripts/daily-try-file.mjs";
+import { BARE, cloneLeg, green, holds, list, local, owned, runLeg, runLogged, tryOne } from "../scripts/daily-try.mjs";
+import { LINE, OWNER, formed, gather, legFormed } from "../scripts/daily-try-file.mjs";
 import { COUNTS } from "../scripts/release-trial.mjs";
 
 let failed = 0, count = 0;
@@ -75,10 +75,12 @@ for (const name of ["game-one", "tool-two"]) {
   const url = n => path.join(remotes, n.split("/")[1]);
   const one = path.join(dir, "project"), cloned = [];
   const got = cloneLeg(2, one, { signedIn: true, token: ["fake", "token", "for", "a", "test"].join("-"), expected: 2, gh, url, say: l => cloned.push(l), actions: true });
-  ok(got && fs.existsSync(path.join(one, "core-manifest.md")) && git(one, "remote", "get-url", "origin").endsWith("tool-two") && fs.readdirSync(dir).join() === "project", "a runner clones its one project alone, the second in the order of names for runner 2, and nothing else", fs.readdirSync(dir).join());
+  ok(got && fs.existsSync(path.join(one, "core-manifest.md")) && git(one, "remote", "get-url", "origin").endsWith("tool-two") && fs.readdirSync(dir).join() === "private,project" && fs.readFileSync(path.join(dir, "private"), "utf8") === "false", "a runner clones its one project alone, the second in the order of names for runner 2, and keeps beside it the listing's answer on whether it is private, and nothing else", fs.readdirSync(dir).join());
   ok(cloned.filter(l => !l.startsWith("::")).every(l => !/game-one|tool-two/u.test(l)) && cloned.some(l => l === "::add-mask::tool-two"), "the runner masks the names first and prints none", cloned.join(" | "));
   const config = git(one, "config", "--list", "--local");
   ok(!/extraheader|fake-token|AUTHORIZATION/iu.test(config) && !fs.readFileSync(path.join(one, "core-manifest.md"), "utf8").includes("fake-token"), "the clone keeps no sign-in, in its config or its files", config);
+  const one1 = path.join(tmp, "leg1", "project");
+  ok(cloneLeg(1, one1, { signedIn: true, expected: 2, gh, url, say: () => {}, actions: false }) && fs.readFileSync(path.join(tmp, "leg1", "private"), "utf8") === "true", "a private project's runner keeps the answer true (#1561)");
   const moved = path.join(tmp, "moved");
   const none = cloneLeg(1, moved, { signedIn: true, expected: 3, gh, url, say: () => {}, actions: false });
   ok(!none && !fs.existsSync(moved), "where the list no longer holds the projects counted, the runner clones nothing, so its number never names another project");
@@ -105,14 +107,16 @@ for (const name of ["game-one", "tool-two"]) {
     && !holds([{ "a/x": "failed" }, { "a/x": "failed" }], SHA) && !holds([{ "a/x": "passed" }, { "a/x": "passed" }], SHA), "a project is held where the trial would hold a cut: a check passed before and failed, unread or stopped after; one failing both, or passing both, is not");
   // (each project as its runner finds it: one tried and held, one passing, one whose run before wrote nothing, one whose
   // sync failed, one already at the commit)
+  const priv = { held: "true", passing: "false", untried: "false", unsynced: "false", atPin: "false" };
   const plan = { held: { before: { "a/x": "passed" }, after: { "a/x": "failed" } }, passing: { before: { "a/x": "passed" }, after: { "a/x": "passed" } }, untried: { before: null }, unsynced: { before: { "a/x": "passed" }, sync: false }, atPin: { at: SHA } };
   const ran = [], legsSaid = [];
   for (const [i, [k, p]] of Object.entries(plan).entries()) {
     const leg = path.join(tmp, "legs", k), at = path.join(leg, "project");
     fs.mkdirSync(at, { recursive: true }); git(at, "init", "-q");
+    fs.writeFileSync(path.join(leg, "private"), priv[k]);
     fs.writeFileSync(path.join(at, "core-manifest.md"), p.at ? manifest.replace(PIN, SHA) : manifest);
     const run = (cmd, args, cwd, log, env) => {
-      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, bare: !Object.keys(env ?? { GH_TOKEN: 1 }).some(n => BARE.test(n)) });
+      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, pub: env?.CORE_PRIVATE, bare: !Object.keys(env ?? { GH_TOKEN: 1 }).some(n => BARE.test(n)) });
       const v = args.indexOf("--verdicts");
       if (v >= 0) { const after = args[v + 1].endsWith("after.json"), runs = after ? p.after : p.before; if (runs) fs.writeFileSync(args[v + 1], JSON.stringify(runs)); return !!runs; }
       if (args.some(a => a.endsWith("sync.mjs"))) return p.sync !== false;
@@ -121,14 +125,56 @@ for (const name of ["game-one", "tool-two"]) {
     const tools = (where, log) => { ran.push({ k, tools: where === at && path.dirname(log) === leg }); return { DOTNET_ROOT: `/sdk-${k}` }; };
     legsSaid.push(runLeg(leg, path.join(tmp, "core-at"), i + 1, { run, tools, sha: SHA }));
   }
+  ok(legsSaid.map(l => l.why ?? "-").join() === "-,-,beforeUnread,syncRefused,-", "a runner that did not try its project, or whose sync failed, says why in a word of the fixed list, and one that tried says none", JSON.stringify(legsSaid.map(l => l.why)));
   ok(legsSaid.map(l => l.came).join() === "held,tried,untried,syncFailed,atPin" && legsSaid[0].failedAfter === 1 && legsSaid[1].passedBoth === 1 && legsSaid.every((l, i) => l.leg === i + 1 && l.commit === SHA), "each runner's counts: what its project came to, and the trial's classes of its runs", JSON.stringify(legsSaid.map(l => [l.leg, l.came])));
   ok(!JSON.stringify(legsSaid).includes(OWNER) && Object.keys(legsSaid[0]).every(k => k === "leg" || k === "commit" || k === "came" || Number.isInteger(legsSaid[0][k])), "a runner's counts are numbers, the commit and what it came to, no name", JSON.stringify(legsSaid[0]));
   const held = ran.filter(r => r.k === "held"), runs = held.filter(r => !("tools" in r));
   ok(!ran.some(r => r.k === "atPin") && held[0]?.tools === true && runs.length >= 6 && runs.every(r => r.root === "/sdk-held" && r.bare) && runs.every(r => path.dirname(r.log) === path.dirname(r.cwd) && path.basename(r.log) === "project.log"),
     "a project already at the commit is not run; the toolchain it pins is fetched first, and every run before, of the sync and after is given what it sets, with no sign-in, its output to the log beside the clone", JSON.stringify(held).slice(0, 400));
+  const passing = ran.filter(r => r.k === "passing" && !("tools" in r));
+  ok(runs.every(r => r.pub === "true") && passing.length > 0 && passing.every(r => r.pub === "false"), "every run of a project is told what the listing read of it, private or public, so the sync asks no host that may refuse a reader with no sign-in (#1561)", JSON.stringify([runs, passing].map(a => a.map(r => r.pub))));
+  {
+    const bad = path.join(tmp, "legs", "unanswered"), calls = [];
+    fs.mkdirSync(path.join(bad, "project"), { recursive: true }); git(path.join(bad, "project"), "init", "-q");
+    fs.writeFileSync(path.join(bad, "project", "core-manifest.md"), manifest);
+    const none = runLeg(bad, path.join(tmp, "core-at"), 7, { run: (...a) => { calls.push(a); return true; }, sha: SHA });
+    fs.writeFileSync(path.join(bad, "private"), "maybe");
+    const odd = runLeg(bad, path.join(tmp, "core-at"), 7, { run: (...a) => { calls.push(a); return true; }, sha: SHA });
+    ok(none.came === "untried" && odd.came === "untried" && none.why === "noHostAnswer" && odd.why === "noHostAnswer" && calls.length === 0, "where the listing's answer on whether the project is private is missing or no answer, the project is not tried and none of its code runs (#1561)", JSON.stringify([none.came, odd.came, calls.length]));
+  }
+  {
+    // each step that can stop a sync gives its own word, whatever the project's output says; the line holds the word alone
+    const words = [], hostile = "SECRET-PROJECT-LINE";
+    for (const [i, stop] of ["switch", "sync.mjs", "add", "commit"].entries()) {
+      const leg = path.join(tmp, "legs", `stopped-${i}`), at = path.join(leg, "project");
+      fs.mkdirSync(at, { recursive: true }); git(at, "init", "-q");
+      fs.writeFileSync(path.join(leg, "private"), "false");
+      fs.writeFileSync(path.join(at, "core-manifest.md"), manifest);
+      const run = (cmd, args, cwd, log) => {
+        const v = args.indexOf("--verdicts");
+        if (v >= 0) { fs.writeFileSync(args[v + 1], JSON.stringify({ "a/x": "passed" })); return true; }
+        if (args.includes(stop) || args.some(a => a.endsWith(stop))) { fs.appendFileSync(log, `${hostile}\n`); return false; }
+        return true;
+      };
+      words.push(runLeg(leg, path.join(tmp, "core-at"), i + 1, { run, tools: () => ({}), sha: SHA }));
+    }
+    ok(words.map(l => `${l.came}:${l.why}`).join() === "syncFailed:branchRefused,syncFailed:syncRefused,syncFailed:stageRefused,syncFailed:commitRefused" && !JSON.stringify(words).includes(hostile), "a sync stopped at each of its steps says which, in a word of the fixed list, and nothing a project's output said reaches the line (#1564)", JSON.stringify(words.map(l => l.why)));
+  }
   ok(runs.filter(r => /--verdicts/u.test(r.args)).map(r => r.args.includes("before.json") ? "before" : "after").join() === "before,after" && runs.some(r => r.args.endsWith(` ${SHA}`)), "the run before, the sync to the commit, then the run after", ran.filter(r => r.k === "held").map(r => r.args).join(" | "));
+  {
+    // (each run says the clone is of the owner's own project, --own-repository, where its check.mjs knows it: here the
+    // copy's, which runs before, does not, and the core's, which runs after, does)
+    const leg = path.join(tmp, "legs", "own"), at = path.join(leg, "project"), core = path.join(tmp, "own-core"), calls = [];
+    fs.mkdirSync(path.join(at, "core/scripts"), { recursive: true }); git(at, "init", "-q");
+    fs.writeFileSync(path.join(leg, "private"), "false"); fs.writeFileSync(path.join(at, "core-manifest.md"), manifest);
+    fs.writeFileSync(path.join(at, "core/scripts/check.mjs"), "// [--verdicts <a file>]\n");
+    fs.mkdirSync(path.join(core, "scripts"), { recursive: true }); fs.writeFileSync(path.join(core, "scripts/check.mjs"), "// [--own-repository] [--verdicts <a file>]\n");
+    runLeg(leg, core, 8, { run: (cmd, args) => { calls.push(args.join(" ")); const v = args.indexOf("--verdicts"); if (v >= 0) fs.writeFileSync(args[v + 1], JSON.stringify({ "a/x": "passed" })); return true; }, tools: () => ({}), sha: SHA });
+    const checks = calls.filter(c => c.includes("--verdicts"));
+    ok(checks.length === 2 && !checks[0].includes("--own-repository") && checks[1].includes(" --own-repository "), "the run after gives --own-repository, where its check.mjs knows it, and the run before not, where the copy's does not", JSON.stringify(checks));
+  }
   const none = runLeg(path.join(tmp, "legs", "nothing-cloned"), path.join(tmp, "core-at"), 6, { run: () => true, sha: SHA });
-  ok(none.came === "untried" && none.leg === 6, "a runner whose clone failed says its project was not tried", JSON.stringify(none));
+  ok(none.came === "untried" && none.why === "notCloned" && none.leg === 6 && legFormed(none, SHA, 6), "a runner whose clone failed says its project was not tried, and why, in a line --file and --local read", JSON.stringify(none));
 
   // the counts summed from the runners' own lines
   const lines = legsSaid.map(l => ({ leg: l.leg, text: JSON.stringify(l) }));
@@ -191,7 +237,7 @@ for (const name of ["game-one", "tool-two"]) {
   const out = path.join(tmp, "hostile-out"), at = path.join(out, "hostile");
   fs.mkdirSync(at, { recursive: true }); fs.mkdirSync(out, { recursive: true }); git(at, "init", "-q");
   const writes = body => (cmd, args) => { const v = args.indexOf("--verdicts"); if (v >= 0) fs.writeFileSync(args[v + 1], body); return true; };
-  const came = [("x".repeat(17 << 20)), "5", "\"passed\"", "", "{\"a/x\":"].map(body => tryOne(at, path.join(tmp, "core-at"), SHA, out, writes(body)).came);
+  const came = [("x".repeat(17 << 20)), "5", "\"passed\"", "", "{\"a/x\":"].map(body => tryOne(at, path.join(tmp, "core-at"), SHA, out, writes(body), undefined, "false").came);
   ok(came.every(c => c === "untried"), "verdicts past 16 MB, of the wrong type, nothing at all or cut short are read as none written, the project untried", came.join());
 }
 
@@ -199,7 +245,7 @@ for (const name of ["game-one", "tool-two"]) {
 {
   const logs = {
     1: `x ${LINE}${JSON.stringify({ leg: 1, commit: SHA, came: "\u001b]52;c;held\u0007 run this", passedBoth: 0 })}\n`,
-    2: `x ${LINE}${JSON.stringify({ leg: 2, commit: SHA, came: "held", ...Object.fromEntries(COUNTS.map(k => [k, 0])) })}\n`,
+    2: `x ${LINE}${JSON.stringify({ leg: 2, commit: SHA, came: "syncFailed", why: "syncRefused", ...Object.fromEntries(COUNTS.map(k => [k, 0])) })}\n`,
   };
   const ghLocal = route => {
     if (/own-look\.yml\/runs/u.test(route)) return JSON.stringify({ workflow_runs: [{ id: 9, run_attempt: 1, created_at: "2026-11-27T04:00:00Z" }] });
@@ -209,8 +255,55 @@ for (const name of ["game-one", "tool-two"]) {
   };
   const said = [];
   local(ghLocal, l => said.push(l));
-  ok(said.length === 3 && /runner 1, .*game-one: said nothing in form/u.test(said[1]) && /runner 2, .*tool-two: held at 2222222$/u.test(said[2]) && !said.join().includes("run this") && !said.join().includes("\u001b"),
+  ok(said.length === 3 && /runner 1, .*game-one: said nothing in form/u.test(said[1]) && /runner 2, .*tool-two: syncFailed \(syncRefused\) at 2222222$/u.test(said[2]) && !said.join().includes("run this") && !said.join().includes("\u001b"),
     "--local shows a runner's line only in the form --file reads, never a word a project's code put in it", JSON.stringify(said));
+}
+
+// --green from the core's checkout as the runner holds it, a work tree (#1544): main's newest green commit printed
+// alone; none green, nothing printed and no failure; main's history unread, a failure that says the mend. And the
+// workflow's step fails where the script fails, never an empty sha passed on.
+{
+  const said = { out: [], err: [] };
+  const heard = (fn) => {
+    said.out.length = said.err.length = 0;
+    const [log, error] = [console.log, console.error];
+    console.log = l => said.out.push(String(l)); console.error = l => said.err.push(String(l));
+    try { return fn(); } finally { [console.log, console.error] = [log, error]; }
+  };
+  const runs = (conclusion) => () => JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: "completed", conclusion }] });
+  const tree = path.join(tmp, "green-tree");
+  fs.mkdirSync(tree);
+  git(tree, "init", "--quiet", "--initial-branch=main");
+  for (const n of [1, 2]) { fs.writeFileSync(path.join(tree, "f"), `${n}`); git(tree, "add", "f"); git(tree, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", `${n}`); }
+  const head = git(tree, "rev-parse", "HEAD");
+  const linked = path.join(tmp, "green-linked");
+  git(tree, "worktree", "add", "--quiet", "--detach", linked, "main");
+  for (const [at, what] of [[tree, "a work tree"], [linked, "a linked work tree, its .git a file"], [path.join(tree, ".git"), "a work tree's git folder, as a bare repository is handed"]]) {
+    const code = heard(() => green(at, runs("success")));
+    ok(code === 0 && said.out.join() === head && !said.err.length, `--green from ${what} prints main's newest green commit alone`, JSON.stringify({ code, ...said }));
+  }
+  const none = heard(() => green(tree, runs("failure")));
+  ok(none === 0 && !said.out.length && /nothing to try today/u.test(said.err.join()), "--green where no commit is green prints nothing, says nothing is tried today, and fails nothing", JSON.stringify({ none, ...said }));
+  const bare = path.join(tmp, "green-none");
+  fs.mkdirSync(bare);
+  const unread = heard(() => green(bare, runs("success")));
+  ok(unread === 1 && !said.out.length && /^FAIL main's history could not be read.*Mend: /u.test(said.err.join()), "--green where main's history cannot be read fails, saying the mend, and prints no commit", JSON.stringify({ unread, ...said }));
+
+  // the step's own lines, as own-look.yml gives them, run under bash -e as the runner runs them, a stand-in for node
+  const yml = fs.readFileSync(new URL("../.github/workflows/own-look.yml", import.meta.url), "utf8");
+  const step = /\n {8}id: green\n(?: {8,}(?!run:).*\n)*? {8}run: (?:\|\n((?: {10}.*\n)+)|(.+))/u.exec(yml);
+  ok(!!step, "own-look.yml holds the step that finds the commit to try, its id green");
+  if (step) {
+    const script = step[1] ? step[1].replace(/^ {10}/gmu, "") : step[2], bin = path.join(tmp, "green-bin"), out = path.join(tmp, "green-output");
+    fs.mkdirSync(bin);
+    const step_ = (body) => {
+      fs.writeFileSync(path.join(bin, "node"), `#!/bin/sh\n${body}\n`, { mode: 0o755 }); fs.writeFileSync(out, "");
+      return spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: out } }).status;
+    };
+    ok(step_("echo FAIL it could not be read >&2; exit 1") !== 0 && !/sha=/u.test(fs.readFileSync(out, "utf8")), "the step fails where --green fails, and passes no sha on");
+    ok(step_(`echo ${head}`) === 0 && fs.readFileSync(out, "utf8") === `sha=${head}\n`, "the step passes on the commit --green prints");
+    ok(step_("exit 0") === 0 && fs.readFileSync(out, "utf8") === "sha=\n", "the step passes an empty sha where no commit is green");
+  }
 }
 
 console.log(`${count - failed} of ${count} assertions on the daily try`);

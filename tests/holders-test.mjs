@@ -48,7 +48,8 @@ ok(r[3].text.includes("on two lines") && r[3].text.includes("Its own item") && !
 ok(fingerprint("a  rule\nsaid") === fingerprint("a rule said") && fingerprint("a rule") !== fingerprint("a rules"), "a fingerprint changes with a word, not with spacing");
 const mine = rules(root);
 ok(mine.length > 100 && new Set(mine.map(x => x.key)).size === mine.length, `the core's floor and modules hold ${mine.length} rules, no two named alike`);
-ok(rules(root, { agents: true }).some(x => x.key === "AGENTS.md: Nothing locks a project"), "with agents, the core's own AGENTS.md is read too");
+ok(rules(root, { agents: true }).some(x => x.key === "AGENTS.md: Reports from projects") && rules(root, { agents: true }).some(x => x.key === "core-changes/projects.md: Nothing locks a project") && !rules(root).some(x => x.file.startsWith("core-changes/")),
+  "with agents, the core's own AGENTS.md and the files of core-changes/ are read too, and without, neither (#1202)");
 
 // ---- what holds each, and what fails ----
 // (the list as its entries stand: a file for each rule, named as entryFile names it)
@@ -182,6 +183,18 @@ ok([...[0, 1, 2].map(i => `"tasks/x.md: Its own item", item ${i} `), "core archi
   ok([...seen.values()].every(k => k.length === 1), "no two rules of the core share the file name their entry would stand in", [...seen.values()].filter(k => k.length > 1).join("\n"));
 }
 
+// ---- an entry and a rule file are read only as regular files of the checkout's own, to a bound (core-path.mjs's regularText) ----
+{
+  const dir = project({ "tasks/x.md: Numbered": "describes" }, { "tasks/y.md": `# Y\n\n- **A rule** (core archive 1).\n${" ".repeat(1 << 20)}\n` }), at = f => path.join(dir, "scripts", "holders", f);
+  fs.writeFileSync(at("big.json"), `${JSON.stringify({ rule: "tasks/x.md: Its own item", holder: "audit" })}${" ".repeat(1 << 20)}`);
+  let linked = true;
+  try { fs.writeFileSync(path.join(tmp, "outside.json"), JSON.stringify({ rule: "tasks/x.md: A last item", holder: "audit" })); fs.symlinkSync(path.join(tmp, "outside.json"), at(entryFile("tasks/x.md: A last item"))); } catch { linked = false; }
+  const faults = named(dir).faults, wrong = holders(dir, []).wrong;
+  ok(faults.some(f => f.includes("big.json cannot be read") && /Mend: /.test(f)), "an entry past the bound is unread, and fails with its mend", faults.join("\n"));
+  ok(!linked || faults.some(f => f.includes(`${entryFile("tasks/x.md: A last item")} cannot be read`) && /Mend: /.test(f)), "a tracked link in an entry's place is refused, with its mend", faults.join("\n"));
+  ok(!wrong.some(w => w.includes("tasks/y.md:3 points to the archive")) && wrong.some(w => w.startsWith("tasks/y.md is no regular file") && /Mend: /.test(w)), "a rule file past the bound is unread, and fails with its mend", wrong.join("\n"));
+}
+
 // ---- the list's form, its schema's (#530) ----
 const formOf = j => shapeFaults("holders", j, "", "scripts/holders");
 const shapes = [null, [], { holders: [] }, { behind: "a" }, { numbers: 3 }, { holders: { a: 5 } }, { holders: { a: "" } }, { holders: { a: ["audit", ""] } }, { holders: { a: [4] } },
@@ -210,7 +223,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ 
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "rule-files.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
@@ -224,10 +237,10 @@ ok(run.status === 1 && mended(`${run.stdout}${run.stderr}`) && /^::warning::The 
     "the core's rules a check holds in a project leave out those whose every check read nothing there, and count only the modules it takes, the floor's always", JSON.stringify({ all, shape, floorOnly }));
   ok(shareLine({ all: 7, check: 2 }, { held: 9, all: 40 }) === "- rules held by a check: the project's own 2 of 7, the core's 9 of 40.", "the share's line holds the counts alone");
   const coreLine = report(root).find(l => l.startsWith("- rules held by a check: the floor's")) ?? "";
-  const h = holders(root), ownCount = rules(root, { agents: true }).filter(r => r.file === "AGENTS.md").length, cc = counts(h), oc = counts(h.own);
-  ok(ownCount > 0 && oc.all === ownCount && oc.check > 0 && cc.all === h.rules.length && !h.rules.some(r => r.file === "AGENTS.md")
-    && coreLine === `- rules held by a check: the floor's and the modules' ${cc.check} of ${cc.all}; the core's own ${oc.check} of ${ownCount}, those of \`AGENTS.md\`.`,
-    "the core's own report gives its share of the floor's and the modules' rules and, counted apart, of its own AGENTS.md's (#925)", coreLine);
+  const h = holders(root), ownCount = rules(root, { agents: true }).filter(r => r.file === "AGENTS.md" || r.file.startsWith("core-changes/")).length, cc = counts(h), oc = counts(h.own);
+  ok(ownCount > 0 && oc.all === ownCount && oc.check > 0 && cc.all === h.rules.length && !h.rules.some(r => r.file === "AGENTS.md" || r.file.startsWith("core-changes/"))
+    && coreLine === `- rules held by a check: the floor's and the modules' ${cc.check} of ${cc.all}; the core's own ${oc.check} of ${ownCount}, those of \`AGENTS.md\` and \`core-changes/\`.`,
+    "the core's own report gives its share of the floor's and the modules' rules and, counted apart, of its own AGENTS.md's and core-changes/'s (#925, #1202)", coreLine);
   // (a scratch core whose AGENTS.md holds two rules: the count of its own held by a check rises once an entry names one,
   // the floor's and the modules' unchanged; one held in part, or by a check that is not there, does not raise it)
   const own = (h2, extra = {}) => holders(project(h2, { "AGENTS.md": "# A core\n\n- **An own rule.** a.\n- **Another.** b.\n", ...extra }), []);

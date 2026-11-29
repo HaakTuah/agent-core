@@ -39,6 +39,7 @@ ok(printed.includes("- Core archive 2, 21 October 2026 (archive/instructions/ite
 ok(printed.includes("Its number: findings; outcome: asked.\n") && printed.includes("- Core archive 1, 20 October 2026 (archive/instructions/items-001.md): (a chat).") && printed.includes("Behind tasks/x.md's text as a whole:"), "it prints the number once, each item with its date and file, and the file's own items", printed);
 ok([12, 34, 56].every(n => printed.includes(`- https://github.com/${CORE}/issues/${n}`)) && printed.indexOf("issues/12") < printed.indexOf("issues/34"), "it prints each issue's address once, in order", printed);
 ok(lines(first, path.join(tmp, "."), path.dirname(tmp)).join("\n").includes(`(${path.basename(tmp)}/archive/instructions/items-001.md)`) && lines(first, tmp, path.join(tmp, "tasks")).join("\n").includes(`(${path.join(tmp, "archive/instructions/items-001.md").replace(/\\/gu, "/")})`), "a path is printed from where it runs where it lies under it, as a project's root holds its copy, and whole elsewhere");
+ok(lines(first, path.join(tmp, "..x"), tmp).join("\n").includes("(..x/archive/instructions/items-001.md)"), "a root in a folder named with two dots is under where it runs, and printed from it");
 ok(reasonsOf(tmp, "  a FIRST   rule ").rule === "tasks/x.md: A first rule", "a part of the rule's key names it, any case and spacing");
 ok(reasonsOf(tmp, "AGENTS.md: An own rule").items[0].key === 2, "a rule of AGENTS.md is read too");
 const second = reasonsOf(tmp, "a second rule");
@@ -51,7 +52,7 @@ ok(reasonsOf(tmp, "tasks/x.md").rule === "tasks/x.md" && reasonsOf(tmp, "tasks/x
 // the command's report, on the core's own: a rule's reasons, and each failure saying its mend
 const run = query => { const r = report(query, root, root); return { status: r.status, stdout: r.out }; };
 const own = run("The archive is pointed to from the list");
-ok(own.status === 0 && own.stdout.startsWith("AGENTS.md: The archive is pointed to from the list\n") && /- Core archive \S+, .*\(archive\/instructions\//u.test(own.stdout) && own.stdout.includes(`https://github.com/${CORE}/issues/252`), "run on the core's own rule, it prints its items and issues", own.stdout);
+ok(own.status === 0 && own.stdout.startsWith("core-changes/holders.md: The archive is pointed to from the list\n") && /- Core archive \S+, .*\(archive\/instructions\//u.test(own.stdout) && own.stdout.includes(`https://github.com/${CORE}/issues/252`), "run on the core's own rule, it prints its items and issues", own.stdout);
 const several = run("builder"), nothing = run("no rule is named so");
 ok(several.status === 1 && mended(several.stdout) && several.stdout.includes("roles/builder.md: Read by task, twice"), "run with a part that names several rules, it fails, listing them, with the mend", several.stdout);
 ok(nothing.status === 1 && mended(nothing.stdout) && nothing.stdout.includes('as `node scripts/reasons.mjs "security.md: 3. The protected files"`'), "run with a part that names none, it fails with the mend, naming the command as seen from where it is run", nothing.stdout);

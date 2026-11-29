@@ -6,8 +6,9 @@
 //   node tests/queue-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { LARGEST, cleared, closedAt, command, fileAt, linesOf, read, statesOf, unplaced } from "../scripts/queue.mjs";
+import { LARGEST, cleared, closedAt, command, fileAt, linesOf, placed, read, statesOf, unplaced } from "../scripts/queue.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -101,6 +102,8 @@ ok(cleared(spelled, two13) === spelled && linesOf(spelled).length === 11 && clea
 ok(cleared("| #593, points 6, 7 widened, 10 and 11 | b | |\n| #12 | b | |\n- #14 build it, waits on #12\n", n => n !== 99) === "", "a row's points, and an item's words, keep no line of issues all closed");
 ok(["docs/threat-model.md", "CLAUDE.local.md", "AGENTS.override.md", "docs/.agents/x.md", "a/.agent/x.md", "x/.kiro/y.md"].every(at => fileAt(slot(at)) === null) && fileAt(slot("docs/RULES-x.md"), ["docs/RULES-x.md"]) === null && fileAt(slot("docs/PLAN.md"), ["docs/RULES-x.md"]) === "docs/PLAN.md",
   "every file floor rule 3 protects by its name, and each rule file the project's SECURITY.md adds, is refused as the progress file");
+ok(["REV\u0131EW.md", "docs/.k\u0131ro/x.md", ".g\u0131t/x.md"].every(at => fileAt(slot(at)) === null) && fileAt(slot("docs/rule\u017f.md"), ["docs/rules.md"]) === null && fileAt(slot("docs/PLAN.md"), ["docs/rules.md"]) === "docs/PLAN.md",
+  "and so is each that the loosest host reads as one of those");
 const asked1 = [], answers = { 7: { status: 0, stdout: '{"number":7,"state":"closed"}' }, 8: { status: 0, stdout: '{"number":8,"state":"open"}' }, 9: { status: 1, stdout: '{"message":"Not Found"}' }, 10: { status: 1, stdout: "" }, 11: { status: 0, stdout: '{"number":12,"state":"closed"}' } };
 const one = n => closedAt("o/r", n, route => { asked1.push(route); return answers[n]; });
 ok(one(7) && !one(8) && one(9) && asked1[0] === "repos/o/r/issues/7", "one issue is read alone: closed, open, or not there, which counts closed");
@@ -149,6 +152,23 @@ try {
   ok(mended(unplaced(true, "inside.md")) && mended(unplaced(true, "docs/PROGRESS.md")) && unplaced(true, "plain.md") === null, "a progress file reached through a link inside the project, to a protected file or through a linked folder, is refused (the fallback reviewer's second check of #757's fixes)");
   ok(mended(core) && /make QUEUE\.md a plain file/u.test(core) && !/manifest/u.test(core) && mended(project) && /manifest/u.test(project), "a queue reached through a link fails, its mend in the core naming QUEUE.md and in a project the manifest's row (the fallback reviewer's finding on #757's fixes)", core);
 } finally { process.chdir(here); fs.rmSync(scratch, { recursive: true, force: true }); }
+
+// a project's manifest is read by the shared reader (core-path.mjs's manifestText): past its bound it is unread, and the
+// progress file is then the starter kit's, as with no row
+{
+  const dir = scratchDir("queue-test-manifest-"), away = scratchDir("queue-test-away-"), was = process.cwd(), repo = process.env.GITHUB_REPOSITORY;
+  try {
+    process.chdir(dir); process.env.GITHUB_REPOSITORY = "someone/project";
+    const row = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/\n\n| *progress file* | \`SECURITY.md\` |\n`;
+    const at = text => { fs.writeFileSync("core-manifest.md", text); return placed("core/"); };
+    const read = at(row), past = at(`${row}${" ".repeat(1 << 20)}\n`);
+    ok(/the progress file core-manifest\.md names is no plain Markdown file/u.test(read.fail ?? "") && past.file === "docs/PROGRESS.md", "a manifest past the bound is unread, its progress file then the starter kit's", JSON.stringify({ read, past }));
+    fs.writeFileSync(path.join(away, "core-manifest.md"), row); fs.rmSync("core-manifest.md");
+    let linked = null;
+    try { fs.symlinkSync(path.join(away, "core-manifest.md"), "core-manifest.md"); linked = placed("core/"); } catch { /* (no links here: nothing to prove) */ }
+    ok(linked === null || linked.file === "docs/PROGRESS.md", "a manifest reached through a link that leads out of the project is unread, its progress file then the starter kit's", JSON.stringify(linked));
+  } finally { process.chdir(was); if (repo === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = repo; fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true }); }
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the queue's reader`);
 process.exit(failed ? 1 : 0);

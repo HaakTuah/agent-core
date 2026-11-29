@@ -24,7 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreItself } from "./core-path.mjs";
+import { coreItself, manifestRead, regularText } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
@@ -86,10 +86,16 @@ function baseOf() {
   return base;
 }
 
-// The shape check's config, or null where it is not there or cannot be read (the whole suite then runs).
+// The shape check's config, or null where it is not there, is reached through a link, is no regular file, is past a
+// mebibyte or cannot be read (the whole suite then runs; SECURITY.md, rule 5).
 function configOf(at) {
-  try { return fs.existsSync(notLinked(at)) ? parseConfig(fs.readFileSync(at, "utf8"), at) : null; } catch { return null; }
+  try {
+    const text = regularText(notLinked(at), { linked: false });
+    return text === null ? null : parseConfig(text, at);
+  } catch { return null; }
 }
+// Whether anything stands at `file`, a link of either kind included, which the rules file's reader then reads as none.
+const standsAt = file => { try { fs.lstatSync(file); return true; } catch { return false; } };
 
 // What the change from `from` selects, or the whole suite where the files it changes, or the project's files all
 // together, are too many or too slow to read within the time rule 5 of SECURITY.md allows (hurry.mjs; #881, #962).
@@ -101,8 +107,9 @@ function selectedFrom(from, { now, config, failed }) {
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
 // change from the base selects, or, on a push given --passed (`passed`), nothing where the merged tree passed whole.
-async function chosen({ config, at, base, passed, select }) {
+async function chosen({ config, at, base, passed, select, unread }) {
   if (passed !== undefined && base) refuse("--passed was given with SELECT_BASE: a pull request's run is never skipped", "give --passed only on a push to the default branch, with SELECT_BASE empty");
+  if (unread) return { all: true, why: `${unread} stands but was not read, so where the shape check's config is cannot be told` };
   if (!config) return { all: true, why: `the shape check's config (${at}) cannot be read, so what each test reaches cannot be told` };
   if (base) return select(base);
   if (passed === undefined) return { all: true, why: "no base is told (SELECT_BASE), as on main, on a schedule and before a release" };
@@ -110,14 +117,25 @@ async function chosen({ config, at, base, passed, select }) {
   return s.none ? { ...s, all: false, tests: [] } : s;
 }
 
+// The rules file's text where no config is named, "" where none stands, and `unread`, its name, where one stands but was
+// not read (the whole suite then runs: chosen).
+function rulesRead(named) {
+  const rules = named ? null : (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(standsAt);
+  const read = rules ? manifestRead(rules, { linked: false }) : { text: "", unread: null };
+  return { text: read.text ?? "", unread: read.unread ? rules : null };
+}
+
 async function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/");
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, opts = options(named ? argv.slice(1) : argv, self);
   // (the core's own repository reads its slots from AGENTS.md, whatever manifest stands at its root: core-path.mjs)
-  const rules = (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(f => fs.existsSync(f));
-  const at = named ?? where(rules ? fs.readFileSync(rules, "utf8") : ""), base = baseOf(), config = configOf(at);
+  // (a regular file of at most a mebibyte, read by the manifest's reader, which here refuses a link where the manifest's
+  // other readers follow one: a link that stands there, leading anywhere or nowhere, is read as no rules file, and no
+  // other is looked for, and the whole suite runs; SECURITY.md, rule 5)
+  const read = rulesRead(named);
+  const at = named ?? where(read.text), base = baseOf(), config = configOf(at);
   const now = config ? standing(config) : null, failed = readFailed(opts["--failed"]);
-  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }) });
+  const s = await chosen({ config, at, base, passed: opts["--passed"], select: from => selectedFrom(from, { now, config, failed }), unread: read.unread });
   // (a name the variable cannot hold as one word, a space or a line's end in it, runs the whole suite: no file's name
   // sets another variable for later steps)
   if (!s.all && s.tests.some(t => !PLAIN.test(t))) Object.assign(s, { all: true, why: "a test's file name holds what a list of names cannot (a space or a line's end)" });

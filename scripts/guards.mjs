@@ -4,6 +4,12 @@
 // is printed to a workflow's log as one line of plain text, never as a command GitHub Actions acts on. Node's own
 // modules only.
 //
+// A known limit: a file's real place is the system's answer (realpathSync.native); where the system cannot give one,
+// as some drives on Windows cannot (a RAM disk, a virtual file system), every path there reads as leading out, so a
+// check refuses what it would read rather than read it unchecked. And on Windows, which folds a `.` or `..` in a path by
+// its spelling, a path whose `.` or `..` stands after a part that does not (`missing\.\x`) stays where its spelling says,
+// yet reads here as neither inside nor outside: it is refused where a check asks either, never let through.
+//
 //   import { inProject, leadsOut, logged } from "./guards.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,27 +25,73 @@ export function inProject(p) {
   return n !== ".." && !n.startsWith("../");
 }
 
+/** Whether a path named inside the folder it is run from leads out of it through a link; one named outside it is the
+ *  caller's own choice, and reads as it is. */
+export const linkedOut = at => {
+  const rel = path.relative(process.cwd(), path.resolve(at));
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) && leadsOut(".", at);
+};
+
+/** A path from the folder it is run from, as written: never folded as node folds it (path.resolve, path.join), which
+ *  would take a `..` after a link as the folder before it where the system takes it as the one the link reached. A
+ *  drive's path with no folder after the drive ("C:x", on Windows) is read from that drive's own folder. */
+export const unfolded = at => {
+  if (path.isAbsolute(at)) return at;
+  const { root } = path.parse(at);
+  return `${root ? path.resolve(root) : process.cwd()}${path.sep}${at.slice(root.length)}`;
+};
+
 /** Whether the file or folder at `at`, every link on its way followed, lies outside the folder `root` (its own real
  *  place): where `at` does not stand yet, the nearest folder above it that does is read, so a file about to be written
- *  under a linked folder leads out too; a link that leads nowhere counts as leading out. */
-export function leadsOut(root, at) {
+ *  under a linked folder leads out too; a link that leads nowhere counts as leading out, and so does a path whose `..`
+ *  or `.` stands after a part that does not, which a write that makes its folders could follow anywhere. `at` is read
+ *  as written (unfolded), so a `..` after a link leads where a read of `at` leads. */
+export const leadsOut = (root, at) => placed(root, at) !== "in";
+
+/** Whether `at` surely lies outside `root`, as leadsOut reads it: its real place, or that of the nearest folder above it
+ *  that stands, is outside root's. Not leadsOut's opposite: a link that leads nowhere, a `.` or `..` after a part that
+ *  does not stand, and a root with no real place are neither inside nor outside, so a check that allows only what lies
+ *  outside the project asks this, and refuses them. */
+export const liesOutside = (root, at) => placed(root, at) === "out";
+
+// (where `at` lies against `root`: "in", "out", or "unsure" where it cannot be told)
+function placed(root, at) {
   let top;
-  try { top = fs.realpathSync(root); } catch { return true; }
-  for (let p = path.resolve(at); ;) {
+  // (the system's own realpath, which reads a `..` after a link from the folder the link reached, as a read does)
+  try { top = fs.realpathSync.native(root); } catch { return "unsure"; }
+  // (with no separator at its end, which would have a link that leads nowhere read as a folder that is not there)
+  let p = unfolded(at);
+  for (const { root: drive } = path.parse(p); p.length > drive.length && (p.endsWith(path.sep) || p.endsWith("/"));) p = p.slice(0, -1);
+  for (;;) {
     let real;
-    try { real = fs.realpathSync(p); } catch {
+    try { real = fs.realpathSync.native(p); } catch {
       let found;
       try { found = fs.lstatSync(p, { throwIfNoEntry: false }); } catch { found = undefined; }
-      if (found?.isSymbolicLink()) return true;
+      if (found?.isSymbolicLink() || [".", ".."].includes(path.basename(p))) return "unsure";
       const up = path.dirname(p);
-      if (up === p) return true;
+      if (up === p) return "unsure";
       p = up;
       continue;
     }
     const rel = path.relative(top, real);
-    return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+    return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? "out" : "in";
   }
 }
+
+/** The first link on the way to `at`, as written from the folder it is run from, `at` itself included; null where none
+ *  stands there: for a refusal that names the link to mend. */
+export const firstLink = at => {
+  const parts = String(at).split(process.platform === "win32" ? /[\\/]/u : "/");
+  for (let i = 1; i <= parts.length; i++) {
+    const p = parts.slice(0, i).join(path.sep);
+    if (!p || p === "." || p === "..") continue;
+    let found;
+    try { found = fs.lstatSync(p, { throwIfNoEntry: false }); } catch { return null; }
+    if (!found) return null;
+    if (found.isSymbolicLink()) return p;
+  }
+  return null;
+};
 
 /** Text with every control character and line separator shown as "?": on one line, and, where it changes nothing,
  *  text that held none. */
@@ -242,6 +294,10 @@ export function unrooted(text, root) {
 /** Whether `name` names a repository as GitHub writes one, "<owner>/<name>": letters, digits, "_", "." and "-" alone,
  *  and neither part dots alone, so a route built from it reaches that repository's routes and no other. */
 export const aRepository = name => typeof name === "string" && /^[\w.-]+\/[\w.-]+$/u.test(name) && name.split("/").every(part => !/^\.+$/u.test(part));
+
+/** Whether `login` is a person's GitHub login: a letter or digit, then up to 38 letters, digits or "-", so a route
+ *  built from it reaches that account's routes and no other. */
+export const aLogin = login => typeof login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u.test(login);
 
 /** Whether `sha` is a commit's whole name as GitHub gives it: forty hexadecimal digits, in lower case. */
 export const aCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/u.test(sha);

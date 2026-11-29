@@ -1,8 +1,8 @@
-// The daily try (#1413, point 5; AGENTS.md, "The owner's own projects try the core each day"): once a day, jobs of the
+// The daily try (#1413, point 5; core-changes/releases.md, "The owner's own projects try the core each day"): once a day, jobs of the
 // core's scheduled look (.github/workflows/own-look.yml) try the core at main's newest commit whose checks all passed
 // (releases.mjs, greenMain) on each of the owner's own projects that take it, as a release's trial does (#1084): each
 // project alone, on a fresh runner of its own that holds no other project's clone, in a scratch clone, its checks run
-// before the sync and after it (check.mjs --own --verdicts), the two set side by side as the trial sets them
+// before the sync and after it (check.mjs --own --own-repository --verdicts), the two set side by side as the trial sets them
 // (release-trial.mjs, compared), and a project held where the trial's record would hold a cut (trialAt). Nothing is
 // written to any project: the clone holds no sign-in, nothing is pushed, and no draft is opened (the drafts stay at a
 // release's trial, #1334). A project of another owner is never tried here. What it prints, writes and files is counts
@@ -17,9 +17,12 @@
 //                                                       whether it was), each name masked, no name printed; the counts
 //                                                       and the runners' numbers to $GITHUB_OUTPUT
 //   node scripts/daily-try.mjs --clone <n> <dir>        the n-th of those projects alone, cloned to <dir> (FOUND: how
-//                                                       many --list found; none where the list changed since)
+//                                                       many --list found; none where the list changed since);
+//                                                       beside <dir>, a file `private`: the listing's answer, true or false
 //   node scripts/daily-try.mjs --run <dir> <core>       that clone tried at the core checked out at <core>, given no
-//                                                       sign-in; its counts printed as one line, for the runner LEG
+//                                                       sign-in, as the file `private` in <dir> says (none read,
+//                                                       none tried); its counts printed as one line, for the runner LEG,
+//                                                       with a word for why where it was not tried or its sync failed
 //   node scripts/daily-try.mjs --file                   each runner's line read from its job's log, the counts summed
 //                                                       and filed: a bug where a project was held, and the issue for
 //                                                       the owner's sign-in where none was given
@@ -108,6 +111,8 @@ function clone(name, into, token, url = n => `https://github.com/${n}.git`) {
   return spawnSync("git", ["clone", "--quiet", "--no-tags", url(name), into], { env, stdio: "ignore", timeout: 10 * 60000 }).status === 0;
 }
 
+const PRIVATE_FILE = "private";
+
 // --clone: the `leg`-th project alone cloned to `into`, its name masked first; none where the list no longer holds the
 // `expected` projects --list found, so that the number never names another project. Whether it was cloned.
 export function cloneLeg(leg, into, { signedIn, token, expected, gh = ghApi, url, say = console.log, actions = process.env.GITHUB_ACTIONS === "true" } = {}) {
@@ -115,6 +120,8 @@ export function cloneLeg(leg, into, { signedIn, token, expected, gh = ghApi, url
   mask(found, say, actions);
   const p = found.length === expected ? found[leg - 1] : undefined;
   const cloned = !!p && clone(p.name, into, token, url);
+  // the listing's own answer on whether the project is private, kept beside the clone for --run, which holds no sign-in
+  if (cloned) fs.writeFileSync(path.join(path.dirname(into), PRIVATE_FILE), String(p.private));
   say(cloned ? `Runner ${leg}: its project cloned.` : `Runner ${leg}: nothing cloned (${p ? "the clone failed" : `the owner's projects are no longer the ${expected} found`}), so it is counted as not tried.`);
   return cloned;
 }
@@ -163,24 +170,33 @@ function toolsFor(at, log) {
 // One project, cloned at `at`, tried at the core checked out at `core` (its commit `sha`): the toolchain it pins, then
 // the run before, the sync, the run after, each given what the toolchain says to set, each output to the log
 // `project.log` in `out`, outside the clone. What it came to: "atPin", "untried", "syncFailed", "afterUnread", or the
-// pair, held or not.
-export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor) {
+// pair, held or not; where untried or its sync failed, `why`, the step that stopped it as a word of daily-try-file.mjs's
+// WHY, none of the project's own output (a missing answer is tested before the pin: a project at it with none is untried).
+export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, priv) {
+  if (priv !== "true" && priv !== "false") return { came: "untried", why: "noHostAnswer" }; // (no host's answer for the project: not guessed)
   const log = path.join(out, "project.log");
   const manifest = manifestText(path.join(at, "core-manifest.md"));
   const copy = readCore(manifest ?? "");
   if (copy.pin === sha) return { came: "atPin" };
   const scripts = scriptsOf(at, copy, core);
   const main = (spawnSync("git", ["rev-parse", "HEAD"], { cwd: at, encoding: "utf8" }).stdout ?? "").trim();
-  const env = { ...bare(), ...tools(at, log) }, go = (cmd, args) => run(cmd, args, at, log, env);
-  const check = (script, file) => go(process.execPath, [script, "--base", main, "--own", "--verdicts", file]);
+  // (CORE_PRIVATE: the sync, given no sign-in, would read it from GitHub's API with none, which a shared runner's limit
+  // sometimes refuses; it takes the host's answer the listing read, as its mend says: #1561)
+  const env = { ...bare(), ...tools(at, log), CORE_PRIVATE: priv }, go = (cmd, args) => run(cmd, args, at, log, env);
+  // (--own-repository, where the script knows it: the clone is of the owner's own project, so its NuGet check may restore)
+  const knows = script => { try { return fs.readFileSync(script, "utf8").includes("--own-repository"); } catch { return false; } };
+  const check = (script, file) => go(process.execPath, [script, "--base", main, "--own", ...(knows(script) ? ["--own-repository"] : []), "--verdicts", file]);
   const before = path.join(out, "before.json"), after = path.join(out, "after.json");
   check(scripts.before, before);
-  if (!readJson(before)) return { came: "untried" };
-  const synced = go("git", ["switch", "--quiet", "-c", "daily-try"])
-    && go(process.execPath, [scripts.sync, sha])
-    && go("git", ["add", "-A"])
-    && go("git", ["-c", "user.name=daily-try", "-c", "user.email=daily-try@example.invalid", "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"]);
-  if (!synced) return { came: "syncFailed" };
+  if (!readJson(before)) return { came: "untried", why: "beforeUnread" };
+  const steps = [
+    ["branchRefused", "git", ["switch", "--quiet", "-c", "daily-try"]],
+    ["syncRefused", process.execPath, [scripts.sync, sha]],
+    ["stageRefused", "git", ["add", "-A"]],
+    ["commitRefused", "git", ["-c", "user.name=daily-try", "-c", "user.email=daily-try@example.invalid", "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"]],
+  ];
+  const stopped = steps.find(([, cmd, args]) => !go(cmd, args));
+  if (stopped) return { came: "syncFailed", why: stopped[0] };
   check(path.join(core, "scripts", "check.mjs"), after);
   const pair = [readJson(before), readJson(after)];
   if (!pair[1]) return { came: "afterUnread" };
@@ -191,14 +207,26 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor) {
 // and the commit alone: what it came to, and the trial's classes of its pair of runs.
 export function runLeg(dir, core, leg, { run = runLogged, tools, sha = (spawnSync("git", ["rev-parse", "HEAD"], { cwd: core, encoding: "utf8" }).stdout ?? "").trim() } = {}) {
   const at = path.join(dir, "project");
-  const r = fs.existsSync(at) ? tryOne(at, core, sha, dir, run, tools) : { came: "untried" };
+  let priv; // (read before any of the project's code runs; none readable is none: the project is then not tried)
+  try { priv = fs.readFileSync(path.join(dir, PRIVATE_FILE), "utf8"); } catch { /* (none) */ }
+  const r = fs.existsSync(at) ? tryOne(at, core, sha, dir, run, tools, priv) : { came: "untried", why: "notCloned" };
   const counts = trialRecord(sha, "2000-01-01", r.pair ? [r.pair] : []);
-  return { leg, commit: sha, came: r.came, ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };
+  return { leg, commit: sha, came: r.came, ...(r.why && { why: r.why }), ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };
 }
 
 const fail = why => { console.error(`FAIL ${why}`); return 1; };
 const toOutput = line => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`); };
 const whole = v => (/^\d+$/u.test(String(v)) ? Number(v) : NaN);
+// --green: the commit to try, main's newest whose checks all passed, read from the core's checkout at `root` (a work
+// tree or a bare repository) and printed alone; the exit code. No commit to try is no failure: it prints nothing, and
+// the try's steps after it do not run. Main's history unread is one, saying the mend (#1544).
+export function green(root, ask) {
+  let g;
+  try { g = ask ? greenMain(root, ask) : greenMain(root); }
+  catch { return fail("main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again."); }
+  if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`);
+  return 0;
+}
 const UNREAD = "GitHub gave no answer, or none that could be read, for the owner's repositories or a manifest, so no project was found (not none found). Mend: start the job again; where it fails each day, see whether the owner's sign-in has expired.";
 
 // --file: what --list found (FOUND, PRIVATE, SIGNED_IN), the commit (SHA), and the runners' lines of this run (RUN_ID,
@@ -222,14 +250,13 @@ export function local(gh = ghApi, say = console.log) {
   say(`The look of ${day}: ${found.length} of the owner's own projects found now, in the order each runner took them${by.size > found.length ? `; it tried ${by.size}, so the list has changed since and a number may name another project` : ""}.`);
   for (const [i, p] of found.entries()) {
     const l = legOf(by.get(i + 1), i + 1, found.length);
-    say(`- runner ${i + 1}, ${p.name}: ${l ? `${l.came} at ${l.commit.slice(0, 7)}` : "said nothing in form (not tried)"}`);
+    say(`- runner ${i + 1}, ${p.name}: ${l ? `${l.came}${l.why ? ` (${l.why})` : ""} at ${l.commit.slice(0, 7)}` : "said nothing in form (not tried)"}`);
   }
 }
 
 // Each command (the script's head), by its flag; each takes the command's arguments and gives the exit code.
 const COMMANDS = {
-  // (no commit to try is no failure: it prints nothing, and the try's steps after it do not run)
-  "--green": () => { const g = greenMain(ROOT); if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`); return 0; },
+  "--green": () => green(ROOT),
   "--list": () => {
     try { list({ signedIn: process.env.SIGNED_IN === "true", out: toOutput }); return 0; } catch { return fail(UNREAD); }
   },

@@ -30,12 +30,17 @@ export const CHECKS_MAX = 10000, COUNTS_MAX = 4096, LOG_MAX = 16 << 20, LEGS_MAX
 export const TALLY = ["found", "private", "tried", "atPin", "untried", "syncFailed", "afterUnread", "held"];
 // What one project's try came to, as its runner's line says it.
 export const CAME = ["tried", "held", "atPin", "untried", "syncFailed", "afterUnread"];
+// Why a project came to "untried" or "syncFailed", a word of this list the script sets from the step that stopped it,
+// never a line of the project's own output (the core is public: floor rules 4, 11 and 13); a runner's line holds one
+// only for those two, and where it came to another it holds none.
+export const WHY = ["notCloned", "noHostAnswer", "beforeUnread", "branchRefused", "syncRefused", "stageRefused", "commitRefused"];
 
 // Whether a runner's counts are in the form --run prints: its number within the `found` (at most LEGS_MAX), the
-// commit tried (`sha`, or any commit where none is given), what it came to, and the trial's classes as whole numbers.
+// commit tried (`sha`, or any commit where none is given), what it came to, a reason only of WHY's words and only beside untried or syncFailed (none beside the rest), and the
+// trial's classes as whole numbers.
 export function legFormed(l, sha, found) {
   return l !== null && typeof l === "object" && Number.isSafeInteger(l.leg) && l.leg >= 1 && l.leg <= Math.min(found, LEGS_MAX)
-    && (sha ? l.commit === sha : SHA.test(String(l.commit))) && CAME.includes(l.came) && COUNTS.every(k => Number.isSafeInteger(l[k]) && l[k] >= 0 && l[k] <= CHECKS_MAX);
+    && (sha ? l.commit === sha : SHA.test(String(l.commit))) && CAME.includes(l.came) && (l.why === undefined || (WHY.includes(l.why) && (l.came === "untried" || l.came === "syncFailed"))) && COUNTS.every(k => Number.isSafeInteger(l[k]) && l[k] >= 0 && l[k] <= CHECKS_MAX);
 }
 
 // The counts of the runner `leg` from the text after its log's last LINE, or null where they are in no form or are
@@ -68,9 +73,9 @@ export function gather(lines, { sha, day, signedIn, found, privates }) {
 }
 
 // The runners' lines of the look's run `run` (its attempt `attempt`): for each job of the try's matrix ("try <n>"), its
-// number and the text after the last LINE of its log, read through `gh`, which the runner's own script prints after the
-// project's code has run; a log past LOG_MAX read as none. GitHub's refusal throws, so that a reading not taken is never
-// read as runners that said nothing.
+// number and the text after the last LINE of its log, read through `gh` (jobLog), which the runner's own script prints
+// after the project's code has run; a log past LOG_MAX read as none. GitHub's refusal throws, so that a reading not taken
+// is never read as runners that said nothing.
 export function legLines(run, attempt, { gh = ghApi, repo = CORE } = {}) {
   const jobs = [];
   for (let page = 1; page <= 3; page++) {
@@ -83,11 +88,23 @@ export function legLines(run, attempt, { gh = ghApi, repo = CORE } = {}) {
   for (const j of jobs) {
     const m = /^try (\d+)$/u.exec(String(j?.name));
     if (!m || !Number.isSafeInteger(j?.id)) continue;
-    const log = String(gh(`repos/${repo}/actions/jobs/${j.id}/logs`));
+    const log = jobLog(gh, `repos/${repo}/actions/jobs/${j.id}/logs`);
     const at = log.length > LOG_MAX ? -1 : log.lastIndexOf(LINE);
     if (at >= 0) lines.push({ leg: Number(m[1]), text: log.slice(at + LINE.length).split("\n")[0].trim() });
   }
   return lines;
+}
+
+// A job's log through `gh` (ghApi's form) (#1549). Every log holds the runner's colour codes, which a gh from 2.97.0 on
+// refuses to print without ESCAPES; an older one takes no such flag, so its refusal of the flag alone is asked again
+// without it. Safe only while what it returns reaches no terminal, issue or write: legLines reads its counts' line
+// alone, held to its form (legOf), and nothing else may print it.
+const ESCAPES = "--allow-escape-sequences";
+function jobLog(gh, route) {
+  try { return String(gh(route, ESCAPES)); } catch (e) {
+    if (!String(e?.message).includes(`unknown flag: ${ESCAPES}`)) throw e;
+    return String(gh(route));
+  }
 }
 
 // Whether counts are in the form gather sums; nothing else is read by file, which builds its text from numbers alone.

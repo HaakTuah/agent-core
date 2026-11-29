@@ -68,7 +68,7 @@ jobs:
           CORE_AT: "" # (the mend it prints names scripts/ here, the core's own)
         run: node scripts/issue-terms.mjs
 
-  # The daily try (scripts/daily-try.mjs; AGENTS.md, "The owner's own projects try the core each day"; #1413, point 5):
+  # The daily try (scripts/daily-try.mjs; core-changes/releases.md, "The owner's own projects try the core each day"; #1413, point 5):
   # main's newest commit whose checks all passed, tried on each of the owner's own projects as a release's trial does,
   # read-only. The repository is public, so the jobs are billed nothing and their logs are public: the script prints
   # counts alone and masks each project's name first, and each project is known by its runner's number. Nothing is
@@ -99,7 +99,11 @@ jobs:
         id: green
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "sha=$(node scripts/daily-try.mjs --green)" >> "$GITHUB_OUTPUT"
+        # (an assignment of its own, so that the script's failure, which says the mend, fails the step under bash -e: an
+        # echo around it would pass with an empty sha and try nothing; #1544)
+        run: |
+          sha=$(node scripts/daily-try.mjs --green)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: The owner's own projects that take the core, counted (each name masked, none printed)
         id: list
         if: ${{ steps.green.outputs.sha != '' }}

@@ -1,5 +1,5 @@
-// The manifest against the modules, and the README's table of slots against its marks (#157, #481; AGENTS.md, "Nothing
-// locks a project" and "What can be read is never asked or declared"). A project's `core-manifest.md` names every
+// The manifest against the modules, and the README's table of slots against its marks (#157, #481; core-changes/projects.md, "Nothing
+// locks a project", and core-changes/rules.md, "What can be read is never asked or declared"). A project's `core-manifest.md` names every
 // module of the core in its "Modules:" line, where that is a list and not "all", takes or leaves out with a reason. It
 // REPORTS and never fails in a project: a list that was missing before this check came is no breach of the project's
 // own, and each note says the line to add. The copies workflow runs it, a step of a job that already runs, so no job
@@ -21,8 +21,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
-import { MODULES } from "./reading.mjs";
-import { copyOf, projectAt, readCore } from "./core-path.mjs";
+import { MODULES, real, realFiles, regular } from "./reading.mjs";
+import { copyOf, manifestRead, projectAt, readCore, regularText } from "./core-path.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
 import { guard } from "./mend.mjs";
 
@@ -72,7 +72,7 @@ export function markGaps(readme, stands) {
   const out = [];
   for (const [name, { mark }] of slots) {
     const gap = markGap(mark, stands);
-    if (gap) out.push(`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as AGENTS.md, "What can be read is never asked or declared", says`);
+    if (gap) out.push(`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as core-changes/rules.md, "What can be read is never asked or declared", says`);
   }
   return out;
 }
@@ -211,18 +211,30 @@ export function notes({ manifest, moduleTexts, where = {}, movedTo = {} }) {
   return out;
 }
 
-const readDir = dir => Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith(".md")).sort().map(f => [f, fs.readFileSync(path.join(dir, f), "utf8")]));
+// (the Markdown files of a folder of the copy at `home`, as reading.mjs reads them: each a regular file, no link at any
+// depth followed, a folder, a device or a pipe passed over; it throws where the folder is no real one)
+const mdIn = (home, dir) => {
+  if (real(home, dir) !== "folder") throw new Error(`${dir}/ of the core's copy is no folder of its own`);
+  return realFiles(home, dir, new Set());
+};
+const readDir = (home, dir) => Object.fromEntries(mdIn(home, dir).map(f => [f, regular(home, `${dir}/${f}`) ?? ""]));
 // The names of the modules of the core, or of a copy of it, at `home`.
-export const moduleNames = home => MODULES.flatMap(d => fs.readdirSync(path.join(home, d)).filter(f => f.endsWith(".md"))).sort();
+export const moduleNames = home => MODULES.flatMap(d => mdIn(home, d)).sort();
 
 // The notes of the project at `root` whose copy is at `home`, read against the copy's modules (attached.mjs reads them
 // too); throws where either cannot be read.
 export function projectNotes(root, home) {
   // (the modules, by name, from each folder that holds them)
-  const where = Object.fromEntries(MODULES.flatMap(d => Object.keys(readDir(path.join(home, d))).map(n => [n, d])));
-  const moduleTexts = Object.assign({}, ...MODULES.map(d => readDir(path.join(home, d))));
-  return notes({ manifest: fs.readFileSync(path.join(root, "core-manifest.md"), "utf8"), moduleTexts, where, movedTo: movedModules(home) });
+  const where = Object.fromEntries(MODULES.flatMap(d => Object.keys(readDir(home, d)).map(n => [n, d])));
+  const moduleTexts = Object.assign({}, ...MODULES.map(d => readDir(home, d)));
+  const { text: manifest, unread } = manifestRead(path.join(root, "core-manifest.md"));
+  if (manifest === null) throw new Error("core-manifest.md is not there");
+  if (unread) throw new Error(unread); // (never read as a manifest that takes nothing)
+  return notes({ manifest, moduleTexts, where, movedTo: movedModules(home) });
 }
+
+// The most bytes of the core's README.md read (82 KB on 28 November 2026).
+const README_MOST = 1 << 20;
 
 function main() {
   const core = process.argv.includes("--core");
@@ -232,7 +244,10 @@ function main() {
     root = projectAt(here).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const home = core ? root : path.join(root, copyOf(root));
     if (core) {
-      const found = markGaps(fs.readFileSync(path.join(home, "README.md"), "utf8"), f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
+      // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)
+      const readme = regularText(path.join(home, "README.md"), { linked: false, bound: README_MOST });
+      if (readme === null) { console.error(`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
+      const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
       for (const f of found) console.error(`FAIL: ${logged(f)}`);
       if (found.length) return 1;
       console.log("each slot of the README's table carries its mark: read by a reader that stands here, or a default");
@@ -242,7 +257,7 @@ function main() {
     // (a manifest's text is data: a control character, a lone carriage return too, would start a line of its own in the
     // log, and a line led by "::" is a command to the runner)
     for (const f of found) console.log(`note ${logged(f)}`);
-    console.log(found.length ? `note ${found.length} lines of the manifest to add; nothing fails over them (AGENTS.md of the core, "Nothing locks a project")` : "ok   the manifest takes or leaves out each module");
+    console.log(found.length ? `note ${found.length} lines of the manifest to add; nothing fails over them (core-changes/projects.md of the core, "Nothing locks a project")` : "ok   the manifest takes or leaves out each module");
   } catch (e) {
     // (a project that cannot be read this way is told so, never failed over it)
     // (the error is Node's, which names the file by its place on this machine: it is named from the project's root)

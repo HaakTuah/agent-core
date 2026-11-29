@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 // record of the install and the package itself, from the core's own install, which its tests' job runs)
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "guards.mjs", "core-path.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "core-path.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
 };
 const FILES = {
@@ -38,7 +38,7 @@ function run(files, { installed = true, prepare } = {}) {
     }
     for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: dir, stdio: "ignore" });
     prepare?.(dir);
-    const r = spawnSync(process.execPath, [path.join(dir, "core/scripts/pointers.mjs")], { cwd: dir, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [path.join(dir, "core/scripts/pointers.mjs")], { cwd: dir, encoding: "utf8", timeout: 120000 });
     return { code: r.status, out: r.stdout + r.stderr };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -48,6 +48,21 @@ const { "SECURITY.md": _, ...bare } = FILES;
 
 let r = run(FILES);
 ok(r.code === 0 && /^ok /m.test(r.out), "rule files whose pointers all lead somewhere pass");
+// (a rule file is read only where it is a regular file of the project's own within the bound, a link inside the
+// project followed: else it fails, saying so, and nothing it leads to is read)
+if (process.platform !== "win32") {
+  const away = scratchDir("pointers-away-");
+  try {
+    fs.writeFileSync(path.join(away, "words.md"), "# Outside\n\nwords that stand outside the project\n");
+    const relink = (to, f = "docs/developing.md") => dir => { fs.rmSync(path.join(dir, f), { force: true }); fs.symlinkSync(to, path.join(dir, f)); execFileSync("git", ["add", "-A"], { cwd: dir, stdio: "ignore" }); };
+    r = run(FILES, { prepare: relink("AGENTS.md", "CLAUDE.md") });
+    ok(r.code === 0 && /^ok /m.test(r.out), "a rule file that is a link inside the project is read as the file it leads to", r.out);
+    for (const [to, what] of [["/dev/zero", "a device"], ["gone.md", "nowhere"], [path.join(away, "words.md"), "a file outside the project"]]) {
+      r = run(FILES, { prepare: relink(to) });
+      ok(r.code === 1 && mended(r.out) && /the rule file docs\/developing\.md is no regular file of the project's own/.test(r.out) && !/words that stand outside/.test(r.out), `a rule file that is a link to ${what} fails, saying its mend, and is not read`, r.out);
+    }
+  } finally { fs.rmSync(away, { recursive: true, force: true }); }
+}
 // (a project's own job that runs the check with nothing installed has the copy install the core's packages first, and
 // where that fails, the sync never turns it red: #1093, point 1)
 r = run(broken, { installed: false });
@@ -77,8 +92,11 @@ const inline = n => Array.from({ length: n }, (_, k) => `${"- ".repeat(k)}x`).jo
 const refuses = text => { try { read(text); return false; } catch { return true; } };
 ok([inline(2100), Array.from({ length: 250 }, (_, k) => `${"1. ".repeat(k)}x`).join("\n"), Array.from({ length: 250 }, (_, k) => `${"> - ".repeat(k)}x`).join("\n"), Array.from({ length: 60 }, (_, k) => `${"\t".repeat(k)}- x`).join("\n")].every(refuses) && !refuses(inline(90)) && !refuses(`${" ".repeat(300)}\n`), "markers written inline, numbered, mixed with quotes, and tabs are refused past the bound too, and a line of blanks nests nothing");
 ok(read(deepList(90)).blocks.length === 90, "a list nested 90 deep is still read");
+// (900 deep keeps the file under the mebibyte the check reads of a rule file, past which it is refused unread)
+r = run({ ...FILES, "docs/developing.md": `${FILES["docs/developing.md"]}\n${deepList(900)}\n` });
+ok(r.code === 1 && mended(r.out) && /docs\/developing\.md could not be read as Markdown \(line \d+ nests lists or quotes deeper than the reader follows/.test(r.out), "a rule file whose lists nest 900 deep fails the pointer check, naming the file and line, with its mend");
 r = run({ ...FILES, "docs/developing.md": `${FILES["docs/developing.md"]}\n${deepList(2000)}\n` });
-ok(r.code === 1 && mended(r.out) && /docs\/developing\.md could not be read as Markdown \(line \d+ nests lists or quotes deeper than the reader follows/.test(r.out), "a rule file whose lists nest 2000 deep fails the pointer check, naming the file and line, with its mend");
+ok(r.code === 1 && mended(r.out) && /docs\/developing\.md is no regular file of the project's own of at most 1 MiB/.test(r.out), "and one of 2000 deep, past that mebibyte, fails unread, with its mend");
 r = run(crlf(FILES));
 ok(r.code === 0 && /^ok /m.test(r.out), "the same files with a Windows checkout's line endings pass");
 for (const [files, ending] of [[broken, "either"], [crlf(broken), "a Windows"]]) {
@@ -177,6 +195,35 @@ try {
     g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "a link to a folder");
     t = check({ POINTERS_BASE: "HEAD" });
     ok(t.status === 0 && !/EISDIR/.test(t.out), "a link to a folder in a tool's folder is passed over, failing nothing", t.out);
+    // (a file past the bound where a tool's folder that is a link leads: noted where the base held it as it stands, failed
+    // where the pull request changes it)
+    put("docs/big/huge.md", `# Huge\n\n${"x".repeat((1 << 20) + 10)}\n`);
+    fs.symlinkSync("../docs/big", path.join(tools, ".kiro/agents"));
+    g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "a linked tool's folder with a large file");
+    t = check({ POINTERS_BASE: "HEAD" });
+    ok(t.status === 0 && /^note the rule file docs\/big\/huge\.md is no regular file .*the pull request's base held it/m.test(t.out), "a file past the bound where a linked tool's folder leads, which the base held as it stands, is noted and fails nothing", t.out);
+    put("docs/big/huge.md", `# Huge\n\n${"y".repeat((1 << 20) + 10)}\n`);
+    t = check({ POINTERS_BASE: "HEAD" });
+    ok(t.status === 1 && mended(t.out) && /FAIL: the rule file docs\/big\/huge\.md is no regular file/.test(t.out), "and one the pull request changes fails, saying its mend", t.out);
+    // (and a link there to a large file inside the project, both held by the base as they stand: noted)
+    put("docs/big/huge.md", `# Huge\n\n${"x".repeat((1 << 20) + 10)}\n`);
+    put("docs/large.md", `# Large\n\n${"z".repeat((1 << 20) + 10)}\n`);
+    fs.symlinkSync("../large.md", path.join(tools, "docs/big/to-large.md"));
+    g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "a link to a large file there");
+    t = check({ POINTERS_BASE: "HEAD" });
+    ok(t.status === 0 && /^note the rule file docs\/big\/to-large\.md is no regular file .*the pull request's base held it/m.test(t.out), "a link there to a large file, held by the base as it stands, is noted too, as git reads a link", t.out);
+    // (at a commit, each link of a chain to a tool's file is a tool's file too, its broken pointers keyed by it, as the
+    // work tree's reader lists it; and a file past the bound is read as empty there, as in the work tree)
+    put("docs/chain/end.md", "# End\n\nAs `docs/gone-chain.md` says.\n");
+    fs.symlinkSync("end.md", path.join(tools, "docs/chain/mid.md"));
+    fs.mkdirSync(path.join(tools, ".agent/rules"), { recursive: true }); fs.symlinkSync("../../docs/chain/mid.md", path.join(tools, ".agent/rules/c.md"));
+    put("docs/big/huge.md", `# Huge\n\nAs \`docs/gone-huge.md\` says.\n${"x".repeat((1 << 20) + 10)}\n`);
+    g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "a chain of links to a tool's file");
+    const at = spawnSync(process.execPath, [path.join(tools, "core/scripts/pointers.mjs"), "--tools-at", g("rev-parse", "HEAD").trim()], { cwd: tools, encoding: "utf8" });
+    let keys = [];
+    try { keys = JSON.parse(at.stdout).map(k => k.split("\t")[0]); } catch { /* (none read) */ }
+    ok(["docs/chain/mid.md", "docs/chain/end.md", ".agent/rules/c.md"].every(f => keys.includes(f)) && !keys.includes("docs/big/huge.md"),
+      "at a commit, a broken pointer in a tool's file reached through a chain of links is keyed by each link of it, and one in a file past the bound is not read", `${at.stdout}${at.stderr}`);
   }
 } finally { fs.rmSync(tools, { recursive: true, force: true }); }
 // the core's own run: there it fails

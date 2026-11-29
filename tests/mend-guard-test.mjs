@@ -1,5 +1,5 @@
 // Tests the guard each check's entry runs through and the watch on the hostile tests' runs (scripts/mend.mjs,
-// scripts/check-runs.mjs, scripts/check-runs-read.mjs; AGENTS.md, "A check that fails says the mend"; #1140): an error a check did not catch fails
+// scripts/check-runs.mjs, scripts/check-runs-read.mjs; core-changes/projects.md, "A check that fails says the mend"; #1140): an error a check did not catch fails
 // with its mend, a mend that names a script to run names one there from the folder the check ran in, and a run that
 // fails with no failure line, or one that says no mend, is a fault. tests/mend-test.mjs holds that each check starts
 // through the guard and each hostile test through the watch. Node's own modules.
@@ -20,8 +20,16 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
   fs.mkdirSync(path.join(at, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(at, "scripts/x.mjs"), "");
   const here = "FAIL: a. Mend: run node scripts/x.mjs, then commit.", gone = "FAIL: a. Mend: run `node core/scripts/x.mjs --write`.";
-  ok(mended(here, { from: at }) && !mended(gone, { from: at }) && mended(gone) && missing(gone, at).length === 1 && /core\/scripts\/x\.mjs/u.test(missing(gone, at)[0]),
-    "a mend naming a script there from the folder it ran in is mended; one naming a path not there is not, where the folder is given");
+  ok(mended(here, { from: at }) && !mended(gone, { from: at }) && !mended(gone) && missing(gone, at).length === 1 && /core\/scripts\/x\.mjs/u.test(missing(gone, at)[0]),
+    "a mend naming a script there from the folder it ran in is mended; one naming a path not there is not, and where the folder is not given it is the process's own (#1488)");
+  // (no folder given: the process's own, the one the check's own test runs it in)
+  const was = process.cwd();
+  process.chdir(at);
+  try { ok(mended(here) && !mended(gone), "where no folder is given, a mend's path is read from the process's own folder (#1488)"); } finally { process.chdir(was); }
+  const abs = `FAIL: a. Mend: run node ${path.join(at, "scripts", "x.mjs").replace(/\\/gu, "/")} now.`;
+  ok(!mended("FAIL: a. Mend: run node /no/such/x.mjs now.", { from: at }) && !mended('FAIL: a. Mend: run node "core/scripts/gone.mjs" now.', { from: at })
+    && !mended("FAIL: a. Mend: run node 'core/scripts/gone.mjs' now.", { from: at }) && mended(abs, { from: at }) && mended('FAIL: a. Mend: run node "scripts/x.mjs" now.', { from: at })
+    && missing("FAIL: a. Mend: run node /no/such/x.mjs now.", at).length === 1, "an absolute or quoted path after node is read as a relative one is (#1488)");
   ok(mended("FAIL: a. Mend: run `if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi`.", { from: at })
     && mended("FAIL: a. Mend: run node <the core's path>scripts/x.mjs, or node ${dir}scripts/y.mjs.", { from: at })
     && mended("FAIL: a. Mend: run node scripts/x.mjs.", { from: at }) && mended("note node core/scripts/gone.mjs\nFAIL: a. Mend: do it here.", { from: at }),
@@ -35,6 +43,25 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
     && mended(unknown("scripts/a.mjs", "a string thrown\nits second line")) && mended(unknown("scripts/a.mjs", new Error(""))),
     "an error not caught is worded as a failure with its mend, of any kind and with any message");
   ok(unknown("scripts/a.mjs", new Error("FAIL: b. Mend: do this here.")) === "FAIL: b. Mend: do this here.", "an error whose message is a mended failure is said as it stands");
+  // (an error naming a script that is not there is worded as an unknown error, its mend read as any is, #1538)
+  const gone = unknown("scripts/a.mjs", new Error("FAIL: b. Mend: run node core/scripts/gone.mjs."));
+  ok(/^FAIL: scripts\/a\.mjs stopped on an error it does not know: FAIL: b\./mu.test(gone), "an error whose message is a mended failure naming a script not there is worded as an unknown error");
+  // (where the process's folder cannot be read, a mend that names a script to run is not mended and unknown() still
+  // words its failure; one that names none is read as it stands, the folder never asked, #1546)
+  // (a folder in use cannot be removed on Windows, so the case is for the others, and says it was skipped there)
+  if (process.platform !== "win32") {
+    const at = scratchDir("mend-unknown-"), was = process.cwd(), runs = "FAIL: b. Mend: run node scripts/x.mjs.", plain = "FAIL: b. Mend: do this here.";
+    let named = "", said = "", read = false;
+    try {
+      process.chdir(at);
+      fs.rmSync(at, { recursive: true, force: true });
+      named = unknown("scripts/a.mjs", new Error(runs));
+      said = unknown("scripts/a.mjs", new Error(plain));
+      read = !mended(runs) && mended(plain) && mended("FAIL: b. Mend: run node scripts/mend.mjs.", { from: fileURLToPath(new URL("..", import.meta.url)) });
+    } finally { process.chdir(was); }
+    ok(read && /^FAIL: scripts\/a\.mjs stopped on an error it does not know: FAIL: b\./u.test(named) && said === plain,
+      "where the process's folder cannot be read, a mend naming a script to run is not read as mended and unknown() words it as an unknown error; one naming none is said as it stands");
+  } else console.log("skip where the process's folder cannot be read: a folder in use cannot be removed on Windows");
   const hostile = unknown("scripts/a.mjs", new Error("bad https://u:p@h.invalid/x\n::warning::x")), passed = unknown("scripts/a.mjs", new Error("FAIL: c. Mend: do it now.\n::error::y"));
   ok(mended(hostile) && mended(passed) && !/u:p@/u.test(hostile) && !/^\s*::/mu.test(hostile) && !/^\s*::/mu.test(passed),
     "an error's words are printed as the log reads text alone: no address's sign-in, and no workflow command at a line's start");

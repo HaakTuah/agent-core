@@ -8,9 +8,10 @@
 // fresh start, are listed apart, advised, standing in the way of nothing (the core's part of AGENTS.md and CLAUDE.md,
 // which the sync writes, stands in the way where it differs); and what it could not read, and the checks that
 // read nothing here, it says, counted neither way. It
-// reports and fails nothing (AGENTS.md of the core, "Nothing locks a project"), and each part keeps its own check where
+// reports and fails nothing (core-changes/projects.md of the core, "Nothing locks a project"), and each part keeps its own check where
 // it stands. The sync prints its line at its end (sync.mjs, beside this file). Reads only, and writes nothing in the
-// project. Git, tar, gh where pure-sync.mjs asks whose account holds the repository, and
+// project. On a sync's branch whose head is not shown to come from the project's own repository (own-head.mjs), it
+// runs nothing of the sync's. Git, tar, gh where it and pure-sync.mjs ask of the head and whose account holds the repository, and
 // Node's own modules.
 //
 //   node core/scripts/attached.mjs                    from a project's root: the line, then what stands in the way
@@ -27,11 +28,18 @@ import { MANIFEST, readCore } from "./core-path.mjs";
 import { BLOCKS } from "./core-owned.mjs";
 import { differences, fresh, kind } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
+import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
 import { fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
-import { plain } from "./step-checks.mjs";
+import { copyRefused, outside } from "./copy-runs.mjs";
+import { plain, shown } from "./step-checks.mjs";
 import { notDone, project } from "./steps.mjs";
+import { lookOnlyOnPath } from "./workflow-run.mjs";
+
+// (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone, before
+// anything runs: workflow-run.mjs)
+lookOnlyOnPath();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const git = (root, args, env = process.env, input) => execFileSync("git", args, { cwd: root, env, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
@@ -81,17 +89,20 @@ function copyAgainstPin(root, bare, why, said) {
 }
 
 // The pointers, as pointers.mjs reads them in a project: each that fails, and each it lists as leading nowhere. (The
-// copy's pointers.mjs runs only where this script is that copy's, or the copy was found whole at its pin: one run from
-// a clone never runs a copy that was changed.)
+// copy's pointers.mjs runs only where it lies in the project and was found whole at its pin, or where copy-runs.mjs
+// lets it run: one run from a clone never runs a copy that was changed.)
 function pointers(root, at, whole, said) {
-  const real = f => { try { return fs.realpathSync(f); } catch { return null; } };
-  if (!whole && real(HERE) !== real(path.join(root, at, "scripts"))) return said.unread("the pointers", `${at} was not found whole at its pin, and this script is not that copy's, so its pointers.mjs was not run`);
-  const r = spawnSync(process.execPath, [path.join(root, at, "scripts", "pointers.mjs")], { cwd: root, env: { ...process.env, POINTERS_BASE: "" }, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
+  // (the copy's scripts folder by its real place, which node is then given, so it runs the file judged here and never
+  // reads the links on its way again)
+  const refused = outside(root, at) ?? (whole ? null : copyRefused(root, at, `run this from the project's copy, \`node ${shown(at)}scripts/attached.mjs\`, or put the copy back whole at its pin: take back each change to it, or delete it and run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`)`));
+  if (refused) return said.unread("the pointers", `${whole ? "" : `${shown(at)} was not found whole at its pin; `}${refused}`);
+  const scripts = fs.realpathSync.native(path.join(root, at, "scripts"));
+  const r = spawnSync(process.execPath, [path.join(scripts, "pointers.mjs")], { cwd: root, env: { ...process.env, POINTERS_BASE: "" }, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
   const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map(l => l.replace(/^::warning::/u, ""));
   const notRun = lines.find(l => l.startsWith("The pointer check did not run:"));
   if (notRun) return said.unread("the pointers", notRun);
   const fails = lines.filter(l => l.startsWith("FAIL: "));
-  if (r.status !== 0 && !fails.length) return said.unread("the pointers", `${at}scripts/pointers.mjs stopped: ${firstLine(r.stderr || r.stdout)}`);
+  if (r.status !== 0 && !fails.length) return said.unread("the pointers", `${shown(`${at}scripts/pointers.mjs`)} stopped: ${firstLine(r.stderr || r.stdout)}`);
   for (const l of fails) said.way("a pointer", l.slice("FAIL: ".length));
   for (const l of lines.filter(l => /^note a broken pointer in an agent tool's file: |^note .*\(read, and not found: /u.test(l)))
     said.way("a pointer", `${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^)]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
@@ -153,33 +164,32 @@ export function sideOf(root, at, bare, { pin, main }, said) {
   const releases = releasesIn(bare);
   if (releases.some(r => r.sha === pin)) return pin;
   // (a commit of main past the newest release is the one a release's trial syncs to, before it is cut: #1245, point 7)
-  if (past(pin, "refs/heads/main", bare) && (!releases.length || past(releases[0].sha, pin, bare))) return said.unread("the sync", `it moves the copy to ${pin.slice(0, 7)}, a commit of the core's main past its newest release, not yet a release: in a release's trial on a copy of a project (the core's AGENTS.md, "Each release is tried on a real project first") the trial asks its own reading, \`node <a clone of the core at ${pin.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${pin}\` (#1261), which proves no merge, and nothing else is to be done; elsewhere, sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named. pure-sync.mjs was not run`), null;
+  if (past(pin, "refs/heads/main", bare) && (!releases.length || past(releases[0].sha, pin, bare))) return said.unread("the sync", `it moves the copy to ${pin.slice(0, 7)}, a commit of the core's main past its newest release, not yet a release: in a release's trial on a copy of a project (the core's core-changes/releases.md, "Each release is tried on a real project first") the trial asks its own reading, \`node <a clone of the core at ${pin.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${pin}\` (#1261), which proves no merge, and nothing else is to be done; elsewhere, sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named. pure-sync.mjs was not run`), null;
   return said.way("the sync", `it moves the copy to ${pin.slice(0, 7)}, which is no release of the core, and the project follows the releases. Mend: sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named`), null;
 }
 
-// The core at `side`, unpacked into `dir`, its packages those of the copy where the two lock files are the same, else
-// installed by its own install script. (The copy's installed files are the branch's, so what it then finds is a report,
-// never floor rule 8's proof, which pure-sync.mjs gives run from the core's own checkout.)
-function unpack(root, at, bare, side, dir) {
+// The core at `side`, unpacked into `dir`, its packages installed by its own install script from its own lock files,
+// never taken from beside the copy, whose folders a branch can fill; true where that install passed. (What it then
+// finds is a report, never floor rule 8's proof, which pure-sync.mjs gives run from the core's own checkout.)
+function unpack(bare, side, dir) {
   fs.mkdirSync(dir);
   untar(dir, inBare(bare, ["archive", side], { encoding: "buffer", maxBuffer: 1 << 28 }));
-  for (const install of [".packages", ".packages/parser"]) {
-    const lock = f => { try { return fs.readFileSync(path.join(f, install, "package-lock.json"), "utf8"); } catch { return null; } };
-    const mine = path.join(root, at, install, "node_modules");
-    if (lock(dir) !== null && lock(dir) === lock(path.join(root, at)) && fs.existsSync(mine)) fs.symlinkSync(mine, path.join(dir, install, "node_modules"), "junction");
-  }
-  if (!fs.existsSync(path.join(dir, ".packages", "node_modules"))) spawnSync(process.execPath, [path.join(dir, "scripts", "install.mjs"), "all"], { encoding: "utf8", timeout: 600000 });
+  return spawnSync(process.execPath, [path.join(dir, "scripts", "install.mjs"), "all"], { cwd: dir, encoding: "utf8", timeout: 600000 }).status === 0;
 }
 
 // On a sync's branch, pure-sync.mjs from the core's side (sideOf), each line it finds not pure in the way.
 function pureSync(root, at, bare, why, tmp, said) {
   const sync = syncBranch(root);
   if (!sync) return;
+  // (a head shown to come from the repository itself, before the core's side is unpacked or anything run: own-head.mjs)
+  const seen = headFrom(git(root, ["rev-parse", "HEAD"]), root);
+  if (!seen.own) return seen.foreign ? said.way("the sync", seen.why) : said.unread("the sync", seen.why);
   if (!bare) return said.unread("the sync", `the core could not be fetched${why}, so pure-sync.mjs was not run from the core's side`);
   const side = sideOf(root, at, bare, sync, said);
   if (!side) return;
   const dir = path.join(tmp, "side");
-  unpack(root, at, bare, side, dir);
+  // (the installer's own words left out, as the sync leaves them out: a line of them can name a path on this machine)
+  if (!unpack(bare, side, dir)) return said.unread("the sync", `the core's side, ${side.slice(0, 7)}, could not install its packages (its scripts/install.mjs stopped or ran past ten minutes), so pure-sync.mjs was not run from it. Mend: run this again; where it stops again, run that install in a clone of the core at ${side.slice(0, 7)}, \`node <the clone>/scripts/install.mjs all\`, which says why`);
   const r = spawnSync(process.execPath, [path.join(dir, "scripts", "pure-sync.mjs")], { cwd: root, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
   if (r.status === 0) return;
   const notPure = String(r.stdout ?? "").split("\n").filter(l => l.startsWith("  NOT PURE ")).map(l => l.slice("  NOT PURE ".length));

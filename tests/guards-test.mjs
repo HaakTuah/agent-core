@@ -7,7 +7,7 @@
 //   node tests/guards-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { DEEPEST, aCommit, aRepository, inProject, asText, leadsOut, logged, loggedAlone, loggedCause, noSignIn, noSignInWhole, oneLine, quotedAlone, seen, tooDeep, unrooted } from "../scripts/guards.mjs";
+import { DEEPEST, aCommit, aLogin, aRepository, firstLink, inProject, asText, leadsOut, liesOutside, linkedOut, logged, loggedAlone, loggedCause, noSignIn, noSignInWhole, oneLine, quotedAlone, seen, tooDeep, unfolded, unrooted } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -34,9 +34,46 @@ try {
   ok((!fileLink || leadsOut(project, path.join(project, "out.json"))) && leadsOut(project, path.join(project, "away", "other.json")), "a file reached through a link out of the project, at the file or a folder on its way, leads out");
   ok(!leadsOut(project, path.join(project, "none.json")) && !leadsOut(project, path.join(project, "inner", "new", "x.json")), "a path that does not stand yet, under a folder of the project's, does not lead out");
   ok(leadsOut(project, path.join(project, "away", "new.json")) && leadsOut(project, path.join(project, "away", "deeper", "new.json")), "a path that does not stand yet, under a folder linked out of the project, leads out");
+  fs.mkdirSync(path.join(elsewhere, "deep")); fs.writeFileSync(path.join(project, "up-to.json"), "here"); fs.writeFileSync(path.join(elsewhere, "up-to.json"), "away");
+  fs.symlinkSync(path.join(elsewhere, "deep"), path.join(project, "far"), "junction");
+  // (a link whose text, written as is, steps back by a `..` after a folder link out of the project: it leads out where
+  // the system reads it from the folder the link reached, as Linux and macOS do, and stays inside where it reads it by
+  // its spelling)
+  let upLink = true;
+  try { fs.symlinkSync(["far", "..", "up-to.json"].join(path.sep), path.join(project, "up.json")); } catch { upLink = false; }
+  ok(!upLink || leadsOut(project, path.join(project, "up.json")) === (fs.readFileSync(path.join(project, "up.json"), "utf8") === "away"),
+    "a link whose text steps back by a `..` after a folder link out of the project leads out exactly where the system reads it outside, though its spelling stays inside");
+  // (the same `..` in the path given, written as is, never joined: a read of it leads where the link's would)
+  const given = ["far", "..", "up-to.json"].join(path.sep), was = process.cwd(), readOut = fs.readFileSync(`${project}${path.sep}${given}`, "utf8") === "away";
+  try {
+    process.chdir(project);
+    ok([`${project}${path.sep}${given}`, given].every(at => leadsOut(project, at) === readOut) && leadsOut(".", ["far", "..", "new.json"].join(path.sep)) === readOut,
+      "a path given with a `..` after a folder link out of the project leads out exactly where a read of it leads outside, also where it does not stand yet, though its spelling stays inside");
+    ok([["nowhere", "..", "..", "elsewhere", "new.json"], ["inner", "nowhere", "..", "..", "..", "elsewhere"], ["nowhere", ".", "new.json"]].every(parts => leadsOut(project, parts.join(path.sep))),
+      "a path whose `..` or `.` stands after a part that does not stand leads out, since a write that makes its folders could follow it out of the project");
+    // (a `..` after a part that does not stand is left out here: Windows folds it by its spelling, so there it lies outside)
+    ok(!liesOutside(project, ["nowhere", ".", "new.json"].join(path.sep)) && liesOutside(project, path.join(elsewhere, "new.json"))
+      && liesOutside(project, path.join(project, "away", "new.json")) && !liesOutside(project, path.join(project, "inner", "own.json")) && !liesOutside(path.join(project, "gone"), elsewhere),
+      "yet it does not surely lie outside: a check that allows only what lies outside refuses it, as it refuses a path inside and any path against a root that is not there, and allows one outside, also through a folder link");
+    ok(firstLink(["away", "other.json"].join(path.sep)) === "away" && firstLink(["inner", "own.json"].join(path.sep)) === null && firstLink(["away", "nothere", "x"].join(path.sep)) === "away" && firstLink(["nothere", "x"].join(path.sep)) === null,
+      "the first link on a path's way is the one named, none where the path holds no link or stops before one");
+    if (process.platform === "win32") {
+      const drive = project.slice(0, 2), other = drive.toUpperCase() === "C:" ? "D:" : "C:";
+      ok(unfolded(`${drive}inner\\own.json`) === path.join(project, "inner", "own.json") && !leadsOut(project, `${drive}inner\\own.json`) && leadsOut(project, `${drive}away\\other.json`) && leadsOut(project, `${other}own.json`),
+        "a drive's path with no folder after the drive is read from that drive's own folder, where it stays inside or leads out through a link, and on another drive leads out");
+    }
+  } finally { process.chdir(was); }
   if (fileLink) {
     fs.symlinkSync(path.join(elsewhere, "gone.json"), path.join(project, "dangling.json"));
-    ok(leadsOut(project, path.join(project, "dangling.json")), "a link that leads nowhere leads out");
+    ok(leadsOut(project, path.join(project, "dangling.json")) && leadsOut(project, `${path.join(project, "dangling.json")}${path.sep}`) && !liesOutside(project, path.join(project, "dangling.json", "x.json")),
+      "a link that leads nowhere leads out, also named with a separator at its end, yet does not surely lie outside, nor does a path under it");
+    fs.symlinkSync(path.join(elsewhere, "other.json"), path.join(project, "..x.json"));
+    const was = process.cwd();
+    try {
+      process.chdir(project);
+      ok(linkedOut("out.json") && linkedOut("..x.json") && linkedOut(path.join(project, "..x.json")), "a path named inside the folder run from, a name that opens with two dots included, leads out through a link");
+      ok(!linkedOut("inner/own.json") && !linkedOut(path.join(elsewhere, "other.json")) && !linkedOut("../elsewhere/other.json"), "one that stays inside, or one named outside the folder, does not");
+    } finally { process.chdir(was); }
   }
   ok(unrooted(`ENOENT: open '${path.join(project, "core-manifest.md")}'`, project) === `ENOENT: open '.${path.sep}core-manifest.md'`, "a message names the project's place as \".\"", unrooted(path.join(project, "core-manifest.md"), project));
   ok(!unrooted(`at '${project.replace(/\\/gu, "/")}' and ${project}`, project).includes(tmp), "in each spelling of the place", unrooted(`at '${project.replace(/\\/gu, "/")}' and ${project}`, project));
@@ -66,6 +103,7 @@ for (let i = 0; i < DEEPEST; i++) at = [at];
 ok(!tooDeep(at) && tooDeep([at]), `nesting is bounded at ${DEEPEST} objects and lists`);
 
 ok(["owner/name", "own-er/na.me_1"].every(aRepository) && !["../..", "o/..", "./n", "o/n/x", "o", "o/n x", "", undefined].some(aRepository), "a repository is named as <owner>/<name>, neither part dots alone");
+ok(["example-writer", "A1", "a".repeat(39)].every(aLogin) && !["-example", "a".repeat(40), "example/../writer", "example writer", "example-app[bot]", "", undefined].some(aLogin), "a login is a letter or digit, then up to 38 letters, digits or hyphens, and nothing else");
 ok(aCommit("0123456789abcdef0123456789abcdef01234567") && !["0123456", "0123456789ABCDEF0123456789ABCDEF01234567", "../../x", undefined].some(aCommit), "a commit is named by forty hexadecimal digits alone");
 
 const text = "Shown first\n<!-- hidden one -->\n```\nhidden in a fence\n```\n~~~~\nhidden too\n~~~\nstill hidden\n~~~~\nshown <!-- hidden\nhidden -->shown again\n<!-- never closed\nhidden";

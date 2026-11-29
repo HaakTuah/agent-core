@@ -35,6 +35,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { aLogin } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { writersOf } from "./security-review.mjs";
@@ -89,7 +90,6 @@ const aText = v => v === null || (typeof v === "string" && v.length <= 1 << 20);
 // author association (MEMBER, COLLABORATOR) proves no right to write, and no app is one: what an app writes can carry
 // an outsider's words, Dependabot's the release notes of another publisher, Codex's a fork's pull request it reviews,
 // and GitHub's own job those of an issue or comment that started a project's workflow.
-const aLogin = v => typeof v === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u.test(v);
 export function writersAmong(repo, logins, gh = ghApi) {
   const rights = [];
   for (const login of new Set(logins.filter(aLogin))) { try { rights.push(JSON.parse(gh(`repos/${repo}/collaborators/${login}/permission`))); } catch {} }
@@ -243,7 +243,7 @@ function canonical(at, gh) {
 // however late it runs.
 const privateRun = env => `the owner, in a terminal of the owner's own with gh signed in as the owner, runs \`node ${env.CORE_AT ?? "core/"}scripts/issue-terms.mjs --private --days 36500 --terms-file <a file of the terms, kept outside the repository>\` (a session the owner works with may run it given that path alone; the list is never typed into a chat), which takes out what this could not and names there alone each text whose earlier versions hold a term; the owner deletes those versions by hand (the text's "edited" menu).`;
 
-// The issue that tells the owner the private run is due, since only the owner can delete a kept version (AGENTS.md,
+// The issue that tells the owner the private run is due, since only the owner can delete a kept version (core-changes/projects.md,
 // "Nothing locks a project": what only the owner can do is reported and labelled needs-owner): one, kept open by its
 // title among the open issues labelled by:look and needs-owner that this job or the owner opened; its body the
 // counts and the run alone, never a text or an address. The job never closes it: the owner, or the session that runs the

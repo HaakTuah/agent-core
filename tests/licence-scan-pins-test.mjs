@@ -104,9 +104,9 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 
 
 
-// A fetch the scan has come to read, standing unaudited at the pull request's base, is reported and passes (AGENTS.md,
-// "Nothing locks a project"; #1074); one the pull request adds or changes, on its line or one it runs on to, or whose
-// entry it takes out, fails, saying the mend, and so does any with no base to read.
+// A fetch the scan has come to read, unaudited at the pull request's base, is reported and passes ("Nothing locks a
+// project", core-changes/projects.md; #1074); one the PR adds or changes, on its line or one it runs on to,
+// or whose entry it takes out, fails, saying the mend, and so does any with no base to read.
 {
   const dir = scratchDir("licence-fetch-base-");
   const env = { ...process.env, GIT_CONFIG_GLOBAL: path.join(dir, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
@@ -210,7 +210,9 @@ const scratchRepo = (prefix) => {
     let r = licenceCheck(config, dir, "HEAD", config);
     ok(!stands(r.failures, "NPM-SHRINKWRAP.JSON") && stands(r.reports, "NPM-SHRINKWRAP.JSON"), "a twin of another case that stood at the base is reported", JSON.stringify(r));
     ok(stands(licenceCheck(config, dir, null, config).failures, "NPM-SHRINKWRAP.JSON"), "and with no base to read it against it fails");
-    for (const f of ["Package-Lock.json", "NPM-SHRINKWRAP.JSON"]) {
+    // (on a file system that folds case, NPM-SHRINKWRAP.JSON and npm-shrinkwrap.json are one file, so no twin of the second stands)
+    const folds = fs.existsSync(path.join(dir, "npm-shrinkwrap.json"));
+    for (const f of ["Package-Lock.json", "NPM-SHRINKWRAP.JSON"].filter((n) => !(folds && n === "NPM-SHRINKWRAP.JSON"))) {
       put(f, JSON.stringify({ lockfileVersion: 3, packages: {} })); put("npm-shrinkwrap.json", "{}"); git("commit", "-q", "-m", f);
       ok(stands(licenceCheck({ ...config, lockfiles: [f] }, dir, "HEAD^1", { ...config, lockfiles: [f] }).failures, "npm-shrinkwrap.json"), `${f} beside npm's own shrinkwrap file fails as before`);
       git("reset", "-q", "--hard", "HEAD^1");

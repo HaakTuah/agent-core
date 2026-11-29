@@ -1,11 +1,11 @@
-// The trial of a release on a real project before it is cut (#1084; AGENTS.md, "A release is cut on the owner's word"):
+// The trial of a release on a real project before it is cut (#1084; core-changes/releases.md, "A release is cut on the owner's word"):
 // a run of check.mjs --verdicts before an update set beside one after it, the record of the trial, which holds counts
 // alone, and what that record says of the release release.mjs would cut. Git and Node's own modules only.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { leadsOut } from "./guards.mjs";
+import { aRepository, liesOutside } from "./guards.mjs";
 import { answersOf, syncCounts, syncFormed, syncSaid, syncsIn } from "./trial-sync.mjs";
 import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
 
@@ -21,7 +21,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // A run of check.mjs --verdicts before an update set beside one after it, each job by its place, in a class of COUNTS
 // (#1245, point 10): passed both; fixed after, failed before; failed both, standing before the update; failed after,
 // where it passed before, the update's; failed after alone, where it did not run before, the update's too, since a check
-// it adds may not fail what stood (AGENTS.md, "Nothing locks a project"); stopped after, behind another's failure,
+// it adds may not fail what stood (core-changes/projects.md, "Nothing locks a project"); stopped after, behind another's failure,
 // which measured nothing of it (point 2), where it ran before (`ranThen`), and stopped in neither run where it did not
 // (#1257); ran after alone, passed; ran before alone, passed, and failed before alone,
 // which an update may fold into another's steps; and unrun after, on another system or wanting a program this machine
@@ -106,7 +106,7 @@ export const RUNS = "as the trial's brief, which `node scripts/trial-brief.mjs <
 export function trialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
-  const again = `try the release on a copy of a project that takes the core and whose owner allows it, before the release workflow is started, as AGENTS.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`node scripts/release.mjs --trial <the commit tried> <before> <after> --sync <the reading> --draft <the draft's reading>\` (\`--trial <the commit>\` alone where no project allows one), in a pull request of its own; then start the release again`;
+  const again = `try the release on a copy of a project that takes the core and whose owner allows it, before the release workflow is started, as core-changes/releases.md says ("A release is cut on the owner's word"): ${RUNS}; record it with \`node scripts/release.mjs --trial <the commit tried> <before> <after> --sync <the reading> --draft <the draft's reading>\` (\`--trial <the commit>\` alone where no project allows one), in a pull request of its own; then start the release again`;
   if (!formed(r)) return { said: `The trial on a real project has not run for ${sha.slice(0, 7)}: ${TRIAL} ${r === null ? "is not there or cannot be read" : "is in no form this script writes"}.`, held: `the trial on a real project has not run for ${sha.slice(0, 7)}. Mend: ${again}` };
   let more;
   try { git(["merge-base", "--is-ancestor", r.commit, sha]); more = git(["diff", "--no-renames", "--name-only", r.commit, sha]).split("\n").map(f => f.trim()).filter(f => f && f !== TRIAL); } catch { more = null; }
@@ -134,8 +134,9 @@ const trialSaid = r => (r.projects === 0
 
 // How many of the owner's own projects take the core, as scripts/state-report.mjs --projects lists them (a line each,
 // another owner's named as such), or null where it could not read them.
+export const stateReportArgs = (named = []) => ["--projects", ...named.flatMap(n => ["--repo", n])];
 function ownProjects(named = []) {
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), "--projects", ...named.flatMap(n => ["--repo", n])], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "state-report.mjs"), ...stateReportArgs(named)], { encoding: "utf8" });
   if (r.status !== 0) return null;
   return ownCount(r.stdout);
 }
@@ -151,8 +152,8 @@ export const ownCount = printed => printed.split("\n").filter(l => /^- (`[^`]+`|
 function argsRefused(sha, files, syncs, drafts, repoWhy) {
   if (repoWhy) return repoWhy;
   if (!/^[0-9a-f]{40}$/.test(sha ?? "") || files.length % 2) return `--trial needs the full SHA of the commit tried, then for each project tried the file check.mjs --verdicts wrote before the update and the one it wrote after, each pair followed by \`--sync\` and the file that holds what pure-sync.mjs --trial printed of its sync (${RUNS}); no file where no project allowed a trial`;
-  const inside = [...files, ...syncs.filter(Boolean), ...drafts.filter(d => d?.file).map(d => d.file)].find(f => !leadsOut(ROOT, f));
-  return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed: write the runs' verdicts to a scratch folder outside every repository, and give those files` : null;
+  const inside = [...files, ...syncs.filter(Boolean), ...drafts.filter(d => d?.file).map(d => d.file)].find(f => !liesOutside(ROOT, f));
+  return inside ? `${inside} lies in the core's own repository, where a project's job names could be committed, or where a link on its way leads cannot be told: write the runs' verdicts to a scratch folder outside every repository, and give those files` : null;
 }
 
 // Why the owner's own projects, as state-report.mjs --projects found them (`own`, null where it could not), refuse a
@@ -178,7 +179,7 @@ function pairsOf(files) {
 // the owner's projects from where gh lists none; #1598), and the rest, or { why } one names no repository.
 function reposIn(all) {
   const named = all.filter((a, i) => all[i - 1] === "--repo"), given = all.filter((a, i) => a !== "--repo" && all[i - 1] !== "--repo");
-  const bad = all.at(-1) === "--repo" || !named.every(n => /^[\w-]+\/[\w.-]+$/.test(n) && !/\/\.+$/.test(n));
+  const bad = all.at(-1) === "--repo" || !named.every(aRepository);
   return { named, given, why: bad ? "--repo takes an <owner>/<name> of a repository, each. Mend: give each repository as its owner and name, joined by a slash" : undefined };
 }
 

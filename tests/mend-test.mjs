@@ -1,5 +1,5 @@
 // Tests what a failure of a check says (mend.mjs), and holds that each check of the core has a test that reads its
-// failures for their mend (AGENTS.md, "A check that fails says the mend"; #254): every script a workflow of the core or
+// failures for their mend (core-changes/projects.md, "A check that fails says the mend"; #254): every script a workflow of the core or
 // of the starter kit names, and every workflow with a step that fails by itself, is a check below with its test, or is
 // listed with why it fails no pull request; and each check's test calls mended() of mend.mjs. A new check, or a test
 // that stops reading the mend, fails here. It holds too that each file git tracks is claimed by a line of the inventory
@@ -13,8 +13,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { failures, mended, unmended } from "../scripts/mend.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { failures, mended, named as scriptNamed, unmended } from "../scripts/mend.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -59,6 +59,7 @@ const CHECKS = {
   "scripts/general.mjs": "tests/general-test.mjs",
   "scripts/pattern.mjs": "tests/pattern-test.mjs",
   "scripts/own-modules.mjs": "tests/own-modules-test.mjs",
+  "scripts/tests-named.mjs": "tests/tests-named-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
@@ -273,6 +274,11 @@ for (const f of hostile) {
 }
 const answerFaults = [...ANSWERS].filter(a => a in CHECKS || !fs.existsSync(path.join(root, a)));
 ok(answerFaults.length === 0, `each proof whose exit code is its answer is there and no check${answerFaults.length ? `: not so for ${answerFaults.join(", ")}. Mend: take it out of ANSWERS in scripts/check-runs-read.mjs` : ""}`);
+
+{ // a script in a folder named with two dots is under the folder it runs in
+  const here = scriptNamed(pathToFileURL(path.join(process.cwd(), "..x", "s.mjs")));
+  ok(here === "..x/s.mjs", "a script in a folder whose name starts with two dots is named from where it runs", here);
+}
 
 console.log(`${count - failed} of ${count} passed`);
 if (failed) process.exitCode = 1;

@@ -14,7 +14,7 @@
 // another kind holds (a feed of NuGet's older form) is left to the check after the restore, and said so; a tool, which
 // no restore brings, fails there. A tool's file has no content hash to hold it to: it is the one the registry, or the
 // first source that holds it, gives. What is wrong with a tool the pull request's base already held at that version,
-// never read before this release, is reported and passes (the core's AGENTS.md, "Nothing locks a
+// never read before this release, is reported and passes (the core's core-changes/projects.md, "Nothing locks a
 // project"). Node's own modules only; the network for the registry and the sources named, eight files at a time. It
 // writes only into the folder it is given.
 //
@@ -238,7 +238,7 @@ function reader(root, failures) {
   return (f) => {
     if (!texts.has(f)) {
       const bytes = readProject(root, f);
-      if (bytes === NOT_A_FILE) failures.push(`${f} is ${NOT_A_FILE_IS}, and this check reads none. Mend: make it a file of the project's own`);
+      if (bytes === NOT_A_FILE) failures.push(`${f} is ${NOT_A_FILE_IS}, and this check reads none. Mend: make it a file of the project's own, within that bound`);
       texts.set(f, bytes === NOT_A_FILE ? null : bytes?.toString("utf8") ?? "");
     }
     return texts.get(f);
@@ -394,7 +394,7 @@ if (guard(import.meta.url)) {
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
     mkdirSync(into, { recursive: true });
     const base = baseOf(root);
-    result = await fetchAll(loadConfig(configPath), root, tracked, into, undefined, { base, baseConfig: configAt(root, base, configPath) });
+    result = await fetchAll(loadConfig(configPath, root), root, tracked, into, undefined, { base, baseConfig: configAt(root, base, configPath) });
   } catch (e) { fail(e.message); }
   const { out, err } = printed(result);
   for (const line of out) console.log(line);
