@@ -2,9 +2,11 @@
 // as a builder's turn ends, it refuses the end once where the session's record shows its pull request put on
 // auto-merge and no check-in set since, so the builder stays to report the merge to the session that started it.
 // What it reads is the record alone (Claude Code's transcript, whose path the hook is given), never the host:
-// - auto-merge on: the last call that turned it on with no error (the GitHub tool's `enable_pr_auto_merge`, or
-//   `gh pr merge --auto` in a shell), with no call after it that turned it off (`disable_pr_auto_merge`,
-//   `gh pr merge --disable-auto`) or merged the pull request (`merge_pull_request`), each with no error;
+// - auto-merge on: the last call that turned it on with no error (the GitHub tool's `enable_pr_auto_merge`, or in a
+//   shell `gh pr merge --auto` or a cloud session's `gh api -X PUT .../pulls/<n>/ccr/auto_merge`), with no call after
+//   it that turned it off (`disable_pr_auto_merge`, `gh pr merge --disable-auto`, `-X DELETE` on that path) or merged
+//   the pull request (`merge_pull_request`, `gh pr merge` with neither flag, `gh api -X PUT .../pulls/<n>/merge`), each
+//   with no error;
 // - a check-in: a `send_later` call after it with no error, or a subscription to the pull request's activity
 //   (`subscribe_pr_activity`) standing at the end, whenever it was taken, since it wakes the builder until it is ended
 //   (`unsubscribe_pr_activity`);
@@ -39,11 +41,22 @@ export const WHY = `This session's record shows its pull request put on auto-mer
 const short = name => (typeof name === "string" ? name.split("__").pop() : "");
 const words = content => (typeof content === "string" ? content : Array.isArray(content) ? content.filter(b => b?.type === "text").map(b => String(b.text ?? "")).join("\n") : "");
 
-// What a shell command does to auto-merge: "on", "off", or null.
+// What one command of a shell's line does to auto-merge: "on", "off", or null. gh's own (`gh pr merge --auto`, and
+// `--disable-auto` or a merge with neither), and the REST calls a cloud session makes through its proxy
+// (tasks/github-calls.md): PUT or DELETE on `pulls/<n>/ccr/auto_merge`, and PUT on `pulls/<n>/merge`, a merge.
+function one(command) {
+  if (/\bgh\s+pr\s+merge\b/u.test(command)) return /--auto\b/u.test(command) ? "on" : "off";
+  const at = /\bgh\s+api\b.*\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/u.exec(command)?.[1];
+  const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u.exec(command)?.[1]?.toUpperCase();
+  if (!at) return null;
+  if (at === "merge") return method === "PUT" ? "off" : null;
+  return method === "PUT" ? "on" : method === "DELETE" ? "off" : null;
+}
+// What a shell's line does to auto-merge, its commands read in order (split at ;, &&, || and |, and at each line's
+// end): the last that does anything, or null.
 function shell(command) {
-  if (typeof command !== "string" || !/\bgh\s+pr\s+merge\b/u.test(command)) return null;
-  if (/--disable-auto\b/u.test(command)) return "off";
-  return /--auto\b/u.test(command) ? "on" : null;
+  if (typeof command !== "string") return null;
+  return command.split(/&&|\|\||[;|\n]/u).map(one).filter(Boolean).pop() ?? null;
 }
 
 // What a call does, by its tool's name and input: "on", "off", "checkin", "subscribe", "unsubscribe", or null.

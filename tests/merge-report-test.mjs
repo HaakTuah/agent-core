@@ -43,6 +43,14 @@ ok(refusal(record(ORCH)) === null && refusal(record(ORCH, call("mcp__github__ena
 ok(refusal(record(ORCH, ON, call("mcp__github__disable_pr_auto_merge"))) === null && refusal(record(ORCH, ON, call("mcp__github__merge_pull_request"))) === null, "auto-merge turned off, or the pull request merged, after it lets it end");
 ok(refusal(record(ORCH, ON, call("mcp__github__merge_pull_request"), ON)) === WHY, "auto-merge turned on again after that is read again");
 ok(refusal(record(ORCH, call("Bash", { command: "gh pr merge 7 --auto --merge" }))) === WHY && refusal(record(ORCH, call("Bash", { command: "gh pr merge 7 --auto" }), call("Bash", { command: "gh pr merge 7 --disable-auto" }))) === null, "gh's own command to turn it on, and off, is read the same");
+// (a cloud session's REST calls through its proxy, as tasks/github-calls.md gives them, and several on one line)
+const sh = command => call("Bash", { command });
+const AUTO = "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge";
+ok(refusal(record(ORCH, sh(AUTO))) === WHY && refusal(record(ORCH, sh(AUTO.replace("-X PUT", "--method=put")))) === WHY, "a cloud session's REST call that turns auto-merge on is read as on");
+ok(refusal(record(ORCH, sh(AUTO), sh("gh api -X DELETE repos/o/r/pulls/7/ccr/auto_merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh pr merge 7 --merge"))) === null,
+  "and DELETE on it, a REST merge or gh's merge after it turns it off");
+ok(kind("Bash", { command: "gh api repos/o/r/pulls/7/ccr/auto_merge" }) === null && kind("Bash", { command: "gh api repos/o/r/pulls/7/merge" }) === null && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/merge/x" }) === null, "a read of those paths, or another path below them, is none");
+ok(kind("Bash", { command: `gh api -X PUT repos/o/r/pulls/7/update-branch && ${AUTO}` }) === "on" && kind("Bash", { command: `${AUTO}; gh pr merge 7 --disable-auto` }) === "off", "on one line, the last command that does anything is what it does");
 ok(kind("other__enable_pr_auto_merge") === "on" && kind("Bash", { command: "gh pr view 7" }) === null && kind("Read") === null, "a tool is read by its name's last part; any other call is none");
 ok(refusal(record(brief("Fix the bug in the parser."), ON)) === null, "a session whose brief names no orchestrator is refused nothing");
 ok(refusal(record(ORCH, ON.map(e => ({ ...e, isSidechain: true })))) === null, "a helper's calls are not the builder's");
