@@ -2,5 +2,6 @@
   "rule": "tasks/cleaning.md: The audit's reader has a fixed brief and fixed questions",
   "mark": "check",
   "by": "#558",
-  "why": "the same reading of the audit's report, beside scripts/dose.mjs --audited, which records it, in part"
+  "why": "the same reading of the audit's report, beside scripts/dose.mjs --audited, which records it, in part",
+  "form": "\"a pull request that changes the baseline's line of the audit (dose.mjs --audited) adds a report under the *audits* named by its day\", which a check on the pull request's changed files reads exactly; it keeps what the rule asks (the report and the record in one pull request), so it needs no yes; a report added without the record, since the *audits* hold dated records of other kinds, whether the reader was the auditor, and its answers stay a reading"
 }
