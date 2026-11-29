@@ -49,6 +49,17 @@ ok(read(held, n => n === 29).next?.issues[0] === 31, "a line held for the owner 
 const holds = "| #40 | builder | on hold, after #39 |\n| #41 | builder | #593's points 1 to 3 |\n| #42 | builder | #39 and #593 |\n";
 ok(read(holds, n => [39, 593].includes(n)).next?.issues[0] === 41 && read(holds.replace(/^.*#41.*\n/mu, ""), n => [39, 593].includes(n)).next?.issues[0] === 42, "a line whose wait names only issues, or points of one, is free once they have closed (Codex's finding on #757)");
 ok(read("| #40 | builder | on hold, after #39 |\n", n => n === 39).next === null, "a line that waits on a hold besides an issue stays waiting once the issue has closed");
+
+// the two forms of what a line waits on: "#n", a line whose code it needs, and "after #n", one it only merges after
+// (tasks/planning.md, "One at a time orders the merges, not the building"; #1180)
+const forms = "| #50 | builder | |\n| #51 | builder | #50 |\n| #52 | builder | after #50 |\n| #53 | builder | #51; after #50, #52 |\n| #54 | builder | after #50 and #52; #51 |\n| #55 | builder | after #50, on the same files |\n- #56 the menu, waits on after #50\n";
+const f = linesOf(forms), pair = l => `${l.waits.join("+")}/${l.after.join("+")}`;
+ok(f.map(pair).join() === "/,50/,/50,51/50+52,51/50+52,/50,/50", "each \"#n\" after the word \"after\", up to a \";\", is one the line only merges after; the rest, ones whose code it needs, in a row or an item alike", f.map(pair).join());
+const freeOf = shut => read(forms, n => shut.includes(n)).free.map(l => l.issues[0]).join();
+ok(freeOf([]) === "50,52,56" && freeOf([51]) === "50,52,53,54,56" && read(forms, () => false).next?.issues[0] === 50, "every line free to start is read: one that only merges after an open line is free, one whose code it needs is open waits, and the next is the first free", `${freeOf([])} | ${freeOf([51])}`);
+ok(!freeOf([50, 51]).split(",").includes("55"), "words beside an \"after\" still hold the line, as any hold does");
+const merging = command(undefined, { read: () => forms, closed: () => n => n === 51 }).out;
+ok(/free to start, 5: #50; #52 \(merges after #50\); #53 \(merges after #50, #52\); #54 \(merges after #50, #52\); #56 \(merges after #50\)$/mu.test(merging) && /free to start, 1: #50$/mu.test(command(undefined, { read: () => "| #50 | builder | |\n| #51 | builder | #50 |\n", closed: () => () => false }).out), "the reader prints every line free to start, with the open lines each merges after", merging);
 ok(linesOf("| #679 to #682 | builder | |\n")[0].issues.join() === "679,680,681,682" && linesOf("| #1 to #500 | builder | |\n")[0].kept && read("| #679 to #682 | builder | |\n", n => n !== 681).gone.length === 0, "a range of issues is read whole, and its line stays while one of them is open; one past a hundred wide is kept, never cleared by its two ends");
 ok(linesOf(held)[2].issues.join() === "32,33,34" && read(held, n => n === 32).gone.length === 0 && read(held, n => [32, 33, 34].includes(n)).gone.map(l => l.issues[0]).join() === "32" && cleared(held, n => n === 35) === held,
   "a line that names several issues goes only once all of them have closed");
@@ -85,7 +96,7 @@ ok(command(undefined, { file: "Q.md", read: () => "x".repeat(LARGEST + 1), close
 let file = queue, answer = page([open(11), open(12), open(13), open(14)]);
 const at = { read: () => file, write: text => { file = text; }, closed: () => statesOf("o/r", () => { if (answer === null) throw new Error("no answer"); return answer; }) };
 let r = command(undefined, at);
-ok(r.status === 0 && !/^\| #10 /mu.test(r.out) && /^\| #11, point 2 /mu.test(r.out) && /4 open lines, 1 of closed issues skipped \(#10\)/u.test(r.out) && /next: #11/u.test(r.out), "the reader prints the open lines and the next", r.out);
+ok(r.status === 0 && !/^\| #10 /mu.test(r.out) && /^\| #11, point 2 /mu.test(r.out) && /4 open lines, 1 of closed issues skipped \(#10\)/u.test(r.out) && /free to start, 2: #11; #13$/mu.test(r.out), "the reader prints the open lines and every line free to start", r.out);
 r = command("--check", at);
 ok(r.status === 1 && mended(r.out) && /closed: #10/u.test(r.out) && /run node scripts\/queue\.mjs --clear/u.test(r.out), "a pull request that changes the queue and leaves the line of a closed issue fails, saying the mend, in the core by its own path", r.out);
 ok(/run node core\/scripts\/queue\.mjs --clear/u.test(command("--check", { ...at, project: "core/" }).out), "and in a project by its copy's (Codex's finding on #757)");

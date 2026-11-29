@@ -54,8 +54,7 @@ the archive is `archive/instructions.md`, the items behind each rule listed in `
 `tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *users get*:
 `releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
 passed (#733); *one at a time*: the queue's lines
-that change the same file, and all that add to what a role reads at its start, whose caps they share, in the
-queue's order; the
+that change the same file, and all that add to what a role reads at its start, whose caps they share; the
 *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the caps of

@@ -22,9 +22,9 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
 | #1124 | builder | |
 | #1098, #1133, #1356 | builder; release 9, one PR each | |
-| #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | #1133, #1356, on the same files |
-| #1472 | builder; release 9 | #1579, on the same files |
-| #1475, #1476 | builder; release 9, one PR each | #1472, on the same files |
+| #1579 | builder; release 9; the root fix `floor/topics/weaknesses.md` asks for, with its check; two security reviews (floor rule 3) | after #1133, #1356 |
+| #1472 | builder; release 9 | after #1579 |
+| #1475, #1476 | builder; release 9, one PR each | after #1472 |
 | #1180 to #1182 | rule builder; release 9, one PR each | |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
@@ -44,7 +44,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
-| #416 | builder | #441, on the same files |
+| #416 | builder | after #441 |
 | #650, #679 to #682, #707 | rule builder; one PR each | |
 | #701 | builder | |
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
@@ -56,11 +56,11 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #913, #870, #943 | builder; one PR each; #913 a split of `tasks/choices.md`, #943 a split, each its meaning kept | |
 | #974 | rule builder; `roles/adviser.md` | |
 | #1046 | rule builder; #767's third kind, `AGENTS.md` | |
-| #1052 | rule builder; `AGENTS.md`, the workflow tries its own settings | #1051 (its point 6); #1046 (`AGENTS.md`, one at a time) |
-| #1185 | rule builder; release 9 | #1052 (its trial of when a builder hands over) |
-| #1060 | rule builder; `roles/adviser.md` | #1052 (its record holds it in part); #974 (`roles/adviser.md`, one at a time) |
-| #1123 | rule builder; release 9 | #974, #1060 (`roles/adviser.md`) |
-| #1566 | rule builder; release 9; `roles/adviser.md` | #1123 (`roles/adviser.md`, one at a time) |
+| #1052 | rule builder; `AGENTS.md`, the workflow tries its own settings | #1051's point 6; after #1046 |
+| #1185 | rule builder; release 9 | #1052 |
+| #1060 | rule builder; `roles/adviser.md` | #1052; after #974 |
+| #1123 | rule builder; release 9 | after #974, #1060 |
+| #1566 | rule builder; release 9; `roles/adviser.md` | after #1123 |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
