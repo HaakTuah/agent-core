@@ -22,6 +22,11 @@ const said = saidOf([{ name: "lint", status: "completed", conclusion: "success" 
 ok(JSON.stringify(said) === JSON.stringify({ lint: "passed", skip: "skipped", late: "waiting", both: "failed", odd: "failed", ext: "failed", wait: "waiting" }),
   "a check run or status is skipped, passed, failed or waiting, a name twice its worse, and a conclusion of no known form failed", JSON.stringify(said));
 
+// (a cancelled run a newer run of the same name passed after measures nothing; one cancelled alone, or a real failure, still counts)
+const T = (name, conclusion, at) => ({ name, status: "completed", conclusion, started_at: at });
+const sup = saidOf([T("a", "cancelled", "2026-01-01T00:00:01Z"), T("a", "success", "2026-01-01T00:00:02Z"), T("b", "cancelled", "2026-01-01T00:00:01Z"), T("c", "failure", "2026-01-01T00:00:01Z"), T("c", "success", "2026-01-01T00:00:02Z")], []);
+ok(sup.a === "passed" && sup.b === "failed" && sup.c === "failed", "a cancelled run superseded by a newer passing run is left out, a check whose only run was cancelled and a real failure still fail", JSON.stringify(sup));
+
 // (each class: a check run on main alone, a push's job, measures nothing of the draft)
 const counts = draftCounts({ pp: "passed", fp: "failed", pf: "passed", ff: "failed", push: "passed", gate: "passed", off: "passed" }, { pp: "passed", fp: "passed", pf: "failed", ff: "failed", review: "failed", new: "passed", gate: "failed", skip: "skipped", off: "skipped" }, ["gate"]);
 ok(Object.keys(counts).join() === DRAFT_COUNTS.join() && Object.values(counts).join() === "1,1,1,1,1,1,1,1,1",

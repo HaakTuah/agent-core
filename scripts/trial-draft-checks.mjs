@@ -11,7 +11,10 @@ const STATUS = { success: "passed", failure: "failed", error: "failed", pending:
 export function saidOf(runs, statuses) {
   const out = Object.create(null);
   const put = (name, v) => { if (typeof name === "string" && !(RANK[out[name]] >= RANK[v])) out[name] = v; };
-  for (const r of runs ?? []) put(r?.name, r?.status !== "completed" ? "waiting" : RUN[r?.conclusion] ?? "failed");
+  // a cancelled run that a newer completed run of the same name superseded (a concurrency group's) measures nothing
+  const at = r => Date.parse(r?.started_at ?? "") || 0;
+  const superseded = r => r?.conclusion === "cancelled" && at(r) > 0 && (runs ?? []).some(o => o?.name === r.name && o.status === "completed" && o.conclusion !== "cancelled" && at(o) > at(r));
+  for (const r of (runs ?? []).filter(r => !superseded(r))) put(r?.name, r?.status !== "completed" ? "waiting" : RUN[r?.conclusion] ?? "failed");
   for (const s of statuses ?? []) put(s?.context, STATUS[s?.state] ?? "failed");
   return out;
 }
