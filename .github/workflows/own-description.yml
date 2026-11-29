@@ -60,6 +60,10 @@ jobs:
           elif ! node scripts/printer.mjs node scripts/pr-description.mjs "+$parts"; then
             echo "::notice::A draft: each FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
           fi
+      - name: TEMPORARY diagnostic (to be taken out)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/diag-tmp.mjs
       - name: A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)
         env:
           GH_TOKEN: ${{ github.token }} # (read only: the state of each issue the queue names)
