@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: When a feature may leave the stack",
   "mark": "goes",
-  "why": "no project has met its trigger, a measured miss; the record's form is `tasks/choices.md`'s own; free to return with the first such miss"
+  "why": "no project has met its trigger, a measured miss; the record's form is `tasks/choices.md`'s own; free to return with the first such miss",
+  "noForm": "its trigger is a trial's measured miss against a need in numbers, and what its record holds (where the time goes, a part behind a declared boundary, the whole cost, a benchmark of the heavy path) is a reading of the record; a check cannot tell a record of a part leaving the stack from any other choice of a language, and a fixed line for each part would show only that the record says so, never that it shows it"
 }

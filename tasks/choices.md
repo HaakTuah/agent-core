@@ -66,10 +66,10 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
 
   It does not mean that what is common is wrong: how well agents write a language is a criterion like any other, once
   named and weighed; nor that the lines above are asked of a record that stood before them, or of one that records a
-  choice already made, which `core/scripts/choices.mjs` lists and never fails. Nothing waits for the owner beyond what
-  floor rule 14 names: the record is how the reading is taken, not a question. Reason: fresh sessions advise what is
-  most common, and both of the owner's first projects paid for an early choice, one with a rewrite into another
-  language.
+  choice already made, which `core/scripts/choices.mjs` lists and never fails for its lines `Looked for:`,
+  `The blind pick:` and `The judgment:`. Nothing waits for the owner beyond what floor rule 14 names: the record is how
+  the reading is taken, not a question. Reason: fresh sessions advise what is most common, and both of the owner's
+  first projects paid for an early choice, one with a rewrite into another language.
 - **A choice of stack ends with what the core cannot read in it** (#486). By default the record of a choice of stack,
   its heading naming the stack, closes with one line that opens `The core cannot read:`, naming each of the core's
   checks that cannot yet read the stack picked with the issue the session that writes the record files to the core for
@@ -216,8 +216,8 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
 
 Held by: the records' check (`core/scripts/choices.mjs`, a step of the copies check), which fails a record a pull
 request adds without its lines `Looked for:`, `The blind pick:` and `The judgment:`, and a stack's without its line
-`The core cannot read:`, and lists, never fails, one that
-stood before; the sync's step of "What the project would be built on today" (`core/scripts/steps.mjs`), which reads done
+`The core cannot read:`, and one of a choice already made without its line `Reopens it:`, and lists, never fails, one
+that stood before; the sync's step of "What the project would be built on today" (`core/scripts/steps.mjs`), which reads done
 where a record so headed names its issue on its line `The suggestion:`; the starter kit, whose *choice records* ask for
 a new project's stack before its first code; the scheduled look, which keeps the pass's issue and that of a sign written
 in a measure while it holds (`core/scripts/choices.mjs`, its test running both on a project made for it, and on the

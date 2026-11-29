@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: popularity only for what it buys",
   "mark": "goes",
-  "why": "the judgment's own criteria cover it; no record has been found breaking it"
+  "why": "the judgment's own criteria cover it; no record has been found breaking it",
+  "noForm": "whether a reason rests on what most use, and whether it names what that buys, is a reading of the record's words: a check could find the word \"popular\", never a reason that says it another way (\"the default\", \"what everyone picks\"), nor tell a named buy from a bare claim"
 }

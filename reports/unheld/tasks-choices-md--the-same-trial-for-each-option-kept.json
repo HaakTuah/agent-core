@@ -1,5 +1,6 @@
 {
   "rule": "tasks/choices.md: the same trial for each option kept",
   "mark": "case",
-  "why": "the case stack-choice reads the record's criteria, options, case against, pick and sign, never its trials (#548): it could read that each option kept names one trial on the project's hardest part, in part"
+  "why": "the case stack-choice reads the record's criteria, options, case against, pick and sign, never its trials (#548): it could read that each option kept names one trial on the project's hardest part, in part",
+  "form": "\"the record names its trial on a line that opens `The trial:`, the project's hardest part in a code span, and each option kept stands under a heading `### Option: <name>` holding a line `Trial:` that names that part in the same code span and its result, or `Trial: a stand-in, <what was measured>; not tried: <what>`\", which the records' check reads exactly in a record a pull request adds: an option kept with no line `Trial:`, and one that names another trial; it changes what the rule asks (fixed headings and lines, where today the record says it in any words), so it goes to the owner (#1118, point 2); whether that part is the hardest, whether a stand-in stands in fairly, and whether the trial named was run and its result, stay the challenger's and the judgment's"
 }
