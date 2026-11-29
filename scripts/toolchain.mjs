@@ -192,6 +192,12 @@ export function npmFormed(entry) {
   if (typeof entry.name !== "string" || !/^[a-z][a-z0-9-]{0,63}$/u.test(entry.name)) return `the package ${JSON.stringify(entry.name)} is not one unscoped name`;
   if (typeof entry.version !== "string" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/u.test(entry.version)) return `the npm version ${JSON.stringify(entry.version)} is not one release's exact version`;
   if (before(entry.version, NPM_KEYLESS)) return `npm ${entry.version} comes before ${NPM_KEYLESS}, the least that checks a package whose provenance is keyless`;
+  return npmSourceWrong(entry);
+}
+
+// (of a named entry at an exact version: its address the registry's own, its integrity a SHA-512 and its links plain
+// names that include its own; what is wrong, or "")
+function npmSourceWrong(entry) {
   const url = `https://${NPM_HOST}/${entry.name}/-/${entry.name}-${entry.version}.tgz`;
   if (entry.url !== url) return `the address of npm ${entry.version} is not ${url}`;
   if (typeof entry.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(entry.integrity)) return `the integrity of npm ${entry.version} is not a SHA-512 in the registry's form`;
