@@ -11,8 +11,8 @@
 // audit decides, never by coverage alone, and one whose faults are not counted yet is never proposed. A test that
 // failed for no reason is named, to be mended or removed. It reports and fails nothing.
 //
-// The runs are read from the workflow's own jobs through gh (each step that starts a test file the config names, as
-// the core's tests workflow does, one a step), or from JUnit reports a project's runner writes (each file one run;
+// The runs are read from the workflow's own jobs through gh (each step that starts a test file the config names, one
+// a step; the core's tests workflow runs most of its tests in one step, scripts/tests-run.mjs), or from JUnit reports a project's runner writes (each file one run;
 // each <testcase> counted under its "file", else its "classname").
 //
 //   node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file> [--count <n>]]

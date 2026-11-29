@@ -60,6 +60,7 @@ const CHECKS = {
   "scripts/pattern.mjs": "tests/pattern-test.mjs",
   "scripts/own-modules.mjs": "tests/own-modules-test.mjs",
   "scripts/tests-named.mjs": "tests/tests-named-test.mjs",
+  "scripts/tests-run.mjs": "tests/tests-run-test.mjs",
   "scripts/manifest-reads.mjs": "tests/manifest-reads-test.mjs",
   "scripts/holders.mjs": "tests/holders-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
