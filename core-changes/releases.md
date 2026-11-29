@@ -53,7 +53,7 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   draft pull request in the project, pinned to the commit under trial. The host's own services that run only on a pull
   request then run on it, the dependency review among them. The builder reads their results with the trial's. A check
   that passes on the project's `main` and fails on the draft is the release's, and stops the cut, as a check that passed
-  before and failed after does, and so does one skipped on the draft after passing there, unless its builder sets it apart with `--gate`, for being a draft or for its own event or path condition, which a pure sync's pull request never meets (a job of a push alone), named in the record's pull request with why (#1590). Where a fix gives a new commit under trial, the builder moves the same draft forward to
+  before and failed after does. Where a fix gives a new commit under trial, the builder moves the same draft forward to
   it. Once the release is cut, the session that syncs that project moves the draft to the release's commit and takes it
   as the project's sync, proven pure by `scripts/pure-sync.mjs`, then marked ready and merged by hand as any sync is
   (floor rule 8). The one condition that changes it: a project the *owner's account* does not own, or one whose stop
