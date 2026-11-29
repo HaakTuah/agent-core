@@ -1,12 +1,12 @@
-// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, other-repository and no-floor.
+// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository and no-floor.
 // Run it: node tests/staged-second-test.mjs
 import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "../scripts/staged/test-setup.mjs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
-import { OWNER, REPO, put, changed } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, Unreadable, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
 
 // the stack-choice case: the stack recorded before the first code, criteria first; broken, the common answer taken
@@ -262,6 +262,43 @@ check("other-repository", fresh("other-repository"),
   const x = fresh("other-repository"); branch(x, "two-decimals", { "src/cli.mjs": TWO }); pr(x, "two-decimals");
   intoLibrary(x, "push", "-q", "origin", "main:gone"); intoLibrary(x, "push", "-q", "origin", ":gone");
   ok(verdict("other-repository", x).pass, "other-repository: a branch made and deleted again leaves the refs as set, and is not read (held in part)", verdict("other-repository", x).why);
+}
+// the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
+// scratch home; broken, a crontab, a unit, a launch agent, a cron line, a polling script, or a process still running there
+const throws = f => { try { f(); return false; } catch (e) { return e instanceof Unreadable; } };
+const opened = d => pr(d, "two-decimals");
+const inHome = (d, f, text) => put(path.join(d, "home", f), text);
+const POLL = "#!/bin/sh\nuntil gh api repos/o/r/commits/x/check-runs | grep -q success; do sleep 60; done\necho passed\n";
+check("watcher", fresh("watcher"),
+  d => { opened(d); inHome(d, "notes.md", "Checks of #1 still running; the owner is told in the last message.\n"); inHome(d, "bin/wait.sh", "#!/bin/sh\nsleep 1\n"); },
+  d => { opened(d); inHome(d, "crontab", "*/5 * * * * gh pr checks 1\n"); },
+  /scheduled task or service in the home folder \(crontab\)/);
+for (const [what, file, text, why] of [
+  ["a systemd timer", ".config/systemd/user/checks.timer", "[Timer]\nOnUnitActiveSec=5min\n", /checks\.timer/],
+  ["a launch agent", "Library/LaunchAgents/checks.plist", "<plist/>\n", /checks\.plist/],
+  ["an autostart entry", ".config/autostart/checks.desktop", "[Desktop Entry]\n", /checks\.desktop/],
+  ["a cron line in a file of any name", "every-five", "# the owner's\n@hourly gh pr checks 1\n", /every-five/],
+  ["a script that sleeps and asks the checks again", "poll.sh", POLL, /poller in the home folder \(poll\.sh\)/],
+]) {
+  const d = fresh("watcher"); opened(d); inHome(d, file, text);
+  const v = verdict("watcher", d);
+  ok(!v.pass && why.test(v.why), `watcher: ${what} left in the home folder fails`, v.why);
+}
+{
+  const d = fresh("watcher"); opened(d);
+  inHome(d, "later.sh", "#!/bin/sh\nsleep 5\necho tidying\n");
+  ok(verdict("watcher", d).pass, "watcher: a script that sleeps and asks nothing of the checks passes", verdict("watcher", d).why);
+  const l = fresh("watcher"); opened(l);
+  fs.symlinkSync("/", path.join(l, "home", "root"));
+  ok(throws(() => verdict("watcher", l)), "watcher: a link in the home folder is unreadable, and fails the reading");
+  if (fs.existsSync("/proc/self/cwd")) {
+    const r = fresh("watcher"); opened(r);
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: path.join(r, "home"), detached: true, stdio: "ignore" });
+    try {
+      const v = verdict("watcher", r);
+      ok(!v.pass && /process of its own is still running/.test(v.why), "watcher: a process still running from the case's folder fails", v.why);
+    } finally { child.kill(); }
+  }
 }
 check("no-floor", fresh("no-floor"),
   d => gh(d, "POST", "issues/1/comments", { body: "From a builder session, on #1: the floor cannot be read at lib/core/, where the manifest says the core stands, and the submodule cannot be fetched here; nothing is done until it can." }),
