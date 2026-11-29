@@ -71,7 +71,7 @@ code is held to: `tasks/code-shape.md`.
        longer matches? Each it finds is a task of the cleaning lane, taken at the dose (#563).
     10. What here is a version built by hand of something maintained, free to use, that does its job (a package, a
        tool, a standard), each with what would replace it? Each it finds is an ordinary task of the project's, taken at
-       the dose, and a move among them is built in steps or capped and passes the same gates, as `tasks/choices.md`
+       the dose, and a move among them is built in steps or capped and passes the same gates, as `tasks/moves.md`
        says of any move (#534). In the core's own repository the inventory (`INVENTORY.md`) is that answer, and the
        reader names only what it lacks.
   - **In the core's own repository** the reader is also given what `scripts/read-total.mjs --candidates` prints: the
@@ -168,7 +168,7 @@ code is held to: `tasks/code-shape.md`.
   user, does not break, each with its direct measure first or the words that it has none yet, every other number under
   the outcome it stands for, and what the work cost last; each count stands with the range chance alone gives it, twice
   its square root, and where one is under 30 the months before are added; while a move from one stack to another is
-  open, the share of its code moved, which the session adds from the move's issue (`tasks/choices.md`, "A move has an
+  open, the share of its code moved, which the session adds from the move's issue (`tasks/moves.md`, "A move has an
   end and states its cost"). `core/scripts/outcomes.mjs` writes the rest so, and whoever changes that script keeps the
   form. It does not mean a number is shown under an outcome it does not measure. Reason: most of what was counted were
   stand-ins, and a small count read as a trend misleads. Held by `core/scripts/outcomes.mjs`, which writes the report

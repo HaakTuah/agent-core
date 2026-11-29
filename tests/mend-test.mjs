@@ -229,7 +229,7 @@ ok(gone.length === 0, `each file a line of the inventory names is there${gone.le
   ? `: not so for ${gone.join(", ")}. Mend: in the part's file under inventory/ (or in INVENTORY.md, for a path it leaves out), name the file where it went, or take out the file of a part that is gone`
   : ""}`);
 // a part's line that records a trial of a maintained tool (*Tried:*) says which of the part's bugs the tool reads
-// (*Replayed:*; tasks/choices.md, "A trial of a maintained tool replays the part's past bugs"; #593)
+// (*Replayed:*; tasks/moves.md, "A trial of a maintained tool replays the part's past bugs"; #593)
 const unreplayed = text => inventoryBlocks(text).filter(l => /^- /u.test(l))
   .filter(l => /\*Tried:\*/u.test(l) && !/\*Replayed:\*/u.test(l)).map(l => l.split(": ")[0].replace(/^- /u, ""));
 ok(unreplayed("- `a.mjs`: reads.\n  *Tried:* a tool, 2 s.\n- `b.mjs`: reads. *Tried:* a tool. *Replayed:* #1 read.\n- `c.mjs`: reads.").join() === "`a.mjs`",

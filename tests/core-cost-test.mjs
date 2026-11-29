@@ -77,7 +77,7 @@ ok(pullsOf(["--cap"], m => refused.push(m)) === null && pullsOf(["--pulls", "3,1
 pullsOf(["--pulls", "3;rm"], m => refused.push(m)); pullsOf(["--pulls"], m => refused.push(m));
 ok(refused.length === 2 && refused.every(m => m.startsWith("--pulls takes the numbers")), "anything else after --pulls is refused", refused.join("\n"));
 const both = sums([{ number: 2, when: "2026-11-10T00:00:00Z" }, { number: 3, when: "2026-11-17T00:00:00Z" }], tookOf, true, [1]).split("\n");
-ok(both.length === 2 && both[0].startsWith("The cap of a move (core/tasks/choices.md), what the pull requests merged from 2026-11-03 to 2026-11-17 took: 60 answers") && both[1].startsWith("What pull requests #1 took: 10 answers")
+ok(both.length === 2 && both[0].startsWith("The cap of a move (core/tasks/moves.md), what the pull requests merged from 2026-11-03 to 2026-11-17 took: 60 answers") && both[1].startsWith("What pull requests #1 took: 10 answers")
   && sums([], tookOf, false, null) === "", "--cap and --pulls each print their line, and neither asked prints nothing", both.join("\n"));
 // what gh gives of each pull request: only the repository's own count, a fork's is as if it were not there
 const link = "https://claude.ai/code/session_a", body = n => `x\n\nSession so far: ${n} answers (Opus); tokens in 1, cache written ${n * 10}, cache read ${n * 100}, out ${n * 5}.\n\n${link}`;

@@ -146,6 +146,9 @@ export function placeOf(name, facts) {
   if (name === "screens.md" && facts.screen) return { take: true, why: "the project holds a file a screen is made of" };
   return { take: true, choice: true };
 }
+// The modules split from one a project already places, each with the one it came from (#913): a list that takes that
+// one takes it, and one that leaves that one out leaves it out, so a split asks the owner nothing.
+export const SPLIT_FROM = { "moves.md": "choices.md" };
 // Each module of `names` (`only`: of those alone) the manifest's list neither takes nor names on its line "Not taken:",
 // with its place: [{ name, take, why, choice }], in the order of the names; [] where the line says "all"; null where
 // it cannot be read. `known`: the core's modules, by which a bare list is read (modulesOf).
@@ -153,7 +156,8 @@ export function toPlace(manifest, names, facts, only = null, known = names) {
   const { taken, notTaken } = modulesOf(manifest, known);
   if (taken === "all") return [];
   if (taken === null) return null;
-  return [...names].sort().filter(n => (!only || only.includes(n)) && !taken.has(n) && !notTaken.has(n)).map(name => ({ name, ...placeOf(name, facts) }));
+  const fromSplit = name => { const from = SPLIT_FROM[name]; return !from ? null : taken.has(from) ? { take: true, why: `split from ${from}, which it takes` } : notTaken.has(from) ? { take: false, why: `split from ${from}, which it leaves out` } : null; };
+  return [...names].sort().filter(n => (!only || only.includes(n)) && !taken.has(n) && !notTaken.has(n)).map(name => ({ name, ...(fromSplit(name) ?? placeOf(name, facts)) }));
 }
 // The modules the manifest's line "Modules to confirm:" names.
 export const toConfirm = manifest => new Set([...(new RegExp(`^${CONFIRM}\\s*(.*)$`, "mu").exec(String(manifest ?? ""))?.[1] ?? "").matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`/gu)].map(m => `${m[1]}.md`));
