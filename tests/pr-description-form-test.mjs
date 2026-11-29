@@ -7,8 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { formMend, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
-import { fromBase } from "../scripts/pr-number.mjs";
+import { formMend, fromBase, ownLines, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -59,9 +58,11 @@ try {
   write("scripts/holders/tasks-x-md--held.json", JSON.stringify({ rule: "tasks/x.md: Held", holder: "check: scripts/a.mjs" }));
   write("scripts/holders/tasks-x-md--set.json", JSON.stringify({ rule: "tasks/x.md: Set", holder: "check: GitHub's ruleset on the default branch" }));
   write("scripts/holders/tasks-x-md--claimed.json", JSON.stringify({ rule: "tasks/x.md: Claimed", holder: "check: GitHub's setting that refuses it" }));
+  write("tasks/x.md", `${fs.readFileSync(path.join(dir, "tasks/x.md"), "utf8")}- **Itself.** By its own file.\n`);
+  write("scripts/holders/tasks-x-md--itself.json", JSON.stringify({ rule: "tasks/x.md: Itself", holder: "check: tasks/x.md" }));
   const read = readingOnlyAt(dir, git);
-  ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed", "tasks/x.md: Claimed"]),
-    "from git, a rule of AGENTS.md and one of a module the head changes are asked, and so is a new one whose entry names as its check a text that is no path nor a setting of holder-form.mjs's list (#1708, point 3); new ones held by a check's path or a setting of that list are not", JSON.stringify(read));
+  ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed", "tasks/x.md: Claimed", "tasks/x.md: Itself"]),
+    "from git, a rule of AGENTS.md and one of a module the head changes are asked, and so are new ones whose entry names as its check a text that is no path nor a setting of holder-form.mjs's list, or a rule file's path (#1708, point 3); new ones held by a script's path or a setting of that list are not", JSON.stringify(read));
   ok(readingOnlyAt(dir, () => { throw new Error("no base"); }) === null, "where the base cannot be read, nothing is asked");
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
@@ -91,6 +92,13 @@ try {
     ok(as === want && calls === (want === "read" ? 1 : 0) && (want !== "mend" || (mended(`FAIL ${got.mend}`) && /^the line asked cannot be read in the core's own repository/u.test(got.mend))),
       `${what}: ${want === "mend" ? "fails with its mend, the reader not run" : want === "read" ? "the line is read from its base" : "nothing is asked, the reader not run"}`, JSON.stringify(got));
   }
+  // (both lines the check asks there, as pr-description.mjs runs them: each fails in a core of one commit, and in a
+  // project neither is read, each saying so)
+  const both = { entries: true, form: true }, one = ownLines(".", "## What holds it\nNone\n", both, gitOver([CORE_FILES])), project = ownLines(".", "", both, gitOver([PROJECT, PROJECT]));
+  ok(one.mends.length === 2 && /^the lines "Number:" under "What holds it" cannot be read/u.test(one.mends[0]) && /^the line "Reading only:" cannot be read/u.test(one.mends[1]) && one.mends.every(m => mended(`FAIL ${m}`)) && !one.said.length
+    && !project.mends.length && project.said.length === 2 && project.said.every(l => /^ok {3}.*no core's own repository/u.test(l))
+    && !ownLines(".", "", { entries: false, form: false }, gitOver([CORE_FILES])).mends.length,
+    "the lines \"Number:\" and \"Reading only:\" each fail with its mend in a core of one commit, and are said unread in a project; neither is read where it is not asked", JSON.stringify({ one, project }));
 }
 
 console.log(failed ? `${failed} failed` : "all passed");

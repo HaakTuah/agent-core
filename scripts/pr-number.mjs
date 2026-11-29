@@ -1,10 +1,7 @@
 // The number of each rule the part "What holds it" names (split from pr-description.mjs, #888; "Every rule says what holds it" in the core's core-changes/holders.md; #303). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { spawnSync } from "node:child_process";
-import { MANIFEST, OWN } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
-import { coreAtBase } from "./owner-yes.mjs";
-import { FLOOR } from "./reading.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { isPart } from "./milestones.mjs";
 
@@ -112,19 +109,4 @@ export function entriesChanged(dir, git = (args, input) => spawnSync("git", args
   const numbered = head.entries.filter(e => e.number);
   const changed = numbered.filter(e => e.number !== (byPath.get(e.path) ?? byRule.get(e.rule) ?? moved(e))?.number).map(({ rule, number }) => ({ rule, number }));
   return { changed, standing: new Set(numbered.map(e => e.number)), odd: head.odd };
-}
-
-// A line read from the base in the core's own repository alone (this file's entries, and pr-form.mjs's "Reading only:"),
-// in the checkout at `dir`: { read, mend }, `read` the answer of `reader` where the merge commit's first parent, the
-// base, holds the core's rules at its root and no manifest (owner-yes.mjs's coreAtBase), else null; `mend` where that
-// parent is not in the checkout and the head is the core's own (its rules at the root, no manifest, and core-path.mjs's
-// OWN tracked), so that a line asked there fails rather than pass as not asked, the reader not run (#1708, point 2);
-// else null. `what`: the line, as the mend names it.
-export function fromBase(dir, reader, what, git = args => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
-  const base = coreAtBase(dir, git);
-  if (base !== null) return { read: base === "" ? reader() : null, mend: null };
-  if (git(["rev-parse", "--verify", "-q", "HEAD^1^{commit}"]).status === 0) return { read: null, mend: null };
-  const tracked = f => { const r = git(["ls-tree", "--name-only", "HEAD", "--", f]); return r.status === 0 && r.stdout.trim() !== ""; };
-  const own = !tracked(MANIFEST) && [OWN, "roles", FLOOR].every(tracked);
-  return { read: null, mend: own ? `${what} cannot be read in the core's own repository: the merge commit's first parent, its base, is not in the checkout. Mend: check out the merge commit with its base (fetch-depth: 2, as own-description.yml does), and run the check again` : null };
 }

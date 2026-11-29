@@ -45,6 +45,9 @@ export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs"
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 // The names of a check that are paths, read as there or not (the core's list; a project's passes its own).
 export const PATHS = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools)\//u;
+// Of them, the paths of what may fail a step, a script, a test, a workflow or a setup file, for pr-form.mjs's
+// "Reading only:", where a rule file named as a check holds nothing (#1708, point 3).
+export const CHECKS = /^(?:scripts|tests|\.github|setup)\//u;
 // The checks no path names that a core's entry may give as holding its rule, for pr-form.mjs's "Reading only:": a
 // setting of the host's, a query of CodeQL's or a project's own test, word for word as the entries name them, so that
 // an entry a pull request adds cannot exempt its own new rule by a text alone; one added here shows in the code (#1708,
