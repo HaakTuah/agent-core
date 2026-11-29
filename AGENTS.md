@@ -70,7 +70,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule
   joins only where that PR relays the owner's yes to its issue, as the chat session records it ("Whose words an issue
-  holds"), or takes it as obvious (`roles/stand-in.md`): that PR is the gate, so no verdict of the stand-in's queues one here, a difference from `roles/shared/inbox.md`.
+  holds"), or takes it as obvious (`roles/stand-in.md`): that PR is the gate, so no verdict of the stand-in's queues a line here, a difference from `roles/shared/inbox.md`.
   A test, a check for a rule that already stands, a task the scheduled look opens (#248), a small finding of an
   audit (#259) and a change to a rule that keeps its meaning (#886, point 2) join without the owner's word: the design
   check of the PR that builds such a change states it, as `roles/shared/review-guidelines.md` says of the floor ("A

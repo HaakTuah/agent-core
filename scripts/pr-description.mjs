@@ -44,10 +44,11 @@
 // assert, or in which it skips a case, named on the line weakened.mjs, beside this file, asks, and each whose
 // assertions it only changes listed for the reviewer (#307). And, of one opened since the copy on its base held
 // HEAD_SINCE, that its description names no archive key its head's archive does not hold and leaves no placeholder in
-// ("No description left untrue" in roles/shared/how-to-work.md; #1136).
+// ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
+// links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
 // the run that asks them.
 // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
 // description workflow (.github/workflows/pr-description.yml).
@@ -67,12 +68,13 @@ import { headMends, headOf } from "./pr-head.mjs";
 import { HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
 import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
+import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
 import { WAITS, heldAt, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 
 // (what each line's check holds, exported from here as before they were split)
-export { HOLDS, entriesChanged, entriesMend, calledFor, headMends, MANIFEST_MAX, NO_COST, REASONS, UNREADABLE, WAITS, costMend, differencesAdded, heldAt, numberMend, reasonsMend, waitsMend, waitsOn };
+export { HOLDS, entriesChanged, entriesMend, calledFor, headMends, MANIFEST_MAX, NO_COST, OBVIOUS, REASONS, UNREADABLE, WAITS, costMend, differencesAdded, heldAt, numberMend, obviousMend, reasonsMend, waitsMend, waitsOn };
 export const WAITS_SINCE = "2026-11-16T00:00:00Z";
 // The day from which the line "Read for it:" is asked, of a pull request opened since the copy on its base held this.
 export const READS_SINCE = "2026-11-16T00:00:00Z";
@@ -221,10 +223,12 @@ if (guard(import.meta.url)) {
     } else console.log(`ok   the line "${REASONS}" is not asked here: ${why}`);
     if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); mends.push(...head.mends); }
     else console.log(`ok   the archive keys and placeholders of the description are not asked here: ${why}`);
+    let asked = null;
     if (created >= YES_SINCE && then?.includes("export const YES_SINCE")) {
       const diff = whole(spawnSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 }));
       // (where the core lies is read from the base's manifest, never the head's, which the pull request could bring)
       const at = coreAtBase(process.cwd()), paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
+      asked = paths;
       if (paths === null) console.log("ok   the owner's yes is not asked here: the change could not be read against its base");
       else {
         // (a file whose change only follows files the pull request moves asks no yes: path-only.mjs; #886, point 1)
@@ -239,6 +243,8 @@ if (guard(import.meta.url)) {
         if (yes.mend) mends.push(yes.mend); else console.log(`ok   ${yes.note}`);
       }
     } else console.log(`ok   the owner's yes is not asked here: ${why}`);
+    const obvious = obviousMend(process.env.PR_BODY, asked);
+    if (obvious) mends.push(obvious); else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
   }
   for (const mend of mends) console.log(asText(`FAIL ${mend}`));
   process.exit(absent.length || mends.length ? 1 : 0);

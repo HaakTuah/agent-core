@@ -17,9 +17,13 @@ closed issues and the reports quoting the owner's corrections, never reading the
 
 **A yes whose answer is obvious is taken, not asked** (#1632). By default what a rule outside the floor asks of the
 owner waits for the owner. The one condition that changes it: a fresh stand-in, given the case and not the asking
-session's view, marks the owner's yes sure, and the point is needed to finish work the owner said yes to (a queued
-line, a release, a bug a trial found) and widens nothing beyond it. Then the asking session takes it, its pull request
-naming the point and linking the verdict on a line `Taken as obvious:`; the owner is told with the merge, and the
-owner's answer is counted as a verdict's. It does not mean a session's own reading takes one, nor a yes floor rule 14
-names, a change to who decides, reviews or merges, or a call of taste, which stay the owner's. Reason: release 8's cut
-waited hours on two yeses whose answers were plain. Held by nothing yet: only a reading tells an answer obvious.
+session's view, finds both that the point is needed to finish work the owner said yes to (a queued line, a release, a
+bug a trial found), widening nothing beyond it, and that the owner's yes is sure. Then the asking session takes it: the
+verdict is posted with the case as given, the pull request links it on a line `Taken as obvious:` naming the point, its
+design check reads both and fails the point where either condition is missing, and the owner is told with the merge, the
+owner's answer counted as a verdict's. It does not mean a session's own reading takes one, nor a yes floor rule 14
+names, a change to who decides, reviews or merges, a review or check skipped, a merge past its gates, a release's cut,
+another repository to write in, or a call of taste, which stay the owner's. Reason: release 8's cut waited hours on two
+yeses whose answers were plain. Held, in part, by the description check (`scripts/pr-obvious.mjs`), which fails such a
+line that links no comment and one in a pull request that changes the floor or the review guidelines; that the answer
+was obvious, by the design check's reading alone.

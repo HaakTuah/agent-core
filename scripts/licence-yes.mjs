@@ -20,12 +20,14 @@
 /**
  * A list of what the owner accepted off a list (this config's "accepted", the NuGet check's "nuget.accepted"),
  * checked: `key` is its name in the config, `named` what a package's "<name>@<version>" looks like there, `shape` the
- * words for it, and `same` what makes two names one. With `entries`, an item may name an audit entry instead. A key or
+ * words for it, and `same` what makes two names one. With `entries`, an item may name an audit entry instead; with
+ * `reads`, a tool's may hold a reading by hand in place of a yes (npm's alone: NuGet's tools read by hand are audit
+ * entries of their own). A key or
  * a shape it does not know would check less without a word.
  */
-export function acceptedList(list = [], key, named, shape, { entries = false, same = (name) => name } = {}) {
-  const whole = (a) => wholeYes(a, named, entries);
-  if (!Array.isArray(list) || !list.every(whole)) throw new Error(`the config's "${key}" is not in the form it reads. Mend: write it as a list of { "package": "${shape}", "licence": ..., "ships": true or false, "yes": ..., and "notice" where it ships, or, for a tool whose licence on the tools' list a reading by hand gave, "read" in place of "yes" and "ships": false }${entries ? ', or { "entry": an audit entry\'s name, its "version" where it has one, "licence": ..., "ships": ..., "yes": ... }' : ""}`);
+export function acceptedList(list = [], key, named, shape, { entries = false, reads = false, same = (name) => name } = {}) {
+  const whole = (a) => wholeYes(a, named, entries, reads);
+  if (!Array.isArray(list) || !list.every(whole)) throw new Error(`the config's "${key}" is not in the form it reads. Mend: write it as a list of { "package": "${shape}", "licence": ..., "ships": true or false, "yes": ..., and "notice" where it ships${reads ? ', or, for a tool whose licence on the tools\' list a reading by hand gave, "read" in place of "yes" and "ships": false' : ""} }${entries ? ', or { "entry": an audit entry\'s name, its "version" where it has one, "licence": ..., "ships": ..., "yes": ... }' : ""}`);
   const names = list.map((a) => (a.package !== undefined ? `package ${same(a.package)}` : `entry ${a.entry}${a.version === undefined ? "" : `, version ${a.version}`}`));
   const again = names.filter((n, i) => names.indexOf(n) !== i);
   if (again.length) throw new Error(`the config's "${key}" names one twice: ${[...new Set(again)].join(", ")}. Mend: keep one yes for each`);
@@ -36,10 +38,10 @@ const text = (v) => typeof v === "string" && v.trim() !== "";
 const only = (a, keys) => Object.keys(a).every((k) => keys.includes(k));
 
 /** Whether an item of an accepted list (acceptedList, above) is whole: a yes for a package named as `named` reads
- *  one, or, where the list takes `entries`, for an audit entry. */
-function wholeYes(a, named, entries) {
+ *  one, or, where the list takes `entries`, for an audit entry, and, where it takes `reads`, a tool's reading by hand. */
+function wholeYes(a, named, entries, reads) {
   if (!a || typeof a !== "object" || Array.isArray(a)) return false;
-  if (a.read !== undefined) return a.yes === undefined && text(a.read) && a.ships === false && a.package !== undefined && packageYes(a, named, "read");
+  if (a.read !== undefined) return reads && a.yes === undefined && text(a.read) && a.ships === false && a.package !== undefined && packageYes(a, named, "read");
   return text(a.yes) && (a.package !== undefined ? packageYes(a, named, "yes") : entries && entryYes(a));
 }
 
@@ -103,12 +105,12 @@ export function yesFaults(name, a, shipped, others, lists, where) {
   return faults;
 }
 
-/** What stands against a reading by hand that stands for a yes (yesFaults, above): every licence it names is on the
- *  tools' list, and what it names never ships; none where `a` holds no "read". */
+/** What stands against a reading by hand that stands for a yes (yesFaults, above): its licence passes the tools'
+ *  list as the list check reads one (no WITH, no LicenseRef-), and what it names never ships; none where `a` holds no "read". */
 function readFaults(name, a, shipped, lists) {
   if (a.read === undefined) return [];
   const faults = [];
-  if (/LicenseRef-/u.test(String(a.licence)) || !readable(a.licence, new Set(lists.allowedFor("", false)))) faults.push(`${name}: read by hand as under ${a.licence}, which is not on the tools' list, so a reading stands for no yes. Mend: replace it, or file an issue asking the owner's yes, which goes in "yes" in place of "read"`);
+  if (/LicenseRef-/u.test(String(a.licence)) || !lists.toolOk(a.licence)) faults.push(`${name}: read by hand as under ${a.licence}, which is not on the tools' list, so a reading stands for no yes. Mend: replace it, or file an issue asking the owner's yes, which goes in "yes" in place of "read"`);
   if (shipped) faults.push(`${name}: read by hand as a tool that only runs, and it is held as what ships: what ships under a licence only a reading by hand gives waits for the owner's yes (floor rule 10). Mend: replace it, or file an issue asking the owner's yes for it as what ships, in "yes" in place of "read"`);
   return faults;
 }

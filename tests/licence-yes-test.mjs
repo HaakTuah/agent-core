@@ -4,6 +4,7 @@
 //
 //   node tests/licence-yes-test.mjs
 import { LOCK, done, entry, json, asOutput, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { acceptedList } from "../scripts/licence-yes.mjs";
 import { mended } from "../scripts/mend.mjs";
 
 // The owner's yes (licence-yes.mjs): a package or an audit entry off its list passes only by it, and never further.
@@ -44,6 +45,8 @@ import { mended } from "../scripts/mend.mjs";
     ["a tool with no licence and no reading, and says a reading by hand may go in \"read\"", tool(undefined), /off the tools' list: mossgrip-lib@1\.0\.0 \(no licence\).*Mend: .*record that reading in the config's "accepted" as "read"/],
     ["a reading by hand for what ships", shipped(undefined, [readOf()]), /read by hand as a tool that only runs, and it is held as what ships/],
     ["a reading by hand that names a licence off the tools' list", tool(undefined, [readOf({ licence: "LicenseRef-Vendor-EULA" })]), /read by hand as under LicenseRef-Vendor-EULA, which is not on the tools' list, so a reading stands for no yes/],
+    ["a reading by hand that names an exception after WITH, which the tools' list never takes", tool(undefined, [readOf({ licence: "MIT WITH No-Resale-Restriction" })]), /read by hand as under MIT WITH No-Resale-Restriction, which is not on the tools' list/],
+    ["a reading by hand that mixes AND and OR without brackets", tool(undefined, [readOf({ licence: "MIT AND Apache-2.0 OR ISC" })]), /read by hand as under MIT AND Apache-2\.0 OR ISC, which is not on the tools' list/],
     ["a reading by hand that names terms the floor never allows", tool(undefined, [readOf({ licence: "SSPL-1.0" })]), /accepted, and under SSPL-1\.0, terms floor rule 10 never allows/],
     ["a reading by hand marked as what ships", tool(undefined, [readOf({ ships: true })]), /"accepted" is not in the form it reads/],
     ["a reading by hand beside a yes", tool(undefined, [readOf({ yes: said })]), /"accepted" is not in the form it reads/],
@@ -74,6 +77,15 @@ import { mended } from "../scripts/mend.mjs";
   ]) { const f = run(change); ok(f.some((m) => why.test(m)) && mended(asOutput(f)), `fails on ${what}, each failure saying its mend`, f.join("\n") || "(it passed)"); }
   const twice = run((dir) => { shipped("LGPL-3.0-only", [yes({ ships: false })])(dir); json("package-lock.json", (j) => { j.packages["node_modules/bark-x/node_modules/mossgrip-lib"] = { ...j.packages["node_modules/mossgrip-lib"] }; j.packages["node_modules/bark-x"] = { version: "1.0.0", resolved: "https://registry.npmjs.org/bark-x/-/bark-x-1.0.0.tgz", license: "MIT", dependencies: { "mossgrip-lib": "1.0.0" } }; j.packages[""].dependencies["bark-x"] = "1.0.0"; })(dir); write("package.json", JSON.stringify({ name: "bark", dependencies: { "mossgrip-lib": "1.0.0", "bark-x": "1.0.0" } }))(dir); });
   ok(twice.length === 1, "a package a lockfile holds twice fails once", twice.join("\n"));
+}
+
+// A reading by hand stands in npm's "accepted" alone: a list that does not take `reads`, NuGet's, refuses it (#1632).
+{
+  const reading = [{ package: "Tool.B@1.0.0", licence: "MIT", ships: false, read: "its LICENSE file, 29 November 2026" }];
+  let refused = "";
+  try { acceptedList(reading, "nuget.accepted", /^[^@\s]+@[^@\s]+$/u, "<Id>@<version>"); } catch (e) { refused = e.message; }
+  ok(/"nuget\.accepted" is not in the form it reads/.test(refused) && !refused.includes('"read"') && acceptedList(reading, "accepted", /^[^@\s]+@[^@\s]+$/u, "<name>@<version>", { reads: true }) === reading,
+    "a reading by hand is refused in a list that does not take readings, NuGet's, whose mend names none, and taken in npm's", refused || "(it was taken)");
 }
 
 done();

@@ -3,7 +3,7 @@
 Read at the start of every task.
 
 - **Nothing goes to the owner to be answered** but floor rule 14's yeses, the blind sample and, once, a sync's
-  choice of modules (#1094), save where its answer is obvious (`roles/stand-in.md`).
+  choice of modules (#1094), that choice save where its answer is obvious (`roles/stand-in.md`).
   - Where the best reading is not plain from the *settling references* and the owner's past words, the stand-in gives
     it, and any departing from an owner's answer.
   - "Readings taken" lists the unsure first, and a departure with that answer's date, named when the owner is told of
