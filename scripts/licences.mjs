@@ -481,6 +481,9 @@ export const lockPathOk = (path) => path === "" || (!path.includes("\\") && path
 /** Whether a lock entry is a package an install puts into a folder: the one test for every reader of a lock file. */
 export const lockInstalled = (path) => path.includes("node_modules/");
 
+/** The name a lock entry's path installs it under: what follows the path's last "node_modules/". */
+export const lockName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);
+
 /** A project's workspaces, by the paths its package.json (`pkg`, read; `where`, its name in a message) names: each by
  *  its path, never a pattern, so every reader of the lock file takes the same ones as the project's own. */
 export function workspacesIn(pkg, where) {
@@ -508,15 +511,16 @@ export function lockRead(packages, workspaces) {
 /** The name and version a lock entry is known by, as "data", "fonts" and "accepted" name it, or undefined: its registry
  *  address's; or, for one bundled in another's archive (inBundle, naming no address of its own, so the archive brings
  *  it), the name its lock path gives and the lock's version, where that archive's own entry, the folder it lies in, is
- *  known so in turn, since the archive's integrity holds what it brings (#1605). A link is known by none. */
+ *  known so in turn, since the archive's integrity holds what it brings (#1605). A link is known by none, and so is a
+ *  bundled entry whose "name" is not its folder's: npm writes one only for an alias, another package. */
 export function knownAs(packages, path) {
   const entry = packages[path];
   if (!entry || entry.link) return undefined;
   const name = registryName(entry.resolved);
   if (name !== undefined) return { name, version: registryVersion(entry.resolved) };
-  const cut = path.lastIndexOf("/node_modules/");
-  if (entry.inBundle !== true || entry.resolved || cut < 0 || !knownAs(packages, path.slice(0, cut))) return undefined;
-  return { name: path.slice(cut + 14), version: entry.version };
+  const cut = path.lastIndexOf("/node_modules/"), named = lockName(path);
+  if (entry.inBundle !== true || entry.resolved || cut < 0 || (entry.name !== undefined && entry.name !== named) || !knownAs(packages, path.slice(0, cut))) return undefined;
+  return { name: named, version: entry.version };
 }
 
 /** Every package each lockfile installs, with its licence, whether it ships, and the name and version it is known by. */
@@ -535,7 +539,7 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
   return lockRead(lock.packages, workspaces)
     .map(({ path, entry: target }) => {
       const entry = lock.packages[path];
-      const name = path.slice(path.lastIndexOf("node_modules/") + 13);
+      const name = lockName(path);
       const known = knownAs(lock.packages, path);
       return { name, version: target.version, license: target.license, resolved: entry.resolved, knownName: known?.name, knownVersion: known?.version, shipped: shipped.has(path), lockPath };
     });

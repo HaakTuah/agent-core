@@ -335,7 +335,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
   const off = (r) => r.failures.some((f) => f.includes("off the list for what ships: moss-words@2.0.0"));
   try {
     const bare = run({ ...kit, ...words() }, {});
-    const named = run({ ...kit, ...words() }, { data: ["moss-words"] });
+    const named = run({ ...kit, ...words({ name: "moss-words" }) }, { data: ["moss-words"] });
     const font = run({ ...kit, ...words({ license: "OFL-1.1" }) }, { fonts: ["moss-words"] });
     const deep = run({ ...kit, ...words({ license: "MIT", dependencies: { "moss-dict": "1.0.0" } }), "node_modules/moss-kit/node_modules/moss-words/node_modules/moss-dict": { version: "1.0.0", license: "CC-BY-4.0", inBundle: true } }, { data: ["moss-dict"] });
     ok(off(bare) && named.failures.length === 0 && font.failures.length === 0 && deep.failures.length === 0,
@@ -345,18 +345,19 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
     ok(accepted.failures.length === 0 && other.failures.some((f) => f.includes("moss-words@2.1.0")) && other.failures.some((f) => f.includes("nothing installs")),
       'a yes in "accepted" names a bundled package by that name and the lock\'s version: another version is another yes', JSON.stringify([accepted, other]));
     // (known by nothing: an entry with an address of its own, one whose archive is no registry's, one at the top with
-    // no archive above it, one in a folder of the project's own, and one bundled in a link's folder)
+    // no archive above it, one bundled in a link's folder, one with no mark, and an alias, whose "name" is another's)
     const cases = [
       ["an address of its own, off the registry", { ...kit, ...words({ resolved: "https://moss.example.invalid/moss-words-2.0.0.tgz" }) }],
       ["an archive that is no registry's", { "node_modules/moss-kit": { ...kit["node_modules/moss-kit"], resolved: "https://moss.example.invalid/moss-kit-1.0.0.tgz" }, ...words() }],
       ["no archive above it", { ...kit, "node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
       ["a link's folder", { "node_modules/moss-kit": { resolved: "vendor/moss-kit", link: true }, "vendor/moss-kit": { version: "1.0.0", license: "MIT" }, "vendor/moss-kit/node_modules/moss-words": { version: "2.0.0", license: "CC-BY-4.0", inBundle: true } }],
       ["no mark of being bundled", { ...kit, ...words({ inBundle: false }) }],
+      ["an alias, its own name another package's", { ...kit, ...words({ name: "moss-code" }) }],
     ];
     mkdirSync(join(dir, "vendor/moss-kit"), { recursive: true });
     writeFileSync(join(dir, "vendor/moss-kit/package.json"), JSON.stringify({ name: "moss-kit", dependencies: { "moss-words": "^2.0.0" } }));
     const unknown = cases.filter(([, packages]) => !off(run(packages, { data: ["moss-words"] })));
-    ok(unknown.length === 0, 'a bundled entry with no registry archive above it, or one that is not bundled and names no registry address, matches no "data"', unknown.map(([what]) => what).join("; "));
+    ok(unknown.length === 0, 'a bundled entry with no registry archive above it, an alias, or one that is not bundled and names no registry address, matches no "data"', unknown.map(([what]) => what).join("; "));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
