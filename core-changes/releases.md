@@ -74,8 +74,10 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   a project's checks, its builder runs `scripts/toolchain.mjs` from the clone of the core under trial on the project's
   clone, which fetches the .NET SDK the project's `global.json` pins exactly, the one pin it reads yet, to a folder
   outside every repository, as `scripts/node.sh` fetches Node: only at a version and for a machine whose SHA-512 the
-  script's own list holds, checked before anything of it runs; the builder sets what its line prints for both runs. The
-  one condition that changes it: the list holds no sum for the pin or the machine, the host does not give the file, what
+  script's own list holds, checked before anything of it runs; the builder sets what its line prints for both runs. Beside
+  it, the same script gives the trial's runs the npm the release's own checks need, the one the Node of `.node-version`
+  brings, where the machine's own is older, fetched to a folder outside every repository only at the version its entry
+  holds and checked against the integrity the entry holds before it is opened (#1598, point 2). The one condition that changes it: the list holds no sum for the pin or the machine, the host does not give the file, what
   it gives differs from the list's sum or version or does not open, the folder would stand in the project, or the
   `global.json` is not read. Then nothing is fetched, the line says why with its mend (an entry added in a pull request
   of the core, as its `--entry` prints it from the publisher's release notes; a host only the owner allows; or, for a
@@ -85,7 +87,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   machine's own is replaced. Reason: at release 7's trial a .NET SDK band a project pinned was neither in the
   distribution's packages nor reachable, and its job failed after the sync for a reason not the release's. Held by
   `tests/toolchain-test.mjs` (a pin with no sum, a sum that differs and a host that refuses each fetch nothing; a pin
-  listed is fetched, checked by its sum, outside the project); that the builder runs it, by nothing yet.
+  listed is fetched, checked by its sum, outside the project; npm fetched only where the machine's is older, checked by
+  its integrity); that the builder runs it, by nothing yet.
   **A trial's brief is written by a tested script** (#1413, point 1). By default the orchestrator gives the builder of a
   release's trial the brief that `node scripts/trial-brief.mjs <the commit under trial>` prints, and adds to it nothing
   but the name of a project of another owner's, given in private by `--other`. The script finds the owner's own
