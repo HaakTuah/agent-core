@@ -227,7 +227,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      naming one package, at the version its lock entry holds, at or above the least npm that checks a keyless
      provenance, from the registry's own address, with a SHA-512 integrity, linking programs of plain names; installed
      by the machine's npm with `npm ci` from that lock file alone, run from the file system's root, no install script
-     run and no git, web, file or folder address taken, so npm checks the archive by the lock's integrity; each program
+     run, and no git, web, file or folder address taken: npm's settings refuse them where the machine's npm reads
+     them, and under an older one, which ignores them, the check of the one entry the root reaches holds it, npm taking
+     the rest from that archive; so npm checks the archive by the lock's integrity; each program
      it links run to give its version before the folder takes its place; a folder it installed before is trusted as the
      machine's own npm is, on each of its programs giving the lock's version, with no integrity checked again, and is
      put first on the PATH for both runs: a project's check run as the same user could rewrite it between the runs,

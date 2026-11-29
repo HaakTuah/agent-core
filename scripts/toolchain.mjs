@@ -30,7 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadsOut, liesOutside, parseBounded } from "./guards.mjs";
-import { NPM_KEYLESS, before } from "./npm-reads.mjs";
+import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
 import { started } from "./started.mjs";
 
 export const HOST = "builds.dotnet.microsoft.com";
@@ -178,7 +178,7 @@ export function pinned({ project = process.cwd(), list = SDKS, home = os.homedir
 // script, to a folder outside every repository.
 export const NPM_LOCK = fileURLToPath(new URL("../tests/trial-npm/", import.meta.url));
 export const NPM_HOST = "registry.npmjs.org";
-const NPM_FILES = ["package.json", "package-lock.json", ".npmrc"];
+export const NPM_FILES = ["package.json", "package-lock.json", ".npmrc"];
 const NPM_MOST = 256 * 1024;
 const NPM_MEND = "Mend: write tests/trial-npm/'s lock file anew with npm, as .github/versions.json's update of Node says, in a pull request of the core";
 const NPM_NOT = "Mend: none here; tell the owner. The trial's record then holds the check that needs it as not run after the sync though it ran before, which holds the cut until the owner allows its host or the fault is mended (scripts/release-trial.mjs).";
@@ -235,15 +235,18 @@ const npmSays = (root, npm, env) => {
 
 // Install the lock's npm in a folder beside `root` with the machine's own npm, from the lock file alone (npm ci checks
 // each archive by the lock's integrity), no install script run, no address but the registry's taken, then run each
-// program it links; only then does it take root's place. What went wrong, or "".
-function installNpm(npm, root, env) {
+// program it links; only then does it take root's place. Of the settings that refuse another address, it passes only
+// those the machine's npm (`own`) reads: npm 11.14 refuses the registry's own packages under --allow-remote=none
+// (npm-reads.mjs), and an older npm ignores them, the lock's check holding what it fetches. What went wrong, or "".
+const NPM_ALLOW = ["allow-git", "allow-remote", "allow-file", "allow-directory"];
+function installNpm(npm, folder, root, own, env) {
   fs.mkdirSync(path.dirname(root), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(path.dirname(root), ".fetch-"));
   try {
     const made = path.join(tmp, "made");
     fs.mkdirSync(made);
-    for (const file of NPM_FILES) fs.copyFileSync(path.join(NPM_LOCK, file), path.join(made, file));
-    const got = run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--prefix", made], env);
+    for (const file of NPM_FILES) fs.copyFileSync(path.join(folder, file), path.join(made, file));
+    const got = run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", ...NPM_ALLOW.filter(a => !npmIgnores(own, NPM_ALLOW).includes(a)).map(a => `--${a}=none`), "--workspaces=false", "--prefix", made], env);
     if (got.error || got.status !== 0) {
       const said = (got.stderr ?? "").split(/\r?\n/u).find(l => /\bE[A-Z0-9]{3,}\b/u.test(l))?.trim().slice(0, 300) || why(got, "npm ci");
       if (/EINTEGRITY/u.test(said)) return `npm ci found its download's integrity is not the lock file's: ${said}; nothing of it was run). Mend: tell the owner, since the registry's file differs from what the core pinned; fetch nothing else in its place.`;
@@ -273,7 +276,7 @@ export function npmFetched({ project = process.cwd(), folder = NPM_LOCK, home = 
   // (a folder fetched before is trusted as the machine's own npm is, but only where each program it links gives the
   // lock's version: SECURITY.md says so)
   if (npmSays(root, npm, env) === version) return [`toolchain: npm ${version} present in ${root} (the machine's own is ${own}); ${exported}`];
-  const failed = installNpm(npm, root, env);
+  const failed = installNpm(npm, folder, root, own, env);
   return [failed ? `NOT FETCHED: npm ${version} (the machine's own is ${own}; ${failed}` : `toolchain: npm ${version} installed in ${root} from the core's lock file, checked by its integrity (the machine's own is ${own}); ${exported}`];
 }
 

@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { NPM_KEYLESS, before } from "../scripts/npm-reads.mjs";
-import { HOST, NPM_HOST, entriesFrom, fetchPinned, formed, npmFetched, npmFormed, npmLocked, pinOf, pinned, readList } from "../scripts/toolchain.mjs";
+import { HOST, NPM_FILES, NPM_HOST, entriesFrom, fetchPinned, formed, npmFetched, npmFormed, npmLocked, pinOf, pinned, readList } from "../scripts/toolchain.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -240,8 +240,14 @@ else {
   ok(/^toolchain: npm 11\.20\.0 installed in .* from the core's lock file, checked by its integrity \(the machine's own is 10\.9\.9\); for the trial's runs: export PATH='[^']+\/node_modules\/\.bin':"\$PATH"$/u.test(old2.got)
     && fs.realpathSync(path.join(links, NAME)).startsWith(fs.realpathSync(home("npm-old"))) && fs.existsSync(path.join(links, OTHER)),
     "where the machine's npm is older, the lock's is installed in its own folder under the home folder, outside the project, with what to export for the trial's runs", old2.got);
-  ok(ciRan.startsWith(`${path.parse(process.cwd()).root} ci --ignore-scripts `) && /--allow-git=none --allow-remote=none --allow-file=none --allow-directory=none/u.test(ciRan) && ciRan.trim().split("\n").length === 1,
-    "it is installed by `npm ci` from the file system's root, no install script run and no address but the registry's taken", ciRan);
+  ok(ciRan.startsWith(`${path.parse(process.cwd()).root} ci --ignore-scripts `) && !/--allow-/u.test(ciRan) && ciRan.trim().split("\n").length === 1
+    && NPM_FILES.every(f => fs.readFileSync(path.join(npmDir("npm-old"), f), "utf8") === fs.readFileSync(path.join(lock, f), "utf8")),
+    "it is installed by `npm ci` from the file system's root, no install script run, from the files of the lock it read, no setting an npm 10 ignores passed", ciRan);
+  // (npm 11.14 reads --allow-file and --allow-directory, but under --allow-remote=none refuses the registry's own
+  // packages, so that one is left out; from 11.15.0 each is passed)
+  const mid2 = npmCase("mid", { ownNpm: "11.14.1" }), late2 = npmCase("late", { ownNpm: "11.15.0" }), [midRan, lateRan] = [mid2.b.ci() ?? "", late2.b.ci() ?? ""];
+  ok(/--allow-git=none --allow-file=none --allow-directory=none --workspaces/u.test(midRan) && !/--allow-remote/u.test(midRan) && /--allow-git=none --allow-remote=none --allow-file=none --allow-directory=none/u.test(lateRan),
+    "the settings that refuse another address are passed where the machine's npm reads them, --allow-remote not under npm 11.14", `${midRan} | ${lateRan}`);
   const again2 = npmFetched({ project: project("npm-old"), folder: lock, home: home("npm-old"), env: old2.b.env, platform: "linux" }).join();
   ok(/^toolchain: npm 11\.20\.0 present in /u.test(again2) && old2.b.ci().trim().split("\n").length === 1, "run twice, it finds the npm present and installs nothing again", again2);
 
