@@ -1,5 +1,6 @@
 // Tests of the labels and openers (labels.mjs): the list's shape, by its schema, an agent's attribution line, a
-// comment's opening line, the "Found while:" line, a view's heading, the labels to make, what the check reports of each
+// comment's opening line, the "Found while:" line, a view's heading, the labels to make, an issue's template headings and
+// assignee, what the check reports of each
 // kind and of none; and, on Linux and macOS, the script itself where gh gives no answer, which reports that and fails
 // nothing, and the day it reads from in a full clone, a shallow one and where git cannot start. Node's own modules, git,
 // and ajv for the schema (schemas.mjs).
@@ -9,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { LABEL as LEASE } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -117,6 +118,37 @@ ok(/^The labels and openers in someone\/x \(core\/scripts\/labels\.mjs\): \d kin
 ok(cameOn("") === SINCE && cameOn("2026-11-10T09:00:00+00:00") === SINCE && cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z") === "2027-02-01T09:00:00Z" && cameOn("not a date") === SINCE,
   "items and comments are read from the day the project's copy gained the check, never before the rule came", cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z"));
 ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One state label")).what), "the state's mend names one for another account's issue too");
+
+// (an issue the owner's account filed, labelled bug or enhancement, has a heading of its template and an assignee; #554)
+{
+  const tmp = scratchDir("labels-templates-");
+  try {
+    fs.writeFileSync(path.join(tmp, "bug_report.md"), "---\nname: Bug\nlabels: bug\nassignees: someone\n---\n<!--\n**Hidden**\n-->\n**What happened**\nx\n\n**What should happen**\ny\n\nFound while: a task\n");
+    fs.writeFileSync(path.join(tmp, "feature_request.md"), "---\nname: Idea\nlabels: [\"enhancement\", extra]\n---\n**What it is**\nx\n");
+    fs.writeFileSync(path.join(tmp, "config.yml"), "blank_issues_enabled: false\n");
+    const templates = templatesIn(tmp);
+    ok([...templates.keys()].sort().join() === "bug,enhancement,extra" && [...templates.get("bug")].join() === "what happened,what should happen",
+      "a template's headings are read by the labels its front matter gives, as text, never one hidden in a comment nor the \"Found while:\" line", JSON.stringify([...templates].map(([k, v]) => [k, [...v]])));
+    ok(templatesIn(path.join(tmp, "none")).size === 0, "a folder that is not there gives no template, so no heading is asked");
+    const at = { assignees: [{ login: owner }] };
+    const issue = (number, body, labels, extra = {}) => ({ number, user: me, created_at: late, body, labels: L("queued", "by:builder", ...labels), ...at, ...extra });
+    const listed = check({ owner, have: all, templates, issues: [
+      issue(50, "**What happened**\nIt broke.", ["bug"]),
+      issue(51, "It broke, and here is why.", ["bug"]),
+      issue(52, "## What should happen:\nIt works.", ["bug"]),
+      issue(53, "<!--\n**What happened**\n-->\nIt broke.", ["bug"]),
+      issue(54, "**What it is**\nAn idea.", ["bug"]),
+      issue(55, "**What it is**\nAn idea.", ["enhancement"], { assignees: [] }),
+      issue(56, "No headings.", ["enhancement"], { assignees: [] }),
+      issue(57, "No headings.", ["question"], { assignees: [] }),
+      issue(58, "No headings.", ["bug"], { user: other, assignees: [] }),
+    ] }).find(f => f.what.startsWith("The headings of its template"));
+    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee)",
+      "an issue labelled bug with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
+    ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
+    ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
 
 const yes = note("2026-11-14T05:00:00Z", "**The stand-in's verdict: yes, sure.** Cheap and exact.");
 // (a correction names what it corrects and its kind, in its body or a note of the owner's account)

@@ -10,6 +10,9 @@
 //     without its "Found while:" line; an agent's comment on an open issue or pull request that opens with no line of
 //     the list; and, in an item of the owner's voice (by:owner, by:chat, by:design), a heading that names a view and is
 //     not "The session's view (not a decision)";
+//   - an open issue the *owner's account* filed, labelled `enhancement` or `bug`, with none of the headings of the
+//     template that gives that label (.github/ISSUE_TEMPLATE/, read as text: a Markdown heading or a line wholly in
+//     bold, never what it says), or with no assignee (#554; whether it was searched for first stays unread);
 //   - an open issue labelled `correction` that the owner's account filed without the lines that name the pull request
 //     it corrects and its kind, in its body or a note of that account (outcomes.mjs, beside this file, counts them);
 //   - a queued issue whose newest verdict is the stand-in's sure yes, with no note in the owner's voice after it,
@@ -67,6 +70,29 @@ const heading = l => {
 };
 const headings = body => lines(body).map(heading).filter(Boolean);
 export const strayViews = body => headings(body).filter(h => /\bviews?\b/i.test(h) && h !== LIST.headings.view);
+// A heading as the template check compares it: its case, its spaces and a colon at its end left aside.
+const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim();
+// The kinds of issue whose template's headings and assignee are read (roles/shared/inbox.md, "Issues are the way in").
+export const TEMPLATED = ["enhancement", "bug"];
+
+// The headings of each issue template in `dir` (Markdown files alone; an issue form in YAML is read by GitHub, which
+// asks its fields), by the labels its front matter gives: a Map of each label to the set of its templates' headings,
+// compared as norm gives them. A folder that is not there gives none, so no heading is asked.
+export function templatesIn(dir = ".github/ISSUE_TEMPLATE") {
+  const by = new Map();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => f.endsWith(".md")).sort(); } catch { return by; }
+  for (const f of files) {
+    const text = fs.readFileSync(`${dir}/${f}`, "utf8").replaceAll("\r\n", "\n");
+    const front = text.startsWith("---\n") ? text.slice(4, Math.max(4, text.indexOf("\n---", 4))) : "";
+    const line = front.split("\n").find(l => /^labels\s*:/.test(l)) ?? "";
+    const labels = line.replace(/^labels\s*:/, "").replace(/[[\]]/g, "").split(",").map(l => l.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+    const own = headings(seen(front ? text.slice(text.indexOf("\n---", 4) + 4) : text)).map(norm);
+    for (const l of labels) by.set(l, new Set([...(by.get(l) ?? []), ...own]));
+  }
+  return by;
+}
+
 const ownVoiceNote = body => !byAgent(body) || /^From (?:a chat session with the owner|the owner's design session)\b/.test(first(body).trim());
 
 // The labels to make or set: those of the list the repository (`have`: [{ name, color, description }]) lacks or holds
@@ -97,14 +123,15 @@ function unmarked(issues, comments, mine, names) {
 // `comments`: comments on open issues and pull requests, each with `issue` (its number); `notes`: for each queued
 // issue's number, all its comments; `owner`: the owner's account; `have`: the repository's labels.
 // `core`: whether this is the core's own repository, where no verdict of the stand-in's queues an issue (the core's
-// AGENTS.md, "The queue"), so the mark stand-in-yes is not asked.
-export function check({ issues, comments = [], notes = new Map(), owner, have, since = SINCE, core = false }) {
+// AGENTS.md, "The queue"), so the mark stand-in-yes is not asked. `templates`: the issue templates' headings by label,
+// as templatesIn gives them.
+export function check({ issues, comments = [], notes = new Map(), owner, have, since = SINCE, core = false, templates = new Map() }) {
   const mine = u => String(u?.login ?? "").toLowerCase() === String(owner).toLowerCase();
   const names = i => (Array.isArray(i?.labels) ? i.labels : []).map(l => (typeof l === "string" ? l : l?.name)).filter(n => typeof n === "string");
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
-  const ctx = { issues, comments, notes, have, mine, names, count, fresh };
-  const found = [listedLabels, stateLabels, senderLabels, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), currentTexts]
+  const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   return [...found, ...unmarked(issues, comments, mine, names)];
 }
@@ -123,6 +150,17 @@ function stateLabels({ issues, count }) {
 function senderLabels({ issues, mine, count }) {
   return { what: `One sender label on each issue the owner's account filed, of ${SENDERS.join(", ")}: the sender its text names, by:owner only where the owner typed it`,
     items: issues.filter(i => mine(i.user) && count(i, SENDERS) !== 1).map(i => `#${i.number}`) };
+}
+
+function templateHeadings({ issues, mine, names, templates }) {
+  const kinds = i => names(i).filter(n => TEMPLATED.includes(n));
+  // (the headings of the templates that give the issue's labels; none where no template gives them, so none is asked)
+  const wanted = i => new Set(kinds(i).flatMap(k => [...(templates.get(k) ?? [])]));
+  const bare = i => { const want = wanted(i); return want.size > 0 && !headings(seen(i.body)).some(h => want.has(norm(h))); };
+  const unassigned = i => !(Array.isArray(i.assignees) && i.assignees.length) && !i.assignee;
+  return { what: `The headings of its template (.github/ISSUE_TEMPLATE/, the one whose labels give it ${TEMPLATED.join(" or ")}) and the owner's account as its assignee, on each open issue the owner's account filed with either label (core/roles/shared/inbox.md, "Issues are the way in"): edit the issue to set its text under those headings, and assign it to the owner's account`,
+    items: issues.filter(i => mine(i.user) && kinds(i).length && (bare(i) || unassigned(i)))
+      .map(i => `#${i.number} (${[bare(i) && "no heading of its template", unassigned(i) && "no assignee"].filter(Boolean).join(", ")})`) };
 }
 
 function foundLines({ issues, mine, fresh }) {
@@ -177,7 +215,7 @@ function currentTexts({ issues, notes, mine, names }) {
 export const report = (found, repo) => found.length
   ? [`The labels and openers in ${repo} (core/scripts/labels.mjs): ${found.length} kind(s) to mend, each a task an agent takes alone; nothing fails or waits on it.`,
     ...found.map(f => `- ${f.what}: ${f.items.join(", ")}.`)].join("\n")
-  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, and each agent's item and comment since the rule came opens as the list says.`;
+  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, each idea or bug the owner's account filed a heading of its template and an assignee, and each agent's item and comment since the rule came opens as the list says.`;
 
 // The day the rule came for the copy here, as git's history holds it: the day the copy gained this file (the core's own
 // path, or a project's copy), never before SINCE. A shallow clone shows its oldest commits adding every file: an add
@@ -207,7 +245,8 @@ export function pagesOf(route, gh = ghApi) {
 
 // What the check reads of `repo` through `gh` (ghApi's form), page by page, since a cloud session's gh cannot follow
 // pages by itself: the repository's labels (`have`), its open issues, the comments since `since` on its open issues and
-// pull requests, and every comment of each queued or marked issue (`notes`). Also read by the scheduled look (look.mjs).
+// pull requests, and every comment of each queued or marked issue (`notes`); and, from the folder it runs in, the issue
+// templates' headings (`templates`). Also read by the scheduled look (look.mjs).
 export function gather(repo, since, gh = ghApi) {
   const pages = route => pagesOf(route, gh);
   const have = pages(`repos/${repo}/labels`);
@@ -216,7 +255,7 @@ export function gather(repo, since, gh = ghApi) {
   const numbers = new Set(open.map(i => i.number));
   const comments = pages(`repos/${repo}/issues/comments?since=${since}`).map(c => ({ ...c, issue: Number(String(c.issue_url).split("/").at(-1)) })).filter(c => numbers.has(c.issue));
   const notes = new Map(issues.filter(i => (i.labels ?? []).some(l => l.name === "queued" || l.name === "stand-in-yes")).map(i => [i.number, pages(`repos/${repo}/issues/${i.number}/comments`)]));
-  return { have, issues, comments, notes };
+  return { have, issues, comments, notes, templates: templatesIn() };
 }
 
 const fail = msg => { console.error(`FAIL: ${msg}`); return 1; };

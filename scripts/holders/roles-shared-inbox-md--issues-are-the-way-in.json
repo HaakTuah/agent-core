@@ -1,4 +1,5 @@
 {
   "rule": "roles/shared/inbox.md: Issues are the way in",
+  "holder": ["check: scripts/labels.mjs, in part"],
   "behind": [216]
 }
