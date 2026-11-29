@@ -88,7 +88,7 @@ function closing({ all, numbers, now, early, unread }) {
 }
 
 // The proposals for the rules with no holder, a file for each rule in UNHELD/ named as holder-form.mjs's entryFile names it
-// (#1668; split from one file, as scripts/holders/ was, so that two sweeps on different rules never write the same file):
+// (#1668), so that two sweeps on different rules never write the same file:
 // { proposals: { key: { mark, by, why, form, noForm } }, wrong }, `wrong` the line of why a file that is there cannot be
 // read, with its mend, and none where there is no folder. A file is { "rule": the key, ... } and its parts: "mark", "check"
 // (a check that never guesses could hold the rule, a maintained linter's rule first where one reads the breach), "case"
