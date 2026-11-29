@@ -1,5 +1,6 @@
 {
   "rule": "tasks/screens.md: Hierarchy",
   "mark": "goes",
-  "why": "the critique's second question asks it; no check can"
+  "why": "the critique's second question asks it; no check can",
+  "form": "its first half, \"a screen has one primary action\", held as \"on each screen the rendered check opens, at most one control carries the system's primary style (the role the *direction*'s values name `primary`)\", which a project's rendered check (`scripts/screens.mjs`) reads exactly from the page; it changes what the rule asks, so it goes to the owner (#1118, point 2): the primary action is told by a style the system names, where today the builder reads which action weighs most, so a primary action styled by hand escapes; whether a screen that needs one has it, and whether what it holds is aligned to one grid and spaced in one rhythm beyond the values check's spacing scale (point 2), stay a reading"
 }

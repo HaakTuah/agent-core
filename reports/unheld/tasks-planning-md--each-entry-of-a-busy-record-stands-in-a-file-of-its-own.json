@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/planning.md: Each entry of a busy record stands in a file of its own",
+  "mark": "check",
+  "why": "which files are records is a reading, as the rule says, but the busy part is in the history: a file that two pull requests merged in one week each only added lines to is read exactly from git, so a check could find what the sync's step now asks once",
+  "form": "\"a file other than the *progress file*, a changelog users get and code in a language the shape check reads, to which two pull requests merged in one week of the last month each added lines and took none out, stands as a folder of one file per entry\", which the scheduled look reads exactly from the default branch's history; it changes what the rule asks, so it goes to the owner (#1118, point 2): a record is told by its history, where today a session reads which files are records, so a file of another kind that only grows (a list of words, a baseline) is caught, and a record whose entries change in place, or whose pull requests also take lines out, escapes; whether a split keeps what the record holds and its order stays a reading"
+}
