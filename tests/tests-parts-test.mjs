@@ -107,7 +107,7 @@ ok(text.includes(`(.event == "schedule" or (.event == "workflow_dispatch" and (.
   "the hourly run's skip on main reads a start by hand as full as the release does: by the workflow's own name, never a narrowed run, and one of another name only where it did not pass");
 ok(text.includes(`    name: \${{ ${NAMED} && '${NARROWED}the parts named' || 'tests' }}\n    needs: [moved, pick, suites, upgrade]`),
   "its gate is named apart, so its pass never stands for the check \"tests\" a pull request's head or a push's selection reads; the gate of any other run keeps that name");
-ok(text.includes(`  pick:\n    if: \${{ ${NAMED} }}`) && /ONLY: \$\{\{ inputs\.only \}\}\n\s+run: node scripts\/tests-parts\.mjs "\$ONLY" --output "\$GITHUB_OUTPUT"/u.test(text),
+ok(text.includes(`  pick:\n    if: \${{ ${NAMED} }}`) && /ONLY: \$\{\{ inputs\.only \}\}\n\s+run: node scripts\/printer\.mjs node scripts\/tests-parts\.mjs "\$ONLY" --output "\$GITHUB_OUTPUT"/u.test(text),
   "the jobs are picked only where parts are named, the words handed in through the environment, never into the shell's text");
 ok(["suites", "upgrade"].every(job => text.includes(`|| ${NAMED.split(" && ")[1]} && needs.pick.outputs.${job} || '[`) && text.includes(`needs.pick.result == 'success' && needs.pick.outputs.${job} != '[]'`)),
   "each job group runs the jobs picked, and only where the pick passed and picked one of its jobs");

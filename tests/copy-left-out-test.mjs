@@ -69,6 +69,7 @@ const NOT_CHECKS = {
   "lychee.sh": "it fetches the pointer check's link checker and reads no file of the tree; the check is the row pointers.mjs",
   "workflow-tools.sh": "it fetches the workflow check's two tools and reads no file of the tree; the check is the row workflows.mjs",
   "checks.mjs": "it runs its parts' checks, each a row or named here; its own look before it installs is the row `checks.mjs signatures`",
+  "printer.mjs": "it runs the script a step names and passes on what it prints as text alone, reading no file of the tree and failing nothing of its own",
   "manifest-reads.mjs": "it reports and never fails, and reads the copy only as the source of the modules and slots",
   "licences.mjs": "it reads the lock files and audit entries the project's config names, their exact versions and their new packages among them (#1093); its scan of the tree is the row licence-scan.mjs",
   "lookup.mjs": "it asks the registry of the packages new to the lock files the config names, or to the NuGet lock files the row nuget.mjs reads",

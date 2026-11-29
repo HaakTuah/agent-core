@@ -40,7 +40,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inProject, leadsOut, logged, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
+import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
 import { blobAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
@@ -816,13 +816,13 @@ export async function alongside(configPath, root) {
       console.error(`FAIL: the lookup of the packages new to the project cannot run: the job names the pull request's base (LOOKUP_BASE), and its checkout does not hold that commit. Mend: ${mend}`);
       return true;
     }
-    console.log(`::warning::The lookup of the packages new to the project did not run: this is a pull request, and its checkout holds no base to read it against. Mend: ${mend}`);
+    console.log(`${opener("warning")}The lookup of the packages new to the project did not run: this is a pull request, and its checkout holds no base to read it against. Mend: ${mend}`);
     return exact.status !== 0;
   }
   // (where the run's network is cut off, as the core's own suites cut it, scripts/offline.sh, no registry answers: the
   // lookup does not run, said as a warning, since this run cannot tell whether a step of its own reaches the registry;
   // #1368, point 3)
-  if (process.env.CORE_OFFLINE) { console.log("::warning::The lookup of the packages new to the project did not run: this run's network is cut off (CORE_OFFLINE, as scripts/offline.sh sets it), so no registry answers. Mend: run the licence check, or scripts/lookup.mjs, in a step whose network is not cut off"); return exact.status !== 0; }
+  if (process.env.CORE_OFFLINE) { console.log(opener("warning") + "The lookup of the packages new to the project did not run: this run's network is cut off (CORE_OFFLINE, as scripts/offline.sh sets it), so no registry answers. Mend: run the licence check, or scripts/lookup.mjs, in a step whose network is not cut off"); return exact.status !== 0; }
   const { lines, code } = await run(configPath, { root, base: at });
   for (const line of lines) (line.startsWith("FAIL") ? console.error : console.log)(line);
   summarise(lines, false);

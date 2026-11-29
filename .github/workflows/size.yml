@@ -89,33 +89,36 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         env:
           OWNER: ${{ github.repository_owner }}
-        run: node "$RUNNER_TEMP/raise/base/scripts/size.mjs" --raise "$RUNNER_TEMP/raise/base.mjs" "$RUNNER_TEMP/raise/comments.json" "$RUNNER_TEMP/raise/rights.json" "$RUNNER_TEMP/raise/head.mjs"
+        # (through the base's own printer, as its own script, once the base holds one: scripts/printer.mjs)
+        run: |
+          printed=(); [ ! -f "$RUNNER_TEMP/raise/base/scripts/printer.mjs" ] || printed=(node "$RUNNER_TEMP/raise/base/scripts/printer.mjs")
+          "${printed[@]}" node "$RUNNER_TEMP/raise/base/scripts/size.mjs" --raise "$RUNNER_TEMP/raise/base.mjs" "$RUNNER_TEMP/raise/comments.json" "$RUNNER_TEMP/raise/rights.json" "$RUNNER_TEMP/raise/head.mjs"
       - name: The core's packages and the parser's, installed from their lock files for the size and shape checks (#654, #719)
-        run: node scripts/install.mjs all
+        run: node scripts/printer.mjs node scripts/install.mjs all
       - name: What each role reads at its start stays under its cap
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: if [ -n "$BASE" ]; then node scripts/size.mjs --base "$BASE"; else node scripts/size.mjs; fi
+        run: if [ -n "$BASE" ]; then node scripts/printer.mjs node scripts/size.mjs --base "$BASE"; else node scripts/printer.mjs node scripts/size.mjs; fi
       - name: A raise of a role's cap is one step, and its caps are those the pull request's script runs with
         if: ${{ github.event_name == 'pull_request' }}
         env:
           OWNER: ${{ github.repository_owner }}
-        run: node scripts/size.mjs --raise "$RUNNER_TEMP/raise/base.mjs" "$RUNNER_TEMP/raise/comments.json" "$RUNNER_TEMP/raise/rights.json"
+        run: node scripts/printer.mjs node scripts/size.mjs --raise "$RUNNER_TEMP/raise/base.mjs" "$RUNNER_TEMP/raise/comments.json" "$RUNNER_TEMP/raise/rights.json"
       - name: The floor and the modules fit any project, and a rule written uses no phrase a rule may not use
-        run: node scripts/general.mjs scripts/general.json --base HEAD^1
+        run: node scripts/printer.mjs node scripts/general.mjs scripts/general.json --base HEAD^1
       - name: A rule written has its reason, its holder and its one condition, read by their marks
-        run: node scripts/pattern.mjs --base HEAD^1
+        run: node scripts/printer.mjs node scripts/pattern.mjs --base HEAD^1
       - name: A file past the split mark that this pull request changes asks how a split lets someone read less, failing nothing
         if: ${{ github.event_name == 'pull_request' }}
         env:
           SIZES_BASE: HEAD^1
-        run: node scripts/reading-size.mjs .github/sizes.json
+        run: node scripts/printer.mjs node scripts/reading-size.mjs .github/sizes.json
       - name: A cut or a join of the rule files lowers the total read
         if: ${{ github.event_name == 'pull_request' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }} # (read as data: only its line "Never needed:", for file names)
-        run: node scripts/read-total.mjs --compare HEAD^1
+        run: node scripts/printer.mjs node scripts/read-total.mjs --compare HEAD^1
       - name: Nothing new in how the core's own code is put together
         env:
           SHAPE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node scripts/shape.mjs .github/shape.json
+        run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json

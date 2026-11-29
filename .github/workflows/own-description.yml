@@ -41,7 +41,7 @@ jobs:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
           package-manager-cache: false # (no cache restored over the checkout before the check: the proof of path-only.mjs runs main's code)
       - name: The core's packages, installed from its lock file for the core's description check (#654)
-        run: node scripts/install.mjs
+        run: node scripts/printer.mjs node scripts/install.mjs
       - name: The description has its parts, and where the rules change, what holds the change and what it asks
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -56,8 +56,8 @@ jobs:
           if ! git diff --quiet HEAD^1 HEAD -- floor modules roles tasks tools scripts setup .github/workflows; then
             parts="${parts:+$parts|}What it asks of a project"
           fi
-          if [ "$DRAFT" != true ]; then node scripts/pr-description.mjs "+$parts"
-          elif ! node scripts/pr-description.mjs "+$parts"; then
+          if [ "$DRAFT" != true ]; then node scripts/printer.mjs node scripts/pr-description.mjs "+$parts"
+          elif ! node scripts/printer.mjs node scripts/pr-description.mjs "+$parts"; then
             echo "::notice::A draft: each FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
           fi
       - name: A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)
@@ -66,7 +66,7 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           if git diff --quiet HEAD^1 HEAD -- QUEUE.md; then echo "ok   the queue is not changed"
-          elif [ "$DRAFT" != true ]; then node scripts/queue.mjs --check
-          elif ! node scripts/queue.mjs --check; then
+          elif [ "$DRAFT" != true ]; then node scripts/printer.mjs node scripts/queue.mjs --check
+          elif ! node scripts/printer.mjs node scripts/queue.mjs --check; then
             echo "::notice::A draft: the FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
           fi

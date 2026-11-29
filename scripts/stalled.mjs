@@ -96,7 +96,7 @@ export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
 
 // The work standing still (roles/orchestrator.md, "Never held back in silence"; #471): the *progress file*'s next line,
 // as its readers read it (queue.mjs's `read`, given `closed`: a closed issue's line skipped, one held for the owner, or
-// waiting on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
+// waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
 // that it holds builders back). The issue numbers that line names first, or null where the work goes on, a notice says
 // why it does not, or no line could be taken.

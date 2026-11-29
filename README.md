@@ -256,9 +256,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      project's copy held them. A line passes where it begins in its form, whatever follows: it fails what is missing,
      never phrasing (#750).
    - **The session's cost:** `session-cost.mjs`, which prints the line a description ends with, what the session has
-     spent so far, where Claude Code's own record of it can be read, and nothing where it cannot. It keeps a tally of
-     its own beside that record (ids, counts and the models' families), so the line does not drop where the record
-     loses answers.
+     spent so far and what the pull request took itself (#1051), where Claude Code's own record of it can be read, and
+     nothing where it cannot. It keeps a tally of its own beside that record (ids, counts, the models' families and
+     which pull request's branch took each answer), so the line does not drop where the record loses answers; run on
+     no pull request's branch, the line says it gives the session's whole.
    - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
      outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
      through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
@@ -527,7 +528,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *mutation tool* | the command, in backticks, that runs the project's mutation tool, a tool of development only, on the lines given in `{lines}` (`<file>:<first>-<last>`, joined by commas) and writes its report in the mutation-testing-elements schema to `{report}` (`tasks/code-shape.md`; `scripts/strength.mjs` runs it, with no shell); or `none`, in backticks, with its reason, where the core's list (`scripts/mutation-tools.json`) gives no tool for the project's code and tests or the owner turns the measure off | read: by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command, or a `none` with a reason of the owner's own, overrides it |
 | *audits* | the folder that holds the reports of the audits of how its code is put together, each named by its day (`tasks/cleaning.md`) | choice: left out, `docs/audits/` |
 | *large file* | how large a file is before it is never read whole | choice: left out, past about 50 KB |
-| *one at a time* | what never runs as parallel lanes | choice: left out, the main lane's tasks |
+| *one at a time* | what is built side by side but merges only in the *progress file*'s order (`tasks/planning.md`) | choice: left out, the main lane's tasks |
 | *design-checked PRs* | which PRs get the design check | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
