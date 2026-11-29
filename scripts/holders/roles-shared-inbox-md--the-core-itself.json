@@ -1,4 +1,5 @@
 {
   "rule": "roles/shared/inbox.md: The core itself",
+  "holder": ["check: .github/workflows/core.yml, in part"],
   "behind": [159]
 }
