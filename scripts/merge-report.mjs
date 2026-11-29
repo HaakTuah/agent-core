@@ -46,8 +46,11 @@ const words = content => (typeof content === "string" ? content : Array.isArray(
 // What one command of a shell's line does to auto-merge: "on", "off", or null. gh's own (`gh pr merge --auto`, and
 // `--disable-auto` or a merge with neither), and the REST calls a cloud session makes through its proxy
 // (tasks/github-calls.md): PUT or DELETE on `pulls/<n>/ccr/auto_merge`, and PUT on `pulls/<n>/merge`, a merge.
+// Text inside quotes, blanked to "_" with the quotes kept, so a message that names a command is not one.
+const unquoted = command => command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/gu, q => q[0] + "_".repeat(q.length - 2) + q[0]);
 function one(command) {
-  if (/\bgh\s+pr\s+merge\b/u.test(command)) return /--auto\b/u.test(command) ? "on" : "off";
+  // gh must be the command itself (after any `VAR=value`), not the argument of another program.
+  if (/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+merge\b/u.test(unquoted(command))) return /--auto\b/u.test(unquoted(command)) ? "on" : "off";
   const at = /\bgh\s+api\b.*\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/u.exec(command)?.[1];
   const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u.exec(command)?.[1]?.toUpperCase();
   if (!at) return null;
@@ -56,7 +59,14 @@ function one(command) {
 }
 // The command of a shell's line that does anything to auto-merge, its commands read in order (split at ;, &&, || and
 // |, and at each line's end): the last, or null.
-const acting = command => (typeof command === "string" ? command.split(/&&|\|\||[;|\n]/u).filter(one).pop() ?? null : null);
+const acting = command => {
+  if (typeof command !== "string") return null;
+  const masked = unquoted(command), pieces = [];
+  let from = 0;
+  for (const m of masked.matchAll(/&&|\|\||[;|\n]/gu)) { pieces.push(command.slice(from, m.index)); from = m.index + m[0].length; }
+  pieces.push(command.slice(from));
+  return pieces.filter(one).pop() ?? null;
+};
 const shell = command => { const c = acting(command); return c && one(c); };
 
 // What a call does, by its tool's name and input: "on", "off", "checkin", "subscribe", "unsubscribe", or null.
