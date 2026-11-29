@@ -50,7 +50,7 @@ export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-ch
 export const HERE = "core-changes";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
 export const MODULES = ["roles/shared", "tasks", "tools"];
-// What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt` or PEP 751's `pylock.toml` and `pylock.<name>.toml`, not a `requirements-*.txt` a hand writes; Gradle's `gradle.lockfile` (and the `settings-` and `buildscript-` ones) and SwiftPM's `Package.resolved`, each by its whole name. The
+// What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt` or PEP 751's `pylock.toml` and `pylock.<name>.toml`, not a `requirements-*.txt` a hand writes; Gradle's `gradle.lockfile` and SwiftPM's `Package.resolved`, each by its whole name, and Gradle's `settings-` and `buildscript-` ones by their ending `-gradle.lockfile`. The
 // patterns stand here once, and each file an update calls names the kind alone.
 export const KINDS_BY_PATH = ["*.lock", "*.lockb", "*.lock.json", "*-lock.json", "*-lock.yaml", "*-shrinkwrap.json", "go.sum", "requirements.txt", "pylock.toml", "pylock.*.toml", "gradle.lockfile", "*-gradle.lockfile", "Package.resolved"].map(pattern => ({ path: pattern, kind: "update" }));
 // The floor's threat model, read with a security review, whose words are not changed to say so.

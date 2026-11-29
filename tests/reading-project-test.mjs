@@ -1,0 +1,58 @@
+// Tests of the reading script run in a scratch project that holds a copy of the core (reading.mjs): the line a pull
+// request lists its reading on, the files named under core/, a project's own manifest, issue and reading config, and
+// what the changed paths call for (`--changed`, `--line`). Split from one file by the part of the script each case
+// tests (#852). Node's own modules and git only.
+//
+//   node tests/reading-project-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { mended } from "../scripts/mend.mjs";
+import { READ_LINE, coreAt, lineMend, listed } from "../scripts/reading.mjs";
+import { eq, file, scratchProject } from "../scripts/reading-scratch.mjs";
+import { tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+
+// the line a pull request lists its reading on
+ok(eq(listed(`x\n${READ_LINE} \`a.md\`\n\n ${READ_LINE} \`core/tasks/b.md\`, \`floor/topics/workflows.md\`\n`), ["core/tasks/b.md", "floor/topics/workflows.md"]) && listed("no line") === null && eq(listed(`${READ_LINE} nothing its paths call for`), []), "the description's last such line gives the files it lists; none where there is no line");
+const called = [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }, { file: "tasks/updates.md", why: "the path x" }];
+ok(lineMend("x", [], "cmd") === null && lineMend(`${READ_LINE} \`tasks/updates.md\`, \`floor/topics/workflows.md\`, \`more.md\``, called, "cmd") === null, "a pull request whose paths call for nothing needs no line, and one that lists each file passes, whatever else it lists");
+ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\/workflows\/ci\.yml\), `tasks\/updates\.md`/.test(lineMend("x", called, "cmd")) && /does not list `floor\/topics\/workflows\.md`.*Mend: read each of those files whole, check the change against it.*\(cmd prints the line\)/.test(lineMend(`${READ_LINE} \`tasks/updates.md\``, called, "cmd")) && !/updates/.test(lineMend(`${READ_LINE} \`tasks/updates.md\``, called, "cmd").split("Mend:")[0])
+  && mended(`FAIL ${lineMend("x", called, "cmd")}`), "one that lacks a file fails, naming each file lacking with the path that called it, and the mend");
+
+// a scratch project that holds the core's copy
+const { tmp, project, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
+let r;
+ok(coreAt(project) === "core/" && /^  core\/floor\/security\.md\n  core\/roles\/stand-in\.md\n  core\/roles\/shared\/inbox\.md\n/m.test(at("stand-in").out) && !/roles\/shared\/git\.md/.test(at("stand-in").out), "in a project the files are named under core/, and the stand-in reads its own and not the builder's", at("stand-in").out);
+ok(/core\/tasks\/screens\.md/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("builder", "--kind", "polish").out) && !/game-design/.test(at("--kinds").out), "a module the project's manifest leaves out is named for no kind", at("builder", "--kind", "polish").out);
+r = at("builder", "--issue", "inbox/idea.md");
+ok(r.status === 0 && /  core\/tasks\/helpers\.md +the issue names it\n/.test(r.out) && /  core\/tasks\/choices\.md +the kind choice, which the issue names\n/.test(r.out) && /note the issue names "whatever" under "What to read", which is no kind or file of the core/.test(r.out) && !/^  .*constructor/m.test(r.out), "an item of the inbox's folder is read as the issue: the kinds and files it names, a word that is neither noted, and a name every object carries no file", r.out);
+r = at("builder", "--kind", "rule", "--kind", "trial", "--path", "scripts/release-due.mjs", "--path", "archive/x.md");
+ok(r.status === 0 && !/core-changes/.test(r.out) && !/core-changes/.test(at("--kinds").out), "in a project, its copy's core-changes/ is called for by no kind or path: the core's own rules, never a project's (#1202)", r.out);
+r = at("builder", "--issue", "41");
+ok(r.status === 0 && /note the issue 41 could not be read: give its kinds with --kind/.test(r.out) && /core\/roles\/builder\.md/.test(r.out), "an issue that cannot be read is noted, and the start still printed", r.out);
+fs.mkdirSync(path.join(project, "src", "screens"), { recursive: true }); fs.mkdirSync(path.join(project, ".github", "workflows"), { recursive: true });
+fs.writeFileSync(path.join(project, "src", "screens", "home.js"), "x\n"); git("add", "-A"); git("commit", "-q", "-m", "a screen");
+fs.writeFileSync(path.join(project, ".github", "workflows", "ci.yml"), "on: push\n");
+r = at("builder", "--changed", "HEAD~1");
+ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/workflows\/ci\.yml\n/.test(r.out) && /  core\/tasks\/screens\.md +the path src\/screens\/home\.js, of the kind screen by the project's reading config\n/.test(r.out) && !/no path of this project's own has a kind/.test(r.out),
+  "before the pull request is ready: what the paths changed since the base call for, a file not yet committed and the project's own paths too", r.out);
+ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/tasks/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
+// (a file moved out of a folder counts by the name it left, and the copy's own files by none)
+git("add", "-A"); git("commit", "-q", "-m", "a workflow");
+git("mv", ".github/workflows/ci.yml", "ci-moved.yml"); fs.writeFileSync(path.join(project, "core", "CLAUDE.md"), "x\n"); fs.writeFileSync(path.join(project, "core", ".node-version"), "1\n");
+ok(at("builder", "--changed", "HEAD", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "a workflow moved elsewhere still calls for the floor's topics, and a change inside the core's copy calls for nothing", at("builder", "--changed", "HEAD").out);
+git("reset", "-q", "--hard"); fs.rmSync(path.join(project, "core", "CLAUDE.md"), { force: true }); fs.rmSync(path.join(project, "core", ".node-version"), { force: true });
+// (a path with a letter outside ASCII is read as it is spelled, not as git quotes it)
+fs.writeFileSync(path.join(project, ".github", "workflows", "caf\u00e9.yml"), "on: push\n");
+ok(at("builder", "--changed", "HEAD", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "a changed path with a letter outside ASCII calls for its file all the same", at("builder", "--changed", "HEAD").out);
+fs.rmSync(path.join(project, ".github", "workflows", "caf\u00e9.yml"));
+fs.renameSync(path.join(project, "checks", "reading.json"), path.join(project, "checks", "kept.json"));
+ok(/note no path of this project's own has a kind: .*checks\/reading\.json/.test(at("builder", "--changed", "HEAD").out) && !/no path of this project's own/.test(at("builder").out), "with no config, a run on the changed paths says where a project gives its own paths a kind", at("builder", "--changed", "HEAD").out);
+fs.renameSync(path.join(project, "checks", "kept.json"), path.join(project, "checks", "reading.json"));
+ok(at("builder", "--changed").status === 0 && /note the changed paths could not be read from git: give each with --path/.test(at("builder", "--changed").out), "where the base cannot be found, that is noted", at("builder", "--changed").out);
+const nowhere = spawnSync(process.execPath, [file, "builder"], { cwd: tmp, encoding: "utf8" });
+ok(nowhere.status === 1 && mended(nowhere.stdout + nowhere.stderr), "where no core stands it fails saying the mend", nowhere.stderr);
+
+done("the reading script run in a project");
