@@ -5,7 +5,7 @@ start, and of what each kind of task calls for, is tagged by when it applies, an
 for each role and each kind, in the core and as the owner's projects take the core. It changes no rule and nothing that
 any session reads.
 
-**Read:** `main` at `7794994bdb40f4bfab3763ac7d08622b8c770c45`. **The count:** at that commit,
+**Read:** `main` at `77949944211bea1a2c5656c25605901aa3329517`. **The count:** at that commit,
 `node scripts/applies.mjs reports/2026-11-28-when-each-line-applies.json` for the core, and the same command with
 `--manifest <a project's manifest> --is kind:game,kind:screen,fact:public,fact:github,fact:js,fact:claude,fact:codex,fact:cloud,fact:web`
 for the projects. Each run prints a line for each role's start, each kind of task, each file and every file. **Both counts**
