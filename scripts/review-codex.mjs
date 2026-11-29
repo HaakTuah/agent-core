@@ -1,8 +1,8 @@
 // How the security-review check (security-review.mjs, beside this file) reads Codex's own app on a pull request: who
 // Codex is, the summary its app keeps and the state in it, its security review's running row, the words for a review
-// under way, how a finding of its security review opens, and whether a completed review leaves a finding open. Split
-// from security-review.mjs (#931); code-review-wait.mjs, review-comments.mjs, security-review-host.mjs and
-// security-review-record.mjs read it too. It reads; it writes nothing. Node's own modules.
+// under way, how a finding of its security review opens, and whether a completed review leaves a finding open. A part
+// of the check that one who changes it reads alone (#931); code-review-wait.mjs, review-comments.mjs,
+// security-review-host.mjs and security-review-record.mjs read it too. It reads; it writes nothing. Node's own modules.
 export const CODEX = "chatgpt-codex-connector[bot]";
 // the first two lines of the summary Codex's app keeps: the second is its state, as JSON (GitHub's API gives its braces
 // as they are; one written as &#123; or &#125;, as a delivery may show it, is read as one too)

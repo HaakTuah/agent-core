@@ -1,8 +1,9 @@
 // What a review of one commit stands for (tasks/reviews.md, "What a posted review stands for"): the commits a comment
 // names, the chain of commits a review stands for the head from (updates from main, proved merges, light commits),
-// where that chain stops for want of proof, and how a status says what follows a review's commit. Split from
-// security-review.mjs, beside this file (#931); code-review-wait.mjs, clean-merges.mjs and review-rounds.mjs read it
-// too. It reads; it writes nothing. Node's own modules.
+// where that chain stops for want of proof, and how a status says what follows a review's commit. A part of the
+// security-review check (security-review.mjs, beside this file) that one who changes it reads alone (#931);
+// code-review-wait.mjs, clean-merges.mjs and review-rounds.mjs read it too. It reads; it writes nothing. Node's own
+// modules.
 import { flat } from "./review-codex.mjs";
 import { blockingOf } from "./review-lines.mjs";
 

@@ -2,8 +2,8 @@
 // changes what runs with power beyond its pins, so that it asks two security reviews, with what that reads: the list
 // of files whole, what runs by itself with the copy of the core aside, a file that only moves pins, a posted
 // printout of comments alone, the queue-only shape, and what power.mjs wrote of light commits and paths with power.
-// Split from security-review.mjs (#931); code-review-wait.mjs and security-review-record.mjs read it too. It reads;
-// it writes nothing. Node's own modules.
+// A part of the check that one who changes it reads alone (#931); code-review-wait.mjs and security-review-record.mjs
+// read it too. It reads; it writes nothing. Node's own modules.
 import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { flat } from "./review-codex.mjs";

@@ -1,7 +1,8 @@
 // Whose posted review the security-review check (security-review.mjs, beside this file) counts, and which comments
 // are posted reviews: GitHub's word for who wrote a comment, a review's opening, a comment as first posted, the
-// accounts named and those the host lets write. Split from security-review.mjs (#931); code-review-wait.mjs, size.mjs
-// and the scripts that read the host's rights read it too. It reads; it writes nothing. Node's own modules.
+// accounts named and those the host lets write. A part of the check that one who changes it reads alone (#931);
+// code-review-wait.mjs, size.mjs and the scripts that read the host's rights read it too. It reads; it writes nothing.
+// Node's own modules.
 import { flat } from "./review-codex.mjs";
 
 export const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's

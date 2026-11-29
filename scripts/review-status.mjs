@@ -1,7 +1,7 @@
 // The status the security-review workflow posts (security-review.mjs, beside this file, works out its verdict): its
 // name, the mends a waiting status names with the form of a posted review, the code-review verdict folded in, and
-// the commit status GitHub is given. Split from security-review.mjs (#931); code-review-wait.mjs and
-// step-checks-host.mjs read it too. It reads; it writes nothing. Node's own modules.
+// the commit status GitHub is given. A part of the check that one who changes it reads alone (#931);
+// code-review-wait.mjs and step-checks-host.mjs read it too. It reads; it writes nothing. Node's own modules.
 import { RUNNING } from "./review-codex.mjs";
 
 // who posts the review a waiting status asks for, and when, the actor first, since a commit status shows only a short
