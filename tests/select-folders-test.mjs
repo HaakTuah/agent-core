@@ -34,6 +34,8 @@ const texts = {
   "tools/named-test.js": "const here = import.meta.dirname;\nconst ROOT = path.join(here, '..');\nconst code = fs.readdirSync(path.join(ROOT, 'game'));\nconst note = `${here}`;\n",
   "tools/deep-test.js": "const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));\nfs.readdirSync(ROOT);\n",
   "tests/parent_test.py": "ROOT = Path(__file__).parent.parent\nfor f in os.listdir(ROOT):\n    run(f)\n",
+  "tools/via-test.js": "const HERE = import.meta.dirname;\nconst UP = path.dirname(HERE);\nfs.readdirSync(UP);\n",
+  "tests/via_test.py": "HERE = Path(__file__).parent\nROOT = HERE.parents[0]\nfor f in os.listdir(ROOT):\n    run(f)\n",
   "tools/outside-test.js": "for (const f of fs.readdirSync('../../../etc')) load(f);\nfs.readdirSync(`${'a/'.repeat(9)}${'../'.repeat(9)}`);\n",
 };
 const tests = Object.keys(texts).filter(f => /[-_]test\.(js|py)$/u.test(f));
@@ -79,6 +81,8 @@ const long = { "a/b.js": "1\n", "t-test.js": `fs.readdirSync("${"a/".repeat(50)}
 ok(!reached(["t-test.js"], links(long, ["t-test.js"], new Map())).get("t-test.js").has("a/b.js"), "a string longer than twice the longest path names no folder");
 ok(has("tools/deep-test.js", ["game/board.js", "engine/loop.js"]) && has("tests/parent_test.py", ["game/board.js", "data/maps/one.py"]),
   "a climb the strings do not show (`dirname` twice, `.parent.parent`) stands for the root, which holds every folder above", [...reach.get("tools/deep-test.js"), ...reach.get("tests/parent_test.py")]);
+ok(has("tools/via-test.js", ["game/board.js", "engine/loop.js"]) && has("tests/via_test.py", ["game/board.js", "data/maps/one.py"]),
+  "a climb from a variable that holds the file's own folder stands for the root too", [...reach.get("tools/via-test.js"), ...reach.get("tests/via_test.py")]);
 // (the work grows in step with the text, whatever the clock says: `linear`, steps-kit.mjs)
 const lined = (line, runs) => linear(n => () => listed("t-test.js", line(n), folders(["a/b.js"])).size === 0, 20000, 80000, runs);
 for (const [what, line] of [["many names and colons, no `=`", n => `fs.readdirSync({${"k:1,".repeat(n / 4)}});\n`],

@@ -8,7 +8,7 @@
 // folder where a line that lists names its own place (`__dirname`, `import.meta.dirname` or `.url`, `__file__`), or
 // where a call is handed alone a variable assigned from it (`here = path.dirname(fileURLToPath(import.meta.url))`, then
 // `readdirSync(here)`), or from it joined with `..` alone (`ROOT = path.join(__dirname, "..")`, then
-// `readdirSync(ROOT)`; #1494; a climb its strings do not show, `.parent.parent` or `dirname(dirname(…))`, stands for the root), so a variable the file only names its place with reaches nothing; a folder the file lies
+// `readdirSync(ROOT)`; #1494; a climb its strings do not show, `.parent.parent` or `dirname(dirname(…))`, also through a variable, stands for the root), so a variable the file only names its place with reaches nothing; a folder the file lies
 // in, the root among them, only where the line that lists names it or is handed such a variable. It names more, never less: a string
 // that only shares a folder's name ties the file to that folder all the same. What it cannot tell (a folder built from
 // no string the file holds, a call not in LISTS, a string longer than twice the longest path, read as naming none) the
@@ -110,8 +110,10 @@ function places(all, own, pace) {
     const strings = [...rhs.matchAll(STRING)].map((m) => m[3]);
     let dir = OWN.test(rhs) ? own : [...rhs.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/gu)].map(([n]) => here.get(n)).find((d) => d !== undefined);
     if (dir === undefined) continue;
-    // (a climb the strings do not show, `.parent.parent` or `dirname(dirname(…))`, is not followed: the root, which holds every folder above, stands for it)
-    if (OWN.test(rhs) && (rhs.match(/\.parent(?![\w$])|(?<![\w$])dirname\s*\(/gu)?.length ?? 0) > (/__file__|import\.meta\.url/u.test(rhs) ? 1 : 0)) { here.set(name, "."); continue; }
+    // (a climb the strings do not show, `.parent.parent`, `.parents[1]` or `dirname(dirname(…))`, is not followed, whether from the place itself
+    // or from a variable: the root, which holds every folder above, stands for it)
+    const climbs = rhs.match(/\.parents?(?![\w$])|(?<![\w$])dirname\s*\(/gu)?.length ?? 0;
+    if (climbs > (OWN.test(rhs) && /__file__|import\.meta\.url/u.test(rhs) ? 1 : 0)) { here.set(name, "."); continue; }
     for (const s of strings) dir = CLIMB.test(s) && dir !== undefined ? path.posix.join(dir, s) : undefined;
     if (dir !== undefined && dir !== ".." && !dir.startsWith("../")) here.set(name, dir);
   }
