@@ -15,7 +15,7 @@
 //     ||=, ??, ??=) and choice (? :) of its code; what stands outside its body, a default of its parameters, counts
 //     where the function itself stands.
 // A function inside another is measured on its own. Where the lexer misread, the grammar reads as the definition says
-// (tests/code-shape-test.mjs holds each such case): a method named by a string or a computed key is a function; a
+// (tests/code-shape-functions-test.mjs holds each such case): a method named by a string or a computed key is a function; a
 // return type written as an object's type no longer hides the function after it; a choice of TypeScript's types
 // (`T extends U ? X : Y`) and an optional method's mark are no branch of the code; a function given to a variable that
 // has a type is named by the variable, not the type. It never guesses: a file the grammar cannot read whole (code the

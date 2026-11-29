@@ -185,10 +185,6 @@
       "mark": 22381,
       "why": "Its sections are other scripts' already (holders, pruning, cited, read-total, merge-line); what stands is the one body that sets them in order, which whoever changes a section reads."
     },
-    "tests/code-shape-test.mjs": {
-      "mark": 23288,
-      "why": "#884: the measures of code-shape.mjs apart from the JavaScript functions read on the parser."
-    },
     "tests/holders-test.mjs": {
       "mark": 39601,
       "why": "Split by the reader each case tests in #852: its archive cases apart from the rest, and a project's own rules and share apart from the core's."
