@@ -200,8 +200,10 @@ const sureness = check({ owner, have: all, issues: [], comments: [
   said(63, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(63, late, "The stand-in's verdict: yes, not sure."),
   said(64, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes, sure."), said(64, late, "The stand-in's verdict: no."),
   said(65, late, "The stand-in's verdict: yes.", other), said(66, late, "> The stand-in's verdict: yes."), said(67, "2026-01-01T10:00:00Z", "The stand-in's verdict: yes."),
-  { issue: 68, user: me, created_at: late, body: "The stand-in's verdict: yes." }] }).find(f => f.what.startsWith("The stand-in's verdict marked"));
-ok(sureness?.items.join() === "#60,#64", "the newest verdict of the stand-in's that marks neither sure nor unsure is listed, a newer marked one superseding it; another account's, a quoted one, one before the check's day and one with no agent's line are not", JSON.stringify(sureness));
+  { issue: 68, user: me, created_at: late, body: "The stand-in's verdict: yes." },
+  said(69, late, "The stand-in's verdict: yes, sure."), said(69, "2026-11-30T10:00:00Z", "The stand-in's verdict: yes."), said(70, late, "From a builder session, on #70: started."),
+  { ...said(71, late, "The stand-in's verdict: no."), html_url: "https://example.test/issues/71#c1" }] }).find(f => f.what.startsWith("The stand-in's verdict marked"));
+ok(sureness?.items.join() === "#60,#64,https://example.test/issues/71#c1", "the newest verdict of the stand-in's that marks neither sure nor unsure is listed, by its address where GitHub gives one, a newer marked one superseding it in whatever order they come; another account's, a quoted one, one before the check's day, one with no agent's line and a comment that is no verdict are not", JSON.stringify(sureness));
 
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {
