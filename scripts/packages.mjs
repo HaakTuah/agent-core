@@ -22,7 +22,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
-import { opener } from "./guards.mjs";
+// (guards.mjs's opener, written here again: scripts/work-saved.sh runs this file alone, with none of the core's beside it)
+const opener = kind => `${/^[0-9a-f]{32}$/u.test(process.env.CORE_PRINTER_MARK ?? "") ? process.env.CORE_PRINTER_MARK : ""}::${kind}::`;
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 // (the core's own repository, which holds its tests: a copy holds none, .gitattributes keeping them out)
