@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: The audit's reader has a fixed brief and fixed questions",
+  "mark": "check",
+  "by": "#558",
+  "why": "the same reading of the audit's report, beside scripts/dose.mjs --audited, which records it, in part"
+}

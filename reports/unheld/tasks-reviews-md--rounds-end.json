@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: Rounds end",
+  "mark": "goes",
+  "why": "scripts/review-rounds.mjs counts rounds, which the reviews of the core read; the rule saves cost"
+}

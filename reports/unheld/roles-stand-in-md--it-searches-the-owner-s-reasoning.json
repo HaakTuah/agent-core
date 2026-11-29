@@ -1,0 +1,5 @@
+{
+  "rule": "roles/stand-in.md: It searches the owner's reasoning",
+  "mark": "check",
+  "why": "`scripts/stand-in-record.mjs --open` lists each open idea with no verdict, but only a session runs it: nothing opens an issue or fails a step for one left a week without a verdict (#548 found neither the look nor the wake reading it); the look could keep an issue while that list holds an idea older than a week, in part, since what the verdict rests on stays the stand-in's"
+}

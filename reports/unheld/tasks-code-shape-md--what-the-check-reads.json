@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/code-shape.md: What the check reads",
+  "mark": "describes",
+  "why": "it says what scripts/shape.mjs reads"
+}

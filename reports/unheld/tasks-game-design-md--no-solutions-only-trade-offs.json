@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: No solutions, only trade-offs",
+  "mark": "goes",
+  "why": "\"Using a feature must pay\" measures it"
+}

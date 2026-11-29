@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/repositories.md: What stays with each repository",
+  "mark": "goes",
+  "why": "no project of the owner's spans several repositories yet"
+}

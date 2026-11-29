@@ -1,0 +1,6 @@
+{
+  "rule": "floor/topics/input.md: A failure refuses",
+  "mark": "check",
+  "by": "#556",
+  "why": "CodeQL's query on a stack trace shown to a user reads the second half; the first, refusing where a check cannot be made, has none, so in part"
+}

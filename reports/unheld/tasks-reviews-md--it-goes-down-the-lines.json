@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: It goes down the lines",
+  "mark": "goes",
+  "why": "the design check's brief carries it, as the rule says"
+}

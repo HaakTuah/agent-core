@@ -1,0 +1,6 @@
+{
+  "rule": "roles/orchestrator.md: A new lane only where it merges sooner",
+  "mark": "move",
+  "why": "read only when a lane is started: with \"The builders\", to the module read when a builder is picked, its cleaning share beside `tasks/cleaning.md`, read where the look's cleaning issue stands; scripts/merge-line.mjs --measure gives the wait it is read by, and fails nothing",
+  "noForm": "its condition is an estimate: whether a pull request opened now could merge before the wait ahead is over is the ready pull requests times a merge's time, from past merges, so a check that failed a new lane on it would guess; and what it keeps (the next few kept ready, what makes a merge faster, work others wait on, a bug, an entry the owner asked for) is a reading of the queue and the issues, no mark a check reads"
+}

@@ -1,0 +1,5 @@
+{
+  "rule": "roles/orchestrator.md: It asks the owner nothing",
+  "mark": "goes",
+  "why": "its first half restates floor rule 14 and the inbox's \"Nothing goes to the owner to be answered\" (both held by the case no-question); its check before reporting joins the wake"
+}

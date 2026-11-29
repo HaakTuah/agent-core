@@ -1,0 +1,7 @@
+{
+  "rule": "roles/auditor.md: Each answer has its evidence, on a fixed scale",
+  "mark": "check",
+  "by": "#558",
+  "why": "an audit's report with no score for one of its questions, or a score off the scale 0 to 3, is read exactly (#558's first reading), in part: the evidence, and the readings of other kinds (against the core, of what a project holds twice, on a project's own rules), stay unread",
+  "form": "the report gives each question or rule a line of its own, its answer on the brief's scale and at least one piece of evidence (a path, a count or #N): a check of the report's lines reads a question left unanswered, an answer off the scale and one with no evidence, exactly, in part, whether the evidence bears the answer out staying the reviews'; most briefs already ask the evidence (tasks/cleaning.md, the readings against the core and of what a project holds twice; scripts/dose.mjs, the audit's issue), but it changes what the rule asks (it sets the layout of every project's report of a reading, which today, beside the audit's scores #558 reads, the session that writes it picks), so it goes to the owner (#1118, point 2)"
+}

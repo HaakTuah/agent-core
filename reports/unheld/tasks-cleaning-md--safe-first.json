@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/cleaning.md: safe first",
+  "mark": "goes",
+  "why": "the audit's fifth question asks it, and \"How cleaning is done\" asks behaviour proven unchanged"
+}

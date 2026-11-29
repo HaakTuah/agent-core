@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/screens.md: A critique by fixed questions",
+  "mark": "check",
+  "by": "project",
+  "why": "a PR that changes a screen with no \"Critique:\" comment on its head is read exactly: a project's, beside its *screen checks*"
+}

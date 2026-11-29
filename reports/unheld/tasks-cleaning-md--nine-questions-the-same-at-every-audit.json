@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/cleaning.md: Nine questions, the same at every audit",
+  "mark": "check",
+  "by": "#558",
+  "why": "an audit's report with no answer to one of the nine questions, or an answer off the scale 0 to 3, is read exactly; the evidence stays the reader's"
+}

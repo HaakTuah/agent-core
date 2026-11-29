@@ -50,6 +50,7 @@
     "tests/queue-form-test.mjs": "rest",
     "tests/core-cost-test.mjs": "rest",
     "tests/code-shape-test.mjs": "rest",
+    "tests/code-shape-functions-test.mjs": "rest",
     "tests/shape-config-test.mjs": "rest",
     "tests/shape-breaches-test.mjs": "rest",
     "tests/shape-other-code-test.mjs": "rest",
@@ -238,7 +239,12 @@
     "tests/entry-files-test.mjs": "third",
     "tests/tool-ways-test.mjs": "third",
     "tests/tools-offer-test.mjs": "third",
-    "tests/reading-test.mjs": "third",
+    "tests/reading-when-test.mjs": "third",
+    "tests/reading-matcher-test.mjs": "third",
+    "tests/reading-role-test.mjs": "third",
+    "tests/reading-check-test.mjs": "third",
+    "tests/reading-project-test.mjs": "third",
+    "tests/reading-hook-test.mjs": "third",
     "tests/applies-test.mjs": "third",
     "tests/read-total-test.mjs": "third"
   }

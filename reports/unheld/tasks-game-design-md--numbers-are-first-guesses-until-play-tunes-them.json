@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Numbers are first guesses until play tunes them",
+  "mark": "goes",
+  "why": "a PR's list of first guesses cannot be read without guessing which numbers are new"
+}

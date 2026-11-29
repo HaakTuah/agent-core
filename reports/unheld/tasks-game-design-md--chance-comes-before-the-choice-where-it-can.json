@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Chance comes before the choice where it can",
+  "mark": "goes",
+  "why": "the design check reads it; no check can"
+}

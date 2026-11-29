@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Different data, same rules",
+  "mark": "goes",
+  "why": "no check tells a rule that names a faction from one that reads its data without guessing"
+}

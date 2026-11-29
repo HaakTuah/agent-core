@@ -1,0 +1,5 @@
+{
+  "rule": "tools/codex.md: On GitHub",
+  "mark": "describes",
+  "why": "how Codex is reached on GitHub, a fact of the tool"
+}

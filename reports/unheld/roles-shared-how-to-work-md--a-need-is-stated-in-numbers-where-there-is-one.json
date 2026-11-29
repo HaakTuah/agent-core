@@ -1,0 +1,6 @@
+{
+  "rule": "roles/shared/how-to-work.md: A need is stated in numbers where there is one",
+  "mark": "move",
+  "why": "binds only whoever writes a feature's task: to `tasks/done-when.md`, read then",
+  "form": "a feature's issue (tasks/done-when.md, the kind feature) holds, under a heading of the idea template's, the speed, size or memory its users will feel, each with its number, or \"None felt\": the description check (scripts/pr-description.mjs with scripts/done-when.mjs), which already fails a pull request that queues a feature's issue without its \"Done when\", reads exactly one that queues it with no such heading or with it empty, before anything is built, and the scheduled look an open one, in part, since whether users feel one, and whether its number was made up, stays a reading; it changes what the rule asks (every feature's issue writes the heading, \"None felt\" where today it writes nothing, and the template gains it), so it goes to the owner (#1118, point 2)"
+}

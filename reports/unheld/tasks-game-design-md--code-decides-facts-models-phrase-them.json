@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Code decides facts; models phrase them",
+  "mark": "goes",
+  "why": "binds only a game with model players; free to return with the first"
+}

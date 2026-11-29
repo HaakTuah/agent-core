@@ -2,7 +2,7 @@
 
 Read in the core by whoever writes or changes a rule, what holds one, an archive item or a record's entry, or takes a
 state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `roles/`, `tasks/`, `tools/`, `AGENTS.md`,
-`core-changes/`, `scripts/holders/`, `holders.mjs`, `scripts/staged/`, `staged.mjs`, `pruning.*`, `unheld.json`,
+`core-changes/`, `scripts/holders/`, `holders.mjs`, `scripts/staged/`, `staged.mjs`, `pruning.*`, `reports/unheld/`,
 `archive/`, `words/`, `INVENTORY.md`, `inventory/`, `sync-notes.md`, `setup/sync-notes/`, `scripts/steps/`,
 `scripts/stages/`, `CHOICES.md`, `choices/`, `core-address.mjs` and `core.yml`.
 
@@ -83,7 +83,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   "too early" and not judged, and one that guards against rare and severe harm, the floor's and any whose number says
   so, is judged by its staged case alone, never listed for a check that did not fire. Ahead of all these, the list leads
   with the rules `scripts/holders.mjs` counts as having no holder, worst first, a rule read at a role's or a tool's
-  start before one read on need, each with its proposal in `reports/unheld.json` (#545): a check or staged case that
+  start before one read on need, each with its proposal in `reports/unheld/`, a file for each rule (#545): a check or staged case that
   could hold it, filed as a task; a move to a module read on need; that it goes; or, where it binds no one, that it
   describes. The session gives one to each that has none, a check only where it never guesses and its upkeep pays, a
   maintained tool where one reads the breach (#534) and a maintained linter's rule that can be switched on before a

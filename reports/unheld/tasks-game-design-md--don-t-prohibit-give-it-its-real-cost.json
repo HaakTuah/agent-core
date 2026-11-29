@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Don't prohibit; give it its real cost",
+  "mark": "goes",
+  "why": "a design value the owner judges in play; no check or case reads it"
+}

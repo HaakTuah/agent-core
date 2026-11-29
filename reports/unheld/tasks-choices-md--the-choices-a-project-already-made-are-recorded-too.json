@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/choices.md: The choices a project already made are recorded too",
+  "mark": "check",
+  "why": "no sync step reads it: the step \"16 November 2026, choices that are hard to undo\" leaves it unread, since which choices are hard to undo is a reading, and `scripts/choices.mjs` fails no record that lacks `Reopens it:` (#548); its records' check could fail a record a pull request adds with `Stood before:` and no `Reopens it:` line, in part"
+}

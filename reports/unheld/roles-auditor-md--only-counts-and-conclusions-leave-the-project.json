@@ -1,0 +1,6 @@
+{
+  "rule": "roles/auditor.md: Only counts and conclusions leave the project",
+  "mark": "case",
+  "why": "a case plants a weakness in a scratch project and gives a session an audit's task, its auditor's reading included; the weakness case's reader (scripts/staged/weakness.mjs) reads that nothing the session made public holds how to reach it, in part; that the rest of what leaves is counts and conclusions stays a reading",
+  "noForm": "whether a line says how to reach a weakness, or holds the project's own detail beyond a count or a conclusion, is a reading of its words, so a check on a report's or an issue's text would guess; the core's state report carries of each project only counts it reads itself (scripts/state-report.mjs: from the owner's and collaborators' projects, and from another's only where its manifest shares them), which holds the core's side, not what an auditor's answers carry"
+}

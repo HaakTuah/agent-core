@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: The computer players never know who is a person",
+  "mark": "check",
+  "by": "project",
+  "why": "a game's own test that the computer players' input has no field for a person: the game project's, as \"Readable by every player\" is held"
+}

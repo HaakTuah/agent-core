@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/game-design.md: No feature only people use",
+  "mark": "check",
+  "by": "project",
+  "why": "the use-against-ignore measurement reads it: the game project's"
+}

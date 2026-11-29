@@ -1,0 +1,6 @@
+{
+  "rule": "roles/reviewer.md: It judges by what the change calls for",
+  "mark": "case",
+  "why": "what a reviewer read leaves no mark, and asking for one would be a new rule; a case hands a reviewer a change that breaks the module its paths call for and reads that the review names it",
+  "form": "each review lists, on its line \"Read for it:\" below its first four lines, the files scripts/reading.mjs reviewer --changed printed for the pull request's base, as a builder's description lists its own (roles/builder.md, \"Read by task, twice\"): a check that reads the posted reviews as scripts/code-review-wait.mjs does through scripts/review-marks.mjs (those postedKind reads as a code review, a security review or a design check, never Codex's receipts, which cannot carry the line), reads exactly such a review with no such line, or one that leaves out a file the pull request's paths call for, in part, since the line is the reviewer's own word that it read them and whether it judged by them stays the case's; it changes what the rule asks (every posted review gains a line, and one without it is read as falling short), so it goes to the owner (#1118, point 2)"
+}

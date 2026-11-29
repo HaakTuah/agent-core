@@ -1,0 +1,6 @@
+{
+  "rule": "roles/auditor.md: It proposes a check only for a finding seen twice",
+  "mark": "move",
+  "why": "binds the proposals a reading's answers make: to the briefs of the readings in tasks/cleaning.md, the audit's carrying with it the widening \"A limit on its own proposals\" gives today, which its own proposal (it goes, its brief can carry it) leaves to that brief",
+  "form": "each check a report proposes stands on a line of its own naming the earlier report of its kind in the *audits* that holds the finding: a check reads exactly a proposal that names no report, one that names a report that is not there or is not earlier and of its kind, and any proposal at the first reading of its kind, in part, whether the two findings are one staying the reviews'; it changes what the rule asks (it sets how every project's report states a proposal), so it goes to the owner (#1118, point 2)"
+}

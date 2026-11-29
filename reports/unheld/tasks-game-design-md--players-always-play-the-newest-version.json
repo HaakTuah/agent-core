@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/game-design.md: Players always play the newest version",
+  "mark": "goes",
+  "why": "binds only a game that ships versions; free to return with the first"
+}
