@@ -16,7 +16,7 @@ import { CORE } from "./core-address.mjs";
 import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
 import { ghApi } from "./labels.mjs";
-import { fullRun, held } from "./release.mjs";
+import { fullRun, held, inFull } from "./release.mjs";
 
 // The place outside every repository that holds the clones, the verdicts and the readings, and the clone of the core at
 // the commit tried, as the brief names them.
@@ -108,13 +108,17 @@ export function carryWhy(sha, gh = ghApi) {
     const list = JSON.parse(gh(`${route}/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
     const rows = gh("--paginate", "-X", "GET", `${route}/workflows/tests.yml/runs`, "-f", `head_sha=${sha}`, "-f", "branch=main", "-F", "per_page=100", "--jq", ".workflow_runs[]");
     const full = { workflow_runs: rows.split("\n").filter(l => l.trim()).map(l => JSON.parse(l)) };
-    const reasons = held(list).map(r => `a check of its push: ${r}`);
-    const handGoing = full.workflow_runs.some(r => r?.event === "workflow_dispatch" && r?.status !== "completed");
+    const pushed = held(list).map(r => `a check of its push: ${r}`);
+    const handGoing = inFull(full).some(r => r?.event === "workflow_dispatch" && r?.status !== "completed");
     const why = handGoing ? null : fullRun(full, sha !== tip);
     const stated = why?.startsWith("the tests in full (");
-    if (why) reasons.push(stated ? why : "no run of the tests in full stands on it");
+    const reasons = [...pushed, ...why ? [stated ? why : "no run of the tests in full stands on it"] : []];
     if (!reasons.length) return null;
-    const mend = stated && !reasons.some(r => r.startsWith("a check of its push")) ? `wait for that run to finish, or start a new one: ${start}` : sha === tip ? `${start}, then try this commit once it and the push's checks have passed` : "main has moved on from it, so try main's newest commit once its push's checks and a run of the tests in full have passed";
+    const going = r => /: (in_progress|queued|waiting|pending|requested)$/.test(r);
+    const mend = reasons.every(going) ? "wait for them to finish, then try this commit"
+      : sha !== tip ? "main has moved on from it, so try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
+      : pushed.some(r => !going(r)) ? "fix what failed on main, then try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
+      : `${start}; the trial may start once that run is going, the cut waiting for it to pass`;
     return `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
   } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }
 }

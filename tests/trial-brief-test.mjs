@@ -94,9 +94,16 @@ ok(carryWhy(SHA, host()) === null, "a commit whose push checks passed and whose 
 ok(asked.includes(`repos/${CORE}/actions/runs?head_sha=${SHA}&branch=main&event=push&per_page=100`) && asked.some(c => c.startsWith("--paginate") && c.includes(`/workflows/tests.yml/runs -f head_sha=${SHA} -f branch=main`)), "the check reads the routes the release workflow builds, the tests' runs paged", asked.join("\n"));
 const going = { workflow_runs: [{ path: ".github/workflows/tests.yml", event: "workflow_dispatch", display_title: "tests", status: "in_progress", conclusion: null, run_started_at: "2026-11-29T11:00:00Z", id: 2 }] };
 ok(carryWhy(SHA, host({ full: going })) === null, "a run of the tests in full started by hand and still going lets the trial start, the cut waiting for it");
+const narrowed = { workflow_runs: [{ ...going.workflow_runs[0], display_title: "tests, only windows" }] };
+const nar = carryWhy(SHA, host({ full: narrowed }));
+ok(/no run of the tests in full stands on it/.test(nar ?? ""), "a hand-started run that named its parts, still going, is no run in full, so the brief is refused (#954)", nar ?? "");
+const fixed = carryWhy(SHA, host({ pushed: push("failure") }));
+ok(/Mend: fix what failed on main, then try main's newest commit/.test(fixed ?? ""), "a failed push check of main's tip is mended by a fix and the newest commit, never by a run of the tests", fixed ?? "");
+const failedFull = carryWhy("e".repeat(40), host({ full: hourly("failure"), pushed: push("success") }));
+ok(/Mend: main has moved on from it/.test(failedFull ?? "") && !/wait for/.test(failedFull ?? ""), "a failed run in full on a commit main has moved on from is mended by a trial on main's newest commit", failedFull ?? "");
 const hourlyGoing = { workflow_runs: [{ ...going.workflow_runs[0], event: "schedule" }] };
 const wait = carryWhy(SHA, host({ full: hourlyGoing }));
-ok(/in_progress/.test(wait ?? "") && /Mend: wait for that run to finish/.test(wait ?? ""), "an hourly run still going refuses, the mend being to wait for it", wait ?? "");
+ok(/in_progress/.test(wait ?? "") && /Mend: wait for them to finish/.test(wait ?? ""), "an hourly run still going refuses, the mend being to wait for it", wait ?? "");
 const none = carryWhy(SHA, host({ full: { workflow_runs: [] } }));
 ok(/cannot carry the cut/.test(none ?? "") && /no run of the tests in full stands on it/.test(none ?? "") && /Mend: start the tests workflow by hand on main's newest commit/.test(none ?? ""), "with no run of the tests in full on main's newest commit, no brief, and the mend is to start it by hand", none ?? "");
 const behind = carryWhy(SHA, host({ tip: "f".repeat(40), full: { workflow_runs: [] } }));
