@@ -1,26 +1,23 @@
-// Tests rules.mjs (what counts as a rule, and its text), holders.mjs (what holds each, the archive's items behind each,
-// and what it fails; and, with --own, a project's own rules, which fail nothing: #662) and archive.mjs (the archive's two forms in step), on
-// rule files and holders written in a scratch folder, and on the core's own. Its tests workflow runs it on every pull
-// request here, after the core's install: the file's form is read by ajv (schemas.mjs), and the script as a check is run
-// once on a copy with no packages.
+// Tests rules.mjs (what counts as a rule, and its text) and holders.mjs (what holds each and what fails: the entries'
+// files, the bound on reading, the list's form, the numbers), on rule files and holders written in a scratch folder, and
+// on the core's own; the script as a check is run once on a copy with no packages. Its tests workflow runs it on every
+// pull request here, after the core's install: the file's form is read by ajv (schemas.mjs). Split by the part of
+// holders.mjs each case tests (#852): the archive's cases are in holders-archive-test.mjs, a project's own rules and the
+// share a check holds in holders-own-test.mjs.
 //
 //   node tests/holders-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { inStep as inStepAt, itemsIn, KEY, LAST_NUMBERED } from "../scripts/archive.mjs";
-import { OWN, counts, entryFile, heldThere, holders, named, ownHolders, ownReport, report, shareLine } from "../scripts/holders.mjs";
-import { CORE } from "../scripts/core-address.mjs";
+import { KEY, LAST_NUMBERED } from "../scripts/archive.mjs";
+import { counts, entryFile, holders, named, report } from "../scripts/holders.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { fingerprint, rules, rulesOf } from "../scripts/rules.mjs";
 import { installed } from "../scripts/packages.mjs";
-import { leftOut } from "../scripts/reading.mjs";
-import { heldHere } from "../scripts/state-report.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
-import { projectIn, text, writeList } from "../scripts/holders-scratch.mjs";
+import { projectIn, text } from "../scripts/holders-scratch.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-
 
 // (the file's form is read by ajv, which the core's install brings; without it the cases that read the form could only
 // fail on a message they never get, among the lines of the cases that ran, so the test stops and says what it lacks, #905)
@@ -131,3 +128,4 @@ ok(run.status === 1 && mended(`${run.stdout}${run.stderr}`) && /^::warning::The 
 
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
+process.exit(failed ? 1 : 0);
