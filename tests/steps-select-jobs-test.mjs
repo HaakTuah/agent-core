@@ -90,7 +90,7 @@ ok(halfGated?.includes("its job `node`"), "a step that names a test, ungated bes
 
 // (#1501, point 2: a step that runs a runner with no file named is no step the reading can tell from a build or a lint, so it names no job; the step's `partly` says so. A suite started through the shape check's --suite is declared one, and is read)
 const SUITE_JOB = step => said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n${step}`]);
-ok(SUITE_JOB("      - run: npm test\n") === null, "each step that names a test gated, beside a step that runs a runner with no file named: done, as the step's `partly` says");
+ok(SUITE_JOB("      - run: pytest -q\n") === null, "each step that names a test gated, beside a step that runs a runner with no file named: done, as the step's `partly` says");
 const SUITE = "node core/scripts/shape.mjs checks/shape.json --suite unit -- npm test";
 ok(SUITE_JOB(`      - run: ${SUITE}\n`)?.includes("its job `node`"), "a suite started through the shape check's --suite, ungated beside a gated test: named");
 ok(SUITE_JOB(`      - if: needs.changes.outputs.code == 'true'\n        run: ${SUITE}\n`) === null, "the same step gated on the change's files: done");
@@ -166,7 +166,7 @@ const SUITE_START = "node core/scripts/shape.mjs --suite x ";
 const [slow, slowMs] = timed(() => said([job("node", RULES + `      - run: ${SUITE_START.repeat(Math.floor((LONGEST - 200) / SUITE_START.length))}\n`)]));
 ok(typeof slow === "string" && slowMs < 5000, `a \`run:\` of ${Math.floor(LONGEST / 1e3)} thousand characters of a suite's start, never completed, beside a test: answered in ${slowMs} ms`, slow);
 const SUITE_LINES = (head, line) => said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n      - run: |\n${head}          ${line}\n`]);
-ok(SUITE_LINES("          npm ci\n", `${SUITE}`)?.includes("its job `node`"), "a suite's line beside others of one step, ungated: named");
+ok(SUITE_LINES("          make build\n", `${SUITE}`)?.includes("its job `node`"), "a suite's line beside others of one step, ungated: named");
 ok(SUITE_LINES("", `# ${SUITE}`) === null, "a suite's line that is a comment runs nothing: done");
 ok(SUITE_LINES("", SUITE.replace("core/", "tools/")) === null, "a script of the project's own named shape.mjs is not the core's: done");
 
