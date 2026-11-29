@@ -221,10 +221,12 @@ export const unrunMend = (wants, env = process.env) => {
 // Whether a program started and passed; one that could not be started is said so, with its mend where one is given, and
 // one not found noted as lacking (Node says ENOENT for a folder to run in that is not there too, which is no program
 // lacking).
+// Whether a program could not start for want of the folder to run in (Node says ENOENT for that too: no program lacking).
+const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
 function begun(r, what, cwd, mend = "") {
   if (!r.error) { if (r.status !== 0) starts.broke++; return r.status === 0; }
   console.log(`${what} could not be started (${r.error.message}).${mend && ` ${MEND}${mend}`}`);
-  if (r.error.code === "ENOENT" && (!cwd || fs.existsSync(cwd))) { lacking.add(String(r.error.path)); starts.lacked++; }
+  if (r.error.code === "ENOENT" && !noFolder(r, cwd)) { lacking.add(String(r.error.path)); starts.lacked++; }
   return false;
 }
 // A program run with the variables given added to this script's own, its output passed on through the printer, as
@@ -242,8 +244,9 @@ const COMSPEC = process.env.ComSpec || "cmd.exe";
 // (the mend only where npm itself is not on this machine: not where the folder to run in is missing, which ENOENT says too, as
 // begun() tests; and not on Windows, where what fails to start is the shell, and a machine there with no npm gets no such mend,
 // a limit: the probe in unread() runs on other systems alone, as node.sh does; #1361, point 9; #1436)
-const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform !== "win32" && r.error?.code === "ENOENT" && (!cwd || fs.existsSync(cwd))
-  ? "install npm beside Node (the script that fetches Node brings Node alone), then run this check again." : "");
+const passed = (r, cwd) => begun(r, "The package manager", cwd, process.platform === "win32" ? ""
+  : noFolder(r, cwd) ? "hand this check a folder that exists (the one it was given is not there), then run it again."
+    : r.error?.code === "ENOENT" ? "install npm beside Node (the script that fetches Node brings Node alone), then run this check again." : "");
 // (only under an npm that reads each setting that keeps the install to the registry: an older one, npm 10 that Node 22
 // brings among them, ignores them without a word and would fetch any git, web or file source the lock file names; #704)
 const ALLOWS = ["allow-git", "allow-remote", "allow-file"];

@@ -316,7 +316,7 @@ if (process.platform !== "win32") {
   // (#1436, point 1: the same, with the folder handed to --signatures missing: ENOENT then names the folder, not npm, so no
   // mend sends the session to install npm)
   const gone = run(dir, ["signatures", "--signatures", "no-such-folder"], { BASE_SHA: base, PATH: nonpm });
-  ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out), "signatures: with no npm and the folder missing, no mend says to install npm", gone.out);
+  ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out) && /Mend: hand this check a folder that exists/.test(gone.out) && /1 of 1 checks failed, each saying its mend above/.test(gone.out), "signatures: with no npm and the folder missing, the mend names the folder, never npm", gone.out);
   const now = under("11.15.0");
   ok(now.status === 0 && /^ran npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none$/m.test(now.out) && /^ran npm audit signatures$/m.test(now.out), "and under npm 11.15.0, which reads them all, it installs and checks the signatures", now.out);
 }
