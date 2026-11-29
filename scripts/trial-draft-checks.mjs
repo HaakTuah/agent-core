@@ -99,6 +99,16 @@ export function alignedOf(then, now) {
   return { ...then.active, ...Object.fromEntries(Object.entries(now.said).filter(renamed).map(([n]) => [n, "passed"])) };
 }
 
+// The checks that passed on `main` and have no run at all on the draft, not even a skipped one (#1599): a job of a push
+// alone, or of a workflow whose `pull_request` types or paths keep it from starting on the draft, which leaves no mark
+// there. Counted nowhere, only named, so the trial's builder says whether each is a push's job. A name the draft holds
+// under another name, a job renamed or moved to another workflow, is read through alignedOf and named by none here.
+export function absentOf(then, now) {
+  const job = (side, n) => side.pairOf.get(n)?.[1] ?? n;
+  const moved = new Set(Object.keys(now.said).filter(n => !Object.hasOwn(then.active, n)).map(n => job(now, n)));
+  return Object.keys(then.active).filter(n => then.active[n] === "passed" && !Object.hasOwn(now.said, n) && !moved.has(job(then, n)));
+}
+
 // How many checks wait, as checksAt gives them: [on main, on the draft]. On main only a check the draft holds, skipped
 // there or not, or a workflow it ran too, skipped whole or not, counts, and no run GitHub holds for a person: a deploy
 // waiting for its reviewer measures nothing of the draft, while one still running on main is read before a skip of it

@@ -49,4 +49,15 @@ ok(app.failed?.includes("CI: lint (no workflow)") && app.answer?.draftFailedAlon
   && /^two checks of main's newest commit and the draft meet on the name "audit \(could not start\)"/.test(labelled[0].why ?? "") && labelled[1].failed?.includes("audit (could not start)") && labelled[1].answer?.draftPassedAlone === 1
   && appStatus[0].answer?.draftSkippedAfter === 1 && appStatus[1].answer?.draftFailedAfter === 1 && /meet on the name "app"/.test(appStatus[2].why ?? ""),
   "  a check tied to no workflow named as a workflow's job or a workflow run's own failure, and a status named as any check, is kept apart under its own name, so it hides no skip or failure of it, and two checks meeting on one name from two workflows or jobs, in one commit or across main's and the draft's, give no answer, saying its mend", JSON.stringify([app, clash.why, crossed.why, statuses, statusRenamed.why, labelled, appStatus]));
+// (a check that passed on main with no run at all on the draft: a workflow whose pull_request `types:` leave out the
+// draft's events, or whose `paths:` keep it from starting, leaves no mark there; named apart, counted and held nowhere)
+const mainDocs = { mainFlows: [F("Types", 5, "success"), F("Paths", 6, "success"), F("CI", 7, "success")], mainRuns: [J("labelled", 5, "success"), J("docs", 6, "success"), J("lint", 7, "success"), J("old", 7, "failure")] };
+const noMark = at({ ...mainDocs, draftFlows: [F("CI", 8, "success")], draftRuns: [J("lint", 8, "success")] });
+const movedAway = at({ ...mainDocs, draftFlows: [F("CI checks", 8, "success"), F("Types", 9, "success"), F("Paths", 10, "success")], draftRuns: [J("lint", 8, "success"), J("labelled", 9, "skipped"), J("docs", 10, "success")] });
+const base = at({});
+ok(JSON.stringify(noMark.absent) === JSON.stringify(["Types: labelled", "Paths: docs"]) && noMark.answer?.draftPassedBoth === 2 && !noMark.skipped.length
+  && JSON.stringify(Object.entries(noMark.answer)) === JSON.stringify(Object.entries({ ...base.answer, draftPassedBoth: 2 })) && base.absent.length === 0,
+  "  a check that passed on main with no run at all on the draft, a workflow its pull_request types or paths leave out, is named apart and changes no count, a failed one on main being no such check", JSON.stringify([noMark, base]));
+ok(movedAway.absent.length === 0 && movedAway.answer?.draftSkippedAfter === 1,
+  "  a check that passed on main and runs on the draft under a workflow renamed, skipped or not, is no absent one, the skip being named as it was", JSON.stringify(movedAway));
 done("the names of the draft's checks in a release's trial");

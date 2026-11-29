@@ -12,7 +12,8 @@
 //         default branch's manifest pins no copy of this core or could not be read, or behind a stop switch that stands
 //         or cannot be read. A workflow run that failed with no failed job of its own counts as a failed check, and two
 //         checks meeting on one name from two workflows or jobs, in one commit or across main's and the draft's, give
-//         none; one skipped on the draft is counted and named apart, and where it passed on main, not run after, holds the cut. `--gate` names a check its
+//         none; one passed on main with no run at all on the draft is named apart and holds nothing (#1599); one skipped
+//         on the draft is counted and named apart, and where it passed on main, not run after, holds the cut. `--gate` names a check its
 //         builder read as failing, or skipping after passing on main, only for being a draft (setup/sync-notes/680), or
 //         skipping for its own event or path condition, which a pure sync's pull request never meets (a job of a push alone, or of
 //         paths a pure sync does not change; #1590), and only for a condition that stood the same on main before the sync, in
@@ -34,13 +35,13 @@ import { readCore } from "./core-path.mjs";
 import { ghAsk } from "./owner-settings.mjs";
 import { started } from "./started.mjs";
 import { DRAFT_COUNTS, LINE } from "./trial-draft-record.mjs";
-import { alignedOf, checksAt, crossedOf, waitingOf } from "./trial-draft-checks.mjs";
+import { absentOf, alignedOf, checksAt, crossedOf, waitingOf } from "./trial-draft-checks.mjs";
 
 // A short hash of a repository's id on the host, which ties a reading to its project under any name; the line that
 // carries it goes to a file outside every repository alone, and the record keeps none.
 export const repoHash = id => createHash("sha256").update(String(id)).digest("hex").slice(0, 12);
 
-// The counts of the draft's checks beside main's; one run on main alone (a push's job) is not counted, and one skipped
+// The counts of the draft's checks beside main's; one run on main alone (a push's job) is not counted here (absentOf names it), and one skipped
 // on the draft is counted apart, measuring nothing there, as not run after where it passed on main, save one gated.
 export function draftCounts(main, draft, gates = []) {
   const out = Object.fromEntries(DRAFT_COUNTS.map(k => [k, 0]));
@@ -110,7 +111,8 @@ function notPinned(repo, head, sha, ask) {
 
 // The draft `pr` of `repo` read for the commit tried, `sha`, through `ask`: { answer } (the commit, the repository's
 // hash and the counts) with the checks `failed` on it that did not fail on main, those `gated` and those `skipped`
-// (`skippedAfter`, those of them that passed on main), or { why } it gives none, with its mend.
+// (`skippedAfter`, those of them that passed on main) and those `absent`, passed on main with no run at all on the
+// draft (#1599), or { why } it gives none, with its mend.
 export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   const pull = ask(`repos/${repo}/pulls/${pr}`).body;
   const head = String(pull?.head?.sha ?? ""), base = String(pull?.base?.ref ?? "");
@@ -125,7 +127,7 @@ export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   const waiting = waitingOf(then, now);
   if (waiting[0] + waiting[1]) return { why: `${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };
   const mainNow = alignedOf(then, now);
-  return { answer: { commit: sha, repo: repoHash(pull.base.repo.id), ...draftCounts(mainNow, now.said, gates) }, ...namedOf(mainNow, now.said, gates) };
+  return { answer: { commit: sha, repo: repoHash(pull.base.repo.id), ...draftCounts(mainNow, now.said, gates) }, ...namedOf(mainNow, now.said, gates), absent: absentOf(then, now) };
 }
 
 // The draft's checks by name, beside main's `active`: those `failed` that did not fail on main, those `gated`, failed
@@ -169,5 +171,6 @@ if (started(import.meta.url)) {
   for (const name of got.failed ?? []) console.log(`  failed on the draft: ${asText(name)}`);
   for (const name of got.gated ?? []) console.log(`  set apart as the draft's gate: ${asText(name)}`);
   for (const name of got.skipped ?? []) console.log(`  skipped on the draft, measuring nothing there${got.skippedAfter.includes(name) ? ", passed on main, so not run after: it holds the cut unless set apart with --gate, for a condition that stood before the sync" : ""}: ${asText(name)}`);
+  for (const name of got.absent ?? []) console.log(`  passed on main, no run at all on the draft, so measured nothing there: say in the record's pull request whether it is a job of a push alone, or of a workflow its pull_request types or paths leave out (it holds nothing by itself): ${asText(name)}`);
   console.log(`${LINE}${JSON.stringify(got.answer)}`);
 }
