@@ -18,7 +18,8 @@ project's own guidelines, its `SECURITY.md` and the floor.
   adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
   each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:
   regular." on a line of its own. It does not mean a review whose brief names no stance is adversarial. Reason: a
-  review that tries to break a change finds most in the *hard work*. Held by no check:
+  review that tries to break a change finds most in the *hard work*. Held, in part, by
+  `core/scripts/code-review-wait.mjs`, which waits while the newest posted code review declares no stance;
   `core/scripts/review-record.mjs` counts reviews by stance.
 - **A mechanical move is read by its rule and a sample** (#515). By default a reviewer reads every file changed.
   Where a move between stacks changes many files alike (`tasks/choices.md`), its reviewer reads the rule applied, a

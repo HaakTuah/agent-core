@@ -33,7 +33,8 @@
 // does not hold what a review says, that docs another provider built got their code review, nor, given no list of the
 // merges proved (a workflow older than this script), that a merge from `main` brought no change of its own: those stay
 // with the builder and the reviews. Once a review has run, it waits too on the marks reviews leave (review-marks.mjs,
-// beside this file; #551): the newest posted review of each kind declaring its lines and its score (#710), and, in the core's own
+// beside this file; #551): the newest posted review of each kind declaring its lines and its score (#710), the newest
+// posted code review its stance (#1118), and, in the core's own
 // repository, a design-checked pull request's design check of its head; a review counts for these only as the
 // security-review status counts one (REVIEWERS, RIGHTS). It prints, as JSON, the commit to
 // mark, the status to give it, named "code-review", and the verdict (done, why), which the security-review status,

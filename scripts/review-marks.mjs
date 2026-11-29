@@ -5,8 +5,9 @@
 //     association alone, which in an organisation a member who may only read also has), posted on or after MARKS_SINCE, the newest of
 //     each kind declares its blocking findings and its other findings on lines of their own, as review-record.mjs,
 //     beside this file, reads them (blockingOf, otherOf), and, posted on or after SCORE_SINCE, its score on a line
-//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710); a note that none is needed
-//     declares nothing, and Codex's app,
+//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), and, of a code review posted on
+//     or after STANCE_SINCE, its stance on a line of its own, "Stance: adversarial." or "Stance: regular." (stanceOf;
+//     the guidelines' "Its stance is its brief's"); a note that none is needed declares nothing, and Codex's app,
 //     which posts in its own form under an account of its own, is not read here. Where that newest declares blocking
 //     findings, or was edited since it was posted, the status waits until a new review of the push declares none
 //     (blocksWait).
@@ -20,14 +21,21 @@
 //     (look.mjs, beside this file); a posted review's findings, written in its comment's text, are no check's to read.
 // The first two are read by code-review-wait.mjs, beside this file, into the code-review status, and the newest
 // security review's blocking count by security-review.mjs into its own. What a review says,
-// and whether its counts are true, stay the reviewer's. Node's own modules only.
-import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf } from "./review-record.mjs";
+// and whether its counts are true, stay the reviewer's, and so does whether a stance declared is the one its brief gave.
+// Node's own modules only.
+import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
 // The day from which a posted review is asked its score too (#710): reviews posted before it was asked are not held.
 export const SCORE_SINCE = "2026-11-20T00:00:00Z";
+// The day from which a posted code review is asked its stance as a check reads it (#1118, the sweep's eighth batch):
+// reviews posted before the check came are not held.
+export const STANCE_SINCE = "2026-11-30T00:00:00Z";
+// What the code-review status says where the newest posted code review declares no stance, its mend within GitHub's
+// 140 characters with "Advisory: " or "Waiting: " before it.
+export const UNSTANCED = 'Code review declares no stance. Mend: repost it with a line "Stance: regular." or "Stance: adversarial."';
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
 export const DESIGNED = /^(?:floor|roles|tasks|tools)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
@@ -46,6 +54,14 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE) {
   return [...newestOf(comments, whose, since)].filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (String(c.created_at) >= scored && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
+
+// Whether the newest posted code review among `comments` by an account whose review counts (`whose`), posted on or
+// after `since`, declares no stance, or two that disagree (stanceOf null): the guidelines' "Its stance is its brief's",
+// "a posted code review says "Stance: adversarial." or "Stance: regular." on a line of its own".
+export const unstanced = (comments, whose, since = STANCE_SINCE) => {
+  const code = newestOf(comments, whose, since).get("code");
+  return code !== undefined && stanceOf(code.body) === null;
+};
 
 // Of the posted reviews among `comments` by an account whose review counts (`whose`), posted on or after `since`, the
 // newest of each kind: a Map of the kind ("security", "code", "design") to its comment.
@@ -130,6 +146,7 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
   const missing = undeclared(comments, whose);
   if (missing.length) return `${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
+  if (unstanced(comments, whose)) return UNSTANCED;
   if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return `no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
   return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }

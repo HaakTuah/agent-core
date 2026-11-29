@@ -191,6 +191,23 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     "one with its score keeps it; one posted before the score's day, or a note that none is needed, is not asked it");
   ok(is(had([...ran, late(`Design check: ${HEAD}\n${lines}`)], line, tasks, { ...core, created_at: scored }), false, "Design check lacks lines") && is(had([...ran, late(`Design check: ${HEAD}\n${lines}\nScore: 9 of 10.`)], line, tasks, { ...core, created_at: scored }), true, "a code review has run"),
     "a design check is asked its score as the other kinds are");
+  // a posted code review declares its stance on a line of its own, from the day the check came (the guidelines' "Its
+  // stance is its brief's"; #1118)
+  const stanced = "2026-11-30T09:00:00Z", later2 = (body, when = stanced) => now(body, "OWNER", when), full = `${lines}\nScore: 9 of 10.`;
+  const unstanced = had([...ran, later2(`Code review: of ${HEAD}\n${full}`)]);
+  ok(is(unstanced, false, "declares no stance") && mended(`FAIL ${unstanced.why}`) && [true, false].every(a => status(unstanced, a).description === `${a ? "Advisory" : "Waiting"}: ${unstanced.why}`)
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: adversarial.\nStance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nThe stance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n> Stance: regular.\n${full}`)]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T00:00:00Z")]), false, "declares no stance")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`), later2(`Code review: of ${HEAD}\n${full}`, "2026-11-30T10:00:00Z")]), false, "declares no stance"),
+    "if the newest code review posted from the stance's day declares no stance, two that disagree, one in other words or quoted, the status waits, from the first moment of that day, its mend whole in the status; a stance in an older review does not stand for it", unstanced.why);
+  ok(is(had([...ran, later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Code review: of ${HEAD}\n**Stance: adversarial.**\n${full}`)]), true, "a code review has run")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`), later2(`Code review: of ${HEAD}\nStance: regular.\n${full}`, "2026-11-30T10:00:00Z")]), true, "a code review has run")
+    && is(had([...ran, later2(`Code review: of ${HEAD}\n${full}`, "2026-11-29T23:59:59Z")]), true, "a code review has run")
+    && is(had([...ran, later2(`Security review: ${HEAD}\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Design check: ${HEAD}\n${full}`)], line, tasks, { ...core, created_at: stanced }), true, "a code review has run")
+    && is(had([...ran, { ...later2(`Code review: of ${HEAD}\n${full}`, "NONE"), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
+    "one that declares its stance, in bold too, or a newer one that does, keeps it; one posted before the stance's day, a security review, a design check and another account's review are not asked it");
 }
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);

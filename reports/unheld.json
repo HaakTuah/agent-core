@@ -235,15 +235,18 @@
     },
     "roles/shared/review-guidelines.md: A finding names its rule": {
       "mark": "move",
-      "why": "no check can tell a finding that breaks a written rule from a plain bug; it binds when a finding is written: with \"A finding seen twice becomes a check\", to `tasks/reviews.md`"
+      "why": "no check can tell a finding that breaks a written rule from a plain bug; it binds when a finding is written: with \"A finding seen twice becomes a check\", to `tasks/reviews.md`",
+      "form": "every line Rule: in a posted review or a find of Codex's names a rule that stands, by its file and bold lead, as review-comments.mjs's ruleOf keys a finding's line and rules.mjs a rule's own: a check that reads those lines beside the rules that stand reads exactly a line that names none, the rule as it stands, in part, since whether a finding breaks a written rule, and so carries the line, or is a plain bug, which carries none, stays the reviewer's judgement; not built here: review-record.mjs already lists, in the state report, a rule two pull requests' findings name that no rule that stands keys, which reads the twice-named alone, and a holder of every line needs the rules read beside the review status, from the default branch's copy, its upkeep weighed against a misnamed line, which only a count of findings misses"
     },
     "roles/shared/review-guidelines.md: A mechanical move is read by its rule and a sample": {
       "mark": "move",
-      "why": "binds only on a move between stacks: to `tasks/choices.md`, read then"
+      "why": "binds only on a move between stacks: to `tasks/choices.md`, read then",
+      "noForm": "what a reviewer reads leaves no mark: no check can tell the files a review read from those it skipped, and whether a move between stacks changes many files alike, with no judgement in each, is a reading of the move; a review's findings name files (review-comments.mjs's findingPaths), but a review with no finding names none, so that a sample read and all files read look the same; that the security review still runs is floor rule 8's, which security-review.mjs holds"
     },
     "roles/shared/review-guidelines.md: A later round": {
       "mark": "goes",
-      "why": "restates floor rule 8, \"Nothing is reviewed twice\", and point 6 of `tasks/reviews.md`"
+      "why": "restates floor rule 8, \"Nothing is reviewed twice\", and point 6 of `tasks/reviews.md`",
+      "noForm": "what a later round reads, and whether a point is something new about work the reviewer already saw, are readings of the review's text: review-rounds.mjs counts the rounds and findingPaths reads the files a finding names, but a finding on a file the fix left unchanged is allowed where it blocks, so neither reads the breach; past the third round, letting a merge pass a blocking finding where its code is unchanged would need the status to tell a new point from an old one, and one a failing test shows from any other, which it could only guess"
     },
     "roles/shared/review-guidelines.md: For every reviewer": {
       "mark": "case",
@@ -251,11 +254,13 @@
     },
     "roles/shared/review-guidelines.md: Text users read": {
       "mark": "move",
-      "why": "binds only on a PR that changes text users read: to `tasks/screens.md`, beside \"Words\""
+      "why": "binds only on a PR that changes text users read: to `tasks/screens.md`, beside \"Words\"",
+      "form": "\"Only a 10 passes\" held as \"on a pull request that changes a file the project names as holding text users read (a list in its own config), the code-review status waits while the newest posted code review scores below 10\", which review-marks.mjs, reading the score already (scoreOf), reads exactly; it changes what the rule asks (a project names those files, where today the reviewer reads which text users read, and a score below 10 holds the merge by a check, where today the review's finding does), so it goes to the owner (#1118, point 2); whether a line reads machine-made, and the owner's read of lines before and after, stay a reading"
     },
     "roles/shared/review-guidelines.md: A trim is valid": {
       "mark": "move",
-      "why": "binds only on a trim of a rule file: to the module the leanness check reads (`scripts/size.mjs`'s workflow names it)"
+      "why": "binds only on a trim of a rule file: to the module the leanness check reads (`scripts/size.mjs`'s workflow names it)",
+      "noForm": "whether a reader who has the trimmed text acts the same in every case is a reading of what the words mean: no check can prove that a removed sentence is a second statement covering every case with the same force, nor tell a trim from a rule changed or removed on the owner's word, so even a line naming the other statement could be asked only of a removal a check guesses is a trim; scripts/path-only.mjs proves only a moved path, and the \"Leanness check:\" comment a raise asks is held by .github/workflows/size.yml, under \"A mark on what every session reads\""
     },
     "roles/shared/review-guidelines.md: A brief written in a pull request": {
       "mark": "move",
