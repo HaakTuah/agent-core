@@ -1,6 +1,6 @@
 // Checks scripts/revision.mjs: a revision's name is taken only in a form no option, path or space can have, git runs
-// with core.fsmonitor off, and no other script of the core writes the form's text out again. Run by the core's tests workflow
-// (.github/workflows/tests.yml).
+// with core.fsmonitor off, and no other script of the core writes the form's text or that setting out again. Run by the
+// core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/revision-test.mjs
 import fs from "node:fs";
@@ -23,6 +23,13 @@ const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "s
 const form = String.raw`/^\w[\w./^~-]*$/`, own = [];
 for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs")) if (fs.readFileSync(path.join(scripts, name), "utf8").includes(form)) own.push(name);
 ok(own.length === 0, "no other script of the core writes the form's text as scripts/revision.mjs writes it: each takes it from there", own.join(", "));
+
+// (the setting, too, is written once: a script that runs git takes SAFE and adds its own after it; reading.mjs alone
+// writes SAFE's text out, since a hook hands it to node as plain text, with nothing beside it to import, #1696)
+const ALONE = "reading.mjs", setting = /["'`]core\.fsmonitor\b/u, writes = [];
+for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs" && f !== ALONE)) if (setting.test(fs.readFileSync(path.join(scripts, name), "utf8"))) writes.push(name);
+ok(writes.length === 0, "no other script of the core writes git's fsmonitor setting out, in its arguments or its environment: each takes SAFE from scripts/revision.mjs", writes.join(", "));
+ok(fs.readFileSync(path.join(scripts, ALONE), "utf8").includes(SAFE.map(a => JSON.stringify(a)).join(", ")), `${ALONE}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them`);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;
