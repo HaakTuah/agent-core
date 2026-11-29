@@ -105,6 +105,7 @@ ok(!missing.length, "each option the brief gives a script is one that script rea
   ok(/Mend: give --other only for a project of another owner/.test(briefFor(SHA, ["Example-Owner/game-one"], gh).why ?? ""), "an --other that names one of the owner's own projects is refused");
   const asked = [];
   const named = briefFor(SHA, [], (...a) => { asked.push(a[0]); if (a[0].startsWith("user/repos")) throw new Error("gh: listing refused (HTTP 403)"); if (a[0] === "repos/example-owner/game-two") return JSON.stringify({ full_name: "example-owner/game-two", private: false, fork: false, owner: own, permissions: { push: true } }); if (a[0] === "repos/example-owner/shared") return JSON.stringify({ ...whole[a[0]], private: true, permissions: { push: true } }); return gh(...a); }, ["example-owner/game-two", "example-owner/shared"]);
+  ok(named.text?.includes("release.mjs --trial " + SHA + " --repo example-owner/game-two ") && !named.text.includes("--repo example-owner/shared"), "with --repo, step 8's command carries each project's repository found there, so it can be copied as written (#1598)");
   ok(named.text?.includes("`example-owner/game-two`, the owner's own") && !named.text.includes("game-one") && !named.text.includes("example-owner/shared") && !asked.some(r => r.startsWith("user/repos")), "with --repo, the repositories named are read in place of the account's list", named.why ?? asked.join(" "));
 }
 

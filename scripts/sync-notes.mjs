@@ -36,6 +36,9 @@ export const notesAt = (rev, run) => notesFrom(
   f => { try { return run(["cat-file", "blob", `${rev}:${f}`]); } catch { return null; } },
   dir => { try { return run(["ls-tree", "--name-only", `${rev}:${dir}`]).split("\n").filter(Boolean); } catch { return []; } });
 
+// The entries' leads in a text of the notes, in the order it holds them: "12 November 2026, builders named by role".
+export const leads = text => [...String(text).matchAll(/^- \*\*([^*]+?)\.\*\*/gm)].map(m => m[1]);
+
 // The entries of notes read whole: each line that opens an item of the list.
 export const entries = text => String(text ?? "").split("\n").map(l => l.replace(/\r$/u, "")).filter(l => l.startsWith("- "));
 
