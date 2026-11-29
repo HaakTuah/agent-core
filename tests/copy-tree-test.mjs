@@ -172,10 +172,11 @@ const astray = tracked.filter((file) => /-test\.mjs$/.test(file) && !file.starts
 ok(lines.includes("/tests export-ignore") && astray.length === 0, "every test of the core's own scripts is under tests/, which the copy leaves out (#527)", astray.join(" "));
 // (and the other way round: a file of another name under tests/, which a script a project runs might import, would be
 // missing from every copy, #614; but tests/mutation/, which pins the core's own mutation tool for its own workflow
-// (#581), holds its package files and no code a script could import)
-const tool = (file) => /^tests\/mutation\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file);
+// (#581), holds its package files and no code a script could import; and tests/parts.json, each test's part of the
+// suites, is read by the core's own tests workflow alone, through scripts/tests-run.mjs, which no project runs, #1133)
+const tool = (file) => /^tests\/mutation\/(?:package\.json|package-lock\.json|\.npmrc)$/.test(file) || file === "tests/parts.json";
 const strays = tracked.filter((file) => file.startsWith("tests/") && !/^tests\/[^/]+-test\.mjs$/.test(file) && !tool(file));
-ok(strays.length === 0, "tests/ holds the core's tests alone, and the package files of the core's own mutation tool, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
+ok(strays.length === 0, "tests/ holds the core's tests alone, the package files of the core's own mutation tool and the map of the tests' parts, so nothing a project runs can lean on a file the copy leaves out (#614)", strays.join(" "));
 
 // the core's archive unpacked into a folder whose path tar would misread were it given: GNU tar unquotes a backslash's
 // escape in it (`kits\now` as Windows writes the path, a line's end), and Windows' own tar knows no --force-local (#1212)

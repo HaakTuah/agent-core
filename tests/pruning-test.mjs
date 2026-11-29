@@ -50,7 +50,7 @@ ok(JSON.stringify(stepsOf("scripts/a.mjs", steps)) === JSON.stringify([".github/
   && stepsOf("scripts/d.mjs", steps).length === 0 && JSON.stringify(checksOf("k", { k: ["check: scripts/a.mjs, in part", "audit", "check: GitHub's ruleset"] })) === JSON.stringify(["scripts/a.mjs", "GitHub's ruleset"]),
   "a check's steps are those whose command names it, or every step of its workflow; a rule's checks are those its holders name");
 const core = await stepsAt();
-ok(core[".github/workflows/tests.yml"].length > 50 && core[".github/workflows/tests.yml"].some(x => x.run.includes("scripts/copies.mjs")) && stepsOf("scripts/holders.mjs", core).length > 0,
+ok(core[".github/workflows/tests.yml"].length > 30 && core[".github/workflows/tests.yml"].some(x => x.run.includes("scripts/copies.mjs")) && stepsOf("scripts/tests-run.mjs", core).length > 0 && stepsOf("scripts/holders.mjs", core).length > 0,
   "the core's own workflows are read for their steps, tests.yml's matrix set aside, and a check of the core's is found in a step");
 ok(rare({ file: "floor/topics/x.md" }) && rare({ file: "tasks/x.md" }, "check fires; outcome: robust; rare harm") && !rare({ file: "tasks/x.md" }, "check fires; outcome: robust"), "a rule of the floor, or one whose number says so, guards against rare harm");
 const out = list({ all: [still, moved, quiet, loud, floor, passed, stand, young, unknown, own, marked, agents], named, numbers, record: rec(...p), cases, steps, starts: new Set([still.key, agents.key]),
