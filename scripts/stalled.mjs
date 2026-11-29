@@ -114,17 +114,17 @@ export function standingStill({ queue, closed, pulls, notices, now, latest = nul
 export const MERGES_SKIPPED = 10;
 
 // The open pull requests of `repo`, through `api` (gh api's route and --jq, as main gives it), page by page, since a
-// cloud session's gh cannot follow pages by itself: each { number, title, ref, sha, own, draft, body, labels, at,
-// message }, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
+// cloud session's gh cannot follow pages by itself: each { number, title, ref, sha, own, draft, body, labels, base,
+// trunk, at, message }, `base` the branch it merges into and `trunk` the repository's default branch, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
 // the base into the branch carries no next step; the first parent is followed, up to MERGES_SKIPPED merges back), where
 // its branch is in this repository. Also read by the scheduled look (look.mjs).
 export function openPulls(repo, api) {
   const pulls = [];
   for (let page = 1; page <= 50; page++) {
     const rows = api(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`,
-      ".[] | [.number, .title, .head.ref, .head.sha, ((.head.repo.full_name // \"\") | ascii_downcase), .draft, (.body // \"\"), [.labels[].name]] | @json")
+      ".[] | [.number, .title, .head.ref, .head.sha, ((.head.repo.full_name // \"\") | ascii_downcase), .draft, (.body // \"\"), [.labels[].name], (.base.ref // \"\"), (.base.repo.default_branch // \"\")] | @json")
       .split("\n").filter(Boolean).map(l => parseBounded(l));
-    for (const [number, title, ref, sha, from, draft, body, labels] of rows) pulls.push({ number, title, ref, sha, own: from === repo.toLowerCase(), draft, body, labels });
+    for (const [number, title, ref, sha, from, draft, body, labels, base, trunk] of rows) pulls.push({ number, title, ref, sha, own: from === repo.toLowerCase(), draft, body, labels, base, trunk });
     if (rows.length < 100) break;
   }
   for (const p of pulls) {

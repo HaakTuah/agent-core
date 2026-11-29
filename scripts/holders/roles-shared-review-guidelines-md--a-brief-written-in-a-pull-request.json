@@ -1,4 +1,5 @@
 {
   "rule": "roles/shared/review-guidelines.md: A brief written in a pull request",
+  "holder": "check: scripts/general.mjs, in part",
   "behind": [229]
 }
