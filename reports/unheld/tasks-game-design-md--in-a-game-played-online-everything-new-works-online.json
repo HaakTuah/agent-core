@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: In a game played online, everything new works online",
   "mark": "goes",
-  "why": "binds only a game played online; its tests over the protocol hold it there"
+  "why": "binds only a game played online; its tests over the protocol hold it there",
+  "form": "\"a game played online declares its protocol's messages in one file its manifest names, which holds the protocol's version, and a pull request that changes a message there and not the version fails\", which a check reads exactly from the diff; it changes what the rule asks (one named file, where today the messages may stand anywhere in the code), so it goes to the owner (#1118, point 2); that a feature works online the same on every screen stays the game's tests over the protocol, and that an older client refuses the version is floor topic 5's"
 }

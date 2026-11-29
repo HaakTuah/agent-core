@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Code decides facts; models phrase them",
   "mark": "goes",
-  "why": "binds only a game with model players; free to return with the first"
+  "why": "binds only a game with model players; free to return with the first",
+  "noForm": "whether the code or a model decides what is true, and whether a model's judgement can change what happens where it is called, are readings of how the game uses each answer, which no check traces through the code without guessing; that each seat learns only what it should is \"The computer players never cheat\"'s, whose proposal is a game's own test"
 }

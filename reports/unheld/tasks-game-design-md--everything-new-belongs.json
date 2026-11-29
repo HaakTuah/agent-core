@@ -1,5 +1,6 @@
 {
   "rule": "tasks/game-design.md: Everything new belongs",
   "mark": "goes",
-  "why": "its exact part is the shape check's (one owner per piece of data); the rest is taste"
+  "why": "its exact part is the shape check's (one owner per piece of data); the rest is taste",
+  "noForm": "whether a feature feels balanced, cohesive and purposeful is taste, the owner's play; the part a check reads, that a feature reaches another system's quantities only through that system's entrance, is the shape check's already (tasks/code-shape.md, \"each system has one entrance\"); whether a feature keeps a quantity of its own beside one another system owns is a reading of what the two mean, which no check tells from a new quantity without guessing"
 }
