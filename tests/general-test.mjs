@@ -77,7 +77,7 @@ ok(r.status === 0, "a word matched in its own case passes in another case", r.ou
 const family = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "general.json"), "utf8")).words.find(w => w.say.includes("Name models by family alone"));
 const versions = { ...config, paths: ["floor", "tasks", "tools"], words: [...config.words, family] };
 r = words({}, { "tools/c.md": "# A part\n\nStrongest: Opus 5.5.\nMiddle: Sonnet-4, light: Haiku4.\nAn id: claude-opus-5-5, an old one: claude-3-5-sonnet.\n", "tasks/b.md": "# A module\n\nOn Fable 5.2.\n" }, true, versions);
-ok(Boolean(family) && r.status === 1 && ["tools/c.md:3", "tools/c.md:4", "tools/c.md:5", "tasks/b.md:3"].every(f => r.out.includes(`FAIL ${f}`)) && mended(r.out), "a model's version or id fails in a tool's part and in a module, by file and line", r.out);
+ok(Boolean(family) && r.status === 1 && ["tools/c.md:3", "tools/c.md:4", "tools/c.md:5", "tasks/b.md:3"].every(f => r.out.includes(`FAIL ${f}`)) && r.out.includes("\"Opus 5\" names a model's version or id. Mend: say the model's family alone") && mended(r.out), "a model's version or id fails in a tool's part and in a module, by file and line, with its own reason", r.out);
 r = words({}, { "tools/c.md": "# A part\n\nStrongest: Opus, at high; middle, Sonnet; light, Haiku; scarce top, Fable.\nThe claude-code CLI, an opus 5, Haiku, 3 of them.\n" }, true, versions);
 ok(Boolean(family) && r.status === 0, "a family's name alone, a word in another case and a number after a comma pass", r.out);
 const bad = spawnSync(process.execPath, [script, "general.json", "--base", "--ext-diff"], { cwd: path.join(tmp, "repo-1"), env, encoding: "utf8" });

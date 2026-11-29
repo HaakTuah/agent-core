@@ -6,7 +6,7 @@
 // A word may name folders it is not read in ("outside"), and be matched in its own case ("case"), as a model's name
 // is, which stands in a tool's part alone (tasks/roles.md, "The rules name tiers, never a model"; #467).
 // A model is named by its family alone, in a tool's part too: its version or id fails wherever it stands (tools/claude.md,
-// "Name models by family alone"; core archive 81).
+// "Name models by family alone"; core archive 81), which its entry's "why" says in place of the words' own reason.
 // A word may also name folders ("added") whose dated records it reads only where a change adds a line, against the
 // commit --base names: there the owner is never "he" or "his" in new text, while older records stay as they were
 // (core archive 201). A line quoted with ">", the owner's own words, is not read. Without
@@ -48,7 +48,7 @@ const kindOf = p => { const kind = real(".", p); if (kind === "link") links.add(
 const filesIn = (dir, kinds) => kindOf(dir) !== "folder" ? [] : fs.readdirSync(dir).filter(f => kinds.test(f)).map(f => path.posix.join(dir, f)).filter(f => kindOf(f) === "file");
 const linesOf = file => (regular(".", file) ?? "").split("\n");
 const account = { pattern: OWNER.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), say: "the *owner's account*, or the repository's own address" };
-const words = [...config.words, account].map(w => ({ re: new RegExp(w.pattern, w.case ? "u" : "iu"), say: w.say, outside: w.outside ?? [] }));
+const words = [...config.words, account].map(w => ({ re: new RegExp(w.pattern, w.case ? "u" : "iu"), say: w.say, why: w.why ?? "fits only some projects", outside: w.outside ?? [] }));
 const exempt = new Set(config.exempt);
 if (!config.words.length) { console.log("FAIL the config's list \"words\" is empty, so the check would pass anything. Mend: put its words back in scripts/general.json"); process.exit(1); }
 const files = config.paths
@@ -82,10 +82,10 @@ const quoted = text => /^\s*>/.test(text);
 let found = 0;
 for (const file of files) {
   linesOf(file).forEach((line, i) => {
-    for (const { re, say, outside } of words) {
+    for (const { re, say, why, outside } of words) {
       if (outside.some(dir => file.startsWith(`${dir}/`))) continue;
       const hit = line.match(re);
-      if (hit) { found++; console.log(asText(`FAIL ${file}:${i + 1}: "${hit[0]}" fits only some projects. Mend: say ${say}`)); }
+      if (hit) { found++; console.log(asText(`FAIL ${file}:${i + 1}: "${hit[0]}" ${why}. Mend: say ${say}`)); }
     }
   });
 }
