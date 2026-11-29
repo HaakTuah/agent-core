@@ -97,7 +97,7 @@ export function addHook(state, file, { tool, event, matcher, given = matcher, ho
   const id = canonical(setting ? ["setting", tool, event, hook] : tool ? ["hook", tool, event, given ?? "", hook] : ["hook", event, given ?? "", hook]);
   // (and where it stands, which the base is read by: the same hook committed in a second file, the base holding it in one,
   // is new there, while the kit's hooks are matched by the id alone, in whichever file the tool reads them; #1516)
-  state.place?.(name, canonical([file, id]));
+  state.place(name, canonical([file, id]));
   // (a hook's name is its event, matcher and command, split at the first ": ": a matcher holding one would let two
   // hooks share a name)
   if (matcher.includes(": ") && !state.clashed.has(`matcher ${file} ${event} ${matcher}`)) {

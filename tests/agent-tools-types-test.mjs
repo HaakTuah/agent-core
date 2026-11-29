@@ -95,9 +95,12 @@ const twice = { PostToolUse: ["old", "old"] }, once = { PostToolUse: ["old"] };
 const shrunk = run(pr(project({ ...script, ...listing(), ...at(twice) }), at(once)));
 ok(shrunk.status === 0 && shrunk.out.includes("as the base held it"), "a copy taken out of a value in the wrong shape the base held twice fails nothing", shrunk.out);
 // (#1516: a hook's id is its file's too, so the same hook committed in a second settings file, the base holding it in one,
-// is read as new there: listed, it fails as a hook not in the kit's form, where the base's copy alone is noted)
+// is read as new there: listed, it fails as a hook not in the kit's form, where the base's copy alone is noted; so does
+// one moved from the file the base held it in to another)
 const tree = { type: "command", command: "bash x.sh" }, inSettings = { hooks: { ...kitHooks, Stop: [{ hooks: [tree] }] } };
 const treeEntry = listing({ kind: "hook", name: "Stop: bash x.sh", publisher: "this project", from: "the working tree" });
 const second = run(pr(project({ ...script, ".claude/settings.json": inSettings, ...treeEntry }), { ".claude/settings.local.json": { hooks: { Stop: [{ hooks: [tree] }] } } }));
-ok(second.status !== 0 && second.out.includes("the base held no such hook"), "the same hook the base held in one settings file, committed in a second, is read as new", second.out);
+ok(second.status !== 0 && second.out.includes("the base held no such hook in that file"), "the same hook the base held in one settings file, committed in a second, is read as new", second.out);
+const moved = run(pr(project({ ...script, ".claude/settings.json": inSettings, ...treeEntry }), { ".claude/settings.json": { hooks: kitHooks }, ".claude/settings.local.json": { hooks: { Stop: [{ hooks: [tree] }] } } }));
+ok(moved.status !== 0 && moved.out.includes("the base held no such hook in that file"), "and so is one moved from the settings file the base held it in to another", moved.out);
 done("hooks of another type and values in the wrong shape");
