@@ -8,7 +8,10 @@
 // it through this, and checks.mjs and check.mjs pass each program's output through it, so a script needs no break of
 // its own; tests/printer-test.mjs fails a step of the core's workflows that runs one otherwise.
 //
-//   node core/scripts/printer.mjs <program> [<argument>...]
+//   node core/scripts/printer.mjs [--outside] <program> [<argument>...]
+//
+// --outside: the program runs code the core did not write (a pull request's build files, a package's), so it is given
+// no mark, and no line it or anything below it writes keeps an opener.
 //
 // It runs the program with this one's input and passes on its output and its errors, each to its own stream, line by
 // line as they come. Where a stream is a regular file (a step's "> file" or `>> "$GITHUB_ENV"`), the program writes it
@@ -20,7 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, markOf } from "./guards.mjs";
+import { MARK, asText, markOf, withoutMark } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
@@ -29,11 +32,12 @@ import { lookOnlyOnPath } from "./workflow-run.mjs";
 const OWN = /^::(?:error|warning|notice|add-mask)::/u;
 
 /** One line as a step's log is to read it: text alone, but one of the core's own openers (OWN) at its start behind
- *  `mark`, written behind `out` in its place; with no mark, every opener is text. By default the mark is this
+ *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text. By default the mark is this
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
 export const asLogLine = (line, mark = markOf(), out = mark) => {
-  const own = mark && line.startsWith(mark) ? OWN.exec(line.slice(mark.length))?.[0] : undefined;
-  const text = own === undefined ? line : line.slice(mark.length + own.length);
+  const rest = mark && line.startsWith(mark) ? line.slice(mark.length) : line;
+  const own = rest === line ? undefined : OWN.exec(rest)?.[0];
+  const text = own === undefined ? rest : rest.slice(own.length);
   return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
@@ -42,9 +46,10 @@ export const asLog = (text, mark = markOf(), out = mark) => String(text).split("
 const PRINTER = fileURLToPath(import.meta.url);
 /** A program run through the printer from a script of the core, waited for: its output and errors on this process's
  *  own, line by line as asLogLine writes them. What spawnSync gives, and, where the program could not be started, its
- *  error as spawnSync gives it, read from the printer's report on a stream of its own that the program never holds. */
-export function printedSync(cmd, args, { cwd, env, input = "ignore" } = {}) {
-  const r = spawnSync(process.execPath, [PRINTER, "--report", cmd, ...args], { cwd, env, stdio: [input, "inherit", "inherit", "pipe"], shell: false });
+ *  error as spawnSync gives it, read from the printer's report on a stream of its own that the program never holds.
+ *  `outside`: the program runs code the core did not write (a restore, an install), so it is given no mark (--outside). */
+export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = false } = {}) {
+  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env, stdio: [input, "inherit", "inherit", "pipe"], shell: false });
   const report = r.output?.[3]?.toString() ?? "";
   if (r.error || !report) return r;
   let said;
@@ -68,16 +73,18 @@ function lines(from, to, mark, out) {
 const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
 
 function main(argv) {
-  const report = argv[0] === "--report";
-  const [cmd, ...args] = report ? argv.slice(1) : argv;
+  const flags = new Set();
+  while (["--report", "--outside"].includes(argv[0])) flags.add(argv.shift());
+  const report = flags.has("--report"), outside = flags.has("--outside");
+  const [cmd, ...args] = argv;
   if (!cmd) { console.error("FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]"); process.exit(2); }
   lookOnlyOnPath();
   // (a stream that is a file is the program's own; fd 3, the report's, is never the program's)
   const out = isFile(1) ? "inherit" : "pipe", err = isFile(2) ? "inherit" : "pipe";
   // (a mark of its own for the program, never one it could be told; the one this printer was given, if any, for what it
-  // passes on)
-  const mark = randomBytes(16).toString("hex"), given = markOf();
-  const child = spawn(cmd, args, { env: { ...process.env, [MARK]: mark }, stdio: ["inherit", out, err, "ignore"], shell: false });
+  // passes on; for a program that runs code the core did not write, none at all, so every opener it writes is text)
+  const mark = outside ? "" : randomBytes(16).toString("hex"), given = markOf();
+  const child = spawn(cmd, args, { env: outside ? withoutMark() : { ...process.env, [MARK]: mark }, stdio: ["inherit", out, err, "ignore"], shell: false });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   let unstarted = false;
   child.on("error", e => {

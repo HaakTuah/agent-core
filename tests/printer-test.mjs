@@ -35,8 +35,8 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   ok(asLogLine("::set-output name=a::b") === ": :set-output name=a: :b" && asLogLine("x ##[error]y") === "x # #[error]y" && asLogLine("\u001b[31mred") === "?[31mred",
     "a line that would set an output, one that holds a command's mark and a control character are written as text alone", asLogLine("::set-output name=a::b"));
   ok(asLogLine(`${M}::warning::own a::b`, M, "") === "::warning::own a: :b" && asLogLine(`${M}::add-mask::name`, M, "") === "::add-mask::name"
-    && asLogLine(`${M}::error file=a::x`, M, "") === `${M}: :error file=a: :x` && asLogLine(`  ${M}::warning::x`, M, "") === `  ${M}: :warning: :x`,
-    "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken", asLogLine(`${M}::error file=a::x`, M, ""));
+    && asLogLine(`${M}::error file=a::x`, M, "") === ": :error file=a: :x" && asLogLine(`${M}a::b`, M, ABOVE) === "a: :b" && asLogLine(`  ${M}::warning::x`, M, "") === `  ${M}: :warning: :x`,
+    "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken, the mark taken off a line it opens", asLogLine(`${M}::error file=a::x`, M, ""));
   ok(asLogLine("::warning::x", M, "") === ": :warning: :x" && asLogLine(`${ABOVE}::add-mask::x`, M, "") === `${ABOVE}: :add-mask: :x` && asLogLine("::notice::x", "") === ": :notice: :x" && asLogLine("::error::x") === ": :error: :x",
     "an opener with no mark, or another, is broken, and with no mark given every opener is", asLogLine("::warning::x", M, ""));
   const alike = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].every(v => {
@@ -89,6 +89,14 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   const nested = printed(["node", "--input-type=module", "-e", script]);
   ok(nested.status === 0 && /^::warning::own %0A x: :y$/mu.test(nested.stdout) && /^: :notice: :forged$/mu.test(nested.stdout) && !commandIn(`${nested.stdout}${nested.stderr}`) && !/[0-9a-f]{32}/u.test(nested.stdout),
     "a printer below another passes the core's own opener on, which the one above keeps, and breaks the rest", `${nested.stdout}\n${nested.stderr}`);
+  // (a program that runs code the core did not write, as a restore or an install does, run with --outside, and what
+  // it starts in turn)
+  const below = `const m = process.env.CORE_PRINTER_MARK; console.log(m === undefined ? "none" : "given"); console.log((m ?? "") + "::warning::below");`;
+  const grand = `require("child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(below)}], { stdio: "inherit" });`;
+  const outer = `import { printedSync } from ${JSON.stringify(pathToFileURL(PRINTER).href)}; printedSync(process.execPath, ["-e", ${JSON.stringify(grand)}], { outside: true });`;
+  const outside = printed(["node", "--input-type=module", "-e", outer]);
+  ok(outside.status === 0 && /^none$/mu.test(outside.stdout) && /^: :warning: :below$/mu.test(outside.stdout) && !/^::/mu.test(outside.stdout) && !/[0-9a-f]{32}/u.test(outside.stdout),
+    "a program run as one that runs outside code is given no mark, nor is what it starts, and every opener below it is broken", `${outside.stdout}\n${outside.stderr}`);
 }
 
 // checks.mjs passes each program's output through it; check.mjs each line it prints
@@ -103,6 +111,11 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   const r = spawnSync(process.execPath, ["core/scripts/checks.mjs", "description", "--description", "description.md"], { cwd: dir, encoding: "utf8" });
   ok(/^: :set-output name=a: :b$/mu.test(r.stdout) && /^a # #\[group\]b\tc$/mu.test(r.stderr) && !commandIn(`${r.stdout}${r.stderr}`) && /^::warning::own %0A x: :y$/mu.test(r.stdout) && /^: :notice: :forged$/mu.test(r.stdout),
     "checks.mjs: what a check it runs prints reaches the log as text alone", `${r.stdout}\n${r.stderr}`);
+  const home = path.join(tmp, "step-home");
+  fs.mkdirSync(home);
+  const steps = spawnSync(process.execPath, ["--input-type=module", "-e", `import { stepEnv } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/check.mjs")).href)}; console.log(Object.keys(stepEnv(${JSON.stringify(home)})).includes("CORE_PRINTER_MARK"));`],
+    { encoding: "utf8", env: { ...process.env, [MARK]: M } });
+  ok(steps.stdout.trim() === "false", "check.mjs gives the steps it runs, which run the change's own code, no mark", `${steps.stdout}\n${steps.stderr}`);
   const check = fs.readFileSync(path.join(root, "scripts/check.mjs"), "utf8");
   ok(/^const say = text => console\.log\(asLog\(mask\(text\)\)\);$/mu.test(check) && /^const warn = text => console\.error\(asLog\(mask\(text\)\)\);$/mu.test(check)
     && !/console\.(?:log|error)\((?!asLog)/u.test(check.replace(/^const (?:say|warn) = .*$/gmu, "")),

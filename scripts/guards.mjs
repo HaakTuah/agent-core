@@ -107,6 +107,8 @@ export const asText = text => oneLine(text).replace(/:(?=[^\u0000-\u007f]*:)/gu,
 export const MARK = "CORE_PRINTER_MARK";
 /** The mark this process was given, or "" where it was given none of the printer's form. */
 export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+/** An environment without the mark, for a program that runs code the core did not write (a restore, an install). */
+export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return rest; };
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
 export const opener = kind => `${markOf()}::${kind}::`;
 

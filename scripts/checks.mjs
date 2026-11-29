@@ -43,7 +43,7 @@ import { CORE } from "./core-address.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
-import { asText } from "./guards.mjs";
+import { asText, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -217,9 +217,10 @@ function begun(r, what, cwd, mend = "") {
   return false;
 }
 // A program run with the variables given added to this script's own, its output passed on through the printer, as
-// every program's here is (printer.mjs); whether it passed.
-function run(cmd, args, { env = {}, cwd = undefined } = {}) {
-  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env } });
+// every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
+// passed.
+function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
+  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
   return begun(r, cmd, cwd);
 }
 const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
@@ -245,10 +246,10 @@ function unread(cwd) {
   return true;
 }
 const install = cwd => !unread(cwd) && passed(process.platform === "win32"
-  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd })
-  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd }), cwd);
-const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd })
-  : printedSync("npm", ["audit", "signatures"], { cwd }), cwd);
+  ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none"], { cwd, outside: true })
+  : printedSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"], { cwd, outside: true }), cwd);
+const signed = cwd => passed(process.platform === "win32" ? printedSync(COMSPEC, ["/d", "/s", "/c", "npm audit signatures"], { cwd, outside: true })
+  : printedSync("npm", ["audit", "signatures"], { cwd, outside: true }), cwd);
 
 // Where advisory, a failure said and passed.
 const advised = o => passed => { if (passed) return true; if (!o.advisory) return false; console.log("Advisory: nothing fails for it yet."); return true; };
@@ -304,7 +305,7 @@ const RUN = {
     // (the look runs a restore of its own only where the code is proven the repository's own: OWN)
     const looked = check("Does the pull request change what NuGet reads?", () => run("bash", ["-e", `${coreAt}scripts/nuget-look.sh`], { env: {
       BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
-      NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet } }));
+      NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
     if (!looked) return;
     const said = Object.fromEntries(fs.readFileSync(output, "utf8").split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
     if (said.run === "false") return;
@@ -333,7 +334,7 @@ const RUN = {
       // (a machine without the SDK band the global.json pins that dotnet reads from the folder the restores run in, its
       // rollForward allowing no other, restores nothing: the restores did not run, the machine's fault, not the change's,
       // since their failure is no word on the lock files; asked once, as each restore would ask it; #1361, point 10)
-      const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...process.env, ...dotnet }, encoding: "utf8" }) : undefined;
+      const sdk = passed && named.length ? spawnSync("dotnet", ["--version"], { env: { ...withoutMark(), ...dotnet }, encoding: "utf8" }) : undefined;
       if (sdk && !sdk.error && sdk.status !== 0 && SDK_LACKING.test(`${sdk.stdout}${sdk.stderr}`)) {
         console.log("The restores could not run: this machine has no .NET SDK that the global.json here accepts.");
         lacking.add(SDK_BAND); starts.lacked++; passed = false;
@@ -394,7 +395,7 @@ function restoreEach(named, from, { temp, dotnet, readAfter, each }) {
       fs.mkdirSync(packages);
       // (the two properties given here overrule a project's own: its packages go to the folder the check reads, and its
       // lock file is the one beside it; each project named from the root, behind "./", so no name reads as an option)
-      if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { ...caches, ...dotnet } })) { restored = false; continue; }
+      if (!run("dotnet", ["restore", "--locked-mode", ...from, `-p:RestorePackagesPath=${packages}`, "-p:NuGetLockFilePath=", `./${project}`], { env: { ...caches, ...dotnet }, outside: true })) { restored = false; continue; }
       each.restoredAny = true;
       console.log(`-- What the restore of ${asText(project)} brought, read before the next restore`);
       if (!readAfter(packages, path.posix.join(path.posix.dirname(project), "packages.lock.json"))) each.reads = false;
