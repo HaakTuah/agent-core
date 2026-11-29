@@ -115,6 +115,18 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const long = textsOf("o/r", [9], (route, query) => (/comments\?per_page=100&page=\d$/.test(route) ? full : edited()(route, query)));
   ok(!long.read && long.texts.length === 301 && yesOf({ paths: floor, body: pr("> owner's note 7"), texts: long.texts, read: long.read }).note?.startsWith("the owner's yes is quoted") && yesOf({ paths: floor, body: pr("> a line not read"), texts: long.texts, read: long.read }).note,
     "comments past the pages read leave it unread, their texts asked of the host a hundred at a time: a quote found in them still passes, one not found is said, never failed", `${long.read} ${long.texts.length}`);
+  // a read the host does not answer fails where no quote is found, naming what went unread, so a cause that leaves every
+  // read unread shows in the run; a whole read passes a quote found and fails one not found
+  const whole = textsOf("o/r", [9], edited());
+  ok(whole.read && whole.refused.length === 0 && yesOf({ paths: floor, body: pr("> my yes, as a maintainer"), ...whole }).note?.startsWith("the owner's yes is quoted")
+    && /no line it quotes under "The owner's word" stands word for word/.test(yesOf({ paths: floor, body: pr("> my yes, as a writer"), ...whole }).mend ?? ""),
+    "a whole read passes a quote found and fails one not found");
+  const shut = [textsOf("o/r", [9], (route, query) => (route === "graphql" ? null : edited()(route, query))), textsOf("o/r", [9], (route, query) => (route.endsWith("/permission") ? null : edited()(route, query))), textsOf("o/r", [10], edited())];
+  ok(shut.every(got => !got.read && got.refused.length > 0 && /did not answer this run's reads of [^.]+, so neither the owner's yes nor a design check's statement could be read whole\. Mend:/.test(yesOf({ paths: floor, body: pr("> a line not read"), ...got }).mend ?? "")),
+    "edits, an account's right or an issue the host does not answer fail a quote not found, naming what was not read, with its mend", JSON.stringify(shut.map(g => g.refused)));
+  ok(yesOf({ paths: floor, body: pr("> my yes, as a maintainer"), ...shut[1], texts: whole.texts }).note?.startsWith("the owner's yes is quoted") && /did not answer this run's reads of the design check's merge base/.test(yesOf({ paths: floor, body: pr("> x y z", "No issue"), texts: [], refused: ["the design check's merge base"] }).mend ?? "")
+    && many.refused.includes("a text's editors") && long.refused.length === 0,
+    "a quote found still passes; a design check's read not answered fails before the mend for an issue not named; comments past the pages read are a bound, not a refusal");
 }
 // a yes taken as obvious names the comment that holds the stand-in's verdict, and never one the floor keeps (pr-obvious.mjs; #1632)
 {

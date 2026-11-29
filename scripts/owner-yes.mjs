@@ -116,15 +116,19 @@ export function found(line, texts) {
 // The mend for a pull request, or null where nothing is asked or the yes is found. `paths`: the paths the change asks
 // for (asking()); `body`: its description; `texts`: of the issues it names, the texts written by an account with the
 // higher right, each readable(); `read`: whether all of it could be read, every account's right among it (false: where
-// no quote is found in what was read, the line is said, never failed). Returns { mend } or { note }.
-export function yesOf({ paths, body, texts, read = true }) {
+// no quote is found in what was read and only a bound left the rest unread, the line is said, never failed);
+// `refused`: what the host did not answer, of this reader's and the design check's (countedOf, meaning-kept.mjs's
+// statedWhole), which fails where no quote is found, so a read that comes back less than whole shows. Returns { mend } or
+// { note }.
+export function yesOf({ paths, body, texts, read = true, refused = [] }) {
   if (!paths.length) return { note: "the owner's yes is not asked here: the change touches neither the floor nor the review guidelines" };
   const lines = quoted(body), issues = issuesOf(body), named = `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ", …" : ""}`;
   const how = `quote under a heading "## ${WORD}", in lines that open with ">", the owner's words word for word from the issue's text (its description or a comment) written by an account the host gives maintain or admin, whole words in their order, one piece of ${WORDS} or more, details floor rule 11 keeps out written "[…]"; correct nothing in the quote: only a session the owner works with corrects the owner's words, in its record on the issue (AGENTS.md, "Whose words an issue holds"), so where the issue holds them uncorrected, quote them as they stand there, and never write that record yourself; or, where the change only keeps the meaning (a path, a spelling, text moved unchanged, a name), ask a reviewer who did not write it for a "Design check:" naming the head that states it on a line "Meaning unchanged: <the paths>" (meaning-kept.mjs), then edit the description so this check runs again`;
+  if (issues.length && lines.some(l => found(l, texts))) return { note: `the owner's yes is quoted, found word for word on ${issues.map(n => `#${n}`).join(", ")}` };
+  if (refused.length) return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3), and the host did not answer this run's reads of ${[...new Set(refused)].join(", ")}, so neither the owner's yes nor a design check's statement could be read whole. Mend: check that each issue named stands in this repository and that a design check names a commit of it by its whole SHA, and run the check again; where it fails again, the reads no longer reach the host's answers in its run, a bug of the description check, to be filed and fixed, never passed by hand` };
   if (!issues.length) return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3), and names no issue. Mend: name the issue that holds the owner's yes ("Fixes #n" or "Part of #n"), and ${how}` };
   if (!lines.length) return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3), and quotes nothing under "${WORD}". Mend: ${how}; where the issue holds no yes for this change, file one asking the owner and leave this pull request unmerged meanwhile` };
-  if (lines.some(l => found(l, texts))) return { note: `the owner's yes is quoted, found word for word on ${issues.map(n => `#${n}`).join(", ")}` };
-  if (!read) return { note: `the owner's yes could not be checked here: of ${issues.map(n => `#${n}`).join(", ")}, a text or an account's right could not be read; the reviews read it` };
+  if (!read) return { note: `the owner's yes could not be checked whole here: of ${issues.map(n => `#${n}`).join(", ")}, the texts ran past what one run reads; the reviews read the rest` };
   return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3), and no line it quotes under "${WORD}" stands word for word in the text of ${issues.map(n => `#${n}`).join(", ")} from an account with the higher right. Mend: ${how}; where the issue holds no yes for this change, file one asking the owner and leave this pull request unmerged meanwhile` };
 }
 
@@ -138,18 +142,18 @@ export const editsQuery = ids => `query { nodes(ids: [${ids.map(id => JSON.strin
 const NODE = /^[A-Za-z0-9_=-]{1,100}$/u, BATCH = 100;
 export const ghCall = (route, query) => { const r = spawnSync("gh", query === undefined ? ["api", route] : ["api", "graphql", "-f", `query=${query}`], { encoding: "utf8", maxBuffer: 1 << 24 }); return r.status === 0 ? parseBounded(r.stdout) : null; };
 
-// The texts of the issues `issues` of `repo`, through gh: { notes: [{ login, body, id }], read }, read false where an
-// issue or a page of its comments was not given, or the comments ran past MOST_PAGES.
-function notesOf(repo, issues, gh) {
+// The texts of the issues `issues` of `repo`, through gh: { notes: [{ login, body, id }], read }, read false where the
+// comments ran past MOST_PAGES; what the host did not give, an issue or a page of its comments, is added to `refused`.
+function notesOf(repo, issues, gh, refused) {
   const notes = [];
   let read = true;
   for (const n of issues) {
     const issue = gh(`repos/${repo}/issues/${n}`);
-    if (!issue) { read = false; continue; }
+    if (!issue) { refused.push("an issue's text"); continue; }
     notes.push({ login: String(issue.user?.login ?? ""), body: issue.body, id: issue.node_id, comment: false });
     for (let page = 1; page <= MOST_PAGES; page++) {
       const one = gh(`repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`);
-      if (!Array.isArray(one)) { read = false; break; }
+      if (!Array.isArray(one)) { refused.push("a page of an issue's comments"); break; }
       notes.push(...one.map(c => ({ login: String(c.user?.login ?? ""), body: c.body, id: c.node_id, comment: true })));
       // (a last page still full: comments past it were not read)
       if (one.length === 100 && page === MOST_PAGES) read = false;
@@ -159,22 +163,26 @@ function notesOf(repo, issues, gh) {
   return { notes, read };
 }
 
-// The host's answer on the edits of each of `ids`, in batches of BATCH: a Map of id to its node, those it gives.
-function editsOf(ids, gh) {
+// The host's answer on the edits of each of `ids`, in batches of BATCH: a Map of id to its node, those it gives; a
+// batch it does not answer is added to `refused`.
+function editsOf(ids, gh, refused) {
   const by = new Map();
   for (let at = 0; at < ids.length; at += BATCH) {
     const nodes = gh("graphql", editsQuery(ids.slice(at, at + BATCH)))?.data?.nodes;
+    if (!Array.isArray(nodes)) refused.push("the texts' edits (GraphQL)");
     for (const node of Array.isArray(nodes) ? nodes : []) if (typeof node?.id === "string") by.set(node.id, node);
   }
   return by;
 }
 
 // Whether a text by an account of the higher right counts, from its node (editsOf): "yes" where it was never edited or
-// every editor has the higher right too (`higher`), "no" where one has not, "unread" where the host does not say.
+// every editor has the higher right too (`higher`), "no" where one has not, "past" where its editors run past the host's
+// first hundred, "unread" where the host does not say.
 function counts(node, higher) {
   if (node === undefined) return "unread";
   if (node.lastEditedAt === null) return "yes";
   const edits = node.userContentEdits;
+  if (Array.isArray(edits?.nodes) && edits.nodes.length === 100 && edits.totalCount > 100) return "past";
   if (!Array.isArray(edits?.nodes) || edits.nodes.length === 0 || edits.totalCount !== edits.nodes.length) return "unread";
   return edits.nodes.every(edit => higher(String(edit?.editor?.login ?? ""))) ? "yes" : "no";
 }
@@ -183,31 +191,36 @@ function counts(node, higher) {
 // right, and edited, where at all, by such accounts alone, through gh (a REST route, or "graphql" with its query):
 // { notes: [{ body, comment }], read }, in the host's order (the issue's description, then its comments, oldest first;
 // `comment` false for the description), read false where an issue, a page of its comments, an account's right or a
-// text's editors could not be read, or the comments ran past MOST_PAGES (the texts read so far are kept).
+// text's editors could not be read, or the comments or a text's editors ran past what is read (the texts read so far are
+// kept); `refused`, of those, what the host did not answer (a bound is none), so the run can fail where it reads less
+// than whole for want of an answer, never pass it unseen.
 export function countedOf(repo, issues, gh = ghCall) {
-  const rights = new Map();
+  const rights = new Map(), refused = [];
   let read = true;
   // (a login of no account's form, a bot's among them, is no owner; one the host does not answer on is unread)
   const higher = login => {
     if (!/^[A-Za-z0-9-]{1,39}$/u.test(login)) return false;
     if (!rights.has(login)) { const got = gh(`repos/${repo}/collaborators/${login}/permission`); rights.set(login, got?.role_name ? got : null); }
     const right = rights.get(login);
-    if (right === null) read = false;
+    if (right === null) refused.push("an account's right");
     return HIGHER.has(String(right?.role_name)) && right?.user?.type === "User";
   };
   try {
-    const got = notesOf(repo, issues, gh), kept = got.notes.filter(note => higher(note.login));
+    const got = notesOf(repo, issues, gh, refused), kept = got.notes.filter(note => higher(note.login));
     if (!got.read) read = false;
     // (a kept text whose id is of no node's form, or whose editors the host does not give, is unread)
-    const by = editsOf(kept.map(note => note.id).filter(id => typeof id === "string" && NODE.test(id)), gh);
+    const by = editsOf(kept.map(note => note.id).filter(id => typeof id === "string" && NODE.test(id)), gh, refused);
     const verdicts = kept.map(note => [note, counts(by.get(note.id), higher)]);
-    if (verdicts.some(([, v]) => v === "unread")) read = false;
-    return { notes: verdicts.filter(([, v]) => v === "yes").map(([note]) => ({ body: String(note.body ?? ""), comment: note.comment })), read };
-  } catch { return { notes: [], read: false }; }
+    if (verdicts.some(([, v]) => v === "past")) read = false;
+    if (verdicts.some(([, v]) => v === "unread")) refused.push("a text's editors");
+    const notes = verdicts.filter(([, v]) => v === "yes").map(([note]) => ({ body: String(note.body ?? ""), comment: note.comment }));
+    return { notes, read: read && refused.length === 0, refused: [...new Set(refused)] };
+  } catch { return { notes: [], read: false, refused: ["an answer of the host's"] }; }
 }
 
-// The texts of countedOf, each readable(), for the quotes: { texts, read }, so a quote found among those read passes.
+// The texts of countedOf, each readable(), for the quotes: { texts, read, refused }, so a quote found among those read
+// passes.
 export function textsOf(repo, issues, gh = ghCall) {
-  const { notes, read } = countedOf(repo, issues, gh);
-  return { texts: notes.map(note => readable(note.body)), read };
+  const { notes, read, refused } = countedOf(repo, issues, gh);
+  return { texts: notes.map(note => readable(note.body)), read, refused };
 }

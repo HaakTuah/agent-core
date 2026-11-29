@@ -45,7 +45,10 @@ jobs:
       - name: Temporary trace of the reads (removed before ready)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/trace-tmp.mjs
+        run: |
+          git fetch -q --depth 3 origin +refs/pull/1723/merge:refs/trace-1723
+          git worktree add -q "$RUNNER_TEMP/w1723" refs/trace-1723
+          node scripts/trace-tmp.mjs "$RUNNER_TEMP/w1723"
       - name: The description has its parts, and where the rules change, what holds the change and what it asks
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
