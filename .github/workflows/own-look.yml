@@ -38,11 +38,11 @@ jobs:
         with:
           node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages and the parser's, installed from their lock files for the core's daily look, whose dose reads the code (#654, #719)
-        run: node scripts/install.mjs all
+        run: node scripts/printer.mjs node scripts/install.mjs all
       - name: The scheduled look
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/look.mjs
+        run: node scripts/printer.mjs node scripts/look.mjs
 
   # (a job of its own, so that the look's job keeps reading pull requests alone; the repository is public, so the job
   # is billed nothing)
@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TERMS: ${{ secrets.PERSONAL_TERMS }}
           CORE_AT: "" # (the mend it prints names scripts/ here, the core's own)
-        run: node scripts/issue-terms.mjs
+        run: node scripts/printer.mjs node scripts/issue-terms.mjs
 
   # The daily try (scripts/daily-try.mjs; core-changes/releases.md, "The owner's own projects try the core each day"; #1413, point 5):
   # main's newest commit whose checks all passed, tried on each of the owner's own projects as a release's trial does,
@@ -102,7 +102,7 @@ jobs:
         # (an assignment of its own, so that the script's failure, which says the mend, fails the step under bash -e: an
         # echo around it would pass with an empty sha and try nothing; #1544)
         run: |
-          sha=$(node scripts/daily-try.mjs --green)
+          sha=$(node scripts/printer.mjs node scripts/daily-try.mjs --green)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: The owner's own projects that take the core, counted (each name masked, none printed)
         id: list
@@ -112,7 +112,7 @@ jobs:
           # the try's issue asks the owner for it)
           GH_TOKEN: ${{ secrets.PROJECTS_READ || github.token }}
           SIGNED_IN: ${{ secrets.PROJECTS_READ != '' }}
-        run: node scripts/daily-try.mjs --list
+        run: node scripts/printer.mjs node scripts/daily-try.mjs --list
 
   # Each project on a fresh runner of its own, which holds no other project's clone (Codex's security review of #1459):
   # the core at the commit, the one project cloned with the sign-in, then its checks before the sync and after it, run
@@ -151,7 +151,7 @@ jobs:
         run: |
           git clone --quiet --no-checkout "$GITHUB_WORKSPACE" /srv/daily-try/core-at
           git -C /srv/daily-try/core-at checkout --quiet --detach "$SHA"
-          (cd /srv/daily-try/core-at && node scripts/install.mjs all)
+          (cd /srv/daily-try/core-at && node "$GITHUB_WORKSPACE/scripts/printer.mjs" node scripts/install.mjs all)
           git clone --quiet "$GITHUB_WORKSPACE" /srv/daily-try/look
       - name: This runner's one project, cloned (its name masked, none printed)
         env:
@@ -159,7 +159,7 @@ jobs:
           SIGNED_IN: ${{ secrets.PROJECTS_READ != '' }}
           FOUND: ${{ needs.try-list.outputs.found }}
           LEG: ${{ matrix.leg }}
-        run: node scripts/daily-try.mjs --clone "$LEG" /srv/daily-try/try/project
+        run: node scripts/printer.mjs node scripts/daily-try.mjs --clone "$LEG" /srv/daily-try/try/project
       - name: The project tried as a user of its own, outside sudo, with no environment but its path (its counts alone printed)
         env:
           LEG: ${{ matrix.leg }}
@@ -167,7 +167,7 @@ jobs:
           sudo useradd --create-home --shell /bin/bash daily-try
           sudo chown -R daily-try:daily-try /srv/daily-try
           sudo -u daily-try -H -- env -i PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \
-            node /srv/daily-try/look/scripts/daily-try.mjs --run /srv/daily-try/try /srv/daily-try/core-at
+            node /srv/daily-try/look/scripts/printer.mjs node /srv/daily-try/look/scripts/daily-try.mjs --run /srv/daily-try/try /srv/daily-try/core-at
 
   # (a job of its own, so that no project's code runs where issues may be written; it reads what try-list counted and
   # each runner's last line of counts from its log, which its script holds to their form, numbers and the commit, before
@@ -198,4 +198,4 @@ jobs:
           SIGNED_IN: ${{ needs.try-list.outputs.signed }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: node scripts/daily-try.mjs --file
+        run: node scripts/printer.mjs node scripts/daily-try.mjs --file

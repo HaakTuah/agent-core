@@ -251,6 +251,10 @@ jobs:
           # a workflow or a file of the copy, at core/ or the path the base's line in the manifest's patch names), and
           # where its head is an update from main (a merge whose second parent is no commit of the pull request's)
           shape= merge= cloned= pure=
+          # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
+          # through its printer, once it holds one: scripts/printer.mjs)
+          here="$PWD/$ROOT" printed=()
+          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$here/scripts/printer.mjs")
           if [ -f "$ROOT/scripts/pure-sync.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] \
             && [ "$(jq '[.[][]] | length' "$d/files.json")" = "$(jq '.changed_files' "$d/pull.json")" ] \
             && jq -e '([.[][] | select(.filename == "core-manifest.md") | .patch // "" | capture("(?<l>^|\n)-Core: \\S+ at [0-9a-f]{40}, copied whole under (?<p>([A-Za-z0-9_][A-Za-z0-9._-]*/)+)( |\n|$)")? | .p] | first // "core/") as $at
@@ -285,8 +289,7 @@ jobs:
           # a pure sync needs no security review where none starts by itself (floor rule 8; #99): the default branch's
           # pure-sync.mjs proves it on the head, in that clone
           if [ -n "$shape" ]; then
-            proof="$PWD/$ROOT/scripts/pure-sync.mjs"
-            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" node "$proof" > "$d/pure.txt" 2>&1)
+            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-sync.mjs" > "$d/pure.txt" 2>&1)
             then pure=$head; echo "A pure sync, as pure-sync.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure sync: it gets its security review as any pull request."; fi
           fi
@@ -298,8 +301,7 @@ jobs:
           merges=()
           if [ -f "$ROOT/scripts/clean-merges.mjs" ]; then echo '[]' > "$d/merges.json"; merges=("$d/merges.json"); fi
           if [ -n "$merge" ]; then
-            proof="$PWD/$ROOT/scripts/clean-merges.mjs"
-            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" node "$proof" "$d/pull.json" "$d/commits.json" > "$d/proved.json") \
+            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" "${printed[@]}" node "$here/scripts/clean-merges.mjs" "$d/pull.json" "$d/commits.json" > "$d/proved.json") \
               && jq -e 'type == "array"' "$d/proved.json" > /dev/null
             then mv "$d/proved.json" "$d/merges.json"; echo "Merges from main that are the ones git makes: $(jq -r 'length' "$d/merges.json")."
             else echo "The merges from main could not be proved the ones git makes: a review of the head is asked."; fi
@@ -311,9 +313,9 @@ jobs:
           # its script reads what runs by itself as before)
           power=()
           if [ -n "$many" ]; then
-            proof="$PWD/$ROOT/scripts/power.mjs" checkout=$PWD
+            checkout=$PWD
             t=$(proof_time 60)
-            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN DEADLINE=$(($(date +%s) + t - 5)) timeout "$t" node "$proof" "$d/pull.json" "$d/commits.json" "$d/files.json" "$checkout" > "$d/power.json") \
+            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN DEADLINE=$(($(date +%s) + t - 5)) timeout "$t" "${printed[@]}" node "$here/scripts/power.mjs" "$d/pull.json" "$d/commits.json" "$d/files.json" "$checkout" > "$d/power.json") \
               && jq -e '(.light | type) == "array" and (.power | type) == "array"' "$d/power.json" > /dev/null
             then echo "Files that run with power: $(jq -r '.power | length' "$d/power.json"); light commits, which touch none of it: $(jq -r '.light | length' "$d/power.json")."
             else echo '{}' > "$d/power.json"; echo "What runs with power could not be read: each changed script and workflow is read as running with it, and a review of the head is asked."; fi
@@ -357,7 +359,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -365,16 +367,17 @@ jobs:
             code=("CODE=$d/code.json")
           fi
           bound security-review.mjs
-          env "${power[@]}" "${code[@]}" PURE="$pure" RIGHTS="$d/rights.json" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
+          env "${power[@]}" "${code[@]}" PURE="$pure" RIGHTS="$d/rights.json" "${printed[@]}" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
             "$d/comments.json" "$d/findings.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/out.json"
           sha=$(jq -r '.sha // empty' "$d/out.json")
           if [ -z "$sha" ]; then
             echo "The pull request is closed or a draft: nothing to say."
             exit 0
           fi
-          jq -r '.status | "\(.state): \(.description)"' "$d/out.json"
+          # (what the scripts wrote to their files is printed through the printer too, as their own output is)
+          jq -r '.status | "\(.state): \(.description)"' "$d/out.json" | "${printed[@]}" cat
           # (a summary of Codex's it cannot read: the check's own fixed words, never the comment's)
-          if jq -e '.warning' "$d/out.json" > /dev/null; then echo "::warning::$(jq -r '.warning' "$d/out.json")"; fi
+          if jq -e '.warning' "$d/out.json" > /dev/null; then w=$(jq -r '.warning' "$d/out.json" | "${printed[@]}" cat); echo "::warning::$w"; fi
           if ! jq '.status' "$d/out.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then
             echo "::error::FAIL the security-review status of $sha could not be posted: the host refused it or gave no answer within 20 seconds (its error, if any, is above), so the code-review status was not posted either. Mend: where no error shows above (the 20 seconds ran out), or it is a lost connection, a 5xx or a rate limit, run this job again from the pull request's checks; otherwise mend what it names, then run it again."
             false
@@ -382,7 +385,7 @@ jobs:
           # the second status, code-review, as worked out above
           # (a fault in posting it warns and leaves the job as green as the security-review status left it)
           if [ -f "$d/code.json" ]; then
-            if jq -r '.status | "\(.state): \(.description)"' "$d/code.json" \
+            if jq -r '.status | "\(.state): \(.description)"' "$d/code.json" | "${printed[@]}" cat \
               && jq '.status' "$d/code.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then :
             else echo "::warning::the code-review status could not be written: its post failed"; fi
           fi

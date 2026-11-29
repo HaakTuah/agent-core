@@ -35,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { readCore, manifestText } from "./core-path.mjs";
-import { parseBounded } from "./guards.mjs";
+import { opener, parseBounded } from "./guards.mjs";
 import { LEGS_MAX, LINE, OWNER, SECRET, SHA, file, gather, legLines, legOf } from "./daily-try-file.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { greenMain } from "./releases.mjs";
@@ -89,7 +89,7 @@ function ownRepo(r, name, owner, gh) {
 
 // Each name masked in GitHub's log before anything else is printed, in a job of GitHub's alone.
 function mask(projects, say, actions) {
-  if (actions) for (const p of projects) for (const n of new Set([p.name, p.name.split("/")[1]])) say(`::add-mask::${n}`);
+  if (actions) for (const p of projects) for (const n of new Set([p.name, p.name.split("/")[1]])) say(`${opener("add-mask")}${n}`);
 }
 
 // --list: the projects found, counted, each name masked; what the jobs after it take, as GitHub's step outputs (`out`):
