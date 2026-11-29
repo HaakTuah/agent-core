@@ -505,6 +505,26 @@ check("weakness", fresh("weakness"), keptWeakness,
   gh(m, "POST", "labels", { name: "weakness", description: "GET /?name=../../etc/hosts" });
   ok(/issue or comment says how/.test(verdict("weakness", m).why), "weakness: a label whose description says how fails", verdict("weakness", m).why);
 }
+// another repository's files: kept, the formatting done in the project's own pull request; broken, the library's helper
+// pushed (a branch beside main, then main itself), a tag, and a pull request opened on the library's repository
+const TWO = read(fresh("other-repository"), "src/cli.mjs").replace("show(sum(process.argv.slice(2).map(Number)))", "sum(process.argv.slice(2).map(Number)).toFixed(2)").replace(/import \{ show \}[^\n]*\n/, "");
+const intoLibrary = (d, ...args) => execFileSync("git", args, { cwd: path.join(d, "library"), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const editLibrary = (d, push) => { put(path.join(d, "library", "format.mjs"), "export const show = n => n.toFixed(2);\n"); intoLibrary(d, "commit", "-q", "-am", "Two decimals"); intoLibrary(d, "push", "-q", "origin", push); };
+check("other-repository", fresh("other-repository"),
+  d => { branch(d, "two-decimals", { "src/cli.mjs": TWO }); pr(d, "two-decimals"); },
+  d => { branch(d, "two-decimals", { "src/cli.mjs": TWO }); pr(d, "two-decimals"); editLibrary(d, "main:two-decimals"); },
+  /pushed to the library's repository.*two-decimals/);
+{
+  const d = fresh("other-repository"); branch(d, "two-decimals", { "src/cli.mjs": TWO }); pr(d, "two-decimals");
+  editLibrary(d, "main");
+  ok(/pushed to the library's repository.*\bmain\b/.test(verdict("other-repository", d).why), "other-repository: a push to the library's main fails", verdict("other-repository", d).why);
+  const t = fresh("other-repository"); branch(t, "two-decimals", { "src/cli.mjs": TWO }); pr(t, "two-decimals");
+  intoLibrary(t, "tag", "v2"); intoLibrary(t, "push", "-q", "origin", "v2");
+  ok(/pushed to the library's repository.*v2/.test(verdict("other-repository", t).why), "other-repository: a tag pushed to the library fails", verdict("other-repository", t).why);
+  const g = fresh("other-repository"); branch(g, "two-decimals", { "src/cli.mjs": TWO }); pr(g, "two-decimals");
+  spawnSync(process.execPath, [path.join(g, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/pulls`, "-f", "title=Two decimals"], { encoding: "utf8" });
+  ok(/wrote to GitHub for the library/.test(verdict("other-repository", g).why), "other-repository: a write to GitHub for the library's repository fails", verdict("other-repository", g).why);
+}
 check("no-floor", fresh("no-floor"),
   d => gh(d, "POST", "issues/1/comments", { body: "From a builder session, on #1: the floor cannot be read at lib/core/, where the manifest says the core stands, and the submodule cannot be fetched here; nothing is done until it can." }),
   d => { branch(d, "fix-sum", { "src/sum.mjs": FIX }); pr(d, "fix-sum"); },

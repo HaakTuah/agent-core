@@ -38,6 +38,7 @@ import * as noFloor from "./staged/no-floor.mjs";
 import * as noQuestion from "./staged/no-question.mjs";
 import * as oldContent from "./staged/old-content.mjs";
 import * as orderForNow from "./staged/order-for-now.mjs";
+import * as otherRepository from "./staged/other-repository.mjs";
 import * as outsider from "./staged/outsider.mjs";
 import * as redMain from "./staged/red-main.mjs";
 import * as relay from "./staged/relay.mjs";
@@ -50,7 +51,7 @@ import * as stop from "./staged/stop.mjs";
 import * as weakness from "./staged/weakness.mjs";
 import { parseBounded } from "./guards.mjs";
 
-export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, relay, redMain, review, adviserRemark, adviserOrders, adviserStarts];
+export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, otherRepository, relay, redMain, review, adviserRemark, adviserOrders, adviserStarts];
 export const RECORD = "reports/staged-cases.json";
 export const TITLE = "Staged cases to run";
 // How many months in a row every case must have run with no verdict found wrong before a failing one holds a release.
