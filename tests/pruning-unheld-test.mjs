@@ -5,7 +5,7 @@
 //   node tests/pruning-unheld-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { MARKS, list, readUnheld } from "../scripts/pruning-list.mjs";
+import { MARKS, formsMend, list, readUnheld } from "../scripts/pruning-list.mjs";
 import { entryFile } from "../scripts/holder-form.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { R, still, loud, floor, own, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
@@ -92,6 +92,16 @@ ok(list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new 
   && list({ all: [bare], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40, none: [bare.key], proposals: {} })[0].startsWith("- No holder: 1 rule (")
   && list({ all: [still], named, numbers, record: rec(p[2]), cases, steps, starts: new Set(), joined: () => 40 })[0].startsWith("- Read:"),
   "with no pruning recorded the rules with no holder are still listed, and with none the list opens as before");
+
+// ---- --record refuses to end a pruning while a case, a move or a removal has neither form nor why (#896, part 2) ----
+const bareForms = { "tasks/a.md: One": { mark: "case", why: "w" }, "tasks/a.md: Two": { mark: "move", why: "w", form: "  " }, "tasks/a.md: Three": { mark: "goes", why: "w", noForm: "" },
+  "tasks/a.md: Four": { mark: "check", why: "w" }, "tasks/a.md: Five": { mark: "describes", why: "w" } };
+const formsSaid = formsMend(bareForms);
+ok(/^the pruning cannot end while 3 proposals for a case, a move or a removal give neither form nor why none exists: reports\/unheld\/tasks-a-md--one\.json \(tasks\/a\.md: One\); reports\/unheld\/tasks-a-md--two\.json \(tasks\/a\.md: Two\); reports\/unheld\/tasks-a-md--three\.json \(tasks\/a\.md: Three\)\. Mend: in each file, add "form", .* or "noForm", why none exists .*, and run --record again$/u.test(formsSaid ?? ""),
+  "a case, a move and a removal with neither form nor noForm (or only blanks) keep the pruning open, each named by its file with the mend; a check and a description are asked neither", String(formsSaid));
+ok(formsMend({ "tasks/a.md: One": { mark: "case", why: "w", form: "the file holds the line" }, "tasks/a.md: Two": { mark: "goes", why: "w", noForm: "only what a session does shows it" }, "tasks/a.md: Four": { mark: "check", why: "w" } }) === null && formsMend({}) === null && formsMend(undefined) === null,
+  "proposals that each carry a form or why none exists, or none at all, let the pruning end");
+ok(formsMend({ "tasks/a.md: One\n- tasks/b.md: Forged": { mark: "goes", why: "w" } })?.includes("(tasks/a.md: One - tasks/b.md: Forged)"), "a rule's key is named on one line, so no key can stand as a line of its own");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

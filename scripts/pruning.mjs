@@ -42,13 +42,15 @@
 //                                                          the pruning in progress
 //   node scripts/pruning.mjs --record --repo <owner/name> [--model <id>] [--owner <login>]
 //                                                          the counts of the span since the last pruning, read through
-//                                                          gh and written into the pruning in progress, which ends it
+//                                                          gh and written into the pruning in progress, which ends it; refused,
+//                                                          with its mend, while a proposal for a case, a move or a
+//                                                          removal in UNHELD/ gives neither "form" nor "noForm" (#896)
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
-import { checksOf, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
+import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
@@ -57,7 +59,7 @@ import { started } from "./started.mjs";
 export { EARLY, MARKS, rare, unheldLines } from "./pruning-list.mjs";
 export { firedOf } from "./pruning-read.mjs";
 export { DIRECT, UNHELD, generation, said } from "./pruning-record.mjs";
-export { RECORD, EVERY, checksOf, counts, due, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
+export { RECORD, EVERY, checksOf, counts, formsMend, due, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
@@ -110,6 +112,9 @@ async function readCmd(argv, get) {
 async function recordCmd(get) {
   const repo = get("--repo");
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo ?? "")) return fail("--record needs --repo <owner/name>. Mend: name the core's repository, as GitHub spells it");
+  // (a proposal for a case, a move or a removal with neither form nor why none exists keeps the pruning open; #896, part 2)
+  const forms = formsMend(readUnheld(ROOT).proposals);
+  if (forms) return fail(forms);
   const { ghApi } = await import("./labels.mjs");
   const record = readRecord(), last = ordered(record).filter(x => x.recorded).at(-1);
   const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"), from = last ? `${last.at}T00:00:00Z` : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");

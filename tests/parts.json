@@ -107,6 +107,7 @@
     "tests/pr-description-reads-test.mjs": "rest",
     "tests/pr-description-reasons-test.mjs": "rest",
     "tests/pr-description-entries-test.mjs": "rest",
+    "tests/pr-description-form-test.mjs": "rest",
     "tests/pr-description-yes-test.mjs": "rest",
     "tests/weakened-test.mjs": "rest",
     "tests/done-when-test.mjs": "rest",

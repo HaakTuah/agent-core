@@ -1,17 +1,21 @@
 // Tests of the rules' pruning (pruning.mjs; core-changes/holders.md, "Rules are pruned by their numbers"; #303): when one is due, the
 // rules taken out of a case's core, and the list: each sign, the step, "too early", the floor and "in use"; the rules
 // with no holder are tested in tests/pruning-unheld-test.mjs (#895). Node's own modules only; the calls to gh and git
-// are the script's own and are not made here, save a run that fails.
+// are the script's own and are not made here, save a run that fails, --record's refusal among them.
 //
 //   node tests/pruning-test.mjs
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { entryFile } from "../scripts/holder-form.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { checksOf, list, rare, stepsOf, without } from "../scripts/pruning-list.mjs";
 import { firedOf, joinedCounter, joinedIn, stepsAt } from "../scripts/pruning-read.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { DIRECT, due, generation, open, said } from "../scripts/pruning-record.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
+import { root, scratchDir } from "../scripts/scratch-core.mjs";
 import * as facade from "../scripts/pruning.mjs";
 import { R, marked, agents, still, moved, quiet, loud, floor, passed, stand, young, unknown, own, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
 
@@ -127,6 +131,19 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
 const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/pruning.mjs", import.meta.url)), ...a], { encoding: "utf8" });
 const bad = [run("--set", "no-such-case", "x"), run("--read", "order-for-now"), run("--record")];
 ok(bad.every(r => r.status === 1 && mended(`${r.stdout}${r.stderr}`)), "run, a case that is none, a folder left out and a repository not named each fail, saying the mend", bad.map(r => r.stderr).join("\n"));
+
+// (--record itself (#896, part 2), run from a scratch root whose scripts/ links to the core's, Node keeping the link so the root is the
+// scratch one, with one bare proposal and no gh or git on the path: the refusal comes before GitHub is asked anything)
+{
+  const at = scratchDir("pruning-record-"), empty = path.join(at, "bin");
+  fs.symlinkSync(path.join(root, "scripts"), path.join(at, "scripts"), "dir");
+  fs.mkdirSync(path.join(at, "reports/unheld"), { recursive: true });
+  fs.mkdirSync(empty);
+  fs.writeFileSync(path.join(at, "reports/unheld", entryFile("tasks/a.md: One")), JSON.stringify({ rule: "tasks/a.md: One", mark: "case", by: "#1", why: "w" }));
+  const r = spawnSync(process.execPath, ["--preserve-symlinks", "--preserve-symlinks-main", path.join(at, "scripts/pruning.mjs"), "--record", "--repo", "a/b"], { encoding: "utf8", env: { PATH: empty } });
+  ok(r.status === 1 && /^FAIL: the pruning cannot end while 1 proposal for a case, a move or a removal gives neither form nor why none exists: reports\/unheld\/tasks-a-md--one\.json \(tasks\/a\.md: One\)\. Mend: /u.test(r.stderr),
+    "--record itself refuses a bare proposal, naming it with the mend, before it asks GitHub anything", `${r.status} ${r.stdout}${r.stderr}`);
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);
