@@ -51,13 +51,11 @@ function exactly(r, p, busy) {
   const own = at => filed(at) && !busy.has(at);
   // (an entry the list holds for the tool already, in a form the check refuses, is the check's to name, never written twice)
   const stands = k => (Array.isArray(r.config?.agentTools) ? r.config.agentTools : []).some(e => e && `${e.kind} ${e.name}` === k);
-  const ran = (project, k) => { const hook = project.runs.get(k); return hook?.runs && hook.commands.length && hook.commands.every(c => !libraryOf(c) && own(fetchedBy(c))); };
+  const ran = k => { const hook = r.head.runs.get(k); return hook?.runs && hook.commands.length && hook.commands.every(c => !libraryOf(c) && own(fetchedBy(c))); };
+  // (a hook's name holds its event, matcher and commands, so one HEAD's settings name in the same file is the same hook)
   let committed;
-  const stood = k => {
-    committed ??= readProject(p.root, "HEAD");
-    return committed.tools.get(k) === r.head.tools.get(k) && ran(committed, k) && JSON.stringify(committed.runs.get(k).commands) === JSON.stringify(r.head.runs.get(k).commands);
-  };
-  const hookOwn = k => { const at = r.head.tools.get(k); return filed(at) && ran(r.head, k) && (!busy.has(at) || stood(k)); };
+  const stood = k => (committed ??= readProject(p.root, "HEAD")).tools.get(k) === r.head.tools.get(k);
+  const hookOwn = k => { const at = r.head.tools.get(k); return filed(at) && ran(k) && (!busy.has(at) || stood(k)); };
   return r.missing.map(([k]) => k).filter(k => /^(?:skill|hook) /u.test(k) && !r.sources.some(([s]) => s === k)
     && (k.startsWith("skill ") ? own(r.head.tools.get(k)) : hookOwn(k)) && !stands(k));
 }
