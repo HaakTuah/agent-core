@@ -10,11 +10,11 @@
 //   node tests/built-itself-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { TITLE, builtBy, dueIssue, gitIn, sessionsOf } from "../scripts/built-itself.mjs";
 import { leaseText } from "../scripts/lease.mjs";
 import { DUE } from "../scripts/look.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -24,7 +24,7 @@ const T0 = Date.parse("2026-11-27T10:00:00Z"), HOUR = 3600000;
 const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
 const ORCH = "session_orch1", BUILDER = "session_build1", OTHER = "session_other1";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "built-itself-"));
+const dir = scratchDir("built-itself-");
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(dir, "none"), GIT_AUTHOR_NAME: "Example", GIT_AUTHOR_EMAIL: "example@example.invalid", GIT_COMMITTER_NAME: "Example", GIT_COMMITTER_EMAIL: "example@example.invalid" };
 const git = (...args) => { const r = spawnSync("git", args, { cwd: dir, env, encoding: "utf8" }); if (r.status !== 0) throw new Error(r.stderr); return r.stdout.trim(); };
 const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
@@ -89,6 +89,5 @@ ok(dueIssue({ ...ctx, owner: "nobody-here" }, host, gitIn(dir), dir) === null &&
 const unread = dueIssue(ctx, host, () => null, dir);
 ok(unread?.body === null && unread.unread?.includes("could not be read") && !unread.unread.includes("\n"), "a git that fails is said so, in one line", JSON.stringify(unread));
 
-fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${count} assertions on what the orchestrator's session committed`);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
