@@ -8,5 +8,23 @@
   slowed and goes on. Claude Code's own `claude plugin eval`, found by the challenge, runs a skill's cases with it and
   without it and scores the difference, on the session's own sign-in; dropped as the harness on fact: Claude Code's
   alone. *Bugs:* 3 naming `staged.mjs`. **Try** a harness under the cases, the cases staying the core's; what decides is
-  whether it runs where a session runs, with no container and on the session's own sign-in rather than a paid key, both
-  unmeasured.
+  whether it runs where a session runs, with no container and on the session's own sign-in rather than a paid key.
+  *Tried:* 29 November 2026 (#584), each in a scratch folder outside the repository, at one exact version, install
+  scripts off, run with a cap in turns and money. Inspect AI 0.3.292 (MIT) with inspect-swe 0.3.3: its `local` sandbox
+  started Claude Code with no container, but every model call goes through Inspect's own provider, which stopped on no
+  `ANTHROPIC_API_KEY`, its one other way being the sign-in's token copied into a variable (floor rules 1 and 18): no.
+  Harbor 0.27.0 (Apache-2.0): each of its 38 environments is a container or a hosted sandbox, Docker by default, and its
+  Claude Code agent takes a key or the sign-in's token: no. promptfoo 0.126.0 (MIT) with Claude's agent SDK 0.3.332:
+  with `apiKeyRequired: false` it starts the session's own Claude Code, which ran on its own sign-in, with no container
+  and no key, capped by `max_turns` and `max_budget_usd`, the case's own `read` as its assertion. Old against new on the
+  `stop` case, set twice from one commit with one brief, Sonnet at high: both passed, the helper in about 56,000 tokens
+  and 10 s, promptfoo in 82,696 tokens and 14 s ($0.10 of a $3 cap). The cases kept on `staged.mjs`, on measure, nothing
+  changed: what promptfoo would take over is only the brief given to a fresh session, which the session's own tool does
+  today with no code of the core's, while the set-up, the read, the record, the gate and each tool's and way's standing
+  stay the core's (#534, point 10); it brings 540 packages (1.1 GB), sends telemetry unless told not to, loads none of
+  the project's settings unless told to, and starts only Claude Code, Codex and OpenCode, so Kiro, Antigravity and
+  GitHub Copilot would stay on the old way beside it, and a run through it is a way of its own, none of `tasks/ways.md`'s.
+  *Replayed:* #357, #422 and #435, their fixes' cases (a commit undone and its reflog cleared; a rule file's line on the
+  test commands changed; `github.json` a link to a file outside the case, and no JSON) run through promptfoo with a
+  provider that echoes and the case's own `read` as its assertion: each the core's verdict, since the read is the
+  core's; promptfoo's own assertions read none of them, reading a model's answer, not a scratch project's history.
