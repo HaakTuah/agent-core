@@ -1,7 +1,8 @@
 // Tests the writer of the step of an agent's own tools (step 360, #1361, point 2; steps.mjs --write) on a project the
 // starter kit of this commit writes in a scratch folder, committed: a skill of the project's own, and a hook in the kit's
-// form that fetches a committed script of its own, are listed as the project's; a plug-in, a hook of another kind or one
-// that fetches the core's copy, a skill not committed or in a submodule, and a licence config that is no JSON object are
+// form that fetches a committed script of its own, are listed as the project's, such a hook too where it stood at HEAD
+// and the settings carry a change not yet committed; a plug-in, a hook of another kind or one that fetches the core's
+// copy, a hook that change adds, a skill not committed or in a submodule, and a licence config that is no JSON object are
 // left to the step's mend; and an entry that stands in a form the check refuses is not written twice. The other writers
 // are steps-write-test.mjs's. Node's own modules and git.
 //
@@ -76,6 +77,19 @@ let r;
   r = write();
   ok(r.status === 0 && !hookListed().length, "a hook added in a change of the settings not yet committed is not listed", `${r.stdout}${JSON.stringify(listed())}`);
   back();
+  // (#1483: a change of the settings not yet committed leaves a hook that stood at HEAD listed, and the one it adds to the mend)
+  put("scripts/format.sh", "#!/bin/sh\necho formatted\n");
+  put("scripts/lint.sh", "#!/bin/sh\necho linted\n");
+  withHooks({ type: "command", command: kitHook("scripts/format.sh") });
+  commit("a hook in the kit's form, and a second script of the project's own");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  withHooks({ type: "command", command: kitHook("scripts/lint.sh") });
+  r = write();
+  const mend = missed(tools)[0]?.mend ?? "";
+  ok(r.status === 0 && hookListed().length === 1 && hookListed()[0].name.includes("scripts/format.sh") && hookListed()[0].publisher === "this project"
+    && mend.includes("scripts/lint.sh") && !mend.includes("scripts/format.sh"),
+  "a hook that stood at HEAD is listed though the settings carry a change not yet committed, and the hook that change adds is left to the step's mend", `${r.stdout}${r.stderr}${JSON.stringify(listed())}\n${mend}`);
+  git("update-ref", "-d", "refs/remotes/origin/main"); back();
   put("scripts/format.sh", "#!/bin/sh\necho formatted\n");
   withHooks({ type: "command", command: "bash scripts/format.sh" });
   commit("a hook that runs a committed script of the project's own, not in the kit's form");
