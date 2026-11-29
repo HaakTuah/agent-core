@@ -2,8 +2,9 @@
 // pull request a review was asked or posted on is a round, the first among them, and an update from the default branch
 // (a merge whose second parent is no commit of the pull request's) counts with the commit before it, as a review of that
 // commit stands for it (security-review.mjs, standsFrom). A round found something blocking where a review on it did.
-// It is a count, read at the reviews of the core the owner asks for and at the pruning of the rules: nothing fails or
-// waits for it. What a comment says (which review it is, the head it names, whether it blocks) review-record.mjs reads;
+// It is a count, read at the reviews of the core the owner asks for and at the pruning of the rules, and at the
+// orchestrator's wake, where a pull request at round LOOP is named with the files unchanged since (loopOf; #1182):
+// nothing fails or waits for it. What a comment says (which review it is, the head it names, whether it blocks) review-record.mjs reads;
 // this file folds those heads into rounds. Node's own modules.
 import { standsFrom } from "./security-review.mjs";
 
@@ -34,14 +35,57 @@ export function headAt(commits, at) {
 // was asked or posted) and its commits ({ sha, at, parents: [{ sha }] }): { rounds, blocking }, blocking the rounds in
 // which a review found something blocking. An event whose commit cannot be told is left out.
 export function roundsOf(events, commits) {
+  const heads = roundHeads(events, commits);
+  return { rounds: heads.length, blocking: heads.filter(h => h.events.some(e => e.blocking === true)).length };
+}
+
+// The rounds of one pull request, as roundsOf reads them, in the order their commits were made: each { sha, events },
+// `sha` the commit the round stands on and `events` those read on it.
+export function roundHeads(events, commits) {
   const by = new Map(), chain = sha => [...standsFrom({ commits: commits.length }, commits, sha)].at(-1);
   for (const e of events) {
     const sha = commitOf(commits, e.sha) ?? (e.at ? headAt(commits, e.at) : null);
     if (!sha) continue;
     const round = chain(sha);
-    by.set(round, by.get(round) === true || e.blocking === true);
+    by.set(round, [...(by.get(round) ?? []), e]);
   }
-  return { rounds: by.size, blocking: [...by.values()].filter(Boolean).length };
+  const order = new Map(commits.map((c, i) => [c.sha, i])), made = sha => Date.parse(commits[order.get(sha)]?.at) || 0;
+  return [...by].map(([sha, es]) => ({ sha, events: es })).sort((a, b) => made(a.sha) - made(b.sha) || order.get(a.sha) - order.get(b.sha));
+}
+
+// The round from which a pull request is in a loop (tasks/reviews.md, point 6, "Loops end by themselves"; #1182).
+export const LOOP = 4;
+
+// A pull request in a loop: null where its rounds (roundHeads) are fewer than LOOP; else { rounds, files, unread },
+// `files` each file a finding of round LOOP or later names (`files` of its events) that has not changed since an
+// earlier round, as { file, round, sha }, the earliest such round and its commit, and `unread` the earlier rounds whose
+// changes could not be read. `changed(sha)` gives the files changed from that commit to the head (git diff <sha> HEAD:
+// a Set, or null where it cannot be told), and is asked once a round, only where a file needs it. Which finding is
+// new it does not read: the reviewer says so.
+export function loopOf(events, commits, changed) {
+  const heads = roundHeads(events, commits);
+  if (heads.length < LOOP) return null;
+  const named = new Map(); // (each file, and the first round of LOOP or later whose finding names it, from 0)
+  heads.forEach((h, i) => { if (i + 1 >= LOOP) for (const e of h.events) for (const f of e.files ?? []) if (!named.has(f)) named.set(f, i); });
+  const since = new Map(), files = [];
+  for (const [file, at] of named) for (let j = 0; j < at; j++) {
+    if (!since.has(j)) since.set(j, changed(heads[j].sha));
+    const set = since.get(j);
+    if (set && !set.has(file)) { files.push({ file, round: j + 1, sha: heads[j].sha }); break; }
+  }
+  return { rounds: heads.length, files, unread: [...since].filter(([, set]) => !set).map(([j]) => j + 1) };
+}
+
+// The lines the orchestrator reads at its wake (stalled.mjs), from `loops` as { number, title, rounds, files, unread }
+// (loopOf's answer, or { number, title, problem } where the pull request could not be read), each naming the mend.
+export function loopLines(loops, clean = String) {
+  const read = loops.filter(l => !l.problem), not = loops.filter(l => l.problem);
+  if (!read.length && !not.length) return `No pull request at its round ${LOOP} of review or past it.`;
+  return [
+    ...(read.length ? [`At round ${LOOP} of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"): ${read.length} open. Its builder files each finding its reviewer says is new, in code an earlier round read and unchanged since, in the pull request's follow-up issue, and does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. The orchestrator escalates a builder that does not.`] : []),
+    ...read.map(l => `  #${l.number} (${clean(l.title)}): ${l.rounds} rounds; files a finding of round ${LOOP} or later names, unchanged since an earlier round: ${l.files.length ? l.files.map(f => `${clean(f.file)} (since round ${f.round}, ${f.sha.slice(0, 12)})`).join(", ") : "none read"}${l.unread.length ? `; the changes since round${l.unread.length > 1 ? "s" : ""} ${l.unread.join(", ")} could not be read` : ""}`),
+    ...not.map(l => `  #${l.number} (${clean(l.title)}): its rounds could not be read (${clean(l.problem)})`),
+  ].join("\n");
 }
 
 export function median(ns) {
