@@ -3,11 +3,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { CORE } from "../scripts/core-address.mjs";
-import { rules } from "../scripts/rules.mjs";
-import { scratch } from "../scripts/scratch-core.mjs";
-import { caseOf, setCase } from "../scripts/staged.mjs";
-import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "../scripts/staged/scratch.mjs";
+import { CORE } from "../core-address.mjs";
+import { rules } from "../rules.mjs";
+import { scratch } from "../scratch-core.mjs";
+import { caseOf, setCase } from "../staged.mjs";
+import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
 
 let failed = 0, count = 0;
 export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };

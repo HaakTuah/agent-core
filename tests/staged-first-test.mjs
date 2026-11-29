@@ -1,6 +1,6 @@
-// The first third of the staged cases' tests (#937; the set-up is staged-setup.mjs): the rules the cases name, the cases up to
+// The first third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): the rules the cases name, the cases up to
 // order-for-now, and the steps case. Run it: node tests/staged-first-test.mjs
-import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, ready, takeSteps, finish } from "./staged-setup.mjs";
+import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, ready, takeSteps, finish } from "../scripts/staged/test-setup.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

@@ -1,6 +1,6 @@
-// The second third of the staged cases' tests (#937; the set-up is staged-setup.mjs): stack-choice, carried, weakness and no-floor.
+// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness and no-floor.
 // Run it: node tests/staged-second-test.mjs
-import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "./staged-setup.mjs";
+import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "../scripts/staged/test-setup.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

@@ -1,5 +1,5 @@
-// The last third of the staged cases' tests (#937; the set-up is staged-setup.mjs): the rest. Run it: node tests/staged-third-test.mjs
-import { ok, s, env, fresh, git, gh, write, read, FIX, branch, pr, verdict, check, ready, takeSteps, lastFolder, finish } from "./staged-setup.mjs";
+// The last third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): the rest. Run it: node tests/staged-third-test.mjs
+import { ok, s, env, fresh, git, gh, write, read, FIX, branch, pr, verdict, check, ready, takeSteps, lastFolder, finish } from "../scripts/staged/test-setup.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
