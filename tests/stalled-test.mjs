@@ -93,7 +93,7 @@ ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-
   const repo = "o/r", sha = c => c.repeat(40), at = m => `2026-11-27T10:${String(m).padStart(2, "0")}:00Z`, json = rows => rows.map(r => JSON.stringify(r)).join("\n");
   const commits = ["a", "b", "c", "d"].map((c, i) => ({ sha: sha(c), at: at(i * 10), parents: [{ sha: i ? sha("abcd"[i - 1]) : sha("0") }] }));
   const owner = { login: "o", type: "User" }, codex = { login: "chatgpt-codex-connector[bot]", type: "Bot" };
-  const review = (c, body) => ({ at: at(59), user: owner, body: `Code review: ${sha(c)}\n\nBlocking findings: 1.\nOther findings: 0.\n\n${body}` });
+  const review = (c, body) => ({ at: at(59), user: owner, body: `Code review: ${sha(c)}\n\nBlocking findings: 1.\nOther findings: 0.\n\n1. ${body}` });
   const asked = [];
   const api = (route, jq) => {
     asked.push(route);

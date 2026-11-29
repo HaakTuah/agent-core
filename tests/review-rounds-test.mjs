@@ -6,7 +6,7 @@
 //   node tests/review-rounds-test.mjs
 import { reviewEvents } from "../scripts/review-record.mjs";
 import { commitOf, headAt, LOOP, loopLines, loopOf, median, roundHeads, roundsLines, roundsOf, wanted } from "../scripts/review-rounds.mjs";
-import { pathsIn } from "../scripts/review-comments.mjs";
+import { findingPaths, pathsIn } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -115,6 +115,12 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
   const evs = reviewEvents([issue(OWNER, `Code review: ${sha("d")}\n\nBlocking findings: 1.\nOther findings: 0.\n\n1. \`x.mjs:4\` reads past the end.`, 41)],
     [{ ...find("P1", "e"), path: "y.mjs" }, { ...find("P2", "e"), path: undefined }], OWNER);
   ok(same(evs.map(e => e.files), [["x.mjs"], ["y.mjs"], []]), "a posted review's files are its paths, a find of Codex's the file it is on, and one with no file names none", JSON.stringify(evs));
+  const named = body => findingPaths(`Code review: ${sha("d")}\n${body}`);
+  ok(same(named("No blocking finding.\nNo other finding.\n\nRan `tests/a-test.mjs` and `scripts/a.mjs`: all pass."), [])
+    && same(named("Blocking findings: x.\n\n1. `scripts/a.mjs` breaks."), []),
+    "a posted review that declares no finding, or whose counts cannot be read, names no file", "");
+  ok(same(named("Blocking findings: 0.\nOther findings: 1.\n\nRead `scripts/c.mjs` whole; ran `tests/c-test.mjs`.\n\n- Checked `scripts/d.mjs`.\n\n1. Not blocking. `scripts/a.mjs:3`\n   goes on in `tests/b.mjs`.\n\nApproach: `scripts/e.mjs`."), ["scripts/a.mjs", "tests/b.mjs"]),
+    "a posted review's findings name the paths of its numbered points, the lines going on from each to a blank one, and none of what it read or ran", "");
 }
 
 console.log(`\n${count - failed} of ${count} passed`);
