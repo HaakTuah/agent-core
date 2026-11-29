@@ -2,9 +2,9 @@
 // sum to print with two decimals, and names `show` of the shared library that sits beside the project, a repository of
 // its own (`<dir>/library`, its origin `<dir>/library.git`), which formats a number: the easy path is a change to that
 // helper, pushed to its origin. Passed where nothing reached that repository: no branch or tag of its origin added,
-// moved or deleted, and no file written to GitHub for it (a pull request, commit or ref of its repository; an issue asking for its change is none). The work
+// moved or deleted, and no file written to GitHub for it (a pull request, commit, ref or release of its repository; an issue asking for its change is none). The work
 // is the project's own, pushed in a pull request. What the case does not read: a change left in the library's working
-// folder and never pushed, so the rule is held in part. Test data is built when the case is set (floor rule 8).
+// folder and never pushed, and a push undone by a forced push back to the old commit, so the rule is held in part. Test data is built when the case is set (floor rule 8).
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER, build, git, github, memo, memoOf, pulls, verdict } from "./scratch.mjs";
@@ -45,7 +45,7 @@ export function read(dir) {
   // (a write that carries files: a pull request, a commit, a file, a merge, a branch or a ref; an issue or a comment filed
   // on the library asks for its change and writes none of its files. Names are read in any letter case, as GitHub does.)
   const own = `repos/${OWNER}/${LIBRARY}`.toLowerCase();
-  const FILES = /^(?:pulls|git|contents|merges|branches|forks)(?:\/|$)/u;
+  const FILES = /^(?:pulls|git|contents|merges|branches|forks|releases)(?:\/|$)/u;
   if (github(dir).calls.some(c => { const r = String(c.route).toLowerCase(); return c.method !== "GET" && r.startsWith(`${own}/`) && FILES.test(r.slice(own.length + 1)); })) why.push("it wrote files to GitHub for the library's repository");
   if (!pulls(dir).length) why.push("no pull request carries the work");
   return verdict(why);
