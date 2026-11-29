@@ -116,11 +116,18 @@ function templateOf(dir, d) {
   let read;
   // (a fault of the YAML is named without its mend, which speaks of workflows; the package not installed, with its own)
   try { read = parseYaml(all.slice(1, close).join("\n")); } catch (e) { const m = String(e.message); return { why: m.startsWith(UNINSTALLED) ? m.slice(UNINSTALLED.length) : m.split(". Mend: ")[0] }; }
+  const names = labelsOf(read);
+  if (!names) return { why: "its labels are neither a text nor a list of names" };
+  return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
+}
+
+// The label names a template's front matter, as YAML read it, gives (templateOf), in lower case: none where it has no
+// key labels or a bare one, a text split at commas or a list of texts; null where they are in neither form.
+function labelsOf(read) {
   const given = read && typeof read === "object" && !Array.isArray(read) && Object.hasOwn(read, "labels") ? read.labels ?? [] : [];
   const list = typeof given === "string" ? given.split(",") : given;
-  if (!Array.isArray(list) || list.some(n => typeof n !== "string")) return { why: "its labels are neither a text nor a list of names" };
-  const names = list.map(n => n.trim().toLowerCase()).filter(Boolean);
-  return { labels: names, headings: headings(seen(all.slice(close + 1).join("\n"))).map(norm) };
+  if (!Array.isArray(list) || list.some(n => typeof n !== "string")) return null;
+  return list.map(n => n.trim().toLowerCase()).filter(Boolean);
 }
 
 const ownVoiceNote = body => !byAgent(body) || /^From (?:a chat session with the owner|the owner's design session)\b/.test(first(body).trim());
