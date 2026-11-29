@@ -90,10 +90,14 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     "repos/o/r/collaborators/boss/permission": { role_name: "admin", user: { type: "User" } }, "repos/o/r/collaborators/writer/permission": { role_name: "write", user: { type: "User" } },
     "repos/o/r/collaborators/keeper/permission": { role_name: "maintain", user: { type: "User" } }, "repos/o/r/collaborators/app/permission": { role_name: "admin", user: { type: "Bot" } } };
   // (GraphQL's answer on who edited each text: none edited, unless `edits` names its editors)
-  // (the host refuses a lookup of more than 100 nodes, as GitHub's GraphQL does)
+  // (the host refuses a lookup of more than 100 nodes, and one whose fragment names a type its schema does not hold, as
+  // GitHub's GraphQL does: of those that hold the texts' edits, it holds the interface Comment)
+  const schema = query => [...String(query).matchAll(/\.\.\. on (\w+)/gu)].every(([, type]) => type === "Comment");
   const edited = (edits = {}) => (route, query) => route === "graphql"
-    ? [...query.matchAll(/"([^"]+)"/gu)].length > 100 ? null : { data: { nodes: [...query.matchAll(/"([^"]+)"/gu)].map(([, id]) => ({ id, lastEditedAt: edits[id] ? "2026-11-18T10:00:00Z" : null, userContentEdits: { totalCount: edits[id]?.total ?? edits[id]?.length ?? 0, nodes: (edits[id] ?? []).map(login => ({ editor: login === null ? null : { login } })) } })) } }
+    ? [...query.matchAll(/"([^"]+)"/gu)].length > 100 || !schema(query) ? null : { data: { nodes: [...query.matchAll(/"([^"]+)"/gu)].map(([, id]) => ({ id, lastEditedAt: edits[id] ? "2026-11-18T10:00:00Z" : null, userContentEdits: { totalCount: edits[id]?.total ?? edits[id]?.length ?? 0, nodes: (edits[id] ?? []).map(login => ({ editor: login === null ? null : { login } })) } })) } }
     : host[route] ?? null;
+  ok(textsOf("o/r", [9], (route, query) => edited()(route, route === "graphql" ? query.replace("... on Comment {", "... on UserContentEditable {") : query)).read === false,
+    "a query of edits the host's schema refuses leaves it unread, never counted");
   const asked = [], got = textsOf("o/r", [9], (route, query) => (asked.push(route), edited()(route, query)));
   ok(got.read && got.texts.length === 2 && got.texts.some(x => x.includes("my yes, as a maintainer")) && !got.texts.some(x => /as an? (writer|bot|app)/.test(x)) && !asked.some(r => r.includes("helper")),
     "the issue's text by an admin and a comment by a maintainer count; a writer's, a bot's and an admin account that is no person's do not, and no right is asked of a bot's login");

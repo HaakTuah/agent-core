@@ -128,9 +128,11 @@ export function yesOf({ paths, body, texts, read = true }) {
   return { mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3), and no line it quotes under "${WORD}" stands word for word in the text of ${issues.map(n => `#${n}`).join(", ")} from an account with the higher right. Mend: ${how}; where the issue holds no yes for this change, file one asking the owner and leave this pull request unmerged meanwhile` };
 }
 
-// The query of GraphQL that gives, for each of `ids` (the host's node ids of issues and comments, at most BATCH, which
-// the host refuses past), whether it was edited and by whom: the host gives every editor, the first 100 of them.
-export const editsQuery = ids => `query { nodes(ids: [${ids.map(id => JSON.stringify(id)).join(", ")}]) { id ... on UserContentEditable { lastEditedAt userContentEdits(first: 100) { totalCount nodes { editor { login } } } } } }`;
+// The query of GraphQL that gives, for each of `ids` (the host's node ids of issues, pull requests and comments, at most
+// BATCH, which the host refuses past), whether it was edited and by whom: the host gives every editor, the first 100 of
+// them. Comment is the interface GitHub's schema gives those texts' edits under; a type it does not hold refuses the
+// whole query, so nothing is read.
+export const editsQuery = ids => `query { nodes(ids: [${ids.map(id => JSON.stringify(id)).join(", ")}]) { id ... on Comment { lastEditedAt userContentEdits(first: 100) { totalCount nodes { editor { login } } } } } }`;
 const NODE = /^[A-Za-z0-9_=-]{1,100}$/u, BATCH = 100;
 export const ghCall = (route, query) => { const r = spawnSync("gh", query === undefined ? ["api", route] : ["api", "graphql", "-f", `query=${query}`], { encoding: "utf8", maxBuffer: 1 << 24 }); return r.status === 0 ? parseBounded(r.stdout) : null; };
 
