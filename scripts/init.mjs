@@ -4,13 +4,13 @@
 // forms, the choice records, Dependabot's config and its calls to the core's workflows, each pinned to the commit the
 // manifest pins; what each file holds: kit-files.mjs, beside this file) and makes the first copy of the core under
 // core/. The templates and the copy are both read from the commit the manifest pins, never from the clone's working
-// folder, so what it writes is what was reviewed. It never
-// overwrites (#1083): of a file of its own that the project holds already it takes what the core owns alone, as every
-// sync does (converge.mjs), its part of AGENTS.md and CLAUDE.md, or a whole file the core marks or the kit writes, and
-// names each it leaves as the project's; a project that holds the core already is taken by the sync (sync.mjs), run
-// from the same clone; it writes through no link, which could lead outside the project (floor rule 13), and refuses a
-// folder core/ that no manifest names. It ends by listing what is left: the lines the project fills in itself, and the
-// owner's settings. It commits and pushes nothing. Git, tar and Node's own modules only.
+// folder, so what it writes is what was reviewed. It never overwrites (#1083): of a file of its own that the project
+// holds already it takes what the core owns alone, as every sync does (converge.mjs), its part of AGENTS.md and
+// CLAUDE.md, or a whole file the core marks or the kit writes, and names each it leaves as the project's; a project
+// that holds the core already is taken by the sync (sync.mjs), run from the same clone; it writes through no link,
+// which could lead outside the project (floor rule 13), and refuses a folder core/ that no manifest names. It ends by
+// listing what is left: the lines the project fills in itself, and the owner's settings. It commits and pushes
+// nothing. Git, tar and Node's own modules only.
 //
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
@@ -24,8 +24,8 @@
 //              that holds its solution or project files (. for the root)
 //   --private  (read from the host where it answers; the flag overrides) a private repository without GitHub's paid code security: no call to the core's CodeQL and licence
 //              workflows, which need it (README.md, point 5, "A private repository"), its checks without a secret as
-//              steps of core.yml's one job (kit-files.mjs, oneJob), and each pull-request check started only once a pull request is
-//              no draft (READY_ONLY)
+//              steps of core.yml's one job, and each pull-request check started only once a pull request is
+//              no draft (kit-files.mjs, oneJob and READY_ONLY)
 //   --game     a game: the module game-design.md with the others
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
