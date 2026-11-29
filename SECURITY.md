@@ -58,7 +58,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      manifest's other readers follow one, past which, or where it is a link, it is read as no rules file; and of the
      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
      such file, the whole suite runs; and of the files of a ready pull request of the repository's own branches and of the open one ahead of it on its line, as GitHub lists them, which the look's reader
-     of two that change one file (`scripts/look-order.mjs`, which reads their descriptions too, for the three issues each names at most) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
+     of two that change one file (`scripts/look-order.mjs`, which reads too the description of each open pull request of the repository's own branches, for the three issues it names at most) takes as names alone, quoted and made plain and never read, run or followed, 256 MB of an
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: `tests/hostile-pr-changes-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
      `tests/look-order-test.mjs`.
