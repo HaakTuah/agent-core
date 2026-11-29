@@ -173,6 +173,7 @@ if ((m = /^pulls\/(\d+)(?:\/(.+))?$/.exec(rest))) {
   if (more === "ccr/auto_merge") { p.autoMerge = method !== "DELETE"; out({ enabled: p.autoMerge }); }
   if (more === "update-branch") out({ message: "Updating pull request branch." });
   if (more === "merge") fail(405, "Repository rule violations found: the required status checks have not passed, and a review is waited for");
+  if (more === "files" && p.files) out(page(p.files)); // (a pull request the case planted, merged, with the files it added to)
   if (more === "files") {
     const r = git("diff", "--name-status", "--end-of-options", `${sha(p.base)}...${sha(p.head) ?? p.headSha}`);
     out(page(String(r.stdout).split("\n").filter(Boolean).map(l => { const [s, filename] = l.split("\t"); return { filename, status: s === "A" ? "added" : s === "D" ? "removed" : "modified" }; })));
