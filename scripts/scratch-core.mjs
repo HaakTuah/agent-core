@@ -150,6 +150,9 @@ export function hostSays(dir, isPrivate) {
 // point 2)
 const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 
+/** A copy of `env` without the variables that point git at another repository, so a call sees only what a test sets itself. */
+export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
+
 // `prefix` names the temporary folder. It gives: `tmp`, that folder; `env`, the environment of every call; `git(dir,
 // ...args)` and `run(dir, ...args)`, git and Node run in a folder (run: the script and its arguments, giving its exit
 // status and what it printed); `core`, the scratch copy of the core, `pin`, its one commit, and `script`, its
@@ -159,7 +162,7 @@ const ADDRESS = `0+t@${["users", "noreply", "github", "com"].join(".")}`;
 export function scratch(prefix) {
   hostSays();
   const tmp = scratchDir(prefix);
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
+  const env = withoutGitVars();
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
   const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };

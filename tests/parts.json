@@ -238,7 +238,12 @@
     "tests/entry-files-test.mjs": "third",
     "tests/tool-ways-test.mjs": "third",
     "tests/tools-offer-test.mjs": "third",
-    "tests/reading-test.mjs": "third",
+    "tests/reading-when-test.mjs": "third",
+    "tests/reading-matcher-test.mjs": "third",
+    "tests/reading-role-test.mjs": "third",
+    "tests/reading-check-test.mjs": "third",
+    "tests/reading-project-test.mjs": "third",
+    "tests/reading-hook-test.mjs": "third",
     "tests/applies-test.mjs": "third",
     "tests/read-total-test.mjs": "third"
   }

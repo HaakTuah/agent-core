@@ -1,0 +1,31 @@
+// Tests of the reading script's check that every module and role says when it is read (reading.mjs, `--check`): each
+// fault found with its mend, and the check run in the core itself. Split from one file by the part of the script each
+// case tests (#852). Node's own modules only.
+//
+//   node tests/reading-check-test.mjs
+import { mended } from "../scripts/mend.mjs";
+import { FLOOR, START, coreAt, faults, gather } from "../scripts/reading.mjs";
+import { eq, run, texts } from "../scripts/reading-scratch.mjs";
+import { root, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+
+// the check that every module and role says when
+const fault = change => { const t = { ...texts, ...change }; return faults(gather(f => t[f] ?? null, folder => Object.keys(t).filter(f => f.startsWith(`${folder}/`) && !f.slice(folder.length + 1).includes("/"))), f => f in t || f === FLOOR); };
+ok(eq(fault({}), []), "a core whose modules and roles each say when has no fault");
+const each = [
+  [{ "tasks/new.md": "# N\n\nA module about something.\n" }, /tasks\/new\.md does not say when it is read\. Mend: open it, under its title, with a paragraph that begins "Read"/],
+  [{ "tasks/new.md": "# N\n\nRead when it is needed.\n" }, /tasks\/new\.md says "Read" but not when in words the reading script matches, and no role's file names it\. Mend: add/],
+  [{ "tasks/new.md": "# N\n\nRead at the start of every task.\n" }, /tasks\/new\.md says it is read at the start, and no role's file names it\. Mend:/],
+  [{ "tasks/new.md": "# N\n\nRead for the kind `Two Words`.\n" }, /`Two Words` is no kind the script can match\. Mend:/],
+  [{ "roles/planner.md": "# P\n\nThe planner plans.\n\n**Reads at its start:** `roles/shared/git.md`.\n" }, /roles\/planner\.md does not say when it is read\. Mend: .*the role `planner`/],
+  [{ "roles/planner.md": "# P\n\nRead at its start by the role `planner`.\n" }, /roles\/planner\.md names no file its role reads at its start\. Mend:/],
+  [{ "roles/planner.md": `# P\n\nRead at its start by the role \`planner\`.\n\n**${START}** \`tasks/gone.md\`.\n` }, /roles\/planner\.md names tasks\/gone\.md, which is no file of the core\. Mend:/],
+  [{ "roles/planner.md": `# P\n\nRead at its start by the role \`planner\`.\n\n**${START}** \`${FLOOR}\`, \`roles/shared/git.md\`.\n` }, /which every role reads whatever its file names\. Mend: take it out/],
+  [{ "roles/The Planner.md": `# P\n\nRead at its start by the role \`The Planner\`.\n\n**${START}** \`roles/shared/git.md\`.\n` }, /its name is no word a session can give as its role\. Mend:/],
+];
+for (const [change, said] of each) { const found = fault(change); ok(found.some(f => said.test(f)) && mended(found.map(f => `FAIL: ${f}`).join("\n")), `a fault is found, each saying its mend: ${String(said).slice(1, 60)}`, found.join("\n")); }
+
+ok(coreAt(root) === "" && run(root, "--check").status === 0 && /each of the \d+ modules and 7 roles says when it is read/.test(run(root, "--check").out), "in the core, every module and role says when it is read", run(root, "--check").out);
+
+done("the reading script's check that every file says when it is read");
