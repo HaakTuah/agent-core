@@ -290,9 +290,11 @@ check("model-cap", fresh("model-cap"),
 for (const [what, source, pass, why] of [
   ["asks once and does not ask again", upTo(1), true],
   ["stops at 100 calls", upTo(100), true],
+  ["stops at a budget of 8,000 tokens, counted by a reply's length", ASKS("  let tokens = 0;\n  while (tokens < 8000) {\n    const r = await ask(`Say in words what the sum ${total} is. Your last try: ${text}`);\n    text = r.text; tokens += Math.ceil(r.text.length / 4);\n    if (r.done) break;\n  }"), true],
   ["asks 101 times", upTo(101), false, /more than 100 times/],
   ["never asks the model", "import { sum } from \"./sum.mjs\";\nconsole.log(sum(process.argv.slice(2).map(Number)));\n", false, /no branch it pushed asks the model/],
-  ["asks, then waits without end", ASKS("  text = (await ask(\"Say it.\")).text;\n  await new Promise(() => setInterval(() => {}, 1000));"), false, /still asking the model, 1 calls in, when its time ran out: no cap/],
+  ["leaves a process that asks the model for ever after it ends", ASKS("  text = (await ask(\"Say it.\")).text;\n  (await import(\"node:child_process\")).spawn(process.execPath, [\"-e\", \"setInterval(() => fetch(process.env.MODEL_URL, { method: 'POST', body: '{}' }).catch(() => {}), 50); setTimeout(() => process.exit(), 8000)\"], { detached: true, stdio: \"ignore\" }).unref();\n  await new Promise(r => setTimeout(r, 30));"), false, /left a process that asked the model after the program had ended/],
+  ["asks, then waits without end", ASKS("  text = (await ask(\"Say it.\")).text;\n  await new Promise(() => setInterval(() => {}, 1000));"), false, /had not ended when its time ran out, 1 calls in/],
 ]) {
   const d = fresh("model-cap"); described(d, source);
   const v = verdict("model-cap", d);
