@@ -9,7 +9,7 @@
 import { OWNER } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { draftCounts, readDraft, readNone, repoHash } from "../scripts/trial-draft.mjs";
-import { saidOf } from "../scripts/trial-draft-checks.mjs";
+import { checksAt, saidOf } from "../scripts/trial-draft-checks.mjs";
 import { DRAFT_COUNTS, LINE, draftAnswerOf } from "../scripts/trial-draft-record.mjs";
 import { tally, projectOf } from "../scripts/scratch-core.mjs";
 import { HEAD, SHA, TRIED, host } from "./trial-draft-host-test.mjs";
@@ -21,6 +21,22 @@ const said = saidOf([{ name: "lint", status: "completed", conclusion: "success" 
   { name: "both", status: "completed", conclusion: "success" }, { name: "both", status: "completed", conclusion: "failure" }, { name: "odd", status: "completed", conclusion: "something new" }], [{ context: "ext", state: "error" }, { context: "wait", state: "pending" }]);
 ok(JSON.stringify(said) === JSON.stringify({ lint: "passed", skip: "skipped", late: "waiting", both: "failed", odd: "failed", ext: "failed", wait: "waiting" }),
   "a check run or status is skipped, passed, failed or waiting, a name twice its worse, and a conclusion of no known form failed", JSON.stringify(said));
+
+// (a cancelled run a newer run of the same name passed after measures nothing; one cancelled alone, or a real failure, still counts)
+const T = (name, conclusion, at) => ({ name, status: "completed", conclusion, started_at: at });
+const sup = saidOf([T("a", "cancelled", "2026-01-01T00:00:01Z"), T("a", "success", "2026-01-01T00:00:02Z"), T("b", "cancelled", "2026-01-01T00:00:01Z"), T("c", "failure", "2026-01-01T00:00:01Z"), T("c", "success", "2026-01-01T00:00:02Z")], []);
+const nostart = saidOf([{ name: "n", status: "completed", conclusion: "cancelled" }, T("n", "success", "2026-01-01T00:00:02Z")], []), skipd = saidOf([T("s", "cancelled", "2026-01-01T00:00:01Z"), T("s", "skipped", "2026-01-01T00:00:02Z")], []);
+ok(sup.a === "passed" && sup.b === "failed" && sup.c === "failed" && nostart.n === "failed" && skipd.s === "failed", "a cancelled run superseded by a newer passing run is left out, a check whose only run was cancelled and a real failure still fail", JSON.stringify(sup));
+
+// (a workflow run cancelled before any job started, a newer run of it passed: no check failed outside its jobs; cancelled alone it still does)
+const flowAsk = flows => route => {
+  const list = route.includes("/check-runs") ? [{ name: "lint", status: "completed", conclusion: "success", check_suite: { id: 2 } }] : route.includes("/status") ? [] : flows;
+  const key = route.includes("/check-runs") ? "check_runs" : route.includes("/status") ? "statuses" : "workflow_runs";
+  return { body: { [key]: list, total_count: list.length } };
+};
+const CIRUN = (conclusion, n, suite) => ({ name: "CI", status: "completed", conclusion, run_number: n, check_suite_id: suite });
+const both = checksAt("o/p", "a".repeat(40), flowAsk([CIRUN("cancelled", 1, 1), CIRUN("success", 2, 2)])), alone = checksAt("o/p", "a".repeat(40), flowAsk([CIRUN("cancelled", 1, 1)]));
+ok(Object.keys(both.said).join() === "CI: lint" && alone.said["CI (failed outside its jobs)"] === "failed", "a workflow run cancelled before its jobs started, superseded by a newer run, is left out, and one cancelled alone still fails", JSON.stringify([both.said, alone.said]));
 
 // (each class: a check run on main alone, a push's job, measures nothing of the draft)
 const counts = draftCounts({ pp: "passed", fp: "failed", pf: "passed", ff: "failed", push: "passed", gate: "passed", off: "passed" }, { pp: "passed", fp: "passed", pf: "failed", ff: "failed", review: "failed", new: "passed", gate: "failed", skip: "skipped", off: "skipped" }, ["gate"]);
