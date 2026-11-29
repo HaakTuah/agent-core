@@ -47,7 +47,8 @@
 // ("No description left untrue" in roles/shared/how-to-work.md; #1136). And, of any, that each line "Taken as obvious:"
 // links a comment and stands in no pull request that changes a file asking the owner's yes (pr-obvious.mjs; #1632).
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
-// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1).
+// under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1). These
+// two of the core's own repository fail there where its base is not in the checkout (pr-number.mjs's fromBase; #1708).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
 // pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
@@ -67,7 +68,7 @@ import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
-import { HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
+import { HOLDS, entriesChanged, entriesMend, fromBase, numberMend } from "./pr-number.mjs";
 import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
@@ -218,7 +219,7 @@ if (guard(import.meta.url)) {
     else if (parts.includes(HOLDS)) console.log(`ok   the number under "${HOLDS}" is not asked here: ${why}`);
     if (parts.includes(HOLDS) && created >= ENTRIES_SINCE && then?.includes("export const ENTRIES_SINCE")) {
       // (the core's own repository alone: in a project the copy's entries move only at a sync, the core's pull request having held them)
-      const entries = coreAtBase(process.cwd()) === "" ? entriesChanged(process.cwd()) : null, mend = entries && entriesMend(process.env.PR_BODY, entries.changed, entries.standing, entries.odd);
+      const at = fromBase(process.cwd(), () => entriesChanged(process.cwd()), `the lines "Number:" under "${HOLDS}"`), entries = at.read, mend = at.mend ?? (entries && entriesMend(process.env.PR_BODY, entries.changed, entries.standing, entries.odd));
       if (mend) mends.push(mend);
       else console.log(entries ? `ok   the lines "Number:" under "${HOLDS}" are in step with the ${entries.changed.length} entr${entries.changed.length === 1 ? "y" : "ies"} whose number this pull request adds or changes` : `ok   the lines "Number:" are not held to the entries here: this is no core's own repository, or the change could not be read against its base`);
     } else if (parts.includes(HOLDS)) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
@@ -226,7 +227,7 @@ if (guard(import.meta.url)) {
       // (the core's own repository alone, whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too:
       // in a project the core's rules move only at a sync, the core's pull request having held them)
       const { READING, formMend, readingOnlyAt } = await import("./pr-form.mjs");
-      const asked = coreAtBase(process.cwd()) === "" ? readingOnlyAt(process.cwd()) : null, mend = asked && formMend(process.env.PR_BODY, asked);
+      const at = fromBase(process.cwd(), () => readingOnlyAt(process.cwd()), `the line "${READING}"`), asked = at.read, mend = at.mend ?? (asked && formMend(process.env.PR_BODY, asked));
       if (mend) mends.push(mend);
       else console.log(asked ? `ok   each of the ${asked.length} rule${asked.length === 1 ? "" : "s"} this pull request adds or changes that a reading alone holds has its line "${READING}"` : `ok   the line "Reading only:" is not asked here: this is no core's own repository, or the change could not be read against its base`);
     } else console.log(`ok   the line "Reading only:" is not asked here: ${why}`);

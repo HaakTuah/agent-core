@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { formMend, readingOnly, readingOnlyAt } from "../scripts/pr-form.mjs";
+import { fromBase } from "../scripts/pr-number.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -52,13 +53,45 @@ const git = (...a) => {
   throw new Error(`not asked: ${a.join(" ")}`);
 };
 try {
-  write("tasks/x.md", "# X\n\n- **Kept.** It stays.\n- **Changed.** It is so now.\n  - **Its item.** Under it.\n- **Held.** By a check.\n");
+  write("tasks/x.md", "# X\n\n- **Kept.** It stays.\n- **Changed.** It is so now.\n  - **Its item.** Under it.\n- **Held.** By a check.\n- **Set.** By a setting.\n- **Claimed.** By a text.\n");
   write("AGENTS.md", "# A\n\n- **Own.** It is.\n");
-  write("scripts/holders/tasks-x-md--held.json", JSON.stringify({ rule: "tasks/x.md: Held", holder: "check: GitHub's setting" }));
+  write("scripts/a.mjs", "// a check\n");
+  write("scripts/holders/tasks-x-md--held.json", JSON.stringify({ rule: "tasks/x.md: Held", holder: "check: scripts/a.mjs" }));
+  write("scripts/holders/tasks-x-md--set.json", JSON.stringify({ rule: "tasks/x.md: Set", holder: "check: GitHub's ruleset on the default branch" }));
+  write("scripts/holders/tasks-x-md--claimed.json", JSON.stringify({ rule: "tasks/x.md: Claimed", holder: "check: GitHub's setting that refuses it" }));
   const read = readingOnlyAt(dir, git);
-  ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed"]), "from git, a rule of AGENTS.md and one of a module the head changes are asked, and a new one its entry holds by a check is not", JSON.stringify(read));
+  ok(JSON.stringify(read?.map(r => r.key)) === JSON.stringify(["AGENTS.md: Own", "tasks/x.md: Changed", "tasks/x.md: Claimed"]),
+    "from git, a rule of AGENTS.md and one of a module the head changes are asked, and so is a new one whose entry names as its check a text that is no path nor a setting of holder-form.mjs's list (#1708, point 3); new ones held by a check's path or a setting of that list are not", JSON.stringify(read));
   ok(readingOnlyAt(dir, () => { throw new Error("no base"); }) === null, "where the base cannot be read, nothing is asked");
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+// ---- where the base cannot be read (#1708, point 2): in the core's own repository a failure with its mend, never "not asked" ----
+// (a stand-in for git over the commits of a scratch repository, each the paths it tracks, answering as git does: a
+// revision the checkout lacks, HEAD^1 of a single commit, fails; so no process is started)
+{
+  const gitOver = (commits) => (args) => {
+    const rev = args[0] === "rev-parse" ? args.at(-1).replace("^{commit}", "") : args[2], files = { HEAD: commits.at(-1), "HEAD^1": commits.at(-2) }[rev];
+    if (!files) return { status: 128, stdout: "" };
+    if (args[0] === "rev-parse") return { status: 0, stdout: `${"c".repeat(40)}\n` };
+    if (args[0] === "ls-tree") { const asked = args.slice(args.indexOf("--") + 1); return { status: 0, stdout: [...new Set(files.filter(f => asked.some(x => f === x || f.startsWith(`${x}/`))).map(f => asked.find(x => f === x || f.startsWith(`${x}/`))))].join("\n") }; }
+    throw new Error(`not asked: ${args.join(" ")}`);
+  };
+  const CORE_FILES = ["roles/builder.md", "floor/security.md", "scripts/core-path.mjs"], PROJECT = ["core-manifest.md", ...CORE_FILES.map(f => `core/${f}`)];
+  for (const [what, commits, want] of [
+    ["a core of one commit", [CORE_FILES], "mend"],
+    ["a core of two", [CORE_FILES, CORE_FILES], "read"],
+    ["a project of one commit, its manifest naming its copy", [PROJECT], "none"],
+    ["a project of two", [PROJECT, PROJECT], "none"],
+    ["a repository of one commit with the rules at its root but not the core's own script", [CORE_FILES.slice(0, 2)], "none"],
+    ["a repository of one commit with the core's files and a manifest at its root", [["core-manifest.md", ...CORE_FILES]], "none"],
+  ]) {
+    let calls = 0;
+    const got = fromBase(".", () => (calls++, "the answer"), "the line asked", gitOver(commits));
+    const as = got.mend ? "mend" : got.read === "the answer" ? "read" : "none";
+    ok(as === want && calls === (want === "read" ? 1 : 0) && (want !== "mend" || (mended(`FAIL ${got.mend}`) && /^the line asked cannot be read in the core's own repository/u.test(got.mend))),
+      `${what}: ${want === "mend" ? "fails with its mend, the reader not run" : want === "read" ? "the line is read from its base" : "nothing is asked, the reader not run"}`, JSON.stringify(got));
+  }
+}
 
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

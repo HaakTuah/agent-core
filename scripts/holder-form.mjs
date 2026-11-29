@@ -43,13 +43,30 @@ const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
 export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
+// The names of a check that are paths, read as there or not (the core's list; a project's passes its own).
+export const PATHS = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools)\//u;
+// The checks no path names that a core's entry may give as holding its rule, for pr-form.mjs's "Reading only:": a
+// setting of the host's, a query of CodeQL's or a project's own test, word for word as the entries name them, so that
+// an entry a pull request adds cannot exempt its own new rule by a text alone; one added here shows in the code (#1708,
+// point 3).
+export const SETTINGS = new Set([
+  "GitHub's ruleset on the default branch",
+  "GitHub's closing of an issue whose \"Fixes #n\" reaches the default branch",
+  "CodeQL's queries js/insufficient-password-hash, js/weak-cryptographic-algorithm, js/insecure-randomness and cs/weak-encryption, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge",
+  "CodeQL's queries js/code-injection, js/request-forgery, js/path-injection, cs/code-injection and cs/path-injection, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge",
+  "CodeQL's queries js/xss, js/reflected-xss, js/stored-xss, js/xss-through-dom, js/code-injection, cs/web/xss and cs/code-injection, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge",
+  "CodeQL's queries js/unsafe-deserialization and cs/unsafe-deserialization-untrusted-input, of the default suite .github/workflows/codeql.yml runs, each of high severity, on which the ruleset README.md sets out blocks a merge",
+  "a part's own test, which runs the part and the authority on the same inputs",
+  "a game's own tests, which replay its seeds",
+  "a game's own test, where it has one, which compares what the computer players are shown with what the game shows a person",
+]);
 
 // One holder as an entry names it for the rule `key`: { kind, by, part }, the line of what is wrong, with its mend,
 // or null for one that is no string or an empty one, which the schema says (a project's list, which no schema reads,
 // names it wrong where it meets one). `file` and `paths`: the list it stands in, and the names of a check that are
 // paths to read as there or not. `show`: how a key or value is written into a line, which a project's list writes as a
 // code span on one line.
-export function holderOf(key, value, root, file = FILE, paths = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools)\//u, show = t => `"${t}"`) {
+export function holderOf(key, value, root, file = FILE, paths = PATHS, show = t => `"${t}"`) {
   if (typeof value !== "string" || !value) return null;
   const m = FORM.exec(value);
   if (!m) return `${file}: ${show(key)} has the holder ${show(value)}, in no form it reads. Mend: write "check: <its script, test, workflow or GitHub's setting>", "audit" or "describes", each with ", in part" where it holds only some of the rule${file === FILE ? "; a staged case names its rules in its own file" : ', or "none" where nothing holds it'}`;
