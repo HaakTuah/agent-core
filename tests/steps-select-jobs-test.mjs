@@ -88,9 +88,13 @@ ok(filtered === null, "each step that names a test gated on a paths filter's out
 const halfGated = said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n      - run: node tools/ui-test.js\n`]);
 ok(halfGated?.includes("its job `node`"), "a step that names a test, ungated beside one gated: named", halfGated);
 
-// (#1501, point 2: a step that runs a runner with no file named is no step the reading can tell from a build or a lint, so it names no job; the step's `partly` says so)
-const withSuite = said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n      - run: npm test\n`]);
-ok(withSuite === null, "each step that names a test gated, beside a step that runs a runner with no file named: done, as the step's `partly` says", withSuite);
+// (#1501, point 2: a step that runs a runner with no file named is no step the reading can tell from a build or a lint, so it names no job; the step's `partly` says so. A suite started through the shape check's --suite is declared one, and is read)
+const SUITE_JOB = step => said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n${step}`]);
+ok(SUITE_JOB("      - run: npm test\n") === null, "each step that names a test gated, beside a step that runs a runner with no file named: done, as the step's `partly` says");
+const SUITE = "node core/scripts/shape.mjs checks/shape.json --suite unit -- npm test";
+ok(SUITE_JOB(`      - run: ${SUITE}\n`)?.includes("its job `node`"), "a suite started through the shape check's --suite, ungated beside a gated test: named");
+ok(SUITE_JOB(`      - if: needs.changes.outputs.code == 'true'\n        run: ${SUITE}\n`) === null, "the same step gated on the change's files: done");
+ok(SUITE_JOB("      - run: node core/scripts/shape.mjs checks/shape.json --suite unit --since 5\n") === null, "a --suite that starts no run (--since) is no suite: done");
 
 const paths = said([job("node", RULES), job("ui", UI)], "pull_request:\n    paths: ['tools/**', 'src/**']");
 ok(paths === null, "a workflow that pull requests run only where they touch its paths: done", paths);
@@ -106,6 +110,7 @@ for (const [cond, what] of [
   ["${{ needs.changes.outputs.code == 'true' }} && ${{ needs.changes.outputs.copy == 'true' }}", "two expressions, which GitHub reads as one text"],
   ["${{ github.event_name == 'push' }} && needs.changes.outputs.code == 'true'", "a text, not an expression, since it holds `${{` but does not start and end with it, beside a comparison that would gate"],
   ["needs.changes.outputs.code == 'true' && ${{ success() }}", "an expression after a comparison that would gate, which GitHub reads as a text"],
+  ["${{ github.event_name == 'push' }} && needs.changes.outputs.code == 'true' && ${{ true }}", "two expressions and a comparison that would gate, which GitHub reads as one text"],
   ["needs.changes.outputs.code != ''", "a comparison that holds where the output is any text"],
   ["needs.changes.outputs.node == 'true'", "an output the job does not take from the step that lists the files"]]) {
   const read = said([CHANGES, needing("node", cond, RULES)]);
