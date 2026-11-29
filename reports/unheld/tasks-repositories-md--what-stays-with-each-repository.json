@@ -2,5 +2,5 @@
   "rule": "tasks/repositories.md: What stays with each repository",
   "mark": "goes",
   "why": "no project of the owner's spans several repositories yet",
-  "form": "\"each line of the *progress file* names an issue of its own repository, a bare `#<n>` or a link to it, never one of another repository's\", which a check reads exactly from the file and the repository's address; it holds the rule as worded, in part: a line of another repository's work filed as an issue of this one, and whether audits and the state report stand in each repository, stay a reading"
+  "form": "\"the issue each line of the *progress file* builds (its first column) is one of its own repository, a bare `#<n>` or a link to it, never one of another repository's\", which a check reads exactly from the file and the repository's address; it holds the rule as worded, in part: what a line waits on may still name another repository's issue (a fix in the core), as the rule allows; a line of another repository's work filed as an issue of this one, and whether audits and the state report stand in each repository, stay a reading"
 }
