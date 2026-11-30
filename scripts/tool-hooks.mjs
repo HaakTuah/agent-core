@@ -69,15 +69,16 @@ export const SECRETS = [
 // the folders it moves to on the way, each `cd` or `pushd` before it, then each of its `-C` (`places`), which the
 // hook lets be only where each, taken in turn from the shell's own, lies in the project's own repository, so a move
 // that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
-// command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
-// word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
-// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit",
-// that the shell builds into it, or that holds a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, giving git the path
-// found; two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote
-// or backslash a part leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a
-// command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
-// builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
-// read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or
+// command can make the reading slow: the command cut into parts where the shell cuts it, never inside quotes (cutsOf),
+// a part's words as the shell splits them, quotes and backslashes read, and a quoted word that holds "commit" read
+// again as a command of its own, from the folder reached (`bash -c '…'`). Where it cannot follow the folder, it says so
+// (`named`): what unsureOf lists, in a command with a word that holds "commit", that the shell builds into it, or that
+// holds a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, giving git the path found; two moves or more before a
+// commit where anything but `&&` joins the parts; git's options running into a quote or backslash a part leaves open
+// (one never closed, or one cut where cutsOf cannot tell how the shells read it); a command word (past any NAME=value,
+// and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an option of
+// its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes
+// the hook does not read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or
 // `-X`, gives; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias
 // of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
 // fills from a variable or a substitution (a `$`, a backtick) is not read either: where it may be git's command word,
@@ -402,10 +403,141 @@ function looseOf(command) {
 // (a command with each backslash and line break taken out, as the shell joins a line it continues; one in single quotes
 // too, where the shell keeps it, which joins no more than the quote's own words)
 const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n" ? "" : pair));
+// (where the shell cuts a command into parts: at each `;`, `&`, `|`, `(`, `)`, backtick and line break it reads as one,
+// never inside single or double quotes, where only a `$(…)` or a backtick's command is cut out; and a here-document's
+// text cut as a script's, since a shell may be what reads it. Read character by character, with what stands open: the
+// command, a subshell or `$(…)`, an arithmetic `((…))`, a backtick's command, double quotes, a `${…}` inside them. Null
+// where bash, dash and zsh may read the quotes otherwise, or the hook cannot tell: a $'…' quote with a backslash, which
+// dash reads as two; a quote, a backslash, a parenthesis or a `<` in a comment, which a shell with comments off reads; a
+// quote, a comment or a here-document in an arithmetic or a backtick's command, or a parenthesis in the latter; a quote
+// or a `{` in a `${…}` inside double quotes; a `case`, whose patterns close a parenthesis none opened; a `$[…]`; and a
+// here-document not read whole: in a command a backslash continues, in a backtick's command or in another's text, a
+// delimiter of more than plain characters, a line that only begins as its delimiter, no delimiter line, a line or a
+// parenthesis crossed while its text waits, or, where its delimiter is not quoted, a substitution in its text. The
+// command is then cut at each such character, quoted or not, and read as the shell might.)
+const STRICT = new Set(["`", "(("]), CUTS = /[;&|()`\n]/gu;
+const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
+function cutsOf(text, continued, body = false) {
+  const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], stray: false };
+  for (let k = 0; k < text.length;) {
+    const frame = s.stack.at(-1);
+    k = frame === '"' || frame === "${" ? quotedStep(s, k, frame) : commandStep(s, k, frame);
+    if (k < 0) return null;
+  }
+  return s;
+}
+const unsureIn = (t, k, frame) => /['"]/u.test(t[k]) || t.startsWith("<<", k) || (t[k] === "#" && startsWord(t, k)) || (frame === "`" && /[()]/u.test(t[k]));
+function commandStep(s, k, frame) {
+  const t = s.text, ch = t[k];
+  if (ch === "\\") return k + 2;
+  if (STRICT.has(frame) && unsureIn(t, k, frame)) return -1;
+  if (/['"$]/u.test(ch)) return openAt(s, k);
+  if ((ch === "#" || ch === "c") && startsWord(t, k)) return ch === "#" ? commentEnd(s, k) : /^case(?:[\s;&|()<>]|$)/u.test(t.slice(k, k + 5)) ? -1 : k + 1;
+  if (t.startsWith("<<", k)) return t[k + 2] === "<" ? k + 3 : hereAt(s, k);
+  return PARTS.test(ch) ? cutAt(s, k, frame) : k + 1;
+}
+// (outside double quotes, a quote, or a `$` before one; a `$[…]` the hook does not read)
+function openAt(s, k) {
+  const t = s.text, ch = t[k], next = t[k + 1];
+  if (ch === "'" || (ch === "$" && next === "'")) return quoteEnd(s, k);
+  if (ch === '"' || (ch === "$" && next === '"')) return s.stack.push('"') && t.indexOf('"', k) + 1;
+  return ch === "$" && next === "[" ? -1 : k + 1;
+}
+function quotedStep(s, k, frame) {
+  const t = s.text, ch = t[k];
+  if (ch === "\\") return k + 2;
+  if ((ch === "\n" && s.docs.length) || (frame === "${" && /['"{]/u.test(ch))) return -1;
+  if (ch === "$" || ch === "`") return substitutionAt(s, k);
+  if (ch === (frame === "${" ? "}" : '"')) s.stack.pop();
+  return k + 1;
+}
+// (inside double quotes, a `$(…)` or a backtick's command, cut out, or a `${…}`; a `$[…]` the hook does not read)
+function substitutionAt(s, k) {
+  const t = s.text, next = t[k + 1];
+  if (t[k] === "`") return s.cuts.push(k) && s.stack.push("`") && k + 1;
+  if (next === "(") return s.cuts.push(k + 1) && s.stack.push("(") && k + 2;
+  if (next === "{") return s.stack.push("${") && k + 2;
+  return next === "[" ? -1 : k + 1;
+}
+// (where a '…' or $'…' quote ends, its end the command's where it has none)
+function quoteEnd(s, k) {
+  const t = s.text, from = t.indexOf("'", k) + 1, close = t.indexOf("'", from), inner = t.slice(from, close < 0 ? t.length : close);
+  if ((t[k] === "$" && inner.includes("\\")) || (s.docs.length && inner.includes("\n"))) return -1;
+  return close < 0 ? t.length : close + 1;
+}
+// (a comment, to its line's end, cut where a shell with comments off would cut it)
+function commentEnd(s, k) {
+  const t = s.text, nl = t.indexOf("\n", k), end = nl < 0 ? t.length : nl;
+  for (let j = k; j < end; j++) {
+    if (/['"`\\()<]/u.test(t[j])) return -1;
+    if (/[;&|]/u.test(t[j])) s.cuts.push(j);
+  }
+  return end;
+}
+function cutAt(s, k, frame) {
+  const ch = s.text[k];
+  s.cuts.push(k);
+  if (ch === "\n") return docsAt(s, k);
+  if (ch === "(") s.stack.push(s.text[k - 1] === "(" ? "((" : "(");
+  else if (ch === "`" && frame === "`") s.stack.pop();
+  else if (ch === "`") s.stack.push("`");
+  else if (ch === ")") return closeAt(s, k, frame);
+  return k + 1;
+}
+// (a parenthesis that closes a subshell, a `$(…)` or an arithmetic one; one that closes none is marked, as a `case`'s)
+function closeAt(s, k, frame) {
+  if (frame === "top") s.stray = true;
+  else if (s.docs.some(d => d.depth >= s.stack.length)) return -1;
+  else s.stack.pop();
+  return k + 1;
+}
+// (a here-document's delimiter: plain characters, any of them quoted or after a backslash, which quotes its text)
+const DELIMITER = /^((?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+)(?![^\s;&|()<>])/u;
+function hereAt(s, k) {
+  const t = s.text, frame = s.stack.at(-1), m = /^<<(-?)[ \t]*/u.exec(t.slice(k, k + 64)), at = k + m[0].length;
+  const word = DELIMITER.exec(t.slice(at, at + 256))?.[1] ?? "", plain = word.replace(/['"\\]/gu, "");
+  if (s.continued || s.body || (frame !== "top" && frame !== "(") || !plain) return -1;
+  s.docs.push({ word: plain, quoted: plain !== word, tabs: m[1] === "-", depth: s.stack.length });
+  return at + word.length;
+}
+// (at a line break, the text of each here-document waiting, in turn, to the line after its delimiter's)
+function docsAt(s, k) {
+  if (!s.docs.length) return k + 1;
+  if (s.docs.some(d => d.depth !== s.stack.length)) return -1;
+  let at = k + 1;
+  for (const d of s.docs.splice(0)) if ((at = bodyEnd(s, d, at)) < 0) return -1;
+  return at;
+}
+function bodyEnd(s, d, from) {
+  const t = s.text;
+  for (let at = from; at < t.length;) {
+    const nl = t.indexOf("\n", at), end = nl < 0 ? t.length : nl, raw = t.slice(at, end), line = d.tabs ? raw.replace(/^\t+/u, "") : raw;
+    if (line === d.word && !bodyRead(s, d, from, at)) return -1;
+    if (line === d.word) return nl < 0 ? end : s.cuts.push(nl) && nl + 1;
+    const rest = line.trimStart();
+    if (rest.startsWith(d.word) && !/^[\w.-]/u.test(rest.slice(d.word.length))) return -1;
+    at = end + 1;
+  }
+  return -1;
+}
+function bodyRead(s, d, from, to) {
+  const body = s.text.slice(from, to), inner = !d.quoted && /\$\(|`/u.test(body) ? null : cutsOf(body, false, true);
+  if (inner === null || inner.stray || inner.stack.some(f => /[(`]/u.test(f))) return false;
+  for (const c of inner.cuts) s.cuts.push(from + c);
+  return true;
+}
+// (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character)
+function piecesOf(command, continued) {
+  const cuts = cutsOf(command, continued)?.cuts ?? [...command.matchAll(CUTS)].map(m => m.index), pieces = [];
+  let at = 0;
+  for (const k of cuts) { pieces.push(command.slice(at, k), command[k]); at = k + 1; }
+  pieces.push(command.slice(at));
+  return pieces;
+}
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
 // git could, and what filledOf finds in it)
-function partsOf(command) {
-  const pieces = command.split(/([;&|()`\n])/u), parts = [], opened = [];
+function partsOf(command, continued) {
+  const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
     const words = Object.assign(wordsOf(pieces[k]), { after }), sep = pieces[k + 1];
@@ -423,7 +555,7 @@ function partsOf(command) {
 }
 export function commitOf(text) {
   const command = joined(text);
-  const parts = partsOf(command);
+  const parts = partsOf(command, command !== text);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
