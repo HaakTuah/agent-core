@@ -22,7 +22,10 @@ With none of these, a new chat in its editor is handed the brief.
 - **Hooks:** it runs a command when a session starts (in its editor and command line version 3; a start hook's words
   join the agent's context), before a tool is used, which may block it, and when the agent stops, each set in a JSON
   file under .kiro/hooks (its page on hook triggers too). The starter kit's `.kiro/hooks/work-saved.json` runs the
-  work-saved hook's copy merged into `main` at a session's start and when the agent stops; what Kiro does with a stop
+  work-saved hook's copy merged into `main` at a session's start and when the agent stops, and `tool-hooks.mjs`'s before
+  its tools that write a file (`fs_write`, `fs_append`, `str_replace`, `delete_file`) and its shell, and when it stops
+  (its pages on hooks, kiro.dev, read on 30 November 2026: before a tool, an exit other than 0 blocks it, its stderr
+  sent to the agent); what Kiro does with a stop
   hook's exit and words, its documentation does not say, so #400's run shows it.
 - **Its includes:** `#[[file:<path>]]` pulls in a whole file; one with a line range pulls in part, and counts for
   nothing where a file is read whole (`scripts/entry-files.mjs`).

@@ -35,5 +35,7 @@ owner's to accept: floor rule 18):
 - Handed a task: the brief as its first message, or `codex exec "<the brief>"`.
 - Its hooks run at a session's start and at its stop, Claude Code's way (exit 2 and a reason keep it going), from a
   repository's `.codex/hooks.json` once the owner trusts that folder in Codex: the starter kit's runs the work-saved
-  hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026).
+  hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s
+  before `apply_patch` and `Bash` and at its stop (its page on hooks, learn.chatgpt.com, read on 30 November 2026:
+  before a tool, exit 2 and a reason on stderr refuse the call; `apply_patch` gives its patch in `tool_input.command`).
 - Its folder .codex, where it is the project's, is protected (floor rule 3).

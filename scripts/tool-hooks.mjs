@@ -1,0 +1,919 @@
+// The hooks that hold, inside each agent tool, what must hold every time (#1115; tasks/tools.md, "Hooks save time;
+// checks are the guarantee"), run from the copy merged into main as the starter kit's other hooks are (floor rule 3),
+// one word after the script saying which:
+// - edit (before a tool edits a file; a safety hook): the first edit in a session of a file floor rule 3 protects is
+//   refused, saying why, and the same edit made again goes through, for that file, for the rest of the session: the
+//   session judges whether it may change it (a session the owner started, never on an outsider's text), which no hook
+//   can read. Every edit of a file inside the project is marked, so the stop hook knows the session changed something.
+// - commit (before a shell command that commits; a safety hook): the lines the commit may add, its command (as
+//   written and as the shell reads its words) and the name and address git will write are read for a secret (the kinds
+//   below) and for the personal terms (floor rules 1 and 11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
+//   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
+//   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
+//   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three. A commit whose command
+//   points git at another repository, index or folder in its own words (git's variables that point it elsewhere, set
+//   there; `--git-dir`, `--work-tree`, `core.worktree`), or of which any commit runs in a folder outside the
+//   project's repository (the shell's own, or one a `cd`, a `pushd` or a `-C` moves to), or that moves the folder in a
+//   way the hook does not follow, is refused, since the hook reads the project's own; so is a commit in a command
+//   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
+// - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
+//   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
+//   a fork's read as data) and the
+//   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
+//   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
+//   failure's last lines given; ending again with nothing changed since the check ran goes through, and so does a third
+//   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
+//   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
+//   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
+// A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
+// the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
+// where no mark can be kept, it refuses every time, naming the mend. A hook of quality fails open: where the fault is
+// the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
+// stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
+// user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
+// of the session (the tool's id for it, else the day), never opened or written through. What a hook holds is held too where the tool
+// does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
+// failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
+// Code, Codex and Kiro each give the agent. Node's own modules.
+//
+//   echo '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"AGENTS.md"}}' | node core/scripts/tool-hooks.mjs edit
+//   echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' | node core/scripts/tool-hooks.mjs commit
+//   echo '{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}' | node core/scripts/tool-hooks.mjs stop
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// The owner's file of personal terms: one term a line, blanks around it and a Windows line end not part of it.
+export const TERMS = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "agent-core", "personal-terms");
+// What each tool calls a tool that edits a file (Claude Code; Codex's apply_patch; Kiro's), and the path's field in it.
+const PATH_FIELDS = ["file_path", "notebook_path", "path", "filePath"];
+// The kinds of secret read in what a commit adds: each a key's published form, long enough that prose never matches.
+export const SECRETS = [
+  ["a private key", /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/u],
+  ["an AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/u],
+  ["a GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})/u],
+  ["an Anthropic key", /\bsk-ant-[A-Za-z0-9_-]{20,}/u],
+  ["an OpenAI key", /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}/u],
+  ["a Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/u],
+  ["a Google API key", /\bAIza[0-9A-Za-z_-]{35}/u],
+  ["a Stripe key", /\b[rs]k_live_[A-Za-z0-9]{20,}/u],
+  ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/u],
+];
+// The commits a shell command makes, or null where it makes none: in any of its parts, git (by any path to it), perhaps
+// with options before its command, those that take the next word as their value skipping it too, then commit. Said
+// with them, what points git elsewhere in the command's own words, which the hook does not follow: git's variables that
+// point it elsewhere, set anywhere in it (`GIT_DIR=…`, `export`, `env`), as reading.mjs names them, or `--git-dir`,
+// `--work-tree` or `core.worktree` (in a `-c` or `--config-env`) before any commit (`named`); and, for each commit,
+// the folders it moves to on the way, each `cd` or `pushd` before it, then each of its `-C` (`places`), which the
+// hook lets be only where each, taken in turn from the shell's own, lies in the project's own repository, so a move
+// that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
+// command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
+// word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
+// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit",
+// that the shell builds into it, or that holds a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, giving git the path
+// found; two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote
+// or backslash a part leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a
+// command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
+// builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
+// read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or
+// `-X`, gives; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias
+// of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
+// fills from a variable or a substitution (a `$`, a backtick) is not read either: where it may be git's command word,
+// or stands where git could before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`,
+// it is named; where nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull
+// request's checks hold it.
+// The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
+// read is the one made.
+const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
+const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
+const PARTS = /[;&|()`\n]/u;
+// (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off, a backslash
+// taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
+// `open` where the part ends inside a quote or on a backslash; a $'…' quote read as a '…' one and a $"…" quote as a
+// "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
+// read, or a {…} outside quotes holding a `,` or a `..`)
+const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
+const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
+function wordsOf(part) {
+  const words = [], slashed = part.includes("\\");
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false;
+  words.built = new Set();
+  const end = () => {
+    if (built || (braced && BRACES.test(word))) words.built.add(words.length);
+    if (word || quoted) words.push(word);
+    word = "";
+    quoted = built = braced = false;
+  };
+  for (let k = 0; k < part.length; k++) {
+    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
+    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; word += part[++k] ?? ""; }
+    else if (quote) { if (ch === quote) quote = null; else word += ch; }
+    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; built ||= opens[0] === "$'" && slashed; }
+    else if (/\s/u.test(ch)) end();
+    else { braced ||= /[{*?[]/u.test(ch); word += ch; }
+  }
+  end();
+  words.open = open || quote !== null;
+  return words;
+}
+// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd` where the
+// environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
+// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, or a shell given `-c`
+// among its leading options. Read in one pass, a word's options looked up once, so a long command reads as fast as a
+// short one.)
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
+const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
+// (a word after which a command starts again: one of STARTS, or the `run` of git's `bisect run`, which runs the words
+// after it)
+const startsAt = (words, i) => STARTS.has(words[i]) || (words[i] === "run" && words[i - 1] === "bisect");
+const isGit = w => /(?:^|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^|[\\/])git-commit(?:\.exe)?$/iu;
+function movesAt(words, i, name) {
+  if (name === "popd") return name;
+  if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
+  if (name === "foreach" && words[i - 1] === "submodule") return "submodule foreach";
+  return name === "-execdir" || name === "-okdir" ? name : null;
+}
+// (a `-exec` or `-ok` of find's whose command takes the path found (`{}`) as its own word, or as git's command word or
+// an option of a git it runs, up to that command word: the path may be git's command word or a folder)
+const EXECS = new Set(["-exec", "-ok"]);
+function execAt(words, i, name) {
+  if (!EXECS.has(name)) return null;
+  if (words[i + 1]?.includes("{}")) return name;
+  let g = i + 1;
+  while (g < words.length && !isGit(words[g]) && !EXECS.has(words[g])) g++;
+  for (let k = g + 1; isGit(words[g] ?? "") && k < words.length; k++) {
+    if (words[k].includes("{}")) return name;
+    if (EXECS.has(words[k]) || (!words[k].startsWith("-") && !VALUED.has(words[k - 1]))) return null;
+  }
+  return null;
+}
+function runsAt(words, i, name, ahead) {
+  if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
+  if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
+  for (let j = i + 1; SHELLS.has(name) && j < words.length && words[j].startsWith("-"); j++) {
+    if (/^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
+  }
+  return null;
+}
+function unsureOf(words) {
+  // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
+  const ahead = [];
+  for (let k = words.length - 1, seen = false; k >= 0; k--) ahead[k] = seen = !isGit(words[k]) && (seen || CHDIR.test(words[k]));
+  for (let i = 0; i < words.length; i++) {
+    const name = words[i].slice(words[i].lastIndexOf("/") + 1);
+    const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead) ?? execAt(words, i, name);
+    if (said) return said;
+  }
+  return words.filled;
+}
+// (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
+// command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
+// after `xargs` or `parallel`, which give it its words; whether a word before a substitution at the part's end is so
+// filled; and whether that substitution stands where git could, or is `joined` to the command's own word)
+const FILLED = "a command, or a word that may run as git, that the shell fills from a variable or a substitution (a `$`, a backtick)";
+const FEEDS = new Set(["xargs", "parallel"]);
+function filledOf(words, joined) {
+  let command = -1, data = false, filled = words.after, own = words.after, before = filled;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (filled && mayCommit(words, i, own)) return { said: FILLED };
+    before = filled;
+    if (startsAt(words, i)) command = -1;
+    else if (command < 0 && ASSIGNS.test(w)) continue;
+    else if (command < 0) [command, data, own] = [i, dataOnly(w), own || w.includes("$")];
+    filled = (filled || (!data && w.includes("$"))) && !isGit(w);
+  }
+  return filledEnd(words, joined, { command, data, filled, before });
+}
+function filledEnd(words, joined, { command, data, filled, before }) {
+  const fed = filled && FEEDS.has(nameOf(words[command] ?? ""));
+  return { said: fed ? FILLED : null, filled: joined ? before : filled, ends: (joined && command === words.length - 1) || !data };
+}
+// (whether a word after a filled one may be git's "commit": that word, alone or among a quoted word's, one the shell
+// builds that could be it, and, where the command's own word was filled, one that holds a `$`)
+const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i) || execFills(words[i]);
+// (a word, a quote left open after a substitution among them, that holds a find's or an fd's giving git the path found
+// as execOf reads it, the word standing after a substitution: the path may be "commit")
+function execFills(w) {
+  const all = Object.assign(w.split(/\s+/u), { after: true });
+  for (let k = 0, end = -1; k < all.length; k++) {
+    if (!isGit(all[k]) || k < end) continue;
+    end = optionsEnd(all, k + 1);
+    if (execOf(all, k, all.slice(k + 1, end + 1), all[end]) !== null) return true;
+  }
+  return false;
+}
+const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
+const nameOf = w => w.split(/[\\/]/u).at(-1);
+const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
+// (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
+// `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
+// alias, which may name commit, takes git's command as a commit)
+const WORKTREE = /^core\.worktree=/iu, ALIAS = /^alias\./iu;
+// (where the options from `i` on end: at the first word that is not one, or past the words)
+function optionsEnd(words, i) {
+  let j = i;
+  while (j < words.length && words[j].startsWith("-")) j += VALUED.has(words[j]) ? 2 : 1;
+  return j;
+}
+function optionsOf(words, i) {
+  const dirs = [];
+  let j = i, named = null, aliased = false;
+  for (; j < words.length && words[j].startsWith("-"); j += VALUED.has(words[j]) ? 2 : 1) {
+    const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(words[j]);
+    const config = /^(?:-c|--config-env)$/u.test(words[j]) ? words[j + 1] : /^--config-env=(.*)$/su.exec(words[j])?.[1];
+    if (opt) named ??= opt[0];
+    else if (config !== undefined && WORKTREE.test(config)) named ??= "core.worktree";
+    else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
+    else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
+  }
+  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs };
+}
+// (whether a word from one place to another, both kept, the shell builds)
+function builtIn(words, from, to) {
+  for (let k = from; k <= to; k++) if (words.built.has(k)) return true;
+  return false;
+}
+// (what commitOf gathers from one part's words: each move, each git commit with its own options, each quoted word that
+// holds "commit" read again; and a quote the part leaves open that holds a move, which may reach the parts after it.
+// Where two moves or more come before a commit and anything but `&&` joins the command's parts, a move may be skipped
+// while a later one runs, reaching a folder no walk in order checks, so it says so.)
+const MOVES = new Set(["cd", "pushd", "popd"]);
+const BUILT = "a command, git's own command word or option, or a folder a move takes, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
+const FED = "a git that `xargs` or `parallel` may give its command";
+const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
+function readPart(words, got) {
+  for (let i = 0, end = -1; i < words.length; i++) {
+    const w = words[i];
+    if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
+    else if (isGit(w) && i >= end) end = gitAt(words, i, got);
+    else if (GIT_COMMIT.test(w)) place(got, []);
+    else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
+  }
+  builtAt(words, got);
+  if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+// (a word the shell builds where a command starts, after any NAME=value, is read as a commit the hook cannot follow;
+// so is one that could be git after any command but git itself, whose own words gitAt reads, and those that only touch
+// data, since no list of the commands that run the words after them is whole; read in one pass)
+const DATA = new Set(["echo", "printf", "ls", "cat", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "grep", "head", "tail", "wc", "diff", "sort", "uniq", "chmod", "ln", "stat", "du", "realpath", "basename", "dirname", "test", "[", "true", "false"]);
+const ASSIGNS = /^[A-Za-z_]\w*\+?=/u;
+function builtAt(words, got) {
+  let started = false, data = false;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], command = !started && !ASSIGNS.test(w);
+    if (startsAt(words, i)) started = false;
+    else if (words.built.has(i) && (command || (!data && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
+    else if (command) [started, data] = [true, dataOnly(w)];
+  }
+}
+// (whether a word the shell builds could be git or its commit command, the last part of a path, in any case, .exe or
+// not: each of its {…} alternatives taken, a pattern's * any run and ? or […] any one character, an escape decoded; a
+// {…} nested or counting, or of more than 64 ways, could be anything)
+const GITS = ["git", "git.exe", "git-commit", "git-commit.exe"];
+function couldBeGit(word, names = GITS) {
+  const ways = /\{[^{}]*\{|\{[^}]*\.\./u.test(word) ? null : bracesOf(word);
+  return ways === null || ways.some(way => { const last = tokensOf(way.slice(way.lastIndexOf("/") + 1)); return names.some(t => globbed(last, t)); });
+}
+// (a word's {…} alternatives, each taken: null past 64)
+function bracesOf(word) {
+  let ways = [""];
+  for (let k = 0; k < word.length; k++) {
+    const end = word[k] === "{" ? word.indexOf("}", k) : -1, group = end > k && word.slice(k + 1, end).includes(",");
+    const alts = group ? word.slice(k + 1, end).split(",") : [word[k]];
+    ways = ways.flatMap(w => alts.map(a => w + a));
+    if (ways.length > 64) return null;
+    if (group) k = end;
+  }
+  return ways;
+}
+// (a pattern's pieces: "*" any run, "?" any one character, else the one character it stands for, lower case)
+function tokensOf(text) {
+  const out = [];
+  for (let k = 0; k < text.length; k++) {
+    const close = text[k] === "[" ? text.indexOf("]", k + 2) : -1;
+    if (text[k] === "\\") { const [c, n] = decoded(text, k); out.push(c.toLowerCase()); k += n - 1; }
+    else if (close >= 0) { out.push("?"); k = close; }
+    else out.push(text[k].toLowerCase());
+  }
+  return out;
+}
+// (whether a pattern's pieces match a whole name: each piece against each place in the name, once)
+function globbed(pieces, name) {
+  let at = new Set([0]);
+  for (const p of pieces) {
+    const next = new Set();
+    for (const k of at) {
+      if (p === "*") for (let j = k; j <= name.length; j++) next.add(j);
+      else if (k < name.length && (p === "?" || p === name[k])) next.add(k + 1);
+    }
+    at = next;
+  }
+  return at.has(name.length);
+}
+// (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow, nor a
+// folder word the shell builds; the word at `at`, none being the home folder)
+const STACKED = "a move to the folder before or to one of pushd's stack";
+function moveTo(words, at, got) {
+  const dir = at < 0 ? "~" : words[at];
+  if (words.built.has(at)) got.named ??= BUILT;
+  else if (/^[+-]\d*$/u.test(dir)) got.named ??= STACKED;
+  got.moves.push(dir);
+}
+// (reads a git's own words and gives back where its options end, so a git among them, an option's value, is not read
+// again as one of its own)
+function gitAt(words, i, got) {
+  const opts = optionsOf(words, i + 1), exec = execOf(words, i, words.slice(i + 1, opts.end + 1), opts.next);
+  if (opts.next === undefined && words.open) got.named ??= OPEN;
+  else if (opts.built) got.named ??= BUILT;
+  else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
+  else if (fedAt(words, i, opts.next)) got.named ??= FED;
+  else if (exec) got.named ??= exec;
+  else if (opts.next !== "commit") return opts.end;
+  got.named ??= opts.named;
+  place(got, opts.dirs);
+  return opts.end;
+}
+// (whether `xargs` or `parallel` before a git gives it its command: where git has none of its own, or `parallel`, or an
+// `xargs` with a replace string (`-I`, `-i`, `-J`, `--replace`), may put any word there)
+function fedAt(words, i, next) {
+  const p = prefixOf(words);
+  return p.feed[i] && (p.replaces[i] || /^(?::{3,4})?$/u.test(next ?? ""));
+}
+// (the `-exec` or `-ok` of a find before a git whose command word holds the path found (`{}`), or the `-x`, `--exec`, `-X`
+// or `--exec-batch` of an fd, or one in a part after a substitution, before a git with no command word of its own or
+// with a path's placeholder (`{…}`) in its options or its command word, or with none before it a git with such a
+// placeholder in a part after a substitution, which may have cut one off: the path may be "commit" or a folder)
+const CUT = "a git after a substitution, with a placeholder a find's `-exec` or an fd's `-x` before it may fill";
+const FD = new Set(["fd", "fdfind"]), FD_EXECS = new Set(["-x", "--exec", "-X", "--exec-batch"]);
+function execOf(words, i, head, next) {
+  const p = prefixOf(words), e = p.exec[i];
+  if (e === undefined) return words.after && head.some(w => w.includes("{")) ? CUT : null;
+  if (EXECS.has(e)) return next?.includes("{}") ? e : null;
+  return (words.after || p.fd[i]) && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
+}
+// (for each place in a part, what stands before it: whether an `xargs` or `parallel` does, and a replace string after
+// it or `parallel` itself; the last of a find's or fd's words that run a command; and whether an fd does. Read once a
+// part, so each git looks it up at once.)
+const REPLACES = /^(?:-[\w]*[IiJ]|--replace)/u;
+function prefixOf(words) {
+  if (words.prefix) return words.prefix;
+  const p = { feed: [], replaces: [], exec: [], fd: [] };
+  let feed = false, replaces = false, exec, fd = false;
+  for (const w of words) {
+    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd);
+    const name = nameOf(w);
+    if (FEEDS.has(name)) [feed, replaces] = [true, name === "parallel"];
+    else if (REPLACES.test(w)) replaces = true;
+    if (EXECS.has(w) || FD_EXECS.has(w)) exec = w;
+    fd ||= FD.has(name);
+  }
+  return (words.prefix = p);
+}
+// (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
+// the command's length)
+const FOLDERS = 32;
+function place(got, dirs) {
+  if (got.moves.length > 1 && got.loose) got.named ??= LOOSE;
+  if (got.places.length <= FOLDERS) got.places.push([...got.moves, ...dirs]);
+}
+function quotedAt(word, got) {
+  const inner = commitOf(word);
+  if (inner === null) return;
+  got.named ??= inner.named;
+  for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
+}
+// (whether anything but `&&` joins a command's parts, outside quotes: a `;`, a `||` or `|`, a lone `&`, a subshell or
+// a line; read character by character)
+function looseOf(command) {
+  let quote = null;
+  for (let k = 0; k < command.length; k++) {
+    const ch = command[k];
+    if (ch === "\\" && quote !== "'") k++;
+    else if (quote) { if (ch === quote) quote = null; }
+    else if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "&" && command[k + 1] === "&") k++;
+    else if (/[;|&()`\n]/u.test(ch)) return true;
+  }
+  return false;
+}
+// (a command with each backslash and line break taken out, as the shell joins a line it continues; one in single quotes
+// too, where the shell keeps it, which joins no more than the quote's own words)
+const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n" ? "" : pair));
+// (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
+// git could, and what filledOf finds in it)
+function partsOf(command) {
+  const pieces = command.split(/([;&|()`\n])/u), parts = [], opened = [];
+  let after = false, tick = null;
+  for (let k = 0; k < pieces.length; k += 2) {
+    const words = Object.assign(wordsOf(pieces[k]), { after }), sep = pieces[k + 1];
+    const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
+    words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
+    words.filled = said ?? (filled && words.opens ? FILLED : null);
+    after = false;
+    if (sep === "(") opened.push(Boolean(said || ends) && pieces[k].endsWith("$"));
+    else if (sep === ")") after = opened.pop() ?? false;
+    else if (sep === "`" && tick !== null) [after, tick] = [tick, null];
+    else if (sep === "`") tick = Boolean(said || ends);
+    parts.push(words);
+  }
+  return parts;
+}
+export function commitOf(text) {
+  const command = joined(text);
+  const parts = partsOf(command);
+  const set = parts.flat().find(w => ELSEWHERE.test(w));
+  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
+  for (const words of parts) readPart(words, got);
+  const unsure = parts.map(unsureOf).find(Boolean);
+  const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
+  if (!got.places.length && !hides) return null;
+  return { named: got.named ?? (hides ? unsure : null), places: got.places };
+}
+export const commits = command => commitOf(command) !== null;
+// The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
+const LONGEST = 64 * 1024;
+// The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
+const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
+
+const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
+// (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
+// and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
+// working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
+// never a `.git` another handed over.)
+const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
+const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
+
+// The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
+// user's home, else in the checkout's own git folder; the first that is a private folder of the user's own, no link;
+// null where none can be kept, where a safety hook refuses, naming them.
+function marks(root) {
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
+  const runtime = process.env.XDG_RUNTIME_DIR, own = root && git(root, ["rev-parse", "--git-path", "core-hooks"]);
+  const places = [path.join(os.tmpdir(), `core-hooks-${uid ?? "user"}`), runtime && path.join(runtime, "core-hooks"), path.join(os.homedir(), ".cache", "agent-core-hooks"), own?.status === 0 && path.resolve(root, own.stdout.trim())];
+  return places.find(dir => dir && privateFolder(dir, uid)) ?? null;
+}
+// A safety hook's refusal where no mark can be kept: every time, since nothing could let the same call through.
+const noMarks = what => say(2, `${what}, and the core's hooks could keep no mark (no folder of theirs, under the temp folder, the runtime folder, ~/.cache or the checkout's git folder, could be made a private folder of yours), so it cannot ask once and let the same call through: make one of them a folder of yours open to no one else, then make the call again.`);
+// Whether a folder is, or is made, the user's own: no link (a link's own entry is never a folder), owned by the user and
+// open to no one else (where the system has owners and modes).
+function privateFolder(dir, uid) {
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
+  try {
+    const s = fs.lstatSync(dir);
+    return s.isDirectory() && (uid === null || (s.uid === uid && (s.mode & 0o077) === 0));
+  } catch { return false; }
+}
+const marked = (dir, name) => { try { fs.lstatSync(path.join(dir, name)); return true; } catch { return false; } };
+const mark = (dir, name) => { try { fs.closeSync(fs.openSync(path.join(dir, name), "wx")); return true; } catch (e) { return e.code === "EEXIST"; } };
+// (a mark that holds a value, the stop hook's: written whole to a new name, then moved over the old, never through it)
+const recordOf = (dir, name) => { try { const p = path.join(dir, name); return fs.lstatSync(p).isFile() ? fs.readFileSync(p, "utf8") : null; } catch { return null; } };
+function record(dir, name, value) {
+  const fresh = path.join(dir, `${name}.${process.pid}`);
+  try { fs.writeFileSync(fresh, value, { flag: "wx" }); fs.renameSync(fresh, path.join(dir, name)); } catch { try { fs.unlinkSync(fresh); } catch {} }
+}
+
+// The project's root: where the tool says it runs, else the folder git names.
+function rootOf(input) {
+  const from = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
+  const top = git(from, ["rev-parse", "--show-toplevel"]);
+  return top.status === 0 ? top.stdout.trim() : null;
+}
+
+// A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
+// far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
+// deep at most, as the system follows them.
+function real(p, depth = 0) {
+  const rest = [];
+  for (let at = p; ; at = path.dirname(at)) {
+    try { return path.join(fs.realpathSync(at), ...rest); } catch {}
+    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
+    if (path.dirname(at) === at) return p;
+    rest.unshift(path.basename(at));
+  }
+}
+
+// A path from the project's root, "/" between its parts, links followed, or null where it lies outside it.
+function inside(root, p) {
+  const rel = path.relative(real(root), real(path.resolve(root, p))).split(path.sep).join("/");
+  return rel && !rel.startsWith("../") && rel !== ".." && !path.isAbsolute(rel) ? rel : null;
+}
+
+// A folder of the repository as the manifest names one, read as core-path.mjs reads it (plain names joined by "/",
+// none .git or node_modules), which tool-hooks-test.mjs holds it to.
+const FOLDER = "((?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+)(?= |\r?$)";
+const plainFolder = f => f && !f.split("/").some(p => p === ".git" || p === "node_modules") ? f : null;
+// The copy of the core and the floor's own copy, as a manifest names them: the core's path, core/ where its one
+// "Core:" line names none; the floor copy's, null where none.
+export function copiesOf(manifest) {
+  const lines = String(manifest ?? "").split("\n").filter(l => l.startsWith("Core: "));
+  const core = lines.length === 1 ? plainFolder(new RegExp(`^Core: [^ ]+(?: at [0-9a-f]{40}, copied whole|, carried by (?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+) under ${FOLDER}`, "u").exec(lines[0])?.[1]) : null;
+  return { core: core ?? "core/", floor: new RegExp(`^Floor copy: ${FOLDER}`, "mu").exec(String(manifest ?? ""))?.[1] ?? null };
+}
+// The files floor rule 3 protects, by their paths, letters of either case alike (a system that ignores case opens the
+// same file): the folders of what runs by itself or with credentials and of each agent tool, every file a tool takes
+// its instructions from in any folder, the rule files, the copy of the core and the floor's own copy where the manifest
+// names them, and the copies and licence checks with their configs, as the kit's SECURITY.md names them; in the core
+// itself, where there is no manifest, every file.
+export const CHECK_FILES = ["copies.json", "copies-baseline.json", "shape.json", "shape-baseline.json", "sizes.json", "licences.json", "licences-audit.json"].map(f => `checks/${f}`);
+export function protectedPath(rel, manifest) {
+  const low = rel.toLowerCase();
+  if (/^\.(?:github|claude|codex|kiro|agents|agent)\//u.test(low)) return true;
+  if (/(?:^|\/)(?:agents|agents\.override|claude|gemini|review)\.md$/u.test(low)) return true;
+  if (["security.md", "core-manifest.md", "docs/threat-model.md", ...CHECK_FILES].includes(low)) return true;
+  if (manifest === null) return true; // (the core, where every file is protected: its SECURITY.md, rule 3)
+  const { core, floor } = copiesOf(manifest);
+  return [core, floor].some(f => f !== null && low.startsWith(f.toLowerCase()));
+}
+
+// The paths a call to an edit tool names: a field of its input, or, in a patch (Codex's apply_patch), each file it
+// adds, updates, deletes or moves to.
+export function editedPaths(input) {
+  const ti = input.tool_input ?? {};
+  const named = PATH_FIELDS.map(f => ti[f]).filter(p => typeof p === "string" && p);
+  const patch = [ti.command, ti.input, ti.patch].find(t => typeof t === "string" && t.includes("*** "));
+  if (patch) for (const m of patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): ([^\n]*)$/gmu)) if (m[1].trim()) named.push(m[1].trim());
+  return named;
+}
+
+// A call a safety hook cannot read: refused once (it fails closed), the same call made again going on; refused every
+// time where no mark can be kept.
+function askOnce(dir, key, why) {
+  if (dir === null) return noMarks(why);
+  const asked = `ask-${hash(...key)}`;
+  if (marked(dir, asked)) return;
+  mark(dir, asked);
+  say(2, `${why}.`);
+}
+const UNREAD_EDIT = "This edit names no file the core's edit hook can read (floor rule 3, the protected files): check yourself that it changes no protected file, or that you may change it (a session the owner started, never on an outsider's text), then make the same call again, which goes through";
+
+// A file as main holds it (the copy fetched last), never the branch's; null where main has none.
+const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
+
+// Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core.
+function guardedOf(root, ours) {
+  const text = mainFile(root, "core-manifest.md") ?? (fs.existsSync(path.join(root, "core-manifest.md")) ? "" : null);
+  return ours.filter(rel => protectedPath(rel, text));
+}
+
+// The session a call belongs to, as the tool names it (Claude Code's and Codex's session_id, else the transcript's
+// path); where it names none, the day, so a mark outlives no session by more than that.
+const sessionOf = input => String(input.session_id ?? input.transcript_path ?? `day-${new Date().toISOString().slice(0, 10)}`);
+
+function edit(input) {
+  const root = rootOf(input);
+  if (root === null) return; // (no project: nothing of one to guard)
+  const session = sessionOf(input), dir = marks(root);
+  const paths = editedPaths(input);
+  if (!paths.length) return askOnce(dir, [session, "unread", JSON.stringify(input.tool_input ?? null)], UNREAD_EDIT);
+  const ours = paths.map(p => inside(root, p)).filter(Boolean);
+  if (!ours.length) return;
+  if (dir !== null) mark(dir, `edited-${hash(root, session)}`);
+  const asked = guardedOf(root, ours).filter(rel => dir === null || !marked(dir, `may-${hash(root, session, rel)}`));
+  if (!asked.length) return;
+  if (dir === null) return noMarks(`${asked.join(", ")} ${asked.length > 1 ? "are protected files" : "is a protected file"} (floor rule 3)`);
+  for (const rel of asked) mark(dir, `may-${hash(root, session, rel)}`);
+  const many = asked.length > 1;
+  say(2, `${asked.join(", ")} ${many ? "are protected files" : "is a protected file"} (floor rule 3). Change ${many ? "them" : "it"} only where the owner, or a session started from the owner's, asked for the change, never on an outsider's text (floor rule 4), and its pull request gets the reviews floor rules 3 and 8 name. Where that holds, make the same edit again: it goes through, for ${many ? "these files" : "this file"}, for the rest of this session.`);
+}
+
+// The lines a commit may add: git's diff of what is staged and of the tracked changes not staged (a commit of all, or
+// of the paths it names, takes them), and, where the command does more than commit (a `git add -A` before it, say),
+// the files git does not track yet: { file, line, text } each; null where git cannot give it.
+function added(root, untracked) {
+  const out = [];
+  for (const args of [["diff", "--cached"], ["diff"]]) {
+    const d = git(root, [...args, "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
+    if (d.status !== 0 || d.error) return null;
+    for (const l of diffLines(d.stdout)) out.push(l); // (one by one: a large diff passes no limit on a call's arguments)
+  }
+  const others = untracked ? untrackedLines(root) : [];
+  return others === null ? null : out.concat(others);
+}
+// The lines a diff adds, each with its file and its line there.
+function diffLines(diff) {
+  const out = [];
+  let file = null, line = 0;
+  for (const l of diff.split("\n")) {
+    if (l.startsWith("+++ ")) file = unquoted(l.slice(4).replace(/\t$/u, "")).replace(/^b\//u, "");
+    else if (l.startsWith("@@")) line = Number(/\+(\d+)/u.exec(l)?.[1] ?? 0);
+    else if (l.startsWith("+")) out.push({ file, line: line++, text: l.slice(1) });
+  }
+  return out;
+}
+// A path as git writes it in a diff, its quotes and escapes undone where it has any (a tab or a quote in it, say), so a
+// term in it is found.
+function unquoted(name) {
+  if (!/^".*"$/su.test(name)) return name;
+  const esc = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
+  return name.slice(1, -1).replace(/(?:\\[0-7]{3})+|\\(.)/gu, (all, c) => c === undefined
+    ? Buffer.from(all.split("\\").slice(1).map(o => parseInt(o, 8))).toString("utf8") : esc[c] ?? c);
+}
+// The lines of each file git does not track yet, read whole, but a link, a large file or one that is not text, which
+// the pull request's checks read; null where one cannot be read.
+function untrackedLines(root) {
+  const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (others.status !== 0 || others.error) return null;
+  const out = [];
+  for (const file of others.stdout.split("\0").filter(Boolean)) {
+    let text;
+    try {
+      const at = path.join(root, file), s = fs.lstatSync(at);
+      if (!s.isFile() || s.size > 4 * 1024 * 1024) continue;
+      text = fs.readFileSync(at, "utf8");
+    } catch { return null; }
+    if (!text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
+  }
+  return out;
+}
+// Whether a command does more than commit: a part of it, split as commitOf splits one, that runs anything else.
+const moreThanCommit = command => command.split(PARTS).filter(p => p.trim()).length > 1;
+
+// The terms file's place as a refusal names it, the home folder not spelt out (floor rule 1: no personal path).
+const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-core/personal-terms" : "~/.config/agent-core/personal-terms";
+// The owner's terms, as personal-terms.yml reads the secret; [] where the file is not there, null where it is but
+// cannot be read (a folder in its place, no right to read it).
+export function termsOf(text) {
+  return String(text ?? "").split("\n").map(t => t.replace(/\r$/u, "").trim().toLowerCase()).filter(Boolean);
+}
+// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook)
+function readTerms() {
+  try {
+    const s = fs.statSync(TERMS());
+    return s.isFile() && s.size <= 1024 * 1024 ? termsOf(fs.readFileSync(TERMS(), "utf8")) : null;
+  } catch (e) { return e.code === "ENOENT" ? [] : null; }
+}
+
+// The text a command's words hold once the shell reads them, so a secret spelt in quotes, escapes or a $'…' quote's
+// codes is read as git would write it: quotes taken off, escapes read, a $'…' quote's escapes decoded as bash decodes
+// them (\xHH, \NNN, \uHHHH, \UHHHHHHHH, \cX and the letters). Read character by character, never by one pattern.
+const LETTERS = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
+const CODES = [[/^x([0-9A-Fa-f]{1,2})/u, 16], [/^u([0-9A-Fa-f]{1,4})/u, 16], [/^U([0-9A-Fa-f]{1,8})/u, 16], [/^([0-7]{1,3})/u, 8]];
+const fromCode = n => (n <= 0x10ffff ? String.fromCodePoint(n) : "");
+// (the character a $'…' quote's escape at k writes, and how many characters the escape takes)
+function decoded(text, k) {
+  const rest = text.slice(k + 1, k + 10);
+  for (const [form, base] of CODES) {
+    const m = form.exec(rest);
+    if (m) return [fromCode(parseInt(m[1], base)), m[0].length + 1];
+  }
+  if (rest[0] === "c" && rest.length > 1 && rest[1] !== "'") return [String.fromCharCode(rest.charCodeAt(1) & 31), rest.startsWith("c\\\\") ? 4 : 3];
+  const r = rest[0] ?? "";
+  return [LETTERS[r] ?? (/^[\\'"?]?$/u.test(r) ? r : `\\${r}`), 2];
+}
+// (what the character at k writes inside a quote, how many it takes, and the quote it leaves open)
+function inQuote(text, k, quote) {
+  const ch = text[k];
+  if (ch === quote.at(-1)) return ["", 1, null];
+  if (ch === "\\" && quote === "$'") return [...decoded(text, k), quote];
+  if (ch === "\\" && quote.endsWith('"') && /[$`"\\]/u.test(text[k + 1] ?? "")) return [text[k + 1], 2, quote];
+  return [ch, 1, quote];
+}
+export function heard(command) {
+  const text = joined(command);
+  let out = "", quote = null;
+  for (let k = 0; k < text.length;) {
+    const opens = quote === null && OPENS.exec(text.slice(k, k + 2));
+    let [ch, n] = [text[k], 1];
+    if (quote) [ch, n, quote] = inQuote(text, k, quote);
+    else if (opens) [ch, n, quote] = ["", opens[0].length, opens[0]];
+    else if (ch === "\\") [ch, n] = [text[k + 1] ?? "", 2];
+    out += ch;
+    k += n;
+  }
+  return out;
+}
+// What a piece of text holds that may not be committed: the kind of secret, or "a personal term", or null. As
+// personal-terms.yml reads it, a Claude Code session's id in a whole link to it is read for no term, since a random
+// run of characters holds a short one by chance (#261); the rest of the link and of its line is read.
+const SESSION_LINK = /(^|[\s(<["`])(https:\/\/claude\.ai\/code\/session_01)[1-9A-HJ-NP-Za-km-z]{22}(?=[\s.,;:!?)>"`/*]|$)/gu;
+export function found(text, terms) {
+  for (const [kind, form] of SECRETS) if (form.test(text)) return kind;
+  const low = text.replace(SESSION_LINK, "$1$2").toLowerCase();
+  return terms.some(t => low.includes(t)) ? "a personal term" : null;
+}
+// A copyright line of LICENSE or NOTICE, at the root or in the copy of the core, as personal-terms.yml leaves one
+// unread for the terms (floor rule 11's exception: the holder's name): a year, then at most a hundred characters of
+// holder, none of them @, / or :, so no address.
+const HELD = /^Copyright(?: \([cC]\)| ©)? (?:[0-9]{4}(?:[-,] ?[0-9]{4})*|\[yyyy\]|\[year\]|<year>|YEAR),? [^@/:\p{Cc}]{1,100}$/u;
+// (and only where each copy of the file a commit may take, the index's and the working tree's, holds one to three
+// copyright lines, as that check asks; its whole shape the check reads)
+const counted = new Map(); // (each copy counted once, however many of its lines are read)
+const copyrights = whole => counted.get(whole) ?? counted.set(whole, String(whole).split("\n").filter(l => /^\s*Copyright\s/u.test(l)).length).get(whole);
+const holderFile = (file, core) => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file));
+export const heldLine = (file, text, core = "core/", copies = [text]) => holderFile(file, core)
+  && HELD.test(text.trim()) && copies.every(c => c === null || [1, 2, 3].includes(copyrights(c))) && copies.some(c => c !== null);
+// The copies of a file a commit may take: the index's and the working tree's (a regular file of 4 MB at most), each
+// null where there is none.
+function copiesFor(root, file) {
+  const r = git(root, ["show", `:${file}`], 4 * 1024 * 1024);
+  let tree = null;
+  try { const at = path.join(root, file), s = fs.lstatSync(at); if (s.isFile() && s.size <= 4 * 1024 * 1024) tree = fs.readFileSync(at, "utf8"); } catch {}
+  return [r.status === 0 ? r.stdout : null, tree];
+}
+
+// A commit whose additions or terms cannot be read: refused once (the safety hook fails closed), the same call made
+// again going on.
+function unreadCommit(root, input, command, what) {
+  askOnce(marks(root), [sessionOf(input), "commit", command], what === "diff"
+    ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
+    : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through`);
+}
+
+// What a commit would write that may not be: in the name and address git will write (as its settings and the
+// environment give them, not user.* alone), in the command, in the lines it adds; ten at most.
+function faultsOf(root, command, lines, terms) {
+  const faults = [];
+  const who = ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map(k => git(root, ["var", k]).stdout?.trim() ?? "").join(" ");
+  if (terms.length && found(who, terms)) faults.push("the name or address git will write as the author or committer holds a personal term: set them to the account's login and its no-reply address (git config user.name, user.email, and any author.* or committer.* setting or GIT_AUTHOR_* or GIT_COMMITTER_* variable)");
+  const said = found(command, terms) ?? found(heard(command), terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
+  if (said) faults.push(`the command itself (its message, say) holds ${said}`);
+  const copies = new Map(); // (read once a file, and only of LICENSE or NOTICE: a diff of many such lines costs one read)
+  const copiesOnce = file => copies.get(file) ?? copies.set(file, copiesFor(root, file)).get(file);
+  for (const l of lines) {
+    const kind = found(l.text, heldLine(l.file, l.text, core, holderFile(l.file, core) && HELD.test(l.text.trim()) ? copiesOnce(l.file) : [""]) ? [] : terms);
+    if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
+    if (faults.length >= 10) break;
+  }
+  return faults;
+}
+
+// The folders the commits run in on their way, the shell's own and then each it moves to, each named once; null where
+// the commits or the folders are more than the hook checks in its time, each folder costing a git process; LINKED where
+// a `..` after a link leads two ways: git's -C, and a cd -P, go back from where the link leads, a cd from the link (a
+// folder not there leads nowhere, and is checked as named).
+const LINKED = "a folder a link and a `..` lead to two ways (git's -C and a cd -P go through the link, a cd does not)";
+const physical = p => { try { return fs.realpathSync.native(p); } catch { return null; } };
+const through = (dir, d) => d.split(/[\\/]/u).includes("..") ? physical(path.isAbsolute(d) ? d : `${dir}/${d}`) : null;
+const twoWays = (dir, d) => { const p = through(dir, d); return p !== null && p !== physical(path.resolve(dir, d)); };
+function foldersOf(input, places) {
+  if (places.length > FOLDERS) return null;
+  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), seen = new Set([start]);
+  for (const dirs of places) {
+    let dir = start;
+    for (const d of dirs) {
+      if (twoWays(dir, d)) return LINKED;
+      dir = path.resolve(dir, d);
+      seen.add(dir);
+      if (seen.size > FOLDERS) return null;
+    }
+  }
+  return seen;
+}
+// Whether a folder lies in the project's own repository.
+function inProject(root, dir) {
+  const at = git(dir, ["rev-parse", "--show-toplevel"]);
+  return at.status === 0 && real(at.stdout.trim()) === real(root);
+}
+// Why a commit could go unread, or null: an option, variable or command named, more folders than the hook checks, or a
+// folder outside the project's repository.
+function offOf(root, input, made) {
+  const folders = made.named === null ? foldersOf(input, made.places) : null;
+  if (made.named === null && folders === null) {
+    return `Not committed: the command runs more commits, or moves through more folders, than the ${FOLDERS} the hook checks in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with fewer commits and moves in one command.`;
+  }
+  const off = made.named ?? (folders === LINKED ? LINKED : [...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
+  return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
+}
+function commit(input) {
+  const command = input.tool_input?.command;
+  if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
+    return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
+  }
+  const made = typeof command === "string" ? commitOf(command) : null;
+  if (made === null) return;
+  const root = rootOf(input);
+  if (root === null) return;
+  // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
+  // or names a home or a variable the hook does not read, is in no repository)
+  const off = offOf(root, input, made);
+  if (off) return say(2, off);
+  const lines = added(root, moreThanCommit(command)), terms = readTerms();
+  if (lines === null) return unreadCommit(root, input, command, "diff");
+  // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
+  const faults = faultsOf(root, command, lines, terms ?? []);
+  if (!faults.length) return terms === null ? unreadCommit(root, input, command, "terms") : undefined;
+  say(2, `Not committed: ${faults.join("; ")} (floor rules 1 and 11). Take it out before committing; a test builds a fake key from pieces as it runs, and a person is "the owner". A secret already pushed is told to the owner at once, to revoke.`);
+}
+
+// The cells of a table's row, each trimmed, a pipe escaped by a backslash kept in its cell; none where the line is no
+// row. Read character by character, never by one pattern.
+function cellsOf(line) {
+  if (!line.trimStart().startsWith("|")) return [];
+  const cells = [];
+  let cell = "";
+  for (let i = line.indexOf("|") + 1; i < line.length; i++) {
+    if (line[i] === "\\" && i + 1 < line.length) { cell += line[i] + line[i + 1]; i++; }
+    else if (line[i] === "|") { cells.push(cell.trim()); cell = ""; }
+    else cell += line[i];
+  }
+  return cells;
+}
+
+// The quick check's command, from main's own files: the manifest's row, else (the core) AGENTS.md's slot; printable
+// ASCII alone, its backticks taken off; null where neither names one.
+export function quickOf(manifest, agents) {
+  const row = (manifest ?? "").split("\n").map(cellsOf).find(c => c[0] === "*quick check*")?.[1];
+  const slot = /the \*quick check\*: `([^`\n]+)`/u.exec(agents ?? "")?.[1];
+  const cell = (row ?? "").trim().replace(/\\\|/gu, "|").replace(/^`(.*)`$/u, "$1");
+  const command = (cell || slot || "").replace(/[^\x20-\x7e]/gu, "").trim();
+  return command && !/^\*|^the /u.test(command) ? command : null;
+}
+
+// What the session's work stands at: the commit, the changes to it and the files git does not track yet.
+function standing(root) {
+  const head = git(root, ["rev-parse", "-q", "--verify", "HEAD"]).stdout ?? "";
+  const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--binary"]);
+  const others = (git(root, ["ls-files", "-o", "--exclude-standard", "-z"]).stdout ?? "").split("\0").filter(Boolean)
+    .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
+  return hash(head, diff.status === 0 ? diff.stdout : "unread", ...others); // (an unread diff one value, so it never makes each stop new)
+}
+
+// Whether a branch was made here: one tracking no remote but origin or this repository, and no pull request's head; or,
+// tracking none, one its log shows was made here, not fetched (a fork's head fetched into a branch, say).
+function madeHere(root, branch) {
+  const setting = key => git(root, ["config", "--get", `branch.${branch}.${key}`]);
+  if (/^refs\/pull\//u.test(setting("merge").stdout ?? "")) return false;
+  const remote = setting("remote");
+  if (remote.status === 0) return ["origin", "."].includes(remote.stdout.trim());
+  const first = (git(root, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`, "--"]).stdout ?? "").trim().split("\n").pop();
+  return Boolean(first) && !/^fetch\b|FETCH_HEAD|pull\//u.test(first);
+}
+
+// Whether a ref of origin's is one of its branches: a fetch mapping of origin's from refs/heads/ names it, and none from
+// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say; a mapping
+// of all, +refs/*:refs/remotes/origin/*, trusts none); and it has a log, which shows no fetch given a refspec or an
+// address by hand (`git fetch origin refs/pull/5/head:refs/remotes/origin/x`): a ref with none, logs turned off or the
+// ref set by hand, is not trusted.
+function originBranch(root, ref) {
+  if (git(root, ["reflog", "exists", ref]).status !== 0) return false;
+  const maps = (git(root, ["config", "--get-all", "remote.origin.fetch"]).stdout ?? "").split("\n").map(l => /^\+?([^:]+):(.+)$/u.exec(l.trim())).filter(Boolean);
+  const under = dst => dst.endsWith("*") ? ref.startsWith(dst.slice(0, -1)) : ref === dst;
+  const log = (git(root, ["reflog", "show", "--format=%gs", ref, "--"]).stdout ?? "").split("\n");
+  return maps.some(([, src, dst]) => src.startsWith("refs/heads/") && under(dst)) && !maps.some(([, src, dst]) => !src.startsWith("refs/heads/") && under(dst))
+    && !log.some(l => /^(?:fetch|pull)\b/u.test(l) && /\S:\S/u.test(l.split(": ")[0]));
+}
+
+// Whether what is checked out is the session's own work: a branch made here, whose first commit not on main no ref
+// holds that is not (another remote's or origin's not of its branches, or a branch a fetch made: a fork's head, say).
+function ownWork(root) {
+  const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
+  if (head.status !== 0) return false;
+  const branch = head.stdout.trim().replace(/^refs\/heads\//u, "");
+  if (!madeHere(root, branch)) return false;
+  const first = (git(root, ["rev-list", "--reverse", "refs/remotes/origin/main..HEAD"]).stdout ?? "").split("\n")[0];
+  if (!first) return true;
+  const holders = (git(root, ["for-each-ref", "--contains", first, "--format=%(refname)", "refs/heads", "refs/remotes"]).stdout ?? "").split("\n").filter(Boolean);
+  return holders.every(ref => ref.startsWith("refs/remotes/") ? originBranch(root, ref) : madeHere(root, ref.slice("refs/heads/".length)));
+}
+
+// The quick check run in the project's root, in a process group of its own, which goes once the check ends, so nothing
+// it started outlives the hook.
+function runQuick(root, command) {
+  const group = process.platform !== "win32";
+  const run = spawnSync("bash", ["-c", command], { cwd: root, encoding: "utf8", timeout: QUICK_TIME, killSignal: "SIGKILL", detached: group, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  if (run.pid && group) try { process.kill(-run.pid, "SIGKILL"); } catch {}
+  return run;
+}
+
+// The quick check's end, as the stop hook answers it: through where it passed or the fault is the core's; else the
+// work as the check left it recorded (so a log or report it writes makes no stop after it new) and the reply kept going.
+function answer(root, dir, ids, command, run, kept) {
+  const why = { ETIMEDOUT: `ran past ${QUICK_TIME / 1000} seconds`, ENOBUFS: "printed more than 16 MB" }[run.error?.code] ?? (!run.error && run.signal ? `was ended by ${run.signal}` : "could not start");
+  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${why}, so the stop hook let the reply end unchecked.`);
+  if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
+  if (run.status === 0) { record(dir, ids.streak, "0"); return record(dir, ids.passed, standing(root)); }
+  record(dir, ids.failed, standing(root));
+  record(dir, ids.streak, String(kept + 1));
+  const tail = `${run.stdout}\n${run.stderr}`.split("\n").filter(l => l.trim()).slice(-30).join("\n");
+  say(2, `The quick check (${command}) fails on this work:\n${tail}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
+}
+
+function stop(input) {
+  const root = rootOf(input);
+  if (root === null) return;
+  const session = sessionOf(input), dir = marks(root);
+  if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
+  if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own, as the hook can tell (a detached head, a branch of another remote's or one made from a fetched head, a fork's read as data; or a branch pushed where origin's fetch mapping is wider than its branches, or its refs keep no log), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
+  const now = standing(root), ids = Object.fromEntries(["passed", "failed", "streak"].map(k => [k, `${k}-${hash(root, session)}`]));
+  if (recordOf(dir, ids.passed) === now) return;
+  if (recordOf(dir, ids.failed) === now) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails, and nothing changed since, so the stop hook let the reply end."); }
+  // (kept going twice in a row already, by the tool's own word: the third stop goes through, so nothing traps a session)
+  const kept = input.stop_hook_active === true ? Number(recordOf(dir, ids.streak)) || 0 : 0;
+  if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice, so the stop hook let the reply end."); }
+  const command = quickOf(mainFile(root, "core-manifest.md"), mainFile(root, "AGENTS.md"));
+  if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
+  answer(root, dir, ids, command, runQuick(root, command), kept);
+}
+
+const HOOKS = { edit, commit, stop };
+const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
+if (which) {
+  let raw = "", input = null;
+  try { raw = fs.readFileSync(0, "utf8"); input = JSON.parse(raw); } catch {}
+  if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
+  else if (which === "stop") say(0, "Not run: the stop hook could not read what the tool passed it.");
+  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook could not read what the tool passed it, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
+}

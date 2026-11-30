@@ -194,7 +194,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type), and
      `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
      pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
-     happens").
+     happens"). And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
+     before a commit and at a stop (`tasks/tools.md`, #1115), the personal terms read from the owner's own file outside
+     every repository (`~/.config/agent-core/personal-terms`, one a line, as the secret `PERSONAL_TERMS` holds them).
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs
      of its own (the *copies check*; the licence check's with its audit of what no lockfile holds, which
      `licence-scan.mjs` holds whole, every action, fetched package, asset and copied-in code it uses, and each entry
@@ -441,15 +443,15 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      to give (floor rule 10).
    - **The default branch is `main`,** which the hooks read their scripts from, letting every call through where there
      is none (`core.yml` fails another name).
-   - **On Windows** Claude Code runs both hooks in Git Bash, and the second needs Node on the path; where either is
+   - **On Windows** Claude Code runs its hooks in Git Bash, and those of Node scripts need Node on the path; where either is
      missing, the hook stops nothing, and where Node is missing the work-saved hook says so in a line at the start,
      where it also names what the paths changed on the branch call for (`reading.mjs`, from the copy merged into `main`,
      by `main`'s own roles and modules). The
-     core's own tests run the scripts and both hooks there once an hour where `main` moved, and in full before each
+     core's own tests run the scripts and the hooks there once an hour where `main` moved, and in full before each
      release (`.github/workflows/tests.yml`; #733).
    - **Another tool's session** reads what `AGENTS.md` names through its own entry file, and runs the work-saved
-     hook where its tool has the event (Kiro and Codex at a session's start and stop, from the hook files the starter
-     kit writes); no rule rests on a hook alone (`tasks/tools.md`).
+     hook and `tool-hooks.mjs`'s where its tool has the events (Kiro and Codex, from the hook files the starter kit
+     writes); no rule rests on a hook alone (`tasks/tools.md`).
    - **The copy's own files** (`core/AGENTS.md`, `core/CLAUDE.md`, `core/.github/`, `core/.claude/`) are this
      repository's, not the project's: its issue templates and settings are its own, written for its *owner's account*.
      A tool that loads a rule file of any folder it works in (`tasks/tools.md`) finds `core/AGENTS.md` opening with

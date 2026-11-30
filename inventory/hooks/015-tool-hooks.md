@@ -1,0 +1,6 @@
+- `scripts/tool-hooks.mjs`: before an edit of a protected file, asks once a session whether it may change it; before a
+  commit, refuses a secret or a personal term from the owner's own file; at a stop after an edit, runs the *quick
+  check* and keeps the session going while it fails (#1115). *Runs:* a session's hook, in Claude Code's, Codex's and
+  Kiro's form, as the starter kit writes them. *Else:* each tool's own hooks are what run it; a scanner of secrets
+  such as Betterleaks runs on the host, after a push, where this runs before the commit. *Bugs:* 0. **Keep:** new;
+  the rules are the floor's.

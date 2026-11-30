@@ -1,0 +1,576 @@
+// Tests of the hooks that hold what must hold every time (tool-hooks.mjs; #1115), run as each tool runs them: the
+// command as the starter kit's file for Claude Code, Codex and Kiro holds it, through a shell, main's copy read from git
+// and given to node, the hook's JSON on its input. In a scratch project with a remote of its own, written as the kit
+// writes one (the core under core/, its manifest naming the quick check). Each hook fails and passes: the edit of a
+// protected file asked once, a commit holding a secret or a personal term refused, the quick check run at a stop and
+// keeping the reply going while it fails. Fake keys are built from pieces as the test runs (floor rule 8). Node's own
+// modules only.
+//
+//   node tests/tool-hooks-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { CORE } from "../scripts/core-address.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
+import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, found, heard, heldLine, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+// Spelt in two, so the licence scan (scripts/licence-scan.mjs) reads no notice in this file of the lines it writes.
+const C = "Copy" + "right";
+const template = f => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../setup/template/${f}`, import.meta.url)), "utf8"));
+
+// Each tool's three commands, as its file in the kit holds them.
+const claude = template("claude-settings.json.tmpl").hooks, codex = template("codex-hooks.json.tmpl").hooks;
+const kiro = template("kiro-hook.json.tmpl").hooks;
+const kiroOf = w => kiro.find(h => h.action.command.endsWith(`-e "$f" ${w}'`));
+const TOOLS = {
+  "Claude Code": { edit: claude.PreToolUse[1], commit: claude.PreToolUse[2], stop: claude.Stop[0].hooks[2], editTool: "Edit", shell: "Bash" },
+  Codex: { edit: codex.PreToolUse[0], commit: codex.PreToolUse[1], stop: codex.Stop[0].hooks[1], editTool: "apply_patch", shell: "Bash" },
+  Kiro: { edit: kiroOf("edit"), commit: kiroOf("commit"), stop: kiroOf("stop"), editTool: "fs_write", shell: "execute_bash" },
+};
+const commandOf = h => h.hooks?.[0]?.command ?? h.command ?? h.action.command;
+// (each matcher matches its tool's own name for the call)
+ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new RegExp(TOOLS.Codex.edit.matcher).test("apply_patch") && new RegExp(TOOLS.Kiro.edit.matcher).test("fs_write")
+  && new RegExp(TOOLS.Kiro.commit.matcher).test("execute_bash") && TOOLS.Codex.commit.matcher === "Bash", "each tool's hook before an edit and before a command matches that tool's own names");
+
+const tmp = scratchDir("tool-hooks-test-");
+const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR)$/i.test(name)));
+const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
+fs.mkdirSync(env.TMPDIR);
+const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+// A project as the kit writes one: the hooks' script under core/, its manifest's row naming the quick check, which
+// passes while the file quick.txt says "pass"; the tool's own marker file, which the Codex and Kiro commands look for.
+function project(name) {
+  const dir = path.join(tmp, name);
+  fs.mkdirSync(path.join(dir, "core", "scripts"), { recursive: true });
+  fs.copyFileSync(fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), path.join(dir, "core", "scripts", "tool-hooks.mjs"));
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at 0000000000000000000000000000000000000000, copied whole under core/\n\n| Slot | Fill |\n| --- | --- |\n| *quick check* | \`grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }\` |\n`);
+  fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
+  for (const f of [".codex/hooks.json", ".kiro/hooks/work-saved.json"]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), "{}\n"); }
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Rules\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 1;\n");
+  git(tmp, "init", "-q", "--bare", "-b", "main", `${remote}-${name}`);
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "the project");
+  git(dir, "remote", "add", "origin", `${remote}-${name}`);
+  git(dir, "push", "-q", "-u", "origin", "main");
+  return dir;
+}
+
+let session = 0;
+for (const [tool, t] of Object.entries(TOOLS)) {
+  const dir = project(tool.replace(/ /g, "-").toLowerCase());
+  const run = (h, input, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}), ...more } });
+  const id = `s${++session}`;
+  const editOf = file => t.editTool === "apply_patch" ? { command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` } : t.editTool === "fs_write" ? { path: path.join(dir, file) } : { file_path: path.join(dir, file) };
+  const edit = file => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: editOf(file) });
+  const stop = (active = false) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active });
+
+  // the stop: nothing edited in the session, nothing run, even where the check would fail
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
+  let r = stop();
+  ok(r.status === 0 && !r.stderr, `${tool}: at a stop with no edit of the session's, the quick check is not run`, `${r.status} ${r.stderr}`);
+  // the edit guard: an ordinary file goes through; a protected one is asked once, then goes through
+  r = edit("app.js");
+  ok(r.status === 0 && !r.stderr, `${tool}: an edit of a file no rule protects goes through`, `${r.status} ${r.stderr}`);
+  r = edit("AGENTS.md");
+  ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.stderr) && /make the same edit again/.test(r.stderr), `${tool}: the first edit of a protected file is refused, saying why and how to go on`, `${r.status} ${r.stderr}`);
+  r = edit("AGENTS.md");
+  ok(r.status === 0, `${tool}: the same edit made again goes through`, `${r.status} ${r.stderr}`);
+  r = edit(".github/workflows/x.yml");
+  ok(r.status === 2 && /\.github\/workflows\/x\.yml/.test(r.stderr), `${tool}: another protected file is asked on its own`, `${r.status} ${r.stderr}`);
+  // (a folder of marks others can write is not taken: the hook keeps its marks under the user's home instead)
+  const shared = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`);
+  if (process.getuid) {
+    fs.chmodSync(shared, 0o777);
+    r = edit("SECURITY.md");
+    ok(r.status === 2 && fs.readdirSync(path.join(home, ".cache", "agent-core-hooks")).length > 0, `${tool}: where the folder of marks is open to others, the marks go under the user's home and the guard still asks`, `${r.status} ${r.stderr}`);
+    // (and where no folder of marks can be kept at all, the guard asks every time, naming the mend, never passes)
+    const cache = path.join(home, ".cache", "agent-core-hooks"), own = path.join(dir, ".git", "core-hooks");
+    fs.renameSync(cache, `${cache}.aside`);
+    fs.writeFileSync(cache, "");
+    fs.writeFileSync(own, "");
+    const twice = [edit("SECURITY.md"), edit("SECURITY.md")];
+    ok(twice.every(x => x.status === 2 && /could keep no mark/.test(x.stderr)), `${tool}: where no mark can be kept anywhere, a protected file's edit is refused every time, saying why`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+    const unnamed = () => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: {} });
+    const blind = [unnamed(), unnamed()];
+    ok(blind.every(x => x.status === 2 && /could keep no mark/.test(x.stderr)), `${tool}: and so is an edit that names no file`, blind.map(x => `${x.status} ${x.stderr}`).join(" / "));
+    fs.rmSync(own);
+    r = edit("SECURITY.md");
+    ok(r.status === 2 && /is a protected file/.test(r.stderr) && fs.statSync(own).isDirectory(), `${tool}: the checkout's own git folder keeps the marks where nothing else can`, `${r.status} ${r.stderr}`);
+    fs.rmSync(own, { recursive: true });
+    fs.rmSync(cache);
+    fs.renameSync(`${cache}.aside`, cache);
+    fs.chmodSync(shared, 0o700);
+    // (nor is a link in its place, never written through; nor, where the test can make one, a folder of another user's)
+    const linked = path.join(tmp, `linked-${id}`), before = fs.readdirSync(shared).length;
+    fs.renameSync(shared, `${shared}.aside`);
+    fs.mkdirSync(linked, { mode: 0o700 });
+    fs.symlinkSync(linked, shared);
+    r = edit("docs/threat-model.md");
+    ok(r.status === 2 && fs.readdirSync(linked).length === 0, `${tool}: a link in the folder of marks' place is never written through, and the guard still asks`, `${r.status} ${r.stderr}`);
+    fs.rmSync(shared);
+    fs.renameSync(`${shared}.aside`, shared);
+    if (process.getuid() === 0) {
+      fs.chownSync(shared, 65534, 65534);
+      r = edit("REVIEW.md");
+      ok(r.status === 2 && fs.readdirSync(shared).length === before, `${tool}: nor a folder another user owns`, `${r.status} ${r.stderr}`);
+      fs.chownSync(shared, 0, 0);
+    }
+  }
+  // the stop, now that the session edited: a failing check keeps the reply going, once for the same work
+  r = stop();
+  ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.stderr) && /the quick check failed/.test(r.stderr), `${tool}: a failing quick check keeps the reply going, its output given`, `${r.status} ${r.stderr}`);
+  r = stop(true);
+  ok(r.status === 0, `${tool}: ending again with nothing changed goes through`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
+  r = stop(true);
+  ok(r.status === 2, `${tool}: changed work that still fails keeps it going again`, `${r.status} ${r.stderr}`);
+  git(dir, "checkout", "-q", "--detach");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a detached head, a fork's read as data say, the quick check is never run`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "-b", "scratch", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "a fork's work");
+  git(dir, "fetch", "-q", dir, "scratch:fork-head"); // (a head fetched into a branch, as a fork's pull request is read)
+  git(dir, "checkout", "-q", "--detach");
+  git(dir, "branch", "-q", "-D", "scratch");
+  git(dir, "checkout", "-q", "fork-head");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a branch a fetch made, a fork's head say, the quick check is never run either`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "-b", "pr-head", "main");
+  git(dir, "config", "branch.pr-head.remote", "origin");
+  git(dir, "config", "branch.pr-head.merge", "refs/pull/7/head");
+  r = stop(true);
+  ok(r.status === 0 && /Not run/.test(r.stdout), `${tool}: nor on one tracking a pull request's head`, `${r.status} ${r.stdout} ${r.stderr}`);
+  const made = [["mine", "fork-head"], ["tracks", "--track", "fork-head"], ["elsewhere", "main"]].map(([b, ...from]) => {
+    git(dir, "checkout", "-q", "-b", b, ...from);
+    if (b === "elsewhere") git(dir, "config", "branch.elsewhere.remote", "other");
+    return stop(true);
+  });
+  git(dir, "checkout", "-q", "--detach", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "a pull request's work");
+  git(dir, "push", "-q", "origin", "HEAD:refs/pull/5/head");
+  git(dir, "config", "--add", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*");
+  git(dir, "fetch", "-q", "origin");
+  git(dir, "switch", "-q", "--no-track", "-c", "from-pr", "origin/pr/5");
+  made.push(stop(true));
+  ok(made.every(x => x.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(x.stdout)), `${tool}: nor on a branch made from a fetched head, one tracking it, one tracking another remote, or one made from a pull request's head fetched under origin`, made.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
+  git(dir, "config", "--unset", "remote.origin.fetch", "pull");
+  git(dir, "checkout", "-q", "--detach", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "another remote's work");
+  git(dir, "update-ref", "refs/remotes/other/side", "HEAD");
+  git(dir, "switch", "-q", "--no-track", "-c", "from-other", "other/side");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made, tracking nothing, from another remote's branch`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "update-ref", "-d", "refs/remotes/other/side");
+  git(dir, "checkout", "-q", "--detach", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "a head set by hand");
+  git(dir, "-c", "core.logAllRefUpdates=false", "update-ref", "refs/remotes/origin/unlogged", "HEAD");
+  git(dir, "switch", "-q", "--no-track", "-c", "from-unlogged", "origin/unlogged");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made from a ref of origin's that keeps no log`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "update-ref", "-d", "refs/remotes/origin/unlogged");
+  git(dir, "update-ref", "-d", "refs/remotes/origin/pr/5");
+  git(dir, "fetch", "-q", "origin", "refs/pull/5/head:refs/remotes/origin/by-hand"); // (a pull request's head under a branch's name)
+  git(dir, "switch", "-q", "--no-track", "-c", "from-hand", "origin/by-hand");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made from a pull request's head fetched by hand under a name of origin's branches`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "-b", "own", "main");
+  git(dir, "commit", "-q", "-m", "the session's own", "--", "app.js");
+  r = stop();
+  ok(r.status === 2 && /the quick check failed/.test(r.stderr), `${tool}: while on a branch of its own with work not yet on main, it is run`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "main");
+  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own", "from-pr", "from-hand", "from-other", "from-unlogged");
+  fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
+  r = stop(true);
+  ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
+  // (the branch cannot change the command: main's manifest is read, never the working tree's)
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), "| *quick check* | `touch BRANCH-RAN; exit 1` |\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 3;\n");
+  r = stop();
+  ok(r.status === 0 && !fs.existsSync(path.join(dir, "BRANCH-RAN")), `${tool}: the quick check is main's, never the branch's`, `${r.status} ${r.stderr}`);
+  git(dir, "checkout", "-q", "--", "core-manifest.md");
+
+  // the commit scan
+  const commit = (command, more = {}) => run(t.commit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command } }, more);
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.writeFileSync(path.join(dir, "config.js"), `export const token = "${key}";\n`);
+  git(dir, "add", "config.js");
+  r = commit("git status");
+  ok(r.status === 0, `${tool}: a command that commits nothing is not read`, `${r.status} ${r.stderr}`);
+  r = commit("git commit -m 'the config'");
+  ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(key), `${tool}: a commit adding a secret is refused, naming the file and line, never the secret`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "config.js");
+  r = commit("git add -A && git commit -m 'the config'");
+  ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and where a file git does not track yet is staged in the same call`, `${r.status} ${r.stderr}`);
+  const app = fs.readFileSync(path.join(dir, "app.js"), "utf8");
+  fs.writeFileSync(path.join(dir, "app.js"), `${app}export const t = "${key}";\n`);
+  r = commit("git commit -am 'the app'");
+  ok(r.status === 2 && /app\.js:2 holds a GitHub token/.test(r.stderr), `${tool}: and where it lies in a tracked change not staged, which a commit of all or of its path takes`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "app.js"), app);
+  fs.writeFileSync(path.join(dir, "config.js"), "export const token = process.env.TOKEN;\n");
+  git(dir, "add", "config.js");
+  r = commit("git -c core.quotepath=off commit -m 'the config'");
+  ok(r.status === 0, `${tool}: the same commit without it goes through`, `${r.status} ${r.stderr}`);
+  fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "back\\slash"), { recursive: true });
+  const spaced = path.join(home, "a b");
+  fs.mkdirSync(spaced, { recursive: true });
+  const away = [["GIT_INDEX_FILE=.git/other git commit -m x", /names GIT_INDEX_FILE/], ["export GIT_DIR=elsewhere/.git; git commit -m x", /names GIT_DIR/],
+    ["git --git-dir=elsewhere/.git commit -m x", /names --git-dir/], ["git --work-tree ../elsewhere commit -m x", /names --work-tree/], [`git -C ${home} commit -m x`, /names a folder outside the project's repository/],
+    [`cd ${home} && git commit -m x`, /names a folder outside/], [`{ pushd ${home}; git commit -m x; }`, /names a folder outside/], [`git -C "${spaced}" commit -m x`, /names a folder outside/],
+    ["git --git-dir 'elsewhere dir/.git' commit -m x", /names --git-dir/], ["cd ~ && git commit -m x", /names a folder outside/], ["cd && git commit -m x", /names a folder outside/],
+    [`git -C sub commit -m a && git -C ${home} commit -m b`, /names a folder outside/], ["git -c core.worktree=../elsewhere commit -am x", /names core\.worktree/],
+    ["git --config-env=CORE.WORKTREE=WHERE commit -am x", /names core\.worktree/], ["git commit -m a; git --work-tree=.. commit -m b", /names --work-tree/],
+    ["git --config-env core.worktree=WHERE commit -am x", /names core\.worktree/],
+    [`cd ${home} || cd ${dir}; git commit -m x`, /names moves before a commit/], [`cd ${home}; (cd ${dir}); git commit -m x`, /names moves before a commit/],
+    [`cd ${home} && git -C ${dir} commit -m x`, /names a folder outside/], ["cd sub; cd ..; git commit -m x", /names moves before a commit/], ["cd sub & cd .. && git commit -m x", /names moves before a commit/],
+    [`sudo -D ${home} git commit -m x`, /names sudo --chdir/], ["find . -execdir git commit -m x \;", /names -execdir/], ["git submodule foreach git commit -am x", /names submodule foreach/],
+    ["CDPATH=/x; cd sub && git commit -m x", /names CDPATH/],
+    [`git -C ${home}/a\\ b commit -m x`, /names a folder outside/], ['git -C "sub;x" commit -m x', /names a quote or a backslash/],
+    ["pushd sub; popd; git commit -m x", /names popd/], ["cd -P - && git commit -m x", /names a move to the folder before/], ["pushd +1 && git commit -m x", /names a move to the folder before or to one of pushd's stack/], ["git {commit,-m,x}", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["$'gi\\x74' commit -m x", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["if true; then {git,commit} -m x; fi", /the shell builds/], ["env {git,commit,-m,x}", /the shell builds/], ["sudo -u root {git,commit,-m,x}", /the shell builds/], ["A=1 {git,commit,-m,x}", /the shell builds/], ["/usr/bin/gi[t] commit -m x", /the shell builds/], ["nohup /usr/bin/g?t commit -m x", /the shell builds/], ["cd - && git commit -m x", /names a move to the folder before/], [`env -C ${home} git commit -m x`, /names env --chdir/],
+    ['bash -lc "git commit -m x"', /names bash -c/], ["sh -c 'git commit -am x'", /names sh -c/], [`watch 'cd ${home}; git commit -m x'`, /names a quote or a backslash/],
+    [`\\cd ${home} && \\git commit -m x`, /names a folder outside/], ["GIT_DIR+=x git commit -m x", /names GIT_DIR,/], ["git $'\\x63ommit' -m x", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["git -C {sub,elsewhere} commit -m x", /the shell builds/], ["cd $'\\x2e\\x2e/\\x2e\\x2e' && git commit -m x", /or a folder a move takes, that the shell builds/], ["pushd {sub,..} && git commit -m x", /the shell builds/],
+    [`cd ${home} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd elsewhere && git commit -m x"', /names a quote or a backslash/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],
+    [`source <(echo 'cd ${home}'); git commit -m x`, /names source/], [`if true; then . <(echo 'cd ${home}'); fi; git commit -m x`, /names \./],
+    ["git -c alias.ci=commit ci -m x", /names an alias set in the command/], ["git --config-env=Alias.ci=WHERE ci -m x", /names an alias/]];
+  const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
+  r = commit(`git -C sub commit -m x && git -C ${dir} -C sub commit -m x && git commit -m "a; b" && env A=1 git -C sub commit -m x && git -C "back\\slash" commit -m x && git commit -m a\\;b && cd sub && git commit -m x && cd .. && git commit -m x`);
+  const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
+  const outside = run(t.commit, { session_id: id, cwd: home, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git commit -m x" } });
+  ok(!refused.length && r.status === 0 && up.status === 0 && outside.status === 2 && /names a folder outside/.test(outside.stderr), `${tool}: a commit whose command points git at another repository, index or folder in its own words, or that runs outside the project's repository (the shell's folder, a cd, a pushd or a -C, a quoted path with a space too), in any of its commits, is refused, saying its mend; one moving into the project's own repository is not`, `${refused.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${r.status} ${r.stderr} ${up.status} ${up.stderr} ${outside.status} ${outside.stderr}`);
+  // (a link in the project to a folder of another repository: its `..` is that repository to git's -C, the project to a cd)
+  const linkTo = path.join(home, `o-${id}`);
+  fs.mkdirSync(path.join(linkTo, "sub"), { recursive: true });
+  git(linkTo, "init", "-q");
+  fs.symlinkSync(path.join(linkTo, "sub"), path.join(dir, "l"));
+  const linked = [commit("git -C l/.. commit -m x"), commit("cd -P l/.. && git commit -m x"), commit(`git -C ${dir}/l/.. commit -m x`)], plain = commit("cd sub/.. && git -C sub/.. commit -m x");
+  fs.rmSync(path.join(dir, "l"));
+  ok(linked.every(x => x.status === 2 && /names a folder a link and a `\.\.` lead to two ways/.test(x.stderr)) && plain.status === 0, `${tool}: a commit in a folder a link and a .. lead to two ways is refused, saying why; a .. with no link goes through`, `${linked.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${plain.status} ${plain.stderr}`);
+  const loose = commit("git status; (cd sub && git commit -m x)"), cdpath = commit("cd sub && git commit -m x", { CDPATH: home });
+  ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr), `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused`, `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr}`);
+  r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
+  const spelt = commit(`echo ${"a ".repeat(40_000)}; git c\\o''mm\\\nit -m x`);
+  ok(r.status === 2 && /longer than the 64 KB the hook reads/.test(r.stderr) && /git commit -F/.test(r.stderr) && spelt.status === 2 && /longer than the 64 KB/.test(spelt.stderr), `${tool}: a commit in a command longer than the hook reads in its time is refused, saying its mend, however the word is spelt with quotes and backslashes`, `${r.status} ${r.stderr.slice(0, 300)} ${spelt.status} ${spelt.stderr.slice(0, 300)}`);
+  // (a chain of commits, each moving on the way, refused in a moment where it passes the folders the hook checks, and
+  // one under it, its folders the same, checked each once)
+  const chain = n => ({ cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: `${"cd . && git commit -m x && ".repeat(n)}true` } }), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) }, timeout: 10_000 });
+  const many = spawnSync("bash", ["-c", commandOf(t.commit)], chain(2_000)), some = spawnSync("bash", ["-c", commandOf(t.commit)], chain(32));
+  const spread = commit(`${Array.from({ length: 40 }, (_, i) => `cd x${i} && cd ..`).join(" && ")} && git commit -m x`);
+  ok(many.status === 2 && /more commits, or moves through more folders, than the 32 the hook checks/.test(many.stderr) && /fewer commits and moves/.test(many.stderr) && some.status === 0 && !some.signal && spread.status === 2 && /more commits, or moves through more folders/.test(spread.stderr), `${tool}: a command of more commits or folders than the hook checks in its time is refused in a moment, saying its mend; one of as many as it checks goes through`, `${many.status} ${many.signal} ${many.stderr.slice(0, 300)} ${some.status} ${some.signal} ${some.stderr.slice(0, 300)} ${spread.status} ${spread.stderr.slice(0, 300)}`);
+  const other = path.join(dir, ".git", "other-index");
+  fs.writeFileSync(path.join(dir, "held.js"), `export const k = "${key}";\n`);
+  execFileSync("git", ["read-tree", "HEAD"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
+  execFileSync("git", ["add", "held.js"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
+  r = commit("git commit -m x", { GIT_INDEX_FILE: other });
+  ok(r.status === 2 && /held\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: an index the session's environment already names is the one read, as the session's own commit takes it`, `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "held.js"));
+  fs.rmSync(other);
+  const term = ["Zeb", "ulon"].join("");
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  const wide = ["Z", "\u00f8", "rbel"].join(""); // (a term git would write as octal escapes, quoting the path)
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n${wide}\n`);
+  fs.writeFileSync(path.join(dir, "notes.md"), `# Notes\n\nWritten for ${term.toLowerCase()}.\n`);
+  r = commit("git commit -am 'notes'");
+  ok(r.status === 0, `${tool}: a file git does not track yet is not read, even by a commit of all`, `${r.status} ${r.stderr}`);
+  git(dir, "add", "notes.md");
+  r = commit("git commit -m 'notes'");
+  ok(r.status === 2 && /notes\.md:3 holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: a personal term from the owner's file is refused, never named`, `${r.status} ${r.stderr}`);
+  r = commit(`git commit -m 'for ${term}'`);
+  ok(r.status === 2 && /the command itself/.test(r.stderr), `${tool}: and so is one in the command's message`, `${r.status} ${r.stderr}`);
+  r = commit(`git commit -m $'\\x${key.charCodeAt(0).toString(16)}${key.slice(1)}'`);
+  ok(r.status === 2 && /the command itself \(its message, say\) holds a GitHub token/.test(r.stderr), `${tool}: and a secret spelt in a $'…' quote's codes, as the shell writes it`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "notes.md");
+  fs.writeFileSync(path.join(dir, `for-${term}.md`), `${key}\n`);
+  git(dir, "add", `for-${term}.md`);
+  r = commit("git commit -m 'x'");
+  ok(r.status === 2 && /a file whose path holds one too, not named here,:1 holds a GitHub token/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: a file whose path holds a term is not named`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", `for-${term}.md`);
+  fs.rmSync(path.join(dir, `for-${term}.md`));
+  git(dir, "config", "core.quotePath", "true"); // (git's default: a letter outside ASCII written as octal escapes)
+  for (const [odd, named] of [[`for-${wide}.md`, false], ['say "so".md', true]]) {
+    fs.writeFileSync(path.join(dir, odd), `${key}\n`);
+    git(dir, "add", odd);
+    r = commit("git commit -m 'x'");
+    ok(r.status === 2 && (named ? r.stderr.includes(`${odd}:1 holds a GitHub token`) : /a file whose path holds one too, not named here,:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(wide) && !r.stderr.includes("\\303")), named ? `${tool}: a path git quotes is named as it is` : `${tool}: a path holding a term outside ASCII is not named either, escaped or not`, `${r.status} ${r.stderr}`);
+    git(dir, "rm", "-q", "--cached", odd);
+    fs.rmSync(path.join(dir, odd));
+  }
+  r = commit("git commit -m 'x'", { GIT_AUTHOR_NAME: `${term} T` });
+  ok(r.status === 2 && /as the author or committer holds a personal term/.test(r.stderr), `${tool}: and so is one in the name git will write, from wherever git takes it`, `${r.status} ${r.stderr}`);
+  // (a holder's name in LICENSE's one copyright line is floor rule 11's exception; four in a NOTICE are not)
+  fs.writeFileSync(path.join(dir, "LICENSE"), `${C} 2026 ${term}\n`);
+  git(dir, "add", "LICENSE");
+  r = commit("git commit -m 'licence'");
+  ok(r.status === 0, `${tool}: a holder's name in LICENSE's copyright line is no fault, as personal-terms.yml reads it`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", "LICENSE");
+  fs.rmSync(path.join(dir, "LICENSE"));
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
+  git(dir, "add", "NOTICE");
+  r = commit("git commit -m 'notice'");
+  ok(r.status === 2 && /NOTICE:2 holds a personal term/.test(r.stderr), `${tool}: four copyright lines in a NOTICE are no longer its shape, so a term there is refused`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", "NOTICE");
+  // (nor where only the working tree's copy has a fourth, which a commit of all takes)
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2026 ${term}\n`);
+  git(dir, "add", "NOTICE");
+  fs.appendFileSync(path.join(dir, "NOTICE"), [2, 3, 4].map(n => `Copyright 202${n} ${term}\n`).join(""));
+  r = commit("git commit -am 'notice'");
+  ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the working tree's copy has four, the index's one`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
+  // (nor where only the index's copy has a fourth, which a commit of what is staged takes)
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
+  git(dir, "add", "NOTICE");
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2021 ${term}\n`);
+  r = commit("git commit -m 'notice'");
+  ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the index's copy has four, the working tree's one`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
+  fs.rmSync(path.join(dir, "NOTICE"));
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 2 && /could not read the owner's file of personal terms \(\$XDG_CONFIG_HOME\/agent-core\/personal-terms/.test(r.stderr) && !r.stderr.includes(home), `${tool}: a terms file that cannot be read is refused once, saying so, the home folder not spelt out`, `${r.status} ${r.stderr}`);
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 0, `${tool}: and the same call made again goes through`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "big.js"), `${"const a = 1;\n".repeat(150_000)}export const token = "${key}";\n`);
+  git(dir, "add", "big.js");
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 2 && /big\.js:150001 holds a GitHub token/.test(r.stderr), `${tool}: while the terms cannot be read, a secret is still refused, every time, in a large diff too`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", "big.js");
+  fs.rmSync(path.join(dir, "big.js"));
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+}
+
+// How each hook fails, the same for every tool's command (Claude Code's run here): a safety hook refuses once what it
+// cannot read, then lets the same call through; a hook of quality lets the reply end where the fault is the core's.
+{
+  const dir = project("faults"), id = "faults";
+  const t = TOOLS["Claude Code"];
+  const raw = (h, text, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, ...more } });
+  const run = (h, input, more) => raw(h, JSON.stringify(input), more);
+  const stop = (active = false, more = {}) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active }, more);
+  const commit = command => run(t.commit, { session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command } });
+  const quick = row => { fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${"0".repeat(40)}, copied whole under core/\n\n${row}`); git(dir, "commit", "-q", "-am", "the check"); git(dir, "push", "-q", "origin", "main"); };
+  const change = n => fs.writeFileSync(path.join(dir, "app.js"), `export const a = ${n};\n`);
+  let r;
+  for (const h of ["edit", "commit"]) {
+    const twice = [raw(t[h], "not json"), raw(t[h], "not json")];
+    ok(twice[0].status === 2 && /could not read what the tool passed it/.test(twice[0].stderr) && twice[1].status === 0, `a ${h} hook refuses once an input it cannot read, then lets the same call through`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  }
+  const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
+  const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
+  ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const nameless = { cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "AGENTS.md") } };
+  const days = [run(t.edit, nameless), run(t.edit, nameless)];
+  ok(days[0].status === 2 && days[1].status === 0, "where the tool names no session, a protected file is still asked once", days.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const other = project("other");
+  r = raw(t.edit, "not json", { CLAUDE_PROJECT_DIR: other });
+  ok(r.status === 2, "an input it cannot read is asked once in each project, not once on the machine", `${r.status} ${r.stderr}`);
+  // (a path through a link is the file it opens: the project reached through one, or a link inside it to a rule file)
+  fs.symlinkSync(dir, path.join(tmp, "via-link"));
+  fs.symlinkSync("AGENTS.md", path.join(dir, "notes.md"));
+  const linked = [path.join(tmp, "via-link", "SECURITY.md"), path.join(dir, "notes.md")].map((file, n) => run(t.edit, { session_id: `${id}-link-${n}`, cwd: dir, tool_name: "Edit", tool_input: { file_path: file } }));
+  ok(/SECURITY\.md is a protected file/.test(linked[0].stderr) && /AGENTS\.md is a protected file/.test(linked[1].stderr), "an edit through a link is guarded as the file it reaches", linked.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.rmSync(path.join(dir, "notes.md"));
+  // (a link to a protected path not made yet: a write through it would make it)
+  fs.symlinkSync("docs/AGENTS.md", path.join(dir, "later.md"));
+  fs.symlinkSync(".github", path.join(dir, ".gh"));
+  const dangling = ["later.md", ".gh/workflows/x.yml"].map((file, n) => run(t.edit, { session_id: `${id}-dangling-${n}`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, file) } }));
+  ok(/docs\/AGENTS\.md is a protected file/.test(dangling[0].stderr) && /\.github\/workflows\/x\.yml is a protected file/.test(dangling[1].stderr), "an edit through a link to a protected file not made yet is guarded as that file", dangling.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.rmSync(path.join(dir, "later.md"));
+  fs.rmSync(path.join(dir, ".gh"));
+  // (and its target read from where its folder really lies, never from the folder's name: d -> x/y, x/y/L -> ../../...)
+  fs.mkdirSync(path.join(dir, "x", "y"), { recursive: true });
+  fs.symlinkSync(path.join("..", "..", ".github", "workflows", "w.yml"), path.join(dir, "x", "y", "L"));
+  fs.symlinkSync(path.join("x", "y"), path.join(dir, "d"));
+  r = run(t.edit, { session_id: `${id}-through`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "d", "L") } });
+  ok(r.status === 2 && /\.github\/workflows\/w\.yml is a protected file/.test(r.stderr), "a dangling link reached through a linked folder is guarded as the file a write would make", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "d"));
+  fs.rmSync(path.join(dir, "x"), { recursive: true });
+  r = run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(tmp, "elsewhere", "AGENTS.md") } });
+  ok(r.status === 0 && !r.stderr, "a file outside the project is not the project's to guard", `${r.status} ${r.stderr}`);
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.writeFileSync(path.join(dir, "big.bin"), `${"x".repeat(4 * 1024 * 1024)}\n${key}\n`);
+  fs.writeFileSync(path.join(dir, "nul.bin"), `\0${key}\n`);
+  r = commit("git add -A && git commit -m x");
+  ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "big.bin"));
+  fs.rmSync(path.join(dir, "nul.bin"));
+  // (many copyright lines, in any file or in a NOTICE, are read in a moment, never past the hook's time unscanned)
+  const holders = Array.from({ length: 20_000 }, (_, n) => `${C} 2026 Holder ${n}`).join("\n");
+  fs.writeFileSync(path.join(dir, "many.txt"), `${holders}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `${holders}\n`);
+  git(dir, "add", "many.txt", "NOTICE");
+  r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git commit -m many" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  ok(r.status === 0 && !r.signal, "twenty thousand copyright lines, in a file and in a NOTICE, are read well within the hook's time", `${r.status} ${r.signal} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "many.txt", "NOTICE");
+  fs.rmSync(path.join(dir, "many.txt"));
+  fs.rmSync(path.join(dir, "NOTICE"));
+  // (a diff git cannot give, its index broken, is refused once, then goes through)
+  const index = path.join(dir, ".git", "index");
+  fs.copyFileSync(index, `${index}.aside`);
+  fs.writeFileSync(index, "not an index");
+  const broken = [commit("git commit -m broken"), commit("git commit -m broken")];
+  ok(broken[0].status === 2 && /could not read what this commit adds/.test(broken[0].stderr) && broken[1].status === 0, "a commit whose diff cannot be read is refused once, then goes through", broken.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.renameSync(`${index}.aside`, index);
+  if (process.platform !== "win32") {
+    // (a pipe in the terms file's place never holds the hook: it is no file, so it is refused once, saying so)
+    fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+    execFileSync("mkfifo", [path.join(home, "agent-core", "personal-terms")]);
+    r = commit("git commit --allow-empty -m 'piped'");
+    ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
+    fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  }
+  // (nor does a terms file past 1 MB: it is refused once as one it cannot read)
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), "filler\n".repeat(200_000));
+  r = commit("git commit --allow-empty -m 'large terms'");
+  ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a terms file past 1 MB is refused once, never read whole", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  quick("No row names the quick check.\n");
+  r = stop();
+  ok(r.status === 0 && /main names no quick check/.test(r.stdout), "a stop where main names no quick check lets the reply end, saying why", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `no-such-command-of-the-core` |\n");
+  r = stop();
+  ok(r.status === 0 && /was not found here/.test(r.stdout), "one whose command is not found lets it end, saying why", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `(sleep 2; touch LATE) & sleep 30` |\n");
+  r = stop(false, { AGENT_CORE_QUICK_SECONDS: "1" });
+  spawnSync("sleep", ["3"]);
+  ok(r.status === 0 && /ran past 1 seconds/.test(r.stdout) && !fs.existsSync(path.join(dir, "LATE")), "one past its time lets it end, saying why, and nothing it started outlives it", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `kill -KILL $$` |\n");
+  change(5);
+  r = stop();
+  ok(r.status === 0 && /was ended by SIGKILL/.test(r.stdout), "one ended by a signal of its own lets it end, naming the signal, not the time", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `head -c 20000000 /dev/zero` |\n");
+  change(6);
+  r = stop();
+  ok(r.status === 0 && /printed more than 16 MB/.test(r.stdout), "one that prints past 16 MB lets it end, saying so", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `date +%s%N > out.log; exit 1` |\n");
+  r = stop();
+  const again = stop(true);
+  ok(r.status === 2 && again.status === 0, "a check that writes a file each run traps no session: ending again with nothing changed since it ran goes through", `${r.status} / ${again.status} ${again.stderr}`);
+  quick("| *quick check* | `exit 1` |\n");
+  const kept = [1, 2, 3].map(n => { change(n + 10); return stop(true); });
+  ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
+}
+
+// The parts, read alone.
+ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
+  "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
+ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null) && protectedPath("scripts/tool-hooks.mjs", null),
+  "the copy where the manifest names it, and every file in the core itself");
+ok(protectedPath("fl/security.md", "Floor copy: fl/\n") && protectedPath("Agents.md", "") && protectedPath(".GitHub/workflows/x.yml", "") && protectedPath("CHECKS/Licences.json", ""),
+  "the floor's own copy, and each protected file in letters of either case, as a system that ignores case opens it");
+// (the copies as core-path.mjs reads them, and the checks' configs as the kit's SECURITY.md names them)
+const manifests = [`Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/\nFloor copy: fl/ (the floor)\n`, `Core: ${CORE}, carried by lib/ under lib/core/\n`, "no line\n", `Core: ${CORE}, carried by lib/ under ../x/\n`, `Core: ${CORE} at ${"b".repeat(40)}, copied whole under a/node_modules/\n`];
+ok(manifests.every(m => { const c = copiesOf(m), read = readCore(m); return c.core === (read.wrong ? "core/" : read.path) && c.floor === floorCopyIn(m); }), "the copies read as core-path.mjs reads them");
+const kit = fs.readFileSync(fileURLToPath(new URL("../setup/template/SECURITY.md.tmpl", import.meta.url)), "utf8");
+const named = [...new Set(kit.match(/checks\/[\w.-]+\.json/gu))];
+ok(named.length >= 7 && named.every(f => protectedPath(f, "") && CHECK_FILES.includes(f)), "every check's config the kit's SECURITY.md names is protected", named.join(" "));
+const link = `https://claude.ai/code/session_01${"Ab3".repeat(7)}c`;
+ok(found(`Claude-Session: ${link}`, ["ab3"]) === null && found(`see ${link}x for ab3`, ["ab3"]) === "a personal term" && found(["AKIA", "ABCDEFGH12345678"].join(""), []) === "an AWS access key",
+  "a session's id in a whole link to it holds no term, as personal-terms.yml reads it; the rest is read; an AWS key found");
+ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/NOTICE", ` ${C} (c) 2025-2026 Holder `, "lib/core/") && !heldLine("LICENSE", `${C} 2026 a@b.example`) && !heldLine("docs/LICENSE", `${C} 2026 Holder`) && !heldLine("LICENSE", "Some Holder wrote this")
+  && !heldLine("NOTICE", `${C} 2026 Holder`, "core/", [`A work\n${C} 2026 Holder\n`, `A work\n${C} 2026 A\n${C} 2026 B\n${C} 2026 C\n${C} 2026 Holder\n`]),
+  "a copyright line of LICENSE or NOTICE, at the root or in the copy, alone goes unread for the terms, and only in a file of one to three");
+ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
+ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
+  && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
+ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
+  "the terms read as the secret is; a key's published form found");
+
+const slow = `git${"\t-C\t--=!".repeat(5000)}`;
+ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
+  && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
+  && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
+  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === null
+  && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
+  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
+  "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
+{
+  // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
+  // or where it could not be git, it is no commit)
+  const built = commitOf("git {commit,-m,x}").named;
+  const named = ["watch -n1 {git,commit,-m,x}", "strace -f {git,commit,-m,x}", "flock /tmp/l /usr/bin/gi[t] commit -m x", "find . -exec /usr/bin/gi[t] commit -m x {} +",
+    "if /usr/bin/gi[t] commit -m x; then :; fi", "until {git,commit} -m x; do :; done", "while {git,commit} -m x", "elif {git,commit} -m x", "unbuffer $'gi\\x74' commit -m x",
+    "watch {f..h}it commit", "watch {a,{git,b}} commit", "watch {x,/usr/bin/git} commit", "watch g{i,o}t commit", "watch GI? commit", "watch *", "watch g?t.EXE commit", "watch git-co[m]mit -m x", "watch g[]i]t commit", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}",
+    "env {git,commit,-m} git", "strace -f {git,commit,-m} git", "flock /tmp/l {git,commit,-m} git", "env {git,commit,-m,x} -- git", "git bisect run {git,commit,-m,x}", "git bisect run /usr/bin/gi[t] commit -m x", "if {a,b}; then :; fi", "elif {a,b}; then :; fi", "while {a,b}; do :; done", "until {a,b}; do :; done"];
+  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*", "watch gi{,x}", "echo run {git,x}", "echo bisect x {git,y}"];
+  const wrong = [...named.filter(c => commitOf(c)?.named !== built), ...none.filter(c => commits(c))];
+  ok(!wrong.length && commitOf("/usr/lib/git-core/git-commit -m x")?.named === null && commitOf('"C:\\Git\\bin\\GIT-COMMIT.EXE" -m x')?.named === null && !commits("C:\\Git\\bin\\git.exe commit")
+    && commitOf('"C:\\Git\\bin\\git.exe" commit -m x')?.named === null,
+    "a word the shell builds that could be git, after any command but one that only touches data, is named; git's own commit command and a Windows path are commits", wrong.join(" | "));
+}
+{
+  // (a word the shell fills from a variable or a substitution, where git could stand, before a word that holds "commit"
+  // with no git between, is named; elsewhere it is read as before)
+  const filled = commitOf("$G commit -m x").named;
+  const named = ["G=git; ${G} commit -m x", "$(printf gi; printf t) commit -m x", "`echo git` commit -m x", "env $G commit -m x", "env $(echo git) commit",
+    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x", "git bisect run $G commit -m x",
+    "G=git C=commit; $G $C -m x", "G=git; $G commi[t] -m x", "G=git; $G $'\\x63ommit' -m x", "$G `echo commit` -m x", "env $G $(echo commit) -m x", "env $G `echo commit` -m x",
+    "echo commit -m x | xargs $G", "G=commit; git $G -m x", "C=co; git ${C}mmit -m x", "git `echo commit` -m x", "git -C sub $(echo commit) -m x", "C=commit; $(echo git) -C sub $C -m x"];
+  const plain = ['node t.mjs "$S" && git commit -m x', 'sudo -u "$U" git commit -m x', 'x=$(git rev-parse HEAD) && git commit -m "$x"', "x=`date`; git commit -m x",
+    'git commit -m "Built $(date) commit hooks"', 'git commit -m "use `x` commit"', "echo $(date) && git commit -m x", '"$S/x.sh" && git commit -m x', "echo $G commit && git commit -m x", 'node t.mjs "$S" "$T" && git commit -m x', "echo -m x | xargs git -C sub commit",
+    "git commit -m \"$(cat <<'EOF'\nfix: a\n\n(see #1) the commit hook\nEOF\n)\""];
+  const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...plain.filter(c => commitOf(c)?.named !== null)];
+  ok(/fills from a variable or a substitution/u.test(filled) && !wrong.length && !commits("$EDITOR file") && !commits("$(echo ls) x") && !commits("node $(ls) x; echo commit")
+    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("`true`; echo `date` commit") && !commits("echo `date` commit")
+    && !commits('env $G add "$F" && git status') && !commits("cat cmds | xargs $G") && !commits("ls | xargs git add") && !commits("find . | xargs grep commit")
+    && ['gh api repos/o/r/pulls/$N/commits --jq ".[].commit.message"', "gh pr view $N --json commits", "node scripts/review-record.mjs --pr $N --commit $SHA"].every(c => !commits(c))
+    && !commits("env $G 'commi?'") && !commits("env $G <(echo commit)") && !commits("echo `env $G`; git status; echo commit")
+    && !commits("echo `git`; echo commit") && !commits("echo `env $G x`; echo commit"),
+    "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
+}
+ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
+  "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
+  "parallel git {} -m x ::: commit", "parallel git status ::: a"].every(c => /`xargs` or `parallel`/u.test(commitOf(c)?.named ?? ""))
+  && !commits("ls | xargs -n1 git -C sub add") && !commits("ls | xargs -0 -n1 git add"),
+  "a git that xargs or parallel may give its command is named; one with a command of its own after an xargs with no replace string is read as any git", "");
+ok(["touch commit; find commit -maxdepth 0 -exec git {} -m x \\;", "find . -name x -ok git -C {} commit -m x \\;", "find /usr/bin/git -exec {} commit -m x \\;",
+  "find . -exec git -c a.b={} commit \\;", "touch commit; find commit -exec git -C sub {} -m x \\;",
+  'find "$D" -maxdepth 0 -exec git {} -m x \\;',
+  "find $(echo commit) -maxdepth 0 -exec git {} -m x \\;"].every(c => /^-(?:exec|ok)$/u.test(commitOf(c)?.named ?? ""))
+  && ['find "$(echo commit)" -maxdepth 0 -ok git {} -m x \\;', 'find "$(cat l)" -maxdepth 0 -exec git {} -m x \\;', 'find "x$(cat l)" -exec git -C sub {} -m x \\;', 'fd "$(cat l)" -x git {/} -m x']
+    .every(c => /substitution/u.test(commitOf(c)?.named ?? "")) && !commits('find "$(date)" -exec grep y {} \\; ; echo hi')
+  && ['F=$(echo commit); find "$F" -exec git {} -m x \\;', "fd commit -x git {} -m x", "fd commit --exec git", "fd commit -X git {/} -m x", "fdfind c --exec-batch git",
+    "fd commit -x git {/} -m x", "fd $(cat l) -x git {/} -m x", "fd `cat l` -x git {/} -m x", "fd . sub -x git -C {//} commit -m x", "fd x -x git -C sub {/} -m x", 'fd "$P" -x git -C {} commit -m x']
+    .every(c => /^(?:-exec|-x|--exec|-X|--exec-batch)$/u.test(commitOf(c)?.named ?? ""))
+  && ['find "$F" -maxdepth 0 -exec $(true) git {} -m x \\;', 'fd "$F" -x `true` git {/} -m x', 'find "$F" -exec $(true) $(true) git {} -m x \\;',
+    'find "$F" -exec `true` $(true) git {} -m x \\;', 'fd "$F" -x `true` `true` git {/} -m x', 'find "$F" -exec $(true) $E`true` git {} -m x \\;'].every(c => /after a substitution/u.test(commitOf(c)?.named ?? ""))
+  && ["fd -e js -x git add", "fd x -x git add {}", "fd -x git status && git commit -m x", "sudo -X git {} commit -m x", "node $(ls) && git commit -m '{x}'"].every(c => commitOf(c)?.named == null)
+  && ["find . -exec git add {} + && git commit -m x", "find . -name '*.js' -exec grep -l y {} \\; && git commit -m x"].every(c => commitOf(c)?.named === null)
+  && !commits('find "$(date)" -exec grep y \\; ; echo commit') && !commits('node "$(date)" {} ; echo commit'),
+  "a find's -exec or -ok, or an fd's -x or -X, that gives the path found as its command, or as git's command word or an option, is named; one that gives it past git's command word is read as any git", "");
+ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
+  && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
+  && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",
+  "the command is read as the shell reads its words too: quotes off, escapes read, a $'…' quote's codes decoded", "");
+{
+  // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by
+  // word against every later word, it took seconds)
+  const wide = `echo ${"a ".repeat(40_000)}; env ${"-i ".repeat(13_000)}git commit -m x`;
+  const reader = `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(String(m.commits(process.argv[1]))))`;
+  const read = spawnSync(process.execPath, ["-e", reader, wide], { encoding: "utf8", timeout: 3_000 });
+  ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.stderr}`);
+  // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
+  // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
+  const shapes = `[["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
+    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]].map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
+  const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
+    { encoding: "utf8", timeout: 3_000 });
+  ok(many.stdout === Array(9).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
+}
+
+// The tool table names each hook for each tool.
+const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
+ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl`[^|]* \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`${failed ? "FAIL" : "ok  "} ${count - failed} of ${count} assertions on the hooks that hold what must hold every time`);
+if (failed) process.exit(1);
