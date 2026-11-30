@@ -41,6 +41,7 @@ Not taken, each for its reason:
   player chooses to use, which are all that module governs.
 - `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, its critique or its
   checks has anything to act on here, and `scripts/screens.mjs` is held by its test alone.
+- `tasks/users-data.md`: the core's users are projects; no person uses it as a product, so it has no users' data.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
 then one release"; #322), and of `tasks/planning.md` the point on a task's release and of `tasks/cleaning.md` the reading of a project

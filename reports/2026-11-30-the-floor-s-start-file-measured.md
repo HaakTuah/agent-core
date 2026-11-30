@@ -154,3 +154,12 @@ rows above stand as measured; these three take the place of the two they change.
 | `17718e8c5c` | 206 | A PR that scripts/pure-sync.mjs, queue-only.mjs or pure-… | no: only a sync, a queue-only PR or a revert | pure-sync.mjs, queue-only.mjs, pure-revert.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
 | `b0f6abafa8` | 31 | the progress file alone;… | no: only a sync, a queue-only PR or a revert | queue-only.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
 | `8ce7d0e352` | 80 | a pure revert: one commit, the exact reverse of the newe… | no: only a revert | pure-revert.mjs, in part: the security-review status, set back by a push to `main` | candidate: a topic of reviews |
+
+## Added with #1878 (30 November 2026)
+
+Floor rule 1's line on users' data (#314), merged after this record, changes the block `a876d3be11`: its new key, put
+to the same test as the blocks above, read the same way. The row above stands as measured; this one takes its place.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `794973c083` | 170 | A secret pushed by mistake is told to the owner at once,… | yes | none | stays |
