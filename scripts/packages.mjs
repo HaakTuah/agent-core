@@ -139,7 +139,7 @@ export function npmrcOthers(text) {
 // the package list its own fields alone; each lock entry a folder of node_modules/ named in npm's name characters,
 // fetched from npm's registry at an address in its one plain form and held to its sha512, with no field but those a
 // package fetched from the registry carries, and none of those that make npm skip an entry or install it only on
-// some platforms, which the core's lock writes for its linter alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
+// some platforms, which the core's locks write for its linter and its reader of code nothing uses alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
 // npm's registry, never one that names git, a web address, a file, a folder or a tarball, which the npm that comes with the least Node
 // would fetch, and run its prepare script, whatever setting says otherwise (#654). Each fault as a line; none, [].
 export const ENTRY_FIELDS = new Set(["version", "resolved", "integrity", "license", "dev", "peer", "engines", "bin", "funding",
@@ -160,7 +160,7 @@ const plainAddress = r => { try { return /^https:\/\/registry\.npmjs\.org\//u.te
 // for the core's own mutation tool's install alone (install.mjs, #581), never for an install a copy carries, since npm
 // acts on it in place of what the packages ask. `platforms` lets an entry hold the fields that name the systems a package
 // is for (optional, os, cpu, libc), which a program built for each system has in its lock, one entry for each: given for
-// the core's own installs of such programs (its linter's, #589), where npm acts on them only to leave a package named
+// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591), where npm acts on them only to leave a package named
 // in the lock, with its address and integrity, out of one machine's install; the program then not found says so.
 export function lockFaults(list, lock, { overrides = false, platforms = false } = {}) {
   const out = [], specs = (where, o) => { for (const [n, v] of Object.entries(o ?? {})) if (!registrySpec(v)) out.push(`${where}: the spec of ${JSON.stringify(n)} is not of npm's registry: it names no version, range or tag there`); };
