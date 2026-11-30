@@ -17,6 +17,8 @@ import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { hostSays, root } from "./scratch-core.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText, readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const PIN = "a".repeat(40);
 const modules = ["roles/shared", "tasks", "tools"].flatMap(d => fs.readdirSync(path.join(root, d)).filter(n => n.endsWith(".md")));

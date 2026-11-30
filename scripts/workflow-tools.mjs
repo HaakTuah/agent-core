@@ -9,6 +9,8 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TIMEOUT = 60000; // (ms a tool may take on one file: a project's take well under one)

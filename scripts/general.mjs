@@ -30,6 +30,8 @@ import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { real, regular } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

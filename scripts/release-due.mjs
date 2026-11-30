@@ -24,6 +24,8 @@ import { TRIAL, trialAt } from "./release-trial.mjs";
 import { RELEASE } from "./releases.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LINES = 10, DAYS = 7, PAGES = 30, EVENT_PAGES = 10, CLOSES = 100;
 export const TITLE = "A release's trial is due";

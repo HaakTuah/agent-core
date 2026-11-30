@@ -24,7 +24,8 @@ import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
 import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { guardedEnv } from "./revision.mjs";
+import { guardedEnv, guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

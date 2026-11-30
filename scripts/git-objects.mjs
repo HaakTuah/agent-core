@@ -14,6 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { MessageChannel, SHARE_ENV, Worker, isMainThread, receiveMessageOnPort, workerData } from "node:worker_threads";
 import { textAt as showAt } from "./licences.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const OLDEST_KEPT = 4; // (the processes kept at once; the one asked least recently is closed)
 // (the bound `git show` was read to: a larger file is as good as unread; lowered by the variable for a test)

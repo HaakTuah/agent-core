@@ -11,6 +11,8 @@ import { execFileSync } from "node:child_process";
 import { parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (git and gh, run here and by pure-sync.mjs and attached.mjs in a clone whose head may be another's, are looked for
 // on the PATH alone, never in the folder they start in, before anything is run)

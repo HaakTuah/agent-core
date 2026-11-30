@@ -23,6 +23,8 @@ import { aRepository, parseBounded } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { coreText } from "./own-read.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const FOLDER = "inbox";
 // The two lines above an item's headings, in place of labels: its state and its sender, by the names of the labels'

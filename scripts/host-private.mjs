@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { parseBounded, unfolded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { guardedEnv } from "./revision.mjs";
+import { guardedEnv, guardProcess } from "./revision.mjs";
+guardProcess();
 
 const gh = route => { const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error(`${r.stderr || r.error || "no answer"}`.trim()); return r.stdout; };
 // (GitHub's API with no sign-in, through the machine's proxy where it names one, in a Node process of its own, since

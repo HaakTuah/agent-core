@@ -48,6 +48,8 @@ import { timeOf } from "./moment.mjs";
 import { ownerOf, plainEnv } from "./releases.mjs";
 import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LABEL = Object.keys(LIST.state).find(s => LIST.state[s].lease === true);
 export const ISSUE_TITLE = "The orchestrator's lease and hand-off";

@@ -39,6 +39,8 @@ import { asText, firstLink, leadsOut, linkedOut, logged, parseBounded } from "./
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

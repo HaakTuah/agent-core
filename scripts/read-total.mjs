@@ -22,7 +22,8 @@ import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, text
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
-import { REVISION, SAFE } from "./revision.mjs";
+import { guardProcess, REVISION, SAFE } from "./revision.mjs";
+guardProcess();
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // A file opened costs this many bytes beside its own: the call that opens it and the frame its answer comes in, about
