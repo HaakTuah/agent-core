@@ -37,7 +37,7 @@ const failure = section(MEASURES[0], [], "counted 3\nFAIL: /home/someone/agent-c
 ok(!/someone|\bat read\b/u.test(failure) && failure.includes("FAIL: <a path> cannot be read") && failure.includes("counted 3") && failure.includes("(it failed: exit code 1)"),
   "a script's failure names no path of the machine that ran it, and its stack's frames are left out (floor rules 1 and 11)", failure);
 const others = section(MEASURES[0], [], "read [/Volumes/someone/a.txt], /media/someone/b,/srv/someone/c <file:///opt/someone/d> \\\\box\\someone\\e /data/someone/f\nsee https://github.com/HaakTuah/agent-core/pull/1 and 3/4 of scripts/a.mjs", "2026-12-01").join("\n");
-ok(!/someone/u.test(others) && others.includes("https://github.com/HaakTuah/agent-core/pull/1") && others.includes("3/4 of scripts/a.mjs"),
+ok(!/someone/u.test(others) && /^see https:\/\/github\.com\/HaakTuah\/agent-core\/pull\/1 and 3\/4 of scripts\/a\.mjs$/mu.test(others),
   "a path after a bracket, a comma or file://, under a root of people's folders, of two folders or a share is given as <a path>, and a web address or a relative path is kept", others);
 ok(reviews.some(l => l.length === WIDE + "… (cut: run the command to read it whole)".length && l.endsWith("(cut: run the command to read it whole)")), "a line past its mark is cut, and says so");
 
