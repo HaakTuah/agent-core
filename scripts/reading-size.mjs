@@ -7,7 +7,11 @@
 //     own cap, scripts/size.mjs there, holds what of it every session reads, so that no sync fails a project over what
 //     the core grew, the core's core-changes/projects.md, "Nothing locks a project"; where "total" leaves room above the
 //     project's own files for more than half that copy, a note gives the mark to set);
-//   - when "past" lists a file no longer past "split" (about 50 KB).
+//   - when "past" lists a file no longer past "split" (about 50 KB);
+//   - when "reports" names where the project keeps its reports (paths, as "skip" does; #460, point 5) and a file there
+//     past the split mark is not in the baseline beside the config (reports-baseline.json), has grown or shrunk from its
+//     size there, or is listed but no longer past the mark or tracked; the baseline only shrinks against the base and is
+//     never deleted. Where none stands yet, such a file is noted only. --write-reports writes it, then only lowers it.
 // A file past "split" that the PR changes asks how a split lets someone read less (tasks/cleaning.md, "Size asks"; #469),
 // noted and never failed (#1413, point 6), unless "past" answers it, as { "mark", "why" }: a mark it has not grown a
 // quarter past, and why it stays whole or the issue of its split (a line of a mark alone that stood on the base answers
@@ -24,7 +28,7 @@
 // It checks the project it lies in (core/scripts/ there), whatever the directory it is started from; the config's own
 // path is read from that directory.
 //
-//   node core/scripts/reading-size.mjs <config>
+//   node core/scripts/reading-size.mjs <config> [--write-reports]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -49,9 +53,10 @@ const num = v => Number.isInteger(v) && v > 0, obj = o => o && typeof o === "obj
 // (a line of "past": a mark alone, as written before it took a why, or { "mark", "why" })
 const line = v => num(v) || (obj(v) && num(v.mark) && (v.why === undefined || typeof v.why === "string"));
 const shape = [num(marks.each), nums(marks.read), num(marks.total), num(marks.split), marks.past === undefined || (obj(marks.past) && Object.values(marks.past).every(line)),
-  marks.skip === undefined || Array.isArray(marks.skip) && marks.skip.every(s => typeof s === "string" && s.length)];
+  marks.skip === undefined || Array.isArray(marks.skip) && marks.skip.every(s => typeof s === "string" && s.length),
+  marks.reports === undefined || Array.isArray(marks.reports) && marks.reports.every(s => typeof s === "string" && s.length)];
 if (shape.includes(false)) {
-  console.error(`FAIL: ${MARKS} is not in the form the check reads. Mend: write it to hold "each", "total" and "split" (byte counts), "read" (each file to its mark), and, if it needs them, "past" (each file to { "mark": its byte count, "why": why it stays whole }) and "skip" (paths)`);
+  console.error(`FAIL: ${MARKS} is not in the form the check reads. Mend: write it to hold "each", "total" and "split" (byte counts), "read" (each file to its mark), and, if it needs them, "past" (each file to { "mark": its byte count, "why": why it stays whole }), "skip" and "reports" (paths)`);
   process.exit(1);
 }
 marks.past ??= {};
@@ -114,6 +119,49 @@ function startOf(file, n) {
 const regularOwn = f => { try { const st = fs.lstatSync(f); return st.isFile() && !leadsOut(".", f) ? st : null; } catch { return null; } };
 const big = [...tracked].filter(f => !skip.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split
   && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split);
+// The reports ("reports" in the config): each file of those paths past the split mark, by its size, against the baseline.
+const WRITE = process.argv.includes("--write-reports"), up = f => f.split(path.sep).join("/");
+const BASELINE = up(path.relative(real(process.cwd()), path.join(path.dirname(MARKS_AT), "reports-baseline.json")));
+const WRITER = `node ${up(path.relative(process.cwd(), fileURLToPath(import.meta.url)))} ${MARKS} --write-reports`;
+const formed = b => obj(b) && nums(b.listed), sizes = Object.create(null); // (report to size, past the mark)
+const own = (o, k) => Object.hasOwn(o, k);
+let listed = null, there = false; // (the baseline's list, null where none stands; whether its file does)
+if (!marks.reports) {
+  if (WRITE) { console.error(`FAIL: --write-reports needs "reports" in ${MARKS}. Mend: list the paths of the project's reports there, or leave the flag out`); process.exit(1); }
+} else {
+  const earlier = fail.length, mark = `${marks.split}-byte mark of a report`;
+  for (const f of [...tracked].sort()) {
+    if (marks.reports.some(s => f.startsWith(s)) && !ofCore.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split) sizes[f] = size(f);
+  }
+  try { there = fs.lstatSync(BASELINE, { throwIfNoEntry: false }) !== undefined; } catch { there = true; } // (refused below)
+  if (BASELINE.startsWith("../") || !there && leadsOut(".", BASELINE)) fail.push(`the baseline of the reports, ${BASELINE}, lies outside the project or behind a link out. Mend: keep ${MARKS} inside the project, where it is written beside it`);
+  else if (there) {
+    let b;
+    try { b = fs.lstatSync(BASELINE).isFile() && !leadsOut(".", BASELINE) ? parseBounded(regularText(BASELINE, { bound: 1 << 26 }) ?? "") : undefined; } catch { b = undefined; }
+    if (formed(b)) listed = b.listed;
+    else fail.push(`${BASELINE} is no plain file of the project's own holding { "listed": { "<a report>": <its bytes> } }. Mend: take it back (git checkout origin/main -- ${BASELINE}), or write it again with ${WRITER}`);
+  }
+  if (WRITE) {
+    if (fail.length > earlier) { for (const x of fail.slice(earlier)) console.error(asText(`FAIL: ${x}`)); process.exit(1); }
+    const next = Object.create(null); // (the first lists each report past the mark; after it a size only lowers, none joins)
+    for (const f of Object.keys(sizes)) if (listed === null) next[f] = sizes[f]; else if (own(listed, f)) next[f] = Math.min(listed[f], sizes[f]);
+    try { fs.mkdirSync(path.dirname(BASELINE), { recursive: true }); fs.writeFileSync(BASELINE, `${JSON.stringify({ listed: next }, null, 2)}\n`); }
+    catch (e) { console.error(`FAIL: ${logged(`${BASELINE} could not be written (${e.code ?? String(e.message).split("\n")[0]})`)}. Mend: make it a file of the project's own that can be written`); process.exit(1); }
+    console.log(asText(`ok   ${BASELINE}: ${Object.keys(next).length} reports listed${listed === null ? ", the first baseline" : ""}`));
+    process.exit(0);
+  }
+  if (listed === null && !fail.length) {
+    for (const f of Object.keys(sizes).slice(0, 5)) notes.push(`${f} is ${sizes[f]} bytes, past the ${mark}, and ${BASELINE} is not there yet, which fails nothing. Mend: write it with ${WRITER} and commit it`);
+    if (Object.keys(sizes).length > 5) notes.push(`${Object.keys(sizes).length - 5} more reports are past it`);
+  } else if (listed !== null) {
+    for (const [f, n] of Object.entries(sizes)) {
+      if (!own(listed, f)) fail.push(`${f} is ${n} bytes, past the ${mark} and not in the baseline. Mend: make it smaller, or split it into dated reports under the mark`);
+      else if (n > listed[f]) fail.push(`${f} is ${n} bytes, past the ${listed[f]} the baseline holds. Mend: make it smaller than that, moving what was added to another report`);
+      else if (n < listed[f]) fail.push(`${f} has shrunk to ${n} bytes. Mend: lower its size in ${BASELINE} with ${WRITER}`);
+    }
+    for (const f of Object.keys(listed)) if (!own(sizes, f)) fail.push(`${f} is listed in ${BASELINE} but is ${tracked.has(f) ? `not past ${marks.split} bytes now` : "no tracked file"}. Mend: take it out of the baseline with ${WRITER}`);
+  }
+}
 let base = process.env.SIZES_BASE;
 if (!base) try { base = git(["merge-base", "origin/main", "HEAD"]).trim(); } catch { base = ""; }
 if (base) {
@@ -124,6 +172,16 @@ if (base) {
   // (the base's own lines of "past", where its config can be read there: a line the base did not hold is this PR's)
   let basePast = {};
   try { const was = JSON.parse(git(["show", `${base}:${path.relative(real(process.cwd()), MARKS_AT).split(path.sep).join("/")}`])); if (was?.past && typeof was.past === "object") basePast = was.past; } catch { /* (no config on the base: every line is this PR's) */ }
+  // (the baseline only shrinks)
+  if (marks.reports && (listed || !there)) {
+    let was = null;
+    try { const b = JSON.parse(git(["show", `${base}:${BASELINE}`])); if (formed(b)) was = b.listed; } catch { /* (none on the base: this PR's first) */ }
+    if (was && !listed) fail.push(`${BASELINE} is not there, and the base's lists ${Object.keys(was).length} reports. Mend: take it back (git checkout ${base} -- ${BASELINE}); it is never deleted`);
+    else if (was) for (const [f, n] of Object.entries(listed)) {
+      if (!Object.hasOwn(was, f)) fail.push(`${BASELINE} lists ${f}, which the base's baseline does not. Mend: take it out, and make the report smaller`);
+      else if (n > was[f]) fail.push(`${BASELINE} lists ${f} at ${n} bytes, past the ${was[f]} the base's baseline holds. Mend: put it back at ${was[f]} or lower`);
+    }
+  }
   // (each changed file whose question stands is noted, never failed: the scheduled look keeps it as a task, as it keeps
   // a cap the default branch stands past; #1413, point 6)
   for (const f of big.filter(f => changed.has(f))) {
@@ -140,4 +198,5 @@ for (const n of notes) console.log(asText(`note ${n}`));
 for (const x of fail) console.error(asText(`FAIL: ${x}`));
 if (fail.length) process.exit(1);
 console.log(asText(`ok   read by every session: ${Object.keys(marks.read).map(f => `${f} ${kb(size(f))} KB`).join(", ")}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
-  + `Past ${kb(marks.split)} KB: ${big.join(", ") || "none"}${base ? asked.length ? `, ${asked.length} changed here asked above` : ", none changed here unasked" : ""}`));
+  + `Past ${kb(marks.split)} KB: ${big.join(", ") || "none"}${base ? asked.length ? `, ${asked.length} changed here asked above` : ", none changed here unasked" : ""}`
+  + (marks.reports ? `; reports past it: ${Object.keys(sizes).length}` : "")));

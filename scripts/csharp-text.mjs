@@ -1,29 +1,55 @@
 // The text the parser reads of a file of C# (csharp-tree.mjs, which reads the tree that text gives): where the lines of
-// the preprocessor are, which the reader blanks so that the parser reads both sides of an #if as code, and the headers
-// of C# 14's extension blocks, which it reads as types' headers, since the grammar the core installs predates them.
+// the preprocessor are, which the reader blanks so that the parser reads both sides of an #if as code, and the word
+// `extension` where the grammar misreads it as C# 14's keyword.
 // Kept apart from the reading of the tree, so that whoever changes how functions or usings are read skips them.
 
-// C# 14's extension blocks (`extension<T>(T x) where T : U { members }`), which the grammar installed predates and reads
-// as a constructor, or as no code: where a member of a type opens with the word `extension` and its parameters, and its
-// header reaches a { with no ; or } before it, that header is read as a type's (`class _`), the same length and its
-// line breaks kept, so that the members inside are read as a type's are, and the block itself is no function, as the
-// language makes it none. Each header's [start, end) in the text.
-export function extensionHeaders(text, root) {
-  const found = [], all = leaves(root), own = outermost(typesNamedExtension(text, root));
-  let at = 0;
-  for (let k = 0; k < all.length; k++) {
-    const node = all[k];
-    if (node.type !== "identifier" || node.text !== "extension" || !["{", "}", ";", "]"].includes(all[k - 1]?.type)) continue;
-    // (in a type named extension, `extension(...) { }` is its constructor, never a block of C# 14's; the leaves come
-    // in the text's order, so the bodies are passed by once each)
+// The text with the word `extension` written `@extension`, the same name to C#: wherever the grammar read it as an
+// identifier; as the keyword of C# 14's extension blocks (`extension<T>(T x) where T : U { members }`) where it heads no
+// block read with no error and no parameter list follows it; and as that keyword inside the body of a type named
+// `extension`, where `extension(...) { }` is its constructor (Codex's finding on #605). The text as it stands where no
+// type is so named and the grammar read the file whole. A member whose type is named `extension` (`extension e;`) loses
+// the file, the grammar taking it for a block it cannot make, and the next such member, after its recovery, for an
+// identifier: all are written so at once. A keyword before a parameter list stays as it is, so that a block with an
+// error in it loses its file, never read as a constructor (#1753's reviews). The leaves come in the text's order, so
+// the bodies are passed by once each.
+export function asIdentifiers(text, root) {
+  const own = outermost(typesNamedExtension(text, root));
+  if (!own.length && !(root.hasError && /\bextension\b/u.test(text))) return text;
+  // (where the keyword of each block with no error stands, its attributes before it: the blocks found in one walk, no
+  // leaf climbing to its parent)
+  const blocks = new Set(root.descendantsOfType("extension_declaration").filter(block => !block.hasError).map(block => block.children.find(child => child.type === "extension")?.startIndex));
+  let out = "", from = 0, at = 0;
+  for (const node of leaves(root)) {
+    if (node.type !== "extension" && !(node.type === "identifier" && node.text === "extension")) continue;
     while (at < own.length && own[at][1] <= node.startIndex) at++;
-    if (at < own.length && node.startIndex > own[at][0] && node.startIndex < own[at][1]) continue;
-    const end = headerEnd(text, node.endIndex);
-    if (end !== null) found.push([node.startIndex, end]);
+    if ((at < own.length && node.startIndex > own[at][0]) || node.type !== "extension" || !(blocks.has(node.startIndex) || parametersAfter(text, node.endIndex))) { out += `${text.slice(from, node.startIndex)}@`; from = node.startIndex; }
   }
-  // (where code that does not build gives two headers that overlap, the later goes)
-  let reached = 0;
-  return found.sort((a, b) => a[0] - b[0]).filter(([start, end]) => start >= reached && (reached = end) >= 0);
+  return out + text.slice(from);
+}
+
+// Whether a parameter list opens in the text at `from`, past white space and comments: a ( there, or after type
+// arguments that close within ARGUMENTS characters (so that a text of many that never close is read in time linear in
+// its length). Read in the text, since the grammar's recovery may leave a word it passed over out of the tree.
+const ARGUMENTS = 2000;
+function parametersAfter(text, from) {
+  const end = Math.min(text.length, from + ARGUMENTS);
+  let k = past(text, from, end), depth = 0;
+  if (text[k] === "<") {
+    for (; k < end && (depth += text[k] === "<" ? 1 : text[k] === ">" ? -1 : 0) > 0; k++);
+    if (depth > 0) return false;
+    k = past(text, k + 1, end);
+  }
+  return k < end && text[k] === "(";
+}
+// Where the text from `k` holds something other than white space and comments; `end` where nothing does before it.
+function past(text, k, end) {
+  for (;;) {
+    while (k < end && /\s/u.test(text[k])) k++;
+    if (k >= end) return end;
+    if (text.startsWith("//", k)) for (k += 2; k < end && text[k] !== "\n"; k++);
+    else if (text.startsWith("/*", k)) { for (k += 2; k < end && !text.startsWith("*/", k); k++); k += 2; }
+    else return k;
+  }
 }
 
 // Spans [start, end) as a word strictly inside one of them reads them, in the text's order and none inside another: a
@@ -39,7 +65,7 @@ function outermost(spans) {
 }
 
 // The bodies of the types the file names `extension` ([start, end) in the text), found only where its text declares
-// one: a type of that name may hold a constructor that looks like an extension block's header.
+// one.
 const TYPES = new Set(["class_declaration", "struct_declaration", "record_declaration", "record_struct_declaration"]);
 function typesNamedExtension(text, root) {
   if (!/\b(?:class|struct|record)\s+@?extension\b/u.test(text)) return [];
@@ -53,33 +79,6 @@ function typesNamedExtension(text, root) {
     for (const c of node.children) stack.push(c);
   }
   return out;
-}
-
-// Where an extension block's header, from just after its word, ends at the { of its body: its type parameters and
-// parameters, balanced, then its constraints; null where a ; } = or the text's end comes first, or no ( does, or none
-// ends within HEADER characters (so that a text of many headers that never end is read in time linear in its length).
-const HEADER = 2000;
-function headerEnd(text, from) {
-  let depth = 0, params = false;
-  for (let k = from; k < Math.min(text.length, from + HEADER); k++) {
-    const c = text[k];
-    if (c === "(" || c === "<") { depth++; if (c === "(") params = true; } else if (c === ")" || c === ">") depth--;
-    else if (depth === 0 && c === "{") return params ? k : null;
-    else if (depth === 0 && (c === ";" || c === "}" || c === "=")) return null;
-    if (depth < 0) return null;
-  }
-  return null;
-}
-
-// The text with each header read as a type's: `class _`, then spaces, its line breaks kept.
-export function asTypes(text, headers) {
-  let out = "", at = 0;
-  for (const [start, end] of headers) {
-    const part = text.slice(start, end), head = "class _";
-    out += text.slice(at, start) + head + part.slice(head.length).replace(/[^\r\n]/gu, " ");
-    at = end;
-  }
-  return out + text.slice(at);
 }
 
 // The leaves of the tree under `root` in the order the text holds them, comments passed over: walked once with a

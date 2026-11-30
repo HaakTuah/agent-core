@@ -1,5 +1,6 @@
 {
   "rule": "tasks/roles.md: Tools are preferences",
-  "mark": "describes",
-  "why": "a table of defaults, each a project's manifest overrides; who picks a builder follows \"The builders\""
+  "mark": "move",
+  "why": "it binds whoever hands out a role (the orchestrator, or the session that needs a review) to the preferred tool and, where it is not at hand, to the next, so it does not only describe, as an earlier proposal read it; read only when a role is handed out, its rows go where each role is handed out: the builder's with \"The builders\" (roles/orchestrator.md) to the module read when a builder is picked, which that rule's proposal names, and the reviewers' to tasks/reviews.md, read when a review is asked, since tasks/roles.md is read at the orchestrator's start",
+  "noForm": "which tool took a role stands on a pull request's first line and on a review's, which scripts/tools-read.mjs reads, but whether the preferred tool was at hand when the role was handed out (installed and set up for the project, its usage window not spent, a sign given as tasks/reviews.md, point 2, says) leaves no mark: the usage left is none a check reads, so one that failed a role taken by a later tool would guess, and a project's table under \"Tools\" changes the order the reading would hold it to"
 }
