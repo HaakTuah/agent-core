@@ -73,11 +73,12 @@ export const SECRETS = [
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
 // cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit";
 // two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote or
-// backslash a part leaves open (a `;` in a quoted path); a command word, or git's own or an option of its, that the
-// shell builds by a {…} or by a $'…' quote in a part with a backslash, whose escapes the hook does not read; and an
-// alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, a
-// sourced script's own moves, or a command the shell builds otherwise (a `$(...)`, a variable), is not read: the pull
-// request's checks hold those.
+// backslash a part leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a
+// command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
+// builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
+// read; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of
+// git's config, a sourced script's own moves, or a command the shell builds otherwise (a `$(...)`, a variable), is not
+// read: the pull request's checks hold those.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -89,7 +90,7 @@ const PARTS = /[;&|()`\n]/u;
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
 // read, or a {…} outside quotes holding a `,` or a `..`)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
-const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)/u;
+const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false;
@@ -106,7 +107,7 @@ function wordsOf(part) {
     else if (quote) { if (ch === quote) quote = null; else word += ch; }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; built ||= opens[0] === "$'" && slashed; }
     else if (/\s/u.test(ch)) end();
-    else { braced ||= ch === "{"; word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -119,7 +120,7 @@ function wordsOf(part) {
 // short one.)
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
 const STARTS = new Set(["{", "!", "then", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
-const isGit = w => w === "git" || w.endsWith("/git");
+const isGit = w => /(?:^|\/)git(?:\.exe)?$/iu.test(w);
 function movesAt(words, i, name) {
   if (name === "popd") return name;
   if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
@@ -172,23 +173,30 @@ function builtIn(words, from, to) {
 // Where two moves or more come before a commit and anything but `&&` joins the command's parts, a move may be skipped
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
-const BUILT = "a command, or git's own command word or option, that the shell builds (a {…} or a $'…' with a backslash)";
+const BUILT = "a command, or git's own command word or option, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     if (w === "cd" || w === "pushd") moveTo(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~", got);
-    else if (w === "git" || w.endsWith("/git")) gitAt(words, i, got);
+    else if (isGit(w)) gitAt(words, i, got);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
-    else builtAt(words, i, got);
   }
+  builtAt(words, got);
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
 }
-// (a command word the shell builds, where a command starts, is read as a commit the hook cannot follow)
-function builtAt(words, i, got) {
-  if (!words.built.has(i) || (i > 0 && !STARTS.has(words[i - 1]))) return;
-  got.named ??= BUILT;
-  place(got, []);
+// (a word the shell builds where a command starts, after any NAME=value, or anywhere after a command that runs the
+// words after it, is read as a commit the hook cannot follow; read in one pass)
+const WRAPPERS = new Set(["env", "command", "builtin", "exec", "nohup", "nice", "timeout", "sudo", "doas", "xargs", "stdbuf", "setsid", "ionice", "chrt", "taskset"]);
+const ASSIGNS = /^[A-Za-z_]\w*\+?=/u;
+function builtAt(words, got) {
+  let started = false, wrapped = false;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], command = !started && !ASSIGNS.test(w);
+    if (STARTS.has(w)) started = wrapped = false;
+    else if (words.built.has(i) && (command || wrapped)) return void place(got, [], (got.named ??= BUILT));
+    else if (command) [started, wrapped] = [true, WRAPPERS.has(w.slice(w.lastIndexOf("/") + 1))];
+  }
 }
 // (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow)
 const STACKED = "a move to the folder before or to one of pushd's stack";
