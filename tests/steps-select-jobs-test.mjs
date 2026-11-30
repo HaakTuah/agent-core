@@ -147,9 +147,10 @@ const flow = body => fs.writeFileSync(path.join(flows, "ui.yml"), `name: ui\non:
 const broken = tail => flow(`  ui: {steps: [\n      - run: ${NEAR.repeat(REPEAT)}${tail}\n`);
 const running = tail => flow(`  ui:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${NEAR.repeat(RUNS)}${tail}\n`);
 const attempt = () => { try { return step.check(project(dir)); } catch (e) { return e; } };
-// (a manifest of the largest size it is read at, beside the names: the copy's place is read once, not for each name)
+// (a manifest of about 270 KB, which is read in full, beside the names: the copy's place is read once, not for each name, as the
+// old reading did, which took 7 s at 180 KB)
 const manifestAt = path.join(dir, MANIFEST), manifestWas = fs.readFileSync(manifestAt, "utf8");
-fs.writeFileSync(manifestAt, `${manifestWas}\n${"A line of a long manifest that says nothing. ".repeat(4000)}\n`);
+fs.writeFileSync(manifestAt, `${manifestWas}\n${"A line of a long manifest that says nothing. ".repeat(6000)}\n`);
 broken("");
 const [hostile, ms] = timed(attempt);
 ok(hostile === null && ms < 5000, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
