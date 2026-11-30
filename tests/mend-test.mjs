@@ -93,7 +93,7 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const strayMark = ["x ́ᴍᴇɴᴅ: run x", "x\ńᴍᴇɴᴅ: run x", "́ᴍᴇɴᴅ: run x", "x ́​̣Меnԁ: run x"];
   ok(strayMark.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null) && asShown("áᴍᴇɴᴅ: x") === "áᴍᴇɴᴅ: x",
     "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
-  const visargas = ["ঃ", "ਃ", "ଃ", "ః", "ಃ", "ഃ", "ඃ", "း", "\u{11002}", "\u{11082}"];
+  const visargas = ["ঃ", "ਃ", "ଃ", "ః", "ಃ", "ഃ", "ඃ", "း", "ះ", "ཿ", "ꫵ", "\u{11002}", "\u{11082}", "\u{11182}", "\u{11303}", "\u{114C1}", "\u{115BE}", "\u{1163E}", "\u{116AC}"];
   for (const c of visargas) {
     const t = `x Mend${c} ${planted}`;
     ok(mendOf(`FAIL: ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && asShown(t).includes(`"Mend"${c}`),
