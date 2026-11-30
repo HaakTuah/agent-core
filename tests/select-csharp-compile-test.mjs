@@ -12,8 +12,8 @@
 // holds, a wildcard of .cs inside, or only removes or updates, or a solution builds only a .csproj held; a file of C#
 // that declares a type of System or Microsoft, or holds a Unicode escape, reached from every file. Where other MSBuild
 // files decide it: select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs. The
-// cases: select-csharp-test.mjs. Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow
-// (.github/workflows/tests.yml).
+// cases: select-csharp-test.mjs.
+// Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/select-csharp-compile-test.mjs
 import { csharpReach } from "../scripts/select-csharp.mjs";
