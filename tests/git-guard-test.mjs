@@ -19,8 +19,9 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 // Not held, each for its reason: revision.mjs defines the guard; reading.mjs and tool-hooks.mjs, each handed to node
 // as plain text with nothing beside it to import, write SAFE's settings into their own call of git, as
-// tests/revision-test.mjs holds (#1696, #1115); a scratch script sets up the tests' own scratch repositories alone.
-const ALONE = new Set(["revision.mjs", "reading.mjs", "tool-hooks.mjs"]);
+// tests/revision-test.mjs holds (#1696, #1115); a scratch script sets up the tests' own scratch repositories alone; and
+// npm-once.mjs, the tests' stand-in for npm, loads Node's own modules alone, which tests/npm-once-test.mjs holds.
+const ALONE = new Set(["revision.mjs", "reading.mjs", "tool-hooks.mjs", "npm-once.mjs"]);
 const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.test(name);
 
 // (whether a script's code starts a program: it imports node's child_process, by import, by a dynamic import or by
