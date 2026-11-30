@@ -110,9 +110,9 @@ function runsOf(toks) {
 }
 
 // Whether a file may declare extension members: a parameter "this T" (behind an attribute, ref, in or scoped too; T a
-// tuple too), or an extension block ("extension(" or "extension<", whose header the grammar reads as "class _").
+// tuple too), or an extension block ("extension(" or "extension<").
 const extending = toks => toks.some((k, i) => (k.v === "this" && ["(", "]", "ref", "in", "scoped", "readonly"].includes(toks[i - 1]?.v) && (toks[i + 1]?.t === "id" || toks[i + 1]?.v === "("))
-  || (k.v === "extension" && ["(", "<"].includes(toks[i + 1]?.v)) || (k.v === "class" && toks[i + 1]?.v === "_"));
+  || (k.v === "extension" && ["(", "<"].includes(toks[i + 1]?.v)));
 // Whether C# or a test framework runs a file with no name: a hook's word, an assembly's or a module's attribute, TUnit's
 // Before or After beside a word Assembly, TestSession or TestDiscovery; a type or a namespace declared in System or
 // Microsoft or below either (r the parser's reading), in any case, where an attribute the SDK writes may bind

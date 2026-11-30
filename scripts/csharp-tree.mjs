@@ -29,14 +29,14 @@
 // the preprocessor's lines are none, and each line of a comment is read apart, with its line, for a change's marks.
 //
 // A line of the preprocessor is one whose first word, outside a string or a comment, opens with # (csharp-text.mjs,
-// which also reads C# 14's extension headers). Those lines are blank to the parser where it reads the rest, so that it
-// reads both sides of an #if as code, as the lexer did. It never guesses: a file the grammar cannot read whole (C# newer than the grammar the core installs, or no C#) has no
+// which also writes a type named extension's constructors so that the grammar reads them as such). Those lines are
+// blank to the parser where it reads the rest, so that it reads both sides of an #if as code, as the lexer did. It never guesses: a file the grammar cannot read whole (C# newer than the grammar the core installs, or no C#) has no
 // functions told, and the shape check counts it and says so, and fails one a pull request brings (shape.mjs, "lost");
 // its usings and declarations are those the grammar read whole, and the selection runs a test that reaches the file as
 // one that reaches every file, since the part lost may hold a using (shape.mjs, "unsure"). A file past LARGEST, or one
 // it cannot read in time, has none told. Proven old against new by tests/shape-readers-csharp-test.mjs, and against counts taken by hand.
 import { commentLines } from "./code-shape.mjs";
-import { asTypes, extensionHeaders, leaves, preprocessor } from "./csharp-text.mjs";
+import { asConstructors, leaves, preprocessor } from "./csharp-text.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 
@@ -65,7 +65,7 @@ const WORD = /^@?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/u;
 /** `src` read with the parser's `parse` (in its thread: csharpTree, above). */
 export function read(parse, src) {
   // (one budget for the file, which its parses share: the plain one, and again with the directives blanked and with the
-  // headers of extension blocks read as types')
+  // constructors of a type named extension written so)
   const until = performance.now() + budgetOf(src), parsed = text => parseWithin(parse, "csharp", text, Math.max(until - performance.now(), 0));
   let tree = parsed(src), text = src;
   if (!tree) return null;
@@ -77,11 +77,11 @@ export function read(parse, src) {
       tree.delete(); tree = parsed(text);
       if (!tree) return null;
     }
-    const headers = /\bextension\s*[<(]/u.test(text) ? extensionHeaders(text, tree.rootNode) : [];
-    if (headers.length) { text = asTypes(text, headers); tree.delete(); tree = parsed(text); if (!tree) return null; }
+    const kept = asConstructors(text, tree.rootNode);
+    if (kept !== text) { text = kept; tree.delete(); tree = parsed(text); if (!tree) return null; }
     const root = tree.rootNode, before = root.hasError ? null : leafBefore(root), comments = [], toks = tokensOf(root, text, comments);
     const functions = before ? walkFunctions(root, { functionBody, nameOf: node => nameOf(node, before), branches, isControl }) : null;
-    return { functions, ...declarations(root, new Set(headers.map(([start]) => start))), toks, comments };
+    return { functions, ...declarations(root), toks, comments };
   } finally { tree?.delete(); }
 }
 
@@ -171,9 +171,8 @@ function dotted(node) {
 
 // The using directives, namespaces and types under `root`: { usings, namespaces, types }, each one the grammar read
 // whole, inside a part it could not read too, where its recovery kept it (a using directive with no error in it, a
-// declaration whose name it read); a type a header of C# 14's extension blocks was read as (`injected`, by where each
-// starts) is none.
-function declarations(root, injected) {
+// declaration whose name it read).
+function declarations(root) {
   const usings = [], namespaces = new Set(), types = new Set();
   const stack = [{ node: root, within: "" }];
   while (stack.length) {
@@ -185,7 +184,7 @@ function declarations(root, injected) {
       const name = join(within, dotted(node.childForFieldName("name")));
       namespaces.add(name);
       if (node.type === "namespace_declaration") scope = name;
-    } else if (DECLARES.has(node.type) && !injected.has(node.startIndex)) {
+    } else if (DECLARES.has(node.type)) {
       const name = node.childForFieldName("name");
       if (name && !name.hasError) types.add(join(within, name.text.replace(/^@/u, "")));
     }
@@ -218,8 +217,7 @@ function usingOf(node) {
 const WORDLIKE = /^@?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/u;
 const NUMBERS = new Set(["integer_literal", "real_literal"]);
 const STRINGS = new Set(["string_literal", "verbatim_string_literal", "raw_string_literal", "character_literal"]);
-// The file's tokens in the order they stand, from its tree with the preprocessor's lines blank (and the header of each
-// of C# 14's extension blocks read as a type's, `class _`, its own words no tokens): a comment is none; a
+// The file's tokens in the order they stand, from its tree with the preprocessor's lines blank: a comment is none; a
 // string or character is one, an interpolated string's code in its { } after it. Each line of a comment goes to
 // `comments` instead, its text after the // or /* (shape.mjs reads them for a change's marks), and one on a line of the
 // preprocessor, blank, nowhere, as the lexer read it.
