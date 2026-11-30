@@ -33,7 +33,7 @@ const tmp = scratchDir("before-ready-");
 // no case reaches a real service (#1751): the run's own GitHub sign-in and repository are left out, gh is pointed at a host
 // that does not resolve with a configuration folder that holds none, and where a shell script can stand in for gh (not
 // Windows, where the runner's own gh, with no sign-in, cannot ask any host), the first gh on the path is the stand-in
-// that answers "no" and keeps what it was asked
+// that answers "no" and keeps what it was asked, which no case should have needed
 const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
 const asked = path.join(tmp, "gh-asked.txt");
 const noSignIn = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_|GITHUB_)/u.test(k)));
@@ -126,7 +126,7 @@ r = run(project, description("the project's description\n"), "--base", "main");
 ok(r.status === 0 && r.out.includes(`args ["copies","description","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
   "in a project it runs its copy's checks.mjs with the parts copies and description, on the description given, against the merge's base", r.out);
 
-// every ask of gh the cases made went to the stand-in, and only about the invented repository
-if (standIn) ok(!fs.existsSync(asked) || fs.readFileSync(asked, "utf8").trim().split("\n").every(l => l === "api repos/example-owner/example-repo"), "no case asked gh for anything but the invented repository, and the stand-in answered it", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
+// no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
+if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
 console.log(failed ? `\n${failed} of ${count} failed` : `ok   ${count} assertions on the checks before ready`);
 process.exit(failed ? 1 : 0);
