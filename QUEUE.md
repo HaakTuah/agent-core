@@ -1,7 +1,7 @@
 # The core's queue
 
 **Who** (`AGENTS.md`, "The queue"): *rule builder*, one on Opus; *the owner*, none before the owner's word. A line on
-points of #460, #484, #486, #534, #593, #1758 or #1858 has its PR say "Part of" that issue, or "Fixes" it if it merges last.
+points of #460, #484, #486, #534 or #593 has its PR say "Part of" that issue, or "Fixes" it if it merges last.
 
 ## In order
 
