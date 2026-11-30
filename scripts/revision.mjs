@@ -17,17 +17,24 @@ export const REVISION = /^\w[\w./^~-]*$/u;
 export const SAFE = Object.freeze(["-c", "core.fsmonitor=false"]);
 
 // An environment for git, and for a script that runs git, in a repository whose own settings are not the caller's to
-// trust (a folder may come whole from someone else): `env` with each "-c key=value" of `settings` given through git's
-// GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n>, after those `env` holds already, which still hold (an
-// address rewrite the caller set, say), and over any of the same key, the later standing; and in GIT_CONFIG_PARAMETERS
-// too, as `git -c` hands settings on, which git reads after the count's and every git reads (the count, from git 2.31
-// alone), after any `env` holds there, in the one form git reads there ('key=value', a ' written '\'').
+// trust (a folder may come whole from someone else): `env` with each "-c key=value" of `settings` at the end of
+// GIT_CONFIG_PARAMETERS, as `git -c` hands settings on, in the one form git reads there ('key=value', a ' written
+// '\''): every git reads it, and reads it after the settings of GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and
+// GIT_CONFIG_VALUE_<n> and after any `env` holds there already, so each setting stands over the same key set anywhere
+// but on git's own command line, while the caller's own settings still hold (an address rewrite, say). Each is given
+// once, in that one place, so a setting git adds to rather than replaces (a header) reaches git once. A count out of
+// its form, which git would refuse, is left out with its keys and values.
 export function guardedEnv(env = process.env, settings = SAFE) {
   if (settings.length % 2 || settings.some((a, i) => (i % 2 === 0 ? a !== "-c" : !/^[^=\s]+=/u.test(a)))) throw new Error("guardedEnv takes \"-c key=value\" pairs alone, which it gives git through its environment. Mend: give it such pairs, or give git the rest as its own arguments");
-  const held = /^(0|[1-9][0-9]{0,5})$/u.test(env.GIT_CONFIG_COUNT ?? "") ? Number(env.GIT_CONFIG_COUNT) : 0;
-  const pairs = settings.filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
-  const out = { ...env, GIT_CONFIG_COUNT: String(held + pairs.length), ...Object.fromEntries(pairs.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${held + i}`, key], [`GIT_CONFIG_VALUE_${held + i}`, value]])) };
-  out.GIT_CONFIG_PARAMETERS = [env.GIT_CONFIG_PARAMETERS, ...pairs.map(([key, value]) => `'${`${key}=${value}`.replaceAll("'", "'\\''")}'`)].filter(Boolean).join(" ");
+  const out = { ...env };
+  if (out.GIT_CONFIG_COUNT !== undefined && !/^(0|[1-9][0-9]{0,5})$/u.test(out.GIT_CONFIG_COUNT)) {
+    for (const name of Object.keys(out)) if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/u.test(name)) delete out[name];
+  }
+  const given = settings.filter((_, i) => i % 2).map(pair => `'${pair.replaceAll("'", "'\\''")}'`).join(" ");
+  const held = env.GIT_CONFIG_PARAMETERS ?? "";
+  // (where the caller's are those same settings alone, as in a script a guarded one starts, they stand as they are)
+  const last = held === given ? held : [held, given].filter(Boolean).join(" ");
+  if (last) out.GIT_CONFIG_PARAMETERS = last;
   return out;
 }
 

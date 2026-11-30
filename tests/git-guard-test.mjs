@@ -74,8 +74,8 @@ ok(unguarded.length === 0, "every script at the top of scripts/ that starts a pr
 const writing = starting.filter(n => writesSettings(text[n]));
 ok(writing.length === 0, "no such script writes git's variables of settings into an environment itself. Mend: give the settings to revision.mjs's guardedEnv(env, [\"-c\", \"key=value\", ...]), which keeps the guard after them", writing.join(", "));
 
-// the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given in both of
-// git's forms after the caller's own, and a second call changing nothing
+// the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given once, in
+// the form every git reads, after the caller's own, and a second call changing nothing
 const tmp = scratchDir("git-guard-test-"), repo = path.join(tmp, "repo"), other = path.join(tmp, "other"), ran = path.join(tmp, "ran");
 const base = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 for (const name of Object.keys(base)) if (/^GIT_(CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS)|DIR$|WORK_TREE$|INDEX_FILE$|COMMON_DIR$)/u.test(name)) delete base[name];
@@ -96,8 +96,8 @@ const seen = inGuarded("console.log(JSON.stringify(Object.fromEntries(Object.ent
 const env = JSON.parse(seen.stdout || "{}");
 ok(!("GIT_DIR" in env) && !("GIT_WORK_TREE" in env) && !("GIT_INDEX_FILE" in env), "the guard leaves none of git's variables that point it at another repository", seen.stderr || Object.keys(env).join(" "));
 const want = guardedEnv(caller);
-ok(env.GIT_CONFIG_COUNT === "2" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_KEY_1 === SAFE[1].split("=")[0] && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS.endsWith(`'${SAFE[1]}'`),
-  "it gives SAFE's settings once, after the caller's own, in git's count and in the form every git reads", JSON.stringify(env));
+ok(env.GIT_CONFIG_COUNT === "1" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS === `${caller.GIT_CONFIG_PARAMETERS} '${SAFE[1]}'`,
+  "it gives SAFE's settings once, after the caller's own, which it keeps, in the form every git reads", JSON.stringify(env));
 fs.rmSync(ran, { force: true });
 git(repo, "ls-files");
 const runsBare = fs.existsSync(ran);
@@ -110,6 +110,10 @@ ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs
 // (a held script, imported, guards the process that imports it before its own code runs)
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(path.join(scripts, "check-runs.mjs")).href)}); console.log(process.env.GIT_DIR ?? "none", process.env.GIT_CONFIG_PARAMETERS ?? "")`], { cwd: repo, env: pointed, encoding: "utf8" });
 ok(imported.stdout.startsWith("none ") && imported.stdout.trim().endsWith(`'${SAFE[1]}'`), "a script that starts a program guards the process that loads it", imported.stdout + imported.stderr);
+// (a setting git adds to rather than replaces, given beside SAFE's, reaches git once)
+const header = "http.https://example.invalid/.extraheader";
+const once = spawnSync("git", ["config", "--get-all", header], { cwd: repo, env: guardedEnv(base, [...SAFE, "-c", `${header}=X-Test: 1`]), encoding: "utf8" });
+ok(once.status === 0 && once.stdout === "X-Test: 1\n", "a setting given beside SAFE's reaches git once", JSON.stringify([once.stdout, once.stderr]));
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

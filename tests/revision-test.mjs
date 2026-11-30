@@ -23,13 +23,13 @@ ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes
 
 // the settings given through git's environment, after the caller's own, which still hold
 const plain = guardedEnv({ HOME: "h" });
-ok(plain.HOME === "h" && plain.GIT_CONFIG_COUNT === "1" && plain.GIT_CONFIG_KEY_0 === "core.fsmonitor" && plain.GIT_CONFIG_VALUE_0 === "false", "with no setting of the caller's, the settings are git's first");
+ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
 const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
 const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
-ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was");
-ok(guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" }).GIT_CONFIG_KEY_0 === "core.fsmonitor" && guardedEnv({ GIT_CONFIG_COUNT: "-1" }).GIT_CONFIG_COUNT === "1", "a count out of its form, which git would refuse, is replaced");
+ok(added.GIT_CONFIG_COUNT === "1" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_PARAMETERS" in caller), "the caller's own settings are kept, the settings added once after them, and the caller's environment is left as it was");
+ok(!("GIT_CONFIG_KEY_0" in guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" })) && !("GIT_CONFIG_COUNT" in guardedEnv({ GIT_CONFIG_COUNT: "-1" })), "a count out of its form, which git would refuse, is left out with its keys");
 const handed = guardedEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=x'" }, ["-c", "a.b=it's"]);
-ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && handed.GIT_CONFIG_KEY_0 === "a.b" && guardedEnv({}).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end too, quoted as git reads them, and stand there alone where it hands none, for a git too old to read the count");
+ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
