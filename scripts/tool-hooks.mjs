@@ -187,18 +187,17 @@ function readPart(words, got) {
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
 }
 // (a word the shell builds where a command starts, after any NAME=value, is read as a commit the hook cannot follow;
-// so is one that could be git, in a part with no git of its own, after any command but those that only touch data,
-// since no list of the commands that run the words after them is whole; read in one pass)
+// so is one that could be git after any command but git itself, whose own words gitAt reads, and those that only touch
+// data, since no list of the commands that run the words after them is whole; read in one pass)
 const DATA = new Set(["echo", "printf", "ls", "cat", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "grep", "head", "tail", "wc", "diff", "sort", "uniq", "chmod", "ln", "stat", "du", "realpath", "basename", "dirname", "test", "[", "true", "false"]);
 const ASSIGNS = /^[A-Za-z_]\w*\+?=/u;
 function builtAt(words, got) {
   let started = false, data = false;
-  const gitless = !words.some(isGit);
   for (let i = 0; i < words.length; i++) {
     const w = words[i], command = !started && !ASSIGNS.test(w);
     if (STARTS.has(w)) started = false;
-    else if (words.built.has(i) && (command || (!data && gitless && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
-    else if (command) [started, data] = [true, DATA.has(w.split(/[\\/]/u).at(-1))];
+    else if (words.built.has(i) && (command || (!data && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
+    else if (command) [started, data] = [true, DATA.has(w.split(/[\\/]/u).at(-1)) || isGit(w)];
   }
 }
 // (whether a word the shell builds could be git or its commit command, the last part of a path, in any case, .exe or
