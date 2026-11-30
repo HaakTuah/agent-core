@@ -170,8 +170,8 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
-- **Every PR gets Codex's code and security reviews,** save one of queue lines alone that `scripts/queue-only.mjs`
-  proves and a pure revert that `scripts/pure-revert.mjs` proves (floor rule 8; `tasks/reviews.md`, point 3).
+- **Every PR gets Codex's code and security reviews,** save one of queue lines alone or a pure revert that
+  `queue-only.mjs` or `pure-revert.mjs` proves (floor rule 8; `tasks/reviews.md`, point 3).
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
   the setup or a workflow has the heading "What it asks of a project", saying what happens in a project that changes
   nothing of its own: nothing, a baseline written, or an ask in the sync notes with its cost. It does not mean that
