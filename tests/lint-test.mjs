@@ -220,22 +220,27 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   give(dir, two, 1);
   r = run(dir);
   ok(r.code === 1 && /oxlint read 4 files of the 3 files/u.test(r.text), "oxlint reading more files than it was given fails too", r.text);
-  give(dir, [{ message: `Failed to open file ${fs.realpathSync(dir)}${path.sep}scripts${path.sep}a.mjs with error "stream did not contain valid UTF-8"` }]);
-  const through = path.join(scratchDir("lint-through-"), "p"); // (a root reached through a link, as /tmp is on macOS)
+  // (a root reached through a link, as /tmp is on macOS; oxlint names a file by the real path, or on Windows by the
+  // path as given)
+  const through = path.join(scratchDir("lint-through-"), "p");
   fs.symlinkSync(dir, through);
+  give(dir, [fs.realpathSync(dir), through].map(at => ({ message: `Failed to open file ${at}${path.sep}scripts${path.sep}a.mjs with error "stream did not contain valid UTF-8"` })));
   r = run(through);
-  ok(r.code === 1 && /oxlint could not read 1 file it was given, so its findings are not counted: Failed to open file scripts[\\/]a\.mjs with error/u.test(r.text) && !r.text.includes(fs.realpathSync(dir)) && mended(r.text, { from: root }), "a file oxlint cannot read fails, quoting oxlint with the file's path from the root", r.text);
-  fs.symlinkSync("gone.mjs", path.join(dir, "scripts/broken.mjs"));
+  ok(r.code === 1 && /oxlint could not read 2 files it was given, so its findings are not counted: Failed to open file scripts[\\/]a\.mjs with error .*; Failed to open file scripts[\\/]a\.mjs with error/u.test(r.text) && mended(r.text, { from: root }),
+    "a file oxlint cannot read fails, quoting oxlint with the file's path from the root, by its real path or as given", r.text);
+  const broken = process.platform === "win32" ? "broken.mjs" : "bro\\ken\n\u202e.mjs"; // (a name Windows refuses)
+  fs.symlinkSync("gone.mjs", path.join(dir, "scripts", broken));
   give(dir, two);
   r = run(dir);
-  ok(r.code === 1 && /scripts\/broken\.mjs under scripts cannot be read \(ENOENT\)/u.test(r.text) && mended(r.text, { from: root }), "a name under the paths that cannot be read, a broken link, fails with its mend", r.text);
-  fs.rmSync(path.join(dir, "scripts/broken.mjs"));
+  ok(r.code === 1 && r.text.includes(`scripts/${process.platform === "win32" ? "broken" : "bro\\x5cken\\x0a\\u{202e}"}.mjs under scripts cannot be read (ENOENT)`) && mended(r.text, { from: root }),
+    "a name under the paths that cannot be read, a broken link, fails with its mend, a backslash, a control and a format character escaped", r.text);
+  fs.rmSync(path.join(dir, "scripts", broken));
   if (process.platform === "linux") { // (a name not in UTF-8 can stand on Linux alone)
-    const bad = Buffer.concat([Buffer.from(path.join(dir, "scripts/bad")), Buffer.from([0xff]), Buffer.from(".mjs")]);
+    const bad = Buffer.concat([Buffer.from(path.join(dir, "scripts/bad")), Buffer.from([0x01, 0xff]), Buffer.from(".mjs")]);
     fs.writeFileSync(bad, "debugger;\n");
     fs.writeFileSync(path.join(dir, "scripts/bad\ufffd.mjs"), "const a = 1;\n");
     r = run(dir);
-    ok(r.code === 1 && /scripts\/bad\\xff\.mjs under scripts cannot be read \(a name not in UTF-8\)/u.test(r.text) && mended(r.text, { from: root }),
+    ok(r.code === 1 && /scripts\/bad\\x01\\xff\.mjs under scripts cannot be read \(a name not in UTF-8\)/u.test(r.text) && mended(r.text, { from: root }),
       "a name not in UTF-8 fails with its mend, though a file stands beside it under the name it reads as", r.text);
     fs.rmSync(bad);
     fs.rmSync(path.join(dir, "scripts/bad\ufffd.mjs"));

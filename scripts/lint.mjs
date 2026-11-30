@@ -116,7 +116,8 @@ function configOf(root, file) {
  *  of the project, past the bound), since a comment there could hide a finding unseen. */
 export function directives(root, c) {
   const files = [], hits = [], seenDirs = new Set();
-  const unreadable = (rel, why) => fail(`${rel} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
+  // (the name shown with a backslash, a control or a format character escaped, so that it plants no line and no mend)
+  const unreadable = (rel, why) => fail(`${escaped(rel)} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
   const walk = (rel, top) => {
     const at = path.resolve(root, rel);
     let stat;
@@ -131,8 +132,9 @@ export function directives(root, c) {
       // (read as bytes: a name not in UTF-8 read as text could name another file that stands beside it, read twice)
       const names = fs.readdirSync(at, { encoding: "buffer" }).map(raw => {
         const name = raw.toString("utf8");
-        // (named by its bytes, each outside printable ASCII as \xNN: read as text it could be the name of the file beside it)
-        if (!Buffer.from(name, "utf8").equals(raw)) unreadable(path.posix.join(rel, [...raw].map(b => b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${b.toString(16)}`).join("")), "a name not in UTF-8");
+        // (named by its bytes, read as Latin-1 so that each stands for itself, escaped: read as text it could be the name
+        // of the file beside it)
+        if (!Buffer.from(name, "utf8").equals(raw)) unreadable(path.posix.join(rel, raw.toString("latin1")), "a name not in UTF-8");
         return name;
       });
       for (const name of names.sort()) walk(path.posix.join(rel, name));
@@ -197,8 +199,11 @@ export function writeInside(root, file, name, now) {
 }
 
 // (oxlint's message names a file by its whole path, which on a person's machine names their home: shown from the root,
-// by its real path, since oxlint runs in it and names files from there)
-const relative = (root, text) => text.replaceAll(fs.realpathSync(root) + path.sep, "");
+// by its real path, from which oxlint names files where the system resolves its folder, and by the path as given, which
+// Windows keeps through a junction or a link)
+const relative = (root, text) => [fs.realpathSync(root), path.resolve(root)].reduce((t, r) => t.replaceAll(r + path.sep, ""), text);
+// A name as shown in a failure: a backslash and every character outside printable ASCII as \xNN, or \u{N} above 0xff.
+const escaped = text => text.replace(/[^\x20-\x5b\x5d-\x7e]/gu, ch => { const n = ch.codePointAt(0); return n > 0xff ? `\\u{${n.toString(16)}}` : `\\x${n.toString(16).padStart(2, "0")}`; });
 const counts = (k, one) => `${k} ${k === 1 ? one : `${one}s`}`;
 
 function readNothing(own, ran) {
