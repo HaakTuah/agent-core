@@ -5,7 +5,8 @@
 // without being listed. A read is
 // a name of Node's that reads a file's content (READS), written as code or as a string that names it (`fs["readFile"]`),
 // a binding of `open`, `read` or `readv` taken from Node's file module, and that module's promises, by name or
-// by path, and a JSON module loaded. The module itself may stand only where it is bound, as a plain `g = fs`, as what
+// by path, and a JSON module loaded (a .json file, or a load given attributes, which name JSON alone in Node); the
+// module exported again fails too. The module itself may stand only where it is bound, as a plain `g = fs`, as what
 // a destructuring of plain keys takes apart, or with a member taken by `.`, `?.` or `[<plain string>]`; anywhere else
 // (passed on, chosen between, taken apart by a computed, rest or `default` key, loaded and left unbound) it fails, as
 // its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. Comments are
@@ -53,10 +54,12 @@ function at(toks, i) {
   if (json(toks, i)) return [{ line: t.line, how: "a JSON module loaded, which is read whole wherever it leads" }];
   return MODULE.test(t.v) ? moduleAt(toks, i) : [];
 }
-// (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes)
+// (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes, by
+// `from` or as the first of a load's arguments)
 function json(toks, i) {
-  const from = isId(toks[i - 1], "from");
-  if (!from && loaded(toks, i) === null) return false;
+  const from = isId(toks[i - 1], "from"), first = isP(toks[i - 1], "(") && toks[i - 2]?.t === "id" && LOADS.has(toks[i - 2].v);
+  if (!from && !first) return false;
+  if (first && isP(toks[i + 1], ",")) return true;
   return JSON_FILE.test(toks[i].v) || (from && (isId(toks[i + 1], "with") || isId(toks[i + 1], "assert")));
 }
 // (the reads where the module's name stands as a string at `i`: none where it is imported or listed, but the bindings
@@ -64,10 +67,18 @@ function json(toks, i) {
 // anywhere else, a finding)
 function moduleAt(toks, i) {
   const line = toks[i].line, j = loaded(toks, i);
+  if (reexported(toks, i)) return [{ line, how: "Node's file module exported again, so what other scripts read through it cannot be told" }];
   if (j === null) return isId(toks[i - 1], "from") || isId(toks[i - 1], "import") || listed(toks, i) ? taken(toks, i) : [{ line, how: "the name of Node's file module where it is not loaded, so what loads it cannot be told" }];
   const got = member(toks, i + 1);
   if (got !== null) return got;
   return isP(toks[j], "=") && (toks[j - 1]?.t === "id" || isP(toks[j - 1], "}")) && alone(toks, i + 1) ? taken(toks, i) : [{ line, how: UNTOLD }];
+}
+// (whether the module's name at `i` ends an \`export … from\`, which hands the module, or a part of it, to other scripts)
+function reexported(toks, i) {
+  if (!isId(toks[i - 1], "from")) return false;
+  let j = i - 2;
+  while (j >= 0 && !isId(toks[j], "import") && !isId(toks[j], "export") && !isP(toks[j], ";")) j--;
+  return isId(toks[j], "export");
 }
 const JSON_FILE = /\.json$/iu;
 // (whether the string at `i` is an element of an array written out, a list of modules' names, which loads nothing)
