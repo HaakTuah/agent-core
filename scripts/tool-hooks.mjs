@@ -133,6 +133,18 @@ function movesAt(words, i, name) {
   if (name === "foreach" && words[i - 1] === "submodule") return "submodule foreach";
   return name === "-execdir" || name === "-okdir" ? name : null;
 }
+// (a `-exec` or `-ok` of find's whose command takes the path found (`{}`) as its own word, or as git's command word or
+// an option of a git it runs, up to that command word: the path may be git's command word or a folder)
+function execAt(words, i, name) {
+  if (name !== "-exec" && name !== "-ok") return null;
+  if (words[i + 1]?.includes("{}")) return name;
+  const g = words.findIndex((w, j) => j > i && isGit(w));
+  for (let k = g + 1; g > i && k < words.length; k++) {
+    if (words[k].includes("{}")) return name;
+    if (!words[k].startsWith("-") && !VALUED.has(words[k - 1])) return null;
+  }
+  return null;
+}
 function runsAt(words, i, name, ahead) {
   if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
   if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
@@ -147,7 +159,7 @@ function unsureOf(words) {
   for (let k = words.length - 1, seen = false; k >= 0; k--) ahead[k] = seen = !isGit(words[k]) && (seen || CHDIR.test(words[k]));
   for (let i = 0; i < words.length; i++) {
     const name = words[i].slice(words[i].lastIndexOf("/") + 1);
-    const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead);
+    const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead) ?? execAt(words, i, name);
     if (said) return said;
   }
   return words.filled;
