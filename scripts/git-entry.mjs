@@ -4,7 +4,7 @@
 // enter by itself, read by git's own parser) hold one outside
 // revision.mjs's ALLOWED, git is not started and the call throws, saying the mend, its error marked `refused`, the
 // mend said on the error output too; the look is made once a process for each folder, set of git's options and of git's
-// variables, and again after a call that may fill a submodule. A diff, log, show or blame turns off any program of git's for a diff (external diff and textconv) and a
+// variables, and again after a call that may fill a submodule (any but those that leave the index's submodules as they are). A diff, log, show or blame turns off any program of git's for a diff (external diff and textconv) and a
 // diff inside a submodule, whatever the caller asked; a filter's program can be named nowhere git reads under the entry,
 // so git's own conversions (line ends) still apply.
 // tests/git-guard-test.mjs holds that every script held there starts git through here alone.
@@ -87,14 +87,18 @@ function filled(leading, at, env, run, within) {
   // (an index git cannot read names no submodule for it to enter; a listing cut short refuses)
   if (!index.error && !index.signal && index.status !== 0) return { dirs: [] };
   if (index.error || index.signal) return { refused: `git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.signal}`}). Mend: mend what git says when run there, then run this again` };
-  const root = path.resolve(at, top.stdout.trim());
+  // (only git's own line end is taken off: a folder's name may end in a space)
+  const root = path.resolve(at, top.stdout.replace(/\r?\n$/u, ""));
   return { dirs: index.stdout.split("\0").map(entry => /^160000 \S+ \d\t(.+)$/su.exec(entry)?.[1]).filter(Boolean).map(sub => path.join(root, sub)).filter(dir => fs.existsSync(path.join(dir, ".git"))) };
 }
 
+// The commands that leave the index's submodules as they are: any other (an add, a checkout, a reset, a stash, a merge,
+// a commit, a submodule's own) may fill one, or record a nested repository as one.
+const KEEPS = new Set(["version", "config", "rev-parse", "rev-list", "status", "diff", "diff-files", "diff-index", "diff-tree", "log", "show", "whatchanged", "blame", "ls-files", "ls-tree", "ls-remote", "cat-file", "hash-object", "for-each-ref", "show-ref", "symbolic-ref", "describe", "name-rev", "merge-base", "check-ignore", "check-attr", "var", "fetch", "push", "remote", "tag", "branch"]);
 // (a call that may fill a submodule makes the next call look at every folder again)
 function refill(command, args) {
   if (filling) looked.clear();
-  filling = command === "submodule" || args.some(a => /^--recurse-submodules(?:=(?!no$).*)?$/u.test(a));
+  filling = !KEEPS.has(command) || args.some(a => /^--recurse-submodules(?:=(?!no$).*)?$/u.test(a));
 }
 
 // ["git", args, options]: the arguments with any of OFF's added after the command's name, and the options with the
