@@ -5,7 +5,9 @@
 //
 //   node tests/meaning-kept-test.mjs
 import { mended } from "../scripts/mend.mjs";
-import { floorChanges, main, mergedFiles, numberOf, pathsOf, stated, statedOf } from "../scripts/meaning-kept.mjs";
+import { floorChanges, main, mergedFiles, numberOf, pathsOf, stated, statedWhole } from "../scripts/meaning-kept.mjs";
+// (the paths alone of what the design check states)
+const statedOf = args => statedWhole(args).paths;
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -63,6 +65,16 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   ok(read1({ gh: (r, q) => (r === "repos/o/r/issues/5/comments?per_page=100&page=1" ? [...host(one)(r, q), ...full.slice(1)] : r.endsWith("page=2") ? null : host(one)(r, q)) }).length === 0
     && read1({ gh: (r, q) => (r === "graphql" ? null : host(one)(r, q)) }).length === 0,
     "where a page of the comments, or a text's edits, cannot be read, nothing is stated");
+  // what the host does not answer is said, so the description check fails where the read is less than whole, never unseen
+  const whole1 = opts => statedWhole({ cwd: ".", repo: "o/r", number: "5", asked: asked1, gh: host(one), run, change: plain, ...opts });
+  ok(whole1({}).paths.join() === "floor/security.md" && whole1({}).refused.length === 0 && whole1({ change: () => ({ self: "scripts/pr-description.mjs" }) }).refused.length === 0,
+    "a whole read counts a stated \"Meaning unchanged:\" and says nothing refused; a change to the check is no refusal");
+  const refusals = [whole1({ gh: (r, q) => (r === "graphql" ? null : host(one)(r, q)) }), whole1({ gh: (r, q) => (r.endsWith("/permission") ? null : host(one)(r, q)) }),
+    whole1({ gh: (r, q) => (r.startsWith("repos/o/r/git/trees/") ? null : host(one)(r, q)) }), whole1({ gh: (r, q) => (r.includes("/compare/") ? null : host(one)(r, q)) }),
+    whole1({ gh: (r, q) => (r === "repos/o/r/issues/5" ? null : host(one)(r, q)) }), whole1({ run: () => null }), whole1({ change: () => null }), whole1({ number: null }),
+    whole1({ run: args => (args.includes("ls-tree") ? null : run(args)) }), whole1({ gh: () => { throw new Error("no answer"); } })];
+  ok(refusals.every(got => got.paths.length === 0 && got.refused.length > 0) && /GraphQL/.test(refusals[0].refused.join()) && /right/.test(refusals[1].refused.join()) && /tree/.test(refusals[2].refused.join()) && /merge base/.test(refusals[3].refused.join()) && /the merge's tree/.test(refusals[8].refused.join()) && /an answer of the host's/.test(refusals[9].refused.join()),
+    "edits, an account's right, a tree, the merge base, the issue, git, the merge's tree, a call that throws or the pull request's number not answered states nothing and names what was not read", JSON.stringify(refusals.map(g => g.refused)));
   // the state report's list
   const pulls = [{ number: 1, title: "Kept", body: "x", files: ["floor/security.md", "a.md"] }, { number: 2, title: "Asked", body: "## The owner's word\n\n> yes\n", files: ["floor/security.md"] },
     { number: 3, title: "Other", body: "", files: ["tasks/x.md"] }, { number: 4, title: "Dark", body: "", files: null }];
