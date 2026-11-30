@@ -397,6 +397,12 @@ function shadow(text) {
   at.push(i);
   return { read, at };
 }
+// (where a word whose last letter as read stands at `last` ends: past its marks, what shows as nothing and the vowel's
+// signs of its own block on that letter, which are read with it; and that letter, `on`)
+function wordEnd(text, last) {
+  const close = forward(text, last + (text.codePointAt(last) > 0xffff ? 2 : 1), ON_LETTER), on = charBefore(text, backward(text, close, ON_LETTER));
+  return { on, end: forward(text, close, { test: c => ON_LETTER.test(c) || (SPACING.test(c) && carries(c, on)) }) };
+}
 /** Where the text holds a mend's marker as it reads when shown, each a [start, end] of the word as written, its marks
  *  (a vowel's sign among them) and what shows as nothing on its last letter included; with `ends`, a word that ends the text, or one in letters
  *  written right to left that starts it, too, which a colon the check writes beside it may mark (unmarkedEnd()). */
@@ -407,8 +413,7 @@ export function markers(text, ends = false) {
   for (const m of read.matchAll(WORDS)) {
     const start = at ? at[m.index] : m.index, last = at ? at[m.index + m[1].length - 1] : m.index + 3;
     if (start < past || (start !== past && !wordStarts(said, start, OWN.test(m[1])))) continue;
-    const close = forward(said, last + (said.codePointAt(last) > 0xffff ? 2 : 1), ON_LETTER), on = charBefore(said, backward(said, close, ON_LETTER));
-    const end = forward(said, close, { test: c => ON_LETTER.test(c) || (SPACING.test(c) && carries(c, on)) }), word = said.slice(start, end);
+    const { end, on } = wordEnd(said, last), word = said.slice(start, end);
     const latin = [...word].some(c => LATIN.test(c) || /^[A-Za-z]$/u.test(c.normalize("NFKC")));
     const next = rightToLeft(word) ? numberEnd(end) : forward(said, end, PAST), c = next < said.length ? charAt(said, next) : "";
     if (c ? marks(c, latin, on) : ends) found.push([start, end]);
