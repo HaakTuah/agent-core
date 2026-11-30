@@ -114,7 +114,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
-  let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted === true, cut, mends: mendsFor(read) });
+  let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, mends: mendsFor(read) });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
@@ -224,7 +224,7 @@ function codexFound({ sha, short, list, reviewComments, forHead, posted, changed
 function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, cut, hold, notGits, mends }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
-  if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? "a pure revert of the newest merge, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)" };
+  if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `a pure revert of the newest merge${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)" };
   if (forHead.length > 0) return { sha, done: true, why: postedWhy };
   // Dependabot's own, with no review of Codex's begun on it: the floor holds it another way (rule 17)
   const all = flat(commits);
@@ -256,11 +256,12 @@ if (guard(import.meta.url)) {
     catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : `FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
-  // copy, proved it; REVERTED: "1" where it was pure-revert.mjs, which the reason given names)
+  // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given
+// names)
   const pull = read(pullFile);
   const verdict = judge(pull, read(commentsFile), reviewCommentsFile ? read(reviewCommentsFile) : [], commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, boundOf(process.env.BOUND, pull, process.env.SINCE),
     { reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, pure: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha,
-      queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: process.env.REVERTED === "1",
+      queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: SHA.test(process.env.REVERTED ?? "") ? process.env.REVERTED : false,
       merges: mergesFile ? read(mergesFile) : undefined,
       light: lightOf(process.env.POWER, read), power: powerFilesOf(process.env.POWER, read),
       copy: copyHeld(".") }); // (the copy at the path the default branch's manifest names, checked out here, none in the core's own repository, as code-review-wait.mjs reads it)

@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { proveRevert } from "../scripts/pure-revert.mjs";
+import { PASSED, proveRevert, staleRevert } from "../scripts/pure-revert.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let count = 0, failed = 0;
@@ -84,6 +84,18 @@ const unmerged = prove(git("rev-parse", "HEAD"), merged);
 ok(unmerged.pure === true && unmerged.before === main, "the revert of a merge of two parents, to its first, is a pure revert", JSON.stringify(unmerged));
 
 ok(prove("main", merged).pure === false, "a head given by a name, not a whole SHA, is refused");
+
+// main moves after the proof: the revert proved on the older main is no longer pure, and the push to main sets its
+// pass back to waiting, only where its newest security-review status is a pure revert's pass
+const later = commit("a merge after the proof");
+ok(/not one commit/u.test(prove(revert, later).why ?? ""), "a revert proved before main moved is refused once it has");
+const st = (state, description, context = "security-review") => ({ state, description, context });
+const passed = st("success", `${PASSED}, abcdef1, as pure-revert.mjs proves: no review needed`);
+ok(staleRevert([passed])?.state === "pending" && staleRevert([passed]).context === "security-review", "a pure revert's pass is set back to waiting");
+ok(staleRevert([st("success", "a pure sync, as pure-sync.mjs proves"), passed]) === null, "only the newest status of the context counts");
+ok(staleRevert([st("success", "the review ran"), st("success", "x", "code-review")]) === null && staleRevert([st("pending", `${PASSED}`)]) === null
+  && staleRevert([st("success", `Advisory: ${PASSED}`)]) === null && staleRevert(null) === null && staleRevert([st("success", `${PASSED}`, "code-review")]) === null,
+  "any other status, an advisory one, another context or no list is left alone");
 
 // the script run by itself, outside any clone, refuses and exits 1
 const outside = fs.mkdtempSync(path.join(path.dirname(dir), "pure-revert-outside-"));

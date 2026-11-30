@@ -36,8 +36,8 @@
 # which stood before the check came, what the check reads more is said, never waited for. A project
 # calls it (workflow_call) from
 # a workflow of its own of the same name, on pull_request (the types opened, reopened, synchronize and ready_for_review)
-# and on issue_comment (created and edited), so that the status follows a review the moment its comment arrives and
-# moves with each push, in a job that grants contents: read, pull-requests: read and statuses: write, pinned to a full
+# on issue_comment (created and edited) and on a push to main, so that the status follows a review the moment its comment arrives and
+# moves with each push, and a pure revert's pass is set back once main moves past its proof, in a job that grants contents: read, pull-requests: read and statuses: write, pinned to a full
 # commit SHA ("How a project takes the core" in README.md, point 5).
 #
 # Advisory, unless the caller turns that off: the status always passes and says what the check would have done ("would
@@ -305,7 +305,8 @@ jobs:
           # pure-revert.mjs proves it on the head, in that clone
           if [ -n "$revert" ]; then
             if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-revert.mjs" > "$d/revert.txt" 2>&1)
-            then pure=$head reverted=1; echo "A pure revert, as pure-revert.mjs proves: it needs no security review of its own."
+            then pure=$head reverted=$(sed -n 's/^reverted=\([0-9a-f]\{40\}\)$/\1/p' "$d/revert.txt" | head -n 1)
+              echo "A pure revert of ${reverted:0:7}, as pure-revert.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure revert: it gets its security review as any pull request."; fi
           fi
           # an update from main stands for nothing reviewed before it unless it is the merge git makes of its parents
@@ -404,3 +405,44 @@ jobs:
               && jq '.status' "$d/code.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then :
             else echo "::warning::the code-review status could not be written: its post failed"; fi
           fi
+
+  # at each push to the default branch, a pure revert's pass on any open pull request is set back to waiting (#309,
+  # point 1): its proof held only for the default branch it was run on, and the host merges a branch that is behind, so
+  # a revert proved against one merge could land on a newer one, undoing an older merge with no review; the pull
+  # request's next run proves it afresh, which a revert that is behind fails. Where the status only advises, it
+  # waits for nothing, and nothing is set back. The default branch's pure-revert.mjs says which, from the host's list
+  # of each head's statuses; the token writes commit statuses alone.
+  stale-reverts:
+    if: >-
+      ${{ !inputs.advisory && (!github.event.repository.private || inputs.private) && github.event_name == 'push'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ inputs.root }}/.node-version
+      - name: Set back a pure revert's pass, now that the default branch has moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ROOT: ${{ inputs.root }}
+        run: |
+          set -euo pipefail
+          [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
+          d=$(mktemp -d)
+          timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.draft | not) | .head.sha' > "$d/heads"
+          while read -r sha; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" || continue
+            node "$ROOT/scripts/pure-revert.mjs" --stale "$d/s.json" > "$d/set.json"
+            if [ -s "$d/set.json" ]; then
+              timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input "$d/set.json" > /dev/null \
+                && echo "Set back ${sha:0:7}: the default branch moved since its proof as a pure revert." \
+                || echo "::warning::${sha:0:7}'s pass as a pure revert could not be set back"
+            fi
+          done < "$d/heads"

@@ -367,7 +367,9 @@ ok(is(pure([summary(done)], syncs), true, `has run (on ${SEEN.slice(0, 7)}`) && 
 // no review unless one began by itself, its reason naming the revert; a revert flag without the proof counts for nothing.
 const reverted = (comments, proved = true) => judge(pull, comments, [], [], undefined, true, { pure: proved, reverted: true });
 ok(is(reverted([]), true, "a pure revert of the newest merge, as pure-revert.mjs proves") && is(reverted([summary(running)]), false, "no security review")
-  && is(reverted([], false), false, "no security review"), "proved a pure revert, it passes with no review and says so; a review begun is waited for; not proved, it is any pull request");
+  && is(reverted([], false), false, "no security review")
+  && is(judge(pull, [], [], [], undefined, true, { pure: true, reverted: "0123456789abcdef0123456789abcdef01234567" }), true, "a pure revert of the newest merge, 0123456,"),
+  "proved a pure revert, it passes with no review and says so, naming the merge it undoes; a review begun is waited for; not proved, it is any pull request");
 
 // A pull request its caller proved queue-only (#750): queue-only.mjs, which the caller runs, proves it, and the check
 // honours the proof only where GitHub's whole list of its files is one Markdown file that runs nothing, since a proof

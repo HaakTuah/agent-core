@@ -12,8 +12,12 @@
 // or reverts an older merge, or stands on an older main, is no pure revert, and gets its reviews as any pull request.
 // It prints the head it checked, for the merge call's `sha` (`tasks/github-calls.md`), so nothing pushed after the check
 // can merge. Git, gh (through own-head.mjs) and Node's own modules; it changes nothing but the clone's FETCH_HEAD.
+// The proof holds only while main stands where it was proved, and the host merges a branch that is behind: so, given
+// `--stale <statuses.json>` (the host's list of a head's statuses, newest first), it prints the status that sets a
+// pure revert's pass back to waiting, or nothing, which security-review.yml posts at each push to main.
 import "./whole-output.mjs";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { headFrom } from "./own-head.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -43,7 +47,22 @@ export function proveRevert({ cwd, head, main, own }) {
   return { pure: true, before };
 }
 
-if (started(import.meta.url)) {
+// The status that sets back the newest "security-review" status of a head where it passed as a pure revert, now that
+// main has moved past what it was proved on; else null. `statuses`: the host's list, newest first.
+export const PASSED = "a pure revert of the newest merge";
+export function staleRevert(statuses) {
+  const newest = Array.isArray(statuses) ? statuses.find(s => s?.context === "security-review") : undefined;
+  if (newest?.state !== "success" || typeof newest.description !== "string" || !newest.description.startsWith(PASSED)) return null;
+  return { state: "pending", context: "security-review",
+    description: "Waiting: main moved since its proof as a pure revert; revert the newest merge afresh, or it gets its reviews" };
+}
+
+if (started(import.meta.url) && process.argv[2] === "--stale") {
+  let list = null;
+  try { list = JSON.parse(fs.readFileSync(process.argv[3], "utf8")); } catch { list = null; }
+  const set = staleRevert(list);
+  if (set) console.log(JSON.stringify(set));
+} else if (started(import.meta.url)) {
   // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone: workflow-run.mjs)
   lookOnlyOnPath();
   const cwd = process.cwd(), head = tried(["rev-parse", "--verify", "-q", "HEAD^{commit}"], cwd);
@@ -57,5 +76,6 @@ if (started(import.meta.url)) {
     process.exit(1);
   }
   console.log(`a pure revert of ${short(main)}: the head restores ${short(verdict.before)}, which main held before it`);
+  console.log(`reverted=${main}`);
   console.log(`merge it with sha=${head}, the head of an open pull request of ${own.repo} from a branch of it`);
 }
