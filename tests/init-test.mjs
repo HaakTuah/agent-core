@@ -120,10 +120,16 @@ ok(JSON.parse(fromFolder("claude-settings.json.tmpl")).hooks.PreToolUse[0].hooks
 ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fromFolder("claude-settings.json.tmpl").replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3)");
 ok(!/\{\{[a-z]+\}\}/.test(whole) && whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
 
-// (and every script of Node's the kit starts in the project, the copy's own and the sync it hands over to, is given git's
-// settings that run a command off, as the kit's own calls of git are)
-const starts = fs.readFileSync(path.join(root, "scripts/init.mjs"), "utf8").split("\n").filter(l => /\b(spawnSync|execFileSync)\(process\.execPath\b/u.test(l));
-ok(starts.length >= 5 && starts.every(l => /\benv: (guarded\(\)|guardedEnv\()/u.test(l)), "every script the starter kit starts runs git with the project's settings that run a command off", starts.filter(l => !/\benv: (guarded\(\)|guardedEnv\()/u.test(l)).join("\n"));
+// (and every program but git the kit starts, the copy's scripts and the sync it hands over to, is given git's settings
+// that run a command off, as the kit's own calls of git are: each call of child_process's is read whole, over as many
+// lines as it takes, and only one that starts git itself, whose calls the cases below run, is left to them)
+const initText = fs.readFileSync(path.join(root, "scripts/init.mjs"), "utf8");
+const starts = [...initText.matchAll(/(?<![.\w])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\(/gu)].map(m => {
+  let depth = 0, i = m.index + m[0].length - 1;
+  for (; i < initText.length; i++) if (initText[i] === "(") depth++; else if (initText[i] === ")" && --depth === 0) break;
+  return initText.slice(m.index, i + 1);
+}).filter(c => !/^\w+\("git",/u.test(c));
+ok(starts.length >= 5 && starts.every(c => /\benv: (guarded\(\)|guardedEnv\()/u.test(c)), "every program but git the starter kit starts runs git with the project's settings that run a command off", starts.filter(c => !/\benv: (guarded\(\)|guardedEnv\()/u.test(c)).join("\n").slice(0, 600));
 
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
 const { tmp, env, git, run, core, pin, script, fresh, project } = scratch("init-test-");
