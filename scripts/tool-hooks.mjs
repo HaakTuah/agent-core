@@ -405,7 +405,7 @@ function looseOf(command) {
 const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n" ? "" : pair));
 // (where the shell cuts a command into parts: at each `;`, `&`, `|`, `(`, `)`, backtick and line break it reads as one,
 // never inside single or double quotes, where only a `$(…)` or a backtick's command is cut out; and a here-document's
-// text cut as a script's, since a shell may be what reads it. Read character by character, with what stands open: the
+// text cut as a script's where a shell may be what reads it (bodiesAt). Read character by character, with what stands open: the
 // command, a subshell or `$(…)`, an arithmetic `((…))`, a backtick's command, double quotes, a `${…}` inside them. Null
 // where bash, dash and zsh may read the quotes otherwise, or the hook cannot tell: a $'…' quote with a backslash, which
 // dash reads as two; a quote, a backslash, a parenthesis or a `<` in a comment, which a shell with comments off reads; a
@@ -418,13 +418,13 @@ const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n"
 const STRICT = new Set(["`", "(("]), CUTS = /[;&|()`\n]/gu;
 const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
 function cutsOf(text, continued, body = false) {
-  const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], stray: false };
+  const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], bodies: [], skips: [], stray: false };
   for (let k = 0; k < text.length;) {
     const frame = s.stack.at(-1);
     k = frame === '"' || frame === "${" ? quotedStep(s, k, frame) : commandStep(s, k, frame);
     if (k < 0) return null;
   }
-  return s;
+  return body ? s : bodiesAt(s);
 }
 const unsureIn = (t, k, frame) => /['"]/u.test(t[k]) || t.startsWith("<<", k) || (t[k] === "#" && startsWord(t, k)) || (frame === "`" && /[()]/u.test(t[k]));
 function commandStep(s, k, frame) {
@@ -497,7 +497,7 @@ function hereAt(s, k) {
   const t = s.text, frame = s.stack.at(-1), m = /^<<(-?)[ \t]*/u.exec(t.slice(k, k + 64)), at = k + m[0].length;
   const word = DELIMITER.exec(t.slice(at, at + 256))?.[1] ?? "", plain = word.replace(/['"\\]/gu, "");
   if (s.continued || s.body || (frame !== "top" && frame !== "(") || !plain) return -1;
-  s.docs.push({ word: plain, quoted: plain !== word, tabs: m[1] === "-", depth: s.stack.length });
+  s.docs.push({ word: plain, quoted: plain !== word, tabs: m[1] === "-", depth: s.stack.length, at: k });
   return at + word.length;
 }
 // (at a line break, the text of each here-document waiting, in turn, to the line after its delimiter's)
@@ -521,17 +521,41 @@ function bodyEnd(s, d, from) {
   return -1;
 }
 function bodyRead(s, d, from, to) {
-  const body = s.text.slice(from, to), inner = !d.quoted && /\$\(|`/u.test(body) ? null : cutsOf(body, false, true);
-  if (inner === null || inner.stray || inner.stack.some(f => /[(`]/u.test(f))) return false;
-  for (const c of inner.cuts) s.cuts.push(from + c);
+  const body = s.text.slice(from, to);
+  if (!d.quoted && /\$\(|`/u.test(body)) return false;
+  const inner = cutsOf(body, false, true), whole = inner !== null && !inner.stray && !inner.stack.some(f => /[(`]/u.test(f));
+  s.bodies.push({ at: d.at, from, to, cuts: whole ? inner.cuts.map(c => from + c) : null, commit: body.replace(/['"\\]/gu, "").includes("commit") });
   return true;
 }
-// (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character)
+// (a here-document's text is data, as a quoted word given to `python3 -c` is, where the command it feeds reads it as a
+// program of its own language (READS), never one that passes it on as it stands (a `cat`, a `tee`), which may write it
+// where a shell runs it, and the command, outside each text, names no shell or command that runs others, and holds no
+// `$` or backtick, any of which may make a shell what reads it. Such a text that holds "commit", its quotes and
+// backslashes taken out, may print a commit for a shell to run, so the command is then cut at each such character, as
+// is one whose other text cannot be read whole; any other text is cut as a script's)
+const READS = /^(?:python[\d.]*|node|ruby|perl|psql|sqlite3)$/u;
+const RUNS = /(?:^|[\s;&|()`/"'])(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|csh|tcsh|busybox|eval|source|exec|xargs|parallel|su|sudo|env|nohup|script|pwsh|powershell)(?:\.exe)?(?=$|[\s;&|()<>"'])|(?:^|[\s;&|(])\.(?=\s)|[$`]/u;
+const blanked = (text, ranges) => ranges.reduce((t, [from, to]) => t.slice(0, from) + " ".repeat(to - from) + t.slice(to), text);
+function bodiesAt(s) {
+  const runs = RUNS.test(blanked(s.text, s.bodies.map(b => [b.from, b.to]))), outer = [...s.cuts].sort((a, b) => a - b);
+  for (const b of s.bodies) {
+    const next = outer.find(c => c > b.at) ?? s.text.length, prev = outer.findLast(c => c < b.at) ?? -1;
+    const name = wordsOf(s.text.slice(prev + 1, next)).find(w => !ASSIGNS.test(w)) ?? "", base = name.slice(name.lastIndexOf("/") + 1);
+    const data = !runs && READS.test(base);
+    if (data && !b.commit) s.skips.push([b.from, b.to]);
+    else if (data || b.cuts === null) return null;
+    else s.cuts.push(...b.cuts);
+  }
+  s.cuts.sort((a, b) => a - b);
+  return s;
+}
+// (a command's pieces, each part followed by the character that cut it, as cutsOf cuts it, else at each such character;
+// a here-document's text that is data left out)
 function piecesOf(command, continued) {
-  const cuts = cutsOf(command, continued)?.cuts ?? [...command.matchAll(CUTS)].map(m => m.index), pieces = [];
+  const s = cutsOf(command, continued), text = s ? blanked(command, s.skips) : command, pieces = [];
   let at = 0;
-  for (const k of cuts) { pieces.push(command.slice(at, k), command[k]); at = k + 1; }
-  pieces.push(command.slice(at));
+  for (const k of s?.cuts ?? [...command.matchAll(CUTS)].map(m => m.index)) { pieces.push(text.slice(at, k), text[k]); at = k + 1; }
+  pieces.push(text.slice(at));
   return pieces;
 }
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where

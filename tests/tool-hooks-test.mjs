@@ -500,12 +500,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const none = ["echo '`a.md`' | grep -oE '`[a-z.]+`'", `gh api repos/o/r/issues/1116 --jq '"\\(.title) [\\(.state)] labels=\\([.labels[].name]|join(","))"'`,
     `gh api repos/o/r/issues/1116 --jq '"\\(.title) [\\(.state)]"'`, "echo '[a-z]' | grep -oE '[a-z]+'", 'grep -E "a|[b]" x', "jq '.[] | [.a]' f", "printf '%s\\n' \"x; [y]\" 'a (b) [c]'",
     "echo \"it's (see [a])\" $'x|[y]'", 'echo "a\\" | [b]"', "cat <<'EOF'\nsee 'a | [b]', \"c (d) [e]\"\nEOF", "cat <<-EOF\n\tsee 'x | [a]'\n\tEOF\necho done",
-    'echo "$(date) | [x]"', "echo $((1 + 2)) '|[a]'", "cat <<< 'a | [b]'", "echo a#'|[b]'"];
+    'echo "$(date) | [x]"', "echo $((1 + 2)) '|[a]'", "cat <<< 'a | [b]'", "echo a#'|[b]'", "python3 - <<'EOF'\nx = [1, 2]\nprint(x[1] * 2)  # it's\nEOF",
+    "node -e 'console.log(l[k])'", "echo 'x | a*' \"(b?)\"", "ruby <<'EOF' > a.txt\nputs [1, 2][0]\nEOF","PYTHONPATH=. python3 <<EOF\nprint(sys.argv[0])\nEOF"];
   const made = ["echo 'a|b' | git commit -F -", 'echo "a;b"; git commit -m x', 'echo "$(git commit -m x)"', 'echo "`git commit -m x`"', "echo '[a]'; {git,commit} -m x",
     "cat <<'EOF'\nx | [a]\nEOF\ngit commit -m x", "bash <<'EOF'\necho 'a | [b]'; git commit -m x\nEOF", "x=1 # note\ngit commit -m x", 'echo "${x:-$(git commit -m x)}"',
     "echo \"$(echo ')'; git commit -m x)\"", "echo $'\\''\ngit commit -m x\necho '", "echo x #'\ngit commit -m x\n'", "x=$(cat <<'E'\na\nE); git commit -m x",
     "cat <<E\nit's $(git commit -m x)\nE", 'echo "$(case x in a) echo;git commit -m x;; esac)"', 'echo "${x:-"$(echo;git commit -m x)"}"', "echo `echo ';';git commit -m x`",
-    "cat <<E\nx\nE\\\n;git commit -m x", "echo $(( 1 '))';git commit -m x;'(( ))", "echo `printf '|[a]'`", "echo $(( '|[a]' ))"];
+    "cat <<E\nx\nE\\\n;git commit -m x", "echo $(( 1 '))';git commit -m x;'(( ))", "echo `printf '|[a]'`", "echo $(( '|[a]' ))",
+    "cat <<'EOF' | bash\ngi[t] co[m]mit -m x\nEOF", "cat <<'EOF' > x.sh\ngi[t] co[m]mit -m x\nEOF\nbash x.sh", "python3 - <<'EOF'\nimport os; os.system('git commit -m x')\nEOF",
+    "python3 - \"$f\" <<'EOF'\nprint(x[1])\nEOF", "tee x <<'EOF' | sh\n{git,x} commit -m x\nEOF", "perl <<'EOF'\nprint (x[1])\nEOF\n. ./x", "tee x.sh <<'EOF'\ngi''t co''mmit -m x\nEOF\n./x.sh",
+    "python3 - <<'E' > x.sh\nprint(\"\"\"\ngi''t co\\mmit -m x\n\"\"\")\nE\n./x.sh"];
   const wrong = [...none.filter(c => commits(c)), ...made.filter(c => !commits(c))];
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
 }
