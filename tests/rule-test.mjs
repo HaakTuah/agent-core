@@ -97,12 +97,13 @@ const held = given.filter(g => /(?:^\s*(?:[-*]|\d+\.)\s+|^|[.!?]\s)Held\b/mu.tes
 ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with a sentence that opens "Held"`, held.map(g => g.key).join("; "));
 const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
 ok(!cited.length, "no rule of the core is given with a bracket of citations alone", cited.map(g => g.key).join("; "));
-// (read from each rule's own text, as written, so a citation taken out is read too)
+// (read from each rule's own text, as written, so a citation taken out is read too, its holder's sentence apart)
 const norm = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
 const byFileLead = new Map(ctx.all.map(r => [`${r.file}|${norm(r.lead)}`, r]));
 const floorRule = n => ctx.all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
 const unresolved = ctx.all.flatMap(r => {
-  const text = r.text.replace(/\s+/gu, " "), out = whole(r, ctx), named = [];
+  // (its holder's sentence apart, which is left out with what it names)
+  const text = joined(r.text).map(unheld).join(" "), out = whole(r, ctx), named = [];
   for (const m of text.matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)) named.push(byFileLead.get(`${m[1]}|${norm(m[2])}`));
   for (const m of text.matchAll(/\bfloor rule (\d+)\b/gu)) named.push(floorRule(m[1]));
   return named.filter(n => n && n.key !== r.key && !out.includes(`It names \`${n.file}\`, "${n.lead}":`)).map(n => `${r.key} -> ${n.key}`);
