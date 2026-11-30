@@ -33,7 +33,7 @@ const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:
 /** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
 export function titlesOf(all, texts = []) {
   const out = new Set(all.map(r => key(r.lead)));
-  for (const t of texts) for (const m of String(t).matchAll(/^#{1,6} +(.+)$/gmu)) out.add(key(m[1]));
+  for (const t of texts) for (const m of String(t).matchAll(/^#{1,6} +(\S.*)$/gmu)) out.add(key(m[1]));
   return out;
 }
 
@@ -61,7 +61,7 @@ export function uncited(line, titles) {
 
 // (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
 // its indent kept)
-const tidy = line => { const [, indent, rest] = /^(\s*)([\s\S]*)$/u.exec(line); return indent + rest.replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
 
 // ---- what holds it, left out ----
 
@@ -95,7 +95,7 @@ export function slotDefaults(readme) {
   const out = new Map();
   for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
     const cells = row.split("|").slice(1, -1).map(c => c.trim());
-    const left = /left out, (.+?)\s*$/u.exec(cells[2] ?? "");
+    const left = /left out, (.+)$/u.exec(cells[2] ?? "");
     for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), left ? left[1] : null);
   }
   return out;
@@ -128,7 +128,7 @@ export function coreSlots(agents) {
   parts.push(text.slice(from));
   const out = new Map();
   for (const p of parts) {
-    const m = /^\s*((?:(?:the )?\*[^*]+\*(?:,? and |, )?)+):\s*(.+)$/u.exec(p);
+    const m = /^((?:(?:the )?\*[^*]+\*(?:,? and |, )?)+): (.+)$/u.exec(p.trim());
     if (m) for (const n of m[1].matchAll(/\*([^*]+)\*/gu)) out.set(n[1].trim(), m[2].trim());
   }
   return out;
