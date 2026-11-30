@@ -234,7 +234,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     [`sudo -D ${home} git commit -m x`, /names sudo --chdir/], ["find . -execdir git commit -m x \;", /names -execdir/], ["git submodule foreach git commit -am x", /names submodule foreach/],
     ["CDPATH=/x; cd sub && git commit -m x", /names CDPATH/],
     [`git -C ${home}/a\\ b commit -m x`, /names a folder outside/], ['git -C "sub;x" commit -m x', /names a quote or a backslash/],
-    ["pushd sub; popd; git commit -m x", /names popd/], ["cd - && git commit -m x", /names cd -/], [`env -C ${home} git commit -m x`, /names env --chdir/],
+    ["pushd sub; popd; git commit -m x", /names popd/], ["cd -P - && git commit -m x", /names a move to the folder before/], ["pushd +1 && git commit -m x", /names a move to the folder before or to one of pushd's stack/], ["cd - && git commit -m x", /names a move to the folder before/], [`env -C ${home} git commit -m x`, /names env --chdir/],
     ['bash -lc "git commit -m x"', /names bash -c/], ["sh -c 'git commit -am x'", /names sh -c/], [`watch 'cd ${home}; git commit -m x'`, /names a quote or a backslash/],
     [`\\cd ${home} && \\git commit -m x`, /names a folder outside/], ["GIT_DIR+=x git commit -m x", /names GIT_DIR,/], ["git $'\\x63ommit' -m x", /names a quote of the form \$'…' holding a backslash/],
     [`cd ${home} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd elsewhere && git commit -m x"', /names a quote or a backslash/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],

@@ -105,7 +105,7 @@ function wordsOf(part) {
   words.ansi = ansi;
   return words;
 }
-// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd -`, a `cd` where the
+// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd` where the
 // environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
 // `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, or a shell given `-c`
 // among its leading options. Read in one pass, a word's options looked up once, so a long command reads as fast as a
@@ -114,7 +114,7 @@ const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(
 const STARTS = new Set(["{", "!", "then", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
 const isGit = w => w === "git" || w.endsWith("/git");
 function movesAt(words, i, name) {
-  if (name === "popd" || (name === "cd" && words[i + 1] === "-")) return name === "popd" ? "popd" : "cd -";
+  if (name === "popd") return name;
   if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
   if (name === "foreach" && words[i - 1] === "submodule") return "submodule foreach";
   return name === "-execdir" || name === "-okdir" ? name : null;
@@ -165,11 +165,17 @@ const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    if (w === "cd" || w === "pushd") got.moves.push(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~");
+    if (w === "cd" || w === "pushd") moveTo(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~", got);
     else if (w === "git" || w.endsWith("/git")) gitAt(words, i, got);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+// (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow)
+const STACKED = "a move to the folder before or to one of pushd's stack";
+function moveTo(dir, got) {
+  if (/^[+-]\d*$/u.test(dir)) got.named ??= STACKED;
+  got.moves.push(dir);
 }
 function gitAt(words, i, got) {
   const opts = optionsOf(words, i + 1);
