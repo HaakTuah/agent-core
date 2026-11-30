@@ -120,7 +120,7 @@ function runsAt(words, i, name, ahead) {
   if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
   if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
   for (let j = i + 1; SHELLS.has(name) && j < words.length && words[j].startsWith("-"); j++) {
-    if (/^-[A-Za-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
+    if (/^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
   }
   return null;
 }
