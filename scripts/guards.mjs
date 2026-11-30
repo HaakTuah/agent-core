@@ -279,7 +279,8 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
  *  one mend, the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a
  *  letter in its compatibility form (fullwidth or styled), what shows as nothing and combining marks left out, and in
  *  each letter's place any character beyond ASCII but a blank, a quote or a bracket, which may show as it in some
- *  script, style or font. What stands after the word marks it, read as written, by its class, never by a list of the
+ *  script, style or font. What stands after the word, past the vowel's signs on its last letter, which are read with
+ *  it, marks it, read as written, by its class, never by a list of the
  *  shapes a colon may take: ":"; after a word with a Latin letter, any character beyond ASCII but a quote or bracket;
  *  after any other, any of those but a letter that carries the word on, of the kind and the script of its last (with
  *  case or without, written left to right or right to left), save the few colons their scripts class as a letter or a
@@ -397,7 +398,7 @@ function shadow(text) {
   return { read, at };
 }
 /** Where the text holds a mend's marker as it reads when shown, each a [start, end] of the word as written, its marks
- *  and what shows as nothing on its last letter included; with `ends`, a word that ends the text, or one in letters
+ *  (a vowel's sign among them) and what shows as nothing on its last letter included; with `ends`, a word that ends the text, or one in letters
  *  written right to left that starts it, too, which a colon the check writes beside it may mark (unmarkedEnd()). */
 export function markers(text, ends = false) {
   const said = String(text), { read, at } = shadow(said), found = [];
@@ -406,10 +407,11 @@ export function markers(text, ends = false) {
   for (const m of read.matchAll(WORDS)) {
     const start = at ? at[m.index] : m.index, last = at ? at[m.index + m[1].length - 1] : m.index + 3;
     if (start < past || (start !== past && !wordStarts(said, start, OWN.test(m[1])))) continue;
-    const end = forward(said, last + (said.codePointAt(last) > 0xffff ? 2 : 1), ON_LETTER), word = said.slice(start, end);
+    const close = forward(said, last + (said.codePointAt(last) > 0xffff ? 2 : 1), ON_LETTER), on = charBefore(said, backward(said, close, ON_LETTER));
+    const end = forward(said, close, { test: c => ON_LETTER.test(c) || (SPACING.test(c) && carries(c, on)) }), word = said.slice(start, end);
     const latin = [...word].some(c => LATIN.test(c) || /^[A-Za-z]$/u.test(c.normalize("NFKC")));
     const next = rightToLeft(word) ? numberEnd(end) : forward(said, end, PAST), c = next < said.length ? charAt(said, next) : "";
-    if (c ? marks(c, latin, charBefore(said, backward(said, end, ON_LETTER))) : ends) found.push([start, end]);
+    if (c ? marks(c, latin, on) : ends) found.push([start, end]);
     else if (markedBefore(said, start, end, word, ends, prior)) found.push([start, end]);
     else continue;
     past = end;

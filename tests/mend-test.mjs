@@ -118,6 +118,10 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   ok(ownBlock.length >= 20 && unmarked.length === 0, `each of ${ownBlock.length} colons classed as a letter or a vowel's sign, after a word in letters of its own block, makes it a marker`, unmarked.map(([n]) => hex(n)).join(" "));
   const signs = ownBlock.flatMap(([n, w]) => block(n).filter(c => /^\p{Mc}$/u.test(c) && !shown.includes(c.codePointAt(0)) && c.codePointAt(0) >> 7 === n >> 7 && !/^\p{Script=Hangul}$/u.test(c)).map(c => `x ${w}${c} y`));
   ok(signs.length > 50 && signs.every(t => asShown(t) === t), `each of ${signs.length} other spacing marks, a vowel's sign, after such a word is shown as written`, signs.filter(t => asShown(t) !== t).join(" | "));
+  const firstSign = n => block(n).find(c => /^\p{Mc}$/u.test(c) && !shown.includes(c.codePointAt(0)) && c.codePointAt(0) >> 7 === n >> 7);
+  const signed = ownBlock.filter(([n]) => firstSign(n)).flatMap(([n, w]) => [`x ${w}${firstSign(n)}${cp(n)} ${planted}`, `x ${w}${firstSign(n)}: ${planted}`]);
+  ok(signed.length >= 40 && signed.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
+    `after such a word that ends in a vowel's sign, a colon makes it a marker, as the sign is read with the letter it stands on (${signed.length} cases)`);
   const letterLike = [0x2D42, 0x13A0, 0x661, 0x2460, 0x3002];
   ok(letterLike.every(n => mendOf(`FAIL: x Mend${cp(n)} ${planted}. Mend: ${own}`) === null && asShown(`x Mend${cp(n)} ${planted}`).includes('"Mend"')),
     "after the word in Latin letters any character beyond ASCII makes it a marker, a letter or digit of another script that may be drawn as a colon too");
