@@ -141,6 +141,9 @@ export const coreItself = (root = ".") => trackedOf(root).includes(OWN);
 /** The same for a check that leaves a copy out of a project's own files even where no manifest names it: null in the
  *  core's own repository, which leaves nothing out; else copyOf(root), core/ where no manifest names a path. */
 export const copyAside = (root = ".") => coreItself(root) ? null : copyOf(root);
+/** Whether the file `file` (a tracked path from the root) lies in the copy copyAside or copyHeld gave, `copy`: never where
+ *  that is null, the core's own repository, which leaves nothing out (#1475; one test for the five checks that left a copy aside). */
+export const underCopy = (file, copy) => Boolean(copy) && file.startsWith(copy);
 
 /** The folder of the floor's own copy the manifest names on its line "Floor copy: <folder>/", which a repository whose
  *  core a library carries keeps until every agent tool has passed the staged cases carried and no-floor; null where it

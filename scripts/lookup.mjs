@@ -35,7 +35,7 @@ import { baseOf, configAt, loadConfig, lockBundled, lockInstalled, lockName, reg
 import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
-import { copyOf, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
 
@@ -371,7 +371,7 @@ export async function pool(items, size, work) {
  *  by taking it out of the config. `held` pairs each of the base's lock files with its list. */
 export function packagesOf(config, root, base, kind, baseConfig = null) {
   const pypi = kind === "pypi", nuget = !pypi && Boolean(kind), list = (v) => (Array.isArray(v) ? v : []);
-  const named = (c) => { try { return pypi ? list(c?.pypi) : nuget ? [...nugetConfig(c, copyOf(root)).ships, ...nugetConfig(c, copyOf(root)).tools] : list(c?.lockfiles); } catch { return []; } };
+  const named = (c) => { try { return pypi ? list(c?.pypi) : nuget ? [...nugetConfig(c, copyAside(root)).ships, ...nugetConfig(c, copyAside(root)).tools] : list(c?.lockfiles); } catch { return []; } };
   const read = pypi ? pypiPackages : nuget ? nugetPackages : npmPackages;
   const kept = named(baseConfig).filter((f) => typeof f === "string" && !named(config).some((g) => typeof g === "string" && posix.normalize(g) === posix.normalize(f)) && existsSync(posix.join(root, f)));
   const head = [...named(config), ...kept].map((f) => {
@@ -410,7 +410,7 @@ export async function run(configPath, { root, base, nuget = false, get = fetched
     const config = loadConfig(configPath);
     ({ head, base: held } = packagesOf(config, root, base, nuget, configAt(root, base, configPath)));
     found = newPackages(head, held, nuget);
-    if (nuget) sources = nugetConfig(config, copyOf(root)).sources.length;
+    if (nuget) sources = nugetConfig(config, copyAside(root)).sources.length;
     else lists = pypiLists(config, root, base, configAt(root, base, configPath));
   } catch (e) { return { lines: [`FAIL: ${logged(mended(e.message, "write the config as JSON, and each lock file it names anew with its package manager, never by hand"))}`], code: 1 }; }
   const { failures, reports } = await lookUp(found, { get, now, nuget, sources });

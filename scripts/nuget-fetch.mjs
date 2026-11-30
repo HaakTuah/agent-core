@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { baseOf, configAt, loadConfig, textAt } from "./licences.mjs";
 import { NOT_A_FILE, NOT_A_FILE_IS, REGISTRY, heldBefore, lockPackages, nugetConfig, readProject, sourcesOf, twoHashes, unmarked } from "./nuget.mjs";
 import { asText } from "./guards.mjs";
-import { copyAside, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt, underCopy } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 
@@ -269,7 +269,7 @@ function readLocks(locks, { tracked, textOf, asBase, failures, reports, wanted }
 // core's own repository), into `wanted`, its failures and reports said.
 function readTools(ctx) {
   const { root, copy, base, tracked, sameSources, textOf, failures, reports } = ctx;
-  for (const f of tracked.filter((t) => !(copy !== null && t.startsWith(copy)) && isTools(t))) {
+  for (const f of tracked.filter((t) => !underCopy(t, copy) && isTools(t))) {
     const text = textOf(f);
     if (text === null) continue;
     const read = toolsOf(text, f), before = toolsAt(root, base, f);

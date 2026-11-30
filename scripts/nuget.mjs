@@ -141,7 +141,7 @@ import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { asText, oneLine, parseBounded } from "./guards.mjs";
 import { takeEach } from "./licence-audit-fetches.mjs";
 import { MOVED_OFF, baseOf, configAt, licenceOk, loadConfig, movedOff, policy, textAt } from "./licences.mjs";
-import { copyAside, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt, underCopy } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 
@@ -849,10 +849,9 @@ function licenceOf(licences, url) {
 }
 
 /** The project files among `tracked` that are the project's own: what the workflow restores, each from its lock file. */
-export const projectFiles = (tracked, copy = "core/") => tracked.filter((f) => !under(f, copy) && PROJECT.test(f));
+export const projectFiles = (tracked, copy = "core/") => tracked.filter((f) => !underCopy(f, copy) && PROJECT.test(f));
 // (a file of the core's copy, which the check leaves out: `copy` is core-path.mjs's copyAside, null in the core's own
 // repository, whatever a core-manifest.md at its root says, where nothing is left out)
-const under = (f, copy) => copy !== null && f.startsWith(copy);
 
 /** What the restore's folder holds, as { id, version }: a folder for each package, one for each version in it. */
 function restoredPackages(packagesDir) {
@@ -870,7 +869,7 @@ export function check(config, root, packagesDir, tracked, env = process.env, { b
   const failures = [], reports = [];
   // (the check's own state, which the parts below read and add to)
   const c = { config, root, copy, configPath, base, packagesDir, fetched, restored, lock, lists, allowedFor, ships, tools, unread, failures, reports, ...baseLists(base, baseConfig, sources, copy), heldIn: new Map(), tree: null, then: null };
-  const own = tracked.filter((f) => !under(f, copy));
+  const own = tracked.filter((f) => !underCopy(f, copy));
   const locks = new Set(own.filter((f) => posix.basename(f) === LOCK));
   // (what the tree alone says, read for every project by the read before the restore, which fails first where it
   // fails: said once, so a read for one project's restore, with --lock, leaves it out, as it does the failures of
@@ -1054,7 +1053,7 @@ function baseTree(c) {
     let entries = "";
     try { entries = execFileSync("git", ["ls-tree", "-r", "-z", c.base], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { /* (no base to read: it held nothing) */ }
     c.tree = new Map();
-    for (const e of entries.split("\0")) { const m = /^(100644|100755|120000|160000) (?:blob|commit) ([0-9a-f]+)\t(.*)$/su.exec(e); if (m && !under(m[3], c.copy)) c.tree.set(m[3], { mode: m[1], id: m[2] }); }
+    for (const e of entries.split("\0")) { const m = /^(100644|100755|120000|160000) (?:blob|commit) ([0-9a-f]+)\t(.*)$/su.exec(e); if (m && !underCopy(m[3], c.copy)) c.tree.set(m[3], { mode: m[1], id: m[2] }); }
   }
   return c.tree;
 }
@@ -1299,7 +1298,7 @@ if (guard(import.meta.url)) {
   if (args.includes("--imports")) {
     let files;
     try {
-      const { root, tracked } = project(), copy = copyAside(root), own = tracked.filter((f) => !under(f, copy)), past = [], byContent = projectFilesByContent(root, own, past);
+      const { root, tracked } = project(), copy = copyAside(root), own = tracked.filter((f) => !underCopy(f, copy)), past = [], byContent = projectFilesByContent(root, own, past);
       // (one past the bound too, unread: whether MSBuild imports it is unseen, so a change to it alone is one to check)
       files = [...new Set([...byContent, ...past, ...importsOf(own, (f) => readProject(root, f), byContent).brought.keys()])];
     } catch (e) { fail(e.message); }
