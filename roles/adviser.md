@@ -55,7 +55,8 @@ sessions a posted record proves no more than the message, since each posts under
 trip. Held in part by `adviser-orders`.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
-session for a project's work. Where the owner says so in that conversation, each time, it starts that project's
+session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a queue (never at a hand-over:
+`tasks/ways.md`), it starts that project's
 orchestrator, and only where its lease says one may be (`tasks/tools.md`, "One orchestrator works a queue"), asking
 the owner where that cannot be read. The orchestrator is a session of its own that outlives the adviser's, never a
 helper inside it, at the strongest tier and high effort, as the tool's part maps them, unless the owner's word or the

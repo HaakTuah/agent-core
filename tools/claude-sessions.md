@@ -10,3 +10,8 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   only the session that started it is archived or ends is not stated (what follows: `roles/adviser.md`). How a way
   starts one stands on its line *Task:* (`tasks/ways.md`). Its documentation (code.claude.com, the pages "Claude Code on
   the web" and "Projects"), read on 20 November 2026.
+- *At the first level* (`tasks/ways.md`, "An orchestrator's successor is started at the first level"): a one-shot
+  scheduled task that starts a new session when it fires (the cloud's `create_trigger`, with `run_once_at` and
+  `create_new_session_on_fire`), its prompt the brief, which disables itself once fired. A session started with
+  `create_session` stands one level below its starter, up to 8, as `get_session`'s `lineage` shows; one such a task
+  starts stands at the first level: read on 30 November 2026 (#1858).
