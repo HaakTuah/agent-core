@@ -10,7 +10,7 @@
 //     the reviews judge.
 // A value counts where it stands in two files or more. Not read: lock files, the dated records (archive/, reports/,
 // words/, at the root and in the core's copy), the licence audit's config, by the kit's file name (its "version" of a tool fetched by checksum is the pin a file writes), what the config's ":!" specs leave out, and the files its "tests" lists,
-// whose copies of the code are another check's (#460, point 3); a value the config's "twice" names, with why both files
+// whose copies of the code are copies-tests.mjs's (#460, point 3); a value the config's "twice" names, with why both files
 // must hold it, is taken as said.
 // Nothing locks a project (AGENTS.md of the core): what stood is the baseline, listed and allowed only to shrink. The list
 // is the "values" of the check's baseline, each value by its key (keyOf: no pin stands whole there) to how many files of
@@ -98,7 +98,7 @@ function readAt(commit, f) {
 // What is read: `specs`, every tracked file less what is left out, the config among it; `codeSpecs`, the config's "code" less the same.
 // (git's pathspec magic kept: an exclusion is ":!", ":^" or a long form naming exclude; any other, a glob among them,
 // includes, and a test's spec, so included, is turned into its exclusion with its magic kept)
-const excludes = s => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
+export const excludes = s => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
 const excluded = s => {
   const long = /^:\(([^)]*)\)(.*)$/su.exec(s);
   if (long) return `:(${long[1] ? `${long[1]},` : ""}exclude)${long[2]}`;

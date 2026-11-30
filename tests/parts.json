@@ -210,6 +210,7 @@
     "tests/copies-tools-test.mjs": "third",
     "tests/copies-values-test.mjs": "third",
     "tests/copies-values-list-test.mjs": "third",
+    "tests/copies-tests-test.mjs": "third",
     "tests/twice-test.mjs": "third",
     "tests/twice-kept-test.mjs": "third",
     "tests/steps-test.mjs": "steps",
