@@ -2,7 +2,7 @@
 // name, and runs git with revision.mjs's gitEnv, after a look at the repository it runs in. Where that repository's
 // own settings (its .git/config, a worktree's and any file they include, read by git's own parser) hold one outside
 // revision.mjs's ALLOWED, git is not started and the call throws, saying the mend, its error marked `refused`, the
-// mend said on the error output too; the look is made once a process for each folder and set of git's options. A diff,
+// mend said on the error output too; the look is made once a process for each folder, set of git's options and of git's variables. A diff,
 // log, show or blame turns off any program of git's for a diff (external diff and textconv), whatever the caller asked;
 // a filter's program can be named nowhere git reads under the entry, so git's own conversions (line ends) still apply.
 // tests/git-guard-test.mjs holds that every script held there starts git through here alone.
@@ -23,11 +23,12 @@ const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "
 const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"], fetch: ["--no-recurse-submodules"], pull: ["--no-recurse-submodules"], push: ["--recurse-submodules=no"] };
 
 const looked = new Map();
-// (the repository's own settings, looked at with the same options and environment the call runs with, and within the
+// (the repository's own settings, looked at with the same options and environment the call runs with, again where a
+// variable of git's differs (the settings the caller gives, an include among them, or where git is pointed), and within the
 // caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
 // later call looks again; the time it took is taken from the call's)
 function look(leading, cwd, env, { timeout, killSignal } = {}) {
-  const key = JSON.stringify([path.resolve(cwd ?? "."), leading, env.GIT_DIR ?? "", env.GIT_WORK_TREE ?? ""]);
+  const key = JSON.stringify([path.resolve(cwd ?? "."), leading, Object.entries(env).filter(([name]) => /^GIT_/iu.test(name)).sort()]);
   let said = looked.get(key);
   if (said === undefined) {
     const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], timeout, killSignal });

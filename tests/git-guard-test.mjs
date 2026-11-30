@@ -173,8 +173,11 @@ if (process.platform !== "win32") {
 }
 // (an include the caller's environment names brings in settings held to the same list; a fetch and a push go into no submodule)
 fs.writeFileSync(path.join(tmp, "given"), "[filter \"x\"]\n\tclean = y\n");
-const givenInclude = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, repo, { ...base, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "include.path", GIT_CONFIG_VALUE_0: path.join(tmp, "given") });
+const giving = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "include.path", GIT_CONFIG_VALUE_0: path.join(tmp, "given") };
+const givenInclude = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, repo, { ...base, ...giving });
 ok(/^true .*filter\.x\.clean/mu.test(givenInclude.stdout) && !/^ran/mu.test(givenInclude.stdout), "a setting a file the caller's environment includes brings in is refused as the repository's own are", givenInclude.stdout + givenInclude.stderr);
+const laterInclude = viaEntry(`for (const env of [process.env, { ...process.env, ...${JSON.stringify(giving)} }]) try { e.gitExec(["status"], { stdio: "ignore", env }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, repo);
+ok(/^ran\ntrue .*filter\.x\.clean/mu.test(laterInclude.stdout), "a call whose environment gives other settings than an earlier one's in the same folder is looked at again", laterInclude.stdout + laterInclude.stderr);
 const recursing = viaEntry(`console.log(JSON.stringify([e.gitCall(["fetch", "origin"])[1], e.gitCall(["push", "origin", "main"])[1], e.gitCall(["pull"])[1]]))`, tmp);
 ok(recursing.stdout.trim() === JSON.stringify([["fetch", "--no-recurse-submodules", "origin"], ["push", "--recurse-submodules=no", "origin", "main"], ["pull", "--no-recurse-submodules"]]),
   "a fetch, a push and a pull go into no submodule, whose settings no look has read", recursing.stdout + recursing.stderr);
