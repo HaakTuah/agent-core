@@ -4,7 +4,8 @@
 // description, which starts "Waiting: ". It says what is wrong and where, then "Mend: " and what a session does about
 // it, in words it acts on with no rule file open: its one marker, the check's own, so a project's text the line shows
 // goes through asShown(), which writes any marker in it so that it is none, and a line that holds more than one gives
-// no mend (mendOf), and is written under guard() and by the printer with a mend of its own (defused). Lines after a failure that do not start so are its details (the
+// no mend (mendOf), and is written under guard() and by the printer with a mend of its own (defused), which shows any
+// failure's control and format characters as escapes. Lines after a failure that do not start so are its details (the
 // files, the lines), read with it. Each check's own test reads its failures here (tests/mend-test.mjs holds that it
 // does). A check's entry runs through guard(), so that an error it did not catch fails with its mend too (#1140, point
 // 1); and a mend that names a script to run (`node <path>`) names one that is there from the folder the check ran in,
@@ -18,7 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd } from "./guards.mjs";
+import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -43,11 +44,14 @@ export const saysMend = text => SAID.test(mendOf(text) ?? "");
  *  and holding no marker, nor a "mend" at its end that the check's own colon would make one (guards.mjs, unmarkedEnd),
  *  so the line's one mend is the check's. */
 export const asShown = text => unmarkedEnd(logged(text));
-/** A failure line that holds more than one marker, written with each quoted (unmarked) and a mend of its own naming the
+/** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
+ *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
 export function defused(line, script = "the script that printed it") {
-  const text = String(line);
-  if (!FAILURE.test(text) || markers(text).length < 2) return text;
+  const said = String(line);
+  if (!FAILURE.test(said)) return said;
+  const end = said.endsWith("\r") ? "\r" : "", text = visible(said.slice(0, said.length - end.length)) + end; // (a line's end kept as it came)
+  if (markers(text).length < 2) return text;
   return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 

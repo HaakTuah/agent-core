@@ -1,7 +1,7 @@
 // The one printer of what the core's scripts print into a step's log (#1356): each line of a program's output and of
 // its errors read there as text alone, so that nothing a pull request, an issue or a tool wrote, which a script prints
 // or a program it starts passes on, is read as a workflow command. A line is written as asText writes it (guards.mjs:
-// on one line, each "::" and "##[" broken), a tab kept; only the openers the core's own scripts write to say a warning,
+// on one line, every other control and format character an escape, each "::" and "##[" broken), a tab kept; only the openers the core's own scripts write to say a warning,
 // an error, a notice or a value to mask (OWN) stand at a line's start, and only behind the mark the printer gives its
 // program for that run (guards.mjs, MARK; a script writes them with opener()), the mark taken off and the rest of their
 // line as text, so no such line sets a command's parameters, an output or anything else; and a failure's line that
