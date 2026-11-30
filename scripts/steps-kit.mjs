@@ -10,12 +10,11 @@ import { differences, fresh, kind, report as freshReport } from "./fresh.mjs";
 import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
 import { moved } from "./step-checks-moved.mjs";
-import { hookCommands, readCore } from "./core-path.mjs";
+import { hooksAt, readCore } from "./core-path.mjs";
 import { READ, TEMPLATES, files, licences, sizes } from "./kit-files.mjs";
 import { READERS } from "./shape-readers.mjs";
 import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { hostSays, root } from "./scratch-core.mjs";
-import { parseBounded } from "./guards.mjs";
 
 export const PIN = "a".repeat(40);
 const modules = ["roles/shared", "tasks", "tools"].flatMap(d => fs.readdirSync(path.join(root, d)).filter(n => n.endsWith(".md")));
@@ -48,9 +47,8 @@ export function kitIn(tmp) {
     }
     if (at !== "core/") {
       // (its hooks are the commands core-path.mjs gives for that path, which stop a session whose floor cannot be read there)
-      const settings = path.join(dir, ".claude/settings.json"), hooks = parseBounded(fs.readFileSync(settings, "utf8")), commands = hookCommands(readCore(fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8")));
-      hooks.hooks.SessionStart[0].hooks[0].command = commands.start; hooks.hooks.PreToolUse[0].hooks[0].command = commands.helper; hooks.hooks.Stop[0].hooks[0].command = commands.stop; hooks.hooks.Stop[0].hooks[1].command = commands.report;
-      fs.writeFileSync(settings, `${JSON.stringify(hooks, null, 2)}\n`);
+      const settings = path.join(dir, ".claude/settings.json");
+      fs.writeFileSync(settings, hooksAt(fs.readFileSync(settings, "utf8"), readCore(fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8"))));
     }
     fs.mkdirSync(path.join(dir, "checks"), { recursive: true });
     fs.writeFileSync(path.join(dir, "checks/licences.json"), `${JSON.stringify(licences(o, () => false), null, 2)}\n`);
