@@ -57,10 +57,8 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1161, #1176, #1178 | builder; one PR | |
 | #1255 | builder; meaning kept | #1161 |
 | #1156, #1132 | builder; one PR each; meaning kept | |
-| #1847, #822, #805, #795, #1099 | rule builder; one PR each | |
-| #815 | rule builder; one PR a step, in order | |
+| #1847, #822, #805, #795, #1099, #815 | rule builder; one PR each, #815 a step each | |
 | #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
-| #453 | builder; the choice record's sign written anew | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -78,13 +76,11 @@ They read and change no rule.
 | #1792 | builder; on Sonnet (#767) | #1787 |
 | #1820 | builder; on Sonnet (#767) | #1787 |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
-| #1625, #1431, #1391, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102 | builder; on Sonnet (#767); one PR each; `tests.yml` naming each split's suite | |
-| #1531, #1433, #1421, #1440 (items 1 to 3, 5 to 7), #1615 | builder; on Sonnet (#767) | |
-| #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193 | builder; one PR each | |
+| #1625, #1431, #1391, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421, #1440 (items 1 to 3, 5 to 7), #1615 | builder; on Sonnet (#767); one PR each | |
+| #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #817, #453 | builder; one PR each | |
 | #1366, #1269, #1101 (point 1) | builder on Opus at high; one PR each | |
 | #1170, #1100, #1610 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
-| #817 | builder; it changes what the look raises in every project | |
 | #1861 | builder on Opus at high; two security reviews (floor rule 3) | #1787 |
 
 ## Not taken up
