@@ -18,8 +18,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
+import { readOwn } from "./own-read.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
 import { started } from "./started.mjs";
+import { saysMend } from "./mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
@@ -77,7 +79,7 @@ function plain(file, cwd) {
 
 // What the command prints, run in `cwd` with `args`; it writes the record with --recorded.
 export function main(args, cwd = process.cwd()) {
-  const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? fs.readFileSync(at, "utf8") : null; };
+  const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null; };
   const manifest = read("core-manifest.md");
   if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
   if (args[0] === "--recorded") {
@@ -97,6 +99,6 @@ if (started(import.meta.url)) {
   if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error("FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded"); process.exitCode = 1; }
   else try { console.log(main(args)); } catch (e) {
     const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
-    console.error(/Mend: /u.test(message) ? `FAIL: ${message}` : `FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
+    console.error(saysMend(message) ? `FAIL: ${message}` : `FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
   }
 }

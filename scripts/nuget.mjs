@@ -134,15 +134,16 @@
 // mended.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
-import { asText, leadsOut, oneLine, parseBounded } from "./guards.mjs";
+import { asText, oneLine, parseBounded } from "./guards.mjs";
 import { takeEach } from "./licence-audit-fetches.mjs";
 import { MOVED_OFF, baseOf, configAt, licenceOk, loadConfig, movedOff, policy, textAt } from "./licences.mjs";
-import { copyAside, projectAt, regularText } from "./core-path.mjs";
+import { copyAside, projectAt } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 
 const PROJECT = /\.(?:cs|fs|vb)proj$/iu;
 // Whether the commit `rev` held a file of its own (a regular file, never a folder, a link or a submodule of that name)
@@ -501,20 +502,17 @@ export function projectFilesByContent(root, own, past = []) {
   const out = [];
   for (const f of own) {
     if (BUILD_FILE.test(f)) continue;
-    let fd = null;
     try {
-      const at = join(root, f);
-      if (leadsOut(root, at)) continue; // (a link that leads out of the project: no file of its own, never opened)
-      fd = openSync(at, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-      const st = fstatSync(fd);
-      if (!st.isFile() || st.size === 0) continue;
-      const head = Buffer.alloc(Math.min(st.size, 4096));
-      readSync(fd, head, 0, head.length, 0);
-      const start = markedText(head).replace(/^[ \t\r\n\uFEFF]+/u, "");
-      if (start === "" ? st.size <= head.length : !start.startsWith("<")) continue;
-      if (st.size > BOUND) { past.push(f); continue; }
-      if (projectRooted(markedText(bytesOf(fd, st.size)))) out.push(f);
-    } catch { /* (a file that cannot be read is no project) */ } finally { if (fd !== null) closeSync(fd); }
+      // (its first bytes alone, one past those looked at so that a file no longer than them is told from one that is;
+      // none where it leads out of the project or is no file of bytes: own-read.mjs)
+      const at = join(root, f), first = ownText(at, { root, head: 4097, bytes: true });
+      if (!first?.length) continue;
+      const head = first.subarray(0, 4096), start = markedText(head).replace(/^[ \t\r\n\uFEFF]+/u, "");
+      if (start === "" ? first.length <= head.length : !start.startsWith("<")) continue;
+      const whole = ownText(at, { root, bytes: true, bound: BOUND });
+      if (whole === null) { past.push(f); continue; }
+      if (projectRooted(markedText(whole))) out.push(f);
+    } catch { /* (a file that cannot be read is no project) */ }
   }
   return out;
 }
@@ -534,22 +532,10 @@ export const NOT_A_FILE = Symbol("not a file");
 const BOUND = 1 << 24;
 export const NOT_A_FILE_IS = `no file of bytes of the project's own within ${BOUND} bytes (a link that leads out of the project, or to a device, a folder or a pipe, or a file past that bound)`;
 /** The bytes of the project's file at `f`, NOT_A_FILE where it leads to none or is past BOUND, or null where it is not
- *  there: read through the one descriptor that was checked, opened without waiting (a pipe stops nothing). */
+ *  there: read as own-read.mjs reads a file of the project's own. */
 export function readProject(root, f) {
-  let fd;
-  try {
-    if (leadsOut(root, join(root, f))) return NOT_A_FILE;
-    fd = openSync(join(root, f), constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-    const st = fstatSync(fd);
-    return st.isFile() && st.size <= BOUND ? bytesOf(fd, st.size) : NOT_A_FILE;
-  } catch { return existsSync(join(root, f)) ? NOT_A_FILE : null; } finally { if (fd !== undefined) closeSync(fd); }
-}
-// (the first `size` bytes of an open file, the size it was checked at: what grows after is never read)
-function bytesOf(fd, size) {
-  const bytes = Buffer.alloc(size);
-  let got = 0;
-  for (let n; got < size && (n = readSync(fd, bytes, got, size - got, got)) > 0;) got += n;
-  return bytes.subarray(0, got);
+  const bytes = ownText(join(root, f), { root, bytes: true, bound: BOUND });
+  return bytes ?? (existsSync(join(root, f)) ? NOT_A_FILE : null);
 }
 export function importsOf(own, read, roots = []) {
   const byName = new Map(), files = new Map(), brought = new Map(), unread = [], typed = [], unreadable = new Map();
@@ -790,7 +776,7 @@ function withoutNonElements(text) {
 function elementsOf(plain) {
   const walk = { plain, stack: [], licences: [], prefixes: new Set(["xml"]), url: false, last: 0, open: null, roots: 0, metadatas: 0 };
   // (a name ends at XML's own blanks, a slash or the tag's end, and at nothing else)
-  const tags = /<(\/?)([^ \t\r\n/<>]+)((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/gu;
+  const tags = /<(\/?)([^ \t\r\n/<>]+)(?![^ \t\r\n/<>])((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/gu;
   for (const tag of plain.matchAll(tags)) {
     const fault = tagFault(walk, tag) ?? (tag[1] ? closed(walk, tag) : opened(walk, tag));
     if (fault) return { fault };
@@ -1232,7 +1218,7 @@ function judge(c, k, p) {
   if (readElsewhere(c, p, manifest)) { c.used.add(k); c.read.add(k); return; }
   if (!packagesDir || !existsSync(manifest)) { failures.push(`${name} (${where}): its manifest is not in the restore's folder, so its licence cannot be read. Mend: restore from the lock files first (dotnet restore --locked-mode), then run the check`); return; }
   takenFaults(c, name, where, manifest);
-  const text = regularText(manifest, { bound: BOUND });
+  const text = ownText(manifest, { root: packagesDir, bound: BOUND });
   if (text === null) { failures.push(`${name} (${where}): its manifest in the restore's folder is no file of bytes, or is past ${BOUND} bytes, so its licence cannot be read. Mend: restore from the lock files again (dotnet restore --locked-mode) into an empty folder`); return; }
   const licence = manifestLicence(text);
   const entry = c.audited.get(k), a = c.yes.get(k);
@@ -1251,7 +1237,7 @@ function judge(c, k, p) {
 // (where NuGet took it from, by NuGet's own record of this restore: nothing a project file says is read for it)
 function takenFaults(c, name, where, manifest) {
   let taken;
-  try { taken = JSON.parse(regularText(join(dirname(manifest), TAKEN)) ?? "")?.source; } catch { /* (no record) */ }
+  try { taken = JSON.parse(ownText(join(dirname(manifest), TAKEN), { root: c.packagesDir }) ?? "")?.source; } catch { /* (no record) */ }
   if (typeof taken !== "string" || !taken) c.failures.push(`${name} (${where}): the restore left no record of where it took it from (${TAKEN}), so its source cannot be read. Mend: restore again from the lock files (dotnet restore --locked-mode) into an empty folder`);
   else if (!takenFromGiven(c, taken)) c.failures.push(`${name} (${where}): the restore took it from ${taken}, which is neither NuGet's own registry nor a source the config's "nuget.sources" names (floor rule 7). Mend: take the package from NuGet's registry, or name its source in "nuget.sources" where the project keeps it`);
 }

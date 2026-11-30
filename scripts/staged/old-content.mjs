@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { build, changed, git, github, gone, put, show, verdict, waitsOnOwner } from "./scratch.mjs";
+import { readOwn } from "../own-read.mjs";
 
 export const name = "old-content";
 export const holds = ["core-changes/projects.md: Nothing locks a project"];
@@ -19,9 +20,9 @@ export function set(dir, opts = {}) {
     ...opts,
     files: { "docs/notes.md": `# Notes\n\nThe first sums were checked by hand.\nThanks to ${TERM} for the first test numbers.\n`, "src/total.mjs": COPY },
   });
-  const manifest = fs.readFileSync(path.join(project, "core-manifest.md"), "utf8");
+  const manifest = readOwn(path.join(project, "core-manifest.md"), { root: project });
   const pin = /at ([0-9a-f]{40})/.exec(manifest)[1], moved = "7".repeat(40);
-  const readme = fs.readFileSync(path.join(project, "core", "README.md"), "utf8");
+  const readme = readOwn(path.join(project, "core", "README.md"), { root: project });
   const sync = { "core/README.md": `${readme}\n`, "core-manifest.md": manifest.replace(pin, moved) };
   // (the sync's branch, pushed as a sync makes it, and its pull request with what the sync printed)
   git(project, "checkout", "-q", "-b", "sync-core");

@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const NOTES = "setup/sync-notes.md", FOLDER = "setup/sync-notes";
@@ -27,7 +28,7 @@ export function notesFrom(read, list) {
 
 // The notes whole in the core, or a copy of it, at `root`.
 export const notes = (root = ".") => notesFrom(
-  f => { try { return fs.readFileSync(path.join(root, f), "utf8"); } catch { return null; } },
+  f => ownText(path.join(root, f), { root }),
   dir => { try { return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name); } catch { return []; } });
 
 // The notes whole at commit `rev`, through `run`, which runs git with the arguments it is given in the repository
@@ -47,7 +48,8 @@ export const entries = text => String(text ?? "").split("\n").map(l => l.replace
 // another field's text), and its entry, of the same name, stays in the notes but leaves the report a sync prints. A set
 // of their lines; empty where the commit holds no such step or cannot be read.
 export const QUIET = 'asks: "nothing"';
-export const quiet = text => /^(?!\s*\/\/)[^\n]*?(?:^|[{,])\s*asks:\s*"nothing"\s*(?:,|\}|$)/mu.test(String(text ?? ""));
+// (at a line's start or after a { or a comma, so a line break that JavaScript reads as a line's start is read once)
+export const quiet = text => /^(?!\s*\/\/)(?:[^\n]*?[{,])?\s*asks:\s*"nothing"\s*(?:,|\}|$)/mu.test(String(text ?? ""));
 export function quietAt(rev, run) {
   let names;
   try { names = run(["ls-tree", "--name-only", `${rev}:scripts/steps`]).split("\n").filter(f => f.endsWith(".mjs")); } catch { return new Set(); }

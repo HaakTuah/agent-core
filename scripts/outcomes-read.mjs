@@ -10,11 +10,13 @@
 //                                       [{ at, pull, kind }] where they were found by reading, and with
 //                                       --root <folder> how the code grows in that checkout
 import fs from "node:fs";
+import path from "node:path";
 import { blockingOf, codexFind, otherOf, postedKind } from "./review-record.mjs";
 import { priced, reading as costOf, sessionOf } from "./core-cost.mjs";
 import { reading as shapeReading, rulesOf } from "./dose.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
@@ -118,7 +120,7 @@ const failedOn = (repo, sha, gh) => { try { return parseBounded(gh(`repos/${repo
 // of a project's is never read for it); null where it holds none for it, or none in its form.
 export function firstOf(repo, root = ".") {
   try {
-    const got = parseBounded(fs.readFileSync(`${root}/${FIRST}`, "utf8")).repos?.[repo];
+    const got = parseBounded(readOwn(`${root}/${FIRST}`, { root })).repos?.[repo];
     return got && typeof got === "object" ? Object.fromEntries(Object.entries(got).filter(([, v]) => typeof v === "string" && v.length <= 300)) : null;
   } catch { return null; }
 }
@@ -137,8 +139,7 @@ export function report({ repo, month, manifest = null, root = ".", previous = nu
 // How the code grows in the project at `root` (its manifest's shape check, or the core's AGENTS.md where it has no
 // manifest); null where it cannot be read.
 export function grownAt(root) {
-  let manifest = null;
-  try { manifest = fs.readFileSync(`${root}/core-manifest.md`, "utf8"); } catch { /* the core's own */ }
+  const manifest = ownText(`${root}/core-manifest.md`, { root }); // (none in the core's own)
   try { return growth(shapeReading(rulesOf(manifest, root).rules, root), root); } catch { return null; }
 }
 
@@ -153,7 +154,7 @@ if (started(import.meta.url)) {
   else {
     const w = { from: Date.parse(`${from}T00:00:00Z`), to: Date.parse(`${to}T00:00:00Z`) };
     const data = read(repo, w.from, w.to, undefined, ghApi, { calls: 20000, ms: 3600e3 }); // (a session's one reading of history, no job's run)
-    if (given) data.corrections = parseBounded(fs.readFileSync(given, "utf8"));
+    if (given) data.corrections = parseBounded(readOwn(given, { root: path.dirname(given) }));
     const rows = MEASURES.map(m => ({ key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: m.of(data, w).text, months: 1 }));
     const grown = dir ? grownAt(dir) : null;
     console.log(lines({ rows, grown }).join("\n"));

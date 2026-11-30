@@ -93,6 +93,24 @@ ok(!/[\r\n\u2028\u0007]/u.test(logged(name)) && logged(name).startsWith("a%25b%0
 }
 
 ok(oneLine("100%Coverage/App.csproj") === "100%Coverage/App.csproj" && oneLine("a\nb\u2028c") === "a?b?c", "a name with no control character is shown as it stands, \"%\" and all; one with them, on one line");
+ok(oneLine("می‌شود.csproj") === "می‌شود.csproj" && oneLine("a‍b﻿c") === "a‍b﻿c", "a format character, a zero-width non-joiner of Persian spelling among them, breaks no line, so it is kept as written");
+// (what a line of the log shows is what it holds: each control and format character but a tab and the two joiners of
+// words is shown, one test for each kind)
+{
+  const seenAs = { "\u0080": "\\u{80}", "\u0090": "\\u{90}", "\u009f": "\\u{9F}" };
+  ok(Object.entries(seenAs).every(([c, e]) => logged(`a${c}b`) === `a${e}b` && asText(`a${c}b`) === `a${e}b`) && logged("a\u001bb\u007fc\u0085d") === "a?b?c?d",
+    "a control character beyond ASCII is shown as an escape; one of ASCII, as before, as \"?\"", logged("a\u0090b\u001bc"));
+  const direction = ["\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069", "\u200E", "\u200F", "\u061C"];
+  ok(direction.every(c => logged(`a${c}b`) === `a\\u{${c.codePointAt(0).toString(16).toUpperCase()}}b`),
+    "a format character that sets the direction text shows in is shown as an escape", direction.map(c => logged(c)).join(" "));
+  const unseen = ["\u00AD", "\u200B", "\u2060", "\u2061", "\uFEFF", "\u0600", "\uFFF9", "\u{E0041}", "\u{E0001}"];
+  ok(unseen.every(c => logged(`a${c}b`) === `a\\u{${c.codePointAt(0).toString(16).toUpperCase()}}b`),
+    "any other format character, one that shows as nothing or a tag among them, is shown as an escape", unseen.map(c => logged(c)).join(" "));
+  ok(logged("a\u2028b\u2029c") === "a?b?c" && asText("a\u2028b\u2029c") === "a?b?c", "a line or paragraph separator is shown as \"?\"");
+  ok(logged("می\u200cشود.csproj") === "می\u200cشود.csproj" && logged("\u{1F469}\u200d\u{1F4BB}") === "\u{1F469}\u200d\u{1F4BB}" && asText("a\tb") === "a?b",
+    "the two joiners of words, a Persian name's and an emoji's, are kept as written; a tab, as before, as \"?\"");
+  ok(asText(asText("a\u202Eb\u{E0041}")) === asText("a\u202Eb\u{E0041}"), "shown again, an escape changes nothing");
+}
 
 let deep = 1;
 for (let i = 0; i < 20000; i++) deep = [deep];
@@ -163,8 +181,8 @@ ok(seen("``` not a fence `\nshown").includes("shown") && seen("```\nhidden").tri
   ok(wrapped.every(w => w.split("Mend: ").length === 2 && mended(`FAIL: ${w}`) && !w.includes(pass) && w.includes("[cut]") && w.includes(`; the words from an address to a later "@" may hold a sign-in`)),
     "a message inside a failure's line, as its cause, is cut as one printed alone and says so in words, the line's one mend the caller's", JSON.stringify(wrapped.map(w => w.replaceAll(pass, "<pass>"))));
   const cause = "Unexpected token in \"a. Mend: b\"";
-  ok(loggedCause(cause) === "Unexpected token in \"a. mend: b\"" && loggedCause("plain") === "plain" && loggedCause(`https://${user}:${pass}@example.invalid/x`) === "https://example.invalid/x",
-    "a cause keeps no \"Mend: \" marker of its own and adds nothing where the cut took no mend", loggedCause(cause));
+  ok(loggedCause(cause) === "Unexpected token in \"a. \"Mend\": b\"" && loggedCause("x. mend :y and MEND\uFF1A z") === "x. \"mend\" :y and \"MEND\"\uFF1A z" && loggedCause("plain") === "plain" && loggedCause(`https://${user}:${pass}@example.invalid/x`) === "https://example.invalid/x",
+    "a cause keeps no mend's marker of its own, in any case, spacing or colon, and adds nothing where the cut took no mend", loggedCause(cause));
   ok(noSignIn(`https://${user}:${pass}@sha256:${"0".repeat(32)}/x`) === `https://sha256:${"0".repeat(32)}/x`, "a host named as a digest, with a port and a path after it, is no digest");
   ok(!loggedAlone(`could not read https://${user}:${pass} x@example.invalid/x`).includes(pass), "a value printed on its own to the log has its sign-in cut whole");
   const refused = "checks/https:shape.json cannot be read. Mend: write it as \"src/\" names it, or mail me@example.invalid";

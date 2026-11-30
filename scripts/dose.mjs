@@ -29,7 +29,9 @@ import { manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
 import { SAFE } from "./revision.mjs";
 import { parseBounded } from "./guards.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
+import { saysMend } from "./mend.mjs";
 
 export const STATES = ["in debt", "paying down", "in standard"];
 export const DEBT = 0.05, STANDARD = 0.005, DAYS = 30, BATCH = 0.1, MOVED = 0.25;
@@ -122,6 +124,9 @@ function shareGot(config, at, root) {
   return { all: all.length, cleaning: touched.filter(lowered).length, gap: null };
 }
 
+// (a baseline lists each old breach of a project, so a large project's can pass a mebibyte: it is read up to sixteen)
+const BASELINE_MAX = 16 * MIB;
+
 // The project at `root` as the dose reads it: null where it has no config of the shape check yet; else its config,
 // what the baseline lists, what the check reads (`found`, the survey's own: its counts and what stands today), the state
 // and the last audit. It throws where the config or the baseline cannot be read, with the mend the shape check gives.
@@ -129,8 +134,8 @@ function shareGot(config, at, root) {
 export function reading(rules, root = ".") {
   const at = where(rules);
   if (!fs.existsSync(notLinked(at, root))) return null;
-  const config = parseConfig(fs.readFileSync(path.join(root, at), "utf8"), at);
-  const baseline = parseBaseline(fs.readFileSync(notLinked(config.baseline, root), "utf8"), config.baseline, "run the shape check, which says how");
+  const config = parseConfig(readOwn(path.join(root, at), { root }), at);
+  const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
   const now = standing(config, root), found = survey(now.texts, config, now.tests);
   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
   return { at, config, baseline, found, ...counts, state: stateOf(counts, named(rules)), named: named(rules) };
@@ -193,7 +198,7 @@ export const auditIsDue = reader(TITLES.audit, (r, at, home) => auditBody(r, at,
 
 // The audit recorded in the baseline: its day and the counts it stood at.
 function audited(r, at) {
-  const raw = parseBounded(fs.readFileSync(r.config.baseline, "utf8"));
+  const raw = parseBounded(readOwn(r.config.baseline, { bound: BASELINE_MAX }));
   const { audited: _was, ...rest } = raw;
   fs.writeFileSync(r.config.baseline, `${JSON.stringify({ audited: { day: at.slice(0, 10), listed: r.listed, read: r.read }, ...rest }, null, 2)}\n`);
   return `${r.config.baseline}: the audit of ${at.slice(0, 10)} is recorded, at ${r.listed} listed of ${r.read} read.`;
@@ -217,5 +222,5 @@ function main(args) {
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length > 1 || (args[0] && args[0] !== "--audited")) { console.error("FAIL: the dose does not know that. Mend: run it with no option, or with --audited"); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) { console.error(`FAIL: the dose could not be read here (${String(e.message).replace(/^FAIL: /u, "")})${/Mend: /u.test(e.message) ? "" : ". Mend: run it from the project's root, a git repository, once the shape check passes there"}`); process.exitCode = 1; }
+  else try { console.log(main(args)); } catch (e) { console.error(`FAIL: the dose could not be read here (${String(e.message).replace(/^FAIL: /u, "")})${saysMend(e.message) ? "" : ". Mend: run it from the project's root, a git repository, once the shape check passes there"}`); process.exitCode = 1; }
 }

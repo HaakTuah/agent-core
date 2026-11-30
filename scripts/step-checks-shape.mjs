@@ -2,11 +2,10 @@
 // beside this file, holds the steps, and step-checks.mjs the words they share). Each piece takes the project as
 // steps.mjs's `project` reads it and returns the mend, or null where the step is done; a step names the ones it needs,
 // none runs by itself. It reads only. Node's own modules and git only.
-import fs from "node:fs";
-import path from "node:path";
 import { offBy, parseBaseline, parseConfig, scanMend, where as shapeAt } from "./shape.mjs";
 import { READERS } from "./shape-readers.mjs";
-import { HERE, plain } from "./step-checks.mjs";
+import { plain } from "./step-checks.mjs";
+import { coreText } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
 
 // The shape check's config and baseline as a project holds them: { at, config, reads } (the readers its baseline names),
@@ -54,7 +53,7 @@ export function shapeReadsParsed(p, reader) {
   if (held.off) return null;
   if (!held.mend) return readersNamed(held, [reader]);
   if (!held.none) return null;
-  const config = parseBounded(fs.readFileSync(path.join(HERE, "setup/template/shape.json.tmpl"), "utf8")), baseline = p.read(config.baseline);
+  const config = parseBounded(coreText("setup/template/shape.json.tmpl")), baseline = p.read(config.baseline);
   if (baseline === null) return null;
   let reads = [];
   try { reads = parseBaseline(baseline, config.baseline, "").reads; } catch { /* (read as naming no reader) */ }

@@ -16,6 +16,7 @@
 //   import { items, inStep, KEY, MARK, marksOf } from "./archive.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 
 export const REASONS = "archive/instructions";
 export const WORDS = "words";
@@ -50,10 +51,11 @@ export function marksOf(text) {
   return out;
 }
 
-// The archive's files read plainly: a folder's names (none where it is not there), and a file's text.
+// The archive's files read plainly: a folder's names (none where it is not there), and a file's text, by the one reader
+// (own-read.mjs), inside `root`.
 const PLAIN = {
   list: (root, folder) => { const dir = path.join(root, folder); return fs.existsSync(dir) ? fs.readdirSync(dir) : []; },
-  read: (root, rel) => fs.readFileSync(path.join(root, rel), "utf8"),
+  read: (root, rel) => readOwn(path.join(root, rel), { root }),
 };
 
 // The items of one folder under `root`: a Map of key (a number, or "#N" or "#N.P") to { file, text }, in the order they

@@ -25,7 +25,7 @@ const listed = (root, args) => {
   try { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return null; }
 };
 
-/** The tracked files of the project at `root` (git ls-files), or null where git lists none there. */
+/** The tracked files of the project at `root` (git ls-files): [] where it tracks none, null where git cannot list them. */
 export const trackedIn = (root) => listed(root, ["ls-files", "-z"]);
 
 /** Whether a lock file stood unnamed at `base` (a commit, or null): a file of its tree (a folder at that path is none)

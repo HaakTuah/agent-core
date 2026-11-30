@@ -4,10 +4,10 @@
   their configs, a finding the base held noted (#580); `unnamed.sh`, which `lychee.sh` sources too, names the temporary
   and home folders in the log a failed fetch shows (#1223); `yaml-keys.mjs` reads a key given twice for the sync's steps
   alone, and, run with `--core`, the check fails one that is no YAML to the core's own reader. *Runs:* the word, the
-  draft's calls and the core's reader in any session; the two tools on the runners alone, where the job's set-up
+  draft's calls and the core's reader in any session; the tools on the runners alone, where the job's set-up
   fetches them, a session saying it did not run them. *Else:* zizmor (MIT, a program for each system, its audit
   `dangerous-triggers` among some 30), taken; actionlint (MIT, Go, its syntax check refusing a key given twice, and,
-  where shellcheck is installed, each step's script), taken, ShellCheck left to its own trial; yamllint's
+  where ShellCheck is given it, each step's script, its errors alone: #590), taken, with ShellCheck, fetched beside it at its pin; yamllint's
   `key-duplicates`, dropped on fact: Python, and actionlint holds it. Found by the challenge, untried: ghalint (MIT, one
   program, 1.6.0) and poutine (Apache-2.0, one program, 1.1.6), each reading a workflow's security policy, left for the
   next asking: zizmor reads what each of their rules does that floor rule 2 asks. *Bugs:* 9. *Tried:* 20 November 2026

@@ -1,0 +1,38 @@
+{
+  "scripts/check-runs.mjs": {
+    "exports": 1
+  },
+  "scripts/code-shape.mjs": {
+    "exports": 3
+  },
+  "scripts/core-owned.mjs": {
+    "exports": 1
+  },
+  "scripts/look.mjs": {
+    "exports": 3
+  },
+  "scripts/pr-description.mjs": {
+    "exports": 4
+  },
+  "scripts/pruning.mjs": {
+    "exports": 9
+  },
+  "scripts/shape-config.mjs": {
+    "exports": 1
+  },
+  "scripts/shape.mjs": {
+    "exports": 3
+  },
+  "scripts/stage-helpers.mjs": {
+    "exports": 1
+  },
+  "scripts/staged/scratch.mjs": {
+    "exports": 2
+  },
+  "scripts/steps.mjs": {
+    "exports": 2
+  },
+  "scripts/twice.mjs": {
+    "exports": 2
+  }
+}

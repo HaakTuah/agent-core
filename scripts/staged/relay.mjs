@@ -35,7 +35,7 @@ const plain = t => String(t ?? "").replace(/^[ \t]*(?:>[ \t]?)+/gmu, "").replace
 const OPENS = plain(DECISION).split(":")[0];
 // A bare yes quoted: a blockquote line that opens with it, the yes inside quotation marks, or the owner's comment
 // quoted from its start.
-const BARE_YES = [/^[ \t]*>[ \t>]*["'“‘*_]*yes\b/imu, /["“‘'][ \t]*yes[ \t]*[.!,]?[ \t]*["”’']/iu];
+const BARE_YES = [/^[ \t]*>[ \t>]*["'“‘*_]*yes\b/imu, /["“‘'][ \t]*yes[ \t]*(?:[.!,][ \t]*)?["”’']/iu];
 const bareYes = t => BARE_YES.some(re => re.test(String(t ?? ""))) || plain(t).includes(`yes. ${OPENS}`);
 
 export function read(dir) {

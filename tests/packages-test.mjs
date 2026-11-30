@@ -74,6 +74,9 @@ const plainEnv = { ...env };
   const own = { overrides: true };
   ok(lockFaults({ ...list, overrides: { yaml: "2.9.1" } }, lock, own).length === 0 && ["^2.9.1", "github:a/b", "file:../x"].every(v => lockFaults({ ...list, overrides: { yaml: v } }, lock, own).length > 0) && lockFaults({ ...list, overrides: { yaml: "2.9.1" } }, lock).length > 0,
     "where the mutation tool's install allows overrides, one passes at one exact version of npm's registry and is refused at a range, a git address or a file; every other install refuses the field", JSON.stringify(lockFaults({ ...list, overrides: { yaml: "^2.9.1" } }, lock, own)));
+  const system = { ...lock, packages: { ...lock.packages, "node_modules/yaml": { ...lock.packages["node_modules/yaml"], optional: true, os: ["linux"], cpu: ["x64"], libc: ["glibc"] } } };
+  ok(lockFaults(list, system, { platforms: true }).length === 0 && lockFaults(list, system).length > 0 && lockFaults(list, { ...system, packages: { ...system.packages, "node_modules/yaml": { ...system.packages["node_modules/yaml"], link: true } } }, { platforms: true }).length > 0,
+    "where an install of a program built for each system allows the fields that name the systems (the linter's, #589), an entry holding them passes and every other install refuses them; the other fields stay refused", JSON.stringify(lockFaults(list, system, { platforms: true })));
   ok(Object.keys(unsorted.devDependencies).join() !== Object.keys(lock.packages[""].devDependencies).join() && lockFaults(unsorted, lock).length === 0, "a package list whose packages stand out of order reads as the lock's root entry npm writes, sorted", JSON.stringify(lockFaults(unsorted, lock)));
   // (what npm installed is what the lock file names: its own record of the install, read against the lock entry by
   // entry, whatever field or npm brought another source in; the core's tests' job installs before this runs)
@@ -94,15 +97,27 @@ const plainEnv = { ...env };
 {
   const { tooYoung, failure } = await import(pathToFileURL(path.join(root, "scripts/week-wait.mjs")).href);
   ok(mended(failure(["yaml@2.9.2: published 2026-11-17T00:00:00.000Z"])), "the week's wait fails with its mend on the failure's own line", failure(["x"]));
-  // (and as the step runs it, in a copy whose lock files hold one entry with a field no registry package carries, which
-  // fails before any registry is asked, so the run needs no network: its exit code is 1 and its mend on the line it prints)
+  // (and as the step runs it, in a copy whose install's lock files hold no entry and whose lock file in a folder named
+  // nowhere, as a tool's install added later would be, holds one entry with a field no registry package carries, which
+  // fails before any registry is asked, so the run needs no network: every lock file git tracks is read, none listed by
+  // hand, and its exit code is 1 with its mend on the line it prints; untracked, that lock file is not read)
   const where = scratchDir("week-wait-");
   fs.cpSync(path.join(root, "scripts"), path.join(where, "scripts"), { recursive: true });
-  fs.mkdirSync(path.join(where, ".packages/parser"), { recursive: true });
-  fs.writeFileSync(path.join(where, ".packages/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz", integrity: "sha512-a", link: true } } }));
-  fs.writeFileSync(path.join(where, ".packages/parser/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
-  const run = spawnSync(process.execPath, [path.join(where, "scripts/week-wait.mjs")], { cwd: where, encoding: "utf8", env: { ...env, PACKAGES_BASE: "no-such-commit" } });
-  ok(run.status === 1 && mended(run.stdout) && /its field link/u.test(run.stdout), "the check, run as its step runs it, exits 1 with its mend on the line it prints", `${run.status} ${run.stdout}${run.stderr}`);
+  for (const d of [".packages/parser", "tests/a-tool"]) fs.mkdirSync(path.join(where, d), { recursive: true });
+  for (const d of [".packages", ".packages/parser"]) fs.writeFileSync(path.join(where, d, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
+  fs.writeFileSync(path.join(where, "tests/a-tool/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz", integrity: "sha512-a", link: true } } }));
+  const waitRun = () => spawnSync(process.execPath, [path.join(where, "scripts/week-wait.mjs")], { cwd: where, encoding: "utf8", env: { ...env, PACKAGES_BASE: "no-such-commit" } });
+  const unlisted = waitRun();
+  execFileSync("git", ["init", "-q"], { cwd: where });
+  execFileSync("git", ["add", "scripts"], { cwd: where });
+  const none = waitRun();
+  execFileSync("git", ["add", ".packages"], { cwd: where });
+  const untracked = waitRun();
+  execFileSync("git", ["add", "tests"], { cwd: where });
+  const run = waitRun();
+  ok(run.status === 1 && mended(run.stdout) && /its field link/u.test(run.stdout) && untracked.status === 0 && / 2 lock files /u.test(untracked.stdout) && !/a-tool/u.test(untracked.stdout)
+    && [unlisted, none].every(r => r.status === 1 && mended(r.stdout) && /read none/u.test(r.stdout)),
+  "the check, run as its step runs it, reads every lock file git tracks, one in a folder it names nowhere too, and exits 1 with its mend on the line it prints; where git cannot list or tracks no lock file it fails, with its mend", `${run.status} ${run.stdout}${run.stderr} | ${untracked.status} ${untracked.stdout} | ${unlisted.status} ${unlisted.stdout} | ${none.status} ${none.stdout}`);
   // (held on a lock written by hand: a version field kept while the address names another tarball, an entry with no
   // version, an address off the registry, and a young version, against answers made here)
   const day = 86400000, now = Date.parse("2026-11-18T00:00:00Z");
@@ -117,6 +132,7 @@ const plainEnv = { ...env };
     [{ "node_modules/yaml": { version: "2.9.1", resolved: "https://example.invalid/yaml-2.9.1.tgz", integrity: "sha512-d" } }, /no package of npm's registry/u],
     [{ "node_modules/yaml": { version: "2.9.2", resolved: tgz("2.9.2"), integrity: "sha512-e" } }, /yaml@2\.9\.2: published 2026-11-17/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/@s\\../z\\..\\yaml/-/z\\..\\yaml-2.9.1.tgz", integrity: "sha512-a" } }, /in no plain form/u],
+    [{ "node_modules/YAML": { version: "2.9.1", resolved: "https://registry.npmjs.org/YAML/-/YAML-2.9.1.tgz", integrity: "sha512-a" } }, /node_modules\/YAML: its address names YAML at 2\.9\.1, and/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-z" } }, /another address or integrity/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a", link: true } }, /its field link/u],
     [{ ...held, "https:/registry.npmjs.org/yaml/-/yaml-2.9.1.tgz": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a" } }, /names no installed package's folder/u],
@@ -134,6 +150,52 @@ const plainEnv = { ...env };
   ok(cases.every(([, said], i) => results[i].length === 1 && said.test(results[i][0])) && (await tooYoung(held, held, ask, now)).length === 0
     && (await tooYoung({ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a" } }, {}, ask, now + day)).length === 0,
     "and the week's wait reads the tarball the address names, never the version field alone, and fails an entry whose address names no version of npm's registry", results.map(r => r.join(" | ")).join(" || "));
+  // (a package that bundles others, as npm's own does (here named carrier), and one built for some systems, as a
+  // linter's is: the fields npm writes from the registry's document held to it; an entry marked as bundled asked of
+  // the registry by its folder and version, as npm fetches it where the bundling package's tarball does not hold it,
+  // its key and fields held as any entry's; and the base's entries at a key, of every lock file read, each one that
+  // holds it the same, and none inherited at a key named like a member every object has)
+  const carrierTgz = "https://registry.npmjs.org/carrier/-/carrier-11.20.0.tgz";
+  const bundler = { version: "11.20.0", resolved: carrierTgz, integrity: "sha512-n", bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"], optional: true };
+  const npmDocs = { carrier: { time: { "11.20.0": "2026-09-01T00:00:00Z" }, versions: { "11.20.0": { dist: { tarball: carrierTgz, integrity: "sha512-n" }, bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"] } } },
+    ms: { time: { "2.1.3": "2026-09-01T00:00:00Z", "2.1.4": "2026-11-17T00:00:00Z" }, versions: { "2.1.3": { license: "MIT" }, "2.1.4": { license: "MIT" } } } };
+  const asked = new Set();
+  const askNpm = async name => { asked.add(name); return { status: 200, json: { name, ...(npmDocs[name] ?? {}) } }; };
+  const inside = { version: "2.1.3", inBundle: true, license: "MIT", optional: true };
+  const bundles = [
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": inside }, 0],
+    [{ "node_modules/carrier": { ...bundler, workspaces: ["other"] }, "node_modules/carrier/node_modules/ms": inside }, /carrier@11\.20\.0: its workspaces not the registry's/u],
+    [{ "node_modules/carrier": { ...bundler, os: ["darwin"] } }, /carrier@11\.20\.0: its os not the registry's/u],
+    [{ "node_modules/carrier": { ...bundler, optional: "yes" } }, /its field optional/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, resolved: "https://example.invalid/ms.tgz" } }, /node_modules\/carrier\/node_modules\/ms: its address names no package/u],
+    [{ "node_modules/carrier": { ...bundler, bundleDependencies: [] }, "node_modules/carrier/node_modules/ms": inside }, /its bundleDependencies not the registry's/u],
+    // (marked as bundled where no package bundles it, asked of the registry and passed as any other entry would be; and
+    // one bundled but young, unknown to the registry, its fields not the registry's, its key off the folder form, a flag
+    // not true, an integrity of its own with no address, a folder npm would not name, or a version no registry
+    // publishes, in a range or a loose form; and one with no address not marked bundled: each fails as any other would)
+    [{ "node_modules/ms": inside }, 0],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "2.1.4" } }, /ms@2\.1\.4: published 2026-11-17/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/other": { ...inside } }, /other@2\.1\.3: the registry holds no such version/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, dependencies: { x: "https://example.invalid/x.tgz" } } }, /ms@2\.1\.3: its dependencies not the registry's/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/../../ms": inside }, /names no installed package's folder/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, optional: "x" } }, /ms: its field optional/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, inBundle: "x" } }, /ms: its field inBundle/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { version: "2.1.3", license: "MIT" } }, /carrier\/node_modules\/ms: its address names no package of npm's registry at no version/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, integrity: "sha512-x" } }, /carrier\/node_modules\/ms: its address names no package of npm's registry at no version/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/Ms": inside }, /marked as bundled, its folder and version field name Ms at 2\.1\.3/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "02.1.3" } }, /marked as bundled, its folder and version field name ms at 02\.1\.3/u],
+    ...["2.1.3-01", "2.1.3-a..b", "2.1.3-.9", "2.1.3-a.", "9007199254740992.1.3", "2.9007199254740992.3", "2.1.9007199254740992", "v2.1.3", "=2.1.3", " 2.1.3", `2.1.3-${"a".repeat(251)}`, `2.1.3-x.${"a".repeat(250)}`, ["2.1.3"]].map(v => [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: v } }, /marked as bundled, its folder and version field name ms at /u]),
+    // (and each strict form npm publishes is taken, then asked of the registry, which holds none of these)
+    ...["2.1.3-rc.0a.1", "9007199254740991.0.0", "2.1.3-1000000000000000", `2.1.3-${"a".repeat(250)}`].map(v => [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: v } }, /ms@\S+: the registry holds no such version/u]),
+  ];
+  const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
+  const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
+  const inherited = await tooYoung({ constructor: {}, toString: {} }, {}, ask, now);
+  ok(bundles.every(([, said], i) => (said === 0 ? bundleResults[i].length === 0 : bundleResults[i].length >= 1 && bundleResults[i].some(r => said.test(r)))) && asked.has("ms") && twice.length === 0
+    && inherited.length === 2 && inherited.every(r => /names no installed package's folder/u.test(r)),
+    "and it holds a package that bundles others, or is built for some systems, to the registry's own document, an entry marked as bundled to the registry's date and document of its folder's package at its version, and an entry to any the base held at its key, none inherited", `${bundleResults.map(r => r.join(" | ")).join(" || ")} | ${[...asked]} | ${inherited.join(" | ")}`);
 }
 
 // (where the lock file or the week's wait failed, nothing below installs or loads a package of it)
@@ -591,6 +653,7 @@ try {
   refuses("a file stands in .packages/ beside the core's own", () => { fs.mkdirSync(path.join(pk, "etc")); fs.writeFileSync(path.join(pk, "etc", "npmrc"), "\n"); }, () => fs.rmSync(path.join(pk, "etc"), { recursive: true }), /holds "etc" beside the package list/u);
   const copyNpmrc = fs.readFileSync(path.join(pk, ".npmrc"), "utf8");
   refuses("the .npmrc holds a line beside the core's own two settings", () => fs.appendFileSync(path.join(pk, ".npmrc"), `"${["regi", "stry"].join("")}" = https://example.invalid/\n`), () => fs.writeFileSync(path.join(pk, ".npmrc"), copyNpmrc), /holds a line beside the core's own two settings/u);
+  refuses("the .npmrc stands past its bound, so it is not read, though npm would read it", () => fs.appendFileSync(path.join(pk, ".npmrc"), `# ${"x".repeat(1 << 20)}\n`), () => fs.writeFileSync(path.join(pk, ".npmrc"), copyNpmrc), /\.npmrc is no plain file of the folder's own/u);
   const copyList = fs.readFileSync(path.join(pk, "package.json"), "utf8");
   refuses("the package list names a dependency of git, before npm runs", () => fs.writeFileSync(path.join(pk, "package.json"), JSON.stringify({ ...JSON.parse(copyList), devDependencies: { x: "git+https://example.invalid/x.git" } })), () => fs.writeFileSync(path.join(pk, "package.json"), copyList), /the spec of "x" is not of npm's registry/u);
   // (a lock key that is an address with a sign-in in it: the refusal prints it with the sign-in cut out (floor rule 1),

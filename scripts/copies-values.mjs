@@ -25,11 +25,11 @@
 // that changes what this part reads, once lists stand, fails syncs as a change of the copies' measure would: it brings
 // a sync note whose step writes each project's list anew, the pull request's base counting as the list until then. Node's own modules and git.
 import crypto from "node:crypto";
-import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tokens, jsxIn } from "./code-shape-lexer.mjs";
 import { marked } from "./core-owned.mjs";
 import { logged, noSignInWhole } from "./guards.mjs";
+import { ownText } from "./own-read.mjs";
 
 export const PATTERN_LEAST = 30;
 // The key a value is listed by in the baseline's "values": the first 12 hexadecimal characters of its SHA-256, so that a
@@ -90,8 +90,7 @@ const list = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) 
 // A file's text at a commit or ("") in the work tree, or null where it is not a file or past READ_MOST.
 function readAt(commit, f) {
   if (commit) { try { return Number(git(["cat-file", "-s", `${commit}:${f}`])) > READ_MOST ? null : git(["show", `${commit}:${f}`]); } catch { return null; } }
-  const st = fs.lstatSync(f, { throwIfNoEntry: false });
-  return st?.isFile() && st.size <= READ_MOST ? fs.readFileSync(f, "utf8") : null;
+  return ownText(f, { bound: READ_MOST, linked: false });
 }
 
 // What is read: `specs`, every tracked file less what is left out, the config among it; `codeSpecs`, the config's "code" less the same.
@@ -101,7 +100,7 @@ export const excludes = s => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
 const excluded = s => {
   const long = /^:\(([^)]*)\)(.*)$/su.exec(s);
   if (long) return `:(${long[1] ? `${long[1]},` : ""}exclude)${long[2]}`;
-  const short = /^:([/]*):?(.*)$/su.exec(s);
+  const short = /^:([/]*)(?![/]):?(.*)$/su.exec(s);
   return short && s.startsWith(":") ? `:(${short[1] ? "top," : ""}exclude)${short[2]}` : `:(exclude)${s}`;
 };
 function scope(config, core, configAt) {

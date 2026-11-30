@@ -25,11 +25,13 @@ import { fileURLToPath } from "node:url";
 import { copyTree } from "./copy-tree.mjs";
 import { CORE } from "./core-address.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
+import { readOwn } from "./own-read.mjs";
 import { differences, fresh, kind, mendOf } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
 import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
-import { fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
+import { elsewhere, fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
+import { guardedEnv } from "./revision.mjs";
 import { started } from "./started.mjs";
 import { copyRefused, outside } from "./copy-runs.mjs";
 import { plain, shown } from "./step-checks.mjs";
@@ -75,7 +77,7 @@ const pinned = (pin, bare) => new Map(inBare(bare, ["ls-tree", "-r", "-z", "--fu
 // The copy against its pin: in the way where the line is wrong, the pin is no commit of the core's main, or the copy
 // differs from the core's tree there, entry by entry by git's ids and types as copy-tree.mjs compares (and says why).
 function copyAgainstPin(root, bare, why, said) {
-  const line = readCore(fs.readFileSync(path.join(root, MANIFEST), "utf8"));
+  const line = readCore(readOwn(path.join(root, MANIFEST), { root }));
   if (line.wrong) return said.way("the manifest", line.wrong);
   if (line.form === "carried") return said.unread("the copy", `the core is carried by ${line.library}, whose own repository holds it to its pin (core.yml there)`);
   if (!bare) return said.unread("the copy", `the core could not be fetched${why}, so the copy was not compared with it`);
@@ -213,7 +215,7 @@ export function attached(root, { fetched = null } = {}) {
     // (one already fetched is read where it stands: nothing here writes to it)
     let bare = fetched ?? path.join(tmp, "core"), why = "";
     if (!fetched) { try { fs.mkdirSync(bare); fetchCore(bare); } catch (e) { bare = null; why = ` (${plain(firstLine(e.stderr || e.message), root)})`; } }
-    const at = readCore(fs.readFileSync(path.join(root, MANIFEST), "utf8")).path ?? "core/";
+    const at = readCore(readOwn(path.join(root, MANIFEST), { root })).path ?? "core/";
     let whole = false;
     const parts = [["the copy", () => { whole = copyAgainstPin(root, bare, why, said) === true; }], ["the pointers", () => pointers(root, at, whole, said)], ["the steps", () => steps(root, said)],
       ["a fresh start", () => freshStart(root, said)], ["the manifest", () => projectNotes(root, path.join(root, at)).forEach(n => said.way("the manifest", n))],
@@ -240,6 +242,11 @@ export function report(found) {
 }
 
 if (started(import.meta.url)) {
+  // (every git it runs, its own and that of each script it reads through, in the project it is run in as it stands: no
+  // variable that points git at another repository, and the project's settings that run a command off: releases.mjs,
+  // revision.mjs)
+  for (const name of Object.keys(process.env)) if (elsewhere.test(name)) delete process.env[name];
+  Object.assign(process.env, guardedEnv());
   const at = process.argv.indexOf("--fetched");
   try {
     const found = attached(process.cwd(), { fetched: at < 0 ? null : path.resolve(process.argv[at + 1]) });
