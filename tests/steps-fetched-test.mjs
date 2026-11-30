@@ -45,8 +45,10 @@ if (process.platform !== "win32") {
   // (ShellCheck, which actionlint runs over the steps' scripts where it is given the program (#590): its errors are listed
   // where it was fetched, and where it was not, actionlint is not told of it)
   const SHELLCHECK = tool("shellcheck", "exit 0"), WITH = tool("actionlint-shellcheck", `case " $* " in *" -shellcheck=/"*) echo '[{"kind":"shellcheck","message":"shellcheck reported issue in this script: SC1073:error:2:3: parse","line":4}]'; exit 1;; esac; echo '[]'`);
-  ok(ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend.includes("actionlint's shellcheck") && !ran({ ZIZMOR, ACTIONLINT: WITH }, WORKFLOWS)?.mend.includes("actionlint's shellcheck"),
-    "where ShellCheck was fetched its error in a step's script is listed, and where it was not, none is", ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend);
+  // (SHELLCHECK is set empty for the second, since the job this runs in may have fetched the real one)
+  const fetchedSc = ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend, notFetchedSc = ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK: "" }, WORKFLOWS)?.mend;
+  ok(fetchedSc?.includes("actionlint's shellcheck") && !notFetchedSc?.includes("actionlint's shellcheck"),
+    "where ShellCheck was fetched its error in a step's script is listed, and where it was not, none is", fetchedSc);
   const many = Array.from({ length: NAMED + 3 }, (_, i) => path.join(d, `.github/workflows/w${i}.yml`));
   for (const f of many) fs.writeFileSync(f, "on: push\njobs: {}\n# FINDME\n");
   const counted = ran(env, WORKFLOWS);
