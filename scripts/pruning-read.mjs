@@ -90,19 +90,22 @@ function pagedOf(route, key, gh) {
 // steps reaches the record.
 export const firedOf = span => runsRead(span).fired;
 
-// The same runs read once for the checks' cost too (check-cost.mjs): { fired, ran: { step: { heads, seconds } } }, for
-// each step of `known` the run read: the heads of the pull requests it failed on, and how long it ran each time.
+// The same runs read once for the checks' cost too (check-cost.mjs): { fired, ran: { step: { heads, prs, seconds } } },
+// for each step of `known` the run read: the heads and the pull requests it failed on, and how long it ran each time
+// it passed or failed (a step skipped after a failure ran no time).
 export function runsRead({ repo, from, to, gh, known }) {
   const fired = {}, ran = {}, read = x => x.path && Number.isInteger(x.id) && (!["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
   for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
       const id = `${run.path}#${x.name}`;
       if (!known.has(id)) continue;
-      const r = ran[id] ??= { heads: [], seconds: [] }, took = (Date.parse(x.completed_at) - Date.parse(x.started_at)) / 1000;
-      if (took >= 0) r.seconds.push(took);
+      const r = ran[id] ??= { heads: [], prs: [], seconds: [] }, took = (Date.parse(x.completed_at) - Date.parse(x.started_at)) / 1000;
+      if (["success", "failure"].includes(x.conclusion) && took >= 0) r.seconds.push(took);
       if (x.conclusion !== "failure") continue;
       fired[id] = (fired[id] ?? 0) + 1;
+      const pr = run.pull_requests?.[0]?.number ?? run.head_branch ?? run.head_sha;
       if (run.head_sha && !r.heads.includes(run.head_sha)) r.heads.push(run.head_sha);
+      if (pr != null && !r.prs.includes(pr)) r.prs.push(pr);
     }
   }
   return { fired, ran };

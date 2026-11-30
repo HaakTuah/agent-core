@@ -82,15 +82,16 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   builds it.
 - **The checks are watched for what they cost** (#692, point 10). By default the session that takes a pruning ("Rules
   are pruned by their numbers") records with its counts, for each check, a step of a workflow that runs one, in the
-  span: how often it fired on a pull request, how often wrongly (the owner's account's bugs with a line `Fired wrongly:
-  <workflow>#<step>`, which #692's point 12 has the session a check stopped file), the rounds pull requests took for it,
-  the time it adds, and the pull requests on which a security review found a weakness in its files. The list names a
-  check that fired wrongly more often than rightly, to be mended or to go, as a rule would, and one found weak on two
-  pull requests or more over its last two prunings, to be weighed against a maintained tool or the host's own feature
-  that does its work. Nothing changes it. It does not mean a check goes by its count alone: the owner decides, as for a
-  rule. Reason: as rules leave the reading the checks carry more, a check that can be fooled lets a breach through
-  unseen, and one family of review-status scripts took four rounds of hardening in a day. Held by
-  `tests/check-cost-test.mjs` (the counts and the lines); that a pruning takes them, by its record.
+  span: how often it fired on a pull request, how often wrongly (the owner's account's bugs, not closed as not planned,
+  with a line `Fired wrongly: <workflow>#<step>`, which #692's point 12 has the session a check stopped file), the
+  rounds pull requests took for it, the time it adds, and the pull requests on which a security review found a weakness
+  in a script it runs (none where it names none). The list names a check wrong on more of the pull requests it stopped
+  than right, to be mended or to go, as a rule would, and one found weak on two pull requests or more over its last two
+  prunings, to be weighed against a maintained tool or the host's own feature that does its work. Nothing changes it. It
+  does not mean a check goes by its count alone: the owner decides, as for a rule. Reason: as rules leave the reading
+  the checks carry more, a check that can be fooled lets a breach through unseen, and one family of review-status
+  scripts took four rounds of hardening in a day. Held by `tests/check-cost-test.mjs` (the counts and the lines); that a
+  pruning takes them, by its record.
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
   rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
   project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting

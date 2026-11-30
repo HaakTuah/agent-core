@@ -17,40 +17,40 @@ ok(same(wronglyIn(`It stopped me.\nFired wrongly: ${A}\nFired wrongly: ${A}  \nf
 const bug = (login, at, body, pr) => ({ user: { login }, created_at: at, body, ...(pr ? { pull_request: {} } : {}) });
 const issues = [bug("own", "2026-11-02T00:00:00Z", `Fired wrongly: ${A}`), bug("own", "2026-11-03T00:00:00Z", `Fired wrongly: ${A}\nFired wrongly: ${B}`),
   bug("someone", "2026-11-03T00:00:00Z", `Fired wrongly: ${A}`), bug("own", "2026-09-30T00:00:00Z", `Fired wrongly: ${B}`), bug("own", "2026-11-04T00:00:00Z", `Fired wrongly: ${B}`, true)];
-issues.push(bug("Own", "2026-11-05T00:00:00Z", `Fired wrongly: ${B}\nFired wrongly: ${W}#Not a step`));
+issues.push({ ...bug("own", "2026-11-06T00:00:00Z", `Fired wrongly: ${A}`), state_reason: "not_planned" }, bug("Own", "2026-11-05T00:00:00Z", `Fired wrongly: ${B}\nFired wrongly: ${W}#Not a step`));
 const wrong = wronglyOf(issues, { ...span, known: new Set([A, B]) });
-ok(same(wrong, { [A]: 2, [B]: 2 }), "only the owner's account's bugs filed in the span count, its login in any case; another account's, an older one, a pull request and a step not known do not", JSON.stringify(wrong));
+ok(same(wrong, { [A]: 2, [B]: 2 }), "only the owner's account's bugs filed in the span count, its login in any case; another account's, an older one, a pull request, one closed as not planned and a step not known do not", JSON.stringify(wrong));
 
 // ---- the security finds on a check's files ----
-const steps = { [W]: [{ name: "A", run: "node scripts/a.mjs && node tests/a-test.mjs" }, { name: "B", run: "echo hi" }] };
-ok(same(filesOf(A, steps), [W, "scripts/a.mjs", "tests/a-test.mjs"]) && same(filesOf(B, steps), [W]), "a step runs its workflow and each script its run names");
+const steps = { [W]: [{ name: "A", run: "node scripts/a.mjs && node tests/a-test.mjs" }, { name: "B", run: "node core/scripts/b.mjs; ./run.sh; npm test" }] };
+ok(same(filesOf(A, steps), ["scripts/a.mjs", "tests/a-test.mjs"]) && same(filesOf(B, steps), ["core/scripts/b.mjs", "run.sh"]), "a step runs each script its run names, a leading folder kept; never its workflow");
 const codex = (path, pr, body, at = "2026-11-02T00:00:00Z") => ({ user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, path, created_at: at, body, pull_request_url: `https://api.github.com/repos/o/r/pulls/${pr}` });
 const sec = "<!-- codex-security-review-finding:v1 -->\n**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Security: a way round it**";
 const code = "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  A name is wrong**";
-const inline = [codex("scripts/a.mjs", 7, sec), codex("scripts/a.mjs", 7, sec), codex("tests/a-test.mjs", 8, sec), codex("scripts/a.mjs", 9, code), codex("scripts/a.mjs", 10, sec, "2026-09-01T00:00:00Z"), codex(W, 11, sec)];
+const inline = [codex("scripts/a.mjs", 7, sec), codex("scripts/a.mjs", 7, sec), codex("tests/a-test.mjs", 8, sec), codex("scripts/a.mjs", 9, code), codex("scripts/a.mjs", 10, sec, "2026-09-01T00:00:00Z"), codex(W, 11, sec), codex("core/scripts/b.mjs", 12, sec)];
 const weak = weakOf(inline, { ...span, steps, known: new Set([A, B]) });
-ok(weak[A] === 3 && weak[B] === 1, "a check is weak on each pull request a security find stands on one of its files, once each; a code find and one out of the span do not count", JSON.stringify(weak));
+ok(weak[A] === 2 && weak[B] === 1, "a check is weak on each pull request a security find stands on one of its scripts, once each; a find on its workflow, a code find and one out of the span do not count", JSON.stringify(weak));
 
 // ---- the runs read once for the fires, the rounds and the time ----
-const runs = [{ id: 1, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h1" }, { id: 2, path: W, conclusion: "failure", run_attempt: 2, head_sha: "h1" }, { id: 3, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h2" }];
+const runs = [{ id: 1, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h1", pull_requests: [{ number: 5 }] }, { id: 2, path: W, conclusion: "failure", run_attempt: 2, head_sha: "h1", pull_requests: [{ number: 5 }] }, { id: 3, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h2", pull_requests: [{ number: 5 }] }];
 const step = (name, conclusion, secs) => ({ name, conclusion, started_at: "2026-11-02T00:00:00Z", completed_at: new Date(Date.parse("2026-11-02T00:00:00Z") + secs * 1000).toISOString() });
-const jobs = { 1: [step("A", "failure", 10), step("B", "success", 4)], 2: [step("A", "failure", 20), step("B", "failure", 6)], 3: [step("A", "failure", 30), step("Other", "failure", 1)] };
+const jobs = { 1: [step("A", "failure", 10), step("B", "success", 4)], 2: [step("A", "failure", 20), step("B", "failure", 6)], 3: [step("A", "failure", 30), step("Other", "failure", 1), step("B", "skipped", 0)] };
 const gh = route => route.includes("/actions/runs?") ? JSON.stringify({ workflow_runs: route.includes("page=1") ? runs : [] })
   : JSON.stringify({ jobs: route.includes("page=1") ? [{ steps: jobs[/runs\/(\d+)\/jobs/u.exec(route)[1]] }] : [] });
 const { fired, ran } = runsRead({ repo: "o/r", ...span, gh, known: new Set([A, B]) });
 const c = costs({ fired, ran, wrongly: { [A]: 1 }, weak: { [B]: 2 } });
-ok(same(c, { [A]: { fired: 3, wrongly: 1, rounds: 2, seconds: 20, weak: 0 }, [B]: { fired: 1, wrongly: 0, rounds: 1, seconds: 5, weak: 2 } }),
-  "each check's fires, the heads it failed on as its rounds, its median run time and its counts; a step not known is left out", JSON.stringify(c));
+ok(same(c, { [A]: { fired: 3, stopped: 1, wrongly: 1, rounds: 2, seconds: 20, weak: 0 }, [B]: { fired: 1, stopped: 1, wrongly: 0, rounds: 1, seconds: 5, weak: 2 } }),
+  "each check's fires, the pull requests it stopped, the heads it failed on as its rounds, its median run time (a skipped step none) and its counts; a step not known is left out", JSON.stringify(c));
 
 // ---- the pruning's lines ----
 const at = (checks, x = "2026-12-01") => ({ at: x, checks });
 ok(costLines([at(undefined)])[0].includes("no pruning has counted their cost yet"), "with no counts yet, the lines say the next --record counts them");
 const lines = costLines([at({ [B]: { fired: 1, wrongly: 0, rounds: 1, seconds: 5, weak: HARDENED - 1 } }, "2026-10-01"),
-  at({ [A]: { fired: 3, wrongly: 2, rounds: 2, seconds: 20, weak: 0 }, [B]: { fired: 4, wrongly: 2, rounds: 3, seconds: 5, weak: 1 } })]);
-ok(lines[0].startsWith("- Checks counted: 2 steps, fired 7 times, wrongly 4, over 5 rounds; security finds on 1")
-  && lines.some(l => l.startsWith(`- Check ${A}: it fired wrongly 2 times of 3, more often than rightly: it is mended or goes, as a rule would. Fired 3, wrongly 2, rounds 2, 20 s a run, weak on 0.`))
+  at({ [A]: { fired: 6, stopped: 3, wrongly: 2, rounds: 6, seconds: 20, weak: 0 }, [B]: { fired: 4, stopped: 4, wrongly: 2, rounds: 3, seconds: 5, weak: 1 } })]);
+ok(lines[0].startsWith("- Checks counted: 2 steps, fired 10 times, wrongly 4, over 9 rounds; security finds on 1")
+  && lines.some(l => l.startsWith(`- Check ${A}: it fired wrongly on 2 of the 3 pull requests it stopped, more often than rightly: it is mended or goes, as a rule would. Fired 6 on 3 pull requests, wrongly 2, rounds 6, 20 s a run where a step failed, weak on 0.`))
   && lines.some(l => l.startsWith(`- Check ${B}: security reviews found it weak on ${HARDENED} pull requests over its last two prunings: it is weighed against a maintained tool`)) && !lines.some(l => l.includes(`${B}: it fired wrongly`)),
-  "a check that fired wrongly more often than rightly is to be mended or go; one weak at its last two prunings together is weighed against a maintained tool; one wrong half the time is not listed for it", lines.join("\n"));
+  "a check wrong on more of the pull requests it stopped than right is to be mended or go, though it failed twice on each; one weak at its last two prunings together is weighed against a maintained tool; one wrong half the time is not listed for it", lines.join("\n"));
 ok(costLines([at({ [A]: { fired: 2, wrongly: 1, rounds: 1, seconds: null, weak: 1 } })]).at(-1).startsWith("- No check listed"), "a quiet check lists nothing");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
