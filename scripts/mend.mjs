@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MARKER_LIKE, logged, loggedAlone, loggedCause, unmarked } from "./guards.mjs";
+import { MARKER_LIKE, logged, loggedAlone, loggedCause, noSignInWhole, unmarked } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -78,7 +78,7 @@ export function missing(output, from) {
     for (const run of mend.matchAll(RUN)) {
       const file = run[1];
       if (mend.slice(0, run.index).includes(`-f ${file}`) || fs.existsSync(path.resolve(from, file))) continue;
-      gone.push(`${file} (in: ${line.slice(0, 200)})`);
+      gone.push(`${file} (in: ${noSignInWhole(line).slice(0, 200)})`);
     }
   }
   return gone;

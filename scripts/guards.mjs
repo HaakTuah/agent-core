@@ -269,8 +269,9 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
- *  the check's own (mend.mjs). */
-export const MARKER_LIKE = /(?<![\p{L}\p{N}_])mend\s*[:\uFF1A\uFE13\uFE55\u2236\uA789]/giu;
+ *  the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
+ *  none): a letter beyond ASCII before it counts as none, since some show as blank (a Hangul filler). */
+export const MARKER_LIKE = /(?<![A-Za-z0-9_])mend\s*[:\uFF1A\uFE13\uFE55\u2236\uA789]/giu;
 export const unmarked = text => String(text).replace(MARKER_LIKE, found => `"${found.slice(0, 4)}"${found.slice(4)}`);
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own

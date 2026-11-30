@@ -1,7 +1,8 @@
 // What the watch on the hostile tests' runs reads (check-runs.mjs, beside this file; core-changes/projects.md, "A check that fails
 // says the mend"; #1140, point 2), apart from the runs it starts, so a test reads it without starting a process: the
 // script a run of Node starts, what is wrong with a run's output, the proofs whose exit code is their answer, and the
-// options a run takes. Node's own modules and mend.mjs beside it.
+// options a run takes. Node's own modules, and mend.mjs and guards.mjs beside it.
+import { noSignInWhole } from "./guards.mjs";
 import { asShown, failures, missing, unmended } from "./mend.mjs";
 
 const SCRIPT = /(?:^|[\\/])scripts[\\/][\w.-]+\.mjs$/u;
@@ -22,7 +23,7 @@ export function faultsOf(status, output, from) {
   if (status === 0 || status === null || status === undefined) return [];
   if (!failures(output).length) return [`it exited ${status} with no failure line (one that opens "FAIL")`];
   // (the run's own lines shown as asShown writes them, so the watch's line holds one marker, its own)
-  return [...unmended(output).map(l => `a failure gives no mend of its own, in the line ${asShown(l.slice(0, 200))}`),
+  return [...unmended(output).map(l => `a failure gives no mend of its own, in the line ${asShown(noSignInWhole(l).slice(0, 200))}`),
     ...missing(output, from).map(m => `a mend names a script that is not there from ${asShown(from)}: ${asShown(m)}`)];
 }
 

@@ -101,6 +101,9 @@ ok(scriptOf(process.execPath, ["core/scripts/a.mjs", "--x"]) === "core/scripts/a
   const faults = [...faultsOf(2, "FAIL: a. Mend: x. Mend: do it here", at), ...faultsOf(1, "FAIL: a. Mend: run node core/scripts/z.mjs now.", at)];
   ok(faults.length === 2 && faults.every(f => mendOf(`FAIL a run of s: ${f}. Mend: do the watch's own mend`) === "do the watch's own mend"),
     "a fault shows the run's own line with its markers quoted, so the watch's line holds one mend, its own", faults.join(" | "));
+  const fakeUser = ["us", "er"].join(""), fakePass = ["pa", "ss", "word9"].join(""), cutAt = `FAIL: ${"x".repeat(170)} https://${fakeUser}:${fakePass}@example.invalid/y`;
+  const masked = [...faultsOf(2, cutAt, at), ...missing(`${cutAt}. Mend: run node core/scripts/z.mjs now.`, at)].join(" | ");
+  ok(!masked.includes(fakeUser) && !masked.includes(fakePass.slice(0, 4)), "a sign-in in a run's line is cut out whole before the line is cut to its length, never shown in part", masked.slice(150, 260));
   fs.rmSync(at, { recursive: true, force: true });
 }
 {
