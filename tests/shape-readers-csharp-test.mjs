@@ -420,6 +420,12 @@ ok(failedAs === "read" && same(shown(readCsharp("class A { void M() { if (a) { }
 // A type named extension: its constructor `extension() { }` is read as a constructor, never as an extension block's
 // header (Codex's finding on #605).
 ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions), ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions));
+// A member whose type is named extension, which the grammar reads as the keyword of a block it cannot make: read as the
+// word it is, so that the file is not lost; a method named extension too.
+const members = "class A\n{\n    extension e;\n    extension<int> g;\n    extension[] a;\n    extension? n;\n    extension P { get; set; }\n    extension Make() { return null; }\n    void extension(int x) { }\n}\n";
+const attributed = "static class P\n{\n    [A] extension(int x) { public int D() { return x; } }\n}\n";
+ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"]),
+  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one", shown(readCsharp(members).functions));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
 const kin = "class extension\n{\n    class extension\n    {\n        extension(int x) { }\n    }\n    extension(int y) { }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\nclass extension\n{\n    extension() { }\n}\n";

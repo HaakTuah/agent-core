@@ -1,21 +1,27 @@
 // The text the parser reads of a file of C# (csharp-tree.mjs, which reads the tree that text gives): where the lines of
-// the preprocessor are, which the reader blanks so that the parser reads both sides of an #if as code, and the
-// constructors of a type named `extension`, which the grammar reads as C# 14's extension blocks.
+// the preprocessor are, which the reader blanks so that the parser reads both sides of an #if as code, and the word
+// `extension` where the grammar misreads it as C# 14's keyword.
 // Kept apart from the reading of the tree, so that whoever changes how functions or usings are read skips them.
 
-// The text with each constructor of a type named `extension` written `@extension`, the same name to C#. The grammar
-// reads the word `extension` before parameters as the header of one of C# 14's extension blocks (`extension<T>(T x)
-// where T : U { members }`), which in a type of that name is its constructor (Codex's finding on #605), and cannot read
-// the file where its parameters are none. Each keyword `extension` the grammar read inside such a type's body is one;
-// the leaves come in the text's order, so the bodies are passed by once each. The text as it stands where none is.
-export function asConstructors(text, root) {
+// The text with the word `extension` written `@extension`, the same name to C#, wherever the grammar did not read it as
+// the keyword of one of C# 14's extension blocks (`extension<T>(T x) where T : U { members }`) with no error in it (one
+// with an error loses the file however its keyword is written), and wherever it read it so inside the body of a type
+// named `extension`, where `extension(...) { }` is its constructor (Codex's finding on #605); the text as it stands
+// where no type is so named and the grammar read the file whole. A member whose type is named `extension` (`extension
+// e;`) loses the file, the grammar taking it for a block it cannot make, and the next such member, after its recovery,
+// for an identifier: all are written so at once. The leaves come in the text's order, so the bodies are passed by once
+// each.
+export function asIdentifiers(text, root) {
   const own = outermost(typesNamedExtension(text, root));
-  if (!own.length) return text;
+  if (!own.length && !(root.hasError && /\bextension\b/u.test(text))) return text;
+  // (where the keyword of each block with no error stands, its attributes before it: the blocks found in one walk, no
+  // leaf climbing to its parent)
+  const blocks = new Set(root.descendantsOfType("extension_declaration").filter(block => !block.hasError).map(block => block.children.find(child => child.type === "extension")?.startIndex));
   let out = "", from = 0, at = 0;
   for (const node of leaves(root)) {
-    if (node.type !== "extension") continue;
+    if (node.type !== "extension" && !(node.type === "identifier" && node.text === "extension")) continue;
     while (at < own.length && own[at][1] <= node.startIndex) at++;
-    if (at < own.length && node.startIndex > own[at][0]) { out += `${text.slice(from, node.startIndex)}@`; from = node.startIndex; }
+    if ((at < own.length && node.startIndex > own[at][0]) || node.type !== "extension" || !blocks.has(node.startIndex)) { out += `${text.slice(from, node.startIndex)}@`; from = node.startIndex; }
   }
   return out + text.slice(from);
 }

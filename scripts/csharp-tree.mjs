@@ -29,14 +29,14 @@
 // the preprocessor's lines are none, and each line of a comment is read apart, with its line, for a change's marks.
 //
 // A line of the preprocessor is one whose first word, outside a string or a comment, opens with # (csharp-text.mjs,
-// which also writes a type named extension's constructors so that the grammar reads them as such). Those lines are
-// blank to the parser where it reads the rest, so that it reads both sides of an #if as code, as the lexer did. It never guesses: a file the grammar cannot read whole (C# newer than the grammar the core installs, or no C#) has no
+// which also writes the word extension where the grammar misreads it as a keyword). Those lines are blank to the parser
+// where it reads the rest, so that it reads both sides of an #if as code, as the lexer did. It never guesses: a file the grammar cannot read whole (C# newer than the grammar the core installs, or no C#) has no
 // functions told, and the shape check counts it and says so, and fails one a pull request brings (shape.mjs, "lost");
 // its usings and declarations are those the grammar read whole, and the selection runs a test that reaches the file as
 // one that reaches every file, since the part lost may hold a using (shape.mjs, "unsure"). A file past LARGEST, or one
 // it cannot read in time, has none told. Proven old against new by tests/shape-readers-csharp-test.mjs, and against counts taken by hand.
 import { commentLines } from "./code-shape.mjs";
-import { asConstructors, leaves, preprocessor } from "./csharp-text.mjs";
+import { asIdentifiers, leaves, preprocessor } from "./csharp-text.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 
@@ -65,7 +65,7 @@ const WORD = /^@?[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/u;
 /** `src` read with the parser's `parse` (in its thread: csharpTree, above). */
 export function read(parse, src) {
   // (one budget for the file, which its parses share: the plain one, and again with the directives blanked and with the
-  // constructors of a type named extension written so)
+  // word extension written where the grammar misread it)
   const until = performance.now() + budgetOf(src), parsed = text => parseWithin(parse, "csharp", text, Math.max(until - performance.now(), 0));
   let tree = parsed(src), text = src;
   if (!tree) return null;
@@ -77,7 +77,7 @@ export function read(parse, src) {
       tree.delete(); tree = parsed(text);
       if (!tree) return null;
     }
-    const kept = asConstructors(text, tree.rootNode);
+    const kept = asIdentifiers(text, tree.rootNode);
     if (kept !== text) { text = kept; tree.delete(); tree = parsed(text); if (!tree) return null; }
     const root = tree.rootNode, before = root.hasError ? null : leafBefore(root), comments = [], toks = tokensOf(root, text, comments);
     const functions = before ? walkFunctions(root, { functionBody, nameOf: node => nameOf(node, before), branches, isControl }) : null;
