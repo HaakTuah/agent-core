@@ -1,0 +1,6 @@
+- `scripts/outline.mjs`, `tests/outline-test.mjs`: reads the form of a queue planned from an outline (#325): the
+  *purpose page* with its parts and its milestones, each naming its issue, the *progress file*'s one milestone cut into
+  tasks, listed on the page, and each task's "Done when" lines, as `scripts/done-when.mjs` reads them. *Runs:* the
+  session that plans and the design check, on demand; no runner. *Else:* none found; the form is the core's, and the
+  spec-driven tools (Spec Kit, Kiro's specs) write a specification of the whole, which the rule leaves out. *Bugs:* 0.
+  **Keep:** small, built on the milestones' and the done-when readers.
