@@ -28,9 +28,7 @@ export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, n
 
 /** The reads past the reader in one script's text: { line, how } each. */
 export function readsIn(text) {
-  let toks;
-  try { toks = tokens(text, false); } catch { return [{ line: 1, how: "a text the lexer cannot read, so its reads cannot be told" }]; }
-  const found = [];
+  const toks = tokens(text, false), found = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) found.push({ line: t.line, how: t.v });

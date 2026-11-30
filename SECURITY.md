@@ -261,6 +261,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - every file the core's scripts read, beneath each reader above: read through one shared reader alone
+     (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
+     folder itself; #1579), and only where it lies inside the folder its reader names, the project's or the core's own,
+     every link on its way followed, and is a regular file within its bound, read through one descriptor opened without
+     waiting; the standard input within its own; a markup or a number out of range is its reader's to refuse, by the
+     shape it checks; limits: 1 MB of a file where its reader names no other limit (each above names its own), 64 MB of
+     the standard input, past which it is not read; hostile tests: `tests/own-read-test.mjs`, the check's
+     `tests/one-reader-test.mjs`.
 6. **Rules 6, 7, 10 and 15:** the repository holds documents, the scripts projects run from their `core/` copy
    (`scripts/`, Node's and the shell's own tools) and the workflows projects call; it ships nothing. What it takes are
    tools that only run, each with its licence in its audit (`.github/licences-audit.json`). Among them is Node

@@ -1,0 +1,46 @@
+// Tests of the check that holds the core's scripts to their one reader (scripts/one-reader.mjs; #1579): the core's own
+// scripts pass it, each of them counted from scripts/ itself; and on a scratch folder, each way of reading a file past
+// the reader fails with its mend, at any depth and in each kind of script, where a write, a listing, a comment and the
+// reader itself pass. Node's own modules only.
+//
+//   node tests/one-reader-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { report, scriptsOf } from "../scripts/one-reader.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+
+{
+  const own = report();
+  ok(own.status === 0, "every script of the core's reads a file's content through its one reader", own.err.slice(0, 20).join("\n"));
+  ok(scriptsOf(path.join(import.meta.dirname, "..", "scripts")).includes("staged/gh.cjs"), "the scripts are counted from the folder itself, at any depth and of each kind");
+}
+
+{
+  const reads = {
+    "a.mjs": `import fs from "node:fs";\nfs.readFileSync("x", "utf8");`,
+    "b.mjs": `import { readFile } from "node:fs/promises";`,
+    "c.mjs": `import { open as o } from "node:fs";`,
+    "d.cjs": `const { read } = require("fs");`,
+    "e.mjs": `import fs from "node:fs";\nconst r = fs["readFileSync"];`,
+    "f.mjs": `import fs from "node:fs";\nawait fs.promises.readFile("x");`,
+    "g.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x", "r");`,
+    "h.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x");`,
+    "deep/i.js": `require("fs").createReadStream("x");`,
+  };
+  const passes = {
+    "own-read.mjs": `import fs from "node:fs";\nfs.readFileSync("x");`,
+    "p.mjs": `import fs from "node:fs";\nfs.writeFileSync("x", "y"); fs.readdirSync("."); fs.statSync("x");\nconst fd = fs.openSync("log", "a");\n// fs.readFileSync, said in a comment\nimport { ownText } from "./own-read.mjs";\nownText("x");`,
+    "notes.md": "fs.readFileSync(\"x\")",
+  };
+  const dir = scratchDir("one-reader-test-");
+  for (const [f, text] of Object.entries({ ...reads, ...passes })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
+  const got = report(dir), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
+  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name, a name as a string, an open to read", got.err.join("\n"));
+  ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
+  ok(mended(got.err.join("\n")) && got.err.every(l => /own-read\.mjs/u.test(l)), "each failure names the line and says its mend, the reader to read through");
+}
+
+done("the check of the one reader");

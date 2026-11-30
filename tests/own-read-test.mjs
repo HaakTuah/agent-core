@@ -1,0 +1,66 @@
+// Tests of the one reader of the core's scripts (scripts/own-read.mjs; #1579), its hostile tests (SECURITY.md, rule 5):
+// a file of the folder named read whole, and each hostile case refused with nothing of it used: too long (a byte past
+// its bound), the wrong type (a folder, a device, a pipe), a file path out of the folder (a link, a `..` after one),
+// nothing at all (none there, a link that leads nowhere, no path), each in time; readOwn's errors as fs.readFileSync's,
+// its codes kept; coreText within the core's own folder; and the standard input within its bound. How the manifest's
+// reader reads through it: core-path-read-test.mjs. Node's own modules only.
+//
+//   node tests/own-read-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { CORE_ROOT, MIB, coreText, ownText, readOwn } from "../scripts/own-read.mjs";
+import { pipe, quick } from "../scripts/hostile.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const code = fn => { try { fn(); return null; } catch (e) { return e.code ?? "none"; } };
+const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need what Windows may not give)
+
+{
+  const top = scratchDir("own-read-test-"), away = scratchDir("own-read-away-");
+  fs.writeFileSync(path.join(top, "a.md"), "inside\n"); fs.writeFileSync(path.join(top, "empty.md"), "");
+  fs.writeFileSync(path.join(away, "b.md"), "outside\n"); fs.mkdirSync(path.join(top, "dir"));
+  const at = f => path.join(top, f), own = (f, o = {}) => ownText(at(f), { root: top, ...o });
+
+  ok(own("a.md") === "inside\n" && own("empty.md") === "" && readOwn(at("a.md"), { root: top }) === "inside\n",
+    "a regular file inside the folder is read whole, and an empty one as the empty text");
+  const bytes = own("a.md", { bytes: true });
+  ok(Buffer.isBuffer(bytes) && bytes.toString("utf8") === "inside\n", "given bytes, its bytes are read, as a Buffer");
+  ok(own("a.md", { bound: 7 }) === "inside\n" && own("a.md", { bound: 6 }) === null && code(() => readOwn(at("a.md"), { root: top, bound: 6 })) === "ENOTOWN",
+    "too long: a file of its bound exactly is read, and one a byte past it is not, readOwn throwing");
+  ok(own("dir") === null && code(() => readOwn(at("dir"), { root: top })) === "ENOTOWN", "the wrong type: a folder is not read");
+  ok(own("none.md") === null && code(() => readOwn(at("none.md"), { root: top })) === "ENOENT" && code(() => readOwn(null)) === "ENOTOWN" && ownText(42) === null,
+    "nothing at all: a file not there throws ENOENT, as fs.readFileSync does, and what is no path is not read");
+  ok(ownText(path.join(away, "b.md"), { root: top }) === null && ownText(`${top}/../${path.basename(away)}/b.md`, { root: top }) === null,
+    "a file path out of the folder, named outright or by `..`, is not read");
+  ok(/is no regular file inside the folder .* Mend: /u.test((() => { try { readOwn(at("dir"), { root: top }); } catch (e) { return e.message; } })()),
+    "readOwn's error names the file, why it was not read and its mend");
+
+  if (LINKS) {
+    for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/zero", "zero.md"], ["gone.md", "gone.md"]]) fs.symlinkSync(to, at(f));
+    fs.mkdirSync(path.join(away, "sub")); fs.symlinkSync(path.join(away, "sub"), at("lnk"));
+    ok(own("in.md") === "inside\n" && own("in.md", { linked: false }) === null, "a link inside the folder reads as the file it leads to, and as none where links are refused");
+    ok(["out.md", "folder.md", "zero.md"].every(f => own(f) === null) && ownText(`${top}/lnk/../a.md`, { root: top }) === null,
+      "a link out of the folder, to a folder or to a device is not read, nor a path with a `..` after a link out of it");
+    ok(own("gone.md") === null && code(() => readOwn(at("gone.md"), { root: top })) === "ENOTOWN", "a link that leads nowhere is not read");
+    ok(quick(() => own("zero.md", { bound: 1 << 30 }) === null) && quick(() => ownText("/dev/zero", { root: "/dev" }) === null),
+      "a device is not opened, in time, whatever the bound");
+    const fifo = at("fifo");
+    if (pipe(fifo)) ok(quick(() => own("fifo") === null), "the wrong type: a pipe is not read, and nothing waits on it");
+  }
+}
+
+{
+  ok(coreText("scripts/own-read.mjs").includes("export function readOwn") && path.resolve(CORE_ROOT, "scripts") === path.resolve(import.meta.dirname, "..", "scripts"),
+    "a file of the core's own is read from the core's own folder");
+  ok(code(() => coreText("../outside.md")) !== null, "and nothing out of it");
+}
+
+{
+  const run = input => spawnSync(process.execPath, ["--input-type=module", "-e", `import { inputText } from ${JSON.stringify(path.join(CORE_ROOT, "scripts/own-read.mjs"))}; try { process.stdout.write(String(inputText({ bound: 8 }).length)); } catch (e) { process.stdout.write(e.code); }`], { input, encoding: "utf8" }).stdout;
+  ok(run("12345678") === "8" && run("") === "0" && run("123456789") === "ENOTOWN", "the standard input is read within its bound, and refused past it");
+  ok(MIB === 1 << 20, "the bound where none is given is a mebibyte");
+}
+
+done("the one reader of the core's scripts");
