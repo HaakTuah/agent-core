@@ -37,8 +37,8 @@ export const INTRO = [
 export const MEASURES = [
   { title: "The staged cases, by agent tool", script: "staged-rates.mjs", args: () => [] },
   { title: "What the reviews found, the rounds they took and the bugs that reached main", script: "review-record.mjs", args: month => ["--since", `${before(month)}-01`],
-    pick: lines => { let named = false; return lines.filter(l => { if (!l.startsWith("- ")) named = /^(Found|Named) twice\b/u.test(l); return !(named && l.startsWith("- ")); }); },
-    note: "The rules the findings named twice, and the names they gave that no rule stands under, each with its pull requests, are left out here; the script lists them." },
+    pick: lines => { let named = false; return lines.filter(l => { if (!l.startsWith("- ")) named = /^(Found|Named) twice\b/u.test(l); return !(named && l.startsWith("- ")) && !/^- \d+ rounds?: #/u.test(l); }); },
+    note: "The rules the findings named twice, the names they gave that no rule stands under, and the pull requests listed by their rounds, each with its pull requests, are left out here; the script lists them." },
   { title: "What a merged pull request cost", script: "core-cost.mjs", args: month => ["--since", `${before(month)}-01`, "--cost"] },
   { title: "The effect of each rule pruned", script: "pruning.mjs", args: () => ["--effect"] },
   { title: "The first trial of how the builders are run: Sonnet beside Opus", script: "builder-trial.mjs", args: () => [] },
