@@ -22,7 +22,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
-import { coreText } from "./own-read.mjs";
+import { coreText, readOwn } from "./own-read.mjs";
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
 const MARK_FORM = "[0-9a-f]{32}";
@@ -86,9 +86,12 @@ export function installed(name) {
 
 // An install's lock file and npm's record of what it installed: { wanted, had }, each its entries, or null.
 const records = {};
+// (the lock file is the core's own; npm's record is read inside the install's node_modules/, wherever a link there leads,
+// as installedFile takes a package from it)
 function recordOf(install) {
-  const read = f => { try { return JSON.parse(coreText(`${INSTALLS[install]}/${f}`)).packages ?? {}; } catch { return null; } };
-  return (records[install] ??= { wanted: read("package-lock.json"), had: read("node_modules/.package-lock.json") });
+  const read = text => { try { return JSON.parse(text()).packages ?? {}; } catch { return null; } };
+  const modules = path.join(dirOf(install), "node_modules");
+  return (records[install] ??= { wanted: read(() => coreText(`${INSTALLS[install]}/package-lock.json`)), had: read(() => readOwn(path.join(modules, ".package-lock.json"), { root: modules })) });
 }
 // Whether the entry `k` stands in npm's record as the lock file names it: the same version, address and integrity.
 const same = ({ wanted, had }, k) => Boolean(wanted?.[k] && had?.[k]) && ["version", "resolved", "integrity"].every(f => wanted[k][f] === had[k][f]);

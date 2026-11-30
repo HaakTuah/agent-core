@@ -134,11 +134,11 @@
 // mended.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
-import { asText, leadsOut, oneLine, parseBounded } from "./guards.mjs";
+import { asText, oneLine, parseBounded } from "./guards.mjs";
 import { takeEach } from "./licence-audit-fetches.mjs";
 import { MOVED_OFF, baseOf, configAt, licenceOk, loadConfig, movedOff, policy, textAt } from "./licences.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
@@ -502,20 +502,17 @@ export function projectFilesByContent(root, own, past = []) {
   const out = [];
   for (const f of own) {
     if (BUILD_FILE.test(f)) continue;
-    let fd = null;
     try {
-      const at = join(root, f);
-      if (leadsOut(root, at)) continue; // (a link that leads out of the project: no file of its own, never opened)
-      fd = openSync(at, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-      const st = fstatSync(fd);
-      if (!st.isFile() || st.size === 0) continue;
-      const head = Buffer.alloc(Math.min(st.size, 4096));
-      readSync(fd, head, 0, head.length, 0);
-      const start = markedText(head).replace(/^[ \t\r\n\uFEFF]+/u, "");
-      if (start === "" ? st.size <= head.length : !start.startsWith("<")) continue;
-      if (st.size > BOUND) { past.push(f); continue; }
-      if (projectRooted(markedText(bytesOf(fd, st.size)))) out.push(f);
-    } catch { /* (a file that cannot be read is no project) */ } finally { if (fd !== null) closeSync(fd); }
+      // (its first bytes alone, one past those looked at so that a file no longer than them is told from one that is;
+      // none where it leads out of the project or is no file of bytes: own-read.mjs)
+      const at = join(root, f), first = ownText(at, { root, head: 4097, bytes: true });
+      if (!first?.length) continue;
+      const head = first.subarray(0, 4096), start = markedText(head).replace(/^[ \t\r\n\uFEFF]+/u, "");
+      if (start === "" ? first.length <= head.length : !start.startsWith("<")) continue;
+      const whole = ownText(at, { root, bytes: true, bound: BOUND });
+      if (whole === null) { past.push(f); continue; }
+      if (projectRooted(markedText(whole))) out.push(f);
+    } catch { /* (a file that cannot be read is no project) */ }
   }
   return out;
 }
@@ -539,13 +536,6 @@ export const NOT_A_FILE_IS = `no file of bytes of the project's own within ${BOU
 export function readProject(root, f) {
   const bytes = ownText(join(root, f), { root, bytes: true, bound: BOUND });
   return bytes ?? (existsSync(join(root, f)) ? NOT_A_FILE : null);
-}
-// (the first `size` bytes of an open file, the size it was checked at: what grows after is never read)
-function bytesOf(fd, size) {
-  const bytes = Buffer.alloc(size);
-  let got = 0;
-  for (let n; got < size && (n = readSync(fd, bytes, got, size - got, got)) > 0;) got += n;
-  return bytes.subarray(0, got);
 }
 export function importsOf(own, read, roots = []) {
   const byName = new Map(), files = new Map(), brought = new Map(), unread = [], typed = [], unreadable = new Map();

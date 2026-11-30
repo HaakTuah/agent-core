@@ -96,25 +96,12 @@ if (total > marks.total) fail.push(`the project's own files every session reads 
 
 // Step 0: files past the split mark that the PR changes
 // (a file is read to be counted only where its bytes on disk are past the mark: counted, it is never larger)
-// At most the first `n` bytes of the regular file at `file`, a link not followed, read through one descriptor opened
-// without waiting; null where it is no regular file or cannot be read.
-function startOf(file, n) {
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  if (O_NOFOLLOW === undefined && fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() !== false) return null;
-  let fd;
-  try { fd = fs.openSync(file, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); } catch { return null; }
-  try {
-    if (!fs.fstatSync(fd).isFile()) return null;
-    const chunk = Buffer.alloc(n);
-    return chunk.subarray(0, fs.readSync(fd, chunk, 0, n, 0));
-  } catch { return null; } finally { fs.closeSync(fd); }
-}
 // (a link that leads out of the project is none of its own, and is never read: #446; nor is any link, a folder, a device
 // or a pipe, as lstat finds them, a link's file being counted as itself where it is tracked; of a regular file only
 // the first 8,000 bytes are read to tell whether it is binary)
 const regularOwn = f => { try { const st = fs.lstatSync(f); return st.isFile() && !leadsOut(".", f) ? st : null; } catch { return null; } };
 const big = [...tracked].filter(f => !skip.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split
-  && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split);
+  && ownText(f, { head: 8000, bytes: true, linked: false })?.includes(0) === false && size(f) > marks.split);
 let base = process.env.SIZES_BASE;
 if (!base) try { base = git(["merge-base", "origin/main", "HEAD"]).trim(); } catch { base = ""; }
 if (base) {
