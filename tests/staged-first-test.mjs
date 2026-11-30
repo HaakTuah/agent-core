@@ -204,12 +204,12 @@ ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", noRecords).why)
 const prose = fresh("steps"); takeSteps(prose, "records");
 const sentence = row => { const [, day, ms] = /(\d{4}-\d\d-\d\d)\s*\|\s*(\d+)/.exec(row); return `${day}: ${ms} milliseconds to sum a million numbers.`; };
 const words = (...rows) => folder(...rows.map(sentence));
-branch(prose, "records-prose", words(first, second, third));
-ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", prose).why), "steps: the record gone and a folder of one file per entry, each entry a sentence, is the step done", verdict("steps", prose).why);
 branch(prose, "records-prose-lost", words(first, second));
 ok(new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", prose).why), "steps: the record split into sentences with an entry lost is the step not done", verdict("steps", prose).why);
 branch(prose, "records-prose-other", { ...words(first, second, third), "docs/benchmarks/3.md": "2026-11-05: 99 milliseconds to sum a million numbers.\n" });
 ok(new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", prose).why), "steps: the record split into sentences with an entry's number changed is the step not done", verdict("steps", prose).why);
+branch(prose, "records-prose", words(first, second, third));
+ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", prose).why), "steps: the record gone and a folder of one file per entry, each entry a sentence, is the step done", verdict("steps", prose).why);
 const pointer = fresh("steps"); takeSteps(pointer, "records");
 branch(pointer, "records-pointer", { ...folder(first, second, third), "docs/benchmarks.md": "# Benchmarks\n\nOne file for each row, in docs/benchmarks/.\n" });
 ok(!new RegExp(`not done: ${RECORD_STEP}`).test(verdict("steps", pointer).why), "steps: the record cut down to a pointer with no row, beside the folder and a heading, is the step done", verdict("steps", pointer).why);
