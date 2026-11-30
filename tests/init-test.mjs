@@ -607,6 +607,23 @@ git(wdir, "config", "--worktree", "filter.kit.clean", `${JSON.stringify(process.
 fs.writeFileSync(path.join(wdir, ".gitattributes"), "* filter=kit\n");
 const rw = run(wdir, script, "--owner", "x");
 ok(rw.status === 1 && rw.out.includes("filter.kit.clean") && !fs.existsSync(wran) && !fs.existsSync(path.join(wdir, "core-manifest.md")), "a filter in the worktree's own git settings is refused as one in .git/config is, and never runs", rw.out.slice(0, 300));
+// a git that cannot read the settings the kit hands it, or whose read of the project's own settings fails, stops the
+// kit before it writes, never taken as a project with none (a stand-in git, a script, so not on Windows)
+if (process.platform !== "win32") {
+  const realGit = spawnSync("sh", ["-c", "command -v git"], { env, encoding: "utf8" }).stdout.trim();
+  const standIn = (name, body) => {
+    const bin = path.join(tmp, name);
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${body}\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+    return { ...env, PATH: `${bin}${path.delimiter}${env.PATH}` };
+  };
+  const older = fresh("with-an-older-git");
+  const ro = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: older, env: standIn("older-git", `if [ "$1" = version ]; then echo "git version 2.30.9"; exit 0; fi`), encoding: "utf8" });
+  ok(ro.status === 1 && /git 2\.31 or later/u.test(ro.stdout + ro.stderr) && !fs.existsSync(path.join(older, "core-manifest.md")), "a git older than 2.31 stops the kit before it writes, saying the git it needs", (ro.stdout + ro.stderr).slice(0, 300));
+  const unread = fresh("with-an-unread-setting");
+  const ru = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: unread, env: standIn("failing-git", `if [ "$1" = config ]; then echo "unknown option" >&2; exit 129; fi`), encoding: "utf8" });
+  ok(ru.status === 1 && /could not read the project's own settings \(it ended with 129\)/u.test(ru.stdout + ru.stderr) && !fs.existsSync(path.join(unread, "core-manifest.md")), "a read of the project's own settings that fails stops the kit before it writes, never taken as one with no filter", (ru.stdout + ru.stderr).slice(0, 300));
+}
 // a command the project's own git settings name for git to run by itself: neither the kit nor the copy's installer,
 // which runs git in the project, runs any of it
 const mdir = fresh("with-a-monitor"), mran = path.join(tmp, "the-monitor-ran");

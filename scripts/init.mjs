@@ -148,6 +148,9 @@ function firstBaselines(here) {
 // The project the kit is run in, held to what the kit writes into: the root of its git repository, not the core, a
 // name that serves, and no filter of its own that `git add` would run. Its name is set where --name left it out.
 function checkProject(o, here) {
+  // (git's own reading of the settings guarded() hands it, and of each settings file's scope below, is git 2.31's)
+  const [, major, minor] = /^git version (\d+)\.(\d+)/u.exec(raw(["version"], ROOT)) ?? [];
+  if (!major || Number(major) * 1000 + Number(minor) < 2031) fail("the kit needs git 2.31 or later, which reads the settings it hands git through its environment: update git, then run it again");
   // (asked of git as a path from the repository's root, empty at the root itself: no two spellings of one folder,
   // such as Windows' short names, are ever compared)
   let below;
@@ -157,9 +160,10 @@ function checkProject(o, here) {
   o.name ??= path.basename(here).normalize("NFC");
   if (!named(o.name)) fail(`the folder's name does not serve as the project's (${NAME}): give --name`);
   // (the project's own scopes: .git/config and, where worktreeConfig is on, the worktree's own file beside it)
-  let filters = "";
-  try { filters = raw(["config", "--includes", "--show-scope", "--get-regexp", "^filter\\."], here, guarded()); } catch { /* (none: git ends with 1) */ }
-  filters = filters.split("\n").flatMap(l => /^(?:local|worktree)\t(.*)$/su.exec(l)?.[1] ?? []).join("\n");
+  const read = spawnSync("git", ["config", "--includes", "--show-scope", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
+  // (git ends with 1 where there is none; anything else is a read that failed, never taken as none)
+  if (read.status !== 0 && read.status !== 1) fail(`git could not read the project's own settings (it ended with ${read.status ?? read.error?.code}): mend what it says, then run the kit again${read.stderr ? `: ${read.stderr.trim()}` : ""}`);
+  const filters = (read.status === 0 ? read.stdout : "").split("\n").flatMap(l => /^(?:local|worktree)\t(.*)$/su.exec(l)?.[1] ?? []).join("\n");
   if (filtered(filters).length) fail(`the project's own git settings hold ${filtered(filters).join(", ")}, which would run a command when the kit adds its files: take it out of the repository's own git settings first (.git/config, or config.worktree beside it), or start from a fresh git init`);
 }
 
