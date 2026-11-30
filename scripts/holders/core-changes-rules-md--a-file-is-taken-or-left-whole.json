@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/rules.md: A file is taken or left whole",
+  "holder": ["check: scripts/applies.mjs, in part"],
+  "behind": ["#692.5"],
+  "number": "check fires; outcome: readable"
+}
