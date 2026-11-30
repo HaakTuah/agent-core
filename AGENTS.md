@@ -33,7 +33,7 @@ Read when a task calls for it, each saying when in its opening line: the files o
 `tasks/tools.md`, `tasks/ways.md`, `tools/claude-sessions.md`, `tools/claude-auto-mode.md`, `tools/codex.md`, `tools/copilot.md`, `tools/kiro.md`,
 `tools/antigravity.md`, `tasks/github-calls.md`, `tasks/hosts.md`, `tasks/repositories.md`, `roles/shared/teams.md`,
 `roles/orchestrator.md`, `roles/auditor.md`, `tasks/updates.md`, `tasks/choices.md`, `tasks/moves.md`, `tasks/code-shape.md`, `tasks/tests.md`,
-`tasks/cleaning.md`, `tasks/done-when.md`, `tasks/planning.md` and `roles/shared/records.md`.
+`tasks/cleaning.md`, `tasks/done-when.md`, `tasks/keeps-working.md`, `tasks/planning.md` and `roles/shared/records.md`.
 
 Not taken, each for its reason:
 

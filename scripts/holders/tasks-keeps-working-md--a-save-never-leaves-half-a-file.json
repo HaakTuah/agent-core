@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: A save never leaves half a file",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust; rare harm"
+}

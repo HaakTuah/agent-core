@@ -78,7 +78,7 @@ path `scripts/stage-order.mjs`. What reviewers judge by: `roles/shared/review-gu
      a person's account the host lets write, each owner of a team's project (`roles/shared/teams.md`), whose rights
      the check reads from the host each run (#412), and from another account only where the project names it to the
      check (its input `reviewers`). A pure sync needs none: the check proves it with `pure-sync.mjs` and waits only for
-     a review that started by itself. It does not mean a merge git makes from `main` is reviewed again (point 6), that a review
+     a review that started by itself; nor does a pure revert of the newest merge, proved by `pure-revert.mjs` (#309). It does not mean a merge git makes from `main` is reviewed again (point 6), that a review
      Codex completed on the head needs a posted one, nor that the status shows who reviewed: builder and reviewer post
      under one login (#187), and an account the agents sign in with that the host lets write counts as a person's,
      since the host tells it from no owner's. Reason: a review of

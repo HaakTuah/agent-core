@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: A new version reaches its users, and a step of a release passes or fails",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust"
+}

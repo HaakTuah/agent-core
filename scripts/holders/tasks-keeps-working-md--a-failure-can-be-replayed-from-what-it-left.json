@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: A failure can be replayed from what it left",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust"
+}

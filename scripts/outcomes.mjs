@@ -21,7 +21,7 @@
 //     before it, else a check failed on the commit before it, else neither (measuring again, or the builder's own);
 //     a merge of the base, bringing the branch up to date, is counted apart;
 //   - how the code grows, from the working folder: the size of the code the shape check reads, its files over SPLIT,
-//     and its functions over each mark (dose.mjs reads the check); dropped errors are not measured yet (#309).
+//     and its functions over each mark (dose.mjs reads the check); dropped errors are not measured yet (#1815).
 // The first reading (#302, point 3) was taken from history for the two months to 15 November 2026, the corrections
 // found by reading; it stands in the core's reports/ (FIRST), and each line here says what it read then. This file
 // holds the measures and the lines; outcomes-read.mjs, beside it, reads GitHub for them and runs them. Node's own
@@ -169,7 +169,7 @@ export function lines({ rows, grown, share = null, first = null, previous = null
       out.push(`  ${line({ key: "size", label: "the code's size", text: `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over ${SPLIT / 1024} KB` })}`);
       out.push(`  ${line({ key: "functions", label: "functions over each mark", text: Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ") })}`);
     } else if (key === "readable") out.push("  - the code's size: not read (the shape check is not taken here, or could not be read).");
-    if (key === "robust") out.push("  - dropped errors: not measured yet (#309).");
+    if (key === "robust") out.push("  - dropped errors: not measured yet (#1815).");
     if (key === "cost") out.push(`  - the core's share of merged work: ${share ?? "in the core, all of it; in a project, as its counts for the core below give it"}.`);
   }
   out.push("- **Approved if shown blind** (what the core is for: README.md)", `  ${blind ?? `- ${BLIND}: not read here.`}`);
