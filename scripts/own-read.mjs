@@ -35,9 +35,9 @@ export function readOwn(file, options = {}) {
   throw Object.assign(new Error(`${JSON.stringify(named(file, options.root))} ${got.why}`), { code: got.code });
 }
 
-// How a refusal names the file: from `root` where one is given (so a person's home folder is never in it), else as given;
+// How a refusal names the file (readOwn's, and a caller's that words its own): from `root` where one is given (so a person's home folder is never in it), else as given;
 // a file that lies out of `root` by its name, only by its own name.
-function named(file, root) {
+export function named(file, root) {
   const text = String(file);
   if (typeof root !== "string" || (typeof file !== "string" && !(file instanceof URL))) return text;
   const rel = path.relative(path.resolve(root), path.resolve(file instanceof URL ? fileURLToPath(file) : file));
