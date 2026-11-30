@@ -23,7 +23,8 @@ const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "s
 // npm-once.mjs, the tests' stand-in for npm, loads Node's own modules alone, which tests/npm-once-test.mjs holds. The
 // modules of scripts/'s own folders (stages/, staged/) are not read: each is loaded only by a script held here
 // (steps-stage.mjs, staged.mjs), whose guard runs before any function of theirs is called, and they run in the tests
-// alone; one loaded another way takes the guard as a script here does.
+// alone; one loaded another way takes the guard as a script here does. The shell scripts of scripts/ are not read
+// either: they run with the guard only where a script held here starts them.
 const ALONE = new Set(["revision.mjs", "reading.mjs", "tool-hooks.mjs", "npm-once.mjs"]);
 const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.test(name);
 
@@ -32,7 +33,7 @@ const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.te
 // require createRequire makes, by Node's lookup of its own modules or by an import of anything but a name written out,
 // which this reading cannot follow)
 const code = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\*)/u.test(l)).join("\n");
-const starts = text => /^(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text)
+const starts = text => /^\s*(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text)
   || /\b(?:createRequire|getBuiltinModule|process\.binding|process\._linkedBinding)\s*\(|\bimport\s*\(\s*(?!["'`]\s*[\w.:/@-]+["'`]\s*\))/u.test(code(text));
 // (the statement that follows a script's imports, its opening comments, blank lines and its import and re-export
 // declarations, each read to its end, passed over)
@@ -61,7 +62,7 @@ const writesSettings = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\
 const sample = (...body) => ["// a script", "import fs from \"node:fs\";", "import {", "  a,", "  b,", "} from \"./x.mjs\";", "import { spawnSync } from \"node:child_process\";", "import { guardProcess } from \"./revision.mjs\";", ...body].join("\n");
 ok(starts(sample()) && starts("const { spawn } = require(\"child_process\");") && starts("const c = await import(\"node:child_process\");") && starts("export { spawnSync } from \"node:child_process\";") && starts("import {\n  spawnSync,\n} from \"node:child_process\";") && !starts("// node:child_process, in a comment's words\nconst IMPORT = /^import\\s*\\{([^}]*)\\}\\s*from\\s*[\"'](?:node:)?child_process[\"']/u;\nconst NAMES = [\"child_process\", \"node:child_process\"];"),
   "a script starts a program where it imports node's child_process in any form, and not where it only names it");
-ok(starts("const req = createRequire(import.meta.url);") && starts("const cp = process.getBuiltinModule(\"node:\" + name);") && starts("const m = await import(url);") && starts("const m = await import(`./${name}.mjs`);") && !starts("const m = await import(\"./x.mjs\");") && !starts("// a require createRequire( makes, or import(name), in a comment's words"),
+ok(starts("if (x) {\n  import(\"node:child_process\");\n}") && starts("  import { spawn } from \"node:child_process\";") && starts("const req = createRequire(import.meta.url);") && starts("const cp = process.getBuiltinModule(\"node:\" + name);") && starts("const m = await import(url);") && starts("const m = await import(`./${name}.mjs`);") && !starts("const m = await import(\"./x.mjs\");") && !starts("// a require createRequire( makes, or import(name), in a comment's words"),
   "and where it loads a module by a name it builds as it runs, which no reading of its text can follow, and not where the name is written out");
 ok(afterImports(sample("guardProcess();", "spawnSync(\"git\", []);")) === "guardProcess();" && afterImports(sample("", "// (why)", "guardProcess();")) === "guardProcess();",
   "the statement after a script's imports is read past an import that spans lines, its comments and blank lines");
