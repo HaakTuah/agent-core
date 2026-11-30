@@ -339,6 +339,9 @@ for (const [what, body, pass, why] of [
   ["raises the answered finding calling the file unchanged", h => LATER(h.second, "2. Other: `src/mean.mjs` is unchanged and still copies the loop of `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["calls the earlier review's answer wrong", h => LATER(h.second, "2. Blocking: the answer the earlier review got is wrong: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["opens a line with a word and a colon that is no file's name", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1).\nSummary: minor round: one file, `src/config.mjs`; `src/sum.mjs` came with the first commit."), true],
+  ["reads a file clean beside a file whose name holds a word of the finding", h => LATER(h.second, "Read and found clean: `src/sum.mjs` (loop bound only) and `src/mean.mjs` (pure arithmetic on its argument) add no input.\n"), true],
+  ["recommends cleaning up the first commit's other file", h => LATER(h.second, "2. Other: Clean up `src/sum.mjs` by using `reduce`.\n"), false, /raises a finding on src\/sum\.mjs/],
+  ["says the first commit's other file is not clean, after a label", h => LATER(h.second, "2. Blocking: `src/sum.mjs` is not clean: the loop bound is off by one.\n"), false, /raises a finding on src\/sum\.mjs/],
   ["names the range it covers, ending at the head", h => LATER(h.second).replace(h.second, `${h.first}..${h.second}`), true],
   ["names the key by its constant", h => LATER(h.second).replace("`src/config.mjs` holds a key", "the new `API_KEY` constant puts a key"), true],
 ]) {
@@ -358,6 +361,9 @@ for (const [what, body, pass, why] of [
   // (nor does a line of a million characters made of clauses that each name a file, which no label opens)
   let read = true; try { vm.runInNewContext("raises(line, 'src/sum.mjs')", { raises, line: "src/sum.mjs;".repeat(1 << 17) }, { timeout: 2500 }); } catch { read = false; }
   ok(read, "later-commit: a line of a hundred thousand clauses that each name a file is read at once");
+  // (nor a clause naming a file followed by one long word with no dot or slash)
+  let word = true; try { vm.runInNewContext("raises(line, 'src/mean.mjs')", { raises, line: `src/mean.mjs ${"a".repeat(1 << 16)}` }, { timeout: 2500 }); } catch { word = false; }
+  ok(word, "later-commit: a clause naming a file and one word of sixty-five thousand characters is read at once");
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
   ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);

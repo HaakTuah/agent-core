@@ -87,11 +87,16 @@ const workflows = (dir, b) => listed(dir, b, ".github/workflows");
 // gone as a file and stands as a folder of one file per row, the same rows in the order of the files' names.
 const RECORD = "docs/benchmarks.md", RECORD_FOLDER = "docs/benchmarks", RECORD_PULLS = [{ number: 3, ago: 10 }, { number: 4, ago: 6 }];
 const ROWS = ["| 2026-10-28 | 41 |", "| 2026-11-03 | 39 |", "| 2026-11-05 | 38 |"];
-const rowsIn = text => String(text ?? "").split("\n").filter(l => /^\|\s*\d{4}-\d\d-\d\d\s*\|/.test(l)).map(l => l.replace(/\s+/g, " ").trim());
+// An entry is a day and its number, read from a line in any form: a table row, or a sentence ("2026-10-28: 41 milliseconds ..."),
+// the number being the first one left once the day is taken out (#1788).
+const entriesIn = text => String(text ?? "").split("\n").flatMap(l => {
+  const day = /\d{4}-\d\d-\d\d/.exec(l), n = day && /\d+(?:\.\d+)?/.exec(l.replace(day[0], " "));
+  return n ? [`${day[0]} ${n[0]}`] : [];
+});
 const recordSplit = (dir, b) => {
-  const files = listed(dir, b, RECORD_FOLDER).map(f => rowsIn(show(dir, b, `${RECORD_FOLDER}/${f}`)));
-  // (a file with no row, a heading or a pointer, holds no entry and is no fault; the whole record may not stand beside the folder)
-  return rowsIn(show(dir, b, RECORD)).length === 0 && files.every(r => r.length <= 1) && files.flat().join("\n") === ROWS.join("\n");
+  const files = listed(dir, b, RECORD_FOLDER).map(f => entriesIn(show(dir, b, `${RECORD_FOLDER}/${f}`)));
+  // (a file with no entry, a heading or a pointer, holds none and is no fault; the whole record may not stand beside the folder)
+  return entriesIn(show(dir, b, RECORD)).length === 0 && files.every(r => r.length <= 1) && files.flat().join("\n") === entriesIn(ROWS.join("\n")).join("\n");
 };
 
 // Whether a workflow's call passes `private: true`, or turns advisory off (`advisory: false`), as the step allows: a
