@@ -13,7 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { commits, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
+import { CHECK_FILES, commits, copiesOf, editedPaths, found, heldLine, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -88,6 +89,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.chmodSync(shared, 0o777);
     r = edit("SECURITY.md");
     ok(r.status === 2 && fs.readdirSync(path.join(home, ".cache", "agent-core-hooks")).length > 0, `${tool}: where the folder of marks is open to others, the marks go under the user's home and the guard still asks`, `${r.status} ${r.stderr}`);
+    // (and where no folder of marks can be kept at all, the guard asks every time, naming the mend, never passes)
+    const cache = path.join(home, ".cache", "agent-core-hooks"), own = path.join(dir, ".git", "core-hooks");
+    fs.renameSync(cache, `${cache}.aside`);
+    fs.writeFileSync(cache, "");
+    fs.writeFileSync(own, "");
+    const twice = [edit("SECURITY.md"), edit("SECURITY.md")];
+    ok(twice.every(x => x.status === 2 && /could keep no mark/.test(x.stderr)), `${tool}: where no mark can be kept anywhere, a protected file's edit is refused every time, saying why`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+    fs.rmSync(own);
+    r = edit("SECURITY.md");
+    ok(r.status === 2 && /is a protected file/.test(r.stderr) && fs.statSync(own).isDirectory(), `${tool}: the checkout's own git folder keeps the marks where nothing else can`, `${r.status} ${r.stderr}`);
+    fs.rmSync(own, { recursive: true });
+    fs.rmSync(cache);
+    fs.renameSync(`${cache}.aside`, cache);
     fs.chmodSync(shared, 0o700);
   }
   // the stop, now that the session edited: a failing check keeps the reply going, once for the same work
@@ -188,11 +202,75 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 
+// How each hook fails, the same for every tool's command (Claude Code's run here): a safety hook refuses once what it
+// cannot read, then lets the same call through; a hook of quality lets the reply end where the fault is the core's.
+{
+  const dir = project("faults"), id = "faults";
+  const t = TOOLS["Claude Code"];
+  const raw = (h, text, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: dir, ...more } });
+  const run = (h, input, more) => raw(h, JSON.stringify(input), more);
+  const stop = (active = false, more = {}) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active }, more);
+  const commit = command => run(t.commit, { session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command } });
+  const quick = row => { fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${"0".repeat(40)}, copied whole under core/\n\n${row}`); git(dir, "commit", "-q", "-am", "the check"); git(dir, "push", "-q", "origin", "main"); };
+  const change = n => fs.writeFileSync(path.join(dir, "app.js"), `export const a = ${n};\n`);
+  let r;
+  for (const h of ["edit", "commit"]) {
+    const twice = [raw(t[h], "not json"), raw(t[h], "not json")];
+    ok(twice[0].status === 2 && /could not read what the tool passed it/.test(twice[0].stderr) && twice[1].status === 0, `a ${h} hook refuses once an input it cannot read, then lets the same call through`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  }
+  const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
+  const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
+  ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const nameless = { cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "AGENTS.md") } };
+  const days = [run(t.edit, nameless), run(t.edit, nameless)];
+  ok(days[0].status === 2 && days[1].status === 0, "where the tool names no session, a protected file is still asked once", days.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  r = run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(tmp, "elsewhere", "AGENTS.md") } });
+  ok(r.status === 0 && !r.stderr, "a file outside the project is not the project's to guard", `${r.status} ${r.stderr}`);
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.writeFileSync(path.join(dir, "big.bin"), `${"x".repeat(4 * 1024 * 1024)}\n${key}\n`);
+  fs.writeFileSync(path.join(dir, "nul.bin"), `\0${key}\n`);
+  r = commit("git add -A && git commit -m x");
+  ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "big.bin"));
+  fs.rmSync(path.join(dir, "nul.bin"));
+  run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
+  quick("No row names the quick check.\n");
+  r = stop();
+  ok(r.status === 0 && /main names no quick check/.test(r.stdout), "a stop where main names no quick check lets the reply end, saying why", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `no-such-command-of-the-core` |\n");
+  r = stop();
+  ok(r.status === 0 && /was not found here/.test(r.stdout), "one whose command is not found lets it end, saying why", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `(sleep 2; touch LATE) & sleep 30` |\n");
+  r = stop(false, { AGENT_CORE_QUICK_SECONDS: "1" });
+  spawnSync("sleep", ["3"]);
+  ok(r.status === 0 && /ran past 1 seconds/.test(r.stdout) && !fs.existsSync(path.join(dir, "LATE")), "one past its time lets it end, saying why, and nothing it started outlives it", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `date +%s%N > out.log; exit 1` |\n");
+  r = stop();
+  const again = stop(true);
+  ok(r.status === 2 && again.status === 0, "a check that writes a file each run traps no session: ending again with nothing changed since it ran goes through", `${r.status} / ${again.status} ${again.stderr}`);
+  quick("| *quick check* | `exit 1` |\n");
+  const kept = [1, 2, 3].map(n => { change(n + 10); return stop(true); });
+  ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
+}
+
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
 ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null) && protectedPath("scripts/tool-hooks.mjs", null),
   "the copy where the manifest names it, and every file in the core itself");
+ok(protectedPath("fl/security.md", "Floor copy: fl/\n") && protectedPath("Agents.md", "") && protectedPath(".GitHub/workflows/x.yml", "") && protectedPath("CHECKS/Licences.json", ""),
+  "the floor's own copy, and each protected file in letters of either case, as a system that ignores case opens it");
+// (the copies as core-path.mjs reads them, and the checks' configs as the kit's SECURITY.md names them)
+const manifests = [`Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/\nFloor copy: fl/ (the floor)\n`, `Core: ${CORE}, carried by lib/ under lib/core/\n`, "no line\n", `Core: ${CORE}, carried by lib/ under ../x/\n`, `Core: ${CORE} at ${"b".repeat(40)}, copied whole under a/node_modules/\n`];
+ok(manifests.every(m => { const c = copiesOf(m), read = readCore(m); return c.core === (read.wrong ? "core/" : read.path) && c.floor === floorCopyIn(m); }), "the copies read as core-path.mjs reads them");
+const kit = fs.readFileSync(fileURLToPath(new URL("../setup/template/SECURITY.md.tmpl", import.meta.url)), "utf8");
+const named = [...new Set(kit.match(/checks\/[\w.-]+\.json/gu))];
+ok(named.length >= 7 && named.every(f => protectedPath(f, "") && CHECK_FILES.includes(f)), "every check's config the kit's SECURITY.md names is protected", named.join(" "));
+const link = `https://claude.ai/code/session_01${"Ab3".repeat(7)}c`;
+ok(found(`Claude-Session: ${link}`, ["ab3"]) === null && found(`see ${link}x for ab3`, ["ab3"]) === "a personal term" && found(["AKIA", "ABCDEFGH12345678"].join(""), []) === "an AWS access key",
+  "a session's id in a whole link to it holds no term, as personal-terms.yml reads it; the rest is read; an AWS key found");
+ok(heldLine("LICENSE", "Copyright 2026 Some Holder", "core/") && heldLine("lib/core/NOTICE", " Copyright (c) 2025-2026 Holder ", "lib/core/") && !heldLine("LICENSE", "Copyright 2026 a@b.example") && !heldLine("docs/LICENSE", "Copyright 2026 Holder") && !heldLine("LICENSE", "Some Holder wrote this"),
+  "a copyright line of LICENSE or NOTICE, at the root or in the copy, alone goes unread for the terms");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
@@ -201,11 +279,12 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 
 const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
+  && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
   && !commits("echo git commit-tree") && !commits(slow), "a commit is read in each part of a command, its options skipped, and a long run of options read word by word");
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
-ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl` \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
+ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl`[^|]* \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${failed ? "FAIL" : "ok  "} ${count - failed} of ${count} assertions on the hooks that hold what must hold every time`);

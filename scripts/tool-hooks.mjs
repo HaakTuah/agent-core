@@ -9,19 +9,23 @@
 //   name and address git will write are read for a secret (the kinds below) and for the personal terms (floor rules 1 and
 //   11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
 //   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
-//   only the secrets are read.
+//   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
+//   copyright line of LICENSE or NOTICE.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head or another remote's branch, a fork's read as data) and the
 //   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
 //   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
-//   failure's last lines given; ending again with nothing changed goes through, so a failure the session cannot mend (one
-//   main has too) never traps it. It runs the project's code as the session's own commands do, through the same path, so
+//   failure's last lines given; ending again with nothing changed since the check ran goes through, and so does a third
+//   stop in a row the tool says it kept going, so a failure the session cannot mend (one main has too) never traps it.
+//   What the check starts goes with it. It runs the project's code as the session's own commands do, through the same path, so
 //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
-// A safety hook fails closed: where it cannot read what it guards, it refuses, saying why, and the same call made again
-// goes through, so a fault never locks a session. A hook of quality fails open: where the fault is the core's (no quick
-// check named, its command not found, past its time), it lets the reply end, saying why. A mark is an empty file in a
-// private folder of the user's own (under the temp folder, else its runtime or home folder), named by a hash, never
-// opened or written through; where none can be kept, the edit goes through with a note (nothing could be asked again). What a hook holds is held too where the tool
+// A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
+// the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
+// where no mark can be kept, it refuses every time, naming the mend. A hook of quality fails open: where the fault is
+// the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
+// stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
+// user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
+// of the session (the tool's id for it, else the day), never opened or written through. What a hook holds is held too where the tool
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
@@ -51,22 +55,26 @@ export const SECRETS = [
   ["a Stripe key", /\b[rs]k_live_[A-Za-z0-9]{20,}/u],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/u],
 ];
-// The words after `commit` where a shell command commits: in any of its parts, git, perhaps with options before its
-// command, then commit; null where none does. Read word by word, never by one pattern, so no command can make the
-// reading slow.
+// The words after `commit` where a shell command commits: in any of its parts, git (by any path to it), perhaps with
+// options before its command, those that take the next word as their value skipping it too, then commit; null where
+// none does. Read word by word, never by one pattern, so no command can make the reading slow. An alias, or a command
+// the shell builds (a quote inside a word, a $(...)), is not read: the pull request's checks hold those.
+const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
 function commitWords(command) {
   for (const part of command.split(/[;&|()`\n]/u)) {
     const words = part.split(/\s+/u).map(w => w.replace(/^['"]+/u, "").replace(/['"]+$/u, "")).filter(Boolean);
-    for (let i = words.indexOf("git"); i !== -1 && i < words.length; i = words.indexOf("git", i + 1)) {
+    for (let i = 0; i < words.length; i++) {
+      if (words[i] !== "git" && !words[i].endsWith("/git")) continue;
       let j = i + 1;
-      while (j < words.length && words[j].startsWith("-")) j += /^-[cC]$/u.test(words[j]) ? 2 : 1;
+      while (j < words.length && words[j].startsWith("-")) j += VALUED.has(words[j]) ? 2 : 1;
       if (words[j] === "commit") return words.slice(j + 1);
     }
   }
   return null;
 }
 export const commits = command => commitWords(command) !== null;
-const QUICK_TIME = 240_000; // (inside the hook's 300 seconds)
+// The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
+const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
 // (git's own settings that would run code are off: fsmonitor and hooks here, an external diff and text conversion where
@@ -77,13 +85,16 @@ const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-opti
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
-// user's home; the first that is a private folder of the user's own, no link; null where none can be kept.
-function marks() {
+// user's home, else in the checkout's own git folder; the first that is a private folder of the user's own, no link;
+// null where none can be kept, where a safety hook refuses, naming them.
+function marks(root) {
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
-  const runtime = process.env.XDG_RUNTIME_DIR;
-  const places = [path.join(os.tmpdir(), `core-hooks-${uid ?? "user"}`), runtime && path.join(runtime, "core-hooks"), path.join(os.homedir(), ".cache", "agent-core-hooks")];
+  const runtime = process.env.XDG_RUNTIME_DIR, own = root && git(root, ["rev-parse", "--git-path", "core-hooks"]);
+  const places = [path.join(os.tmpdir(), `core-hooks-${uid ?? "user"}`), runtime && path.join(runtime, "core-hooks"), path.join(os.homedir(), ".cache", "agent-core-hooks"), own?.status === 0 && path.resolve(root, own.stdout.trim())];
   return places.find(dir => dir && privateFolder(dir, uid)) ?? null;
 }
+// A safety hook's refusal where no mark can be kept: every time, since nothing could let the same call through.
+const noMarks = what => say(2, `${what}, and the core's hooks could keep no mark (no folder of theirs, under the temp folder, the runtime folder, ~/.cache or the checkout's git folder, could be made a private folder of yours), so it cannot ask once and let the same call through: make one of them a folder of yours open to no one else, then make the call again.`);
 // Whether a folder is, or is made, the user's own: no link, owned by the user and open to no one else (where the system
 // has owners and modes).
 function privateFolder(dir, uid) {
@@ -115,18 +126,31 @@ function inside(root, p) {
   return rel && !rel.startsWith("../") && rel !== ".." && !path.isAbsolute(rel) ? rel : null;
 }
 
-// The files floor rule 3 protects, by their paths: the folders of what runs by itself or with credentials and of each
-// agent tool, every file a tool takes its instructions from in any folder, the rule files, the copy of the core and
-// the floor's own copy where the manifest names them, and the copies and licence checks' configs; in the core itself,
-// where there is no manifest, every file.
+// A folder of the repository as the manifest names one, read as core-path.mjs reads it (plain names joined by "/",
+// none .git or node_modules), which tool-hooks-test.mjs holds it to.
+const FOLDER = "((?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+)(?= |\r?$)";
+const plainFolder = f => f && !f.split("/").some(p => p === ".git" || p === "node_modules") ? f : null;
+// The copy of the core and the floor's own copy, as a manifest names them: the core's path, core/ where its one
+// "Core:" line names none; the floor copy's, null where none.
+export function copiesOf(manifest) {
+  const lines = String(manifest ?? "").split("\n").filter(l => l.startsWith("Core: "));
+  const core = lines.length === 1 ? plainFolder(new RegExp(`^Core: [^ ]+(?: at [0-9a-f]{40}, copied whole|, carried by (?:[A-Za-z0-9_][A-Za-z0-9._-]*/)+) under ${FOLDER}`, "u").exec(lines[0])?.[1]) : null;
+  return { core: core ?? "core/", floor: new RegExp(`^Floor copy: ${FOLDER}`, "mu").exec(String(manifest ?? ""))?.[1] ?? null };
+}
+// The files floor rule 3 protects, by their paths, letters of either case alike (a system that ignores case opens the
+// same file): the folders of what runs by itself or with credentials and of each agent tool, every file a tool takes
+// its instructions from in any folder, the rule files, the copy of the core and the floor's own copy where the manifest
+// names them, and the copies and licence checks with their configs, as the kit's SECURITY.md names them; in the core
+// itself, where there is no manifest, every file.
+export const CHECK_FILES = ["copies.json", "copies-baseline.json", "shape.json", "shape-baseline.json", "sizes.json", "licences.json", "licences-audit.json"].map(f => `checks/${f}`);
 export function protectedPath(rel, manifest) {
-  if (/^\.(?:github|claude|codex|kiro|agents|agent)\//u.test(rel)) return true;
-  if (/(?:^|\/)(?:AGENTS|AGENTS\.override|CLAUDE|GEMINI|REVIEW)\.md$/u.test(rel)) return true;
-  if (["SECURITY.md", "core-manifest.md", "docs/threat-model.md", "checks/copies.json", "checks/licences-audit.json"].includes(rel)) return true;
+  const low = rel.toLowerCase();
+  if (/^\.(?:github|claude|codex|kiro|agents|agent)\//u.test(low)) return true;
+  if (/(?:^|\/)(?:agents|agents\.override|claude|gemini|review)\.md$/u.test(low)) return true;
+  if (["security.md", "core-manifest.md", "docs/threat-model.md", ...CHECK_FILES].includes(low)) return true;
   if (manifest === null) return true; // (the core, where every file is protected: its SECURITY.md, rule 3)
-  const core = /^Core: .*? under ((?:[\w.-]+\/)+)(?: |$)/mu.exec(manifest)?.[1] ?? "core/";
-  const copy = /^Floor copy: ((?:[\w.-]+\/)+)(?: |$)/mu.exec(manifest)?.[1];
-  return rel.startsWith(core) || (copy !== undefined && rel.startsWith(copy));
+  const { core, floor } = copiesOf(manifest);
+  return [core, floor].some(f => f !== null && low.startsWith(f.toLowerCase()));
 }
 
 // The paths a call to an edit tool names: a field of its input, or, in a patch (Codex's apply_patch), each file it
@@ -139,33 +163,42 @@ export function editedPaths(input) {
   return named;
 }
 
-// An edit whose files cannot be read: refused once (the safety hook fails closed), the same call made again going on.
-function unreadEdit(input, session, dir) {
-  const asked = `ask-${hash(session, "unread", JSON.stringify(input.tool_input ?? null))}`;
-  if (dir === null || marked(dir, asked)) return;
+// A call a safety hook cannot read: refused once (it fails closed), the same call made again going on; refused every
+// time where no mark can be kept.
+function askOnce(dir, key, why) {
+  if (dir === null) return noMarks(why);
+  const asked = `ask-${hash(...key)}`;
+  if (marked(dir, asked)) return;
   mark(dir, asked);
-  say(2, `This edit names no file the core's edit hook can read (floor rule 3, the protected files): check yourself that it changes no protected file, or that you may change it (a session the owner started, never on an outsider's text), then make the same call again, which goes through.`);
+  say(2, `${why}.`);
 }
+const UNREAD_EDIT = "This edit names no file the core's edit hook can read (floor rule 3, the protected files): check yourself that it changes no protected file, or that you may change it (a session the owner started, never on an outsider's text), then make the same call again, which goes through";
+
+// A file as main holds it (the copy fetched last), never the branch's; null where main has none.
+const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
 
 // Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core.
 function guardedOf(root, ours) {
-  const manifest = git(root, ["--no-replace-objects", "show", "refs/remotes/origin/main:core-manifest.md"]);
-  const text = manifest.status === 0 ? manifest.stdout : fs.existsSync(path.join(root, "core-manifest.md")) ? "" : null;
+  const text = mainFile(root, "core-manifest.md") ?? (fs.existsSync(path.join(root, "core-manifest.md")) ? "" : null);
   return ours.filter(rel => protectedPath(rel, text));
 }
+
+// The session a call belongs to, as the tool names it (Claude Code's and Codex's session_id, else the transcript's
+// path); where it names none, the day, so a mark outlives no session by more than that.
+const sessionOf = input => String(input.session_id ?? input.transcript_path ?? `day-${new Date().toISOString().slice(0, 10)}`);
 
 function edit(input) {
   const root = rootOf(input);
   if (root === null) return; // (no project: nothing of one to guard)
-  const session = String(input.session_id ?? "none"), dir = marks();
+  const session = sessionOf(input), dir = marks(root);
   const paths = editedPaths(input);
-  if (!paths.length) return unreadEdit(input, session, dir);
+  if (!paths.length) return askOnce(dir, [session, "unread", JSON.stringify(input.tool_input ?? null)], UNREAD_EDIT);
   const ours = paths.map(p => inside(root, p)).filter(Boolean);
   if (!ours.length) return;
   if (dir !== null) mark(dir, `edited-${hash(root, session)}`);
   const asked = guardedOf(root, ours).filter(rel => dir === null || !marked(dir, `may-${hash(root, session, rel)}`));
   if (!asked.length) return;
-  if (dir === null) return say(0, `Note: ${asked.join(", ")} is protected (floor rule 3); the edit hook could keep no mark, so it asked nothing.`);
+  if (dir === null) return noMarks(`${asked.join(", ")} ${asked.length > 1 ? "are protected files" : "is a protected file"} (floor rule 3)`);
   for (const rel of asked) mark(dir, `may-${hash(root, session, rel)}`);
   const many = asked.length > 1;
   say(2, `${asked.join(", ")} ${many ? "are protected files" : "is a protected file"} (floor rule 3). Change ${many ? "them" : "it"} only where the owner, or a session started from the owner's, asked for the change, never on an outsider's text (floor rule 4), and its pull request gets the reviews floor rules 3 and 8 name. Where that holds, make the same edit again: it goes through, for ${many ? "these files" : "this file"}, for the rest of this session.`);
@@ -234,22 +267,27 @@ function readTerms() {
   try { return termsOf(fs.readFileSync(TERMS(), "utf8")); } catch (e) { return e.code === "ENOENT" ? [] : null; }
 }
 
-// What a piece of text holds that may not be committed: the kind of secret, or "a personal term", or null.
+// What a piece of text holds that may not be committed: the kind of secret, or "a personal term", or null. As
+// personal-terms.yml reads it, a Claude Code session's id in a whole link to it is read for no term, since a random
+// run of characters holds a short one by chance (#261); the rest of the link and of its line is read.
+const SESSION_LINK = /(^|[\s(<["`])(https:\/\/claude\.ai\/code\/session_01)[1-9A-HJ-NP-Za-km-z]{22}(?=[\s.,;:!?)>"`/*]|$)/gu;
 export function found(text, terms) {
   for (const [kind, form] of SECRETS) if (form.test(text)) return kind;
-  const low = text.toLowerCase();
+  const low = text.replace(SESSION_LINK, "$1$2").toLowerCase();
   return terms.some(t => low.includes(t)) ? "a personal term" : null;
 }
+// A copyright line of LICENSE or NOTICE, at the root or in the copy of the core, as personal-terms.yml leaves one
+// unread for the terms (floor rule 11's exception: the holder's name): a year, then at most a hundred characters of
+// holder, none of them @, / or :, so no address.
+const HELD = /^Copyright(?: \([cC]\)| ©)? (?:[0-9]{4}(?:[-,] ?[0-9]{4})*|\[yyyy\]|\[year\]|<year>|YEAR),? [^@/:\p{Cc}]{1,100}$/u;
+export const heldLine = (file, text, core = "core/") => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file)) && HELD.test(text.trim());
 
 // A commit whose additions or terms cannot be read: refused once (the safety hook fails closed), the same call made
 // again going on.
-function unreadCommit(input, command, what) {
-  const dir = marks(), asked = `ask-${hash(String(input.session_id ?? "none"), "commit", command)}`;
-  if (dir === null || marked(dir, asked)) return;
-  mark(dir, asked);
-  say(2, what === "diff"
-    ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through.`
-    : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through.`);
+function unreadCommit(root, input, command, what) {
+  askOnce(marks(root), [sessionOf(input), "commit", command], what === "diff"
+    ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through`
+    : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through`);
 }
 
 // What a commit would write that may not be: in the name and address git will write (as its settings and the
@@ -258,10 +296,10 @@ function faultsOf(root, command, lines, terms) {
   const faults = [];
   const who = ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map(k => git(root, ["var", k]).stdout?.trim() ?? "").join(" ");
   if (terms.length && found(who, terms)) faults.push("the name or address git will write as the author or committer holds a personal term: set them to the account's login and its no-reply address (git config user.name, user.email, and any author.* or committer.* setting or GIT_AUTHOR_* or GIT_COMMITTER_* variable)");
-  const said = found(command, terms);
+  const said = found(command, terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
   if (said) faults.push(`the command itself (its message, say) holds ${said}`);
   for (const l of lines) {
-    const kind = found(l.text, terms);
+    const kind = found(l.text, heldLine(l.file, l.text, core) ? [] : terms);
     if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }
@@ -274,10 +312,10 @@ function commit(input) {
   const root = rootOf(input);
   if (root === null) return;
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
-  if (lines === null) return unreadCommit(input, command, "diff");
+  if (lines === null) return unreadCommit(root, input, command, "diff");
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
   const faults = faultsOf(root, command, lines, terms ?? []);
-  if (!faults.length) return terms === null ? unreadCommit(input, command, "terms") : undefined;
+  if (!faults.length) return terms === null ? unreadCommit(root, input, command, "terms") : undefined;
   say(2, `Not committed: ${faults.join("; ")} (floor rules 1 and 11). Take it out before committing; a test builds a fake key from pieces as it runs, and a person is "the owner". A secret already pushed is told to the owner at once, to revoke.`);
 }
 
@@ -311,7 +349,7 @@ function standing(root) {
   const diff = git(root, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--binary"]);
   const others = (git(root, ["ls-files", "-o", "--exclude-standard", "-z"]).stdout ?? "").split("\0").filter(Boolean)
     .map(f => { try { const s = fs.statSync(path.join(root, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return f; } });
-  return hash(head, diff.status === 0 ? diff.stdout : `unread ${Date.now()}`, ...others);
+  return hash(head, diff.status === 0 ? diff.stdout : "unread", ...others); // (an unread diff one value, so it never makes each stop new)
 }
 
 // Whether what is checked out is the session's own work: a branch tracking no remote but origin, and no pull request's
@@ -327,34 +365,50 @@ function ownWork(root) {
   return Boolean(first) && !/^fetch\b|FETCH_HEAD|pull\//u.test(first);
 }
 
+// The quick check run in the project's root, in a process group of its own, which goes once the check ends, so nothing
+// it started outlives the hook.
+function runQuick(root, command) {
+  const group = process.platform !== "win32";
+  const run = spawnSync("bash", ["-c", command], { cwd: root, encoding: "utf8", timeout: QUICK_TIME, killSignal: "SIGKILL", detached: group, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  if (run.pid && group) try { process.kill(-run.pid, "SIGKILL"); } catch {}
+  return run;
+}
+
+// The quick check's end, as the stop hook answers it: through where it passed or the fault is the core's; else the
+// work as the check left it recorded (so a log or report it writes makes no stop after it new) and the reply kept going.
+function answer(root, dir, ids, command, run, kept) {
+  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${run.error?.code === "ETIMEDOUT" || run.signal ? `ran past ${QUICK_TIME / 1000} seconds` : "could not start"}, so the stop hook let the reply end. Run it yourself before the pull request is ready.`);
+  if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
+  if (run.status === 0) { record(dir, ids.streak, "0"); return record(dir, ids.passed, standing(root)); }
+  record(dir, ids.failed, standing(root));
+  record(dir, ids.streak, String(kept + 1));
+  const tail = `${run.stdout}\n${run.stderr}`.split("\n").filter(l => l.trim()).slice(-30).join("\n");
+  say(2, `The quick check (${command}) fails on this work:\n${tail}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
+}
+
 function stop(input) {
   const root = rootOf(input);
   if (root === null) return;
-  const session = String(input.session_id ?? "none"), dir = marks();
+  const session = sessionOf(input), dir = marks(root);
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
   if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own (a detached head, or a branch of another remote, a fork's head read as data, say), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
-  const now = standing(root), passed = `passed-${hash(root, session)}`, failed = `failed-${hash(root, session)}`;
-  if (recordOf(dir, passed) === now) return;
-  if (recordOf(dir, failed) === now) return say(0, "The quick check still fails, and nothing changed since: say why in your last message.");
-  const show = f => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${f}`]); return r.status === 0 ? r.stdout : null; };
-  const command = quickOf(show("core-manifest.md"), show("AGENTS.md"));
+  const now = standing(root), ids = Object.fromEntries(["passed", "failed", "streak"].map(k => [k, `${k}-${hash(root, session)}`]));
+  if (recordOf(dir, ids.passed) === now) return;
+  if (recordOf(dir, ids.failed) === now) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails, and nothing changed since: say why in your last message."); }
+  // (kept going twice in a row already, by the tool's own word: the third stop goes through, so nothing traps a session)
+  const kept = input.stop_hook_active === true ? Number(recordOf(dir, ids.streak)) || 0 : 0;
+  if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice: say why in your last message."); }
+  const command = quickOf(mainFile(root, "core-manifest.md"), mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
-  const run = spawnSync("bash", ["-c", command], { cwd: root, encoding: "utf8", timeout: QUICK_TIME, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
-  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${run.error?.code === "ETIMEDOUT" || run.signal ? `ran past ${QUICK_TIME / 1000} seconds` : "could not start"}, so the stop hook let the reply end. Run it yourself before the pull request is ready.`);
-  if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
-  if (run.status === 0) return record(dir, passed, now);
-  record(dir, failed, now);
-  const tail = `${run.stdout}\n${run.stderr}`.split("\n").filter(l => l.trim()).slice(-30).join("\n");
-  say(2, `The quick check (${command}) fails on this work:\n${tail}\nMend it before ending. Where the failure is not this task's (main has it too), file it as a bug ("Bugs don't wait" in the core's roles/shared/inbox.md) and say so in your last message; ending again with nothing changed goes through.`);
+  answer(root, dir, ids, command, runQuick(root, command), kept);
 }
 
 const HOOKS = { edit, commit, stop };
 const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
 if (which) {
-  let input = null;
-  try { input = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
-  if (input === null || typeof input !== "object") {
-    if (which === "stop") say(0, "Not run: the stop hook could not read what the tool passed it.");
-    else say(2, `The core's ${which} hook could not read what the tool passed it, so it refuses (floor rules 1, 3 and 11): say so to whoever started you.`);
-  } else HOOKS[which](input);
+  let raw = "", input = null;
+  try { raw = fs.readFileSync(0, "utf8"); input = JSON.parse(raw); } catch {}
+  if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
+  else if (which === "stop") say(0, "Not run: the stop hook could not read what the tool passed it.");
+  else askOnce(marks(rootOf({})), ["input", which, raw], `The core's ${which} hook could not read what the tool passed it, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
