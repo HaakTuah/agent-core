@@ -46,13 +46,13 @@ const TYPE_PARAMETER = /^<\s*(?:const\s+)?[A-Za-z_$][\w$]*\s*(?:,|=|extends\b)/u
 
 class Lexer {
   constructor(src, jsx) {
-    Object.assign(this, { src, jsx, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [] });
+    Object.assign(this, { src, jsx, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [], opened: false });
     // (parens: for each open (, whether it opens an if, for, while or with's condition)
     this.i = src.startsWith("#!") ? src.indexOf("\n") : 0;
     if (this.i < 0) this.i = this.n;
   }
 
-  push(t, v, l = this.line) { this.prev = { t, v, line: l, at: this.i }; this.out.push(this.prev); }
+  push(t, v, l = this.line) { this.prev = { t, v, line: l, at: this.i }; this.out.push(this.prev); this.opened = false; }
   lines(a, b) { for (let k = a; k < b; k++) if (this.src[k] === "\n") this.line++; }
 
   // What `read` reads, one level deeper; past NEST, nothing more of the file, which is lost.
@@ -133,6 +133,7 @@ class Lexer {
       if (c === "$" && src[this.i + 1] === "{") {
         this.i += 2;
         this.push("str", "`", from);
+        this.opened = true;
         if (!this.code(true)) return;
         from = this.line;
         continue;
@@ -143,11 +144,11 @@ class Lexer {
     this.push("str", "`", from);
   }
 
-  // A / starts a regular expression where no value stands before it: at the start, after an operator, a keyword, or the
-  // ) that closes a condition (`if (x) /a/.test(y)`).
+  // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
+  // (`opened`), after an operator, a keyword, or the ) that closes a condition (`if (x) /a/.test(y)`).
   regexHere() {
     const prev = this.prev;
-    return !prev || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v));
+    return !prev || this.opened || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v));
   }
 
   // Where a scan from each place ends, out of a class and in one ([0] and [1]): at the / that closes it, or -1; made

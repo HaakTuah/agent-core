@@ -10,8 +10,9 @@
 // a destructuring of plain keys takes apart, or with a member taken by `.`, `?.` or `[<plain string>]`; anywhere else
 // (passed on, set on another object, chosen between, taken apart by a computed, rest or `default` key, reached by its
 // `default` member, loaded by an import() not awaited or left unbound) it fails, as
-// its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. Comments are
-// passed over, as is the reader itself. A module loaded by a name built as it runs (a template, a name held, a require
+// its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. A string is
+// read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Comments
+// are passed over, as is the reader itself. A module loaded by a name built as it runs (a template, a name held, a require
 // that `createRequire` made) cannot be told, as the core's own modules are loaded so, and is left to review, as the
 // core's own scripts are reviewed. Node's own modules and the lexer of the measures (code-shape-lexer.mjs). This
 // repository only: it reads the core's own scripts, which no project changes.
@@ -37,12 +38,26 @@ export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, n
 
 /** The reads past the reader in one script's text: { line, how } each. */
 export function readsIn(text) {
-  const toks = tokens(text, false), held = bindings(toks);
+  const toks = tokens(text, false);
+  for (const t of toks) if (t.t === "str" && t.v !== "`") t.v = unescaped(t.v);
+  const held = bindings(toks);
   // (a script the lexer stopped reading, nested past its limit, is failed as unread: what follows could read anything)
   const found = toks.lost ? [{ line: 1, how: "a script nested past what the lexer reads, so its reads cannot be told" }] : [];
+  // (outside a string, a regular expression and a comment, a backslash stands only in a name written with an escape)
+  for (const t of toks) if (isP(t, "\\")) found.push({ line: t.line, how: "a name written with an escape, so what it names cannot be told" });
   for (let i = 0; i < toks.length; i++) found.push(...(toks[i].t === "id" && held.has(toks[i].v) ? through(toks, i) : []), ...at(toks, i));
   return found;
 }
+// (what a string literal's text holds, its escapes decoded: \n and its kin, \x, \u, \u{…}, an octal and a line's
+// continuation; any other escaped character stands for itself)
+const SINGLE = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v" };
+const unescaped = raw => raw.replace(/\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([0-7]{1,3})|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/gu,
+  (all, point, unit, hex, octal, broken, other) => {
+    const code = point ?? unit ?? hex;
+    if (code !== undefined) return parseInt(code, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(code, 16)) : all;
+    if (octal !== undefined) return String.fromCharCode(parseInt(octal, 8) & 0xff);
+    return broken !== undefined ? "" : SINGLE[other] ?? other;
+  });
 const UNTOLD = "Node's file module used in a way whose reads cannot be told (passed on, chosen between, taken apart by a computed, rest or default key, or loaded and left unbound)";
 // (the read the token at `i` makes by itself: a name that reads, the promises reached by `.`, a string that names a
 // read or the promises' module, a JSON module loaded, and the module's own name, which stands only where it is loaded)

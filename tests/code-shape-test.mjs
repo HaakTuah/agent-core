@@ -77,6 +77,9 @@ const shift = "let a = b << c, d = e++ < f, g = h < i;\nconst k = x => x < 1 ? <
 ok(same(tokens(shift.split("\n")[0], true), tokens(shift.split("\n")[0])) && tokens(shift, true).some(t => t.t === "jsx"), "a shift, a comparison after x++ and one after a name stay signs; an element after ? is JSX");
 ok(tokens("const x = <div>\n  <p>open\n", true).lost && tokens("const f = <T>(x: T) => x;\n" + "function g() {}\n", true).lost && !tokens("const f = <T extends U>(x: T) => x;\n", true).lost,
   "an element that never closes is lost, as is a type's parameter taken for one (<T>), whose functions cannot be told; <T extends U> and <T,> are parameters");
+const inTemplate = tokens("const s = `${/a\\/b/u.test(x) ? 1 : 2}`, d = `${a}` / 2;\n");
+ok(same(inTemplate.filter(t => t.t === "regex").map(t => t.v), ["/a\\/b/u"]) && !inTemplate.some(t => t.t === "punct" && t.v === "\\"),
+  "a / just inside a template's ${ starts a regular expression, read whole; one after the template is a sign");
 const deepTemplate = `const x = ${"`${".repeat(3000)}1${"}`".repeat(3000)};\n`, deepJsx = `const x = ${"<a>".repeat(3000)}${"</a>".repeat(3000)};\n`;
 ok(tokens(deepTemplate).lost && tokens(deepJsx, true).lost, "a template or an element nested past the reader's limit loses the file, and overflows no stack");
 ok(same(functions(deepTemplate), []) && same(functions(deepJsx, "a.jsx"), []) && functions(`function f() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}}`)?.[0]?.depth === 20000,
