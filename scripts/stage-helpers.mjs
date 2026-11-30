@@ -52,3 +52,9 @@ export const PUSHED = "name: tests-pushed\n\non:\n  pull_request:\n  push:\n    
 // A job of the project's own that starts a suite through the shape check (#733, point 7): TYPES, its trigger's types,
 // and IF, its job's condition, filled in by the stage and the mend.
 export const READY = "name: suites-ready\n\non:\n  pull_request:TYPES\n\npermissions:\n  contents: read\n\njobs:\n  test:\nIF    runs-on: ubuntu-latest\n    steps:\n      - run: node core/scripts/install.mjs all\n      - run: node core/scripts/shape.mjs checks/shape.json --suite unit -- node --test\n";
+// (and as that step's mend leaves it: on all four types, skipping a draft)
+export const READY_DONE = READY.replace("TYPES", "\n    types: [opened, synchronize, reopened, ready_for_review]").replace("IF", "    if: ${{ !github.event.pull_request.draft }}\n");
+
+// A job that runs a bug's test on its base (#1807), set beside a job that starts a suite, without which a project's
+// suites on pull requests ask for it.
+export const BUG_JOB = "  bugs:\n    if: ${{ !github.event.pull_request.draft }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 2\n          persist-credentials: false\n      - id: bugs\n        run: node core/scripts/bug-fails-first.mjs --bugs --output \"$GITHUB_OUTPUT\"\n        env:\n          PR_BODY: ${{ github.event.pull_request.body }}\n          GH_TOKEN: ${{ github.token }}\n      - if: ${{ steps.bugs.outputs.bugs != '' }}\n        run: node core/scripts/install.mjs all\n      - if: ${{ steps.bugs.outputs.bugs != '' }}\n        run: node core/scripts/bug-fails-first.mjs --run\n        env:\n          BUGS: ${{ steps.bugs.outputs.bugs }}\n";

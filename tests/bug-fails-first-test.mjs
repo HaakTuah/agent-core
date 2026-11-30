@@ -1,0 +1,102 @@
+// Tests of the check that a bug's test fails on its base (scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made
+// to happen before it is mended"; #1807): which issues it reads as bugs, how it reads what runs a test file, its verdict,
+// and runs of its --run step on a merge commit in a scratch repository: a test that fails on the base passes it, one that
+// passes there fails it with its mend, and a file node does not run by itself or a project whose tests another runner
+// runs asks nothing. Node's own modules and git.
+//
+//   node tests/bug-fails-first-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { mended } from "../scripts/mend.mjs";
+import { MOST } from "../scripts/pr-bugs.mjs";
+import { bugsOf, runnable, verdict } from "../scripts/bug-fails-first.mjs";
+import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+
+// ---- the issues it reads as bugs ----
+const items = { "#1": { labels: ["bug"] }, "#2": { labels: ["enhancement"] }, "#3": { limited: true }, "#4": null };
+const read = item => (item in items ? items[item] : { labels: [] });
+ok(bugsOf({ body: "Fixes #1, closes #2", read }).bugs.join() === "#1", "of the issues a description closes, those labelled bug are read as bugs, and the rest are not");
+ok(bugsOf({ body: "Fixes #4", read }).bugs.length === 0 && bugsOf({ body: "Fixes #4", read }).notes.length === 1, "an issue that cannot be read asks nothing and is named");
+const limited = bugsOf({ body: "Fixes #3", read });
+ok(limited.mends.length === 1 && mended(`FAIL ${limited.mends[0]}`, { from: projectOf() }), "an issue the rate limit refused fails, saying its mend", limited.mends[0]);
+const many = bugsOf({ body: Array.from({ length: MOST + 1 }, (_, i) => `Fixes #${i + 10}`).join("\n"), read });
+ok(many.mends.length === 1 && many.bugs.length === 0, "a description that closes more issues than are read fails, so a bug placed past them is not passed unasked");
+ok(bugsOf({ body: "Mentions #1, and `node evil.mjs` in a fence", read }).bugs.length === 0, "an issue only named, not closed, is no bug's; nothing else of the description is read");
+
+// ---- what runs a test file ----
+const files = ["test/a.test.mjs", "test/b.test.js", "test/c_test.py", "test/d.test.ts"];
+ok(runnable(files, null).run.join() === "test/a.test.mjs,test/b.test.js" && runnable(files, null).left.length === 2, "with no package.json, the files node runs by themselves are run, and the rest named");
+ok(runnable(files, JSON.stringify({ scripts: { test: "node --test" } })).run.length === 2, "a test script of node's own runs them as node does");
+const vitest = runnable(files, JSON.stringify({ scripts: { test: "vitest run" } }));
+ok(vitest.run.length === 0 && vitest.left.length === 4 && /vitest/u.test(vitest.why), "a test script of another runner runs none here, and says which runner it read", vitest.why);
+ok(runnable(files, "{ not json").run.length === 2, "a package.json that cannot be read names no runner");
+
+// ---- the verdict ----
+const one = verdict([{ file: "t.mjs", result: "passed" }, { file: "u.mjs", result: "failed" }], { base: "0123456789abcdef", bugs: "#7" });
+ok(one.line && !one.mend && one.line.includes("#7") && one.line.includes("0123456789ab"), "one test that fails on the base passes", one.line);
+const none = verdict([{ file: "t.mjs", result: "passed" }, { file: "u.mjs", result: "timeout" }], { base: "0123456789abcdef" });
+ok(!none.line && mended(`FAIL ${none.mend}`, { from: projectOf() }) && /No test|closes nothing/u.test(none.mend), "none failing, a stop at the limit counted as none, fails, saying its mend", none.mend);
+
+// ---- the run on a merge commit, in a scratch repository ----
+const script = fileURLToPath(new URL("../scripts/bug-fails-first.mjs", import.meta.url));
+const tmp = scratchDir("bug-fails-first-test-");
+const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+const git = (...a) => execFileSync("git", a, { cwd: tmp, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), t); };
+const runIt = (extra = {}) => { const r = spawnSync(process.execPath, [script, "--run"], { cwd: tmp, env: { ...env, ...extra }, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+// (a pull request's branch merged into the base, as GitHub checks one out: HEAD^1 the base, HEAD^2 its head)
+const merged = (branch, change) => {
+  git("checkout", "-q", "main"); git("checkout", "-q", "-b", branch); change(); git("add", "-A"); git("commit", "-q", "-m", branch);
+  git("checkout", "-q", "main"); git("checkout", "-q", "--detach"); git("merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch);
+};
+const test = body => `import { sum } from "../src/sum.mjs";\nif (${body}) process.exit(1);\n`;
+git("init", "-q", "-b", "main");
+put("core-manifest.md", "# Core manifest\n\n| *shape check* | `checks/shape.json` |\n");
+put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: ["test/"] }));
+put("src/sum.mjs", "export const sum = xs => xs.slice(1).reduce((a, b) => a + b, 0);\n"); // (the bug: the first is dropped)
+put("test/old.test.mjs", test("sum([]) !== 0"));
+git("add", "-A"); git("commit", "-q", "-m", "base");
+
+merged("fails-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/sum.test.mjs", test("sum([1, 2]) !== 3")); });
+let r = runIt({ BUGS: "#7" });
+ok(r.status === 0 && /test\/sum\.test\.mjs on the base: failed/u.test(r.out) && /1 of the 1 test file .* fails on its base/u.test(r.out) && r.out.includes("#7"), "a test that fails on the base passes the check, naming the bug", r.out);
+ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length === 1, "its working copy of the base is taken away");
+
+merged("passes-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/old.test.mjs", test("sum([]) !== 0 || sum([5]) === 6")); });
+r = runIt();
+ok(r.status === 1 && /test\/old\.test\.mjs on the base: passed/u.test(r.out) && mended(r.out, { from: projectOf() }), "a changed test that passes on the base fails the check, saying its mend", r.out);
+
+merged("python", () => { put("test/sum_test.py", "assert True\n"); });
+r = runIt();
+ok(r.status === 0 && /not run here: test\/sum_test\.py/u.test(r.out) && /no test file is run on its base/u.test(r.out), "a test file node does not run by itself is named, and with none left nothing is asked", r.out);
+
+merged("no-test", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); });
+r = runIt();
+ok(r.status === 0 && /adds or changes no test file/u.test(r.out), "a change with no test runs nothing, the line \"No test:\" asked by the description check", r.out);
+
+git("checkout", "-q", "main"); put("package.json", JSON.stringify({ scripts: { test: "vitest run" } })); git("add", "-A"); git("commit", "-q", "-m", "vitest");
+merged("vitest", () => { put("test/v.test.mjs", test("true")); });
+r = runIt();
+ok(r.status === 0 && /run by `vitest`/u.test(r.out) && !/on the base: /u.test(r.out), "where the base's package.json runs its tests with another runner, none is run, and the runner read is said", r.out);
+
+// (a link at a folder of tests, made where the system lets a test make one without a right of its own)
+if (process.platform !== "win32") {
+  git("checkout", "-q", "main"); git("checkout", "-q", "-b", "linked");
+  fs.symlinkSync(path.join(tmp, "outside"), path.join(tmp, "test2"));
+  fs.rmSync(path.join(tmp, "package.json")); // (node runs the tests again)
+  put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: ["test/", "test2/"] }));
+  git("add", "-A"); git("commit", "-q", "-m", "a link at a tests folder"); git("checkout", "-q", "-B", "main");
+  merged("through-link", () => { fs.unlinkSync(path.join(tmp, "test2")); put("test2/x.test.mjs", test("true")); });
+  r = runIt();
+  ok(!fs.existsSync(path.join(tmp, "outside")) && /not run here: test2\/x\.test\.mjs, which could not be written/u.test(r.out), "a test file whose way in the base's copy passes a link is not written through it, and is named", r.out);
+}
+
+ok(spawnSync(process.execPath, [script, "--nothing"], { cwd: tmp, env, encoding: "utf8" }).status === 2, "an argument it does not take is refused");
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exit(1);
