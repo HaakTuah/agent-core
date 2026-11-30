@@ -393,11 +393,14 @@ function madeHere(root, branch) {
 }
 
 // Whether a ref of origin's is one of its branches: a fetch mapping of origin's from refs/heads/ names it, and none from
-// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say).
+// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say); and its
+// log shows no fetch given a refspec or an address by hand (`git fetch origin refs/pull/5/head:refs/remotes/origin/x`).
 function originBranch(root, ref) {
   const maps = (git(root, ["config", "--get-all", "remote.origin.fetch"]).stdout ?? "").split("\n").map(l => /^\+?([^:]+):(.+)$/u.exec(l.trim())).filter(Boolean);
   const under = dst => dst.endsWith("*") ? ref.startsWith(dst.slice(0, -1)) : ref === dst;
-  return maps.some(([, src, dst]) => src.startsWith("refs/heads/") && under(dst)) && !maps.some(([, src, dst]) => !src.startsWith("refs/heads/") && under(dst));
+  const log = (git(root, ["reflog", "show", "--format=%gs", ref, "--"]).stdout ?? "").split("\n");
+  return maps.some(([, src, dst]) => src.startsWith("refs/heads/") && under(dst)) && !maps.some(([, src, dst]) => !src.startsWith("refs/heads/") && under(dst))
+    && !log.some(l => /^(?:fetch|pull)\b/u.test(l) && /\S:\S/u.test(l.split(": ")[0]));
 }
 
 // Whether what is checked out is the session's own work: a branch made here, whose first commit not on main no ref
