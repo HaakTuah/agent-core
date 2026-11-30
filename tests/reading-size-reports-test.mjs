@@ -97,9 +97,9 @@ write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } }));
 // a baseline the base holds is never deleted, and a report named like an object's own property is held like any other
 gitP("add", "-A"); gitP("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "the base again");
 process.env.SIZES_BASE = gitP("rev-parse", "HEAD").trim();
-fs.rmSync(path.join(p, BASELINE)); write("reports/a.md", text(9000)); gitP("add", "-A");
+fs.rmSync(path.join(p, BASELINE)); write("reports/a.md", text(9000)); write("own.md", text(50)); write("core/c.md", text(4000)); write(CONFIG, config({ reports: ["reports/"], read: { "own.md": 100, "core/c.md": 4000 }, total: 20000 })); gitP("add", "-A");
 r = check();
-ok(fails(r) && said(r, /reports-baseline\.json is not there, and the base's lists 1 report\(s\)\. Mend: /u) && !said(r, /not there yet/u), "a pull request that deletes the baseline the base holds fails, saying its mend, with no note that none is there yet", r.out);
+ok(fails(r) && said(r, /reports-baseline\.json is not there, and the base's lists 1 report\(s\)\. Mend: /u) && said(r, /leaves \d+ bytes of room/u) && !said(r, /not there yet/u), "a pull request that deletes the baseline the base holds fails, saying its mend, with no note that none is there yet and the note pushed before it kept", r.out);
 // where another failure and another note stand beside it, the deletion's failure drops only the note about the baseline (#1781)
 write("own.md", text(500)); write("core/c.md", text(4000));
 write(CONFIG, config({ reports: ["reports/"], read: { "own.md": 100, "core/c.md": 4000 }, total: 20000 })); gitP("add", "-A");

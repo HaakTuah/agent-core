@@ -113,7 +113,7 @@ const BASELINE = up(path.relative(real(process.cwd()), path.join(path.dirname(MA
 const WRITER = `node ${up(path.relative(process.cwd(), fileURLToPath(import.meta.url)))} ${MARKS} --write-reports`;
 const formed = b => obj(b) && nums(b.listed), sizes = Object.create(null); // (report to size, past the mark)
 const own = (o, k) => Object.hasOwn(o, k);
-let reportNotes = null, listed = null, there = false; // (the notes' count before the report notes, null where none were pushed; the baseline's list, null where none stands; whether its file does)
+let reportNotes = null, listed = null, there = false; // (the notes' count before the report notes, null where the report notes' block did not run (a baseline stands, or a failure came first); the baseline's list, null where none stands; whether its file does)
 if (!marks.reports) {
   if (WRITE) { console.error(`FAIL: --write-reports needs "reports" in ${MARKS}. Mend: list the paths of the project's reports there, or leave the flag out`); process.exit(1); }
 } else {
