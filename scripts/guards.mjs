@@ -318,8 +318,9 @@ const kind = c => (CASED.test(c) ? 1 : 0) + (RTL.test(c) ? 2 : 0);
 const range = c => (EAST_ASIAN.test(c) ? -1 : c.codePointAt(0) >> 8);
 // (the colons that their scripts class as a letter or a vowel's sign, which no class tells apart from one, so named:
 // the visargas of the scripts of India and South-East Asia, Tibetan's rnam bcad and Tifinagh's yah)
-const DRAWN_AS_COLON = /^[\u0903\u0983\u0A03\u0A83\u0B03\u0C03\u0C83\u0D03\u0D83\u0F7F\u1038\u17C7\u2D42\uA881\uAAF5\u{11002}\u{11082}\u{11182}\u{11303}\u{11445}\u{114C1}\u{115BE}\u{1163E}\u{116AC}\u{11838}\u{119DF}\u{11A39}\u{11C3E}\u{11D96}]$/u;
-const carries = (c, on) => !DRAWN_AS_COLON.test(c) && (LETTER.test(c) ? kind(c) === kind(on) && range(c) === range(on)
+const DRAWN_AS_COLON = new Set([0x0903, 0x0983, 0x0A03, 0x0A83, 0x0B03, 0x0C03, 0x0C83, 0x0D03, 0x0D83, 0x0F7F, 0x1038, 0x17C7, 0x2D42, 0xA881, 0xAAF5,
+  0x11002, 0x11082, 0x11182, 0x11303, 0x11445, 0x114C1, 0x115BE, 0x1163E, 0x116AC, 0x11838, 0x119DF, 0x11A39, 0x11C3E, 0x11D96]);
+const carries = (c, on) => !DRAWN_AS_COLON.has(c.codePointAt(0)) && (LETTER.test(c) ? kind(c) === kind(on) && range(c) === range(on)
   : SPACING.test(c) && !EAST_ASIAN.test(c) && c.codePointAt(0) >> 7 === on.codePointAt(0) >> 7);
 const marks = (c, latin, on) => c === ":" || (c > "\u007f" && !QUOTE.test(c) && (latin || !carries(c, on)));
 // (a word in letters written right to left alone, and what a line shows beside such a word: past blanks, digits and the
