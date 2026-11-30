@@ -1,7 +1,8 @@
 // Checks the form of a queue planned from an outline (scripts/outline.mjs; tasks/planning.md, "From an outline to a
 // queue, one procedure"; #325): the purpose page's parts and milestones, the progress file's one milestone and its
-// tasks' "Done when" lines, a feature's milestone beside the project's own, the page the manifest or --page names, a run
-// from a project's root, and that every failure says its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
+// tasks' "Done when" lines, a feature's milestone beside the project's own, the page the manifest or --page names, a
+// run from a project's root, and that every failure says its mend. Run by the core's tests workflow
+// (.github/workflows/tests.yml).
 //
 //   node tests/outline-test.mjs
 import fs from "node:fs";

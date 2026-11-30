@@ -16,9 +16,10 @@ file*, changes their order, names a milestone or starts builders on them, as the
   5. the milestones named ("Milestones, named in order"), each an issue, listed in order on the *purpose page*, the thinnest
      whole first and each later one in a line or two;
   6. a trial at the front of the queue for each risky guess ("Finding out is a task of its own");
-  7. the first milestone alone cut into tasks under its heading, each an issue with its "Done when" lines
-     (`tasks/done-when.md`) and, where `tasks/code-shape.md` asks it, the systems it opens; a later milestone's
-     heading and tasks join once the one before it is reached, cut from the outline as it then stands;
+  7. the first milestone alone cut into tasks under its heading, whatever unit the *milestone* slot names, each an
+     issue with its "Done when" lines (`tasks/done-when.md`) and, where `tasks/code-shape.md` asks it, the systems it
+     opens; a later milestone's heading and tasks join once the one before it is reached, cut from the outline as it
+     then stands;
   8. the outline left as the owner wrote it: what is decided since stands in the issues and the choice records;
   9. the design check, on the pull request that adds the first milestone's lines, whatever the *design-checked PRs*
      hold, before any of them is built: it reads the result against the outline and reports what the outline asks that

@@ -12,8 +12,8 @@
 //   node core/scripts/outline.mjs     from a project's root (in the core: node scripts/outline.mjs): each failure
 //                                     with its mend, exit 1 where one stands
 //   --page <path>                     the page of a feature planned from an outline, beside the project's own page
-import { entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem } from "./done-when.mjs";
-import { formFaults, milestonesOf } from "./milestones.mjs";
+import { entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem, section } from "./done-when.mjs";
+import { formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
 import { ownText } from "./own-read.mjs";
@@ -35,42 +35,22 @@ export function pageOf(rules) {
   return plainPath(named) ? named : null;
 }
 
-// A heading's level (one to six "#"; a bold line, 7) and its words, or null, as done-when.mjs reads a heading.
-function levelOf(line) {
-  const words = headingOf(line);
-  if (words === null) return null;
-  const n = /^ {0,3}(#{1,6})[ \t]/u.exec(line)?.[1].length ?? 7;
-  return { level: n, words };
-}
-// A heading's words as a part is matched: marks before and after set aside, blanks as one, whatever the case.
+// A heading's words as a part is matched: marks before and after set aside, blanks as one, any case.
 const plainWords = text => String(text).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/\s+/gu, " ").toLowerCase();
 
-// The text under the page's first heading whose words are `part`'s whole, its subheadings among it, up to the next
-// heading of its level or above; null where there is no such heading.
+// The text under the page's first Markdown heading whose words are `part`'s whole, its subheadings among it, up to the
+// next heading of its level or above, as milestones.mjs's `under` reads it from that heading on; null where none.
 function partOf(text, part) {
-  const all = lines(text), at = all.findIndex(l => plainWords(levelOf(l)?.words ?? "") === plainWords(part));
-  if (at < 0) return null;
-  const level = levelOf(all[at]).level, out = [];
-  for (const l of all.slice(at + 1)) { if ((levelOf(l)?.level ?? 8) <= level) break; out.push(l); }
-  return out.join("\n");
-}
-
-// The items of a list, each as one string: after "-", "*", "+" or a number of up to three digits with "." or ")", and
-// a blank; a line indented under an item joins it.
-function itemsOf(text) {
-  const items = [];
-  for (const l of lines(text)) {
-    const item = /^ {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(.*)$/u.exec(l)?.[1];
-    if (item !== undefined) items.push(item.trim());
-    else if (items.length && /^[ \t]/u.test(l) && l.trim()) items[items.length - 1] += ` ${l.trim()}`;
-  }
-  return items;
+  const all = lines(text), at = all.findIndex(l => /^ {0,3}#/u.test(l) && plainWords(headingOf(l) ?? "") === plainWords(part));
+  return at < 0 ? null : under(all.slice(at).join("\n"), part);
 }
 
 // The milestones the page lists under "Milestones", in order: [{ item, said }], `item` the first issue an entry names or
 // null, `said` whether it says more than its issue and the word "Milestone".
 export function listed(text) {
-  return itemsOf(partOf(text, "Milestones") ?? "").map(entry => {
+  const part = partOf(text, "Milestones");
+  // the part's items as done-when.mjs's `section` reads a heading's (those under a subheading of it are not read)
+  return (part === null ? [] : section(`## Milestones\n${part}`, "Milestones")).map(entry => {
     const item = entry.match(ITEM)?.[0] ?? null;
     return { item, said: /\p{L}/u.test((item ? entry.replace(item, "") : entry).replace(/\bmilestones?\b/giu, "")) };
   });
