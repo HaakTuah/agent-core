@@ -26,8 +26,8 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #1763 | builder | |
-| #1757 | builder; Opus at high, since it touches a hardening's check | |
-| #1756 | builder; the linter's never-worse count misses an inline disable and an ignore file | after #1771 (`scripts/lint.mjs`, one at a time) |
+| #1757 | builder; on Opus at high; one at a time | |
+| #1756 | builder | after #1771 |
 | #1760 | builder | |
 | #591 | builder | #589 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
