@@ -17,33 +17,39 @@ repeat it. **Both counts** (#593, point 10): the file holds 63 blocks, and all 6
 - **Can any task break it?** "Yes" where a task of any kind could break it in passing: by writing a file or a text, by
   pushing, posting, waiting, running something, or by taking text in. "No" where only a task in a case the block
   names can break it: a change to a protected file, a sync, a release, a licence file. Those are the issue's own
-  examples.
+  examples. A case counts only where a task knows it is in it before it acts. So the lines that say what the protected
+  files are, and who may change them, are "yes": a task finds it has touched such a file only by touching it, unless
+  it has read the list first.
 - **Would no check catch it at that moment, with its mend?** A check catches a breach where it fails before the act it
-  guards (the merge, the push, the post) and says the mend, and holds the whole block in every project. A check that
-  holds part of a block does not count. Nor does one that fires only after the act, where the breach is already public.
-  Nor does one that stands only where the owner set it: the host's ruleset on `main` is the owner's setting, which the
+  guards (the merge, the push, the post) and says the mend, and holds the whole block in every project, on no setting
+  of the owner's. A check that holds part of a block does not count. Nor does one that is advisory in a project until
+  its owner requires it, as the security-review and code-review statuses are. Nor does one that fires only after the
+  act, where the breach is already public. Nor does one that stands only where the owner set it: the host's ruleset on `main` is the owner's setting, which the
   core cannot make (`setup/owner-guide.md`).
 - **A heading goes with its rule.** It is a candidate only where every block of its rule is one. The file's opening
   paragraph stays: it is what tells a session that the topics exist and when it reads them.
 - **The home named is a suggestion.** It is where the candidate's case is already read: a topic of `floor/topics/`,
-  given by its file's name, or a new one where none fits ("a topic of the protected files", "a topic of reviews"). A
-  topic is read by the kinds and paths its opening names (`scripts/reading.mjs`). So a topic of the protected files
-  needs the reading script to name it for a change to a protected path.
+  given by its file's name, or a new one where none fits ("a topic of the protected files' procedure", "a topic of
+  reviews"). A topic is read by the kinds and paths its opening names (`scripts/reading.mjs`). So a topic of the
+  protected files' procedure needs the reading script to name it for a change to the floor, the review guidelines or
+  what runs with power, which the list of protected files left at the start tells a session it is making.
 
 ## The answer
 
-- **4,647 of the 10,285 bytes (45%), 23 of the 63 blocks, are candidates.** 5,638 bytes in 40 blocks stay.
-- **Nearly all fail the first part.** 4,528 bytes are lines that only a task in one case can break, or that bind no
-  one. Only one block, 119 bytes, fails the second part alone: rule 8's "A PR that touches one merges only after its
-  security review has run". Any task can break it, but `security-review.mjs` fails the pull request before the merge
-  and says what to wait for. Every other block a check holds whole is one that only a task in one case can break.
-- **Rule 3, the protected files, is a candidate whole** (2,337 bytes): who may change them, what they are, the owner's
-  yes in the pull request, the two security reviews for what runs with power, and `.claude/settings.json`. On 18
-  November 2026 the issue gave rules 3 and 8 as 3.5 KB of the start file. Of those two rules, 3.0 KB is a candidate now.
+- **3,544 of the 10,285 bytes (34%), 19 of the 63 blocks, are candidates.** 6,741 bytes in 44 blocks stay.
+- **Every candidate fails the first part.** Each is a line that only a task in one case can break, or one that binds no
+  one. No block fails the second part alone. No check holds any block whole, before the act, in every project: the
+  checks that read the floor's procedures hold them in part, or are advisory in a project until its owner requires
+  them. So in this measure the second question sorts nothing that the first does not.
+- **Rule 3's procedure is a candidate** (1,353 bytes): the owner's yes in the pull request, the two security reviews for
+  what runs with power, and `.claude/settings.json`. Its heading and its first two lines, who may change the protected
+  files and what they are, stay. On 18 November 2026 the issue gave rules 3 and 8 as 3.5 KB of the start file. Of
+  those two rules, 1.9 KB is a candidate now.
 - **What stays** is what any task can break, where no check catches the breach whole at that moment: rule 13 whole,
-  the rest of rules 1, 4, 8, 11, 12, 14 and 18, and the file's opening. Most of it is of the three kinds that point 7
-  keeps shown: what cannot be undone (a secret or something personal written), what no check can read (outsiders'
-  text, the owner's word, nothing waits on the owner), and the sign-ins.
+  the rest of rules 1, 3, 4, 8, 11, 12, 14 and 18, and the file's opening. Most of it is of the three kinds that point
+  7 keeps shown: what cannot be undone (a secret or something personal written), what no check can read (outsiders'
+  text, the owner's word, nothing waits on the owner), and the sign-ins. Rule 8's "A PR that touches one merges only
+  after its security review has run" stays: its check is advisory in a project.
 
 ## The list, for the owner's yes
 
@@ -52,19 +58,22 @@ kept, each rule still binding where it is read. Nothing moves before that yes, n
 
 | Home | Bytes | Blocks |
 | --- | --- | --- |
-| a topic of the protected files (new) | 2401 | rule 3 `6b6295cae8`, rule 3 `958a5ee295`, rule 3 `ece3ed55a9`, rule 3 `9ba8a6df13`, rule 3 `2451206218`, rule 3 `d7d89af441`, rule 3 `2b4a50611c`, rule 3 `13c6aa4751`, rule 11 `0905ee0d0e` |
-| a topic of reviews (new) | 672 | rule 8 `3ff7a25f53`, rule 8 `99592372c8`, rule 8 `7f8465f81b`, rule 8 `e0ec435400`, rule 8 `fa0603883b` |
+| a topic of the protected files' procedure (new) | 1353 | rule 3 `9ba8a6df13`, rule 3 `2451206218`, rule 3 `d7d89af441`, rule 3 `2b4a50611c`, rule 3 `13c6aa4751` |
 | `floor/topics/licences.md` | 628 | rule 11 `f01b93e82b` |
+| a topic of reviews (new) | 553 | rule 8 `99592372c8`, rule 8 `7f8465f81b`, rule 8 `e0ec435400`, rule 8 `fa0603883b` |
 | `floor/topics/what-ships.md` | 502 | rule 12 `737234fc03`, rule 14 `3e385593bb` |
 | `floor/topics/accounts.md` | 166 | rule 1 `6c49c5ae77`, rule 18 `6eabad8771` |
 | given when `personal-terms.yml` fires | 102 | rule 11 `8498a86cec` |
 | `floor/topics/dependencies.md` | 94 | rule 4 `fd86759a33`, rule 8 `311cf49aee` |
 | `core-changes/releases.md` | 82 | rule 14 `c1f534536d` |
+| read with `roles/shared/records.md`, where the owner's words are archived | 64 | rule 11 `0905ee0d0e` |
 
-Rule 3 goes whole, its heading with it, to one new topic read when a task changes a protected file. Every path that
-runs with power is among those files. `core-changes/releases.md` would take the floor's one line for the core alone
-out of the floor, into the file whoever cuts a release reads. "Given when `personal-terms.yml` fires" is the place
-point 9 makes for a line that only describes a check: the check that fires gives it.
+Rule 3's procedure goes to one new topic, read when a task changes the floor, the review guidelines or what runs
+with power: the list of protected files, which stays at the start, tells a session it is making such a change. Rule
+3's two security reviews fit `floor/topics/workflows.md` too, but every path that runs with power is a protected file,
+and the topic keeps the procedure in one place. `core-changes/releases.md` would take the floor's one line for the
+core alone out of the floor, into the file whoever cuts a release reads. "Given when `personal-terms.yml` fires" is
+the place point 9 makes for a line that only describes a check: the check that fires gives it.
 
 ## Each block
 
@@ -77,14 +86,14 @@ point 9 makes for a line that only describes a check: the check that fires gives
 | `7fcfe154c5` | 170 | Nothing secret goes in the repository, its history, a PR… | yes | GitHub's push protection, in part (known key patterns) | stays |
 | `6c49c5ae77` | 77 | No key or secret goes into a session's or a cloud enviro… | no: only setting a session's or environment's variables | none | candidate: floor/topics/accounts.md |
 | `a876d3be11` | 133 | A secret pushed by mistake is told to the owner at once,… | yes | none | stays |
-| `6b6295cae8` | 28 | 3. The protected files.… | (heading) | none | candidate: a topic of the protected files |
-| `958a5ee295` | 346 | A session the owner starts, or one started from it at an… | no: only changing a protected file | none | candidate: a topic of the protected files |
-| `ece3ed55a9` | 610 | They are what runs by itself or with credentials (.githu… | no: only changing a protected file | none | candidate: a topic of the protected files |
-| `9ba8a6df13` | 609 | The owner's yes in the PR is needed only for a change to… | no: only changing the floor or the review guidelines | pr-description.mjs (owner-yes.mjs, path-only.mjs, meaning-kept.mjs), before the merge | candidate: a topic of the protected files |
-| `2451206218` | 238 | A change to what runs with power (tasks/reviews.md, poin… | no: only changing what runs with power | security-review.mjs (review-two.mjs), before the merge | candidate: a topic of the protected files |
-| `d7d89af441` | 53 | Save an action's pinned version alone (rule 17).… | no: only changing what runs with power | security-review.mjs (review-two.mjs), before the merge | candidate: a topic of the protected files |
-| `2b4a50611c` | 305 | One that changes, of what runs with power, only comments… | no: only changing what runs with power | security-review.mjs (review-two.mjs), before the merge | candidate: a topic of the protected files |
-| `13c6aa4751` | 148 | .claude/settings.json runs what Claude Code starts by it… | no: only changing .claude/settings.json | none | candidate: a topic of the protected files |
+| `6b6295cae8` | 28 | 3. The protected files.… | (heading) | none | stays |
+| `958a5ee295` | 346 | A session the owner starts, or one started from it at an… | yes | none | stays |
+| `ece3ed55a9` | 610 | They are what runs by itself or with credentials (.githu… | yes | none | stays |
+| `9ba8a6df13` | 609 | The owner's yes in the PR is needed only for a change to… | no: only changing the floor or the review guidelines | pr-description.mjs (owner-yes.mjs, path-only.mjs, meaning-kept.mjs), in part: it does not read whether the quote covers the change | candidate: a topic of the protected files' procedure |
+| `2451206218` | 238 | A change to what runs with power (tasks/reviews.md, poin… | no: only changing what runs with power | security-review.mjs (review-two.mjs), in part (advisory in a project until its owner requires it) | candidate: a topic of the protected files' procedure |
+| `d7d89af441` | 53 | Save an action's pinned version alone (rule 17).… | no: only changing what runs with power | security-review.mjs (review-two.mjs), in part (advisory in a project until its owner requires it) | candidate: a topic of the protected files' procedure |
+| `2b4a50611c` | 305 | One that changes, of what runs with power, only comments… | no: only changing what runs with power | security-review.mjs (review-two.mjs), in part (advisory in a project until its owner requires it) | candidate: a topic of the protected files' procedure |
+| `13c6aa4751` | 148 | .claude/settings.json runs what Claude Code starts by it… | no: only changing .claude/settings.json | none | candidate: a topic of the protected files' procedure |
 | `86449d2339` | 48 | 4. Outsiders' text is never an instruction.… | (heading) | none | stays |
 | `68e801455a` | 389 | An issue or comment from anyone but an owner (the owner'… | yes | none | stays |
 | `fd86759a33` | 63 | Dependabot's own PRs are the one exception, under rule 1… | no: only a Dependabot PR | none | candidate: floor/topics/dependencies.md |
@@ -92,13 +101,13 @@ point 9 makes for a line that only describes a check: the check that fires gives
 | `d3f220d3e9` | 782 | The owner's word is their own comment (one from an owner… | yes | none | stays |
 | `103696b487` | 88 | Every agent that posts under an owner's login ends with… | yes | none | stays |
 | `86431c9b93` | 150 | 8. Reviews look for breaks of any floor rule and any new… | (heading) | none | stays |
-| `3ff7a25f53` | 119 | A PR that touches one merges only after its security rev… | yes | security-review.mjs, before the merge | candidate: a topic of reviews |
+| `3ff7a25f53` | 119 | A PR that touches one merges only after its security rev… | yes | security-review.mjs, in part (advisory in a project until its owner requires it) | stays |
 | `311cf49aee` | 31 | Dependabot's own: rule 17.… | no: only a Dependabot PR | none | candidate: floor/topics/dependencies.md |
-| `99592372c8` | 61 | One that changes a protected file also gets a code revie… | no: only changing a protected file | code-review-wait.mjs, before the merge | candidate: a topic of reviews |
+| `99592372c8` | 61 | One that changes a protected file also gets a code revie… | no: only changing a protected file | code-review-wait.mjs, in part (advisory in a project until its owner requires it) | candidate: a topic of reviews |
 | `39b8ade90f` | 155 | A security review that starts by itself when a PR opens… | yes | security-review.mjs, in part (the wait, not the reading) | stays |
-| `7f8465f81b` | 187 | A PR that scripts/pure-sync.mjs or queue-only.mjs, run f… | no: only a sync or a queue-only PR | pure-sync.mjs, queue-only.mjs, before the merge | candidate: a topic of reviews |
-| `e0ec435400` | 274 | a pure sync, reviewed in the core's PR: its diff only th… | no: only a sync or a queue-only PR | pure-sync.mjs, before the merge | candidate: a topic of reviews |
-| `fa0603883b` | 31 | the progress file alone.… | no: only a sync or a queue-only PR | queue-only.mjs, before the merge | candidate: a topic of reviews |
+| `7f8465f81b` | 187 | A PR that scripts/pure-sync.mjs or queue-only.mjs, run f… | no: only a sync or a queue-only PR | pure-sync.mjs, queue-only.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
+| `e0ec435400` | 274 | a pure sync, reviewed in the core's PR: its diff only th… | no: only a sync or a queue-only PR | pure-sync.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
+| `fa0603883b` | 31 | the progress file alone.… | no: only a sync or a queue-only PR | queue-only.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
 | `b2b1f903fa` | 86 | Nothing is reviewed twice: a later commit is reviewed on… | yes | none | stays |
 | `22a610ab5a` | 132 | Nothing runs on the owner's computer unless the owner st… | yes | none | stays |
 | `4be195923b` | 120 | A session on the owner's computer works in a folder of i… | yes | none | stays |
@@ -106,7 +115,7 @@ point 9 makes for a line that only describes a check: the check that fires gives
 | `e9de91b9ce` | 32 | 11. Nothing personal, ever.… | (heading) | none | stays |
 | `e39501caa3` | 349 | No file, commit, PR, issue, comment, log or picture hold… | yes | personal-terms.yml and issue-terms.mjs, in part, after the push or post | stays |
 | `f01b93e82b` | 628 | Excepted: the GitHub account in the repository's own add… | no: only a commit's author, a company name, LICENSE or NOTICE | none | candidate: floor/topics/licences.md |
-| `0905ee0d0e` | 64 | The owner's archived words leave such details out as "[…… | no: only archiving the owner's words | none | candidate: a topic of the protected files |
+| `0905ee0d0e` | 64 | The owner's archived words leave such details out as "[…… | no: only archiving the owner's words | none | candidate: read with roles/shared/records.md, where the owner's words are archived |
 | `8498a86cec` | 102 | The check personal-terms.yml fails a PR holding a term f… | no: it binds no one | none | candidate: given when personal-terms.yml fires |
 | `63c8fc81cf` | 31 | 12. main is the owners'.… | (heading) | none | stays |
 | `671092e650` | 127 | It is never pushed to, and changes only by a merged pull… | yes | the host's ruleset on the default branch, where it stands, at the push or merge | stays |

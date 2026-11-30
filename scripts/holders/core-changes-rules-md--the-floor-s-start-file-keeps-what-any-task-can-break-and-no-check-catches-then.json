@@ -1,6 +1,6 @@
 {
   "rule": "core-changes/rules.md: The floor's start file keeps what any task can break and no check catches then",
-  "holder": ["check: scripts/pr-description.mjs, in part"],
+  "holder": ["check: tests/floor-start-test.mjs, in part", "check: scripts/pr-description.mjs, in part"],
   "behind": ["#692.6"],
   "number": "check fires; outcome: readable"
 }
