@@ -28,7 +28,7 @@ function look(leading, cwd, env) {
   if (!looked.has(key)) {
     const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
     const refused = r.status === 0 ? refusedSettings(r.stdout) : [];
-    looked.set(key, refused.length ? `git was not started in ${path.resolve(cwd ?? ".")}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which can make git run a program of their own with this session's sign-ins. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "");
+    looked.set(key, refused.length ? `git was not started in ${path.resolve(cwd ?? ".")}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "");
   }
   if (looked.get(key)) throw new Error(looked.get(key));
 }
