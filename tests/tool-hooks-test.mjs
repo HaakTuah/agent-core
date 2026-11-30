@@ -141,6 +141,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), `${tool}: a terms file that cannot be read is refused once, saying so`, `${r.status} ${r.stderr}`);
   r = commit("git commit -m 'unread'");
   ok(r.status === 0, `${tool}: and the same call made again goes through`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "big.js"), `${"const a = 1;\n".repeat(150_000)}export const token = "${key}";\n`);
+  git(dir, "add", "big.js");
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 2 && /big\.js:150001 holds a GitHub token/.test(r.stderr), `${tool}: while the terms cannot be read, a secret is still refused, every time, in a large diff too`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", "big.js");
+  fs.rmSync(path.join(dir, "big.js"));
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 

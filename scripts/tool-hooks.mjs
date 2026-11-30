@@ -169,10 +169,10 @@ function added(root, untracked) {
   for (const args of [["diff", "--cached"], ["diff"]]) {
     const d = git(root, [...args, "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
     if (d.status !== 0 || d.error) return null;
-    out.push(...diffLines(d.stdout));
+    for (const l of diffLines(d.stdout)) out.push(l); // (one by one: a large diff passes no limit on a call's arguments)
   }
   const others = untracked ? untrackedLines(root) : [];
-  return others === null ? null : [...out, ...others];
+  return others === null ? null : out.concat(others);
 }
 // The lines a diff adds, each with its file and its line there.
 function diffLines(diff) {
@@ -254,9 +254,10 @@ function commit(input) {
   const root = rootOf(input);
   if (root === null) return;
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
-  if (lines === null || terms === null) return unreadCommit(input, command, lines === null ? "diff" : "terms");
-  const faults = faultsOf(root, command, lines, terms);
-  if (!faults.length) return;
+  if (lines === null) return unreadCommit(input, command, "diff");
+  // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
+  const faults = faultsOf(root, command, lines, terms ?? []);
+  if (!faults.length) return terms === null ? unreadCommit(input, command, "terms") : undefined;
   say(2, `Not committed: ${faults.join("; ")} (floor rules 1 and 11). Take it out before committing; a test builds a fake key from pieces as it runs, and a person is "the owner". A secret already pushed is told to the owner at once, to revoke.`);
 }
 
