@@ -18,8 +18,9 @@ guardProcess();
 
 // git's options before its command that take the next argument as their value.
 const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source", "--list-cmds"]);
-// What a command is given, after its name, so it runs none of git's programs for a diff.
-const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"] };
+// What a command is given, after its name, so it runs none of git's programs for a diff, and a fetch or push goes into
+// no submodule, whose settings no look has read (a submodule's own setting stands over SAFE's, the command line's over both).
+const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"], fetch: ["--no-recurse-submodules"], pull: ["--no-recurse-submodules"], push: ["--recurse-submodules=no"] };
 
 const looked = new Map();
 // (the repository's own settings, looked at with the same options and environment the call runs with, and within the

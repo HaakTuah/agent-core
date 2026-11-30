@@ -20,18 +20,18 @@ ok(names.every(n => REVISION.test(n)), "a branch, a tag, a commit and a parent o
 const not = ["", "-x", "--output=x", "--upload-pack=x", ".hidden", "/main", "~1", "^main", "HEAD:scripts/a.mjs", "a b", "a\nb", "main\n", "a\tb", "a@{1}", "a*", "a?", "a[1]", "a\\b", "a;b", "a$b", "a`b`", "ä"];
 ok(!not.some(n => REVISION.test(n)), "an option, a path given after a colon, a leading dot, slash, ~ or ^, a space, a line break, a reflog or a glob is none", not.filter(n => REVISION.test(n)));
 
-ok(JSON.stringify(SAFE) === JSON.stringify(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]), "git runs with core.fsmonitor off and its hooks looked for where there are none", SAFE);
+ok(JSON.stringify(SAFE) === JSON.stringify(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false"]), "git runs with core.fsmonitor off, its hooks looked for where there are none and no command going on into a submodule", SAFE);
 ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes them");
 
 // the settings given through git's environment, after the caller's own, which still hold
 const plain = guardedEnv({ HOME: "h" });
-ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
+ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null' 'submodule.recurse=false'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
 const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
 const added = guardedEnv(caller);
-ok(added.GIT_CONFIG_COUNT === "1" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_PARAMETERS" in caller), "the caller's own settings are kept, the settings added once after them, and the caller's environment is left as it was");
+ok(added.GIT_CONFIG_COUNT === "1" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null' 'submodule.recurse=false'" && !("GIT_CONFIG_PARAMETERS" in caller), "the caller's own settings are kept, the settings added once after them, and the caller's environment is left as it was");
 ok(!("GIT_CONFIG_KEY_0" in guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" })) && !("GIT_CONFIG_COUNT" in guardedEnv({ GIT_CONFIG_COUNT: "-1" })), "a count out of its form, which git would refuse, is left out with its keys");
 const handed = guardedEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=x'" }, ["-c", "a.b=it's"]);
-ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
+ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null' 'submodule.recurse=false'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
@@ -65,15 +65,15 @@ ok(["GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXTERNAL_DIFF", "PAGER
   && given.GIT_CONFIG_NOSYSTEM === "1" && given.GIT_CONFIG_GLOBAL === "/dev/null" && given.GIT_EDITOR === ":" && given.GIT_PAGER === "cat" && given.GIT_TERMINAL_PROMPT === "0",
   "git's environment names no program for git and no settings file but the repository's own, and keeps the rest the caller gives", JSON.stringify(given));
 ok(given.GIT_CONFIG_COUNT === "1" && given.GIT_CONFIG_KEY_0 === handedOn.GIT_CONFIG_KEY_1 && given.GIT_CONFIG_VALUE_0 === handedOn.GIT_CONFIG_VALUE_1 && !("GIT_CONFIG_KEY_1" in given)
-  && given.GIT_CONFIG_PARAMETERS === "'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'safe.bareRepository=explicit' 'core.fsmonitor=false' 'core.hooksPath=/dev/null'",
+  && given.GIT_CONFIG_PARAMETERS === "'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'safe.bareRepository=explicit' 'core.fsmonitor=false' 'core.hooksPath=/dev/null' 'submodule.recurse=false'",
   "the caller's settings are kept where allowed, in either form git reads, and dropped where they may name a program, the settings after them", JSON.stringify(given));
 ok(JSON.stringify(parameters("'a.b=c' 'd.e'='f g' 'h.i'")) === JSON.stringify([["a.b", "c"], ["d.e", "f g"], ["h.i", null]]) && parameters("'a.b=c") === null && parameters("a.b=c") === null,
   "git's settings handed on as `git -c` does are read in both of git's forms, and text out of them is none");
 const sorted = e => JSON.stringify(Object.entries(e).sort());
 ok(sorted(gitEnv(gitEnv({}))) === sorted(gitEnv({})), "given twice, git's environment is the same");
-const listing = ["local", "file:.git/config", "core.bare\nfalse", "local", "file:.git/config", "filter.a.smudge\nx", "worktree", "file:.git/config.worktree", "core.pager\nless", "local", "file:/x/inc", "includeIf.gitdir:/x/.path\n/x/inc", "command", "command line:", "alias.x\n!y", "local", "file:.git/config", "core.hooksPath\n.husky", ""].join("\0");
-ok(JSON.stringify(refusedSettings(listing)) === JSON.stringify([{ key: "filter.a.smudge", origin: ".git/config" }, { key: "core.pager", origin: ".git/config.worktree" }]),
-  "a repository's own settings outside the list are refused, an include and the hooks setting allowed, and those of the command line not read", JSON.stringify(refusedSettings(listing)));
+const listing = ["local", "file:.git/config", "core.bare\nfalse", "local", "file:.git/config", "filter.a.smudge\nx", "worktree", "file:.git/config.worktree", "core.pager\nless", "local", "file:/x/inc", "includeIf.gitdir:/x/.path\n/x/inc", "command", "command line:", "alias.x\n!y", "local", "file:.git/config", "core.hooksPath\n.husky", "command", "file:/x/given", "filter.b.clean\ny", ""].join("\0");
+ok(JSON.stringify(refusedSettings(listing)) === JSON.stringify([{ key: "filter.a.smudge", origin: ".git/config" }, { key: "core.pager", origin: ".git/config.worktree" }, { key: "filter.b.clean", origin: "/x/given" }]),
+  "a repository's own settings outside the list are refused, and those of a file the caller's settings include, an include and the hooks setting allowed, and those of the command line itself not read", JSON.stringify(refusedSettings(listing)));
 // (a listing that could not be read whole, its output past the buffer or cut by a signal, is no listing of nothing: it
 // stops git; only git that could not be started at all is left to fail as it would)
 const err = code => Object.assign(new Error(code), { code });

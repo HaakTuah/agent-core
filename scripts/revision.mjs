@@ -19,8 +19,10 @@ export const REVISION = /^\w[\w./^~-]*$/u;
 export const NULL_DEVICE = "/dev/null";
 
 // git's settings that run a command by themselves, off: a folder read may hold a .git it was handed, so its
-// fsmonitor is off and its hooks are looked for where there are none.
-export const SAFE = Object.freeze(["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${NULL_DEVICE}`]);
+// fsmonitor is off and its hooks are looked for where there are none; and a command that would go on into a
+// submodule, whose own settings no one has read, stays in the repository (a fetch and a push are also told so on the
+// command line: git-entry.mjs).
+export const SAFE = Object.freeze(["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${NULL_DEVICE}`, "-c", "submodule.recurse=false"]);
 
 // An environment for git, and for a script that runs git, in a repository whose own settings are not the caller's to
 // trust (a folder may come whole from someone else): `env` with each "-c key=value" of `settings` at the end of
@@ -135,13 +137,14 @@ export function gitEnv(env = process.env, settings = SAFE) {
   return guardedEnv(out, settings);
 }
 
-// The settings of a repository's own files that are not allowed, from what `git config --list --null --show-scope
-// --show-origin` prints there (scope, origin and "key\nvalue", each ended by a NUL): each { key, origin }.
+// The settings of a repository's own files that are not allowed, and of a file the caller's settings include (git's
+// scope "command", from a file), from what `git config --list --null --show-scope --show-origin` prints there (scope,
+// origin and "key\nvalue", each ended by a NUL): each { key, origin }.
 export function refusedSettings(listing) {
   const parts = listing.split("\0"), out = [];
   for (let i = 0; i + 2 < parts.length; i += 3) {
     const [scope, origin, entry] = parts.slice(i, i + 3), key = entry.split("\n")[0];
-    if ((scope === "local" || scope === "worktree") && !allowed(key)) out.push({ key, origin: origin.replace(/^file:/u, "") });
+    if ((scope === "local" || scope === "worktree" || (scope === "command" && origin.startsWith("file:"))) && !allowed(key)) out.push({ key, origin: origin.replace(/^file:/u, "") });
   }
   return out;
 }
@@ -153,7 +156,7 @@ export function stopped(r, where) {
   if (r.error?.code === "ENOENT") return "";
   if (r.error || r.status !== 0) return `git was not started in ${where}: git could not read its repository's own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run there, then run this again`;
   const refused = refusedSettings(r.stdout);
-  return refused.length ? `git was not started in ${where}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+  return refused.length ? `git was not started in ${where}: its repository's own settings, or a file the caller's settings include, hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
 }
 
 // The guard of a script's whole process, at its start: none of git's variables that point it elsewhere, and its
