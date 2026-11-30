@@ -270,16 +270,17 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
  *  the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a letter in
- *  its compatibility form (fullwidth or styled), what shows as nothing left out, and in each letter's place a letter
- *  or symbol beyond ASCII, which may show as it in some script or style. A word of its own: one in its own letters
+ *  its compatibility form (fullwidth or styled), what shows as nothing left out, and in each letter's place any
+ *  character beyond ASCII but a blank or a colon, which may show as it in some script, style or font. A word of its own: one in its own letters
  *  where no ASCII letter, digit or "_" stands before it as written ("amend:" is none), nor the two letters that case
  *  folding reads as ASCII ones, "ſ" and the Kelvin sign, while any other character beyond ASCII there counts as none,
  *  a styled letter or digit too, and so does the last of an escape logged() writes (%0A, %0D, %25, in either case),
  *  since the log reads it as a line's break or a "%"; one with a letter beyond ASCII, where no letter, mark or digit of
  *  any script stands before it either, so the tail of a longer word is none. */
 const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃ፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
-// (each letter of the word: its own in ASCII, in any case, or a letter or symbol beyond ASCII, which may show as it)
-const LETTERS = [..."mend"].map(c => `(?:${c}|(?![\\u0000-\\u007f])[\\p{L}\\p{Nl}\\p{So}])`).join("");
+// (each letter of the word: its own in ASCII, in any case, or any character beyond ASCII but a blank or a colon, which
+// may show as it in some script, style or font)
+const LETTERS = [..."mend"].map(c => `(?:${c}|[^\\u0000-\\u007f\\s\\u2800${COLONS}])`).join("");
 const MARKER_LIKE = new RegExp(`${LETTERS}[\\s\\u2800]*[${COLONS}]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
 const MARKER_AT_END = new RegExp(`${LETTERS}[\\s\\u2800]*$`, "iu");
@@ -318,12 +319,14 @@ function shadow(text) {
   at.push(i);
   return { read, at };
 }
+// (the units of a match's word, its first four characters, some of them two units each)
+const wordLength = found => [...found].slice(0, 4).join("").length;
 /** Where the text, read from `from`, holds a mend's marker as it reads when shown, each a [start, end, word's end] of
  *  the text as written, whose start begins a word there. */
 export function markers(text, pattern = MARKER_LIKE, from = 0) {
   const said = String(text), { read, at } = shadow(said.slice(from)), where = n => from + (at ? at[n] : n);
   return [...read.matchAll(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`))]
-    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4), OWN.test(m[0])])
+    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + wordLength(m[0])), OWN.test(m[0])])
     .filter(([start, , , own]) => wordStarts(said, start, own));
 }
 const quoteAt = (text, found) => {

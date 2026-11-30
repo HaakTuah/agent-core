@@ -67,13 +67,16 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const disguised = ["Ｍｅｎｄ：", "Me​nd:", "Mend⁠:", "Me­nd:", "Mendː", "Mendꓽ", "\u{1D40C}end:", "ㅤMend:",
     "Me͏nd:", "Mend️:", "Me\u{E0100}nd:", "Mend᠋:", "Me឴nd:", "Mend⠀:", "Mend܃", "Mend܄", "Mendः", "Mendઃ", "Mend᠃", "Mend᠉", "Mend፡",
     "Меnԁ:", "ΜΕΝᎠ:", "ꓟꓰꓠꓓ:", "ᎷᎬոᑯ:",
-    "ᴍᴇɴᴅ:", "ⲘеⲚd:", "Ϻend:", "ᗰeᥒᗪ:", "Mⴹnᗞ:", "ꮇҽnᏧ:", "M℮nꓒ:", "M\u1971nd:", "mᥱnd:"].map(m => `x ${m} ${planted}`);
+    "ᴍᴇɴᴅ:", "ⲘеⲚd:", "Ϻend:", "ᗰeᥒᗪ:", "Mⴹnᗞ:", "ꮇҽnᏧ:", "M℮nꓒ:", "M\u1971nd:", "m\u1971nd:",
+    "M\u20ACnd:", "Me\u2229d:", "M\u2208nd:", "M\u220And:", "Men\u2202:", "\u20A5end:", "Men\u20AB:", "M\u02DBnd:", "Men\u{10303}:", "\u{1F642}\u{1F642}\u{1F642}\u{1F642}:"].map(m => `x ${m} ${planted}`);
   ok(disguised.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
     "a marker with a character that shows as nothing in or after it, a colon that reads as one, or letters of another script that read as its own, is shown as no marker", disguised.map(asShown).join(" | "));
   ok(disguised.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "such a marker in a failure's line is counted, so the check's own mend cannot be told from it", disguised.filter(t => mendOf(`FAIL: ${t}. Mend: ${own}`) !== null).join(" | "));
   ok(["Ошибка: x", "ａｂｃｄ: x", "étudier: x", "domᴇnd: x"].every(t => asShown(t) === t && mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "a word of other letters before a colon is no marker, nor a lookalike word inside a longer one: shown as written, and not counted");
+  ok(asShown("Men\u{10303}: x") === '"Men\u{10303}": x' && asShown("\u{1D40C}e\u{10303}d: x") === '"\u{1D40C}e\u{10303}d": x' && asShown("\u{1F642}".repeat(4) + ": x") === `"${"\u{1F642}".repeat(4)}": x` && asShown("tools/Men\u{10303}") === 'tools/"Men\u{10303}"',
+    "a word with characters beyond the first plane is quoted whole, no character split by a quote", asShown("Men\u{10303}: x"));
   ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
   const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);
