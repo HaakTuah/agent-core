@@ -1,0 +1,19 @@
+{
+  // oxlint 1.93.0's own defaults (the correctness rules of every plugin it turns on), read by kind in the trial of #589
+  // (inventory/lacks/010-…); a rule is off here only with its reason written beside it.
+  "rules": {
+    // 29 findings, each a character class that strips or tests for control characters in text a check prints or reads
+    // (`/[\u0000-\u001f]/u`): written on purpose, floor rule 5; a finding here would never be a fault.
+    "no-control-regex": "off",
+    // 50 findings, `startsWith` or `endsWith` written as a regex: how code is written, never a fault (the trial's
+    // verdict by kind, inventory/lacks/010-…).
+    "unicorn/prefer-string-starts-ends-with": "off",
+    // 4 findings, a property named `then` that holds data (an earlier state), never a function: `await` never takes the
+    // object for a promise, so a finding here would never be a fault.
+    "unicorn/no-thenable": "off",
+    // 5 findings, `new Array(n)` where the one argument is a length (`.length`, or a count), never an element, so the
+    // doubt the rule names (length or only element?) cannot arise; each index is written before it is read, so no hole
+    // is read: how code is written, a finding here would never be a fault.
+    "unicorn/no-new-array": "off"
+  }
+}

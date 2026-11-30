@@ -74,6 +74,9 @@ const plainEnv = { ...env };
   const own = { overrides: true };
   ok(lockFaults({ ...list, overrides: { yaml: "2.9.1" } }, lock, own).length === 0 && ["^2.9.1", "github:a/b", "file:../x"].every(v => lockFaults({ ...list, overrides: { yaml: v } }, lock, own).length > 0) && lockFaults({ ...list, overrides: { yaml: "2.9.1" } }, lock).length > 0,
     "where the mutation tool's install allows overrides, one passes at one exact version of npm's registry and is refused at a range, a git address or a file; every other install refuses the field", JSON.stringify(lockFaults({ ...list, overrides: { yaml: "^2.9.1" } }, lock, own)));
+  const system = { ...lock, packages: { ...lock.packages, "node_modules/yaml": { ...lock.packages["node_modules/yaml"], optional: true, os: ["linux"], cpu: ["x64"], libc: ["glibc"] } } };
+  ok(lockFaults(list, system, { platforms: true }).length === 0 && lockFaults(list, system).length > 0 && lockFaults(list, { ...system, packages: { ...system.packages, "node_modules/yaml": { ...system.packages["node_modules/yaml"], link: true } } }, { platforms: true }).length > 0,
+    "where an install of a program built for each system allows the fields that name the systems (the linter's, #589), an entry holding them passes and every other install refuses them; the other fields stay refused", JSON.stringify(lockFaults(list, system, { platforms: true })));
   ok(Object.keys(unsorted.devDependencies).join() !== Object.keys(lock.packages[""].devDependencies).join() && lockFaults(unsorted, lock).length === 0, "a package list whose packages stand out of order reads as the lock's root entry npm writes, sorted", JSON.stringify(lockFaults(unsorted, lock)));
   // (what npm installed is what the lock file names: its own record of the install, read against the lock entry by
   // entry, whatever field or npm brought another source in; the core's tests' job installs before this runs)
