@@ -18,7 +18,9 @@
 // #692's point 2, to be split (point 5); and, in a project, whether a builder's start passes the mark past which its
 // rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
-// It reads only: Node's own modules, reading.mjs and owner-yes.mjs beside it, and `marked` through markdown.mjs.
+// It reads files and writes none. It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
+// file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs. Through those
+// two last it loads code that calls `git` and `gh`, which runs nothing on import and none of which it calls.
 //
 //   node scripts/applies.mjs <tags>                                  the core as it reads itself
 //   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project, with the modules its manifest takes
@@ -125,7 +127,7 @@ export function splits(files, read, tags, md) {
   return out;
 }
 export const splitLine = s => `split ${s.file}: lines for ${s.places.map(([p, n]) => `${p} ${kb(n)}`).join(", ")}; ` +
-  (asks(s.file) ? "split only on the owner's yes, as a change to it (#692, points 6 and 11)" : "split, each place's lines into a file of its folder (#692, point 5)");
+  (asks(s.file) ? "split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)" : "split, each place's lines into a file of its folder (#692, point 5)");
 
 // In a project, the rules are rendered for it only where more than this share of a builder's start is not about it or
 // behind a placeholder (#692, point 4; the core's `core-changes/rules.md`, "Rules are rendered for a project only where

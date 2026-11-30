@@ -79,13 +79,21 @@ ok(same(split.map(x => x.file), ["floor/x.md", "tasks/two.md", "core-changes/c.m
   same(split[1].places, [["the core alone", bytesOf("- a core line, longer\n")], ["a project alone", bytesOf("- a project line\n")], ["every project and the core", bytesOf("# Two\n\n")]]),
   "a file is named where its lines are for two places or more, each place's bytes given, the most first; a kind's or a fact's lines stand with every project's, so a file of them alone is not", JSON.stringify(split));
 ok(splitLine(split[2]) === "split core-changes/c.md: lines for every project and the core 0.0 KB, the core alone 0.0 KB; split, each place's lines into a file of its folder (#692, point 5)" &&
-  splitLine(split[0]).endsWith("split only on the owner's yes, as a change to it (#692, points 6 and 11)") && splitLine({ file: "roles/shared/review-guidelines.md", places: [] }).includes("on the owner's yes"),
+  splitLine(split[0]).endsWith("split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)") && splitLine({ file: "roles/shared/review-guidelines.md", places: [] }).includes("on the owner's yes"),
   "a split is said with its places, and one of the floor or the review guidelines waits for the owner's yes", split.map(splitLine).join("\n"));
-const untaggedSplit = splits(["tasks/two.md"], f => placed[f], { "tasks/two.md": { [tk[0]]: "always", [tk[1]]: "Project" } }, md);
+const untaggedSplit = splits(["tasks/two.md"], f => placed[f], { "tasks/two.md": { [tk[0]]: "core", [tk[1]]: "Project" } }, md);
 ok(untaggedSplit.length === 0, "a block with no tag, or one of no form, puts its file in no place", JSON.stringify(untaggedSplit));
+const tied = { "tasks/tie.md": "# T\n\n- core one\n- proj one\n" }, tieKeys = blocks(tied["tasks/tie.md"]).map(x => x.key);
+const tie = splits(Object.keys(tied), f => tied[f], { "tasks/tie.md": { [tieKeys[0]]: "always", [tieKeys[1]]: "core", [tieKeys[2]]: "project" } }, md);
+ok(same(tie[0]?.places.map(([p]) => p), ["a project alone", "the core alone", "every project and the core"]),
+  "two places of equal bytes are given in the order of their names", JSON.stringify(tie));
 
 // ---- the core's reading measured whole, and a project's ----
 const library = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["core"], md });
+const toolsKeys = blocks(fs.readFileSync(path.join(root, "tasks/tools.md"), "utf8")).map(x => x.key);
+const oneSplit = report({ tags: new Proxy({}, { get: (_, f) => new Proxy({}, { get: (__, k) => (f === "tasks/tools.md" && k !== toolsKeys[0] ? "core" : "always") }) }), profile: ["core"], md });
+ok(library.lines.every(l => !l.startsWith("split ")) && same(oneSplit.lines.filter(l => l.startsWith("split ")).map(l => l.split(":")[0]), ["split tasks/tools.md"]),
+  "the report names a file whose lines are for two places, and none where every line is for every project and the core", oneSplit.lines.filter(l => l.startsWith("split ")).join("\n"));
 ok(library.untagged.length === 0 && library.lines.some(l => l.startsWith("start, builder: ")) && library.lines.some(l => l.startsWith("kind screen: ")) && library.lines.at(-1).startsWith("every file: "),
   "the core's own reading is measured for each role's start, each kind of task and every file", library.lines.slice(0, 3).join("\n"));
 const kb = (lines, name) => Number(/: ([\d.]+) KB/u.exec(lines.find(l => l.startsWith(`${name}: `)) ?? "")?.[1] ?? NaN);
