@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/screens.md: The builder looks before it asks",
-  "mark": "check",
-  "by": "project",
-  "why": "a PR that changes a screen with no picture of each size the script lists is read exactly: `scripts/screens.mjs`, a project's"
-}
