@@ -22,15 +22,22 @@ const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "
 const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"] };
 
 const looked = new Map();
-// (the repository's own settings outside the list, looked at with the same options and environment the call runs
-// with; where git lists them and fails, none is known, and git is not started either; where git cannot be started there
-// at all (no such folder, no git), the call is left to fail as it would)
+// What stops git in a folder, from the listing of its repository's own settings: each outside the list; a listing that
+// failed or could not be read whole (git's failure, a signal, its output past the buffer), since then none is known;
+// and nothing where git could not be started there at all (no such folder, no git), the call left to fail as it would.
+export function stopped(r, where) {
+  if (r.error?.code === "ENOENT") return "";
+  if (r.error || r.status !== 0) return `git was not started in ${where}: git could not read its repository's own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run there, then run this again`;
+  const refused = refusedSettings(r.stdout);
+  return refused.length ? `git was not started in ${where}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+}
+
+// (the repository's own settings, looked at with the same options and environment the call runs with)
 function look(leading, cwd, env) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, env.GIT_DIR ?? "", env.GIT_WORK_TREE ?? ""]);
   if (!looked.has(key)) {
     const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
-    const refused = r.status === 0 ? refusedSettings(r.stdout) : [];
-    const said = r.error ? "" : r.status !== 0 ? `git was not started in ${path.resolve(cwd ?? ".")}: git could not read its repository's own settings (it ended with ${r.status ?? r.signal}). Mend: mend what git says when run there, then run this again` : refused.length ? `git was not started in ${path.resolve(cwd ?? ".")}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+    const said = stopped(r, path.resolve(cwd ?? "."));
     // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen)
     if (said) console.error(`FAIL ${said}`);
     looked.set(key, said);
