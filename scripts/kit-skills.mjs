@@ -1,0 +1,76 @@
+// What the starter kit and the one process (converge.mjs) write for each agent tool to load a module of the core when a
+// task needs it, and only then (#1116, point 1; #692): for each module of the core's copy read on need, never at a
+// role's start, a small file in each tool's own form, whose description is the module's opening ("Read when ...") and
+// whose body points to the module in the copy, the rule text staying the core's own (#1116, point 3). Each tool reads
+// the description ahead of the work and the module once a task matches it (tasks/tools.md, "Each tool loads what a
+// task needs"). It reads the core's files only where `rendered` is asked, and writes none.
+import fs from "node:fs";
+import path from "node:path";
+import { SKILL_MARK } from "./core-owned.mjs";
+import { atCopy } from "./core-path.mjs";
+import { HERE, UNITS, leftOut, whenOf } from "./reading.mjs";
+
+// Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
+// Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read. The
+// paths stand in core-owned.mjs (`SKILLS`) too, which takes each as the core's whole file.
+export const FORMS = [
+  { folder: ".claude/skills", to: name => `.claude/skills/${name}/SKILL.md` },
+  { folder: ".agents/skills", to: name => `.agents/skills/${name}/SKILL.md` },
+];
+
+// The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
+// a module's is "core-" and its path in the core, the folders joined by hyphens.
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+export const nameOf = file => `core-${file.replace(/\.md$/u, "").replaceAll("/", "-")}`;
+export const named = name => NAME.test(name) && name.length <= 64;
+
+// A module's description: its opening, the lines after its title up to a blank line or its first point, cut at the end
+// of its last sentence within 1024 characters, the shared format's bound.
+export function describedBy(text) {
+  const lines = String(text ?? "").replace(/\r\n/gu, "\n").split("\n");
+  let i = lines.findIndex(l => /^# /u.test(l)) + 1;
+  while (i < lines.length && !lines[i].trim()) i++;
+  const said = [];
+  for (; i < lines.length && lines[i].trim() && !/^\s*- /u.test(lines[i]); i++) said.push(lines[i].trim());
+  const whole = said.join(" ");
+  if (whole.length <= 1024) return whole;
+  const cut = whole.slice(0, 1024), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(": "));
+  return end > 0 ? cut.slice(0, end + 1) : cut;
+}
+
+// The modules read on need, [{ file, name, description }]: of the core's units (reading.mjs, UNITS) each whose opening
+// says when it is read and not at a role's start, nor in the core alone, nor among the core's own rules for a kind of
+// change (core-changes/), nor a module the project leaves out by its name (`out`, reading.mjs `leftOut`), a topic of
+// the floor never left out. `list(folder)` gives the Markdown files of a folder of the core by their paths in it,
+// `read(file)` a file's text. A name the shared format does not take fails the kit (`fail`), saying the mend.
+export function onNeed(list, read, out = new Set(), fail = msg => { throw new Error(msg); }) {
+  return UNITS.filter(u => u !== HERE).flatMap(list).sort().flatMap(file => {
+    if (!file.startsWith("floor/") && out.has(path.posix.basename(file))) return [];
+    const text = read(file), when = whenOf(text);
+    if (!when || when.start || when.core) return [];
+    const name = nameOf(file);
+    if (!named(name)) fail(`the core's module ${file} gives the skill name ${name}, which the shared skill format does not take (lowercase letters and digits joined by single hyphens, at most 64). Mend: rename the module so`);
+    return [{ file, name, description: describedBy(text) }];
+  });
+}
+
+// One module's file in the shared format, which Claude Code's skills read too: its front matter (the description as a
+// quoted string, which every tool's YAML reads), its title and the pointer to the module in the copy, from the
+// project's root, as the kit writes the copy (core/; fresh.mjs writes it at the copy's own path).
+export const skillText = ({ file, name, description }) => ["---", `name: ${name}`, `description: ${JSON.stringify(description)}`, "---",
+  `# The core's \`${file}\``, "", `Read \`core/${file}\` whole, from the project's root, and follow it: the rule stands there alone, and this file only says when it is read.`, "", SKILL_MARK, ""].join("\n");
+
+// Every file of each tool's form for these modules, as [path, text].
+export const skillFiles = modules => FORMS.flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
+
+// What the kit writes of these files in the repository at `root`, its copy of the core at `copy` ("core/" as a rule;
+// "" in the core's own repository, whose own files they point to), as a Map from path to text, the modules the
+// manifest's text `manifest` leaves out left out: the agent-tools check takes a skill as the core's, listed by it, only
+// where it stands so, as it takes the kit's hooks. Empty where no floor stands at the copy.
+export function rendered(root, copy, manifest = null) {
+  const at = f => path.join(root, `${copy}${f}`);
+  if (!fs.existsSync(at("floor/security.md"))) return new Map();
+  const list = folder => { try { return fs.readdirSync(at(folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
+  const read = f => { try { return fs.readFileSync(at(f), "utf8"); } catch { return null; } };
+  try { return new Map(skillFiles(onNeed(list, read, leftOut(manifest))).map(([to, text]) => [to, atCopy(text, copy)])); } catch { return new Map(); }
+}

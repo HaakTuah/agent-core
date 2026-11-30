@@ -36,6 +36,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readCore, atCopy, hooksAt, manifestText, copyHeld } from "./core-path.mjs";
 import { waysOf } from "./ways.mjs";
+import { rendered } from "./kit-skills.mjs";
 import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
 import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
@@ -74,6 +75,14 @@ export function kitHooks(template = kitTemplate, core = null) {
   // path written in, lets a session start without the floor, which the commands for a path stop, and where a library carries
   // the core reads the script from a path main's tree holds as a commit alone; #628)
   return copy === "core/" ? ids(read) : ids(swapped);
+}
+// The skills the kit writes for Claude Code, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
+// configured()'s id, only where its SKILL.md stands as the kit renders it from the copy at `root` (in the core's own
+// repository, from the core's own files): the core's, listed by it, as its hooks are. Any other skill is the project's.
+export function kitSkills(root, place) {
+  const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
+  const own = f => { try { return fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/gu, "\n"); } catch { return null; } };
+  return [...rendered(root, copy, manifestText(path.join(root, "core-manifest.md")))].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text).map(([to]) => `skill ${to.split("/")[2]}`);
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no
@@ -152,7 +161,7 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   }
   const head = readProject(root, null, base ? at => notFile(listing(root, base), at) || shownNotBlob(root, base, at) : undefined, undefined, base);
   const atBase = name => textAt(root, base, path.relative(root, path.join(KIT_DIR, name)).split(path.sep).join("/"));
-  const place = placeOf(root), kit = [...kitHooks(undefined, place), ...(base ? kitHooks(atBase, place) : [])];
+  const place = placeOf(root), kit = [...kitHooks(undefined, place), ...(base ? kitHooks(atBase, place) : []), ...kitSkills(root, place)];
   let list = listed(config, file);
   const baseConfig = configAtBase(root, base, file);
   // (a list the base held is no longer missing: taking it out does not bring back the time before it was written)

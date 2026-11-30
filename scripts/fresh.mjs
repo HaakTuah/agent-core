@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, leftOut } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
 import { READERS } from "./shape-readers.mjs";
@@ -239,6 +239,16 @@ function asHeld(p, to, text) {
   return atCopy(own ? bare.replace(/^Core: .*$/m, () => own) : bare, copy);
 }
 
+// The core's files beside a kit's templates (setup/template/ two folders down), as kit-files.mjs `files` takes them,
+// with the modules the project's manifest leaves out; null where no floor stands there, as in an earlier kit's folder
+// that holds its templates alone.
+function coreBeside(templates, manifest) {
+  const root = path.resolve(templates, "..", "..");
+  if (!fs.existsSync(path.join(root, "floor", "security.md"))) return null;
+  const list = folder => { try { return fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
+  return { list, read: f => readOwn(path.join(root, f), { root }), out: leftOut(manifest) };
+}
+
 // What the kit of this copy would write for the project `p`; with `templates`, the folder of an earlier kit's
 // templates, what that kit would have written: a template it lacks, one this kit added since, gives that file nothing;
 // one whose words this kit no longer fills, and a folder with no kit, give that kit nothing. `kitOnly`: the templates'
@@ -252,7 +262,10 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
     if (older && !fs.existsSync(templates)) return [];
     const lacking = new Set();
     const read = name => { try { return readOwn(path.join(templates, name), { root: templates }); } catch (e) { if (!older) throw e; lacking.add(name); return ""; } };
-    const built = files(o, pin, modules, read);
+    // (each tool's file for a module read on need, from the core's files beside the templates, where they stand: the
+    // copy's own, and a kit pure-sync.mjs takes from a pin with them; #1116, point 1)
+    const core = coreBeside(templates, p.manifest);
+    const built = files(o, pin, modules, read, core);
     const gone = new Set(FILES.filter(([t]) => lacking.has(t)).map(([, to]) => to));
     // (the choice records and the shape check's config at the paths the manifest names for them; the checks' configs
     // at the paths the project holds them, as its workflows and manifest name them: configs, in steps.mjs. One a

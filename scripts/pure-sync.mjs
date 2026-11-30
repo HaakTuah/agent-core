@@ -172,7 +172,13 @@ function provedOwned(dir) {
   const unproved = (why) => { for (const f of later) { if (WORKFLOW.test(f)) pinsOnly(f); else fail.push(`${f}: ${why}`); } for (const f of gone) fail.push(`${f}: deleted, ${why}`); };
   const tmp = mkdtempSync(join(tmpdir(), "core-render-")), kits = join(tmp, "kits"), base_ = join(tmp, "project");
   try {
-    const tree = (sha, to) => { mkdirSync(to, { recursive: true }); untar(to, inBare(dir, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 })); };
+    // (with the kit, the core's folders each tool's file for a module read on need is rendered from, each where the
+    // commit holds it: fresh.mjs renders those files only where the floor stands beside the templates; #1116, point 1)
+    const tree = (sha, to) => {
+      mkdirSync(to, { recursive: true });
+      untar(to, inBare(dir, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 }));
+      for (const folder of ["floor", "roles", "tasks", "tools"]) { try { untar(to, inBare(dir, ["archive", sha, folder], { encoding: "buffer", maxBuffer: 1 << 28 })); } catch { /* (a commit without it renders no such file) */ } }
+    };
     // (a pin whose core holds no kit, or one git cannot read, proves no file outside the copy: never a crash)
     try { tree(pin, join(kits, "now")); } catch { unproved(`the core at ${pin} holds no starter kit to render, so it is not proved what the core's process writes`); return; }
     const older = [...new Set([oldPin, ...pinsBefore("core-manifest.md", pin, dir, base), ...releasesIn(dir).map((r) => r.sha)])].flatMap((sha) => { try { tree(sha, join(kits, sha)); return [join(kits, sha)]; } catch { return []; } });
