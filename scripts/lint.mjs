@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
+import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -107,7 +108,7 @@ function written(c, file, now, report) {
 
 function readNothing(root, ran) {
   // (in the core, whose jobs name what they install, a linter not there never passes; a copy holds none)
-  if (fs.existsSync(path.join(root, "tests"))) fail(`the linter read nothing: ${ran.none}. Mend: run node scripts/install.mjs lint, then this check again`);
+  if (fs.existsSync(path.join(root, "tests"))) fail(`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
   return [`the linter did not run, and decides nothing: ${ran.none} (a copy of the core holds no linter; nothing locks a project)`];
 }
 
