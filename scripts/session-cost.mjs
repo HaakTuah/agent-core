@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { MIB, ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
@@ -143,6 +144,10 @@ export function branches(cwd = process.cwd()) {
   return { branch: git("symbolic-ref", "--quiet", "--short", "HEAD"), base: git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//u, "") || "main" };
 }
 
+// (the most bytes of a session's record read, each kept under Claude Code's folder: a long session's runs to tens of
+// megabytes)
+const RECORD = 256 * MIB;
+
 /** The records of a session under Claude Code's folder: its own, and those of the helpers it started. */
 export function records(home, session) {
   if (!SESSION.test(session ?? "")) return [];
@@ -152,14 +157,16 @@ export function records(home, session) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const at = path.join(dir, entry.name);
       if (entry.isDirectory() && depth < 3) walk(at, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".jsonl")) found.push(fs.readFileSync(at, "utf8"));
+      // (a helper's record the reader refuses is passed over, as the session's own is, so the helpers after it still count)
+      else if (entry.isFile() && entry.name.endsWith(".jsonl")) { const text = ownText(at, { root: projects, bound: RECORD }); if (text !== null) found.push(text); }
     }
   };
   let folders = [];
   try { folders = fs.readdirSync(projects, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return []; }
   for (const folder of folders) {
     const own = path.join(projects, folder.name, `${session}.jsonl`);
-    try { if (fs.statSync(own).isFile()) found.push(fs.readFileSync(own, "utf8")); } catch { /* (not this project's) */ }
+    const text = ownText(own, { root: projects, bound: RECORD }); // (null: not this project's)
+    if (text !== null) found.push(text);
     try { walk(path.join(projects, folder.name, session), 0); } catch { /* (no helpers) */ }
   }
   return found;
@@ -188,10 +195,12 @@ export function contextLine(now, mark) {
 /** A session's own record under Claude Code's folder, without its helpers', or "". */
 export function ownRecord(home, session) {
   if (!SESSION.test(session ?? "")) return "";
+  const projects = path.join(home, "projects");
   let folders = [];
-  try { folders = fs.readdirSync(path.join(home, "projects"), { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return ""; }
+  try { folders = fs.readdirSync(projects, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return ""; }
   for (const folder of folders) {
-    try { return fs.readFileSync(path.join(home, "projects", folder.name, `${session}.jsonl`), "utf8"); } catch { /* (not this project's) */ }
+    const text = ownText(path.join(projects, folder.name, `${session}.jsonl`), { root: projects, bound: RECORD }); // (null: not this project's)
+    if (text !== null) return text;
   }
   return "";
 }
@@ -201,7 +210,7 @@ export const tallyOf = (home, session) => (SESSION.test(session ?? "") ? path.jo
 
 /** A tally's text, or "" where there is none that can be read (or one too large to be this script's). */
 export function tallyText(file) {
-  try { return fs.statSync(file).size < 1 << 26 ? fs.readFileSync(file, "utf8") : ""; } catch { return ""; }
+  return (typeof file === "string" && ownText(file, { root: path.dirname(file), bound: 64 * MIB })) || "";
 }
 
 /** Writes the tally whole and in one step (a file beside it, then renamed): the answers, and, where given, the split

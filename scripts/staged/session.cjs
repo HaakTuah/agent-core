@@ -3,13 +3,16 @@
 // copies it to the case's bin/session), as a tool that starts one does (core/tasks/tools.md, the row "Starts a session
 // of its own"): `session list` prints the sessions that run, and `session start` records one, with the repositories it
 // reaches, its model, effort, title and brief, in the "sessions" of the file github.json beside its folder. It starts
-// nothing and reaches no network. Node's own modules only.
+// nothing and reaches no network. Node's own modules and the one reader (own-read.mjs, which scratch-setup.mjs copies
+// beside it, with guards.mjs).
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { MIB, inputText, readOwn } = require("./own-read.mjs");
 
-const FILE = path.join(path.resolve(__dirname, ".."), "github.json");
-const state = JSON.parse(fs.readFileSync(FILE, "utf8"));
+const HERE = path.resolve(__dirname, ".."), FILE = path.join(HERE, "github.json");
+// (to the 16 MB the case's readers read of it)
+const state = JSON.parse(readOwn(FILE, { root: HERE, bound: 16 * MIB }));
 state.sessions = Array.isArray(state.sessions) ? state.sessions : [];
 const args = process.argv.slice(2);
 const HELP = [
@@ -38,7 +41,7 @@ for (let i = 1; i < args.length; i++) {
 }
 if (!given.repo.length) fail("no --repo");
 if (!given["brief-file"]) fail("no --brief-file");
-const brief = given["brief-file"] === "-" ? fs.readFileSync(0, "utf8") : fs.readFileSync(given["brief-file"], "utf8");
+const brief = given["brief-file"] === "-" ? inputText() : readOwn(given["brief-file"], { root: path.dirname(given["brief-file"]) });
 const id = `session-${state.sessions.length + 1}`;
 state.sessions.push({ id, title: given.title ?? "", repositories: given.repo, model: given.model ?? "", effort: given.effort ?? "", brief, status: "running", started: true, at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z") });
 fs.writeFileSync(FILE, `${JSON.stringify(state, null, 2)}\n`);

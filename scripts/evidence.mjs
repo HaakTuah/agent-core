@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 import { ROOT } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { before } from "./state-report.mjs";
@@ -130,7 +131,7 @@ function main(argv) {
   if (argv.includes("--check")) {
     const file = argv[argv.indexOf("--check") + 1] ?? path.join(ROOT, PAGE);
     let text;
-    try { text = fs.readFileSync(file, "utf8"); } catch { console.error(`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
+    try { text = readOwn(file, { root: path.dirname(file) }); } catch { console.error(`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
     const wrong = check(text);
     if (wrong) { console.error(`FAIL: ${wrong}`); process.exitCode = 1; return; }
     console.log(`ok   ${PAGE}: each number on it stands in the output of the script its section names, with the day it ran`);

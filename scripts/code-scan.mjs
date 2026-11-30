@@ -40,10 +40,11 @@ import { leadsOut, logged, opener } from "./guards.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { MIB, coreText, ownText, readOwn } from "./own-read.mjs";
 
 // The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
 const VERSION = (() => {
-  try { return /^semgrep==(\S+)/mu.exec(fs.readFileSync(new URL("../.packages/requirements.txt", import.meta.url), "utf8"))?.[1]; } catch { return undefined; }
+  try { return /^semgrep==(\S+)/mu.exec(coreText(".packages/requirements.txt"))?.[1]; } catch { return undefined; }
 })() ?? "(no version named)";
 const KINDS = /\.(?:[cm]?js|jsx|ts|tsx|cs|py)$/u;
 const RULES = fileURLToPath(new URL("code-scan.yml", import.meta.url));
@@ -69,7 +70,7 @@ export function hostScans(root, base = null) {
   try {
     texts = base
       ? git("ls-tree", "-z", "--name-only", `${base}:.github/workflows`).split("\0").filter(n => /\.ya?ml$/u.test(n)).map(n => git("show", `${base}:.github/workflows/${n}`))
-      : fs.readdirSync(dir).filter(n => /\.ya?ml$/u.test(n)).map(n => fs.readFileSync(path.join(dir, n), "utf8"));
+      : fs.readdirSync(dir).filter(n => /\.ya?ml$/u.test(n)).map(n => readOwn(path.join(dir, n), { root }));
   } catch { return false; }
   return texts.some(text => {
     let jobs;
@@ -170,7 +171,8 @@ export function unreadListed(text) {
  *  spaces made one, so that the same finding is known at the base and at the head wherever it moved, and whatever
  *  else changed on its lines. */
 function keyOf(root, f, texts) {
-  if (!texts.has(f.file)) { try { texts.set(f.file, fs.readFileSync(path.join(root, f.file))); } catch { texts.set(f.file, Buffer.alloc(0)); } }
+  // (within 256 mebibytes, as the base's blob is read: the engine scans a file of any size)
+  if (!texts.has(f.file)) texts.set(f.file, ownText(path.join(root, f.file), { root, bound: 256 * MIB, bytes: true }) ?? Buffer.alloc(0));
   const code = texts.get(f.file).subarray(f.from ?? 0, f.to ?? 0).toString("utf8").replace(/\s+/gu, " ").trim();
   return `${f.file}\0${f.rule}\0${code}`;
 }
@@ -326,7 +328,7 @@ if (guard(import.meta.url)) {
     else process.exitCode = spawnSync(process.execPath, [fileURLToPath(new URL("install.mjs", import.meta.url)), "pypi"], { stdio: "inherit" }).status ?? 1;
   } else {
     const file = opt("--description");
-    const description = file ? fs.readFileSync(file, "utf8") : process.env.PR_BODY ?? "";
+    const description = file ? readOwn(file, { root: path.dirname(file) }) : process.env.PR_BODY ?? "";
     const { lines, failed } = scan(process.cwd(), { base, description });
     for (const l of lines) console.log(l);
     process.exitCode = failed ? 1 : 0;

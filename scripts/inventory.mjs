@@ -7,6 +7,7 @@
 //   node scripts/inventory.mjs     the inventory whole, as one text, its parts in place
 import fs from "node:fs";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const FILE = "INVENTORY.md";
@@ -16,12 +17,12 @@ const POINTER = /^Its parts stand in `(inventory\/[a-z0-9-]+)\/`, a file each, r
 export function partsIn(root, folder) {
   const at = path.join(root, folder);
   const names = fs.existsSync(at) ? fs.readdirSync(at, { withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith(".md")).map(e => e.name).sort() : [];
-  return names.map(f => ({ file: `${folder}/${f}`, text: fs.readFileSync(path.join(at, f), "utf8").replace(/\r?\n$/u, "") }));
+  return names.map(f => ({ file: `${folder}/${f}`, text: readOwn(path.join(at, f), { root }).replace(/\r?\n$/u, "") }));
 }
 
 // The inventory whole, at `root`: INVENTORY.md with each line that names a folder replaced by its parts.
 export function whole(root = ".") {
-  const text = fs.readFileSync(path.join(root, FILE), "utf8");
+  const text = readOwn(path.join(root, FILE), { root });
   return text.split("\n").map(line => {
     const m = POINTER.exec(line.replace(/\r$/u, ""));
     return m ? partsIn(root, m[1]).map(p => p.text).join("\n") : line;
@@ -29,6 +30,6 @@ export function whole(root = ".") {
 }
 
 // The folders INVENTORY.md names, in order.
-export const folders = (root = ".") => fs.readFileSync(path.join(root, FILE), "utf8").split("\n").map(l => POINTER.exec(l.replace(/\r$/u, ""))?.[1]).filter(Boolean);
+export const folders = (root = ".") => readOwn(path.join(root, FILE), { root }).split("\n").map(l => POINTER.exec(l.replace(/\r$/u, ""))?.[1]).filter(Boolean);
 
 if (started(import.meta.url)) process.stdout.write(whole());

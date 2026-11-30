@@ -29,6 +29,10 @@ catch (e) { console.error(`FAIL: the reader of patterns is not installed (${e.co
 const parser = await load();
 const regexpParser = new RegExpParser();
 
+// Each line terminator spelled as an escape, since a literal holds none; a backslash before one goes with it, as the
+// escape matches what the backslash and the terminator matched.
+const ESCAPED = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+
 // The patterns written in `src`, a file of JavaScript: { patterns: [{ line, literal }], unread }, each literal as
 // /source/flags, `unread` the count of `new RegExp` (or `RegExp(`) calls whose pattern is no string the file spells out.
 function patternsOf(src) {
@@ -45,14 +49,14 @@ function patternsOf(src) {
       else if ((node.type === "new_expression" && node.childForFieldName("constructor")?.text === "RegExp")
         || (node.type === "call_expression" && node.childForFieldName("function")?.text === "RegExp")) {
         const [source, flags] = [0, 1].map(i => node.childForFieldName("arguments")?.namedChild(i));
-        // (a string in double quotes, or in single quotes with no quote escaped, read as JSON reads it; any other is unread)
+        // (a string in double quotes, or in single quotes with no single quote escaped, read as JSON reads it; any other is unread)
         const spelled = n => {
           if (n?.type !== "string") return null;
           try { return JSON.parse(n.text[0] === "'" ? `"${n.text.slice(1, -1).replace(/\\[\s\S]|"/gu, m => (m === '"' ? '\\"' : m))}"` : n.text); } catch { return null; }
         };
         const s = spelled(source), f = flags ? spelled(flags) : "";
         if (s === null || f === null) unread++;
-        else patterns.push({ line, literal: `/${s.replace(/\\[\s\S]|\//gu, m => (m === "/" ? "\\/" : m))}/${f}` });
+        else patterns.push({ line, literal: `/${s.replace(/\\?[\n\r\u2028\u2029]|\\[\s\S]|\//gu, m => ESCAPED[m.at(-1)] ?? (m === "/" ? "\\/" : m))}/${f}` });
       }
     }
   } finally { tree.delete(); }
@@ -86,7 +90,9 @@ function faults(files, left) {
     unread += read.unread;
     patterns += read.patterns.length;
     for (const { line, literal } of read.patterns) {
-      const its = faultsOf(literal);
+      let its;
+      try { its = faultsOf(literal); }
+      catch (e) { found.push(`${file}:${line}: the pattern ${literal} cannot be read (${e.message}). Mend: write it as the script means it to run, a pattern its flags allow, which the script would otherwise refuse when it runs`); continue; }
       if (!its.length) continue;
       const entry = left.find(e => e.file === file && e.pattern === literal);
       if (entry) { seen.add(entry); continue; }
@@ -109,6 +115,13 @@ function faults(files, left) {
   const listed = faults({ "scripts/bad.mjs": bad }, [{ file: "scripts/bad.mjs", pattern: String.raw`/^\s*(?:[-*]|\d+\.)?\s*P/u`, why: "bounded" }, { file: "scripts/gone.mjs", pattern: "/a/", why: "bounded" }]);
   ok(listed.found.length === 1 && listed.stale.length === 1 && listed.stale[0].includes("scripts/gone.mjs"), "a pattern the list names passes; an entry that no longer stands fails", JSON.stringify(listed));
   ok(!faults({ "scripts/m.mjs": String.raw`const t = s.replace(/\s+$/u, "");` + "\n" }, []).found.length, "a pattern that only moves its start along a run is left to its author");
+  const spelt = faults({ "scripts/s.mjs": [String.raw`new RegExp("^\"(a+)+\"$");`, String.raw`new RegExp('^\"(a+)+$');`, String.raw`new RegExp("^a/(b+)+$");`, String.raw`new RegExp("^a\\/(b+)+$");`, String.raw`new RegExp('^\'(a+)+$');`].join("\n") + "\n" }, []);
+  ok(spelt.patterns === 4 && spelt.unread === 1 && [1, 2, 3, 4].every(n => spelt.found.some(f => f.startsWith(`scripts/s.mjs:${n}: `) && f.includes("doubling"))),
+    "a pattern written as a string that holds an escaped double quote, a slash or an escaped slash is read; one in single quotes with a single quote escaped is counted as unread", JSON.stringify(spelt));
+  const ended = faults({ "scripts/l.mjs": [String.raw`new RegExp("^a\n(b+)+$");`, String.raw`new RegExp("^a\u2028(b+)+$");`, String.raw`new RegExp("^a\\\n$");`, String.raw`new RegExp("(");`].join("\n") + "\n" }, []);
+  ok(ended.patterns === 4 && ended.found.length === 3 && /^scripts\/l\.mjs:1: .*doubling/u.test(ended.found[0]) && /^scripts\/l\.mjs:2: .*doubling/u.test(ended.found[1])
+    && /^scripts\/l\.mjs:4: the pattern \/\(\/ cannot be read \(.*\)\. Mend: /u.test(ended.found[2]),
+    "a pattern written as a string whose text holds a line terminator is read; one the reader cannot parse fails by file and line, with the mend", JSON.stringify(ended));
 }
 
 // --- the core's own scripts ---

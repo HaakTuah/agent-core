@@ -18,7 +18,6 @@
 //   node scripts/state-report.mjs --projects                 in the core, where gh answers for the owner's account
 //   node scripts/state-report.mjs --projects --repo o/n ...  the same, of the repositories named alone (where gh may
 //                                                            not list the account's, as in a cloud session)
-import fs from "node:fs";
 import path from "node:path";
 import { HEADING as CITED, citedFrom, mergedIn } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
@@ -39,6 +38,7 @@ import { started } from "./started.mjs";
 import { billedLine, line as waitLine, measure as measureWait, selfHosted } from "./wait.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ownWhole } from "./own-repo.mjs";
+import { readOwn } from "./own-read.mjs";
 
 export const TITLE = "State report";
 export const COUNTS = "Counts for the core";
@@ -53,8 +53,8 @@ export function copies(root, manifest) {
   const config = /^\|[ \t]*\*copies check\*[ \t]*\|.*`([^`]+\.json)`/m.exec(manifest ?? "")?.[1];
   if (!config) return null;
   try {
-    const at = JSON.parse(fs.readFileSync(path.join(root, config), "utf8")).baseline;
-    const windows = JSON.parse(fs.readFileSync(path.join(root, at), "utf8")).windows ?? {};
+    const at = JSON.parse(readOwn(path.join(root, config), { root })).baseline;
+    const windows = JSON.parse(readOwn(path.join(root, at), { root })).windows ?? {};
     return { at, count: Object.keys(windows).length };
   } catch { return null; }
 }
@@ -70,7 +70,7 @@ export function shape(root, manifest) {
 // lists; null where it stands nowhere or cannot be read.
 function strength(root, config) {
   const at = baselineOf(config);
-  try { return { at, count: Object.values(JSON.parse(fs.readFileSync(path.join(root, at), "utf8")).listed).reduce((n, e) => n + (e.count ?? 0), 0) }; } catch { return null; }
+  try { return { at, count: Object.values(JSON.parse(readOwn(path.join(root, at), { root })).listed).reduce((n, e) => n + (e.count ?? 0), 0) }; } catch { return null; }
 }
 
 // What a push waits on (wait.mjs), against the shape check's mark "wait", and the minutes GitHub bills a pull request,

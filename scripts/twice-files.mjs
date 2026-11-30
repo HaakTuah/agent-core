@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { whole } from "./core-owned.mjs";
 import { READ_MOST } from "./own-files.mjs";
+import { readOwn } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { ownText } from "./twice-text.mjs";
 
@@ -32,7 +33,7 @@ function storedIds(p, files) {
   try { ids = lined.length ? execFileSync("git", ["hash-object", "--stdin-paths"], { cwd: p.root, input: `${lined.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 28, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] }).trim().split("\n") : []; } catch { ids = []; }
   if (ids.length !== lined.length) console.error(`The twice reading hashed ${lined.length} files from the disk's bytes: git hash-object failed in the project, so a file that differs from the core's in line ends alone is not found equal.`);
   const byFile = new Map(ids.length === lined.length ? lined.map((f, i) => [f, ids[i]]) : []);
-  for (const f of files) if (!byFile.has(f)) { try { byFile.set(f, blobId(fs.readFileSync(path.join(p.root, f)))); } catch { /* (unread: no id) */ } }
+  for (const f of files) if (!byFile.has(f)) { try { byFile.set(f, blobId(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST }))); } catch { /* (unread: no id) */ } }
   return byFile;
 }
 
@@ -111,8 +112,7 @@ function formsOf(p, f) {
   const at = path.join(p.root, f);
   try {
     if (fs.lstatSync(at).isSymbolicLink()) return [decoded(fs.readlinkSync(at))];
-    const buf = fs.statSync(at).size > READ_MOST ? null : fs.readFileSync(at);
-    if (!buf) return null;
+    const buf = readOwn(at, { root: p.root, bytes: true, bound: READ_MOST });
     return [buf.toString("utf8"), buf.toString("latin1"), ...buf.includes(0) ? [buf.toString("utf16le"), buf.subarray(1).toString("utf16le")] : []].map(decoded);
   } catch { return null; }
 }
@@ -140,4 +140,4 @@ const WORKFLOW = /^\.github\/workflows\//u;
 export const coreMarked = (p, f) => whole(f) && (!WORKFLOW.test(f) || /^# The core's file:/u.test(p.own.read(f, true) ?? ""));
 export const textFiles = p => p.outside.filter(f => !coreMarked(p, f) && !SKIP.test(f) && !linked(p, f)).flatMap(f => { const t = p.own.read(f, true); return t === null || t.includes("\0") || !lossless(p, f, t) ? [] : [{ file: f, text: t }]; });
 // Whether the text read is the file's bytes whole, so that writing it back loses nothing (no other encoding).
-const lossless = (p, f, t) => { try { return Buffer.from(t, "utf8").equals(fs.readFileSync(path.join(p.root, f))); } catch { return false; } };
+const lossless = (p, f, t) => { try { return Buffer.from(t, "utf8").equals(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })); } catch { return false; } };

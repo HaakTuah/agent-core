@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { readCore, manifestText } from "./core-path.mjs";
 import { opener, parseBounded } from "./guards.mjs";
+import { ownText } from "./own-read.mjs";
 import { LEGS_MAX, LINE, OWNER, SECRET, SHA, file, gather, legLines, legOf } from "./daily-try-file.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { greenMain } from "./releases.mjs";
@@ -137,7 +138,7 @@ export function runLogged(cmd, args, cwd, log, env = bare()) {
   try { return spawnSync(cmd, args, { cwd, env, stdio: ["ignore", fd, fd], timeout: MINUTES * 60000 }).status === 0; } finally { fs.closeSync(fd); }
 }
 
-const readJson = file => { try { if (fs.statSync(file).size > VERDICTS_MAX) return null; const v = parseBounded(fs.readFileSync(file, "utf8")); return v !== null && typeof v === "object" ? v : null; } catch { return null; } };
+const readJson = file => { try { const text = ownText(file, { root: path.dirname(file), bound: VERDICTS_MAX }); if (text === null) return null; const v = parseBounded(text); return v !== null && typeof v === "object" ? v : null; } catch { return null; } };
 
 // Whether the trial's reading holds a pair of runs, [before, after], as its record would hold a release's cut: the
 // trial's own judgement (release-trial.mjs, trialAt), on a record of that one project, so that what holds is one fact.
@@ -152,7 +153,7 @@ function scriptsOf(at, copy, core) {
   const own = copy.path ? path.join(at, copy.path, "scripts") : null, theirs = name => (own && fs.existsSync(path.join(own, name)) ? path.join(own, name) : null);
   const check = theirs("check.mjs");
   return {
-    before: check && fs.readFileSync(check, "utf8").includes("--verdicts") ? check : path.join(core, "scripts", "check.mjs"),
+    before: check && ownText(check, { root: at })?.includes("--verdicts") ? check : path.join(core, "scripts", "check.mjs"),
     sync: theirs("sync.mjs") ?? path.join(core, "scripts", "sync.mjs"),
   };
 }
@@ -184,7 +185,7 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
   // sometimes refuses; it takes the host's answer the listing read, as its mend says: #1561)
   const env = { ...bare(), ...tools(at, log), CORE_PRIVATE: priv }, go = (cmd, args) => run(cmd, args, at, log, env);
   // (--own-repository, where the script knows it: the clone is of the owner's own project, so its NuGet check may restore)
-  const knows = script => { try { return fs.readFileSync(script, "utf8").includes("--own-repository"); } catch { return false; } };
+  const knows = script => ownText(script, { root: path.dirname(script) })?.includes("--own-repository") ?? false;
   const check = (script, file) => go(process.execPath, [script, "--base", main, "--own", ...(knows(script) ? ["--own-repository"] : []), "--verdicts", file]);
   const before = path.join(out, "before.json"), after = path.join(out, "after.json");
   check(scripts.before, before);
@@ -207,8 +208,8 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
 // and the commit alone: what it came to, and the trial's classes of its pair of runs.
 export function runLeg(dir, core, leg, { run = runLogged, tools, sha = (spawnSync("git", ["rev-parse", "HEAD"], { cwd: core, encoding: "utf8" }).stdout ?? "").trim() } = {}) {
   const at = path.join(dir, "project");
-  let priv; // (read before any of the project's code runs; none readable is none: the project is then not tried)
-  try { priv = fs.readFileSync(path.join(dir, PRIVATE_FILE), "utf8"); } catch { /* (none) */ }
+  // (read before any of the project's code runs; none readable is none: the project is then not tried)
+  const priv = ownText(path.join(dir, PRIVATE_FILE), { root: dir }) ?? undefined;
   const r = fs.existsSync(at) ? tryOne(at, core, sha, dir, run, tools, priv) : { came: "untried", why: "notCloned" };
   const counts = trialRecord(sha, "2000-01-01", r.pair ? [r.pair] : []);
   return { leg, commit: sha, came: r.came, ...(r.why && { why: r.why }), ...Object.fromEntries(COUNTS.map(k => [k, counts[k]])) };

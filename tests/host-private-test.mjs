@@ -105,6 +105,7 @@ try { fs.mkdirSync(linked); fs.symlinkSync(elsewhere, path.join(linked, ".git"),
 const farLink = path.join(tmp, "far-link"), nearLink = path.join(tmp, "near-link"), hop = path.join(tmp, "hop-link"), gdLink = path.join(tmp, "gitdir-link");
 const viaFar = path.join(tmp, "via-far"), viaNear = path.join(tmp, "via-near"), chained = path.join(tmp, "chained"), named = path.join(tmp, "named-link");
 const passed = path.join(tmp, "passed-link"), commonLinked = path.join(tmp, "common-linked"), configLinked = path.join(tmp, "config-linked");
+const commonOut = path.join(tmp, "common-out");
 const farOf = at => `//${at.replace(/^[\\/]+/, "")}`;
 try {
   fs.symlinkSync(farOf(tmp), farLink, "dir"); fs.symlinkSync(tmp, nearLink, "dir"); fs.symlinkSync(elsewhere, hop, "dir"); fs.symlinkSync(elsewhere, gdLink, "dir");
@@ -117,6 +118,11 @@ try {
   fs.mkdirSync(linkedTree); fs.writeFileSync(path.join(linkedTree, "HEAD"), "ref: refs/heads/main\n");
   fs.writeFileSync(path.join(tmp, "commondir-file"), `${path.join(hosted, ".git")}\n`); fs.symlinkSync(farOf(path.join(tmp, "commondir-file")), path.join(linkedTree, "commondir"), "file");
   fs.mkdirSync(commonLinked); fs.writeFileSync(path.join(commonLinked, ".git"), `gitdir: ${linkedTree}\n`);
+  // (a commondir that is a link to a file of this machine outside the git folder, which the reader refuses, naming one afar)
+  const outTree = path.join(tmp, "common-out-git");
+  fs.mkdirSync(outTree); fs.writeFileSync(path.join(outTree, "HEAD"), "ref: refs/heads/main\n");
+  fs.writeFileSync(path.join(tmp, "commondir-out"), `${elsewhere}\n`); fs.symlinkSync(path.join(tmp, "commondir-out"), path.join(outTree, "commondir"), "file");
+  fs.mkdirSync(commonOut); fs.writeFileSync(path.join(commonOut, ".git"), `gitdir: ${outTree}\n`);
   clone(configLinked, path.join(tmp, "not-there")); fs.rmSync(path.join(configLinked, ".git", "config")); fs.symlinkSync(farOf(path.join(hosted, ".git", "config")), path.join(configLinked, ".git", "config"), "file");
 } catch { links = false; }
 // (and as git reads them: a link of .git to a file naming a folder, and a .git file or a commondir whose path keeps a
@@ -138,7 +144,7 @@ fs.mkdirSync(path.join(up, "inner", ".git"), { recursive: true }); fs.writeFileS
 clone(viaUp, path.join(up, "inner"));
 const twice = path.join(tmp, "twice");
 fs.writeFileSync(path.join(tmp, "gitfile-twice"), `gitdir: ${elsewhere}\n`); fs.mkdirSync(twice); fs.writeFileSync(path.join(twice, ".git"), `gitdir: ${path.join(tmp, "gitfile-twice")}\n`);
-const gitDirs = [included, pointed, common, viaUp, twice, ...(links ? [linked, viaFar, chained, named, passed, commonLinked, configLinked, toFile, spaced, ending, commonSpaced] : [])];
+const gitDirs = [included, pointed, common, viaUp, twice, ...(links ? [linked, viaFar, chained, named, passed, commonLinked, commonOut, configLinked, toFile, spaced, ending, commonSpaced] : [])];
 ok(gitDirs.every(at => /names no repository on github\.com/.test(privateOf(at, { env: {}, ask: notAsked, bare: notAsked }).unread ?? "")),
   `git follows no include of the clone's config, searches no folder above a folder origin, and reads no origin where the clone's .git file, its common folder${links ? ", a link of .git, or a link reached by way of an origin's folder, another link or a file git reads, each read as git reads it," : ""} names a folder on another machine`,
   gitDirs.map(at => `${path.basename(at)}: ${JSON.stringify(privateOf(at, { env: {}, ask: () => "{}", bare: () => ({}) }))}`).join("; "));

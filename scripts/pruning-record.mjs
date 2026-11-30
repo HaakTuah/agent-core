@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MEASURES } from "./outcomes.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { ROOT, rulesAt } from "./rules.mjs";
 
 export const RECORD = "reports/pruning.json", UNHELD = "reports/unheld";
@@ -18,7 +19,8 @@ const ABOUT = "The prunings of the core's rules (scripts/pruning.mjs; core-chang
 // The record: { prunings: [{ at, model, from, numbers, direct, corrections, fired, cited, without, recorded }] }, oldest
 // first, `at` the day a pruning began; `recorded` once --record has written its counts, which ends it.
 export function readRecord(root = ROOT) {
-  try { const r = JSON.parse(fs.readFileSync(path.join(root, RECORD), "utf8")); return Array.isArray(r.prunings) ? r : { prunings: [] }; } catch { return { prunings: [] }; }
+  // (at most 64 mebibytes, far past what the record grows to, since one read as none is written again as none)
+  try { const r = JSON.parse(readOwn(path.join(root, RECORD), { root, bound: 64 * MIB })); return Array.isArray(r.prunings) ? r : { prunings: [] }; } catch { return { prunings: [] }; }
 }
 export const writeRecord = (record, root = ROOT) => fs.writeFileSync(path.join(root, RECORD), `${JSON.stringify({ about: ABOUT, prunings: record.prunings }, null, 2)}\n`);
 export const ordered = record => [...record.prunings].filter(p => /^\d{4}-\d\d-\d\d$/u.test(String(p?.at))).sort((a, b) => a.at.localeCompare(b.at));

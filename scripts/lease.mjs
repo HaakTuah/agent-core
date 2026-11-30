@@ -40,13 +40,13 @@
 //   node core/scripts/lease.mjs --hand-over <id or any> [--tool <t>]   hand the lease over
 //   ... [--repo <owner>/<name>] [--owner <login>]               the repository and the owner's account, where not read
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { LIST } from "./labels.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownerOf, plainEnv } from "./releases.mjs";
+import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const LABEL = Object.keys(LIST.state).find(s => LIST.state[s].lease === true);
@@ -316,7 +316,7 @@ function repoHere() {
   if (process.env.GITHUB_ACTIONS === "true" && aRepository(process.env.GITHUB_REPOSITORY ?? "")) return process.env.GITHUB_REPOSITORY;
   return repoOf(spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8", env: plainEnv() }).stdout);
 }
-const manifestOwner = () => { try { return ownerOf(fs.readFileSync("core-manifest.md", "utf8")); } catch { return null; } };
+const manifestOwner = () => { try { return ownerOf(readOwn("core-manifest.md")); } catch { return null; } };
 
 // The line printed where no lease can stand, and the wake goes on ("Nothing locks a project").
 const UNREAD = issue => `the comments it reads of #${issue.number} hold no lease of the owner's account and do not reach back a day, so the lease is unread and it claims none; whether another orchestrator runs cannot be told, so name it to the owner in the report`;

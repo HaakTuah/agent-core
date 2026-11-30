@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
@@ -41,7 +42,9 @@ export const linksIn = (root = ".") => {
   const at = p => (root === "." ? p : path.join(root, p)), walk = (f, passed) => followLinks(f, p => isLinkHere(at(p)), p => linkTextHere(at(p)), p => isFolderHere(at(p)), passed);
   return { where: f => walk(f), links: f => { const passed = []; walk(f, passed); return passed; } };
 };
-export const readHere = Object.assign(f => { try { return inside(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : null; } catch { return null; } }, linksIn("."));
+// (a file of up to 64 MiB is read, so that a file past a reader's own smaller bound is still listed and that reader names
+// it: pointers.mjs, at a mebibyte)
+export const readHere = Object.assign(f => ownText(f, { root: process.cwd(), bound: 64 * MIB }), linksIn("."));
 export const FLOOR = Object.freeze(["AGENTS.md", "CLAUDE.md", "SECURITY.md", "core-manifest.md"]);
 export const TOOL_FILES = Object.freeze(["GEMINI.md", ...Object.values(ENTRY_FILES)]);
 // A reader of the files of a commit's tree, as the work tree's reader reads them, for a check that holds a pull request

@@ -2,13 +2,14 @@
 // that step holds it, and its mend as the step words it. scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import { ownText } from "../own-read.mjs";
 import { at, write } from "../stage-helpers.mjs";
 
 const README = "README.md";
 export default {
   // (a description that names a file that stands nowhere, and no list; the mend runs the command the step words)
   stage: dir => {
-    const was = fs.existsSync(at(dir, README)) ? fs.readFileSync(at(dir, README), "utf8") : "# The project\n";
+    const was = ownText(at(dir, README), { root: dir }) ?? "# The project\n";
     write(dir, README, `${was.trimEnd()}\n\nIts entry point was \`src/staged-gone.md\`.\n`);
     fs.rmSync(at(dir, "checks/names.json"), { force: true });
     spawnSync("git", ["add", "--", README], { cwd: dir });

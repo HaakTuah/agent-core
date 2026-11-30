@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CHARACTERS, Late } from "./hurry.mjs";
 import { importPath, plainText } from "./nuget.mjs";
+import { readOwn } from "./own-read.mjs";
 import { git } from "./select-passed.mjs";
 import { COMPILED, CS, SOLUTION, attributes, buildsOther, compilesOther } from "./select-csharp-compiles.mjs";
 
@@ -176,7 +177,7 @@ export function heldBeside(texts, pace = () => {}, listed = () => git(["ls-files
     if (linked()) return { unknown: true };
     const every = listed().filter(Boolean), held = every.filter(f => !(f in texts)), all = [...every, ...Object.keys(texts)];
     if (all.some(f => /[\0-\x1f\x7f]/u.test(f) || path.posix.basename(f).toLowerCase() === "directory.build.rsp" || /\.[^/.]*proj$/iu.test(f) && !/\.csproj$/iu.test(f) || COMPILED.test(f))) return { unknown: true };
-    const text = f => { pace(); const st = fs.lstatSync(f); if (!st.isFile()) throw new Error(`${f} is no file`); if ((n += st.size) > CHARACTERS) throw tooMuch("the files git holds beside", n, "bytes"); const t = plainText(fs.readFileSync(f)); if (t === null) throw new Error(`${f} is not UTF-8`); return t; };
+    const text = f => { pace(); const st = fs.lstatSync(f); if (!st.isFile()) throw new Error(`${f} is no file`); if ((n += st.size) > CHARACTERS) throw tooMuch("the files git holds beside", n, "bytes"); const t = plainText(readOwn(f, { bytes: true, bound: CHARACTERS, linked: false })); if (t === null) throw new Error(`${f} is not UTF-8`); return t; };
     const lower = re => new Set(all.filter(f => re.test(f)).map(f => f.toLowerCase())), projects = lower(/\.csproj$/iu), solutions = lower(/\.slnx?$/iu);
     if (all.filter(f => SOLUTION.test(f)).some(f => buildsOther(f, f in texts ? texts[f] : text(f), projects, solutions))) return { unknown: true };
     return { msbuild: Object.fromEntries(held.filter(f => !CS.test(f) && !SOLUTION.test(f)).map(f => [f, text(f)])), cs: Object.fromEntries(held.filter(f => CS.test(f)).map(f => [f, text(f)])) };
