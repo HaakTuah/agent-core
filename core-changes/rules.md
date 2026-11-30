@@ -148,3 +148,20 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   own and a second move of paths in every project. Held, in part, by `scripts/applies.mjs`, which says in a project's
   run whether a builder's start passes the mark, and its test; that the rendering is then built, by the review
   guidelines ("A rule file changed").
+- **A file is taken or left whole** (#692, point 5). By default the reading script and a project's manifest take or
+  leave each rule file of the core whole, and no rule file holds a condition, a mark or a template that a script reads
+  to keep or leave a part of it. The one condition that changes it: the measure of what a session reads
+  (`scripts/applies.mjs`), taken again, names a file whose lines are for two of the places of "Where a file stands says
+  whom it is for". Then whoever took the measure files it, and the builder of its line splits each file it names, each
+  place's lines into a file of that place's folder, read by those who read them before and at the same moment, where
+  the split passes "A cut or a join lowers the total read" (`tasks/cleaning.md`) and a project, its extra opens
+  counted, reads no more. It does not mean a template language in the rules, nor a split for a kind's or a fact's lines,
+  which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a split of the floor or the
+  review guidelines but on the owner's yes to the list the measure gives (#692, points 6 and 11), nor that a split goes
+  out before point 13's trial finds the change to what sessions read ahead. Reason: on 30 November 2026 the measure
+  found 16 of the core's rule files holding lines for two places: 16.4 KB for the core alone in files a project reads,
+  mostly `tasks/tools.md`, `tasks/ways.md` and `tasks/cleaning.md`, 14.1 KB for a project alone in files the core reads,
+  and 8.2 KB a project reads in `core-changes/`, while a condition inside a file would have every reader of it, and
+  every check that reads the rules, read a template. Held, in part, by `scripts/applies.mjs`, which names each such
+  file with its places' bytes when the measure is taken, and its test; that the split is made, by the review
+  guidelines ("A rule file changed").
