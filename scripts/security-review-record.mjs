@@ -31,7 +31,7 @@ import { pinsAlone } from "./review-two.mjs";
 import { DEPENDABOT } from "./security-review.mjs";
 import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
 import { started } from "./started.mjs";
-import { parseBounded } from "./guards.mjs";
+import { parseBounded, unmarked } from "./guards.mjs";
 
 // the host, through gh: a call is gh api's arguments, its answer the JSON gh prints (the test hands in its own)
 export const gh = (args) => parseBounded(execFileSync("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }));
@@ -120,7 +120,7 @@ export function recordOf(raw, cut = keep) {
   if (!(time(at) <= time(raw.pull.merged_at))) throw new Error(`FAIL: #${raw.pull.number}: Codex's summary ${at ? `last changed at ${at}, after the merge at ${raw.pull.merged_at}` : "is not there or cannot be read"}, so what the status read at the merge cannot be known. Mend: record another pull request (--pr N)`);
   const record = cut(raw, standIns());
   const before = JSON.stringify(verdictOf(raw, raw.rights)), after = JSON.stringify(verdictOf(record));
-  if (before !== after) throw new Error(`FAIL: #${raw.pull.number}: the security-review status reads what the recorder leaves out (${before} against ${after}). Mend: keep the field it reads in keep() of scripts/security-review-record.mjs, and record it again`);
+  if (before !== after) throw new Error(`FAIL: #${raw.pull.number}: the security-review status reads what the recorder leaves out (${unmarked(before)} against ${unmarked(after)}). Mend: keep the field it reads in keep() of scripts/security-review-record.mjs, and record it again`);
   return record;
 }
 
