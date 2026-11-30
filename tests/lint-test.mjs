@@ -193,6 +193,13 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
     "a comment that turns a rule off fails, naming where each stands, in a folder too, and its mend", r.text);
   r = run(dir, [".github/lint.json", "--write"]);
   ok(r.code === 1 && /comments turn a rule of the linter off/u.test(r.text), "--write refuses it too", r.text);
+  fs.rmSync(path.join(dir, "scripts/deep"), { recursive: true });
+  fs.rmSync(path.join(dir, "scripts/d.cjs"));
+  const far = scratchDir("lint-far-");
+  fs.writeFileSync(path.join(far, "e.mjs"), "const a = 1;\n");
+  fs.symlinkSync(path.join(far, "e.mjs"), path.join(dir, "scripts/e.mjs"));
+  r = run(dir);
+  ok(r.code === 1 && /e\.mjs/u.test(r.text) && mended(r.text, { from: root }), "a file oxlint reads that cannot be read for the comments, a link out of the project, fails with its mend", r.text);
 }
 
 console.log(`${count - failed} of ${count} lint checks passed`);

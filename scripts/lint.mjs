@@ -105,7 +105,9 @@ function configOf(root, file) {
 }
 
 /** The comments that turn a rule off in the files oxlint reads under the config's paths, from the project's root, as
- *  [{ file, line }]: each path with "/" between its parts; links followed as oxlint follows them, each folder once. */
+ *  [{ file, line }]: each path with "/" between its parts; links followed as oxlint follows them, each folder once; a
+ *  Failed where such a file is not read (own-read.mjs: a link out of the project, past the bound), since a comment
+ *  there could hide a finding unseen. */
 export function directives(root, c) {
   const hits = [], seenDirs = new Set();
   const walk = rel => {
@@ -118,7 +120,9 @@ export function directives(root, c) {
       seenDirs.add(real);
       for (const name of fs.readdirSync(at).sort()) walk(path.posix.join(rel, name));
     } else if (stat.isFile() && CODE.test(rel)) {
-      fs.readFileSync(at, "utf8").split("\n").forEach((text, i) => { if (DIRECTIVE.test(text)) hits.push({ file: rel, line: i + 1 }); });
+      let text;
+      try { text = readOwn(at, { root }); } catch (e) { if (e.code === "ENOENT") return; fail(e.message); }
+      text.split("\n").forEach((line, i) => { if (DIRECTIVE.test(line)) hits.push({ file: rel, line: i + 1 }); });
     }
   };
   for (const p of c.paths) walk(p.replace(/\\/gu, "/"));
