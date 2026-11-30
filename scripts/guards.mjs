@@ -97,9 +97,15 @@ export const firstLink = at => {
  *  text that held none. */
 export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/gu, "?");
 
-/** Text for a line of a step's log, read there as text alone (#1348): on one line (oneLine), each "::" and "##[" a
- *  workflow command opens broken as ": :" and "# #[", also with only characters beyond ASCII between their marks. */
-export const asText = text => oneLine(text).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
+/** Text with each control character and format character written as an escape ("\u{AD}"), so what a line shows is
+ *  what it holds. A tab is kept, and so are the two joiners some scripts spell words with (U+200C, U+200D: a Persian
+ *  name's, an emoji's), which markers() reads through. */
+export const visible = text => String(text).replace(/(?![\t\u200c\u200d])[\p{Cc}\p{Cf}]/gu, c => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`);
+
+/** Text for a line of a step's log, read there as text alone (#1348): on one line (oneLine), every other control and
+ *  format character an escape (visible), each "::" and "##[" a workflow command opens broken as ": :" and "# #[", also
+ *  with only characters beyond ASCII between their marks. */
+export const asText = text => visible(oneLine(text)).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
 // with it stands as one of the core's own workflow commands. A script writes each such command behind it (opener); with
@@ -245,8 +251,9 @@ export const quotedAlone = value => JSON.stringify(value, (key, part) => {
 });
 
 /** Text from a project, made safe to print on one line of a workflow's log: any address's sign-in cut out (noSignIn),
- *  "%", a carriage return and a line feed escaped as GitHub documents a command's data is (%25, %0D, %0A), and any other
- *  control character or line separator shown as "?", and a command's marks broken (asText). */
+ *  "%", a carriage return and a line feed escaped as GitHub documents a command's data is (%25, %0D, %0A), any other
+ *  control character of ASCII or line separator shown as "?", every other control or format character as an escape, and
+ *  a command's marks broken (asText). */
 export const logged = text => asText(noSignIn(text).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
 /** A value printed to the log on its own (a failure's message, a name), its sign-in cut whole (noSignInWhole), then as
  *  logged. A sign-in may hold a mend's marker (". Mend: "), as a password may, and the URL standard reads one from an

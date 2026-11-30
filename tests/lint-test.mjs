@@ -25,8 +25,15 @@ const by = found(JSON.parse(report([finding("scripts\\a.mjs", "eslint(no-unused-
 ok(JSON.stringify(counted(by)) === JSON.stringify({ "scripts/a.mjs": { "eslint(no-unused-vars)": 2 }, "scripts/b.mjs": { "unicorn(no-new-array)": 1 } }) && by["scripts/a.mjs"]["eslint(no-unused-vars)"][1].line === 9,
   "the findings are counted by file and rule, a path with a backslash read with a slash, each with its line", JSON.stringify(counted(by)));
 const then = { "scripts/a.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 } };
-ok(above({ "scripts/a.mjs": { r: 3 }, "scripts/c.mjs": { r: 1 } }, then).map(w => `${w.file} ${w.n}/${w.was}`).join() === "scripts/a.mjs 3/2,scripts/c.mjs 1/0" && above(then, then).length === 0 && above({ "scripts/a.mjs": { r: 1 } }, then).length === 0,
+ok(above({ "scripts/a.mjs": { r: 3 }, "scripts/b.mjs": { r: 1 }, "scripts/c.mjs": { r: 1 } }, then).map(w => `${w.file} ${w.n}/${w.was}`).join() === "scripts/a.mjs 3/2,scripts/c.mjs 1/0" && above(then, then).length === 0 && above({ "scripts/a.mjs": { r: 1 } }, then).length === 0,
   "a count above the baseline's, and a file or rule it does not hold, stand above it; equal and fewer do not");
+// A move or a split takes a rule's findings to a new path: they pass where the rule's total does not rise (#1755).
+const split = { "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { r: 1 }, "scripts/b.mjs": { r: 1 } };
+ok(above(split, then).length === 0 && above({ "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 } }, then).map(w => w.file).join() === "scripts/a-more.mjs"
+  && above({ "scripts/a.mjs": { r: 2, q: 1 }, "scripts/b.mjs": { r: 1 } }, then).map(w => w.rule).join() === "q"
+  && above({ "scripts/a.mjs": { r: 3 }, "scripts/b.mjs": { r: 0 } }, then).map(w => w.file).join() === "scripts/a.mjs"
+  && above({ "scripts/a.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 }, "scripts/c.mjs": { r: 1 } }, then).map(w => w.file).join() === "scripts/c.mjs",
+  "findings that moved to a new path pass where the rule's total does not rise; one more than fell, another rule, a rise in a file that held the rule, or a rise with no fall do not");
 ok(paid({ "scripts/a.mjs": { r: 1 } }, then) === 2 && paid(then, then) === 0, "what the baseline holds beyond what is found is counted, never below none");
 
 // The script, in a scratch project from a stand-in oxlint.
@@ -69,6 +76,23 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   ok(r.code === 0 && /baseline stands 1 findings above what is left/u.test(r.text), "fewer findings pass, saying the baseline stands above them", r.text);
   r = run(dir, [".github/lint.json", "--write"]);
   ok(r.code === 0 && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 1, "--write lowers it", r.text);
+}
+
+{
+  // a split: the file's findings move to a new path, and the baseline is written and compared to the base's without a change of code
+  const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/lint.json"), "utf8")), rule = "eslint(no-unused-vars)";
+  const before = { "scripts/a.mjs": { [rule]: 2 } };
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(before));
+  give(dir, [finding("scripts/a.mjs", rule, 4), finding("scripts/a-more.mjs", rule, 9)]);
+  let r = run(dir);
+  ok(r.code === 0 && /none above the baseline/u.test(r.text), "a split's findings, one now at a new path, pass the baseline", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 0 && baseline(dir)["scripts/a-more.mjs"][rule] === 1 && baseline(dir)["scripts/a.mjs"][rule] === 1, "--write takes the moved counts in", r.text);
+  const at = () => before, said = () => { try { return { out: check(dir, config, { from: "main", at }) }; } catch (e) { return { failed: `FAIL: ${e.message}` }; } };
+  ok(said().out?.length === 1, "the written baseline passes the comparison with the base's, its total not higher", said().failed);
+  give(dir, [finding("scripts/a.mjs", rule, 4), finding("scripts/a-more.mjs", rule, 9), finding("scripts/c.mjs", rule, 1)]);
+  r = run(dir);
+  ok(r.code === 1 && /scripts\/c\.mjs eslint\(no-unused-vars\) 1 \(baseline 0\)/u.test(r.text) && !/a-more/u.test(r.text.split("Mend")[0]), "a finding more than the rule's baseline held fails, naming the new paths", r.text);
 }
 
 {

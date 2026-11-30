@@ -83,6 +83,7 @@
     "tests/strength-verdict-test.mjs": "rest",
     "tests/mutation-tools-test.mjs": "rest",
     "tests/lint-test.mjs": "rest",
+    "tests/unused-test.mjs": "rest",
     "tests/mutate-test.mjs": "rest",
     "tests/stryker-test.mjs": "rest",
     "tests/stand-in-record-test.mjs": "rest",

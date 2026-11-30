@@ -4,7 +4,8 @@
 // rule off only with its reason written there). What it finds is counted by file and rule, and the core's glue decides
 // (#534, point 10):
 // - never worse: a count above the baseline's, or a rule in a file the baseline does not list, fails, naming each
-//   finding and the mend; a count below it passes, saying that the baseline stands above what is left, and `--write`
+//   finding and the mend, unless it moved with a file: a rule's counts in files the baseline does not hold it in pass
+//   where its counts fall by as much in others (a move or a split, #1755); a count below it passes, saying that the baseline stands above what is left, and `--write`
 //   lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
 //   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
@@ -49,14 +50,22 @@ export function counted(by) {
     [file, Object.fromEntries(Object.entries(rules).sort(([a], [b]) => (a < b ? -1 : 1)).map(([rule, list]) => [rule, list.length]))]));
 }
 
-/** Where `now`'s counts stand above `then`'s: [{ file, rule, n, was }], was 0 for a file or rule `then` does not hold. */
+/** Where `now`'s counts stand above `then`'s: [{ file, rule, n, was }], was 0 for a file or rule `then` does not hold.
+ *  A count that rises where `then` held none of the rule in that file is a finding that may have moved with a file (a
+ *  move or a split, whose behaviour is unchanged): it passes where the rule's counts fall by as much elsewhere, so
+ *  that its total does not rise; a rise where `then` held some always counts. */
 export function above(now, then) {
-  const out = [];
+  const rises = [], falls = {};
   for (const [file, rules] of Object.entries(now)) for (const [rule, n] of Object.entries(rules)) {
     const was = then[file]?.[rule] ?? 0;
-    if (n > was) out.push({ file, rule, n, was });
+    if (n > was) rises.push({ file, rule, n, was });
   }
-  return out;
+  for (const [file, rules] of Object.entries(then)) for (const [rule, was] of Object.entries(rules)) {
+    falls[rule] = (falls[rule] ?? 0) + Math.max(0, was - (now[file]?.[rule] ?? 0));
+  }
+  const moved = {};
+  for (const r of rises) if (r.was === 0) moved[r.rule] = (moved[r.rule] ?? 0) + r.n;
+  return rises.filter(r => r.was > 0 || moved[r.rule] > (falls[r.rule] ?? 0));
 }
 
 /** How many findings `then` holds that `now` does not: the baseline's debt already paid. */
@@ -67,10 +76,10 @@ const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Ob
   rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));
 
 /** A failure: its first line, which says its mend, and the details read with it. */
-class Failed extends Error {
+export class Failed extends Error {
   constructor(first, details) { super(first); this.details = details; }
 }
-const fail = (first, ...details) => { throw new Failed(first, details); };
+export const fail = (first, ...details) => { throw new Failed(first, details); };
 
 function configOf(root, file) {
   let c;
@@ -103,7 +112,7 @@ export function baselineAt(root, c, from) {
 }
 
 // The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
-function baselineOf(file) {
+export function baselineOf(file) {
   if (!fs.existsSync(file)) return null;
   try { const b = parseBounded(fs.readFileSync(file, "utf8")); return form(b) ? b : undefined; } catch { return undefined; }
 }
@@ -132,7 +141,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   if (!then) fail(`${c.baseline} ${then === null ? "is not there" : "is no object of files to rules to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/lint.mjs ${config} --write`);
   const worse = above(now, then);
   if (worse.length) {
-    fail(`${worse.length} counts of findings stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take each finding out as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own; never raise ${c.baseline}`,
+    fail(`${worse.length} counts of findings stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take each finding out as its help says (findings that moved with a file pass where the rule's total does not rise), or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own; never raise ${c.baseline}`,
       ...worse.flatMap(w => by[w.file][w.rule].map(f => `  ${w.file}:${f.line} ${w.rule}: ${f.message} ${f.help}`.trim())));
   }
   const base = from ? at(root, c, from) : null, raised = base ? above(then, base) : [];

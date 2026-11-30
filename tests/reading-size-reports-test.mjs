@@ -59,7 +59,7 @@ r = check("--write-reports");
 ok(r.status === 0 && baseline().listed["reports/a.md"] === 2900 && check().status === 0, "--write-reports lowers it, and the check passes", r.out);
 write("reports/a.md", text(1000)); gitP("rm", "-q", "--cached", "reports/sub/c.md"); fs.rmSync(path.join(p, "reports/sub/c.md")); gitP("add", "-A");
 r = check();
-ok(fails(r) && said(r, /reports\/a\.md is listed in checks\/reports-baseline\.json but is not past 2000 bytes now\. Mend: /u) && said(r, /reports\/sub\/c\.md is listed .* but is no tracked file\. Mend: /u), "a listed report under the mark, or no longer tracked, fails, saying its mend", r.out);
+ok(fails(r) && said(r, /reports\/a\.md is listed in checks\/reports-baseline\.json but is no report past 2000 bytes now\. Mend: /u) && said(r, /reports\/sub\/c\.md is listed .* but is no tracked file\. Mend: /u), "a listed report under the mark, or no longer tracked, fails, saying its mend", r.out);
 
 // writing again only lowers: it takes out what no longer stands and never adds a report past the mark
 write("reports/g.md", text(5000)); gitP("add", "-A");
@@ -90,19 +90,23 @@ r = check();
 ok(fails(r) && said(r, /reports-baseline\.json lists reports\/g\.md, which the base's baseline does not\. Mend: /u) && said(r, /lists reports\/a\.md at 3500 bytes, past the 3000 the base's baseline holds\. Mend: /u), "a baseline that lists a report the base's did not, or at a larger size, fails, saying its mend", r.out);
 write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } })); write("reports/a.md", text(3000)); fs.rmSync(path.join(p, "reports/g.md")); gitP("add", "-A");
 ok(check().status === 0, "one that holds what the base's did passes", check().out);
+// a malformed baseline's mend says to delete it before writing it again
+write(CONFIG, config({ reports: ["reports/"] })); write(BASELINE, "{"); r = check();
+ok(fails(r) && said(r, /delete it and write it again with/u), "a malformed baseline's mend says to delete it before writing it again", r.out);
+write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } }));
 // a baseline the base holds is never deleted, and a report named like an object's own property is held like any other
 gitP("add", "-A"); gitP("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "the base again");
 process.env.SIZES_BASE = gitP("rev-parse", "HEAD").trim();
 fs.rmSync(path.join(p, BASELINE)); write("reports/a.md", text(9000)); gitP("add", "-A");
 r = check();
-ok(fails(r) && said(r, /reports-baseline\.json is not there, and the base's lists 1 reports\. Mend: /u), "a pull request that deletes the baseline the base holds fails, saying its mend", r.out);
+ok(fails(r) && said(r, /reports-baseline\.json is not there, and the base's lists 1 report\(s\)\. Mend: /u) && !said(r, /not there yet/u), "a pull request that deletes the baseline the base holds fails, saying its mend, with no note that none is there yet", r.out);
 write(BASELINE, JSON.stringify({ listed: {} })); write(CONFIG, config({ reports: ["constructor"] })); write("constructor", text(2500)); gitP("add", "-A");
 delete process.env.SIZES_BASE;
 r = check();
 ok(fails(r) && said(r, /constructor is 2500 bytes, past the 2000-byte mark of a report and not in the baseline/u), "a report named like a property of every object is not taken for one the baseline lists", r.out);
 // a baseline that is a link, even to a file of the project's own, is neither read nor written through
 if (process.platform !== "win32") {
-  write(CONFIG, config({ reports: ["reports/"] })); write("other.json", JSON.stringify({ listed: {} })); fs.rmSync(path.join(p, BASELINE));
+  write(CONFIG, config({ reports: ["reports/"] })); write("other.json", JSON.stringify({ listed: {} })); fs.rmSync(path.join(p, BASELINE), { force: true });
   fs.symlinkSync(path.join(p, "other.json"), path.join(p, BASELINE)); gitP("add", "-A");
   ok(fails(check()) && fails(check("--write-reports")) && fs.readFileSync(path.join(p, "other.json"), "utf8") === JSON.stringify({ listed: {} }), "a baseline that is a link is refused with its mend, and the file it leads to is left as it was", check().out);
 }
