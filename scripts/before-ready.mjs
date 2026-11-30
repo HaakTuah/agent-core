@@ -8,9 +8,9 @@
 //     as they stand, each with the values the host would give it (EXPRESSIONS) and the description read from the file;
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
 //     said so;
-//   - in a project, its copy's checks.mjs with no part named, so that it runs the parts the project's own calls to the
-//     core's workflows run, each with its inputs: copies (the reading-size check among them) and description, and where
-//     the project calls signatures.yml or nuget.yml, the package checks, which install or restore its packages.
+//   - in a project, its copy's checks.mjs, the parts copies (the reading-size check among them) and description, each
+//     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
+//     checks, which install or restore the change's packages.
 // It runs the branch's own steps with the session's environment, so it is for the builder's own branch, never another's.
 // Only committed work is read: what is not committed is said, never read. The worktree and its merge go once it ends;
 // the merge's author is a name of this script's, no one's. Git and Node's own modules, and the YAML reader.
@@ -112,8 +112,7 @@ function checks({ tree, scratch, project, body, env }) {
   if (project) {
     const text = path.join(scratch, "description.md");
     fs.writeFileSync(text, body);
-    // (no part named, so checks.mjs runs the parts the project's calls to the core's workflows run, with their inputs)
-    run("the checks of the project's calls to the core (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "--description", text, "--base", "HEAD^1"]);
+    run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
     return failed;
   }
   let steps;

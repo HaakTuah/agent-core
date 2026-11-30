@@ -129,6 +129,9 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   const separate = project({ ".github/workflows/copies.yml": `name: copies\non: pull_request\njobs:\n  copies:\n    uses: ${CORE}/.github/workflows/copies.yml@${"a".repeat(40)}\n    with:\n      config: own/copies.json\n      sizes: own/sizes.json\n`,
     ".github/workflows/signatures.yml": `name: signatures\non: pull_request\njobs:\n  signatures:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: web\n` });
   const s = run(separate, []);
+  const named = run(separate, ["copies", "description", "--from-calls"]);
+  ok(named.status === 0 && /^ran copies\.mjs \[own\/copies\.json\]/m.test(named.out) && !/this check reads/.test(named.out),
+    "given --from-calls, only the parts named run, each with its call's inputs: copies with its config, never the signature check", named.out);
   ok(/^ran copies\.mjs \[own\/copies\.json\]/m.test(s.out) && /^ran reading-size\.mjs \[own\/sizes\.json\]/m.test(s.out) && /^== Does the pull request change what this check reads\?$/m.test(s.out), "the calls of their own: copies with its config and marks, and the signature check", s.out);
   // (two calls of the signature check, each for a lock file's folder of its own: each runs, nothing merged into one)
   const two = project({ "web/package.json": "{}\n", "api/package.json": "{}\n", ".github/workflows/signatures.yml": ["web", "api"].map((d, k) => `${k ? "" : "name: signatures\non: pull_request\njobs:\n"}  s${k}:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: ${d}\n`).join("") });

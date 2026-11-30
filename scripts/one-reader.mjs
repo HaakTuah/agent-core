@@ -183,9 +183,14 @@ function taken(toks, at) {
     else if (isP(toks[i], "{") && --depth === 0) break;
     else if (named(toks, i)) found.push({ line: toks[i].line, how: `${toks[i].v}, taken from Node's file module` });
     else if (untold(toks, i)) found.push({ line: toks[i].line, how: UNTOLD });
+    else if (depth === 1 && key(toks, i)) found.push(...byName(toks[i].v, toks[i].line));
   }
   return found;
 }
+// (a key the braces take from the module itself, plainly or quoted, judged as a member taken by that name is (byName):
+// `{ __lookupGetter__: g }` as `fs.__lookupGetter__`; `default as` in an import binds the module, which bindings holds)
+const key = (toks, i) => (toks[i].t === "id" || (toks[i].t === "str" && toks[i].v !== "`")) && (isP(toks[i - 1], "{") || isP(toks[i - 1], ","))
+  && !(isDefault(toks[i]) && isId(toks[i + 1], "as"));
 // (a key of a destructuring that can take anything from what it takes apart: computed, `[…]`, a rest, `...`, or
 // `default:`, plain or quoted, the module itself)
 const untold = (toks, i) => isP(toks[i], "[") || (isP(toks[i], ".") && isP(toks[i - 1], ".")) || (isDefault(toks[i]) && isP(toks[i + 1], ":"));

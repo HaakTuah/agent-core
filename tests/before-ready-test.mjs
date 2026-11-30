@@ -123,8 +123,8 @@ write(project, "core/scripts/checks.mjs", `import fs from "node:fs";\nconst a = 
 git(project, "add", "-A"); git(project, "commit", "-q", "-m", "base");
 git(project, "checkout", "-q", "-b", "change"); write(project, "x.md", "x\n"); git(project, "add", "-A"); git(project, "commit", "-q", "-m", "change");
 r = run(project, description("the project's description\n"), "--base", "main");
-ok(r.status === 0 && r.out.includes(`args ["--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
-  "in a project it runs its copy's checks.mjs naming no part, so the project's own calls give the parts and their inputs, on the description given, against the merge's base", r.out);
+ok(r.status === 0 && r.out.includes(`args ["copies","description","--from-calls","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
+  "in a project it runs its copy's checks.mjs on the copies and description parts alone, each with the inputs the project's own calls give (#1785), never the package checks, on the description given, against the merge's base", r.out);
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");

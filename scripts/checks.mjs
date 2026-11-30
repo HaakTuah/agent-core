@@ -30,7 +30,9 @@
 //   node core/scripts/checks.mjs [copies] [description] [signatures | nuget] [--base <commit, or origin/<branch>>]
 //        [--copies <config>] [--sizes <marks>] [--description <file>] [--parts <headings, |-separated>]
 //        [--signatures <folder of package-lock.json>] [--nuget <licence config>] [--advisory] [--own-repository]
+//        [--from-calls]
 //
+// --from-calls runs only the parts named, each with the inputs the project's calls give it, as with no part named.
 // --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
 // of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
 // restore (ownCode, below).
@@ -51,7 +53,7 @@ import { lookOnlyOnPath } from "./workflow-run.mjs";
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
 const OPTIONS = ["--base", "--copies", "--sizes", "--description", "--parts", "--signatures", "--nuget"];
-const FLAGS = ["--advisory", "--own-repository"];
+const FLAGS = ["--advisory", "--own-repository", "--from-calls"];
 // The checks of the part "copies", in the order its workflow ran them: each its step's name, its script, its argument
 // (an option's name) and the variable that gives it the base.
 export const COPIES = [
@@ -77,7 +79,7 @@ function main() {
   catch { fail("this folder is in no git repository.", "run it from the project's root, in its clone."); }
   process.chdir(root);
   const o = options(process.argv.slice(2));
-  if (!o.parts.length) Object.assign(o, fromCalls(root, o));
+  if (!o.parts.length || o.fromCalls) Object.assign(o, fromCalls(root, o));
   const coreAt = copyAt(root);
   const temp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "core-checks-"));
   const results = [];
@@ -114,7 +116,7 @@ export function options(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (PARTS.includes(a)) { if (!o.parts.includes(a)) o.parts.push(a); continue; }
-    if (FLAGS.includes(a)) { o[a === "--advisory" ? "advisory" : "ownRepository"] = true; continue; }
+    if (FLAGS.includes(a)) { o[{ "--advisory": "advisory", "--own-repository": "ownRepository" }[a] ?? "fromCalls"] = true; continue; }
     if (!OPTIONS.includes(a)) fail(`${a} is no part or option of this script.`, `name a part (${PARTS.join(", ")}) or an option the usage line at the top of scripts/checks.mjs shows.`);
     if (i + 1 >= args.length) fail(`${a} is given no value.`, "give it one, as the usage line at the top of scripts/checks.mjs shows.");
     o[a === "--parts" ? "headings" : a.slice(2)] = args[++i];
@@ -125,8 +127,8 @@ export function options(args) {
 // Each part named with what it runs with: both package checks, or one with nothing to run it with, fails.
 const NEED = { copies: ["copies", "sizes"], signatures: ["signatures"], nuget: ["nuget"] };
 function checked(o) {
-  for (const part of o.parts) for (const opt of NEED[part] ?? []) if (!o[opt]) fail(`the part ${part} is named without --${opt}.`, `give --${opt}, as the project's call to the core gives its input ${opt}.`);
-  if (o.parts.includes("description") && o.description === undefined && process.env.PR_BODY === undefined) fail("the part description is named with no description to read.", "give --description <a file that holds the pull request's description>.");
+  for (const part of o.fromCalls ? [] : o.parts) for (const opt of NEED[part] ?? []) if (!o[opt]) fail(`the part ${part} is named without --${opt}.`, `give --${opt}, as the project's call to the core gives its input ${opt}.`);
+  if (!o.fromCalls && o.parts.includes("description") && o.description === undefined && process.env.PR_BODY === undefined) fail("the part description is named with no description to read.", "give --description <a file that holds the pull request's description>.");
   return o;
 }
 
@@ -160,7 +162,8 @@ export function fromCalls(root, given) {
     if (!runs.some(r => r.part === part && JSON.stringify(r.settings) === JSON.stringify(set))) runs.push({ part, settings: set });
   }
   if (!runs.length) fail("no part is named, and the project calls none of the core's workflows these parts run.", `name a part (${PARTS.join(", ")}) with its options, as the usage line at the top of scripts/checks.mjs shows.`);
-  let parts = [...new Set(runs.map(r => r.part))];
+  // (given --from-calls, only the parts named, each with the calls' inputs)
+  let parts = [...new Set(runs.map(r => r.part))].filter(p => !given.fromCalls || given.parts.includes(p));
   // (the description, by hand, only where one is given)
   if (given.description === undefined && process.env.PR_BODY === undefined) {
     parts = parts.filter(p => p !== "description");
@@ -173,7 +176,7 @@ export function fromCalls(root, given) {
 // command line gives over it; or, where parts are named on the command line, that line's alone.
 function runsOf(o, part) {
   if (!o.runs) return [{}];
-  const given = Object.fromEntries(Object.entries(o).filter(([k, v]) => !["parts", "runs", "advisory"].includes(k) && v !== undefined));
+  const given = Object.fromEntries(Object.entries(o).filter(([k, v]) => !["parts", "runs", "advisory", "fromCalls"].includes(k) && v !== undefined));
   return o.runs.filter(r => r.part === part).map(r => ({ ...r.settings, ...given, advisory: r.settings.advisory === true || o.advisory }));
 }
 
