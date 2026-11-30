@@ -97,7 +97,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
 - **Rules are written for any project.** The projects that take the core differ in what they build (a game, a program
   people rely on at work), where they are built (the cloud, the owner's own computer), who can read them (anyone, the
   owner alone) and how they release (every merge, a tagged build). A rule reads true in each, what differs is a slot,
-  and what holds for one kind alone goes in a module of its own. `scripts/general.mjs` fails a word in the floor or the
+  and what holds for one kind alone goes in a module of its own once its lines earn one ("A fact earns a module of its
+  own by the measure"). `scripts/general.mjs` fails a word in the floor or the
   modules that fits only some (`scripts/general.json`); a word a project finds untrue for it joins that list in the PR
   that rewords it. The owner is never "he" or "his" in new text: the same check reads each line a PR adds under
   `archive/` and `reports/` for a gendered pronoun, a line quoted with `>` (the owner's own words) and a record moved

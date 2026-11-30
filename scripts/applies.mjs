@@ -116,7 +116,10 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   const every = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)])].sort();
   for (const f of every) add(`file ${f}`, [f]);
   add("every file", every);
-  for (const c of cases(every, read, tags, md)) out.push(caseLine(c));
+  // The cases over every file of the core's, a module a manifest leaves out among them: a file of a case's own counts
+  // as its own wherever it is taken.
+  const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
+  for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
   return { lines: out, untagged: [...untagged.keys()] };
 }
 
