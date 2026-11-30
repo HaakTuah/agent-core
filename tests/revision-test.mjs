@@ -28,6 +28,8 @@ const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.i
 const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
 ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was");
 ok(guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" }).GIT_CONFIG_KEY_0 === "core.fsmonitor" && guardedEnv({ GIT_CONFIG_COUNT: "-1" }).GIT_CONFIG_COUNT === "1", "a count out of its form, which git would refuse, is replaced");
+const handed = guardedEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=x'" }, ["-c", "a.b=it's"]);
+ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && handed.GIT_CONFIG_KEY_0 === "a.b" && !("GIT_CONFIG_PARAMETERS" in guardedEnv({})), "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end too, quoted as git reads them, and nowhere else");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
@@ -48,6 +50,7 @@ fs.rmSync(ran, { force: true });
 const env = guardedEnv({ ...base, ...caller });
 const listed = git(env, "ls-files");
 ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `ran without them: ${runs}; exit code with them: ${listed.status}`);
+ok(git(guardedEnv({ ...base, GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'" }), "config", "--get", "core.fsmonitor").stdout.trim() === "false", "the settings stand over the same key handed on as `git -c` hands it");
 ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller.GIT_CONFIG_VALUE_0, "and an address rewrite the caller set still holds");
 fs.rmSync(tmp, { recursive: true, force: true });
 
