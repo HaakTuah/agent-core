@@ -102,6 +102,13 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
     const checked = run(dir), wrote = run(dir, [".github/lint.json", "--write"]);
     ok([checked, wrote].every(x => x.code === 1 && /is no regular file inside the folder/u.test(x.text) && mended(x.text, { from: root })) && fs.readFileSync(away, "utf8") === JSON.stringify(merging),
       "a baseline that is a link out of the project fails with the reader's mend, and --write writes nothing through it", `${checked.text}\n${wrote.text}`);
+    const far = scratchDir("lint-far-"), linked = project();
+    give(linked, two);
+    fs.writeFileSync(path.join(linked, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: "out/lint-baseline.json", paths: ["scripts"] }));
+    fs.symlinkSync(far, path.join(linked, "out"));
+    const through = run(linked, [".github/lint.json", "--write"]);
+    ok(through.code === 1 && /leads out of the project/u.test(through.text) && mended(through.text, { from: root }) && !fs.existsSync(path.join(far, "lint-baseline.json")),
+      "--write writes no new baseline under a folder that is a link out of the project", through.text);
   }
 }
 

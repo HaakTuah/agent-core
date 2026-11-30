@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atCommit } from "./choices-check.mjs";
 import { guard } from "./mend.mjs";
-import { inProject, logged, parseBounded } from "./guards.mjs";
+import { inProject, leadsOut, logged, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
@@ -115,6 +115,8 @@ function baselineOf(root, file) {
 function written(root, c, file, now, report) {
   const then = baselineOf(root, file), worse = then ? above(now, then) : [];
   if (worse.length) fail(`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
+  // (where none stands yet, a folder on its way may still be a link out of the project, which nothing is written through)
+  if (leadsOut(root, file)) fail(`${c.baseline} is not written: its path leads out of the project. Mend: make each folder on its way a folder of the project's own, not a link`);
   fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
   return [`${c.baseline} written: ${Object.values(now).reduce((s, r) => s + Object.keys(r).length, 0)} counts, ${report.diagnostics.length} findings`];
 }

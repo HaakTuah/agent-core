@@ -146,14 +146,14 @@ class Lexer {
   }
 
   // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
-  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`), a keyword, or the ) that closes a condition
-  // (`if (x) /a/.test(y)`). Given `division`, a / where a value may stand before it is read as division: after a },
-  // which ends a block or an object, a condition's ), or of, yield or await, which may be names; so that a reader
-  // that must miss nothing reads a file both ways.
+  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`), a keyword not taken as a member (`o.in / 2`), or
+  // the ) that closes a condition (`if (x) /a/.test(y)`). Given `division`, a / where a value may stand before it is
+  // read as division: after a }, which ends a block or an object, a condition's ), or of, yield or await, which may be
+  // names; so that a reader that must miss nothing reads a file both ways.
   regexHere() {
     const prev = this.prev;
     if (this.postfix() || (this.division && this.unsure())) return false;
-    return !prev || this.opened || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v));
+    return !prev || this.opened || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v) && !this.member());
   }
 
   // Whether the signs before the / end in ++ or --, which JavaScript reads two at a time from the first: a run of
@@ -165,6 +165,8 @@ class Lexer {
     for (let k = this.out.length - 2; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && this.out[k].at === this.out[k + 1].at - 1; k--) run++;
     return run % 2 === 0;
   }
+  // Whether the name before the / is a member, taken after a . (`o.delete`, `o?.in`): a name, never a keyword.
+  member() { const before = this.out.at(-2); return before?.t === "punct" && before.v === "."; }
   unsure() {
     const prev = this.prev;
     return !this.opened && ((prev?.t === "punct" && (prev.v === "}" || (prev.v === ")" && prev.condition))) || (prev?.t === "id" && MAYBE_NAMES.has(prev.v)));

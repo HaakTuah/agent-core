@@ -81,8 +81,8 @@ const inTemplate = tokens("const s = `${/a\\/b/u.test(x) ? 1 : 2}`, d = `${a}` /
 ok(same(inTemplate.filter(t => t.t === "regex").map(t => t.v), ["/a\\/b/u"]) && !inTemplate.some(t => t.t === "punct" && t.v === "\\"),
   "a / just inside a template's ${ starts a regular expression, read whole; one after the template is a sign");
 const regexes = (text, division) => tokens(text, false, { division }).filter(t => t.t === "regex").map(t => t.v);
-ok(same(regexes("n++ / f(x) / 2; m-- / 3 / 1; a+++/x/.source;"), ["/x/"]) && same(regexes("x = {} / f(y) / 2;"), ["/ f(y) /"]) && same(regexes("x = {} / f(y) / 2; if (a) /b/.test(c);", true), []),
-  "a / after a postfix ++ or -- divides, a third + no; given division, one after a }, a condition's ) or a name that may be one divides too, the other reading");
+ok(same(regexes("n++ / f(x) / 2; m-- / 3 / 1; a+++/x/.source;"), ["/x/"]) && same(regexes("x = {} / f(y) / 2;"), ["/ f(y) /"]) && same(regexes("o.delete / f(y) / 2; o?.in / 3 / 1; return /z/;"), ["/z/"]) && same(regexes("x = {} / f(y) / 2; if (a) /b/.test(c);", true), []),
+  "a / after a postfix ++ or -- or a keyword taken as a member divides, a third + no; given division, one after a }, a condition's ) or a name that may be one divides too, the other reading");
 const deepTemplate = `const x = ${"`${".repeat(3000)}1${"}`".repeat(3000)};\n`, deepJsx = `const x = ${"<a>".repeat(3000)}${"</a>".repeat(3000)};\n`;
 ok(tokens(deepTemplate).lost && tokens(deepJsx, true).lost, "a template or an element nested past the reader's limit loses the file, and overflows no stack");
 ok(same(functions(deepTemplate), []) && same(functions(deepJsx, "a.jsx"), []) && functions(`function f() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}}`)?.[0]?.depth === 20000,
