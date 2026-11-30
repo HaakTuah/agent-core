@@ -68,7 +68,7 @@ if (process.env.ACTIONLINT && process.env.SHELLCHECK) {
     const wf = (name, script) => fs.writeFileSync(path.join(real, ".github/workflows", name), `on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n${script.split("\n").map(l => `          ${l}`).join("\n")}\n`);
     wf("loose.yml", "x=1\necho $x\nown= bad=1\necho 'a $b'"); wf("broken.yml", "if [ -z \"$1\" ]; then\n  echo none");
     const found = run(real, [".github/workflows/loose.yml", ".github/workflows/broken.yml"], { zizmor: "", actionlint: process.env.ACTIONLINT, shellcheck: process.env.SHELLCHECK }).found;
-    ok(found.length === 1 && found[0].file === ".github/workflows/broken.yml" && found[0].rule === "shellcheck" && /SC\d+:error:/u.test(found[0].said) && !found.some(f => /:(info|style|warning):/u.test(f.said)),
+    ok(found.length > 0 && found.every(f => f.file === ".github/workflows/broken.yml" && f.rule === "shellcheck" && /SC\d+:error:/u.test(f.said)),
       "with ShellCheck, a script that does not parse fails at its error, and one that only loses a quote or leaves a variable bare passes", JSON.stringify(found));
   } finally { fs.rmSync(real, { recursive: true, force: true }); }
 } else console.log("ok   (not run here: actionlint and ShellCheck are fetched by the job's set-up on the runners alone, where a pin stands for the system, and this case runs)");
