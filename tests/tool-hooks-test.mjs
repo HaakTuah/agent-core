@@ -167,6 +167,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = stop(true);
   ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made, tracking nothing, from another remote's branch`, `${r.status} ${r.stdout} ${r.stderr}`);
   git(dir, "update-ref", "-d", "refs/remotes/other/side");
+  git(dir, "checkout", "-q", "--detach", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "a head set by hand");
+  git(dir, "-c", "core.logAllRefUpdates=false", "update-ref", "refs/remotes/origin/unlogged", "HEAD");
+  git(dir, "switch", "-q", "--no-track", "-c", "from-unlogged", "origin/unlogged");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made from a ref of origin's that keeps no log`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "update-ref", "-d", "refs/remotes/origin/unlogged");
   git(dir, "update-ref", "-d", "refs/remotes/origin/pr/5");
   git(dir, "fetch", "-q", "origin", "refs/pull/5/head:refs/remotes/origin/by-hand"); // (a pull request's head under a branch's name)
   git(dir, "switch", "-q", "--no-track", "-c", "from-hand", "origin/by-hand");
@@ -177,7 +184,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = stop();
   ok(r.status === 2 && /the quick check failed/.test(r.stderr), `${tool}: while on a branch of its own with work not yet on main, it is run`, `${r.status} ${r.stdout} ${r.stderr}`);
   git(dir, "checkout", "-q", "main");
-  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own", "from-pr", "from-hand", "from-other");
+  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own", "from-pr", "from-hand", "from-other", "from-unlogged");
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   r = stop(true);
   ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);

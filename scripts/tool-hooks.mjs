@@ -397,9 +397,12 @@ function madeHere(root, branch) {
 }
 
 // Whether a ref of origin's is one of its branches: a fetch mapping of origin's from refs/heads/ names it, and none from
-// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say); and its
-// log shows no fetch given a refspec or an address by hand (`git fetch origin refs/pull/5/head:refs/remotes/origin/x`).
+// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say; a mapping
+// of all, +refs/*:refs/remotes/origin/*, trusts none); and it has a log, which shows no fetch given a refspec or an
+// address by hand (`git fetch origin refs/pull/5/head:refs/remotes/origin/x`): a ref with none, logs turned off or the
+// ref set by hand, is not trusted.
 function originBranch(root, ref) {
+  if (git(root, ["reflog", "exists", ref]).status !== 0) return false;
   const maps = (git(root, ["config", "--get-all", "remote.origin.fetch"]).stdout ?? "").split("\n").map(l => /^\+?([^:]+):(.+)$/u.exec(l.trim())).filter(Boolean);
   const under = dst => dst.endsWith("*") ? ref.startsWith(dst.slice(0, -1)) : ref === dst;
   const log = (git(root, ["reflog", "show", "--format=%gs", ref, "--"]).stdout ?? "").split("\n");
@@ -447,7 +450,7 @@ function stop(input) {
   if (root === null) return;
   const session = sessionOf(input), dir = marks(root);
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
-  if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own (a detached head, or a branch of another remote, a fork's head read as data, say), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
+  if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own, as the hook can tell (a detached head, a branch of another remote's or one made from a fetched head, a fork's read as data; or a branch pushed where origin's fetch mapping is wider than its branches, or its refs keep no log), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
   const now = standing(root), ids = Object.fromEntries(["passed", "failed", "streak"].map(k => [k, `${k}-${hash(root, session)}`]));
   if (recordOf(dir, ids.passed) === now) return;
   if (recordOf(dir, ids.failed) === now) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails, and nothing changed since, so the stop hook let the reply end."); }
