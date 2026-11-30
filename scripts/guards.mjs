@@ -327,8 +327,9 @@ const wordStarts = (text, at, own) => {
 };
 // (whether the word from `start` to `end`, its letters all written right to left, ends a word and is marked by what
 // stands before it, past blanks, in a run the line shows right to left: the first letter before that is one of such a
-// script, digits and what is no letter passed over; at the text's start, where `ends`)
-function markedBefore(text, start, end, word, ends) {
+// script, digits and what is no letter passed over; at the text's start, where `ends`; `prior` gives, for a position,
+// where the letter nearest before it stands, -1 for none, worked out once for the text, so each word costs no rescan)
+function markedBefore(text, start, end, word, ends, prior) {
   const letters = [...word].filter(c => !COMBINING.test(c) && !SHOWS_AS_NOTHING.test(c));
   if (!letters.every(c => RTL.test(c)) || /^[\p{L}\p{N}]$/u.test(charAt(text, end))) return false;
   let i = backward(text, start, PAST);
@@ -339,8 +340,18 @@ function markedBefore(text, start, end, word, ends) {
     if (base > 0 && !BLANK.test(charBefore(text, base))) { i = base; c = charBefore(text, i); }
   }
   if (!marks(c, false, letters[0])) return false;
-  for (let j = i; j > 0; j -= charBefore(text, j).length) if (ANY_LETTER.test(charBefore(text, j))) return RTL.test(charBefore(text, j));
-  return false;
+  const at = prior()[i];
+  return at >= 0 && RTL.test(charAt(text, at));
+}
+// (for each position of the text, where the letter nearest before it starts, -1 for none, in one pass)
+function letterBefore(text) {
+  const prior = new Int32Array(text.length + 1).fill(-1);
+  for (let i = 0; i < text.length;) {
+    const c = charAt(text, i), next = i + c.length;
+    for (let k = i + 1; k <= next; k++) prior[k] = ANY_LETTER.test(c) ? i : prior[i];
+    i = next;
+  }
+  return prior;
 }
 // (the text as the word reads when shown: each character whose compatibility form is one ASCII letter, digit, "_" or
 // colon read as that one (a fullwidth or styled letter), each that shows as nothing, and each combining mark, left out,
@@ -364,7 +375,8 @@ function shadow(text) {
  *  written right to left that starts it, too, which a colon the check writes beside it may mark (unmarkedEnd()). */
 export function markers(text, ends = false) {
   const said = String(text), { read, at } = shadow(said), found = [];
-  let past = -1;
+  let past = -1, before = null;
+  const prior = () => (before ??= letterBefore(said));
   for (const m of read.matchAll(WORDS)) {
     const start = at ? at[m.index] : m.index, last = at ? at[m.index + m[1].length - 1] : m.index + 3;
     if (start < past || (start !== past && !wordStarts(said, start, OWN.test(m[1])))) continue;
@@ -372,7 +384,7 @@ export function markers(text, ends = false) {
     const latin = [...word].some(c => LATIN.test(c) || /^[A-Za-z]$/u.test(c.normalize("NFKC")));
     const next = forward(said, end, PAST), c = next < said.length ? charAt(said, next) : "";
     if (c ? marks(c, latin, charBefore(said, backward(said, end, ON_LETTER))) : ends) found.push([start, end]);
-    else if (markedBefore(said, start, end, word, ends)) found.push([start, end]);
+    else if (markedBefore(said, start, end, word, ends, prior)) found.push([start, end]);
     else continue;
     past = end;
   }

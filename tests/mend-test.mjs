@@ -121,6 +121,9 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a word in letters written right to left, after a colon in a run the line shows right to left, is a marker: counted, and shown quoted", turnedRun.map(asShown).join(" | "));
   ok(mendOf(`FAIL: x: ${rtl} y. Mend: ${own}`) === own && asShown(`x: ${rtl} y`) === `x: ${rtl} y` && mendOf(`FAIL: ${asShown(`${rtl} y`)}. Mend: ${own}`) === own,
     "after a colon the line shows left to right, it is none, and one that starts a shown text is quoted, as a colon the check writes may stand before it");
+  const between = `${cp(0x60C)} 1 `.repeat(500), carried = `${cp(0x60C)} ${rtl} ${cp(0x661)}`;
+  ok(mendOf(`FAIL: ${alef}${between}${carried}. Mend: ${own}`) === null && mendOf(`FAIL: x${between}${carried}. Mend: ${own}`) === own,
+    "the run is read from the letter nearest before the mark, however far back it stands: one written right to left makes the word a marker, one written left to right does not");
   const plain = ["\u0928\u092E\u0938\u094D\u0915\u093E\u0930 \u092A\u094D\u0930\u0927\u093E\u0928\u092E\u0902\u0924\u094D\u0930\u0940", "\u0645\u0644\u0641: \u062A\u062D\u0645\u064A\u0644 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A", "\u043F\u0440\u0438\u0432\u0435\u0442 \u043C\u0438\u0440, x", "m\u00F8te.md"].map(t => JSON.parse(`"${t}"`));
   ok(plain.every(t => asShown(t) === t), "words of other scripts with no marker, a vowel's sign on a letter among them, are shown as written", plain.map(asShown).join(" | "));
   ok(["xःᴍᴇɴᴅ: run x", "xઃМеnԁ: run x"].every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
