@@ -355,14 +355,14 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
 }
 
 // The `@path` lines of a text that Claude Code follows: none inside a fenced code block or an HTML comment, which it
-// skips, nor inside a code span that runs over lines (a decoy there must not mark a file loaded that Claude does not load).
+// skips, nor in a paragraph with a backtick in it, where a code span may run over lines (kept to a plain reading, so that a decoy there must not mark a file loaded that Claude does not load).
 function liveImports(text) {
-  const found = [], st = { fence: null, comment: false, span: 0 };
+  const found = [], st = { fence: null, comment: false, span: 0 }; // (span: a backtick stands in the paragraph so far)
   for (const line of text.split(/\r\n|\r|\n/u)) {
     if (skipped(st, line)) continue;
-    const m = st.span === 0 ? /^@(\S+)\s*$/u.exec(line) : null;
+    const m = st.span === 0 ? /^@([^\s`]+)\s*$/u.exec(line) : null;
     if (m) found.push(m[1]);
-    st.span = spanAfter(st.span, line);
+    if (line.includes("`")) st.span = 1;
   }
   return found;
 }
@@ -381,12 +381,6 @@ function skipped(st, line) {
 
 // Whether a line closes the fence `open`: a run of the same mark, as long, with nothing after it.
 const closesFence = (open, run, line) => Boolean(run) && run[0] === open[0] && run.length >= open.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""));
-
-// The code span a line leaves open (0: none): a run of backticks opens one and the next run of its length closes it.
-function spanAfter(span, line) {
-  for (const run of line.replace(/\\./gu, "").match(/`+/gu) ?? []) if (span === 0 || span === run.length) span = span === 0 ? run.length : 0;
-  return span;
-}
 
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
 // through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
