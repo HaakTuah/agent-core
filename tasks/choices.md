@@ -15,7 +15,7 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
   of the *report*, as any reading is. One that is hard to undo gets a record before it stands, written by the session
   that makes it, or that advises the owner on it, alike. It holds, in this order:
   - **criteria first:** before any option is named, what the project needs of the choice, drawn from its aims, with a
-    number wherever one can be had: its budget for speed, how long its tests may take, what tools can check in it
+    number wherever one can be had: its *speed budget*, how long its tests may take, what tools can check in it
     (types, boundaries, lints), what it costs to leave, its licence and upkeep, and how well agents work in it;
   - **a long list before the options** (#515): once the criteria stand, its writer searches, on the web too, and lists
     every candidate it finds, each kept or dropped in one line against a criterion it names; the options are those

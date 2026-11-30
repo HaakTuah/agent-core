@@ -42,10 +42,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
   `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
-  `done-when.md`; for what is released, saved or done with an error, `keeps-working.md`; for a project people use
-  through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a module by
-  its file's name, which stands once across the three folders. Until the second release after 16 November 2026 a file
-  at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+  `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for a project
+  people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
+  module by its file's name, which stands once across the three folders. Until the second release after 16 November
+  2026 a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
   core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
@@ -557,6 +557,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *test runners* | `hosted`, `self-hosted` or `local`, in backticks: where the project's tests run, the host's runners, a runner of the owner's own, or a session's or the owner's computer alone (`tasks/tests.md`, "The slow suites run once per batch, wherever they run") | read: from the project's workflows, the jobs on a pull request or a push that start a suite through the shape check, and the runner each takes (`scripts/runners.mjs`) |
 | *billed minutes* | `yes` or `no`, in backticks: whether the host bills the repository's runner minutes (`tasks/hosts.md`, "The merge line follows the host") | read: whether the repository is private (`scripts/merge-line.mjs`) |
 | *other builders*, *code reviewers*, *security reviewer* | rows of the *tools* table, "Builder", "Code reviewer" and "Security reviewer"; one still standing among the slots is read as that row | read: as the *tools* (`scripts/tools-read.mjs`) |
+| *speed budget* | what the project's users wait on, each with its number and the device it is measured on, and the command of its fixed run where the project has turned it on (`tasks/keeps-working.md`, "Speed has a budget that never gets worse") | choice: left out, none named, so nothing is measured |
 | *direction* | the file that holds what the project's screens are held to: who uses it, its main size, what each screen is for, its mood, its references, what it uses and never uses, where its system's values and its reference screen stand, and, for a screen read from across a room, its distance (`tasks/screens.md`, points 1, 2 and 10) | choice: left out, `docs/direction.md`, written before its first screen |
 | *screen sizes* | the sizes its screens are used at, in pixels, the smallest first, a screen read from across a room among them (`tasks/screens.md`, point 10) | choice: left out, 360, 768 and 1280 wide |
 | *accessibility floor* | the numbers of the accessibility floor where the project tightens one (`tasks/screens.md`, point 9) | choice: left out, the module's own |

@@ -1,7 +1,8 @@
 # What ships keeps working
 
-Read when a task changes what is released, what is saved or how an error is handled (#309): the kinds `release`,
-`saved-data` and `error`. A project that releases nothing people use has nothing here to act on.
+Read when a task changes what is released, what is saved, how an error is handled or how fast the product is (#309,
+#318): the kinds `release`, `saved-data`, `error` and `speed`. A project that releases nothing people use has nothing
+here to act on.
 
 - **Undo first.** By default, where a release breaks what worked, as its check after the release or a user's report
   shows, the builder who finds it puts back the last good version before any diagnosis, and says what was seen;
@@ -57,6 +58,29 @@ Read when a task changes what is released, what is saved or how an error is hand
   the user is told. The one condition that changes it: storage the platform writes whole, as a browser's is, which the
   project says in a line. Reason: a save cut short by a crash otherwise destroys both versions. Held by nothing yet
   (#1815).
+- **Speed has a budget that never gets worse** (#318). By default a project's *speed budget* names in numbers what its
+  users wait on, and the device each is measured on: for a game, the time of a frame and of a turn's computing; for a
+  program, its start and its commonest action; for a page, the defaults of `tasks/screens.md`, point 7; memory and the
+  download's size where users feel them. The numbers are first guesses, which use tunes, and whoever writes a need in
+  numbers for speed (`roles/shared/how-to-work.md`, "A need is stated in numbers where there is one") adds it there.
+  A fixed run measures them: a script the project runs on the same kind of machine, repeated until a change stands out
+  from noise, checking a count where one stands for the time (steps computed, bytes sent, frames dropped), since a
+  count does not vary with the machine; in the checks where the runner is steady enough, else as "A long measurement
+  runs outside the session" says (`tasks/tests.md`). Each number keeps a baseline, as "Never worse" keeps one
+  (`tasks/code-shape.md`). The trigger is a pull request whose run shows a number worse beyond its noise: its builder
+  mends it there, or names in the description the number, by how much and why. The one condition that changes it:
+  until the project turns its fixed run on, nothing is measured. It does not mean a budget for what no one waits on, a
+  job the host bills added by the core, a tool the core names, or numbers in the core beyond a page's defaults. Reason:
+  without a budget, slowness arrives a little with each change, and only the owner at play notices it. Held by
+  nothing yet (#1840).
+- **An optimisation shows its numbers, measured first** (#318). By default the plain version of the code stays. The
+  trigger is a pull request made for speed, its issue labelled `speed`: its builder finds the slow spot by measuring
+  where the time goes, never by guessing, and the description gives a table of the fixed run's numbers before and
+  after, with the proof that behaviour is unchanged: the tests, and for a game "Same seed, same game"
+  (`tasks/game-design.md`). The one condition that changes it: where no number of the *speed budget* is at risk, no
+  change is made for speed. It does not mean a measure asked of a change made for anything else. Reason: a change made
+  "for speed" can merge having made nothing faster, and code tuned where nothing was at risk is harder to read for no
+  gain. Held by nothing yet (#1840).
 
 Kept out, for a project to choose as a rule of its own: releasing to a share of users first, switches that turn
 features on and off, targets for uptime, anyone on call and reports a program sends home by itself.

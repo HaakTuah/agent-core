@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: Speed has a budget that never gets worse",
+  "behind": ["#318"],
+  "number": "correction: does not work; outcome: fast"
+}
