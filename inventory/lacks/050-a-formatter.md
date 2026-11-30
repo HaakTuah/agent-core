@@ -10,7 +10,9 @@
   (22 November 2026), a file changed by the formatter alone in a pull request of its own first, is one pull request
   that holds the formatter's changes and no other change (the stand-in's reading, sure), not one for each file.
   **Taken: oxfmt, on its defaults** (the smallest diff of the three, from the maker of the linter taken above, so its
-  program installs as the linter's does; unsure, a reading of the measure, not the owner's word). Its adoption is two
-  pull requests after this one, each a line of its own: first the one that holds oxfmt's changes alone, then the one
+  program installs as the linter's does; unsure, a reading of the measure, not the owner's word; it is 0.x, so a version
+  that changes its style makes the check fail most files and is mended in a pull request of its own that holds the
+  formatter's changes alone, which the versions workflow's update is then to say). Its adoption is two
+  pull requests after this one, each a point of #1758: first the one that holds oxfmt's changes alone, then the one
   that installs it, writes its config and turns the check on, which fails a file it would change. Every open lane's
   files meet the first, so it is merged at a moment the orchestrator picks, with the other lanes brought up to date.

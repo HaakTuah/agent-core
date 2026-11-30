@@ -29,7 +29,8 @@ import { started } from "./started.mjs";
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
 // (the core's own repository holds tests/ beside its scripts; a copy of the core holds none, whatever folder it stands in)
-const isCore = fs.existsSync(fileURLToPath(new URL("../tests", import.meta.url)));
+export const isCoreAt = url => fs.existsSync(fileURLToPath(new URL("../tests", url)));
+const isCore = isCoreAt(import.meta.url);
 const FIELDS = ["tool", "oxlintrc", "baseline", "paths"];
 
 /** The findings of oxlint's JSON report as { file: { rule: [line, ...] } }, each file's path with "/" between its parts. */
@@ -96,7 +97,7 @@ export function run(root, c) {
  *  `from` is no commit here, since the comparison could not be made. */
 export function baselineAt(root, c, from) {
   const text = atCommit(from, c.baseline, root);
-  if (text === undefined) fail(`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch it (git fetch --depth=1 origin ${from}), then run this check again`);
+  if (text === undefined) fail(`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch that branch as the workflow does (git fetch --no-tags --depth=1 origin "+refs/heads/${from.replace(/^origin\//u, "")}:refs/remotes/origin/${from.replace(/^origin\//u, "")}"), then run this check again`);
   if (typeof text !== "string") return null;
   try { return parseBounded(text); } catch { return null; }
 }

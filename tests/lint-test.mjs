@@ -11,7 +11,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { above, check, counted, found, lint, paid } from "../scripts/lint.mjs";
+import { above, check, counted, found, isCoreAt, lint, paid } from "../scripts/lint.mjs";
+import { pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 let count = 0, failed = 0;
@@ -86,6 +87,11 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   ok(r.out?.length === 1, "a baseline no larger than it passes", r.failed);
   r = check(dir, config, { from: "main", at: () => null });
   ok(r.length === 1, "a branch that holds no baseline of its own asks nothing of this one");
+  give(dir, [two[0]]);
+  r = check(dir, config, { write: true, from: "main", at });
+  ok(r[0].startsWith(".github/lint-baseline.json written") && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 1, "--write with a base given lowers the baseline as it does without one");
+  give(dir, two);
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(merging));
   r = (() => { try { return check(dir, config, { from: "no-such-branch" }); } catch (e) { return { failed: `FAIL: ${e.message}` }; } })();
   ok(/no-such-branch is no commit here/u.test(r.failed) && mended(r.failed, { from: root }), "a base that is no commit here fails, saying how to fetch it, never passing the comparison unread", r.failed ?? r);
   fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), "[1]");
@@ -99,7 +105,9 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   ok(r.code === 1 && /the linter read nothing: oxlint is not installed in tests\/lint\//u.test(r.text) && /node scripts\/install\.mjs lint/u.test(r.text) && mended(r.text, { from: root }), "in the core, a linter that is not installed fails, saying how to install it", r.text);
   const own = project({ installed: false });
   r = lint([".github/lint.json"], { root: own, env: {}, own: false });
-  ok(r.code === 0 && /did not run/u.test(r.out.join("\n")), "a copy run from a project that has its own tests/ still passes, saying it did not run: it reads where it stands, not the project's folders");
+  ok(r.code === 0 && /did not run/u.test(r.out.join("\n")), "given own false, a project that has its own tests/ still passes, saying it did not run");
+  const placed = tests => { const d = scratchDir("lint-place-"); fs.mkdirSync(path.join(d, "scripts")); if (tests) fs.mkdirSync(path.join(d, "tests")); return pathToFileURL(path.join(d, "scripts", "lint.mjs")); };
+  ok(isCoreAt(placed(true)) && !isCoreAt(placed(false)), "the script is the core's where tests/ stands beside its scripts folder, a copy's where none does, wherever it is run from");
   const copy = project({ tests: false, installed: false });
   r = run(copy);
   ok(r.code === 0 && /the linter did not run, and decides nothing: oxlint is not installed/u.test(r.text), "in a copy, which holds no linter, it says it did not run and passes", r.text);
