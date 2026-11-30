@@ -12,16 +12,16 @@
 // its notes and an inbox file through git, never followed as a link; its own test, done-when-test.mjs. Git, gh and
 // Node's own modules.
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import { OWNER } from "./core-address.mjs";
 import { leftOut, asked as toRead, whole } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText } from "./own-read.mjs";
 
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
 // The most items one pull request may queue or close, each read with a call or a few: a handful in practice.
 export const MOST = 12;
-export const CURRENT = parseBounded(fs.readFileSync(new URL("./labels.json", import.meta.url), "utf8")).headings.current;
+export const CURRENT = parseBounded(coreText("scripts/labels.json")).headings.current;
 const SHAPE = /^(When|While|If)\b/u, PROOFS = /^(?:a test|a check|a picture|"?the owner tries this)/iu;
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
 // (each line read by steps of its own, with no pattern that backtracks: a description of any shape, which anyone who

@@ -21,6 +21,7 @@ import { counted } from "./file-size.mjs";
 import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 import { REVISION, SAFE } from "./revision.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -78,7 +79,7 @@ export function tree(rev = null, root = ROOT) {
   if (!rev) {
     const real = fs.realpathSync.native(root);
     const own = (f, kind) => { try { const p = path.join(root, f); if (fs.realpathSync.native(p) !== path.join(real, f)) return null; const st = fs.statSync(p); return st[kind]() ? st : null; } catch { return null; } };
-    load = f => { const st = own(f, "isFile"); if (!st) return null; if (st.size > LIMITS.bytes) return { size: st.size }; try { return { buffer: fs.readFileSync(path.join(root, f)) }; } catch { return null; } };
+    load = f => { const st = own(f, "isFile"); if (!st) return null; if (st.size > LIMITS.bytes) return { size: st.size }; const buffer = ownText(path.join(root, f), { root, bytes: true, bound: LIMITS.bytes }); return buffer && { buffer }; };
     list = folder => { if (!inside(folder) || !own(folder, "isDirectory")) return []; try { return fs.readdirSync(path.join(root, folder)).filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`).filter(f => own(f, "isFile")); } catch { return []; } };
   } else {
     load = f => { let b; try { b = git(["show", `${rev}:${f}`], "buffer"); } catch { return null; } return b.length > LIMITS.bytes ? { size: b.length } : { buffer: b }; };
@@ -183,7 +184,7 @@ export function neverNeeded(body) {
 export function conditions(base, head, body = "") {
   const { added, gone } = cuts(base, head);
   if (!added.length && !gone.length) return { cut: false, failures: [] };
-  const never = neverNeeded(body), list = fs => fs.map(shown).join(", ");
+  const never = neverNeeded(body), list = names => names.map(shown).join(", ");
   const failures = [];
   const how = `${added.length ? `adds ${list(added)}, holding text the base's files held` : ""}${added.length && gone.length ? ", and " : ""}${gone.length ? `takes out ${list(gone)}, its text standing in another` : ""}`;
   if (head.sum >= base.sum) failures.push(`this pull request ${how}, a cut or a join, and the total read does not go down: ${kb(base.sum)} before, ${kb(head.sum)} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);

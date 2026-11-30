@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { WORKFLOW } from "./tests-parts.mjs";
 import { MAP, TEST as RUNS, TESTS, partsCarried, problems, readMap, runIn } from "./tests-run.mjs";
 
@@ -36,7 +37,7 @@ export function unnamed(text, files, runner = runsRunner(text)) {
 export function report(root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) {
   let text, files;
   try {
-    text = fs.readFileSync(path.join(root, WORKFLOW), "utf8");
+    text = readOwn(path.join(root, WORKFLOW), { root });
     files = fs.readdirSync(path.join(root, TESTS));
   } catch (e) {
     return { status: 1, out: [], err: [`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
@@ -44,7 +45,7 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
   const runner = runsRunner(text), err = [];
   if (runner) {
     let mapText = null;
-    try { mapText = fs.readFileSync(path.join(root, MAP), "utf8"); } catch (e) { err.push(`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
+    try { mapText = readOwn(path.join(root, MAP), { root }); } catch (e) { err.push(`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
     const map = mapText === null ? null : readMap(mapText), carried = partsCarried(text);
     if (map?.refused) err.push(`FAIL: ${map.refused}`);
     else if (map && !carried) err.push(`FAIL: ${WORKFLOW}: the parts its suites carry on a pull request could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '<their list>' || ...) }}", as main's is`);

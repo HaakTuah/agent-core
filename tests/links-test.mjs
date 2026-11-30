@@ -22,7 +22,7 @@ ok(target(url("docs/a b.md"), root) === "docs/a b.md" && target(`${url("b.md")}#
   && target(pathToFileURL(path.resolve("/elsewhere/c.md")).href, root) === null && target("https://example.invalid/x", root) === undefined && target("mailto:a@example.invalid", root) === undefined,
   "a link lychee wrote leads to its path from the project's root, its heading and query aside; one out of the project is null; a web or mail address is not the core's to read");
 ok(reported(JSON.stringify({ error_map: { [url("..x.md")]: [{ url: url("b.md#x"), status: "fragment" }] } }), { root, text: String })?.[0]?.file === "..x.md", "a name led by two dots is inside");
-ok(readable(Buffer.from("plain text, æøå\n")) && !readable(Buffer.from([0x53, 0xff, 0xfe, 0x0a])), "a file that is no UTF-8 is one lychee reads nothing of");
+ok(readable(Buffer.from("plain text, æøå\n")) && !readable(Buffer.from([0x53, 0xff, 0xfe, 0x0a])) && readable(null) === false, "a file that is no UTF-8, or one the reader refused, is one lychee reads nothing of");
 const text = f => ({ "a.md": "# A\n\nSee [b](b.md#gone) and [u](untracked.md).\n\nAnd [o](../outside.md).\n" })[f];
 const dump = [`${url("b.md")}#gone`, url("untracked.md"), pathToFileURL(path.resolve("/outside.md")).href, "https://example.invalid/x", url("docs/")].join("\n");
 const at = { root, tracked: new Set(["a.md", "b.md", "docs/x.md"]), folders: new Set(["docs/"]), text };
@@ -69,7 +69,7 @@ console.log(JSON.stringify({ error_map: errors })); process.exit(Object.keys(err
 `;
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const s of ["pointers.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "core-path.mjs", "revision.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
+  for (const s of ["pointers.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "core-address.mjs", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(here, s), path.join(core, "scripts", s));
   for (const s of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", s), path.join(core, ".packages", s), { recursive: true });
 };
 const AGENTS = "# A project\n\n## Where things are\n\nIts rules: `SECURITY.md`, and [the developing notes](docs/developing.md#running-it).\n";
@@ -151,6 +151,16 @@ if (process.platform !== "win32") {
       got = checkRules({ program: STANDIN, rules: ["AGENTS.md"], tracked, folders: new Set(["guide/"]), text: f => fs.readFileSync(f, "utf8"), base: execFileSync("git", ["rev-parse", "HEAD"], { cwd: three, encoding: "utf8" }).trim() });
       ok(!got.unread && got.fails.length === 0 && got.notes.some(n => /docs\/README\.md#gone .*as on the base/.test(n)), "a heading the base held, in a file under a linked folder that is no rule file, is noted, never failed as new", JSON.stringify(got));
     } finally { process.chdir(back); fs.rmSync(three, { recursive: true, force: true }); }
+    // (a rule file the reader refuses, a link out of the project or one past its mebibyte, is left out of what lychee is
+    // given, to the core's own reading, never thrown on)
+    const four = fs.realpathSync(scratchDir("links-test-refused-")), away = scratchDir("links-test-away-");
+    try {
+      fs.writeFileSync(path.join(four, "AGENTS.md"), "# A\n"); fs.writeFileSync(path.join(four, "HUGE.md"), "x".repeat((1 << 20) + 1));
+      fs.writeFileSync(path.join(away, "far.md"), "# Far\n"); fs.symlinkSync(path.join(away, "far.md"), path.join(four, "OUT.md"));
+      process.chdir(four);
+      const rules = ["AGENTS.md", "OUT.md", "HUGE.md"], got = checkRules({ program: STANDIN, rules, tracked: new Set(rules), folders: new Set(), text: f => fs.readFileSync(f, "utf8"), base: "" });
+      ok(JSON.stringify(got.read) === JSON.stringify(["AGENTS.md"]), "a rule file the reader refuses, a link out of the project or one past its bound, is not given to lychee, and nothing throws", JSON.stringify(got));
+    } finally { process.chdir(back); for (const d of [four, away]) fs.rmSync(d, { recursive: true, force: true }); }
   } finally { for (const d of [two, tools]) fs.rmSync(d, { recursive: true, force: true }); }
 }
 // (the base's files written from git's own blobs: a tree that names "..", a link inside the project and one out of it, a

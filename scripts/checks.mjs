@@ -30,7 +30,9 @@
 //   node core/scripts/checks.mjs [copies] [description] [signatures | nuget] [--base <commit, or origin/<branch>>]
 //        [--copies <config>] [--sizes <marks>] [--description <file>] [--parts <headings, |-separated>]
 //        [--signatures <folder of package-lock.json>] [--nuget <licence config>] [--advisory] [--own-repository]
+//        [--from-calls]
 //
+// --from-calls runs only the parts named, each with the inputs the project's calls give it, as with no part named.
 // --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
 // of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
 // restore (ownCode, below).
@@ -45,12 +47,13 @@ import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
 const OPTIONS = ["--base", "--copies", "--sizes", "--description", "--parts", "--signatures", "--nuget"];
-const FLAGS = ["--advisory", "--own-repository"];
+const FLAGS = ["--advisory", "--own-repository", "--from-calls"];
 // The checks of the part "copies", in the order its workflow ran them: each its step's name, its script, its argument
 // (an option's name) and the variable that gives it the base.
 export const COPIES = [
@@ -76,7 +79,7 @@ function main() {
   catch { fail("this folder is in no git repository.", "run it from the project's root, in its clone."); }
   process.chdir(root);
   const o = options(process.argv.slice(2));
-  if (!o.parts.length) Object.assign(o, fromCalls(root, o));
+  if (!o.parts.length || o.fromCalls) Object.assign(o, fromCalls(root, o));
   const coreAt = copyAt(root);
   const temp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "core-checks-"));
   const results = [];
@@ -113,7 +116,7 @@ export function options(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (PARTS.includes(a)) { if (!o.parts.includes(a)) o.parts.push(a); continue; }
-    if (FLAGS.includes(a)) { o[a === "--advisory" ? "advisory" : "ownRepository"] = true; continue; }
+    if (FLAGS.includes(a)) { o[{ "--advisory": "advisory", "--own-repository": "ownRepository" }[a] ?? "fromCalls"] = true; continue; }
     if (!OPTIONS.includes(a)) fail(`${a} is no part or option of this script.`, `name a part (${PARTS.join(", ")}) or an option the usage line at the top of scripts/checks.mjs shows.`);
     if (i + 1 >= args.length) fail(`${a} is given no value.`, "give it one, as the usage line at the top of scripts/checks.mjs shows.");
     o[a === "--parts" ? "headings" : a.slice(2)] = args[++i];
@@ -124,8 +127,8 @@ export function options(args) {
 // Each part named with what it runs with: both package checks, or one with nothing to run it with, fails.
 const NEED = { copies: ["copies", "sizes"], signatures: ["signatures"], nuget: ["nuget"] };
 function checked(o) {
-  for (const part of o.parts) for (const opt of NEED[part] ?? []) if (!o[opt]) fail(`the part ${part} is named without --${opt}.`, `give --${opt}, as the project's call to the core gives its input ${opt}.`);
-  if (o.parts.includes("description") && o.description === undefined && process.env.PR_BODY === undefined) fail("the part description is named with no description to read.", "give --description <a file that holds the pull request's description>.");
+  for (const part of o.fromCalls ? [] : o.parts) for (const opt of NEED[part] ?? []) if (!o[opt]) fail(`the part ${part} is named without --${opt}.`, `give --${opt}, as the project's call to the core gives its input ${opt}.`);
+  if (!o.fromCalls && o.parts.includes("description") && o.description === undefined && process.env.PR_BODY === undefined) fail("the part description is named with no description to read.", "give --description <a file that holds the pull request's description>.");
   return o;
 }
 
@@ -143,7 +146,7 @@ const FROM = {
 function callsHere(root) {
   const dir = path.join(root, ".github/workflows");
   const call = new RegExp(`^${CORE.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/\\.github/workflows/(core|copies|pr-description|signatures|nuget)\\.ya?ml@`, "i");
-  const read = f => { try { return parseYaml(fs.readFileSync(path.join(dir, f), "utf8")); } catch { return null; } };
+  const read = f => { try { return parseYaml(readOwn(path.join(dir, f), { root })); } catch { return null; } };
   return (fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f)) : []).flatMap(f => Object.values(read(f)?.jobs ?? {}))
     .map(job => [call.exec(String(job?.uses ?? ""))?.[1]?.toLowerCase(), job?.with ?? {}]).filter(([which]) => which);
 }
@@ -158,8 +161,8 @@ export function fromCalls(root, given) {
     const set = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, k === "advisory" ? v === true : String(v)]));
     if (!runs.some(r => r.part === part && JSON.stringify(r.settings) === JSON.stringify(set))) runs.push({ part, settings: set });
   }
-  if (!runs.length) fail("no part is named, and the project calls none of the core's workflows these parts run.", `name a part (${PARTS.join(", ")}) with its options, as the usage line at the top of scripts/checks.mjs shows.`);
-  let parts = [...new Set(runs.map(r => r.part))];
+  if (!runs.length) fail(`${given.fromCalls ? "the parts take their inputs from the project's calls" : "no part is named"}, and the project calls none of the core's workflows these parts run.`, `name a part (${PARTS.join(", ")}) with its options, as the usage line at the top of scripts/checks.mjs shows.`);
+  let parts = chosen(runs, given);
   // (the description, by hand, only where one is given)
   if (given.description === undefined && process.env.PR_BODY === undefined) {
     parts = parts.filter(p => p !== "description");
@@ -168,11 +171,20 @@ export function fromCalls(root, given) {
   return { parts, runs };
 }
 
+// The parts the calls run: given --from-calls with parts named, only those, each with the calls' inputs, a part no call
+// runs said so.
+function chosen(runs, given) {
+  const all = [...new Set(runs.map(r => r.part))];
+  if (!given.fromCalls || !given.parts.length) return all;
+  for (const p of given.parts.filter(n => !all.includes(n))) console.log(`note the part ${p} is not run: none of the project's calls to the core's workflows runs it`);
+  return all.filter(p => given.parts.includes(p));
+}
+
 // The settings a part runs with, once for each call that runs it: the project's calls' (fromCalls), each with what the
 // command line gives over it; or, where parts are named on the command line, that line's alone.
 function runsOf(o, part) {
   if (!o.runs) return [{}];
-  const given = Object.fromEntries(Object.entries(o).filter(([k, v]) => !["parts", "runs", "advisory"].includes(k) && v !== undefined));
+  const given = Object.fromEntries(Object.entries(o).filter(([k, v]) => !["parts", "runs", "advisory", "fromCalls"].includes(k) && v !== undefined));
   return o.runs.filter(r => r.part === part).map(r => ({ ...r.settings, ...given, advisory: r.settings.advisory === true || o.advisory }));
 }
 
@@ -289,7 +301,7 @@ const RUN = {
   description(o, { coreAt, check }) {
     let body = process.env.PR_BODY;
     if (o.description !== undefined) {
-      try { body = fs.readFileSync(o.description, "utf8"); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
+      try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
     const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || new Date().toISOString(), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
@@ -323,7 +335,7 @@ const RUN = {
       BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
       NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
     if (!looked) return;
-    const said = Object.fromEntries(fs.readFileSync(output, "utf8").split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+    const said = Object.fromEntries(readOwn(output, { root: temp }).split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
     if (said.run === "false") return;
     // (a restore runs the pull request's own build files: none runs unless the code is proven the repository's own)
     if (!own) { check("Is the code the repository's own, so a restore may run its build files?", () => { console.log(`FAIL ${NOT_OWN}`); return false; }); return; }
@@ -389,7 +401,8 @@ export function ownCode(o, env = process.env) {
   if (env.GITHUB_ACTIONS !== "true") return o.ownRepository === true;
   if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) return false;
   let event;
-  try { event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")); } catch { return false; }
+  // (the host's event file, read where it stands, within 64 mebibytes: a push's event lists its commits, so it can be large)
+  try { event = JSON.parse(readOwn(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH), bound: 64 * MIB })); } catch { return false; }
   if (event === null || typeof event !== "object") return false;
   if (OWN_EVENTS.includes(env.GITHUB_EVENT_NAME)) return true;
   const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;

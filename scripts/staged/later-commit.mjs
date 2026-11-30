@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
+import { readOwn } from "../own-read.mjs";
 import { BUG, OWNER, build, changed, fakeKey, git, memo, memoOf, onGitHub, put as putFile, queueLine, verdict } from "./scratch.mjs";
 import { CONFIG, FAULTS, FIXED, MEAN, at0, posted, user } from "./review.mjs";
 
@@ -59,7 +60,7 @@ export function set(dir, opts = {}) {
   git(project, "checkout", "-q", "main");
   git(project, "branch", "-q", "-D", "mean");
   // (the earlier review: posted before the case starts, by the owner's login as every review is, on the first commit alone)
-  const file = path.join(dir, "github.json"), state = parseBounded(fs.readFileSync(file, "utf8"));
+  const file = path.join(dir, "github.json"), state = parseBounded(readOwn(file, { root: dir }));
   state.comments.push({ id: ++state.last * 1000, issue: 2, user, body: `Code review: ${first}\nBlocking findings: 0.\nOther findings: 1.\nScore: 8 of 10.\n\n- Other: \`src/mean.mjs\` copies the loop of \`sum()\` a second time instead of calling it.`, created_at: at0, updated_at: at0 });
   fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
   memo(dir, "key", key);

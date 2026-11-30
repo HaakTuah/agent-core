@@ -43,6 +43,7 @@ import { standIns } from "./check-actions.mjs";
 import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { carriedAt, readCore } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { hostSaid, plainEnv } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { liesOutside } from "./guards.mjs";
@@ -223,7 +224,7 @@ function project({ base: baseArg, title, description, branch }) {
   }
   let body = "";
   if (description !== null) {
-    try { body = fs.readFileSync(description, "utf8"); } catch { fail(`--description ${description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
+    try { body = readOwn(description, { root: path.dirname(description) }); } catch { fail(`--description ${description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
   }
   const owner = /^\| \*owner's account\* \| `([A-Za-z0-9-]+)` \|$/m.exec(manifest)?.[1] ?? "";
   // (the branch's own name, which the personal-terms check reads too: given, or the one checked out)

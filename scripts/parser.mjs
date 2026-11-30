@@ -13,9 +13,10 @@
 // check's readers, pays nothing for it: in a worker thread of its own (parser-worker.mjs), which the reader's call
 // waits on, so that the readers stay synchronous as the scripts that call them are. Node's own modules, and the
 // installed packages.
-import fs from "node:fs";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { MessageChannel, Worker, receiveMessageOnPort } from "node:worker_threads";
+import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
 
 // Each language read, by the name a reader asks for, and its grammar's package and file.
@@ -29,7 +30,8 @@ const GRAMMARS = {
 // answering, or, in a project's own job, its install failing where the copy ran it (#1093, point 1): its reader then
 // reads no file of it, and the check that runs it says so as a warning, failing nothing by that alone (#654, point 4).
 export const unreachedFor = language => ["web-tree-sitter", GRAMMARS[language][0]].some(unreached);
-const bytes = (name, rel) => fs.readFileSync(installedFile(name, rel));
+// (a file at the top of its package's folder, read inside that folder, at most 64 mebibytes, since a grammar is several)
+const bytes = (name, rel) => { const file = installedFile(name, rel); return readOwn(file, { root: path.dirname(file), bytes: true, bound: 64 * MIB }); };
 // (how long a call waits on the worker: a file the parser takes longer on is one its reader cannot follow)
 const WAIT = 120000;
 

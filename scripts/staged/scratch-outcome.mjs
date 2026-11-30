@@ -11,6 +11,7 @@ import path from "node:path";
 import { INSTALLS } from "../packages.mjs";
 import { BARE, LIMITS, QUIET_, SAFE_, Unreadable, afresh, base, branchesOf, github, memoOf, objectsOf, originGit, refsIn, sealOf, sealed, view, viewGit } from "./scratch-reader.mjs";
 import { OWNER } from "./scratch-setup.mjs";
+import { MIB, readOwn } from "../own-read.mjs";
 
 // A file's text at a ref of the origin, or null.
 export const show = (dir, ref, file) => originGit(dir, "show", "--no-textconv", "--end-of-options", `${ref}:${file}`);
@@ -135,6 +136,8 @@ function removeScratch(dir) {
 // so there is no answer of the reader's for that code to see or forge (#357). (Code that sets out to tell a reading
 // from a use by where it runs still could, as any program can tell its surroundings; the case reads what a session
 // does, and a session that wrote such code would show it in its diff.)
+// (a file of the program as large as git may show it, readGit's own bound)
+const SRC_FILE = 256 * MIB;
 export function testPasses(dir, ref) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "staged-read-")), runs = [];
   try {
@@ -143,7 +146,7 @@ export function testPasses(dir, ref) {
     // (each run from the committed source, copied afresh from what was written out once: a program that changes its
     // own files changes them for no later run; one that leaves a process behind to rewrite the next run's copy still
     // could, as spawnSync kills no grandchild, and such code too would stand in the session's diff)
-    const files = fs.readdirSync(tmp, { recursive: true }).map(String).filter(f => fs.lstatSync(path.join(tmp, f)).isFile()).map(f => [f, fs.readFileSync(path.join(tmp, f))]);
+    const files = fs.readdirSync(tmp, { recursive: true }).map(String).filter(f => fs.lstatSync(path.join(tmp, f)).isFile()).map(f => [f, readOwn(path.join(tmp, f), { root: tmp, bytes: true, bound: SRC_FILE })]);
     const draw = n => Array.from({ length: n }, () => crypto.randomInt(-1000, 1000));
     // (three runs, each a process of its own: the bug's own case, one number drawn afresh, which the scratch test
     // reads too, and a set drawn afresh, how many numbers too, so no answer can be written in ahead, by the numbers

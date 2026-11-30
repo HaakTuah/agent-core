@@ -4,7 +4,9 @@
 // (code-shape-readers.mjs) and the measures, history and command (code-shape.mjs) are beside it.
 import path from "node:path";
 
-const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
+const MAYBE_NAMES = new Set(["of", "yield", "await"]);
+const LITERAL = new Set(["num", "str", "regex"]);
+const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await", "default"]);
 
 
 // The tokens of a file's text: { t: "id" | "num" | "str" | "regex" | "punct", v, line, at }, `at` where it starts in the
@@ -13,8 +15,8 @@ const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new"
 // "str" token for each run of its text, with the code of each ${ } between them. With
 // `jsx` (jsxIn, below), an element of JSX is a "jsx" token at its <, with the code of each { } in it between ( and );
 // where one never closes, the list's `lost` is true, and the file is read again without JSX.
-export function tokens(src, jsx = false) {
-  const lex = new Lexer(src, jsx);
+export function tokens(src, jsx = false, { division = false } = {}) {
+  const lex = new Lexer(src, jsx, division);
   lex.code(false);
   lex.out.lost = lex.lost;
   lex.out.comments = lex.comments;
@@ -45,14 +47,14 @@ const TAG = /^<\s*(?:>|[A-Za-z_$])/u; // (a fragment, or a tag's name)
 const TYPE_PARAMETER = /^<\s*(?:const\s+)?[A-Za-z_$][\w$]*\s*(?:,|=|extends\b)/u; // (<T,> or <T extends U> in .tsx)
 
 class Lexer {
-  constructor(src, jsx) {
-    Object.assign(this, { src, jsx, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [] });
+  constructor(src, jsx, division) {
+    Object.assign(this, { src, jsx, division, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [], opened: false });
     // (parens: for each open (, whether it opens an if, for, while or with's condition)
     this.i = src.startsWith("#!") ? src.indexOf("\n") : 0;
     if (this.i < 0) this.i = this.n;
   }
 
-  push(t, v, l = this.line) { this.prev = { t, v, line: l, at: this.i }; this.out.push(this.prev); }
+  push(t, v, l = this.line) { this.prev = { t, v, line: l, at: this.i }; this.out.push(this.prev); this.opened = false; }
   lines(a, b) { for (let k = a; k < b; k++) if (this.src[k] === "\n") this.line++; }
 
   // What `read` reads, one level deeper; past NEST, nothing more of the file, which is lost.
@@ -83,7 +85,8 @@ class Lexer {
   blank(c) {
     const { src, i, n } = this;
     if (c === "\n") { this.line++; this.i++; return true; }
-    if (c === " " || c === "\t" || c === "\r" || c === "\f" || c === "\v" || c === "\ufeff") { this.i++; return true; }
+    // (every white space of JavaScript's, a no-break space and the BOM among them, which a name never holds)
+    if (/\s/u.test(c)) { this.i++; return true; }
     if (c === "/" && src[i + 1] === "/") { while (this.i < n && src[this.i] !== "\n") this.i++; commentLines(this.comments, src, i + 2, this.i, this.line); return true; }
     if (c !== "/" || src[i + 1] !== "*") return false;
     const e = src.indexOf("*/", i + 2), end = e < 0 ? n : e + 2;
@@ -106,7 +109,8 @@ class Lexer {
   quoted(c) {
     const { src, i, n } = this;
     let j = i + 1;
-    while (j < n && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+    // (a \ before CRLF continues the string on the next line, as before LF)
+    while (j < n && src[j] !== c && src[j] !== "\n") j += src[j] !== "\\" ? 1 : src.startsWith("\r\n", j + 1) ? 3 : 2;
     const from = this.line;
     this.lines(i, Math.min(j, n));
     this.push("str", src.slice(i + 1, j), from);
@@ -116,7 +120,7 @@ class Lexer {
 
   word(rest, t) {
     let j = this.i + 1;
-    while (j < this.n && rest.test(this.src[j])) j++;
+    while (j < this.n && rest.test(this.src[j]) && !/\s/u.test(this.src[j])) j++;
     this.push(t, this.src.slice(this.i, j));
     this.i = j;
     return true;
@@ -133,6 +137,7 @@ class Lexer {
       if (c === "$" && src[this.i + 1] === "{") {
         this.i += 2;
         this.push("str", "`", from);
+        this.opened = true;
         if (!this.code(true)) return;
         from = this.line;
         continue;
@@ -143,11 +148,51 @@ class Lexer {
     this.push("str", "`", from);
   }
 
-  // A / starts a regular expression where no value stands before it: at the start, after an operator, a keyword, or the
-  // ) that closes a condition (`if (x) /a/.test(y)`).
+  // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
+  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`; a prefix one, `++/a/.lastIndex`, is no value) or
+  // TypeScript's postfix ! (`n! / 2`; one that leads, `!/a/.test(s)`, negates), a
+  // keyword not taken as a member (`o.in / 2`), or the ) that closes a condition (`if (x) /a/.test(y)`). Given
+  // `division`, a / where a value may stand before it is read as division: after a }, which ends a block or an object,
+  // a condition's ), a > that may close TypeScript's type arguments, or of, yield or await, which may be names; so that
+  // a reader that must miss nothing reads a file both ways.
   regexHere() {
     const prev = this.prev;
-    return !prev || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v));
+    if (this.postfix() || (this.division && this.unsure())) return false;
+    return !prev || this.opened || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v) && !this.member());
+  }
+
+  // Whether the signs before the / end in ++ or --, which JavaScript reads two at a time from the first: a run of
+  // the same sign, + or -, with nothing between, of an even length; or in TypeScript's postfix ! (any run of them,
+  // spaced or not), after a value on its line, which no JavaScript ! follows.
+  postfix() {
+    const v = this.prev?.v;
+    if (this.prev?.t !== "punct" || (v !== "+" && v !== "-" && v !== "!")) return false;
+    let run = 1;
+    let k = this.out.length - 2;
+    for (; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && (v === "!" || this.out[k].at === this.out[k + 1].at - 1); k--) run++;
+    if (v === "!") return this.operand(k) || (LITERAL.has(this.out[k]?.t) && this.out[k].line === this.out[k + 1].line);
+    return run % 2 === 0 && this.operand(k);
+  }
+  // Whether the token at `k` is one a postfix ++ or -- may follow on its line: a name (of, yield and await only given
+  // `division`, since they may be keywords), a member's ] or a ) that closes no condition; before anything else, or past
+  // a line's end, JavaScript reads the signs as a prefix, and a / after them starts a regular expression.
+  operand(k) {
+    const t = this.out[k], after = this.out[k + 1];
+    if (!t || t.line !== after.line) return false;
+    if (t.t === "id") return !REGEX_AFTER.has(t.v) || (this.division && MAYBE_NAMES.has(t.v)) || this.out[k - 1]?.t === "punct" && this.out[k - 1].v === ".";
+    return t.t === "punct" && (t.v === "]" || (t.v === ")" && !t.condition));
+  }
+  // Whether the name before the / is a member, taken after a . (`o.delete`, `o?.in`): a name, never a keyword.
+  member() { const before = this.out.at(-2); return before?.t === "punct" && before.v === "."; }
+  unsure() {
+    const prev = this.prev;
+    return !this.opened && ((prev?.t === "punct" && (prev.v === "}" || (prev.v === ")" && prev.condition) || this.typeEnd())) || (prev?.t === "id" && MAYBE_NAMES.has(prev.v)));
+  }
+  // Whether the / follows a > that may close TypeScript's type arguments (`n<number> / 2`), which a value stands
+  // before; never the > of an arrow, `=>`, after which only a regular expression may stand.
+  typeEnd() {
+    const before = this.out.at(-2);
+    return this.prev.v === ">" && !(before?.t === "punct" && before.v === "=" && before.at === this.prev.at - 1);
   }
 
   // Where a scan from each place ends, out of a class and in one ([0] and [1]): at the / that closes it, or -1; made

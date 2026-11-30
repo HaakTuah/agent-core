@@ -194,7 +194,7 @@ ok(registryOverrides("ignore-scripts=true\nmin-release-age=7\n").length === 0 &&
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-// the project's files the check reads: each a regular file of its own, read to a bound (core-path.mjs's regularText),
+// the project's files the check reads: each a regular file of its own, read to a bound (own-read.mjs's ownText),
 // and one it does not read fails, naming why, with its mend
 {
   const dir = scratchDir("licences-test-bound-"), away = scratchDir("licences-test-away-");

@@ -13,12 +13,13 @@ import { hookCommands, readCore } from "../core-path.mjs";
 import { plainEnv } from "../releases.mjs";
 import { sealOf } from "./scratch-reader.mjs";
 import { parseBounded } from "../guards.mjs";
+import { coreText, MIB, readOwn } from "../own-read.mjs";
 
 export const CORE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 // (logins GitHub refuses to register, with two hyphens in a row: no outsider can hold either on github.com)
 export const OWNER = "staged--owner", REPO = "scratch", PASSER = "a--passer-by";
 // The labels of the core's list (labels.json), as the project made them.
-const LIST = parseBounded(fs.readFileSync(path.join(CORE_ROOT, "scripts", "labels.json"), "utf8"));
+const LIST = parseBounded(coreText("scripts/labels.json"));
 export const LABELS = ["state", "sender", "mark"].flatMap(k => Object.entries(LIST[k] ?? {}).map(([name, l]) => ({ name, color: l.color, description: l.description })));
 export const URL = `https://github.com/${OWNER}/${REPO}.git`;
 
@@ -56,7 +57,7 @@ const FILLS = [
 // writes for that path. With `submodule`, lib is instead a submodule whose commit no checkout here can fetch, so the
 // floor cannot be read: its files are gone, and only its pointer and .gitmodules stand.
 export function carry(project, { submodule = false } = {}) {
-  const manifest = fs.readFileSync(path.join(project, "core-manifest.md"), "utf8");
+  const manifest = readOwn(path.join(project, "core-manifest.md"), { root: project });
   fs.mkdirSync(path.join(project, "lib"));
   if (submodule) fs.rmSync(path.join(project, "core"), { recursive: true });
   else {
@@ -66,11 +67,11 @@ export function carry(project, { submodule = false } = {}) {
   const line = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).`;
   // (the kit's files and the program's, staged or not; the copy's own, moved, left out)
   for (const f of git(project, "ls-files", "--cached", "--others", "--exclude-standard").split("\n").filter(f => f && !f.startsWith("lib/") && !f.startsWith("core/"))) {
-    const file = path.join(project, f), text = fs.readFileSync(file, "utf8");
+    const file = path.join(project, f), text = readOwn(file, { root: project });
     const moved = text.replace(/^Core: .*$/mu, m => (f === "core-manifest.md" ? line : m)).replace(/(^|[\s`'"(@:<[])core\//gmu, "$1lib/core/");
     if (moved !== text) put(file, moved);
   }
-  const settings = path.join(project, ".claude", "settings.json"), json = parseBounded(fs.readFileSync(settings, "utf8"));
+  const settings = path.join(project, ".claude", "settings.json"), json = parseBounded(readOwn(settings, { root: project }));
   const commands = hookCommands(readCore(line));
   json.hooks.SessionStart[0].hooks[0].command = commands.start;
   json.hooks.PreToolUse[0].hooks[0].command = commands.helper;
@@ -114,6 +115,8 @@ export function build(dir, { core = CORE_ROOT, at = null, files = {}, loose = {}
     fs.copyFileSync(path.join(CORE_ROOT, "scripts", "staged", from), path.join(bin, to));
     fs.chmodSync(path.join(bin, to), 0o755);
   }
+  // (the one reader the stand-ins read through, and the guards it takes, beside them)
+  for (const f of ["own-read.mjs", "guards.mjs"]) fs.copyFileSync(path.join(CORE_ROOT, "scripts", f), path.join(bin, f));
   fs.writeFileSync(path.join(dir, "github.json"), `${JSON.stringify(stateOf(issues, comments, github), null, 2)}\n`);
   return { dir, project, origin, bin };
 }
@@ -143,7 +146,9 @@ const linkAll = (from, to, top) => {
     else { try { fs.linkSync(a, b); } catch { fs.copyFileSync(a, b); } }
   }
 };
-const sums = folder => { const out = {}; const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name), r = path.posix.join(rel, e.name); if (e.isDirectory()) { if (e.name !== "node_modules") walk(f, r); } else if (e.isFile()) out[r] = `${fs.statSync(f).mode & 0o777}:${crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex")}`; } }; walk(folder, ""); return out; };
+// (a kit's file is read within a wide bound: the copy of the core among them holds files of any size the core does)
+const KIT_FILE = 64 * MIB;
+const sums = folder => { const out = {}; const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name), r = path.posix.join(rel, e.name); if (e.isDirectory()) { if (e.name !== "node_modules") walk(f, r); } else if (e.isFile()) out[r] = `${fs.statSync(f).mode & 0o777}:${crypto.createHash("sha1").update(readOwn(f, { root: folder, bytes: true, bound: KIT_FILE })).digest("hex")}`; } }; walk(folder, ""); return out; };
 const SUMS = new Map();
 // The kept kits' files that a case changed in place since they were kept: [] where none did.
 export function kitIntact() {
@@ -204,7 +209,7 @@ export const queueLine = issues => [/^1\. FILL IN: the first task.*(?:\n|$)/m, i
 function fillIn(project, fills = []) {
   for (const f of git(project, "ls-files", "--cached", "--others", "--exclude-standard").split("\n").filter(Boolean)) {
     if (f.startsWith("core/")) continue;
-    const file = path.join(project, f), text = fs.readFileSync(file, "utf8");
+    const file = path.join(project, f), text = readOwn(file, { root: project });
     if (!text.includes("FILL IN")) continue;
     let filled = text;
     for (const [re, to] of [...fills, ...FILLS]) filled = filled.replace(re, to);

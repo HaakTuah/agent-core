@@ -41,7 +41,8 @@ import { firstLink, inProject, leadsOut, linkedOut, logged, parseBounded, unroot
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
 import { readBlobs } from "./blobs.mjs";
-import { ownText, projectAt, regularText } from "./core-path.mjs";
+import { projectAt } from "./core-path.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { keysOf, shapeFaults } from "./schemas.mjs";
 import { didNotRun } from "./packages.mjs";
 import { uncommented } from "./yaml-keys.mjs";
@@ -73,7 +74,7 @@ let CONFIG_AT;
 try { CONFIG_AT = git(["ls-files", "-z", "--full-name", "--error-unmatch", "--", configPath]).split("\0")[0]; } catch { CONFIG_AT = path.relative(real(ROOT), path.join(real(path.dirname(path.resolve(configPath))), path.basename(configPath))).split(path.sep).join("/"); }
 let config;
 if (linkedOut(configPath)) fail(`the config ${configPath} leads out of the project, or nowhere${firstLink(configPath) ? `, through the link ${firstLink(configPath)}` : ""}, so it is not read. Mend: make ${configPath} a regular file of the project's own, reached through no link that leads out of it`);
-try { config = JSON.parse(regularText(configPath, { bound: 1 << 26 }) ?? ""); } catch { fail(`cannot read the config ${configPath} as JSON. Mend: write the config as the starter kit does (${TEMPLATE}): a JSON object with "baseline", the baseline's path, "code" and "prose", lists of git pathspecs, and "proseFromSecurity": true or false`); }
+try { config = JSON.parse(ownText(configPath, { root: path.dirname(configPath), bound: 64 * MIB }) ?? ""); } catch { fail(`cannot read the config ${configPath} as JSON. Mend: write the config as the starter kit does (${TEMPLATE}): a JSON object with "baseline", the baseline's path, "code" and "prose", lists of git pathspecs, and "proseFromSecurity": true or false`); }
 process.chdir(ROOT);
 // A key it does not know, or one of the wrong shape, would check less without a word, so it fails: its schema holds
 // the config's shape (scripts/schemas/copies.json, schemas.mjs). Where the core's packages are not installed, they are
@@ -89,6 +90,8 @@ const list = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) 
 // (the baseline is read, and written, only inside the project, as a file of its own reached through no link out of it)
 if (!inProject(config.baseline) || leadsOut(ROOT, path.join(ROOT, config.baseline))) fail(`the config's "baseline", ${config.baseline}, lies outside the project. Mend: name the baseline by its path from the project's root, with no ".." that leads above it, as a file of the project's own reached through no link that leads out of it (${TEMPLATE})`);
 const BASELINE = config.baseline;
+// (read within 64 mebibytes, as the config is: a large project's baseline lists many windows)
+const BASELINE_MOST = 64 * MIB;
 const CODE_SPECS = list(config.code), PROSE_SPECS = list(config.prose);
 let fromSecurity = null;
 // The project's rule files, as `read` and `list` find them (rule-files.mjs): those SECURITY.md lists, each a pathspec as
@@ -326,7 +329,7 @@ function called(commit) {
   for (const f of files) {
     let text = "";
     if (commit) try { text = git(["show", `${commit}:${f}`]); } catch { /* (no such file there: none called) */ }
-    else if (fs.lstatSync(f, { throwIfNoEntry: false })?.isFile()) text = fs.readFileSync(f, "utf8");
+    else text = ownText(f, { linked: false }) ?? "";
     for (const line of text.split(/\r\n|\r|\n/u).map(uncommented)) {
       for (const m of [CALLED[0].exec(line), ...line.matchAll(CALLED[1])]) if (m) found.add(m[2].replace(/^\.\//u, ""));
     }
@@ -381,7 +384,7 @@ const toolWindows = new Set(found.filter(inTools).flatMap(c => c.windows));
 const RUN = { core: CORE, config, configPath, configAt: CONFIG_AT, ls, baseline: BASELINE, self: SELF };
 if (process.argv.includes("--first")) {
   let had = null;
-  if (fs.existsSync(BASELINE)) try { had = JSON.parse(fs.readFileSync(BASELINE, "utf8")); } catch { /* (said below) */ }
+  if (fs.existsSync(BASELINE)) try { had = JSON.parse(readOwn(BASELINE, { bound: BASELINE_MOST })); } catch { /* (said below) */ }
   if (fs.existsSync(BASELINE) && !(had && typeof had === "object" && !Array.isArray(had) && !("values" in had))) fail(`${BASELINE} exists${had && "values" in had ? ` and lists its "values"` : ""}, and --first writes only a project's first baseline, or the first list of values where one holds none yet. Mend: run the check without --first, or --write to lower the baseline`);
   const list = listNow(RUN);
   if (had) {
@@ -395,7 +398,7 @@ if (process.argv.includes("--first")) {
 }
 if (!fs.existsSync(BASELINE)) fail(`no baseline at ${BASELINE}. Mend: write the project's first with ${SELF} ${configPath} --first, and commit it`);
 let base;
-try { base = JSON.parse(fs.readFileSync(BASELINE, "utf8")); } catch { fail(`cannot read ${BASELINE} as JSON. Mend: take it back as main holds it (git checkout origin/main -- ${BASELINE}), then run --write to lower it`); }
+try { base = JSON.parse(readOwn(BASELINE, { bound: BASELINE_MOST })); } catch { fail(`cannot read ${BASELINE} as JSON. Mend: take it back as main holds it (git checkout origin/main -- ${BASELINE}), then run --write to lower it`); }
 if (!base || typeof base.windows !== "object" || base.windows === null || Array.isArray(base.windows)) fail(`${BASELINE} has no "windows" object. Mend: take it back as main holds it (git checkout origin/main -- ${BASELINE}); { "windows": {} } lists none`);
 // A count is a whole number of places, at least two; anything else would let a copy through, so it fails.
 const counted = (w, where) => {

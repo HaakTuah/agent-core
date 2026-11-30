@@ -1,12 +1,13 @@
-// Tests of how the manifest's reader reads a file (core-path.mjs, regularText and manifestText; #1510), and a
-// project's own file (ownText): opened once and
+// Tests of how the manifest's reader reads a file (core-path.mjs, manifestText; #1510), and a project's own file
+// (own-read.mjs, ownText, through which it reads; #1579): opened once and
 // read through that descriptor, never by its path again, within its bound, and a link followed or refused as its
 // caller asks. Node's own modules only. The rest of core-path.mjs: core-path-test.mjs.
 //
 //   node tests/core-path-read-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { manifestRead, manifestText, ownText, regularText } from "../scripts/core-path.mjs";
+import { manifestRead, manifestText } from "../scripts/core-path.mjs";
+import { ownText } from "../scripts/own-read.mjs";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -26,7 +27,7 @@ const { ok, done } = tally();
   const opens = seen.filter(([kind, file]) => kind === "open" && file === at), noFollow = fs.constants.O_NOFOLLOW ?? 0;
   ok(text === copied("vendor/core/") && opens.length === 1 && (opens[0][2] & noFollow) === noFollow && !seen.some(([kind]) => kind === "read"),
     "the manifest is opened once, refusing a link as it opens where the platform can, and read through that one descriptor", JSON.stringify(seen));
-  ok(regularText(at, { bound: Buffer.byteLength(copied("vendor/core/")) }) === copied("vendor/core/") && regularText(at, { bound: Buffer.byteLength(copied("vendor/core/")) - 1 }) === null,
+  ok(ownText(at, { root: one, bound: Buffer.byteLength(copied("vendor/core/")) }) === copied("vendor/core/") && ownText(at, { root: one, bound: Buffer.byteLength(copied("vendor/core/")) - 1 }) === null,
     "a file of the bound exactly is read whole, and one a byte past it is not read");
   if (process.platform !== "win32") { // (a link needs a right Windows may not give)
     fs.symlinkSync("core-manifest.md", path.join(one, "linked.md")); fs.symlinkSync("nowhere.md", path.join(one, "dangling.md"));
@@ -51,7 +52,7 @@ if (process.platform !== "win32") { // (a device at that path and a link need wh
   const opened = [], { openSync } = fs;
   fs.openSync = (file, ...rest) => { opened.push(file); return openSync(file, ...rest); };
   let texts;
-  try { texts = [manifestText(linked), manifestText(device), regularText(linked)]; } finally { fs.openSync = openSync; }
+  try { texts = [manifestText(linked), manifestText(device), ownText(linked, { root: dir })]; } finally { fs.openSync = openSync; }
   ok(texts[0] === "" && texts[1] === "" && texts[2] === null && opened.length === 0,
     "a device, or a link that leads to one, is not opened where the reader follows a link, and reads as no regular file", JSON.stringify({ texts, opened }));
 }
@@ -63,7 +64,7 @@ if (process.platform !== "win32") { // (a device at that path and a link need wh
   const { statSync } = fs;
   fs.statSync = (file, ...rest) => { const seen = statSync(file, ...rest); return file === at ? Object.assign(seen, { ino: seen.ino === 0 ? 1 : 0 }) : seen; };
   let text;
-  try { text = regularText(at); } finally { fs.statSync = statSync; }
+  try { text = ownText(at, { root: path.dirname(at) }); } finally { fs.statSync = statSync; }
   ok(text === null, "a file opened that is not the one looked at is not read", JSON.stringify(text));
 }
 
