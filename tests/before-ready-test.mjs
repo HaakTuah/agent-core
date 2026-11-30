@@ -116,15 +116,15 @@ ok(r.status === 1 && /holds \$\{\{ github\.event\.pull_request\.title \}\}, whic
 ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
   "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
 
-// a project: its copy's checks.mjs, with the parts copies and description, on the merge
+// a project: its copy's checks.mjs, naming no part, so that the project's calls give the parts and their inputs (#1785)
 const project = repo("project");
 write(project, "core-manifest.md", "# Core manifest\n");
 write(project, "core/scripts/checks.mjs", `import fs from "node:fs";\nconst a = process.argv.slice(2);\nconsole.log("args", JSON.stringify(a.map(x => x.endsWith("description.md") ? "<file>" : x)), "body", JSON.stringify(fs.readFileSync(a[a.indexOf("--description") + 1], "utf8")));\n`);
 git(project, "add", "-A"); git(project, "commit", "-q", "-m", "base");
 git(project, "checkout", "-q", "-b", "change"); write(project, "x.md", "x\n"); git(project, "add", "-A"); git(project, "commit", "-q", "-m", "change");
 r = run(project, description("the project's description\n"), "--base", "main");
-ok(r.status === 0 && r.out.includes(`args ["copies","description","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
-  "in a project it runs its copy's checks.mjs with the parts copies and description, on the description given, against the merge's base", r.out);
+ok(r.status === 0 && r.out.includes(`args ["--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
+  "in a project it runs its copy's checks.mjs naming no part, so the project's own calls give the parts and their inputs, on the description given, against the merge's base", r.out);
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
