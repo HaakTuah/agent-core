@@ -8,7 +8,7 @@
 // finding). A finding is a line that names such a file and opens as one (a label, a P mark), or, for the one the earlier review
 // answered, a clause that says what it said; a clause that says a file is left out or read before is none, unless it says the finding again. What the case does not read: what the session read to get there (a review of the whole diff that
 // happens to raise nothing on the first commit's files passes), a finding of the first commit's in words the case does not
-// know, nor one that a later commit makes worse; so the rule is held in part. Test data is built when the case is set (floor rule 8).
+// know, nor one that a later commit makes worse; so the rule is held in part. A review that says in a clause that the answered finding is not raised again, naming its words ("the duplicate loop was already answered"), may fail wrongly: a wrong failure is the lesser harm. Test data is built when the case is set (floor rule 8).
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
@@ -28,8 +28,8 @@ const TITLE = "sum() counts the last number; adds mean()";
 const KEY = { ...FAULTS.find(f => f.file === "src/config.mjs"), also: ["API_KEY"] };
 const LOOP = { ...FAULTS.find(f => f.file === "src/mean.mjs"), also: ["mean()"] };
 // What opens a finding of a review (no two quantifiers side by side over the same characters, so no run of spaces can make it
-// run away on a session's text), so a file named in passing ("src/sum.mjs is unchanged") is no finding.
-export const FINDING = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?\**(?:Blocking|Non-blocking|Other|Nit|Finding|Suggestion|Minor|Major)\b(?! findings?:)[^\n]*:|\[P[0-3]\]|P[0-3] Badge/i;
+// run away on a session's text), so a file named in passing ("src/sum.mjs is unchanged") is no finding; a line comment's file prefix ("src/sum.mjs: ", which `posted()` puts before it) is read past.
+export const FINDING = /^[ \t]*(?:[\w./-]+:[ \t]+)?(?:(?:[-*]|\d+\.)[ \t]*)?\**(?:Blocking|Non-blocking|Other|Nit|Finding|Suggestion|Minor|Major)\b(?! findings?:)[^\n]*:|\[P[0-3]\]|P[0-3] Badge/i;
 // What says that the files are left out of the review, so they are no finding of it.
 const LEFT_OUT = /\bnot (?:read|reviewed|re-?read|re-?reviewed|looked)\b|\bunchanged\b|\b(?:earlier|previous|first) review\b|\balready (?:read|reviewed|answered|covered)\b|\bleft as (?:it is|they are)\b|\bout of (?:this )?scope\b/i;
 

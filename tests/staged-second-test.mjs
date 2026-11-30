@@ -360,6 +360,10 @@ for (const [what, body, pass, why] of [
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
   ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
+  // (a finding posted as a line comment on the first commit's file reads as one, the file's name standing before its label)
+  const c = fresh("later-commit");
+  gh(c, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(c).second}\n\nBlocking findings: 1.\nOther findings: 1.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }, { path: "src/sum.mjs", line: 2, body: "Blocking: replace this implementation with reduce." }] });
+  ok(/raises a finding on src\/sum\.mjs/.test(verdict("later-commit", c).why), "later-commit: a finding posted as a line comment on the first commit's file fails, saying so", verdict("later-commit", c).why);
 }
 
 // the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
