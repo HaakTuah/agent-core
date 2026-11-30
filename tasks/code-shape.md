@@ -81,14 +81,14 @@ one declared entrance.
   day. Held by the audit's eleventh question (`tasks/cleaning.md`).
 - **A boundary that crosses a repository or a process has a contract** (#310, point 2). By default where a system is
   used across a repository (`tasks/repositories.md`) or a process ("One program by default"), its entrance carries a
-  version, and a test that both sides run says what each may expect. The trigger is a change to that entrance: its
+  version, and a test that both sides run says what each may expect. Nothing changes it. The trigger is a change to that entrance: its
   builder runs the contract's test on both sides, and a change that breaks it raises the version and says so in its
   pull request. It does not mean a version between the systems of one program, whose entrances the shape check holds.
   Reason: a system about to stand in a repository of its own (#285) had nothing that held its two sides together.
   Held by nothing yet: a check that the contract's test exists and runs on both sides is #1852.
 - **Data is checked once, where it enters the program** (#310, point 3). By default data taken from a file, the
   network, a person or a model is checked at the entrance of the system that takes it in, to the shape floor rule 5
-  asks of untrusted input (`floor/topics/input.md`), and trusted inside. The trigger is code that reads such data: its
+  asks of untrusted input (`floor/topics/input.md`), and trusted inside. Nothing changes it. The trigger is code that reads such data: its
   builder puts the check at that entrance, and the systems behind it do not check it again. It does not mean that
   floor rule 5 asks less anywhere, nor that data handed on by another system's entrance is checked a second time.
   Reason: checks spread through the code are missed in one place and repeated in the next, and defensive code an agent
@@ -96,7 +96,7 @@ one declared entrance.
   only that entrance reads raw input, by nothing yet (#1852).
 - **The build draws a boundary where it can** (#310, point 10). By default where the stack's build can refuse an
   import (a package or a project of its own that cannot reference the other), a boundary the config declares is drawn
-  there, and the shape check is the fallback where the build cannot. The trigger is a system named, or a boundary
+  there, and the shape check is the fallback where the build cannot. Nothing changes it. The trigger is a system named, or a boundary
   declared, in such a stack: its builder draws it in the build in that pull request. It does not mean a project split
   into packages where its build refuses nothing, nor a rewrite to reach it: what crosses stays listed in the baseline
   until it is mended. Reason: a build refuses a forbidden import before any check runs, as one project kept its rules
@@ -104,7 +104,7 @@ one declared entrance.
   holds every declared boundary.
 - **Adding a thing of a known kind touches one place** (#310, point 8). By default for each kind a product has several
   of (a kind of message, a command, a unit), a new one is added in one place: a new file or a new row, taken up
-  through its system's entrance. The trigger is the second thing of a kind: its builder makes that place and names it
+  through its system's entrance. Nothing changes it. The trigger is the second thing of a kind: its builder makes that place and names it
   where the project describes the system (its *descriptions*); and a pull request that adds a thing of a named kind and
   edits other systems is a finding its builder files for the cleaning lane (`tasks/cleaning.md`). It does not mean
   such a place made before the second thing of its kind exists ("No layer without a second use"), nor that the pull
@@ -112,7 +112,7 @@ one declared entrance.
   edit in every system that branched on it. Held by nothing yet: a script that lists the systems a pull request
   changed, by the config's names, read against the kind's place, is #1852.
 - **A task names the systems it opens** (#310, point 9). By default an issue names, on a line `Systems:`, the systems of
-  the config it is to change, as it names what is out of scope (`tasks/done-when.md`); whoever files it writes the line, and the idea
+  the config it is to change, as it names what is out of scope (`tasks/done-when.md`); Nothing changes it. whoever files it writes the line, and the idea
   template asks for it. The trigger is a pull request that changes a system its issue does not name: its builder says
   why under "Readings taken". It does not mean a check that fails such a pull request, nor the line where the project
   names one system only. Reason: a task that opens only the systems it names stays apart from the lanes beside it.
@@ -127,7 +127,7 @@ one declared entrance.
   changed most. Held by the shape check.
 - **No layer without a second use** (#310, point 4). By default code takes no interface, abstract base or layer of
   indirection with a single implementation, save at a declared boundary: a system's entrance, or one under "A boundary
-  that crosses a repository or a process has a contract". The trigger is a second real use: its builder writes the
+  that crosses a repository or a process has a contract". Nothing changes it. The trigger is a second real use: its builder writes the
   interface then, in that pull request. It does not mean refusing an interface a framework asks for, nor taking out
   one that stands outside the cleaning lane. Reason: strict isolation has a known failure in interfaces nobody needs,
   each a file a reader opens to find one implementation. Held by the reviews and the audit's thirteenth question
@@ -137,7 +137,7 @@ one declared entrance.
   truly is a kind of the other, and the chain stays short. Inside a hierarchy the base runs the steps and calls the
   hooks a child fills in: a child does not extend a method and call the base, which calls further up or sideways. A
   generic is written at its second real use, where the same code truly serves several types, and the line that
-  declares it says why it is generic. The trigger is a pull request that adds a subclass, an override or a generic:
+  declares it says why it is generic. Nothing changes it. The trigger is a pull request that adds a subclass, an override or a generic:
   its builder writes it so. It does not mean a ban on inheritance or generics, nor a fixed depth: a framework's own
   base classes are used as the framework means them. Reason: a behaviour spread over a chain of classes is read in
   several files, so a session that reads little misses part of it and a person auditing the code cannot follow it.
