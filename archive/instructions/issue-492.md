@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      and agreed to the session's points 1 to 30. It stands behind `roles/adviser.md`, `roles/shared/records.md`, "One
      project" and "It reports where it works" in `roles/orchestrator.md`, the session with no role in
      `roles/builder.md`, and floor rules 3, 4 and 18 as they read here.
+     Changed by: #1858.4.
