@@ -88,6 +88,13 @@ ok(new RegExp(`^rendering: a builder's start is \\d+\\.\\d% not about this proje
   !library.lines.some(l => l.startsWith("rendering: ")),
   "a project's report ends with whether a builder's start passes the mark of a rendering, and the core's, which renders nothing, gives no such line", withCases.lines.at(-1));
 
+const builderKeys = blocks(fs.readFileSync(path.join(root, "roles/builder.md"), "utf8")).map(x => x.key);
+const coreTags = new Proxy({}, { get: (_, f) => (f === "roles/builder.md" ? Object.fromEntries(builderKeys.map(k => [k, "core"])) : new Proxy({}, { get: () => "always" })) });
+const offCore = report({ tags: coreTags, profile: ["project"], md, manifest: "Floor: whole.\n" }).lines;
+const startSaid = /placeholder ([\d.]+) KB, not about it ([\d.]+) KB/u.exec(offCore.find(l => l.startsWith("start, builder: ")) ?? ""), renderSaid = /\(([\d.]+) KB of ([\d.]+) KB\)/u.exec(offCore.at(-1));
+ok(startSaid && renderSaid && Number(startSaid[2]) > 0 && Math.abs(Number(startSaid[1]) + Number(startSaid[2]) - Number(renderSaid[1])) <= 0.1 && Number(renderSaid[2]) === kb(offCore, "start, builder"),
+  "the line of a rendering gives the same sums as the line of a builder's start, a block whose tag the project does not meet counted not about it", [offCore.find(l => l.startsWith("start, builder: ")), offCore.at(-1)].join("\n"));
+
 // ---- a builder's start against the mark past which a project's rules are rendered (#692, point 4) ----
 const startOf = (placeholder, notAbout, bytes) => ({ bytes, byVerdict: { applies: bytes - placeholder - notAbout, placeholder, "not about it": notAbout } });
 ok(RENDER_MARK === 0.2 && renderLine(startOf(1024, 1024, 10240)) === "rendering: a builder's start is 20.0% not about this project or behind a placeholder (2.0 KB of 10.0 KB); under the mark, a fifth: its copy is read as it stands (#692, point 4)" &&

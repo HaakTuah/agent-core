@@ -133,8 +133,9 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
 - **Rules are rendered for a project only where the layout is not enough** (#692, point 4). By default a project's
   sessions read the core's rule files as its copy under `core/` holds them, whole files taken or left by its manifest,
   and look each placeholder up in the manifest. The one condition that changes it: the measure of what a session reads
-  (`scripts/applies.mjs`), taken again in a project, finds more than a fifth of the bytes of the core's text a builder
-  reads at its start not about that project or behind a placeholder. Then whoever took the measure files it, and the builder of its line
+  (`scripts/applies.mjs`), taken again in a project by the builder of #692's point 5 once its splits stand, the last
+  change to the layout, finds more than a fifth of the bytes of the core's text a builder reads at its start not about
+  that project or behind a placeholder. Then that builder files it, and the builder of its line
   weighs first the tool of #692's point 9, which gives one rule whole, its placeholders filled, when a check fires or a
   task touches its ground; what must still stand in a file at a session's start it renders: a script writes one file
   for each role from the exact copy and the manifest, the placeholders filled with the project's own paths and names

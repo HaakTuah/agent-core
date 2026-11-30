@@ -123,8 +123,8 @@ export const renderLine = s => {
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
   const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
-  const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); };
-  for (const r of Object.values(lib.roles).map(x => x.name).sort()) add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start);
+  const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); return s; };
+  const starts = new Map(Object.values(lib.roles).map(x => x.name).sort().map(r => [r, add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start)]));
   for (const [k, files] of kindsOf(lib)) add(`kind ${k}`, files.filter(f => f in lib.modules || f in FLOOR_WHEN));
   const every = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)])].sort();
   for (const f of every) add(`file ${f}`, [f]);
@@ -133,7 +133,8 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   // as its own wherever it is taken.
   const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
   for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
-  if (manifest !== null) out.push(renderLine(measure(reading(lib, { role: "builder", tools: [tool] }).start, read, tags, profile, names, md)));
+  // The same sum as the line "start, builder" above, so the two cannot disagree.
+  if (manifest !== null) out.push(renderLine(starts.get("builder")));
   return { lines: out, untagged: [...untagged.keys()] };
 }
 
