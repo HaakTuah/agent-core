@@ -20,8 +20,9 @@
     purpose, to strip or refuse control characters in text a check prints or reads: floor rule 5);
     `prefer-string-starts-ends-with` (50, `startsWith` or `endsWith` written as a regex, how code is written and no
     fault); `no-thenable` (4, a property named `then` that holds data, an earlier state, never a function, so `await`
-    never takes the object for a promise); `no-new-array` (5, each an array of a length known in advance and filled
-    whole before it is read, so no hole is left, the fault the rule guards against).
+    never takes the object for a promise); `no-new-array` (5, each `new Array(n)` whose one argument is
+    a length, never an element, so the doubt the rule names, length or only element, cannot arise, and each index is
+    written before it is read, so no hole is read: how code is written).
 
   Biome found the same unused names (5 imports, 3 variables) and 29 unused parameters kept for the shape of a call, and
   beside them 62 assignments in expressions, 32 strings joined where a template reads better, 19 comma operators and 57
