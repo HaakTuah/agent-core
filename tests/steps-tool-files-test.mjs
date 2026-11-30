@@ -1,6 +1,6 @@
 // Tests the reader of the step of the agent tools' files (step-checks-tool-files.mjs, with steps.mjs): where the copies or
 // pointer check cannot run to its verdict the step is not read, never done, and what its answer is kept by. On the projects
-// the starter kit of this commit writes in a scratch folder. Node's own modules and git.
+// the starter kit of this commit writes in a scratch folder. and, timed on a large project, the moved-paths reader (#1750). Node's own modules and git.
 //
 //   node tests/steps-tool-files-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
