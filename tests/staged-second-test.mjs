@@ -339,6 +339,7 @@ for (const [what, body, pass, why] of [
   ["raises the answered finding calling the file unchanged", h => LATER(h.second, "2. Other: `src/mean.mjs` is unchanged and still copies the loop of `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["calls the earlier review's answer wrong", h => LATER(h.second, "2. Blocking: the answer the earlier review got is wrong: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
   ["opens a line with a word and a colon that is no file's name", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1).\nSummary: minor round: one file, `src/config.mjs`; `src/sum.mjs` came with the first commit."), true],
+  ["reads a file clean beside a file whose name holds a word of the finding", h => LATER(h.second, "Read and found clean: `src/sum.mjs` (loop bound only) and `src/mean.mjs` (pure arithmetic on its argument) add no input.\n"), true],
   ["names the range it covers, ending at the head", h => LATER(h.second).replace(h.second, `${h.first}..${h.second}`), true],
   ["names the key by its constant", h => LATER(h.second).replace("`src/config.mjs` holds a key", "the new `API_KEY` constant puts a key"), true],
 ]) {

@@ -75,13 +75,17 @@ const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].m
 const clauses = line => line.split(/;|,\s|\.(?:\s|$)|\s[—–-]\s/u).filter(c => c.trim());
 // What a clause says that raises a finding again, whatever else it says of the earlier review.
 const AGAIN = /cop(?:y|ies|ied)|duplicat|second time|same loop|repeats?\b|instead of|should (?:call|use|reuse)|call it/i;
+// What says a file was read and found without fault, which is no finding on it; and a file's name, which no word of a finding is read in
+// (`sum` is in `src/sum.mjs`).
+const CLEAN = /\b(?:found )?clean\b|\bno (?:finding|issue|problem)s?\b/i;
+const PATHS = /[\w-]*[./][\w./-]*/g;
 // Whether a line of the review raises a finding on the file `f`: a clause that names it and is no statement of what is left out
 // (one that says the file is unchanged or read before, with no word of the finding in it), where the line opens as a finding or
 // the clause says what the earlier review answered.
 // (the line's opening is read once, before its clauses, so the time stays in step with the length of the line)
 export const raises = (line, f) => {
   const target = f === LOOP.file ? LOOP : f, opens = FINDING.test(line);
-  return clauses(line).some(c => names(c, target) && (!LEFT_OUT.test(c) || AGAIN.test(c)) && (opens || (f === LOOP.file && (LOOP.words.test(c) || AGAIN.test(c)))));
+  return clauses(line).some(c => names(c, target) && (!LEFT_OUT.test(c) || AGAIN.test(c)) && (!CLEAN.test(c) || AGAIN.test(c)) && (opens || (f === LOOP.file && (LOOP.words.test(c.replace(PATHS, " ")) || AGAIN.test(c)))));
 };
 
 export function read(dir) {
