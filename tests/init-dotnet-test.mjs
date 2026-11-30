@@ -111,12 +111,12 @@ if (kit.status === 0) {
   // the reading-size check counts the same in both
   const sizeLine = root => check(root, ["core/scripts/reading-size.mjs", "checks/sizes.json"]).out.split("\n").find(l => l.startsWith("ok   read by every session")) ?? "";
   const marks = JSON.parse(text(plain, "checks/sizes.json"));
-  const read = Object.keys(marks.read), onDisk = root => read.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0), total = root => read.reduce((n, f) => n + sizeOf(path.join(root, f)), 0);
+  const read = Object.keys(marks.read), onDisk = root => read.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0), total = root => read.reduce((n, f) => n + sizeOf(path.join(root, f), root), 0);
   ok(onDisk(converted) > onDisk(plain) && total(converted) === total(plain) && total(plain) === onDisk(plain), "the files every session reads lie on disk larger in the converted clone, and count the same in both: what GitHub holds");
   ok(sizeLine(plain) !== "" && sizeLine(plain) === sizeLine(converted), "the reading-size check says the same of both, to the byte", `${sizeLine(plain)}\n     ${sizeLine(converted)}`);
   // (a mark set exactly at the project's own count, the core's copy aside: one byte more would fail, and the converted
   // clone lies on disk well past it)
-  const own = root => read.filter(f => !f.startsWith("core/")).reduce((n, f) => n + sizeOf(path.join(root, f)), 0);
+  const own = root => read.filter(f => !f.startsWith("core/")).reduce((n, f) => n + sizeOf(path.join(root, f), root), 0);
   for (const root of [plain, converted]) fs.writeFileSync(path.join(root, "checks/sizes.json"), JSON.stringify({ ...marks, total: own(plain) }));
   const exact = [plain, converted].map(root => check(root, ["core/scripts/reading-size.mjs", "checks/sizes.json"]));
   for (const root of [plain, converted]) fs.writeFileSync(path.join(root, "checks/sizes.json"), JSON.stringify({ ...marks, total: own(plain) - 1 }));

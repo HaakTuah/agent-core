@@ -19,7 +19,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { started } from "./started.mjs";
-import { leadsOut, parseBounded } from "./guards.mjs";
+import { parseBounded } from "./guards.mjs";
+import { ownText } from "./own-read.mjs";
 import { SAFE } from "./revision.mjs";
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
@@ -68,55 +69,12 @@ export const manifestText = (file, options) => manifestRead(file, options).text;
 /** The manifest at `file` as manifestText reads it, `{ text, unread }`: `unread`, where it stands but was not read, the
  *  failure with its mend, else null. */
 export function manifestRead(file, { linked = true } = {}) {
-  // (a link is followed only to a file inside the folder that holds the manifest, the project's root)
-  const text = linked && leadsOut(path.dirname(file), file) ? null : regularText(file, { linked });
+  // (a link is followed only to a file inside the folder that holds the manifest, the project's root: own-read.mjs)
+  const text = ownText(file, { root: path.dirname(file), linked });
   if (text !== null) return { text, unread: null };
   // (none read: null where nothing stands there, else empty, a link that leads nowhere among what stands)
   try { fs.lstatSync(file); } catch { return { text: null, unread: null }; }
   return { text: "", unread: `${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
-}
-const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
-
-/** The text of the regular file at `file`, read through one descriptor so that what is checked is what is read: opened
- *  once, without following a link where `linked` is false and without waiting (a pipe swapped in stops nothing), where
- *  the platform gives those flags, then checked open, and at most `bound` bytes of it read. Null where it is not there,
- *  is no regular file (a link, where `linked` is false), is past the bound or cannot be read. */
-export function regularText(file, { linked = true, bound = 1 << 20 } = {}) {
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
-  if (!linked && O_NOFOLLOW === undefined && isLink(file)) return null;
-  // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file; the
-  // file opened must then be the one looked at, else nothing of it is read)
-  const seen = linked ? lookedAt(file, bound) : undefined;
-  if (seen === null) return null;
-  let fd;
-  try { fd = fs.openSync(file, O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); } catch { return null; }
-  try {
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > bound || (seen !== undefined && (stat.dev !== seen.dev || stat.ino !== seen.ino))) return null;
-    return readAtMost(fd, bound);
-  } catch { return null; } finally { fs.closeSync(fd); }
-}
-/** The text of a file of the project's own at `file`, as regularText reads it within `bound` bytes (a mebibyte where
- *  none is given), where `file`, every link on its way followed, lies inside the folder `root` (guards.mjs,
- *  leadsOut); else null. So a link inside the project reads as the file it leads to, and one that leads out of it, or
- *  to a device, a pipe or a folder, reads as none. */
-export const ownText = (file, { root = ".", bound } = {}) => (leadsOut(root, file) ? null : regularText(file, { bound }));
-// What the path leads to, where it is a regular file within `bound` bytes; else null.
-function lookedAt(file, bound) {
-  try { const seen = fs.statSync(file); return seen.isFile() && seen.size <= bound ? seen : null; } catch { return null; }
-}
-// The text an open descriptor holds, or null past `bound` bytes: one byte past it is asked, so that a file grown since
-// it was checked is read as past it.
-function readAtMost(fd, bound) {
-  const chunks = [];
-  let total = 0;
-  while (total <= bound) {
-    const chunk = Buffer.alloc(Math.min(1 << 16, bound + 1 - total)), n = fs.readSync(fd, chunk, 0, chunk.length, null);
-    if (n === 0) break;
-    chunks.push(chunk.subarray(0, n)); total += n;
-  }
-  return total > bound ? null : Buffer.concat(chunks).toString("utf8");
 }
 
 /** A text of the starter kit's or of the sync notes' as the project holds it, whose copy of the core stands at `copy`

@@ -23,6 +23,7 @@ import { npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
 import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { guardedEnv } from "./revision.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -30,6 +31,8 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 const root = fileURLToPath(new URL("../", import.meta.url));
 // (the folder of the core's own package list, lock file and .npmrc, where npm runs and so reads that .npmrc alone)
 const packages = path.join(root, ".packages");
+// (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
+const LOCK_MAX = 64 * MIB;
 // (the folders of the npm installs below .packages/, each with its own package list, lock file and .npmrc)
 const NESTED = Object.values(INSTALLS).filter(f => f.startsWith(".packages/")).map(f => f.slice(".packages/".length));
 const windows = process.platform === "win32";
@@ -84,13 +87,20 @@ function refusal(name) {
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" }); }
+  try { faults = lockFaults(JSON.parse(readOwn(at("package.json"), { root })), JSON.parse(readOwn(at("package-lock.json"), { root, bound: LOCK_MAX })), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return `${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
   if (stray) return stray;
+  return npmrcRefusal(at);
+}
+
+// What the install's .npmrc holds beside the core's two settings, as a refusal, or null.
+function npmrcRefusal(at) {
+  // (none: npm's own registry; one that stands and is not read, a link out of the folder or one past its bound, is refused,
+  // since npm would read it all the same)
   let npmrc = "";
-  try { npmrc = fs.readFileSync(at(".npmrc"), "utf8"); } catch { /* (none: npm's own registry) */ }
+  try { npmrc = readOwn(at(".npmrc"), { root }); } catch (e) { if (e.code !== "ENOENT") return `${rel(at(".npmrc"))} is no plain file of the folder's own of 1 MB or less, and npm would read it as it stands. Mend: write it as the core's own .npmrc, ignore-scripts=true and min-release-age alone, a file itself in its place`; }
   const others = npmrcOthers(npmrc);
   if (others.length) return `${rel(at(".npmrc"))} holds ${others.length === 1 ? "a line" : `${others.length} lines`} beside the core's own two settings, which npm would read: a registry, a host's token, a proxy or a certificate would send the install elsewhere. Mend: take ${others.length === 1 ? "that line" : "those lines"} out; the core's .npmrc holds ignore-scripts=true and min-release-age alone`;
   return null;
@@ -114,8 +124,8 @@ const unanswered = text => NPM_UNANSWERED.test(String(text ?? "")) || (PIP_UNANS
 function namesNothing(name) {
   const { lock, folder, pip } = REGISTRIES[name];
   if (pip) return false;
-  const { packages: entries = {} } = parseBounded(fs.readFileSync(path.join(root, lock), "utf8"));
-  const list = parseBounded(fs.readFileSync(path.join(root, folder, "package.json"), "utf8"));
+  const { packages: entries = {} } = parseBounded(readOwn(path.join(root, lock), { root, bound: LOCK_MAX }));
+  const list = parseBounded(readOwn(path.join(root, folder, "package.json"), { root }));
   return Object.keys(entries).every(k => !k) && !Object.keys({ ...list.dependencies, ...list.devDependencies, ...entries[""]?.dependencies, ...entries[""]?.devDependencies }).length;
 }
 

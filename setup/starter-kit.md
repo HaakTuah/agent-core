@@ -3,7 +3,9 @@
 Read when a project is set up to take the core. What a project needs before its first task stands in
 `setup/template/` as templates: `scripts/init.mjs`, run from a clone of the core in the new project's root, writes
 them there (what each becomes, filled in: `scripts/kit-files.mjs`), fills in the owner's account, the project's name and the commit of the core, and makes the first copy
-under `core/`. Its header gives its options, and it ends by listing what is left for the project and for the owner.
+under `core/`. Its header gives its options, and it ends by listing what is left for the project and for the owner, then the copy's
+one verdict, `attached: yes` or what stands in the way (`scripts/attached.mjs`; #1113): in an empty repository it is yes,
+the kit recording the reading against the core, since nothing of the project's own stands to be read.
 It needs git 2.31 or later, and stops on an older one before it writes.
 What each file is for: `README.md`, "How a project takes the core".
 

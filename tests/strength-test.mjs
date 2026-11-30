@@ -11,7 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { baselineOf, changedLines, linesArg, toolOf } from "../scripts/strength.mjs";
+import { baselineOf, changedLines, linesArg, source, toolOf } from "../scripts/strength.mjs";
+import { Refused } from "../scripts/strength-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -135,6 +136,14 @@ try {
   try { spaced = changedLines("HEAD", ["src/a b.js"]); } finally { process.chdir(here); }
   ok(spaced.has("src/a b.js") && !spaced.has("src/a b.js\t"), "a changed file whose name holds a space is read by its name", JSON.stringify([...spaced.keys()]));
   sh("rm", "-q", "-f", "--cached", "src/a b.js"); fs.rmSync(path.join(dir, "src/a b.js"));
+  // (a measured source is read whole within its bound, and one past it refuses the run rather than reading as empty,
+  // which would hide the survivors on its lines the change left alone)
+  {
+    const at = process.cwd(); process.chdir(dir);
+    let got;
+    try { got = [source("src/a.js"), source("src/none.js"), (() => { try { source("src/a.js", 8); return "read"; } catch (e) { return e instanceof Refused && /\. Mend: \S/u.test(e.message) ? "refused" : String(e); } })()]; } finally { process.chdir(at); }
+    ok(got[0]?.startsWith("export const a") && got[1] === null && got[2] === "refused", "a measured source is read within its bound, none where it is not there, and one past the bound refuses the run, with its mend", JSON.stringify(got));
+  }
   r = run([], { STRENGTH_BASE: "no-such-branch" });
   ok(r.status === 1 && mended(r.stderr), "a base that is no commit here is refused, with its mend", r.stderr);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }

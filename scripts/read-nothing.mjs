@@ -20,9 +20,9 @@ import { measuredCode, toolOf } from "./strength.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
-import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
+import { ownText } from "./own-read.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
 // modules a project takes alone, its manifest's text `manifest` (rules.mjs, takenRules).
@@ -81,7 +81,7 @@ export function licenceUnread(tracked, root = ".", read = () => null) {
 // Whether the check reads some lock file of npm's there (then it reads part of the project, and no more is said of it).
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
-  const tracked = trackedIn(root), read = f => { try { return readFileSync(join(root, f), "utf8"); } catch { return null; } };
+  const tracked = trackedIn(root), read = f => ownText(join(root, f), { root });
   return tracked === null ? null : licenceUnread(tracked, root, read);
 };
 

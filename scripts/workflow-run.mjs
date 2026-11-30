@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { UNRUN_WORDS } from "./mend.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { evaluate, fill, holds, str } from "./workflow-expressions.mjs";
 import { installKey, keepInstall, takeInstall } from "./workflow-install.mjs";
@@ -75,9 +76,12 @@ function entries(raw, what, contexts) {
 const same = (a, b) => (isMapping(a) && isMapping(b) ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k]))
   : Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, k) => same(x, b[k])) : a === b);
 
+// A file a step writes (GITHUB_OUTPUT, GITHUB_ENV) as text, or "" where there is none: up to 64 mebibytes, as much as
+// a step may write there.
+const readIf = file => ownText(file, { root: path.dirname(file), bound: 64 * MIB }) ?? "";
 const outputsOf = file => {
   const out = {};
-  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
+  const lines = readIf(file).split("\n");
   for (let k = 0; k < lines.length; k++) {
     const heredoc = /^([\w-]+)<<(.+)$/.exec(lines[k]);
     if (heredoc) { const end = lines.indexOf(heredoc[2], k + 1); out[heredoc[1]] = lines.slice(k + 1, end).join("\n"); k = end; continue; }
@@ -168,7 +172,7 @@ function shellOf(step, job, defaults, id) {
 // it, as GitHub sets it; the file is emptied for the next step.
 function carryEnv(file, env, id) {
   if (!fs.existsSync(file)) return;
-  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/u);
+  const lines = readIf(file).split(/\r?\n/u);
   for (const [i, line] of lines.entries()) {
     if (!line) continue;
     const at = line.indexOf("=");
@@ -357,7 +361,7 @@ export function onPath(name, env = process.env) {
 // whose script differs runs it; null for a step that `once` does not name.
 function onceKey(rt, text, cwd, env) {
   if (!rt.once?.pattern.test(text)) return null;
-  const programs = [...text.matchAll(/\bscripts\/[\w.-]+\.sh\b/gu)].map(([f]) => { try { return fs.readFileSync(path.join(cwd, env.CORE_AT ?? "", f), "utf8"); } catch { return null; } });
+  const programs = [...text.matchAll(/\bscripts\/[\w.-]+\.sh\b/gu)].map(([f]) => ownText(path.join(cwd, env.CORE_AT ?? "", f), { root: cwd }));
   return JSON.stringify([text, env, programs]);
 }
 
@@ -366,8 +370,6 @@ function outcome(ctx, step, passed, outputs) {
   if (step.id) ctx.steps[step.id] = { outputs, outcome: passed ? "success" : "failure", conclusion: passed ? "success" : "failure" };
 }
 
-// A file's text, or "" where there is none.
-const readIf = file => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
 
 // A `once` step that ran before: its result and its GITHUB_ENV lines, taken as if it had run now.
 function replay(jr, step, name, seen) {

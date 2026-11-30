@@ -4,10 +4,10 @@
 // or setting the way writes into an agent tool's own folder, in backticks as the agent-tools check names it ("hook
 // Stop: <its command>"). Read by the agent-tools check (agent-tools.mjs, what a way installs), by the staged cases
 // (staged.mjs, the names a run may give) and by the tools' offer (tools-offer.mjs, which fails a part out of form).
-// The module beside this file's folder, so a project reads its copy's. Node's own modules only.
+// The module beside this file's folder, so a project reads its copy's. Node's own modules and own-read.mjs beside it.
 //
 //   import { readWays, waysOf } from "./ways.mjs";
-import fs from "node:fs";
+import { coreText } from "./own-read.mjs";
 
 export const MODULE = "tasks/ways.md";
 export const LABELS = ["*Task:*", "*State:*", "*Review:*", "*Installs:*", "*Floor:*"];
@@ -69,7 +69,7 @@ function installed(name, rest) {
 
 // The ways as the module beside this script's folder holds them (a project's copy's, in a project), or none, with a
 // problem, where it cannot be read.
-export function waysOf(read = () => fs.readFileSync(new URL(`../${MODULE}`, import.meta.url), "utf8")) {
+export function waysOf(read = () => coreText(MODULE)) {
   let text;
   try { text = read(); } catch (e) { return { ways: [], problems: [`${MODULE} cannot be read (${String(e.message).split("\n")[0]}). Mend: put the core's ${MODULE} back as the core holds it`] }; }
   return readWays(text);

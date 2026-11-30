@@ -1,13 +1,15 @@
 // Tests the shape check (scripts/shape.mjs): whole runs in a scratch repository: the first baseline, a new breach of
-// each kind failing with its mend, the check turned off, the command and its flags, and a suite held to its time.
-// Each failure is read for its mend (mend.mjs). The other parts of its cases: tests/shape-*-test.mjs, which share
-// scripts/shape-scratch.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
+// each kind failing with its mend, the check turned off, the command and its flags, a suite held to its time, and a
+// file of code past the bound it reads refused. Each failure is read for its mend (mend.mjs). The other parts of its
+// cases: tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by the core's tests workflow
+// (.github/workflows/tests.yml).
 //
 //   node tests/shape-runs-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { notLinked, offBy, parseConfig, scanMend, where } from "../scripts/shape.mjs";
+import { BOUND, standing } from "../scripts/shape-files.mjs";
 import { fileURLToPath } from "node:url";
 import { mended as mendedFrom } from "../scripts/mend.mjs";
 import { projectOf, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -315,6 +317,16 @@ ok(["../shape.json", "checks/../../shape.json", "/etc/shape.json", "C:/shape.jso
   const said = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json", "--first"], { cwd: bare, encoding: "utf8", env: { ...process.env, SHAPE_BASE: "" } });
   ok(said.status === 0 && /^::warning::The config's shape was not checked: the package ajv is not installed.*\. Mend: /m.test(said.stdout), "and the check says so as a warning, with its mend, and goes on", `${said.stdout}${said.stderr}`);
   fs.rmSync(bare, { recursive: true, force: true });
+}
+
+// (a file of code past the bound the check reads is refused, never passed over as if it were not there)
+{
+  const big = path.join(dir, "src/rules/big.js");
+  fs.writeFileSync(big, "export const x = Date.now();\n"); fs.truncateSync(big, BOUND + 1);
+  let refused = "";
+  try { standing({ code: ["src"], tests: [] }, dir); } catch (e) { refused = e.message; }
+  fs.rmSync(big);
+  ok(/src\/rules\/big\.js stands and is not read: it is past 64 MB/.test(refused) && mended(`FAIL: ${refused}`), "a file of code past the 64 MB the check reads is refused with its mend, not left out of the count", refused);
 }
 
 done("the shape check: runs");

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MEND } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { MOST, POINTER, plain } from "./choices-records.mjs";
 
 // The form a records file takes where its records stand in a folder (#870), for the core's own, whose test runs it: the
@@ -11,7 +12,7 @@ import { MOST, POINTER, plain } from "./choices-records.mjs";
 // the mend; none where the file names no folder (a project's records may stand whole).
 export const PART = /^\d{3}-[a-z0-9-]+\.md$/u;
 export function folderFaults(file, root = ".") {
-  const text = fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/gu, "\n");
+  const text = readOwn(path.join(root, file), { root }).replace(/\r\n/gu, "\n");
   const folders = [...new Set(text.split("\n").map(l => POINTER.exec(l)?.[1]).filter(Boolean))]; // (a folder two lines name is one, as records() reads it)
   if (!folders.length) return [];
   const faults = [];
@@ -30,7 +31,7 @@ export function folderFaults(file, root = ".") {
       if (!e.isFile() || !PART.test(e.name)) { faults.push(`FAIL: \`${at}\` is no file of a record named NNN-<name>.md. ${MEND}rename it so, to stand in order between its neighbours, or take it out of \`${folder}/\`.`); continue; }
       if (over) continue; // (the size was said once; the readers read no more of the folder)
       if ((total += fs.statSync(path.join(root, at)).size) > MOST) { over = true; faults.push(`FAIL: \`${at}\` takes \`${file}\` with its folder past ${MOST} bytes. ${MEND}keep the file and the folder together under that size, which is the most the readers read: shorten a record, or move what is not a record out.`); continue; }
-      const body = fs.readFileSync(path.join(root, at), "utf8").replace(/\r\n/gu, "\n");
+      const body = readOwn(path.join(root, at), { root, bound: MOST }).replace(/\r\n/gu, "\n");
       const heads = [...body.matchAll(/^## Choice: /gmu)].length;
       if (!body.startsWith("## Choice: ") || heads !== 1) faults.push(`FAIL: \`${at}\` holds ${heads} records and does not open with a record's heading "## Choice: ". ${MEND}make it one record from its heading on, and each other record a file of its own.`);
     }

@@ -45,6 +45,7 @@ import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
 import { SAFE } from "./revision.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { javascriptFunctions } from "./javascript-functions.mjs";
 import { jsxIn, tokens } from "./code-shape-lexer.mjs";
 import { CODE, append, cycles, globals, imports, isModule, packageName, resolve } from "./code-shape-readers.mjs";
@@ -258,8 +259,11 @@ function readFiles(root, listed) {
   const texts = {}, other = {};
   for (const f of listed) {
     const ext = path.posix.extname(f);
-    if (CODE.includes(ext) || path.posix.basename(f) === "package.json") { // never through a link, which may lead outside
-      try { if (!fs.lstatSync(path.join(root, f)).isSymbolicLink()) texts[f] = fs.readFileSync(path.join(root, f), "utf8"); } catch { /* listed, not on disk */ }
+    // (never through a link, which may lead outside; within 64 mebibytes, since a project's code file, a generated one
+    // above all, may be large; one listed but not on disk is passed over)
+    if (CODE.includes(ext) || path.posix.basename(f) === "package.json") {
+      const text = ownText(path.join(root, f), { root, bound: 64 * MIB, linked: false });
+      if (text !== null) texts[f] = text;
     }
     else if (OTHER.includes(ext)) other[ext] = (other[ext] ?? 0) + 1;
   }

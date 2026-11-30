@@ -11,8 +11,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { marksConfig } from "./check-configs.mjs";
 import { corePath, floorCopy } from "./core-path.mjs";
-import { sizeOf } from "./file-size.mjs";
-import { leadsOut, noSignIn, parseBounded } from "./guards.mjs";
+import { counted } from "./file-size.mjs";
+import { noSignIn, parseBounded } from "./guards.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { project } from "./steps.mjs";
 import { entryFor, unanswered } from "./split-mark.mjs";
 
@@ -28,7 +29,7 @@ function marksAt(manifest, root) {
   const file = path.join(root, config);
   if (!fs.existsSync(file)) return null;
   let marks;
-  try { marks = parseBounded(fs.readFileSync(file, "utf8")); } catch { return { unread: `\`${config}\` could not be read as JSON` }; }
+  try { marks = parseBounded(readOwn(file, { root })); } catch { return { unread: `\`${config}\` could not be read as JSON` }; }
   if (!Number.isInteger(marks?.split) || marks.split <= 0) return { unread: `\`${config}\` holds no "split"` };
   const past = marks.past && typeof marks.past === "object" && !Array.isArray(marks.past) ? marks.past : {};
   return { config, marks, past };
@@ -60,10 +61,12 @@ const shown = f => noSignIn(f).replace(/[`\p{C}]/gu, "?");
 
 // The line of the issue for a changed file whose question stands, or null.
 function lineFor(root, f, { marks, past, before }, skip) {
-  const at = path.join(root, f);
-  if (skip.some(s => f.startsWith(s)) || leadsOut(root, at) || !fs.statSync(at, { throwIfNoEntry: false })?.isFile()) return null;
-  if (fs.statSync(at).size <= marks.split || fs.readFileSync(at).subarray(0, 8000).includes(0)) return null;
-  const n = sizeOf(at), why = n > marks.split && unanswered(n, past[f], past[f] === before[f]);
+  if (skip.some(s => f.startsWith(s))) return null;
+  // (read as own-read.mjs reads a file inside the project, up to 64 MB: a link that leads out of it, what is no regular
+  // file and a file past that are not listed, nor is one that holds a NUL byte in its first 8,000 bytes, a binary file)
+  const bytes = ownText(path.join(root, f), { root, bytes: true, bound: 64 * MIB });
+  if (bytes === null || bytes.subarray(0, 8000).includes(0)) return null;
+  const n = counted(bytes), why = n > marks.split && unanswered(n, past[f], past[f] === before[f]);
   return why ? `- \`${shown(f)}\`, ${n} bytes: ${why}. Its line, once no split lets anyone read less: \`${entryFor(n)}\`.` : null;
 }
 

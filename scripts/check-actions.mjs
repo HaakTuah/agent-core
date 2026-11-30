@@ -3,9 +3,9 @@
 // address, and actions/setup-node, which installs nothing, the steps running under the machine's own Node, and says so
 // where the step asks another (#1245, points 4 and 5). Any other action is the host's own, not run and said so. Git and
 // Node's own modules.
-import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "./core-address.mjs";
+import { ownText } from "./own-read.mjs";
 
 // The handlers for workflow-run.mjs's `uses`, by action: `git(cwd, ...args)` runs git, `say(text)` prints a line, and
 // `tmp` is the check's scratch folder.
@@ -39,7 +39,7 @@ function checkout(git, tmp) {
 function asked(w, ws) {
   if (w["node-version"]) return String(w["node-version"]).trim().replace(/^v/u, "");
   if (!w["node-version-file"]) return "";
-  try { return fs.readFileSync(path.join(ws, w["node-version-file"]), "utf8").trim().split(/\s/u)[0].replace(/^v/u, ""); } catch { return ""; }
+  return (ownText(path.join(ws, w["node-version-file"]), { root: ws }) ?? "").trim().split(/\s/u)[0].replace(/^v/u, "");
 }
 
 // Whether the machine's Node, `have` (its version without "v"), is the one `want` names: each part it names the same

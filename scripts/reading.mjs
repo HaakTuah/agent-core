@@ -209,10 +209,15 @@ function walk(dir, rel) {
   return { kind, at };
 }
 export const real = (dir, rel) => walk(dir, rel).kind;
+// The one reader (own-read.mjs), imported late as guards.mjs is, and only where this file is run or imported from its
+// own folder: handed to node on its input, as the start hook hands it, nothing stands beside it (a file of that name in
+// the folder it is run from is the branch's, never read as code), and that mode reads from git alone.
+const own = import.meta.url.endsWith("/reading.mjs") ? await import("./own-read.mjs") : null;
 // A file's text where it is a regular file of the checkout's own, else null: a link (to a pipe, which never answers, to
-// an endless device or to a file outside the checkout), at its own place or on the way to it, a device, a pipe or a
-// folder reads as no file (#848).
-export const regular = (dir, rel) => { try { const w = walk(dir, rel); return w.kind === "file" ? fs.readFileSync(w.at, "utf8") : null; } catch { return null; } };
+// an endless device or to a file outside the checkout), at its own place or on the way to it, a device, a pipe, a
+// folder or a file past 64 mebibytes reads as no file (#848): so a manifest is read whole where pr-reads.mjs holds its
+// lines to core.yml's reading of them.
+export const regular = (dir, rel) => { const w = walk(dir, rel); return w.kind === "file" ? own?.ownText(w.at, { root: dir, linked: false, bound: 64 << 20 }) ?? null : null; };
 // git's answer to a read, `r` as spawnSync gives it: its output where git ended well, null where git ended saying it
 // holds no such thing. A read that did not finish (past its buffer, past its time, stopped by a signal, never started)
 // is neither, and is thrown as a failure with its mend, which a check's guard (mend.mjs) prints as it stands, so that
