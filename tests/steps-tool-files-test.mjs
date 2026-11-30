@@ -1,12 +1,14 @@
 // Tests the reader of the step of the agent tools' files (step-checks-tool-files.mjs, with steps.mjs): where the copies or
 // pointer check cannot run to its verdict the step is not read, never done, and what its answer is kept by. On the projects
-// the starter kit of this commit writes in a scratch folder. Node's own modules and git.
+// the starter kit of this commit writes in a scratch folder. and, timed on a large project, the moved-paths reader (#1750). Node's own modules and git.
 //
 //   node tests/steps-tool-files-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { movedPaths } from "../scripts/step-checks-moved.mjs";
+import { timed } from "../scripts/hostile.mjs";
 import { toolFilesRead, toolFilesState } from "../scripts/step-checks-tool-files.mjs";
 import { STEPS, Unread, project } from "../scripts/steps.mjs";
 import { Unwritten, held, writeToolCopies } from "../scripts/step-writers.mjs";
@@ -293,6 +295,19 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
     return !/^import \{ lookOnlyOnPath \} from "\.\/workflow-run\.mjs";$/mu.test(src) || call < 0 || (start >= 0 && start < call);
   });
   ok(unguarded.length === 0, "each script run on a head not yet proven the repository's own, and the sync and its look at whether the core moved, calls the guard at its top, before it starts any program", unguarded.join(", "));
+}
+
+// (the copy's folder is read from the manifest once for a project, not once for each tracked file: #1750, rule 5 of SECURITY.md)
+{
+  const many = kitIn(scratchDir("steps-copyat-once-"))("an-npm-project", { packages: "." }), MANY = 20000;
+  fs.appendFileSync(path.join(many, "core-manifest.md"), `\n${"A line of notes that only makes the manifest large.\n".repeat(6000)}`);
+  fs.mkdirSync(path.join(many, "docs/many"), { recursive: true });
+  for (let i = 0; i < MANY; i++) fs.writeFileSync(path.join(many, `docs/many/file-${i}.md`), "x\n");
+  execFileSync("git", ["add", "-A"], { cwd: many });
+  const [moved, movedMs] = timed(() => movedPaths(project(many)));
+  ok(movedMs < 5000, `the moved paths, ${MANY} tracked files beside a manifest of 300 KB: answered in ${movedMs} ms`, moved);
+  const [state, stateMs] = timed(() => toolFilesState(project(many)));
+  ok(typeof state?.key === "string" && stateMs < 5000, `the agent tools' files state, the same project: answered in ${stateMs} ms`, state);
 }
 
 done("steps-tool-files");
