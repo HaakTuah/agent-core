@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { FLOOR, FLOOR_WHEN, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked } from "../scripts/reading.mjs";
+import { importedBy, FLOOR, FLOOR_WHEN, calledByPaths, coreAt, kindsOf, leftOut, library, ownOf, ownPaths, reading, taken, asked } from "../scripts/reading.mjs";
 import { eq, file, lib, own, run } from "../scripts/reading-scratch.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
 
@@ -20,6 +20,14 @@ ok(eq(reading(lib, { role: "design" }).start, [FLOOR, "roles/design.md", "roles/
 ok(/"planner" is no role the core has a file for\. Mend: give one of builder, design, reviewer/.test(reading(lib, { role: "planner" }).error) && reading(lib, { role: "" }).error, "a role with no file is an error that names the roles");
 ok(eq(reading(lib, { role: "builder", tools: ["claude"] }).start.slice(-1), ["tools/claude.md"]) && eq(reading(lib, { role: "builder", tools: ["kiro"] }).start.slice(-1), ["tasks/others.md"]) && eq(reading(lib, { role: "builder", tools: ["kiro"] }).task, [{ file: "tools/kiro.md", why: "the tool kiro" }]) && !reading(lib, { role: "builder", tools: ["claude"] }).start.includes("tasks/others.md"),
   "a tool's part joins the start where it says so, the task's reading where it does not; every tool but one leaves that one out");
+// (#1817) what CLAUDE.md imports is already in a Claude session's context: marked loaded, not listed to read; other tools unchanged
+{
+  const t = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "# x\n@roles/builder.md\ntext @not/an/import.md\n", "roles/builder.md": "@../tasks/work.md\n" };
+  const got = importedBy(f => t[f] ?? null, "CLAUDE.md");
+  const r = reading(lib, { role: "builder", tools: ["claude"], loaded: got });
+  ok(eq(got.sort(), ["AGENTS.md", "roles/builder.md", "tasks/work.md", "tools/claude.md"]) && eq(r.start, [FLOOR, "roles/shared/git.md"]) && eq(r.loaded, ["roles/builder.md", "tasks/work.md", "tools/claude.md"]) && eq(reading(lib, { role: "builder", tools: ["kiro"], loaded: got }).start, reading(lib, { role: "builder", tools: ["kiro"] }).start) && eq(importedBy(f => t[f] ?? null, "core/CLAUDE.md"), []) && eq(importedBy(f => ({ "CLAUDE.md": "@core/a.md\n@../x.md\n@b.md\n", "core/a.md": "@a.md\n" })[f] ?? null, "CLAUDE.md", "core/"), ["a.md"]),
+    "for Claude the files CLAUDE.md imports (through its imports' own lines) are marked loaded, not listed; every other tool's start is unchanged");
+}
 ok(eq(files(reading(lib, { role: "builder", kinds: ["polish"] })), ["tasks/screens.md", "tasks/games.md"]) && eq(reading(lib, { role: "builder", kinds: [{ kind: "update", why: "the issue's label" }] }).task, [{ file: "tasks/updates.md", why: "the issue's label" }, { file: "floor/topics/workflows.md", why: "the issue's label" }]) && eq(files(reading(lib, { role: "builder", kinds: ["nothing"] })), []),
   "a kind calls every module that names it, the floor's topics among them, each with why");
 ok(eq(reading(lib, { role: "builder", paths: ["README.md", "app/package-lock.json", ".github/workflows/ci.yml"] }).task, [{ file: "tasks/updates.md", why: "the path app/package-lock.json" }, { file: "floor/topics/workflows.md", why: "the path app/package-lock.json" }]) && eq(reading(lib, { role: "builder", paths: [".github/workflows/ci.yml"] }).task, [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }]), "a changed path calls the modules whose line names it, by the first path that does");
@@ -54,7 +62,7 @@ ok(eq(asked("**What it is**\nAn idea, `not this`.\n\n**What to read**\nThe kinds
 const core = library(root, "");
 ok(["adviser", "auditor", "builder", "design", "orchestrator", "reviewer", "stand-in"].every(r => !reading(core, { role: r }).error) && [...kindsOf(core).values()].flat().every(f => fs.existsSync(path.join(root, f))), "the core has a file for each of its seven roles, and every kind leads to files that stand");
 let r = run(root, "builder", "--tool", "claude");
-ok(r.status === 0 && /^Read at the start, in the role builder \(each whole\):\n  floor\/security\.md\n  roles\/builder\.md\n/.test(r.out) && /  tools\/claude\.md\n/.test(r.out) && !/tools\/other-builders\.md/.test(r.out) && /Nothing more is called for by this task as given\./.test(r.out), "run for a builder, it prints the start, the tool's part in it", r.out);
+ok(r.status === 0 && /^Read at the start, in the role builder \(each whole\):\nAlready in your context, imported by CLAUDE\.md \(do not read again\): floor\/security\.md, roles\/builder\.md, .*tools\/claude\.md\n/.test(r.out) && !/^  tools\/claude\.md$/m.test(r.out) && !/tools\/other-builders\.md/.test(r.out) && /Nothing more is called for by this task as given\./.test(r.out), "run for a builder, it prints the start, the tool's part in it", r.out);
 r = run(root, "reviewer", "--kind", "security-review", "--path", ".github/workflows/tests.yml", "--kind", "nonesuch");
 ok(r.status === 0 && /Read for this task:\n  floor\/threat-model\.md +the kind security-review\n  floor\/topics\/accounts\.md +the kind security-review\n/.test(r.out) && /  floor\/topics\/workflows\.md +the kind security-review\n/.test(r.out) && /note no module is read for the kind "nonesuch"/.test(r.out) && /your tool's part: give --tool/.test(r.out), "run with kinds and a path, it prints each file once with why, and notes a kind no module names", r.out);
 r = run(root, "planner");

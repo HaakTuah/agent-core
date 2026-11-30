@@ -333,7 +333,8 @@ function toolParts(lib, tools) {
 // What a session reads: { start: [file], task: [{ file, why }] }, or { error } where the role has no file. `tools`,
 // `kinds` ([{ kind, why }] or names), `paths` and `named` (files an issue names) are the task; `within`, the budget its
 // paths' tries spend, a fresh one where none is given.
-export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within }) {
+// `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
+export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
   if (!file) return { error: `"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
@@ -346,7 +347,24 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   for (const f of named) call({ file: f, why: "the issue names it" });
   calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
   calledByPaths(lib, paths, own, within).forEach(call);
-  return { start, task: [...task].map(([f, why]) => ({ file: f, why })) };
+  const held = tools.includes("claude") ? loaded : [];
+  const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
+  return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
+}
+
+// The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
+// through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
+export function importedBy(read, entry, base = "") {
+  const seen = new Set(), walkFrom = f => {
+    const text = read(f); if (text === null) return;
+    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) {
+      const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1]));
+      if (g.startsWith("..") || seen.has(g)) continue;
+      seen.add(g); walkFrom(g);
+    }
+  };
+  walkFrom(entry);
+  return [...seen].filter(f => f.startsWith(base)).map(f => f.slice(base.length));
 }
 
 // What is wrong, one line each with its mend, with how the core's roles and modules say when they are read.
@@ -542,7 +560,8 @@ function main(argv) {
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own });
+  const loaded = tools.includes("claude") ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const notes = [...task.notes];
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
@@ -553,6 +572,7 @@ function main(argv) {
 function print(role, got, at, tool, notes) {
   console.log(`Read at the start, in the role ${role} (each whole):`);
   for (const f of got.start) console.log(`  ${at(f)}`);
+  if (got.loaded?.length) console.log(`Already in your context, imported by CLAUDE.md (do not read again): ${got.loaded.map(at).join(", ")}`);
   if (!tool) console.log("  and your tool's part: give --tool <its name> (a module names its tool in its opening line)");
   console.log(got.task.length ? "Read for this task:" : "Nothing more is called for by this task as given.");
   for (const t of got.task) console.log(`  ${at(t.file).padEnd(34)} ${t.why}`);
