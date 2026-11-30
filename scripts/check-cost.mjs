@@ -1,0 +1,85 @@
+// The checks watched for what they cost (core-changes/holders.md, "The checks are watched for what they cost"; #692,
+// point 10). A check here is a step of a workflow that runs one, "<workflow>#<its name>", as the pruning reads them
+// (pruning-read.mjs, beside this file). Each pruning's --record counts, for each such step in its span: how often it
+// fired (it failed on a pull request), how often it fired wrongly (bugs from the owner's account whose text holds the
+// line "Fired wrongly: <workflow>#<its name>", as the session a check stopped files them, #692's point 12), the rounds
+// pull requests took for it (the heads it failed on), the time it adds (its median run time, in seconds, over the runs
+// read) and the weaknesses security reviews found in it (the pull requests on which a security find of Codex's stands
+// on a file the step runs: its workflow, or a script its `run` names). The pruning's list (pruning-list.mjs) then names
+// each check that fired wrongly more often than rightly, to be mended or to go, as a rule would, and each that security
+// reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
+// tool or the host's own feature that does its work. It removes nothing: the owner decides. Node's own modules.
+import { codexFind } from "./review-comments.mjs";
+
+export const HARDENED = 2;
+const FIRED_WRONGLY = /^Fired wrongly: (.+?)\s*$/gmu;
+
+// The steps a bug's text says fired wrongly, each once.
+export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIRED_WRONGLY)].map(m => m[1]))];
+
+// The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
+// from `from` to `to`, counted by step: { step: count }.
+export function wronglyOf(issues, { from, to, owner }) {
+  const out = {}, a = Date.parse(from), b = Date.parse(to);
+  for (const i of issues) {
+    const at = Date.parse(i.created_at);
+    if (i.pull_request || i.user?.login !== owner || !(at >= a && at < b)) continue;
+    for (const step of wronglyIn(i.body)) out[step] = (out[step] ?? 0) + 1;
+  }
+  return out;
+}
+
+// The files the step `step` runs: its workflow, and each script of scripts/ or tests/ its `run` names.
+export function filesOf(step, steps) {
+  const [w, name] = [step.slice(0, step.indexOf("#")), step.slice(step.indexOf("#") + 1)];
+  const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "");
+  return [w, ...new Set(run.match(/\b(?:scripts|tests)\/[\w./-]+\.mjs\b/gu) ?? [])];
+}
+
+// The pull requests on which a security find of Codex's stands on a file each known step runs, from `inline` (the
+// pull requests' inline comments, as GitHub gives them) made from `from` to `to`: { step: count }.
+export function weakOf(inline, { from, to, steps, known }) {
+  const a = Date.parse(from), b = Date.parse(to), on = new Map();
+  for (const c of inline) {
+    const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
+    if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
+    if (!on.has(c.path)) on.set(c.path, new Set());
+    on.get(c.path).add(pr);
+  }
+  const out = {};
+  for (const step of known) {
+    const prs = new Set(filesOf(step, steps).flatMap(f => [...(on.get(f) ?? [])]));
+    if (prs.size) out[step] = prs.size;
+  }
+  return out;
+}
+
+const median = xs => { const s = [...xs].sort((x, y) => x - y); return s.length ? Math.round(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+
+// Each step's counts, from what the runs gave (`fired`, `ran`: pruning-read.mjs's runsRead), `wrongly` and `weak`:
+// { step: { fired, wrongly, rounds, seconds, weak } }, a step none of them names left out.
+export function costs({ fired = {}, ran = {}, wrongly = {}, weak = {} }) {
+  const out = {};
+  for (const step of [...new Set([...Object.keys(fired), ...Object.keys(ran), ...Object.keys(wrongly), ...Object.keys(weak)])].sort()) {
+    out[step] = { fired: fired[step] ?? 0, wrongly: wrongly[step] ?? 0, rounds: ran[step]?.heads.length ?? 0, seconds: median(ran[step]?.seconds ?? []), weak: weak[step] ?? 0 };
+  }
+  return out;
+}
+
+// The list's lines for the checks, from the prunings `p` (oldest first, the newest last).
+export function costLines(p) {
+  const now = p.at(-1)?.checks, before = p.at(-2)?.checks ?? {};
+  if (!now) return ["- Checks: no pruning has counted their cost yet; the next `--record` does (`scripts/check-cost.mjs`)."];
+  const all = Object.values(now), listed = [];
+  for (const [step, c] of Object.entries(now)) {
+    const signs = [], weak = c.weak + (before[step]?.weak ?? 0);
+    if (c.wrongly > 0 && c.wrongly > c.fired - c.wrongly) signs.push(`it fired wrongly ${c.wrongly} times of ${c.fired}, more often than rightly: it is mended or goes, as a rule would`);
+    if (weak >= HARDENED) signs.push(`security reviews found it weak on ${weak} pull requests over its last two prunings: it is weighed against a maintained tool or the host's own feature that does its work`);
+    if (signs.length) listed.push(`- Check ${step}: ${signs.join("; ")}. Fired ${c.fired}, wrongly ${c.wrongly}, rounds ${c.rounds}, ${c.seconds ?? "unread"} s a run, weak on ${c.weak}.`);
+  }
+  const sum = k => all.reduce((n, c) => n + c[k], 0);
+  return [
+    `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} (\`scripts/check-cost.mjs\`).`,
+    ...(listed.length ? listed : ["- No check listed: none fired wrongly more often than rightly or kept needing hardening."]),
+  ];
+}
