@@ -605,9 +605,9 @@ exit 1
   ok(old.stdout === "<temp>/x ~/y\n" && !old.stderr, "unnamed() names the folders with no mapfile, as in macOS's own bash (#1223)", old.stdout + old.stderr);
 }
 
-// (#1760) ShellCheck's pin for each system actionlint has one for, but Windows on arm64, which ShellCheck publishes no
-// build for: with the system and the download stood in for, each asks its own asset of the maker's release, one that
-// differs from its sums is refused and given the check by no line, and a system with no pin says so
+// (#1760) ShellCheck's pin for Linux and macOS, on x86_64 and arm64 (Windows has none: scripts/workflow-tools.sh says
+// why): with the system and the download stood in for, each asks its own asset of the maker's release, one that differs
+// from its sums is refused and given the check by no line, and a system with no pin says so
 if (process.platform !== "win32") {
   const stubs = scratchDir("fetch-sc-"), asked = path.join(stubs, "asked");
   fs.writeFileSync(path.join(stubs, "uname"), '#!/bin/sh\ncase $1 in -s) echo "$FAKE_S" ;; -m) echo "$FAKE_M" ;; esac\n', { mode: 0o755 });
@@ -618,14 +618,14 @@ if (process.platform !== "win32") {
     const r = spawnSync("bash", [path.join(core, "scripts", "workflow-tools.sh")], { encoding: "utf8", env: { ...process.env, FAKE_S: s, FAKE_M: m, RUNNER_TEMP: stubs, PATH: `${stubs}:${process.env.PATH}` } });
     return { ...r, url: (fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "").split("\n").find(u => u.includes("/koalaman/shellcheck/")) ?? "" };
   };
-  const systems = { "Linux/x86_64": "linux.x86_64.tar.xz", "Linux/aarch64": "linux.aarch64.tar.xz", "Darwin/x86_64": "darwin.x86_64.tar.xz", "Darwin/arm64": "darwin.aarch64.tar.xz", "MINGW64_NT-10.0/x86_64": "zip" };
+  const systems = { "Linux/x86_64": "linux.x86_64.tar.xz", "Linux/aarch64": "linux.aarch64.tar.xz", "Darwin/x86_64": "darwin.x86_64.tar.xz", "Darwin/arm64": "darwin.aarch64.tar.xz" };
   const wrong = Object.entries(systems).filter(([sys, asset]) => {
     const r = fetched(...sys.split("/"));
     return !(r.status === 0 && r.url === `https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.${asset}` && !/^SHELLCHECK=/mu.test(r.stdout) && /ShellCheck 0\.11\.0 is not fetched: .*differs from its sums here/u.test(r.stderr));
   }).map(([sys]) => sys);
-  const none = fetched("MINGW64_NT-10.0", "aarch64");
-  ok(wrong.length === 0 && none.status === 0 && none.url === "" && /ShellCheck 0\.11\.0 is not fetched: no pin stands here for MINGW64_NT-10\.0\/aarch64/u.test(none.stderr),
-    "ShellCheck is pinned for Linux and macOS on x86_64 and arm64 and for Windows on x86_64, each asking its own asset of the maker's release and refusing one that differs from its sums; Windows on arm64 has no pin and says so (#1760)", wrong.join(", ") + none.stderr);
+  const none = ["x86_64", "aarch64"].map(m => fetched("MINGW64_NT-10.0", m));
+  ok(wrong.length === 0 && none.every((r, i) => r.status === 0 && r.url === "" && r.stderr.includes(`ShellCheck 0.11.0 is not fetched: no pin stands here for MINGW64_NT-10.0/${["x86_64", "aarch64"][i]}`)),
+    "ShellCheck is pinned for Linux and macOS on x86_64 and arm64, each asking its own asset of the maker's release and refusing one that differs from its sums; Windows has no pin and says so (#1760)", wrong.join(", ") + none.map(r => r.stderr).join(""));
 }
 
 // ---- the queue job's step followed as worded on the caller the kits before it wrote, its rights at the workflow's

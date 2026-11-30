@@ -66,28 +66,22 @@ fi
 
 # (ShellCheck, which actionlint runs over each step's script where it is given the program: a tool of its own, GPL-3.0, that
 # only runs here, never ships; its release for the machine's system, the archive and the program in it each checked as
-# actionlint's are; #590, #1760. A system with no pin here (Windows on arm64, for which ShellCheck publishes no build)
-# gets none, and the check then runs actionlint without it)
+# actionlint's are; #590, #1760. A system with no pin here gets none, and the check then runs actionlint without it:
+# Windows on arm64, for which ShellCheck publishes no build, and Windows on x86_64, where actionlint given ShellCheck
+# 0.11.0 ran past its 60 s on each workflow with a step's script over about 4 KB on GitHub's runner, 30 November 2026)
 sc=0.11.0
 case $(uname -s)/$(uname -m) in
   Linux/x86_64) file=linux.x86_64.tar.xz archive=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 sum=4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b ;;
   Linux/aarch64 | Linux/arm64) file=linux.aarch64.tar.xz archive=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588 sum=127f13925eadd52c341bca0ebaf9ab0dbd78c6468f30a8f262a528bf8de47546 ;;
   Darwin/x86_64) file=darwin.x86_64.tar.xz archive=3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6 sum=2589be755bb115f4421b8271eb7c08df1e03729f00350c1e4cf53b4a0bf9c2df ;;
   Darwin/arm64) file=darwin.aarch64.tar.xz archive=56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79 sum=61c17246d69f012cd458ae82f244c46023dac75d1b69733ca1cc7d28fb270fd7 ;;
-  MINGW*/x86_64 | MSYS*/x86_64 | CYGWIN*/x86_64) file=zip archive=8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e sum=c9e82ada36ef4b8d4caf1f97fa89289048c8f4a33c2c76ffffc88bfe09ff00c5 ;;
   *) echo "ShellCheck $sc is not fetched: no pin stands here for $(uname -s)/$(uname -m)." >&2; exit 0 ;;
 esac
 s=$(mktemp -d "$temp/shellcheck.XXXXXX" 2> /dev/null) || { echo "ShellCheck $sc is not fetched: no temporary folder could be made." >&2; exit 0; }
-# (the Windows release is a zip with the program at its top; the others, a folder of the version's name in a tar.xz)
-case $file in zip) got=archive.zip bin=shellcheck.exe ;; *) got="archive.${file#*.*.}" bin="shellcheck-v$sc/shellcheck" ;; esac
+got="archive.${file#*.*.}" bin="shellcheck-v$sc/shellcheck"
 if (cd "$s" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 1 -o "$got" \
     "https://github.com/koalaman/shellcheck/releases/download/v$sc/shellcheck-v$sc.$file" \
-  && [ "$(digest "$got")" = "$archive" ] \
-  && case $file in
-       zip) if command -v unzip > /dev/null 2>&1; then unzip -q "$got" "$bin"
-            else powershell -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath $got -DestinationPath out" && mv out/"$bin" .; fi ;;
-       *) tar -xJf "$got" "$bin" ;;
-     esac \
+  && [ "$(digest "$got")" = "$archive" ] && tar -xJf "$got" "$bin" \
   && [ "$(digest "$bin")" = "$sum" ] && chmod 755 "$bin") > "$s/log" 2>&1; then
   echo "SHELLCHECK=$s/$bin"
 else
