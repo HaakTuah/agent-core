@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
 import { filtered, linked, named, options } from "../scripts/init.mjs";
+import { said } from "../scripts/adoption.mjs";
 import { FILES, files, fill, GAME_ROWS, licences, modules, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/kit-files.mjs";
 import { scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
@@ -654,6 +655,36 @@ const r = project("no-owner");
 ok(r.status === 1 && fs.readdirSync(r.dir).join() === ".git", "without an owner it writes nothing");
 fs.mkdirSync(path.join(p.dir, "sub"));
 ok(run(path.join(p.dir, "sub"), script, "--owner", "x").status === 1 && run(tmp, script, "--owner", "x").status === 1 && run(core, script, "--owner", "x").status === 1, "it runs only in the root of a project's repository, never in a folder below it, outside one or in the core itself");
+
+// One command takes the core in (#1113): without --no-verdict the kit ends with the copy's verdict, and in a repository
+// that held nothing of its own, no file and no commit, it records the reading against the core, there being nothing to
+// read, so the verdict is yes; a repository that held a file of its own is left its reading, which stands in the way.
+const bare = fresh("an-empty-repository"), kept = fresh("one-with-a-readme"), unchecked = fresh("one-with-its-files-in-history");
+fs.writeFileSync(path.join(kept, "README.md"), "# Kept\n");
+// (as `git clone --no-checkout` leaves one: commits, and nothing in the folder or the index)
+fs.writeFileSync(path.join(unchecked, "README.md"), "# Kept\n");
+git(unchecked, "add", "README.md"); git(unchecked, "commit", "-q", "-m", "its own"); git(unchecked, "rm", "-q", "README.md");
+// (a repository that comes whole from someone else may set a command git runs by itself: the verdict, too, runs with it
+// turned off, as every call the kit makes in the project does)
+const monitor = path.join(tmp, "fsmonitor.sh"), monitorRan = path.join(tmp, "fsmonitor-ran");
+if (process.platform !== "win32") {
+  fs.writeFileSync(monitor, `#!/bin/sh\ntouch '${monitorRan}'\n`, { mode: 0o755 });
+  spawnSync("git", ["config", "core.fsmonitor", monitor], { cwd: kept });
+}
+// (the core's address leads to the scratch core, whose main is the pin, as the copy's verdict fetches it)
+const local = scratchEnv(core, tmp);
+const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+const [ve, vk] = [bare, kept].map(dir => inCore(dir, script, "--owner", "x"));
+const staged = spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: bare, encoding: "utf8" }).stdout.split("\n");
+ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the kit runs no command the project's own git settings name", staged.join(" "));
+ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(path.join(bare, "checks", "core-reading.json")) && ve.out.indexOf("attached: yes") > ve.out.indexOf("owner-guide.md"), "in an empty repository the starter kit records the reading and ends with attached: yes", ve.out.slice(-1500));
+const vu = inCore(unchecked, script, "--owner", "x");
+ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && /\nattached: no, \d+ things? in the way/u.test(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json")) && v.out.includes("project read against the core")), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict names it", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);
+// (and measured, #1113: a fifth more seconds and any byte more beside the release are named; the run itself, on the
+// commit under test: tests/upgrade-test.mjs)
+const grown = said({ sha: "a".repeat(40), seconds: 13, verdict: "attached: yes", bytes: 101 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: no, 1 thing in the way", bytes: 100 }, "release-8");
+const kept1 = said({ sha: "a".repeat(40), seconds: 11, verdict: "attached: no, 1 thing in the way", bytes: 100 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: yes", bytes: 100 }, "release-8");
+ok(grown.passes && grown.lines.at(-1).startsWith("grew: the seconds and the bytes") && !kept1.passes && kept1.lines.includes("neither grew") && kept1.lines.at(-1).startsWith("FAIL:"), "a fifth more seconds and any byte more are named as grown, failing nothing; a verdict other than yes fails");
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the starter kit`);
 process.exitCode = failed ? 1 : 0;

@@ -40,7 +40,9 @@
 // A part of it can run alone, where the whole runs past its time mark (on Windows, in the release workflow, a job each,
 // #1240): the older of the two releases, the newer, or one project kind of either, with the copy older than the first
 // beside the older, the fixed start of the private calls (release 5's, once it is no longer one of the two) with it, and
-// the release that asks no sync beside the newer's npm project.
+// the release that asks no sync beside the newer's npm project. Beside the newer's npm project too, taking the core is
+// measured at the commit under test: its starter kit in an empty repository ends with attached: yes, its seconds and
+// the bytes a builder reads at its start read beside the newer release's (scripts/adoption.mjs; #1113).
 //
 //   node tests/upgrade-test.mjs [--part all | older | newer | older-npm | older-dotnet | older-pre | newer-npm | newer-dotnet]
 import { execFileSync, spawnSync } from "node:child_process";
@@ -207,6 +209,17 @@ if (!starts.length) {
 const carrying = cut.find(t => git(theCore, "rev-parse", `${t}^{commit}`) === head) ?? `release-${number(cut.at(-1)) + 1}`;
 if (!cut.includes(carrying)) git(theCore, "tag", carrying, head);
 console.log(`the releases started from: ${starts.map(t => `${t} (${git(theCore, "rev-parse", "--short=7", `${t}^{commit}`)})`).join(", ")}; the commit under test, cut as ${carrying}: ${head.slice(0, 7)}`);
+
+// ---- taking the core, measured (core-changes/releases.md, "Taking the core is measured at each release"; #1113) ----
+// The commit under test's starter kit, run in an empty repository, ends with attached: yes, its core's address leading
+// to this core; its seconds to that verdict and the bytes a builder reads at its start are read beside the newest
+// release's, whose growth the script names and fails nothing on (that reading: tests/init-test.mjs).
+if (inPart("newer", KIND_JS)) {
+  const m = node(theCore, path.join(theCore, "scripts", "adoption.mjs"));
+  const line = /^taking the core at ([0-9a-f]{7}): attached: yes in [\d.]+ s from an empty repository; a builder reads \d+ bytes at its start$/mu.exec(m.out);
+  ok(m.status === 0 && line?.[1] === head.slice(0, 7) && m.out.includes(`\nbeside ${starts.at(-1)} (`) && /^(neither grew|grew: .*)$/mu.test(m.out) && git(theCore, "worktree", "list").split("\n").length === 1, `taking the core at the commit under test ends with attached: yes, timed and its builder's start read beside ${starts.at(-1)}'s, the worktrees taken out again`, m.out);
+  console.log(m.out.trim());
+}
 
 // ---- GitHub, as far as the checks need it ----
 const stubs = path.join(tmp, "bin");
