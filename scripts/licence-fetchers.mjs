@@ -165,7 +165,7 @@ function callCloses(text, end) {
   const after = /^\s*(?:\)|,\s*)/u.exec(text.slice(end));
   if (!after || after[0].trim() === ")") return Boolean(after);
   const at = end + after[0].length, close = text[at] === "{" ? optionsEnd(text, at) : -1;
-  return close > 0 && /^\s*,?\s*\)/u.test(text.slice(close));
+  return close > 0 && /^\s*(?:,\s*)?\)/u.test(text.slice(close));
 }
 // The functions of Node's that run a program with its arguments as given, through no shell unless an option says so.
 const DIRECT_CALLS = new Set(["execFileSync", "execFile", "spawnSync", "spawn"]);

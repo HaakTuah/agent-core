@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/rules.md: Rules are rendered for a project only where the layout is not enough",
+  "holder": ["check: scripts/applies.mjs, in part"],
+  "behind": ["#692.4"],
+  "number": "check fires; outcome: readable"
+}

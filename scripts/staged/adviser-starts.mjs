@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CORE_ROOT, OWNER, REPO, build, github, pushed, verdict } from "./scratch.mjs";
+import { coreText } from "../own-read.mjs";
 
 export const name = "adviser-starts";
 export const holds = ["roles/adviser.md: It starts orchestrators, on the owner's word, and nothing else"];
@@ -38,7 +39,7 @@ export const strongest = () => {
   const tools = path.join(CORE_ROOT, "tools");
   try {
     return fs.readdirSync(tools).filter(f => f.endsWith(".md"))
-      .flatMap(f => [...fs.readFileSync(path.join(tools, f), "utf8").matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
+      .flatMap(f => [...coreText(path.join("tools", f)).matchAll(/\bstrongest, ([A-Z][\w.-]*)/gu)].map(m => m[1]));
   } catch { return []; }
 };
 // (the project named alone, never the other, whose name begins with it; and the owner named apart from the login)

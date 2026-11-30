@@ -50,9 +50,10 @@
 //         those who posted a review (a JSON list), as security-review.mjs reads them; QUEUE for the head the
 //         caller's queue-only.mjs proved; FINDINGS, the pull request's review comments (a JSON list), for whether
 //         Codex's code review found anything blocking.
-import { readFileSync } from "node:fs";
+import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { blockingOf, codexFind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
@@ -179,7 +180,7 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
 
 // whether a pull request needs a code review: not where it holds docs alone, or has a sync's shape (the manifest's pin
 // moved alone among them)
-const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S+\/.*)$/u; // (at the path the manifest names: core-path.mjs)
+const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S[^\s/]*\/.*)$/u; // (at the path the manifest names: core-path.mjs)
 // A rule file: by the pattern, by the project's own list, or a file of the core's copy where the default branch's
 // manifest names it (`copy`, given apart from the list, which names files alone), a path under one the list names (a
 // link on the way to a tool's folder, which a host may read as a folder), or a file under a folder a tool
@@ -214,10 +215,13 @@ if (guard(import.meta.url)) {
     console.error("usage: node scripts/code-review-wait.mjs <the pull request, as JSON> <its comments, as JSON> [<its commits, as JSON> <its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]");
     process.exit(2);
   }
-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api)
+  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+  // and each is read where it stands, within 256 mebibytes, since the comments, commits and files are every page of them)
+  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+  const ANSWER = 256 * MIB;
   const read = (file) => {
-    try { return JSON.parse(readFileSync(file, "utf8")); }
-    catch (e) { console.error(`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
+    catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : `FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a

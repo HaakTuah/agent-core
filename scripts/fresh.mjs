@@ -45,6 +45,7 @@ import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
 import { BLOCKS, partIn, partOf, whole } from "./core-owned.mjs";
+import { readOwn } from "./own-read.mjs";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (a call that cannot be read, a workflow in a form the core's reader does not know, counts as none here: steps.mjs
@@ -100,7 +101,7 @@ export function kind(p, host = privateOf(p.root)) {
   const folder = signedIn(p, lock);
   if (folder !== undefined) o.packages = String(folder).replace(/\/+$/, "") || ".";
   const built = shallowest(/\.(sln|slnx|csproj|fsproj|vbproj)$/i);
-  const named = /package-ecosystem:\s*"?nuget"?\s*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
+  const named = /package-ecosystem:\s*"?nuget"?[^\S\n]*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
   if (nugetCalled(p) || built) o.nuget = nugetFolder(named, built);
   if (host.private === true) o.private = true;
   if (/^Floor: whole\. Modules: all\.$/m.test(p.manifest)) o.game = true;
@@ -250,7 +251,7 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
   try {
     if (older && !fs.existsSync(templates)) return [];
     const lacking = new Set();
-    const read = name => { try { return fs.readFileSync(path.join(templates, name), "utf8"); } catch (e) { if (!older) throw e; lacking.add(name); return ""; } };
+    const read = name => { try { return readOwn(path.join(templates, name), { root: templates }); } catch (e) { if (!older) throw e; lacking.add(name); return ""; } };
     const built = files(o, pin, modules, read);
     const gone = new Set(FILES.filter(([t]) => lacking.has(t)).map(([, to]) => to));
     // (the choice records and the shape check's config at the paths the manifest names for them; the checks' configs

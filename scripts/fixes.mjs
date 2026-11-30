@@ -18,7 +18,7 @@ export const SCRIPT = /^scripts\/[^/]+\.mjs$/u;
 export const scriptOf = file => SCRIPT.test(file) && !/-test\.mjs$/u.test(file);
 
 // The issues a commit's message says it fixes: "Fixes #12", "closes #3, fixes #4" (GitHub's own words for it).
-export const fixedBy = message => [...String(message ?? "").matchAll(/\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s+#(\d+)\b/giu)].map(m => Number(m[1]));
+export const fixedBy = message => [...String(message ?? "").matchAll(/\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)(?:\s*:\s+|\s+)#(\d+)\b/giu)].map(m => Number(m[1]));
 
 // The lines of each file a diff with no context (git diff -U0) changed, as they stood before it: { file: [line, ...] }.
 // A hunk that only adds lines changed none of the old, and is placed at the line it follows, so a finding there counts.

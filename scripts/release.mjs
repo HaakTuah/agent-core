@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { FOLDER, NOTICE } from "./sync-notes.mjs";
 import { aCommit } from "./guards.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { NOTES, OWN, RELEASE, asksBetween, fetchCore, held, inBare, namedReleases, past, plainEnv, releasesIn } from "./releases.mjs";
 import { atRelease } from "./staged.mjs";
 import { TRIAL, trial, trialAt } from "./release-trial.mjs";
@@ -157,7 +158,8 @@ export function fullRun(list, behind = false) {
 function whyNot(name, sha, tip, staged, trialed, runs, fullFile) {
   if (staged.held) return `${name} is not cut: ${staged.held}.`;
   if (trialed.held) return `${name} is not cut: ${trialed.held}.`;
-  const readList = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+  // (the workflow's own answers from GitHub, each in a file of its temporary folder, at most the 64 MB of an answer)
+  const readList = f => { try { return JSON.parse(ownText(f, { root: path.dirname(f), bound: 64 * MIB })); } catch { return null; } };
   const list = readList(runs), full = readList(fullFile);
   const notFull = Array.isArray(full?.workflow_runs) ? fullRun(full, sha !== tip) : "the tests' runs on it could not be read";
   const reasons = [...held(list), ...notFull ? [notFull] : []];

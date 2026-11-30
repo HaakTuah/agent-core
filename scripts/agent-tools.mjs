@@ -45,13 +45,14 @@ import { describe, show, MAIN, listed } from "./agent-tools-entries.mjs";
 import { listings, shown, modules, notFile, listing, shownNotBlob } from "./agent-tools-listing.mjs";
 import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
-import { guard } from "./mend.mjs";
+import { asNote, guard } from "./mend.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 
 const KITS = { ".claude/settings.json": "claude-settings.json.tmpl", ".kiro/hooks/work-saved.json": "kiro-hook.json.tmpl", ".codex/hooks.json": "codex-hooks.json.tmpl" };
 const KIT_DIR = fileURLToPath(new URL("../setup/template/", import.meta.url));
 // The hooks the starter kit writes, Claude Code's, Kiro's and Codex's, each by what it is (configured()'s ids): the
 // core's, listed by it. `template(name)` gives the text of one of the kit's templates as a copy holds it, or null.
-const kitTemplate = name => { try { return fs.readFileSync(path.join(KIT_DIR, name), "utf8"); } catch { return null; } };
+const kitTemplate = name => ownText(path.join(KIT_DIR, name), { root: KIT_DIR });
 // `core` is the manifest's "Core:" line as core-path.mjs reads it, or null for the usual core/: the kit writes the copy as
 // core/, and a project whose manifest names another path holds the commands `core-path.mjs --hooks` gives for it, never the
 // kit's own with the path written in (#628).
@@ -113,7 +114,7 @@ export function installedBy(ways = waysOf()) {
   const installs = new Map();
   for (const w of ways.ways) for (const k of w.installs ?? []) installs.set(k, w.name);
   const unread = ways.ways.length ? [] : ways.problems;
-  return { installs, fail: ways.ways.filter(w => w.problem).map(w => w.problem), notes: unread.map(p => `what the ways install is not read: ${p.replace(". Mend: ", ". To mend: ")}`) };
+  return { installs, fail: ways.ways.filter(w => w.problem).map(w => w.problem), notes: unread.map(p => `what the ways install is not read: ${asNote(p)}`) };
 }
 // Whether a listed tool may be one of Codex's config, which was left unread (configured()'s `unread`), so that its
 // entry is not failed as configured nowhere: a hook or tool server Codex's files configure is named "Codex ...".
@@ -146,7 +147,7 @@ export function afresh() {
 function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
   afresh();
   let config;
-  try { config = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch (e) {
+  try { config = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) {
     return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
   }
   const head = readProject(root, null, base ? at => notFile(listing(root, base), at) || shownNotBlob(root, base, at) : undefined, undefined, base);
@@ -167,7 +168,7 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   const stood = heldBefore(checked, { head, baseProject, baseList, held, core, mended });
   const unread = unreadOf(head, baseProject, core);
   const fail = [...head.problems, ...problems].filter(p => !stood.has(p) && !unread.has(p)).concat(ways.fail);
-  const notes = [...[...stood].map(p => `as the base held it, nothing fails here: ${p.replace(". Mend: ", ". To mend: ")}`), ...[...unread].map(p => `with no base to read against, nothing fails here: ${p.replace(". Mend: ", ". To mend: ")}`),
+  const notes = [...[...stood].map(p => `as the base held it, nothing fails here: ${asNote(p)}`), ...[...unread].map(p => `with no base to read against, nothing fails here: ${asNote(p)}`),
     ...[...head.notRead].map(p => `not read: ${p}`), ...ways.notes, ...checked.installed.map(([k, way]) => `installed by the way \`${way}\` (tasks/ways.md), so listed by it: ${describe(k)}, configured in ${head.tools.get(k)}`)];
   sortPins(pins, { head, list, baseProject, baseList, core, mended }, fail, notes);
   sortSources(checked, { head, baseProject, baseList, core, file, mended }, fail, notes);

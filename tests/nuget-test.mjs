@@ -164,7 +164,7 @@ const bad = project(direct(["Copy.Left", "4.0.0"], ["Test.Tool", "9.0.0"], ["By.
 ok(bad.failures.length === 3 && /Copy\.Left@4\.0\.0 .*GPL-3\.0-only is off the list for what ships.*nuget\.accepted/.test(said(bad)) && /Test\.Tool@9\.0\.0 .*EPL-2\.0 is off the list for what ships/.test(said(bad)) && /By\.File@1\.0\.0 .*it ships, and its manifest names a licence file.*waits for the owner's yes \(floor rule 10\)\. Mend: .*the config's "nuget\.accepted"/.test(said(bad)),
   "copyleft in what ships fails, a licence good enough for a tool is not good enough for what ships, and what ships under a licence in a file waits for the owner's yes", said(bad));
 
-// (a package's manifest the restore left is read to a bound, core-path.mjs's regularText: past it, unread)
+// (a package's manifest the restore left is read to a bound, own-read.mjs's ownText: past it, unread)
 {
   const dir = restore("Newtonsoft.Json@13.0.3");
   fs.appendFileSync(path.join(dir, "newtonsoft.json/13.0.3/newtonsoft.json.nuspec"), " ".repeat(1 << 24));
@@ -290,8 +290,8 @@ put("build/Deps.props", `<Project><Import Project="dep\ts.xml" /><Import Project
 for (const [f, text] of [["build/dep s.xml", "<Project><PropertyGroup><NuGetLockFilePath>a</NuGetLockFilePath></PropertyGroup></Project>"], ...(process.platform === "win32" ? [] : [["build/dep\ts.xml", "<Project />"]]), ["build/b.xml", "<Project TreatAsLocalProperty=\"X\" />"], ["build/c.xml", "<Project><FallbackFolders /></Project>"], ["build/bom.xml", "<Project />"], ["build/bom.xml\uFEFF", "<Project><RestorePackagesPath>x</RestorePackagesPath></Project>"], ["build/more.props\uFEFF", "<Project><NuGetLockFilePath>m</NuGetLockFilePath></Project>"], ["build/nb.xml", "<Project><NuGetLockFilePath>n</NuGetLockFilePath></Project>"]]) put(f, text);
 // (Windows writes no tab in a file's name: the decoy that holds one stands only where the system allows it)
 const decoded = reported(["build/Deps.props", "build/dep s.xml", ...(process.platform === "win32" ? [] : ["build/dep\ts.xml"]), "build/b.xml", "build/c.xml", "build/bom.xml", "build/bom.xml\uFEFF", "build/more.props\uFEFF", "build/nb.xml"]);
-ok(["build/dep s.xml, which", "build/b.xml, which", "build/c.xml, which", "build/bom.xml\uFEFF, which", "build/more.props\uFEFF, which", "build/nb.xml, which"].every(x => decoded.reports.some(r => r.startsWith(x))) && decoded.reports.length === 6 && !decoded.reports.some(r => r.startsWith("build/bom.xml,")),
-  "an Import's value is read as XML gives it: a tab is a blank, a reference its character, and a byte-order mark is kept in the name, as .NET trims none", JSON.stringify(decoded));
+ok(["build/dep s.xml, which", "build/b.xml, which", "build/c.xml, which", "build/bom.xml\\u{FEFF}, which", "build/more.props\\u{FEFF}, which", "build/nb.xml, which"].every(x => decoded.reports.some(r => r.startsWith(x))) && decoded.reports.length === 6 && !decoded.reports.some(r => r.startsWith("build/bom.xml,")),
+  "an Import's value is read as XML gives it: a tab is a blank, a reference its character, and a byte-order mark is kept in the name, as .NET trims none, and shown as an escape", JSON.stringify(decoded));
 ok(projects(`<Import Project="a&amp;b.xml;x&lt;y&#59;z;&bogus;" />`) === "a&b.xml,x<y,z,&bogus" && importPath("A.props", "&bogus") === null, "a reference to & < > \" ' is decoded, and an entity XML does not know is one the check cannot know");
 // a file a property MSBuild's own targets import a file by names, as an Import's (#274): read where its value starts at
 // its own file's folder, reported where it does not, since MSBuild reads it from the folder of its own targets

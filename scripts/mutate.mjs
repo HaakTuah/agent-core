@@ -27,6 +27,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tokens } from "./code-shape.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -298,10 +299,10 @@ export function takeAway(copies, scratch) {
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each
 // file's text, the tests, the files of code that are no test, and each test's text.
 export function projectOf() {
-  const rules = [path.join(".", "core-manifest.md"), path.join(".", "AGENTS.md")].map(f => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null)).find(t => t !== null);
+  const rules = [path.join(".", "core-manifest.md"), path.join(".", "AGENTS.md")].map(f => ownText(f)).find(t => t !== null);
   const configAt = where(rules);
   try { notLinked(configAt); } catch (e) { refuse(String(e.message).split(". Mend: ")[0], "make the shape check's config a plain file of the project's own"); }
-  const config = parseConfig(fs.readFileSync(configAt, "utf8"), configAt);
+  const config = parseConfig(readOwn(configAt), configAt);
   const { texts, tests } = standing(config);
   const code = Object.keys(texts).filter(f => !tests.has(f) && !f.endsWith("package.json"));
   return { config, texts, tests, code, testTexts: Object.fromEntries([...tests].filter(t => t in texts).map(t => [t, texts[t]])) };

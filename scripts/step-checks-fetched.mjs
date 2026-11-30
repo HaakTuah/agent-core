@@ -14,6 +14,8 @@ import { keysTwice, reads } from "./workflows.mjs";
 import { run as toolsOn } from "./workflow-tools.mjs";
 import { copyAt, readable as yamlRead } from "./workflow-calls.mjs";
 import { shown } from "./step-checks.mjs";
+import { READ_MOST } from "./own-files.mjs";
+import { readOwn } from "./own-read.mjs";
 
 // The most findings a mend names, the rest counted, so that a project with many keeps a report a session reads whole.
 export const NAMED = 20;
@@ -26,6 +28,8 @@ const listed = (all, each) => `${all.slice(0, NAMED).map(each).join("; ")}${all.
 // A file the project's reader would not read (own-files.mjs, `safe`) is given to neither tool, and where a tool
 // cannot start, the step throws, never read done or not done.
 export function workflowFindings(p, env = process.env) {
+  // (ShellCheck, which actionlint runs over each step's script, is given where it was fetched, which a system with no pin
+  // for it never does: it is no tool the step needs to start, #590)
   const tools = { zizmor: env.ZIZMOR || "", actionlint: env.ACTIONLINT || "" };
   for (const [name, program] of Object.entries(tools)) {
     const r = spawnSync(program, ["--version"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
@@ -35,7 +39,7 @@ export function workflowFindings(p, env = process.env) {
   yamlRead(p, text => !twiceIn(text).length);
   const files = reads(p.files, copyAt(p)).filter(f => p.safe(f));
   const twice = new Set(files.flatMap(f => twiceIn(p.read(f) ?? "").map(k => `${f}:${k.line}`)));
-  const found = toolsOn(p.root, files, tools).found.filter(f => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)));
+  const found = toolsOn(p.root, files, { ...tools, shellcheck: env.SHELLCHECK || "" }).found.filter(f => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)));
   return found.length ? listed(found, f => `\`${shown(f.file)}\`:${f.line} ${f.tool}'s ${shown(f.rule)}`) : null;
 }
 
@@ -49,7 +53,7 @@ export function linkFindings(p, env = process.env) {
   const read = Object.assign(f => p.read(f), linksIn(p.root)), under = dir => p.files.filter(f => dir === "." || f.startsWith(`${dir}/`));
   const own = ruleFiles(read, under), rules = [...new Set([...own, ...toolFiles(read, under)])];
   const folders = new Set(p.files.flatMap(f => f.split("/").slice(0, -1).map((_, i, s) => `${s.slice(0, i + 1).join("/")}/`)));
-  const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(fs.readFileSync(path.join(p.root, f))));
+  const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })));
   const r = linksOn({ program: env.LYCHEE, root: fs.realpathSync(p.root), files, tracked: new Set(p.files), folders, text: read });
   if (r.unread) throw new Error(`lychee could not run on the rule files: ${r.unread}`);
   return r.found.length ? listed(r.found, f => `\`${shown(f.file)}\`:${f.line} to ${shown(f.to)}`) : null;

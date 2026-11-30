@@ -7,11 +7,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { coreText } from "./own-read.mjs";
 import { runWorkflow } from "./workflow-run.mjs";
 import { npmCacheCopy, root, scratchDir } from "./scratch-core.mjs";
 
 export function nugetScratch(prefix) {
-  const workflow = fs.readFileSync(path.join(root, ".github/workflows/nuget.yml"), "utf8");
+  const workflow = coreText(".github/workflows/nuget.yml");
   const tmp = scratchDir(prefix);
   const home = path.join(tmp, "home");
   fs.mkdirSync(path.join(home, "AppData", "Roaming"), { recursive: true });

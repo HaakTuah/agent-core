@@ -94,7 +94,7 @@ function inline(words, i) {
   if (/pwsh|powershell/iu.test(words[i].text)) return powershell(words, i);
   let c = false, k = i + 1;
   for (; k < words.length && /^[-+]/u.test(words[k].text); k++) {
-    if (/^-[a-zA-Z]*c[a-zA-Z]*$/u.test(words[k].text)) c = true;
+    if (/^-[abd-zA-Z]*c[a-zA-Z]*$/u.test(words[k].text)) c = true;
     if (/^[-+][a-zA-Z]*[oO]$/u.test(words[k].text)) k++;
   }
   return c && k < words.length ? { inner: words[k].text, filled: words[k].dynamic, shell: "bash" } : {};

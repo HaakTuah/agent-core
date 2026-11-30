@@ -169,7 +169,7 @@ export function wrapperFetches(text, f = "", read = () => null) {
   const found = [], all = new Map([...imported(text, f, read), ...wrappers(text)]);
   for (const [name, w] of all) {
     for (const call of text.matchAll(new RegExp(String.raw`(?<![\w$.#])${esc(name)}\s*\(`, "gu"))) {
-      if (/function\s*\*?\s*$/u.test(text.slice(Math.max(0, call.index - 40), call.index))) continue;
+      if (/function\s*(?:\*\s*)?$/u.test(text.slice(Math.max(0, call.index - 40), call.index))) continue;
       const list = arrayAt(text, call.index + call[0].length - 1, ")"), args = list?.args, given = args?.[w.at];
       const handed = w.rest ? args?.slice(w.at) : given?.kind === "other" && given.raw.startsWith("[") ? arrayAt(given.raw, 0)?.args : null;
       const sub = handed && !w.loose ? gitSubcommand([...w.before, ...handed]) : null;

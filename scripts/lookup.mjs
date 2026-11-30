@@ -27,7 +27,7 @@
 //
 //   node core/scripts/lookup.mjs <the licence check's config> [--nuget]
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded } from "./guards.mjs";
@@ -36,7 +36,8 @@ import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
-import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
+import { asShown, guard, saysMend } from "./mend.mjs";
 
 export const YOUNG = 90;
 export const GITHUB_MOST = 20;
@@ -49,7 +50,7 @@ const NUGET_PAGES = 100;
 const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/iu;
 const KINDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 // (any sign-in cut out before the text is cut short, so an "@" past the cut still ends it: floor rule 1)
-const said = (value) => logged(noSignInWhole(String(value)).slice(0, 200));
+export const said = (value) => asShown(noSignInWhole(String(value)).slice(0, 200));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (text) => (typeof text === "string" && /^\d{4}-\d\d-\d\dT/u.test(text) ? Date.parse(text) : NaN);
 
@@ -376,7 +377,8 @@ export function packagesOf(config, root, base, kind, baseConfig = null) {
   const head = [...named(config), ...kept].map((f) => {
     // (a lock file the pull request makes a link out of the project is never read: floor rule 5)
     if (leadsOut(root, posix.join(root, f))) throw new Error(`${logged(f)} leads out of the project, through a link. Mend: make it a file of the project's own, written by its package manager`);
-    return [f, read(readFileSync(posix.join(root, f), "utf8"), f)];
+    // (at most 64 mebibytes, since a lock file of a large project is larger than the reader's default)
+    return [f, read(readOwn(posix.join(root, f), { root, bound: 64 * MIB }), f)];
   });
   const baseFiles = [...new Set(named(baseConfig).map((f) => posix.normalize(f)))];
   const baseLists = baseFiles.map((f) => { try { return read(textAt(root, base, f) ?? "", f); } catch { return []; } });
@@ -392,7 +394,7 @@ export async function fetched(url) {
 // A folder by the system's own spelling of it (on Windows, a short name made long), or as given where it cannot be read.
 const native = (dir) => { try { return realpathSync.native(dir); } catch { return dir; } };
 
-const mended = (message, mend) => (/Mend: /u.test(message) ? message : `${message}. Mend: ${mend}`);
+const mended = (message, mend) => (saysMend(message) ? message : `${message}. Mend: ${mend}`);
 
 /** The check on the project at `root`, read against `base` (a commit, or null), its config at `configPath` as the
  *  working folder names it: { lines, code }, each line as the workflow prints it. */

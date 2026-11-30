@@ -15,9 +15,10 @@
 //
 //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
+import path from "node:path";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { LOOP, loopLines, loopOf, roundsOf } from "./review-rounds.mjs";
@@ -58,8 +59,8 @@ export function readStates(text) {
 // The states in the file at `file`, as readStates() reads them, or { problem } where the file cannot be read.
 export function statesIn(file) {
   let text;
-  try { text = fs.statSync(file ?? "").size > STATES_MAX ? null : fs.readFileSync(file, "utf8"); } catch {
-    return { problem: `--states needs a file after it that can be read: ${plain(file ?? "(none)")}. Mend: give the path of the file the way's states were written to` };
+  try { text = readOwn(file, { root: path.dirname(file), bound: STATES_MAX }); } catch {
+    return { problem: `--states needs a file after it that can be read, of at most ${STATES_MAX} bytes: ${plain(file ?? "(none)")}. Mend: give the path of the file the way's states were written to` };
   }
   return readStates(text);
 }

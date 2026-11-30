@@ -20,6 +20,7 @@ import { FINDING, codexState, codexs, flat } from "./review-codex.mjs";
 import { postedBy, writersOf } from "./review-writers.mjs";
 import { judge } from "./security-review.mjs";
 import { parseBounded } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 
 export const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "reports", "security-review-host");
 // how a security review of Codex's opens in the host's list of reviews, its kind given by the heading after the receipt
@@ -99,4 +100,4 @@ const onPurpose = (answer) => answer.user?.type !== "User" || !ROLES.includes(an
 
 // the recordings in a folder, each as { file, record }
 export const recordings = (folder = FOLDER) => fs.readdirSync(folder).filter((name) => /^pr-\d+\.json$/u.test(name)).sort()
-  .map((name) => ({ file: name, record: parseBounded(fs.readFileSync(path.join(folder, name), "utf8")) }));
+  .map((name) => ({ file: name, record: parseBounded(readOwn(path.join(folder, name), { root: folder })) }));

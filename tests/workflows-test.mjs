@@ -222,7 +222,7 @@ ok(noYaml.fails.length === 4 && /^FAIL a\.yml:4:\d+: the core's reader cannot re
 ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: fs.readFileSync(`${core}.github/workflows/${f}`, "utf8") }]).fails.length === 0), "the core's own workflows each parse");
 
 // the workflow check's own files, which a scratch project's copy of the core holds
-const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "core-address.mjs"];
+const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "core-address.mjs", "own-read.mjs"];
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -261,6 +261,14 @@ try {
   const bare = keyRun([], { WORKFLOWS_BASE: "HEAD", ZIZMOR: "", ACTIONLINT: "" }), bareOut = bare.stdout + bare.stderr;
   ok(bare.status === 0 && /^::warning::The workflow check did not run zizmor: it was not fetched here/m.test(bareOut) && /^::warning::The workflow check did not run actionlint/m.test(bareOut) && !/[cg]\.yml|action\.yml/u.test(bareOut),
     `with neither tool fetched, as in a session, it says it did not run them, and decides nothing by them${bare.status === 0 ? "" : `:\n${bareOut}`}`);
+  // (actionlint fetched and ShellCheck not (#590): the run says so beside the rest, as a warning, and decides nothing by it)
+  if (process.platform !== "win32") {
+    const quiet = path.join(tmp, "quiet-actionlint"); fs.writeFileSync(quiet, "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+    const noSc = keyRun([], { ZIZMOR: "", ACTIONLINT: quiet, SHELLCHECK: "" }), withSc = keyRun([], { ZIZMOR: "", ACTIONLINT: quiet, SHELLCHECK: "/x/shellcheck" });
+    ok(/^::warning::The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here/m.test(noSc.stdout + noSc.stderr) && !/did not run ShellCheck/u.test(withSc.stdout + withSc.stderr) && !/did not run ShellCheck/u.test(bareOut),
+      "where actionlint ran and ShellCheck was not fetched, the check says it did not run ShellCheck; with it, or with no actionlint, it does not", noSc.stdout + noSc.stderr);
+    fs.rmSync(quiet);
+  }
   const bareCore = keyRun(["--core"], { ZIZMOR: "", ACTIONLINT: "" }), bareCoreOut = bareCore.stdout + bareCore.stderr;
   ok(bareCore.status === 1 && /^FAIL \.github\/workflows\/a\.yml:3: the key "push" is given twice/m.test(bareCoreOut) && mended(bareCoreOut),
     `in the core's own repository with actionlint not fetched, a key given twice still fails, by the core's own reading${bareCore.status === 1 ? "" : `:\n${bareCoreOut}`}`);
@@ -477,7 +485,11 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     'for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done': "reads the registry's signatures",
     'git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"': "fetches the base from GitHub",
     "node scripts/install.mjs mutation": "installs Stryker from npm's registry",
+    "node scripts/install.mjs lint": "installs oxlint from npm's registry",
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
+    "npm audit signatures --prefix=tests/lint": "reads the registry's signatures on oxlint's packages",
+    "node scripts/install.mjs unused": "installs knip from npm's registry",
+    "npm audit signatures --prefix=tests/unused": "reads the registry's signatures on knip's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)

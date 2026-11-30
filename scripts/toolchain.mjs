@@ -29,8 +29,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { leadsOut, liesOutside, parseBounded } from "./guards.mjs";
+import { liesOutside, parseBounded } from "./guards.mjs";
 import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
+import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const HOST = "builds.dotnet.microsoft.com";
@@ -78,15 +79,11 @@ export function readList(entries = SDKS) {
 
 // The .NET SDK the project pins: its exact version, null where it pins none, or { wrong } where global.json is not read.
 export function pinOf(project) {
-  const file = path.join(project, "global.json");
-  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return null;
-  if (leadsOut(project, file)) return { wrong: "its global.json leads out of the project" };
-  const real = fs.statSync(file, { throwIfNoEntry: false });
-  if (!real?.isFile()) return { wrong: "its global.json is not a plain file" };
-  if (real.size > MOST) return { wrong: `its global.json is past ${MOST} bytes` };
-  let json;
-  try { json = parseBounded(fs.readFileSync(file, "utf8").replace(/^\uFEFF/u, "")); } catch { return { wrong: "its global.json is not JSON, or nests too deep" }; }
+  let text, json;
+  try { text = readOwn(path.join(project, "global.json"), { root: project, bound: MOST }); } catch (e) {
+    return e.code === "ENOENT" ? null : { wrong: `its global.json is no plain file of the project's, of ${MOST} bytes at most` };
+  }
+  try { json = parseBounded(text.replace(/^\uFEFF/u, "")); } catch { return { wrong: "its global.json is not JSON, or nests too deep" }; }
   const version = json?.sdk?.version;
   if (version === undefined) return null;
   if (typeof version === "string" && VERSION.test(version)) return { version };
@@ -133,7 +130,8 @@ function install(entry, root, env) {
     if (got.error || got.status !== 0) return `${HOST} did not give it: ${why(got, "curl")}). Mend: where this machine's network does not allow ${HOST}, only the owner can allow it, in the environment's settings; until then the job that needs it reads alike before and after the update, so it stops no cut.`;
     const code = got.stdout?.trim() ?? "";
     if (code !== "200") return `${HOST} answered ${/^\d{3}$/u.test(code) ? code : "no status"}, not the file, which may have moved; nothing of it was opened). Mend: tell the owner the publisher's address for it changed; its entry is mended in a pull request of the core, as --entry prints it from the publisher's release notes.`;
-    const sum = crypto.createHash("sha512").update(fs.readFileSync(archive)).digest("hex");
+    // (an SDK's archive is some hundreds of mebibytes)
+    const sum = crypto.createHash("sha512").update(readOwn(archive, { root: tmp, bytes: true, bound: 1024 * MIB })).digest("hex");
     if (sum !== entry.sha512) return `its download's SHA-512 is ${sum}, not the list's ${entry.sha512}; nothing of it was opened). Mend: tell the owner, since the publisher's file differs from what the core pinned; fetch nothing else in its place.`;
     fs.mkdirSync(out);
     const untar = run("tar", ["-xzf", archive, "-C", out, "--no-same-owner"], env);
@@ -209,9 +207,9 @@ function npmSourceWrong(entry) {
 // entry in the lock (its version, address, integrity and the programs it links), in its form; or { wrong }.
 export function npmLocked(folder = NPM_LOCK) {
   const read = file => {
-    const at = path.join(folder, file), stat = fs.statSync(at, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > NPM_MOST) throw new Error(`${file} is not a plain file of ${NPM_MOST} bytes at most`);
-    return parseBounded(fs.readFileSync(at, "utf8"));
+    const text = ownText(path.join(folder, file), { root: folder, bound: NPM_MOST });
+    if (text === null) throw new Error(`${file} is not a plain file of ${NPM_MOST} bytes at most`);
+    return parseBounded(text);
   };
   let list, lock;
   try { [list, lock] = [read("package.json"), read("package-lock.json")]; } catch (e) { return { wrong: `its lock file could not be read: ${e.message}` }; }
@@ -298,7 +296,7 @@ if (started(import.meta.url)) {
     if (!VERSION.test(version)) { console.error(`FAIL ${JSON.stringify(version)} is not an SDK's exact version. Mend: give it as global.json names it, such as 8.0.404.`); process.exit(1); }
     const channel = version.split(".").slice(0, 2).join(".");
     let entries = [];
-    try { entries = entriesFrom(JSON.parse(fs.readFileSync(0, "utf8")), version); } catch { entries = []; }
+    try { entries = entriesFrom(JSON.parse(inputText()), version); } catch { entries = []; }
     if (!entries.length) { console.error(`FAIL the release notes given on standard input hold no entry for the SDK ${version}. Mend: give it the publisher's notes for its channel, ${notesOf(channel)}, saved where that host answers, on standard input, and check the version against them.`); process.exit(1); }
     console.log(entries.map(e => `  ${JSON.stringify(e).replace(/"(\w+)":/gu, "$1: ").replace(/,(\w+): /gu, ", $1: ").replace(/^\{/u, "{ ").replace(/\}$/u, " }")},`).join("\n"));
   } else {

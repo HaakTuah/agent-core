@@ -9,9 +9,10 @@ import { scratchDir } from "./scratch-core.mjs";
 import { printed } from "./agent-tools.mjs";
 import { mended } from "./mend.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText } from "./own-read.mjs";
 
 export const SCRIPT = fileURLToPath(new URL("../scripts/agent-tools.mjs", import.meta.url));
-const template = name => fs.readFileSync(fileURLToPath(new URL(`../setup/template/${name}`, import.meta.url)), "utf8");
+const template = name => coreText(`setup/template/${name}`);
 export const KIT = template("claude-settings.json.tmpl"), KIRO = template("kiro-hook.json.tmpl"), CODEX = template("codex-hooks.json.tmpl");
 // Links (and git storing them as links) are read on Linux and macOS, where GitHub's runners run the check in a project;
 // on Windows, where making one needs a right the runner may not give, those cases are left out and said so.

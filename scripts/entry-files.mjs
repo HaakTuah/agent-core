@@ -22,7 +22,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ownText } from "./core-path.mjs";
+import { ownText } from "./own-read.mjs";
 import { ENTRY_FILES, FOLDERS, TOOL_FILES, followLinks, inSubmodule as heldBySubmodule, isFolderHere, isLinkHere, linkTextHere, placeAt, readAt } from "./rule-files.mjs";
 import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -88,7 +88,7 @@ const unmapped = read => {
 // line or a block's | or > alone. Past the first, a blank line; under a key whose value is nothing, an item "- <value>"
 // of a list, each at one indent, its value plain or quoted; under a | or >, a line of the block. Nothing else: no
 // nested mapping, comment, flow collection, escape or plain value run onto a second line, on which readers differ.
-const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:$|[ \t]+(.*)$)/u;
+const KEY_LINE = /^(["']?)[A-Za-z_][\w-]*\1[ \t]*:(?:$|[ \t]+(?![ \t])(.*)$)/u;
 // (a plain scalar starts with no YAML indicator, holds no " #", ": " or tab and ends in no ":"; a quoted text holds no
 // quote but a single one doubled, and a double-quoted one no backslash, whose escapes readers read each their own way)
 const SCALAR = /^(?:(?![-?:,[\]{}#&*!|>'"%@`])(?!.*(?: #|: |\t))(?!.*:[ ]*$)\S.*|'(?:[^']|'')*'[ ]*|"[^"\\]*"[ ]*)$/u;

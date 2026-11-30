@@ -2,9 +2,9 @@
 // core's own list, and holders-own.mjs, which reads a project's, both read a holder and its counts by.
 import fs from "node:fs";
 import path from "node:path";
-import { regularText } from "./core-path.mjs";
 import { inProject, parseBounded } from "./guards.mjs";
 import { real } from "./reading.mjs";
+import { ownText } from "./own-read.mjs";
 
 export const FILE = "scripts/holders";
 // The file of a rule's entry in a record's folder (FILE/, and reports/unheld/ for the pruning's proposals), named from the
@@ -14,8 +14,8 @@ const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/
 export const entryFile = key => { const i = key.indexOf(": "); return `${i < 0 ? slug(key) : `${slug(key.slice(0, i))}--${slug(key.slice(i + 2))}`}.json`; };
 
 // The text of the file at `rel` under `root`, where it and each folder on its way is a real one of the checkout's
-// (reading.mjs's real), read to at most a mebibyte (core-path.mjs's regularText); else null.
-export const own = (root, rel) => real(root, rel) === "file" ? regularText(path.join(root, rel), { linked: false }) : null;
+// (reading.mjs's real), read to at most a mebibyte (own-read.mjs's ownText); else null.
+export const own = (root, rel) => real(root, rel) === "file" ? ownText(path.join(root, rel), { root, linked: false }) : null;
 
 const listed = names => `${names.slice(0, -1).map(n => `"${n}"`).join(", ")} and "${names.at(-1)}"`;
 // The entries of a folder of one file per rule, `label` (its path under `root`, for the lines that name it), each a JSON

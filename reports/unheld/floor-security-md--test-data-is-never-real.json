@@ -2,5 +2,5 @@
   "rule": "floor/security.md: Test data is never real",
   "mark": "check",
   "by": "#555",
-  "why": "a maintained secrets scanner (gitleaks, #534) reads a real-shaped key in a test file; invented names stay unread, so in part; read by #1118's sweep, batch 1, and left to that check"
+  "why": "a maintained secrets scanner (gitleaks, #534) reads a key of a shape it knows written whole in a test file, where the rule asks one built from pieces when the test runs: the rule as worded, in part, so it needs no form; whether a name or an address is invented stays unread"
 }

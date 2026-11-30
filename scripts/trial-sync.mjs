@@ -1,8 +1,9 @@
 // The sync's reading in a release's trial on a real project (#1261; core-changes/releases.md, "A release is cut on the owner's word"):
 // what pure-sync.mjs --trial printed of each project's sync, against the commit tried, counted in the trial's record
 // (release-trial.mjs, beside this file) with the copy each run before the update started from. A reading: it holds no
-// cut, since floor rule 8 proves a sync pure only against a release. Node's own modules only.
-import fs from "node:fs";
+// cut, since floor rule 8 proves a sync pure only against a release. Node's own modules and own-read.mjs beside it.
+import path from "node:path";
+import { ownText } from "./own-read.mjs";
 
 // A copy, by the core's release at its pin, `main` for a commit of the core's main that is no release, `unknown` where
 // neither could be read: the core's names alone, never a project's.
@@ -54,8 +55,7 @@ export function answersOf(syncs, sha, pairs) {
   for (let n = 0; n < pairs; n++) {
     const f = syncs[n];
     if (f === undefined) return { why: `project ${n + 1}'s runs are given with no --sync after them: run \`node <a clone of the core at ${sha.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${sha} > <a file outside every repository>\` in that project's clone with its sync's branch checked out, and give that file with --sync after its pair` };
-    let text = null;
-    try { text = fs.readFileSync(f, "utf8"); } catch { /* (not read) */ }
+    const text = ownText(f, { root: path.dirname(f) });
     const got = text === null ? { why: "cannot be read" } : answerOf(text, sha);
     if (got.none) { answers.push({ pure: false, from: "unknown", main: "unknown", unproved: true }); unproved.push(`project ${n + 1}'s sync, counted not proved: ${f} ${got.why}`); continue; }
     if (!got.answer) return { why: `${f}, given with --sync for project ${n + 1}, ${got.why}: give the file pure-sync.mjs --trial ${sha} wrote, run from a clone of the core at that commit, in that project's clone with its sync's branch checked out` };

@@ -16,20 +16,18 @@
 //   node core/scripts/held.mjs <config>   that config, for both npm and NuGet
 //   node core/scripts/held.mjs --issue    the look's issue body: nothing where nothing is stale; exit 3 where nothing
 //                                         could be read
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import { leadsOut, logged, noSignInWhole } from "./guards.mjs";
+import { leadsOut } from "./guards.mjs";
 import { loadConfig } from "./licences.mjs";
-import { GITHUB_MOST, archived, fetched, packagesOf, pool, registry } from "./lookup.mjs";
+import { GITHUB_MOST, archived, fetched, packagesOf, pool, registry, said } from "./lookup.mjs";
 import { copyOf } from "./core-path.mjs";
 import { lockPackages, nugetConfig } from "./nuget.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const STALE = 365;
 export const SECONDS = 120;
 const DAY = 86400000;
-// (any sign-in cut out before the text is cut short, so an "@" past the cut still ends it: floor rule 1)
-const said = (value) => logged(noSignInWhole(String(value)).slice(0, 200));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /** The packages of the config at `configPath` (npm's and NuGet's, each read from its lock files), once each by name and
@@ -61,7 +59,8 @@ export function heldPackages(root, configs) {
 function otherVersions(root, lockPath, packages) {
   const seen = new Set(packages.map((p) => `${p.name.toLowerCase()}@${p.version.toLowerCase()}`));
   let all = [];
-  try { all = lockPackages(readFileSync(path.join(root, lockPath), "utf8"), lockPath).packages; } catch { /* (read above, or said unread) */ }
+  // (NuGet's lock file read up to the 256 MB the licence check reads of one: SECURITY.md)
+  try { all = lockPackages(readOwn(path.join(root, lockPath), { root, bound: 256 * MIB }), lockPath).packages; } catch { /* (read above, or said unread) */ }
   return all.filter((q) => !seen.has(`${q.id.toLowerCase()}@${q.version.toLowerCase()}`)).map((q) => ({ name: q.id, version: q.version, path: q.id, direct: false }));
 }
 
