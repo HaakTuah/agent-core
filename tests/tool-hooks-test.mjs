@@ -294,6 +294,16 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
+  // (many copyright lines, in any file or in a NOTICE, are read in a moment, never past the hook's time unscanned)
+  const holders = Array.from({ length: 20_000 }, (_, n) => `Copyright 2026 Holder ${n}`).join("\n");
+  fs.writeFileSync(path.join(dir, "many.txt"), `${holders}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `${holders}\n`);
+  git(dir, "add", "many.txt", "NOTICE");
+  r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git commit -m many" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  ok(r.status === 0 && !r.signal, "twenty thousand copyright lines, in a file and in a NOTICE, are read well within the hook's time", `${r.status} ${r.signal} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "many.txt", "NOTICE");
+  fs.rmSync(path.join(dir, "many.txt"));
+  fs.rmSync(path.join(dir, "NOTICE"));
   // (a diff git cannot give, its index broken, is refused once, then goes through)
   const index = path.join(dir, ".git", "index");
   fs.copyFileSync(index, `${index}.aside`);

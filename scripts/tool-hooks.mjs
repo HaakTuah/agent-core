@@ -295,8 +295,10 @@ export function found(text, terms) {
 const HELD = /^Copyright(?: \([cC]\)| ©)? (?:[0-9]{4}(?:[-,] ?[0-9]{4})*|\[yyyy\]|\[year\]|<year>|YEAR),? [^@/:\p{Cc}]{1,100}$/u;
 // (and only where each copy of the file a commit may take, the index's and the working tree's, holds one to three
 // copyright lines, as that check asks; its whole shape the check reads)
-const copyrights = whole => String(whole).split("\n").filter(l => /^\s*Copyright\s/u.test(l)).length;
-export const heldLine = (file, text, core = "core/", copies = [text]) => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file))
+const counted = new Map(); // (each copy counted once, however many of its lines are read)
+const copyrights = whole => counted.get(whole) ?? counted.set(whole, String(whole).split("\n").filter(l => /^\s*Copyright\s/u.test(l)).length).get(whole);
+const holderFile = (file, core) => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file));
+export const heldLine = (file, text, core = "core/", copies = [text]) => holderFile(file, core)
   && HELD.test(text.trim()) && copies.every(c => c === null || [1, 2, 3].includes(copyrights(c))) && copies.some(c => c !== null);
 // The copies of a file a commit may take: the index's and the working tree's (a regular file of 4 MB at most), each
 // null where there is none.
@@ -323,8 +325,10 @@ function faultsOf(root, command, lines, terms) {
   if (terms.length && found(who, terms)) faults.push("the name or address git will write as the author or committer holds a personal term: set them to the account's login and its no-reply address (git config user.name, user.email, and any author.* or committer.* setting or GIT_AUTHOR_* or GIT_COMMITTER_* variable)");
   const said = found(command, terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
   if (said) faults.push(`the command itself (its message, say) holds ${said}`);
+  const copies = new Map(); // (read once a file, and only of LICENSE or NOTICE: a diff of many such lines costs one read)
+  const copiesOnce = file => copies.get(file) ?? copies.set(file, copiesFor(root, file)).get(file);
   for (const l of lines) {
-    const kind = found(l.text, heldLine(l.file, l.text, core, HELD.test(l.text.trim()) ? copiesFor(root, l.file) : [""]) ? [] : terms);
+    const kind = found(l.text, heldLine(l.file, l.text, core, holderFile(l.file, core) && HELD.test(l.text.trim()) ? copiesOnce(l.file) : [""]) ? [] : terms);
     if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }
