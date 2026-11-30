@@ -512,15 +512,24 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // with no git between, is named; elsewhere it is read as before)
   const filled = commitOf("$G commit -m x").named;
   const named = ["G=git; ${G} commit -m x", "$(printf gi; printf t) commit -m x", "`echo git` commit -m x", "env $G commit -m x", "env $(echo git) commit",
-    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x", "git bisect run $G commit -m x"];
+    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x", "git bisect run $G commit -m x",
+    "G=git C=commit; $G $C -m x", "G=git; $G commi[t] -m x", "G=git; $G $'\\x63ommit' -m x", "$G `echo commit` -m x", "env $G $(echo commit) -m x", "env $G `echo commit` -m x",
+    "echo commit -m x | xargs $G", "G=commit; git $G -m x", "C=co; git ${C}mmit -m x", "git `echo commit` -m x", "git -C sub $(echo commit) -m x", "C=commit; $(echo git) -C sub $C -m x"];
   const plain = ['node t.mjs "$S" && git commit -m x', 'sudo -u "$U" git commit -m x', 'x=$(git rev-parse HEAD) && git commit -m "$x"', "x=`date`; git commit -m x",
-    'git commit -m "Built $(date) commit hooks"', 'git commit -m "use `x` commit"', "echo $(date) && git commit -m x", '"$S/x.sh" && git commit -m x', "echo $G commit && git commit -m x",
+    'git commit -m "Built $(date) commit hooks"', 'git commit -m "use `x` commit"', "echo $(date) && git commit -m x", '"$S/x.sh" && git commit -m x', "echo $G commit && git commit -m x", 'node t.mjs "$S" "$T" && git commit -m x', "echo -m x | xargs git -C sub commit",
     "git commit -m \"$(cat <<'EOF'\nfix: a\n\n(see #1) the commit hook\nEOF\n)\""];
   const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...plain.filter(c => commitOf(c)?.named !== null)];
   ok(/fills from a variable or a substitution/u.test(filled) && !wrong.length && !commits("$EDITOR file") && !commits("$(echo ls) x") && !commits("node $(ls) x; echo commit")
-    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("`true`; echo `date` commit") && !commits("echo `date` commit"),
+    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("`true`; echo `date` commit") && !commits("echo `date` commit")
+    && !commits('env $G add "$F" && git status') && !commits("cat cmds | xargs $G") && !commits("ls | xargs git add") && !commits("find . | xargs grep commit")
+    && ['gh api repos/o/r/pulls/$N/commits --jq ".[].commit.message"', "gh pr view $N --json commits", "node scripts/review-record.mjs --pr $N --commit $SHA"].every(c => !commits(c))
+    && !commits("env $G 'commi?'") && !commits("env $G <(echo commit)") && !commits("echo `env $G`; git status; echo commit")
+    && !commits("echo `git`; echo commit") && !commits("echo `env $G x`; echo commit"),
     "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
 }
+ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status"].every(c => /`xargs` or `parallel`/u.test(commitOf(c)?.named ?? ""))
+  && !commits("ls | xargs -n1 git -C sub add") && !commits("parallel git status ::: a"),
+  "a git given its command by xargs or parallel is named; one with a command of its own is read as any git", "");
 ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
   && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",

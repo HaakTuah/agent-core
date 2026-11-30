@@ -71,15 +71,17 @@ export const SECRETS = [
 // that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
 // command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
-// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit";
-// two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote or
-// backslash a part leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a
-// command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
-// builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
-// read; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of
-// git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
-// fills from a variable or a substitution (a `$`, a backtick), where git could stand, before a word that holds "commit",
-// is not read either, and so is named.
+// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit" or
+// that the shell builds into it; two moves or more before a commit where anything but `&&` joins the parts; git's
+// options running into a quote or backslash a part leaves open (a `;` in a quoted path); a command word (past any
+// NAME=value, and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an
+// option of its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash,
+// whose escapes the hook does not read; a git given its command by `xargs` or `parallel`; and an alias set in the
+// command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, or a sourced script's
+// own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable or a
+// substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git could
+// before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
+// nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull request's checks hold it.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -151,22 +153,34 @@ function unsureOf(words) {
   return words.filled;
 }
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
-// command that is not git and does not only touch data, before a word that holds "commit" with no git between; and
-// whether a substitution at the part's end stands in such a place, or is `joined` to the command's own word)
+// command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
+// after `xargs` or `parallel`, which give it its words; whether a word before a substitution at the part's end is so
+// filled; and whether that substitution stands where git could, or is `joined` to the command's own word)
 const FILLED = "a command, or a word that may run as git, that the shell fills from a variable or a substitution (a `$`, a backtick)";
+const FEEDS = new Set(["xargs", "parallel"]);
 function filledOf(words, joined) {
-  let command = -1, data = false, filled = words.after;
+  let command = -1, data = false, filled = words.after, own = words.after, before = filled;
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    if (filled && w.includes("commit")) return { said: FILLED };
+    if (filled && mayCommit(words, i, own)) return { said: FILLED };
+    before = filled;
     if (startsAt(words, i)) command = -1;
     else if (command < 0 && ASSIGNS.test(w)) continue;
-    else if (command < 0) [command, data] = [i, dataOnly(w)];
+    else if (command < 0) [command, data, own] = [i, dataOnly(w), own || w.includes("$")];
     filled = (filled || (!data && w.includes("$"))) && !isGit(w);
   }
-  return { said: null, ends: (joined && command === words.length - 1) || !data };
+  return filledEnd(words, joined, { command, data, filled, before });
 }
-const dataOnly = w => DATA.has(w.split(/[\\/]/u).at(-1)) || isGit(w);
+function filledEnd(words, joined, { command, data, filled, before }) {
+  const fed = filled && FEEDS.has(nameOf(words[command] ?? ""));
+  return { said: fed ? FILLED : null, filled: joined ? before : filled, ends: (joined && command === words.length - 1) || !data };
+}
+// (whether a word after a filled one may be git's "commit": that word, alone or among a quoted word's, one the shell
+// builds that could be it, and, where the command's own word was filled, one that holds a `$`)
+const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i);
+const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
+const nameOf = w => w.split(/[\\/]/u).at(-1);
+const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
 // (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
 // `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
 // alias, which may name commit, takes git's command as a commit)
@@ -195,6 +209,7 @@ function builtIn(words, from, to) {
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
 const BUILT = "a command, git's own command word or option, or a folder a move takes, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
+const FED = "a git given its command by `xargs` or `parallel`";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
@@ -225,9 +240,9 @@ function builtAt(words, got) {
 // not: each of its {…} alternatives taken, a pattern's * any run and ? or […] any one character, an escape decoded; a
 // {…} nested or counting, or of more than 64 ways, could be anything)
 const GITS = ["git", "git.exe", "git-commit", "git-commit.exe"];
-function couldBeGit(word) {
+function couldBeGit(word, names = GITS) {
   const ways = /\{[^{}]*\{|\{[^}]*\.\./u.test(word) ? null : bracesOf(word);
-  return ways === null || ways.some(way => { const last = tokensOf(way.slice(way.lastIndexOf("/") + 1)); return GITS.some(t => globbed(last, t)); });
+  return ways === null || ways.some(way => { const last = tokensOf(way.slice(way.lastIndexOf("/") + 1)); return names.some(t => globbed(last, t)); });
 }
 // (a word's {…} alternatives, each taken: null past 64)
 function bracesOf(word) {
@@ -278,6 +293,8 @@ function gitAt(words, i, got) {
   const opts = optionsOf(words, i + 1);
   if (opts.next === undefined && words.open) got.named ??= OPEN;
   else if (opts.built) got.named ??= BUILT;
+  else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
+  else if (/^(?::{3,4})?$/u.test(opts.next ?? "") && words.slice(0, i).some(w => FEEDS.has(nameOf(w)))) got.named ??= FED;
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
@@ -319,8 +336,9 @@ function partsOf(command) {
   let after = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
     const words = Object.assign(wordsOf(pieces[k]), { after }), sep = pieces[k + 1];
-    const { said, ends } = filledOf(words, /\S$/u.test(pieces[k]));
-    words.filled = said;
+    const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
+    words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
+    words.filled = said ?? (filled && words.opens ? FILLED : null);
     after = false;
     if (sep === "(") opened.push(Boolean(ends) && pieces[k].endsWith("$"));
     else if (sep === ")") after = opened.pop() ?? false;
@@ -337,7 +355,7 @@ export function commitOf(text) {
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean);
-  const hides = unsure !== undefined && parts.flat().some(w => w.includes("commit"));
+  const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i)));
   if (!got.places.length && !hides) return null;
   return { named: got.named ?? (hides ? unsure : null), places: got.places };
 }
