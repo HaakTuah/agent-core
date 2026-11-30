@@ -121,10 +121,12 @@ export const headAsked = (created, then) => String(created) >= HEAD_SINCE && Boo
 // opened, or null where that could not be read: only where both are on or after the day it came.
 export const doneAsked = (created, then) => String(created) >= DONE_SINCE && Boolean(then?.includes("export const DONE_SINCE"));
 // The day from which the milestones are asked (tasks/planning.md; #322), in the same way.
-// The lines a pull request that closes a bug asks (pr-bugs.mjs; tasks/bugs.md; #308).
-export const BUGS_SINCE = "2026-11-30T00:00:00Z";
 export const PLAN_SINCE = "2026-11-17T00:00:00Z";
 export const planAsked = (created, then) => String(created) >= PLAN_SINCE && Boolean(then?.includes("export const PLAN_SINCE"));
+// The day from which the lines a pull request that closes a bug asks are asked (pr-bugs.mjs; tasks/bugs.md; #308), in
+// the same way.
+export const BUGS_SINCE = "2026-11-30T00:00:00Z";
+export const bugsAsked = (created, then) => String(created) >= BUGS_SINCE && Boolean(then?.includes("export const BUGS_SINCE"));
 
 // The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
@@ -187,8 +189,8 @@ if (guard(import.meta.url)) {
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
-    const bugsAsked = created >= BUGS_SINCE && Boolean(then?.includes("export const BUGS_SINCE"));
-    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugsAsked ? queueAt(process.cwd(), at) : null;
+    const bugs = bugsAsked(created, then);
+    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs ? queueAt(process.cwd(), at) : null;
     // (one read of each item for both checks, so that a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
@@ -208,7 +210,7 @@ if (guard(import.meta.url)) {
       if (plan.mends.length) mends.push(...plan.mends);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
-    const bug = bugCheck({ asked: bugsAsked, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
+    const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
     if (bug.line) console.log(`ok   ${bug.line}`);
     else {
       for (const note of bug.notes) console.log(`ok   ${note}`);

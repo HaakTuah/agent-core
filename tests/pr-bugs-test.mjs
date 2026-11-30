@@ -4,6 +4,7 @@
 //   node tests/pr-bugs-test.mjs
 import { bugCheck, bugMends, said, MOST } from "../scripts/pr-bugs.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { BUGS_SINCE, bugsAsked } from "../scripts/pr-description.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -41,6 +42,10 @@ const takes = { manifest: "Floor: whole. Modules: all.\n" }, leaves = { manifest
 const check = (queue, more = {}) => bugCheck({ asked: true, why: "", queue, at: "core/", body: "Fixes #1", read, dir: tmp, ...more });
 ok(check(leaves).line?.includes("leaves bugs.md out") && check(takes).mends.length === 3, "a project whose manifest leaves bugs.md out is asked none of its lines; one that takes every module is asked each (no test where the change cannot be read)");
 ok(check(null).line?.includes("could not be read against its base") && check(takes, { asked: false, why: "opened before" }).line?.endsWith("opened before"), "a base that cannot be read, or a pull request the check is not asked of, is asked nothing and says why");
+
+const holds = "export const BUGS_SINCE = \"x\";";
+ok(bugsAsked("2026-12-01T00:00:00Z", holds) && bugsAsked(BUGS_SINCE, holds), "asked of a pull request opened on or after the day, its base's copy holding it");
+ok(!bugsAsked("2026-11-29T23:59:59Z", holds) && !bugsAsked("2026-12-01T00:00:00Z", "an older copy") && !bugsAsked("2026-12-01T00:00:00Z", null), "not of one opened before, nor one whose base's copy lacked it or could not be read");
 
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);
