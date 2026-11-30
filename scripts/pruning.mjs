@@ -68,6 +68,8 @@ export { DIRECT, UNHELD, generation, said } from "./pruning-record.mjs";
 export { RECORD, EVERY, checksOf, counts, formsMend, due, effect, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
+// The workflows' steps, or null after the failure that says why they were not read (the YAML package is not installed; #1849).
+const stepsRead = () => stepsAt(ROOT).catch(e => (fail(String(e.message)), null));
 
 // The staged case named, with the folder after it, or null where either is missing, said with its mend.
 async function caseAndDir(argv, flag) {
@@ -125,7 +127,9 @@ async function recordCmd(get) {
   const record = readRecord(), last = ordered(record).filter(x => x.recorded).at(-1);
   const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"), from = last ? `${last.at}T00:00:00Z` : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");
   let c;
-  const h = await holdersAt(ROOT), steps = await stepsAt(ROOT), stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
+  const h = await holdersAt(ROOT), steps = await stepsRead();
+  if (!steps) return;
+  const stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
   try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all: rules(ROOT, { agents: true }), numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
   catch (e) { return fail(`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
   Object.assign(open(record, get("--model")), { from, ...c, recorded: true });
@@ -145,7 +149,9 @@ async function main(argv) {
   // (the core's AGENTS.md, which every builder here reads at its start, with the floor and the modules)
   const all = rules(ROOT, { agents: true }), h = await holdersAt(ROOT), starts = new Set([...all.filter(r => r.file === "AGENTS.md").map(r => r.key), ...[...startRules(all).values()].flatMap(x => [...x])]);
   const { counts: heldCounts, holders } = await import("./holders.mjs");
-  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps: await stepsAt(ROOT), starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
+  const steps = await stepsRead();
+  if (!steps) return;
+  const counter = joinedCounter(), lines = list({ all, named: h.holders ?? {}, numbers: h.numbers ?? {}, record: readRecord(), cases: CASES, steps, starts, toolStarts: new Set(all.filter(r => r.file.startsWith("tools/")).map(r => r.key)), joined: counter.joined, none: heldCounts(holders()).none, ...readUnheld() });
   // (a count refused for a shallow clone is no "too early" and no unread rule: the list is not printed, and the failure says why)
   if (counter.gap()) return fail(`the list could not be made: ${counter.gap()}`);
   console.log(lines.join("\n"));
