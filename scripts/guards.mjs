@@ -270,7 +270,7 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
  *  the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a letter in
- *  its compatibility form (fullwidth or styled), what shows as nothing left out, and in each letter's place any
+ *  its compatibility form (fullwidth or styled), what shows as nothing and combining marks left out, and in each letter's place any
  *  character beyond ASCII but a blank or a colon, which may show as it in some script, style or font. A word of its own: one in its own letters
  *  where no ASCII letter, digit or "_" stands before it as written ("amend:" is none), nor the two letters that case
  *  folding reads as ASCII ones, "ſ" and the Kelvin sign, while any other character beyond ASCII there counts as none,
@@ -287,7 +287,8 @@ const MARKER_AT_END = new RegExp(`${LETTERS}[\\s\\u2800]*$`, "iu");
 const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu, OWN = /^mend/iu, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
 // (whether a word starts at `at` of the text as written: for the word in its own letters, where no ASCII letter, digit
 // or "_" stands before it, save as the last of an escape; for one with a letter beyond ASCII, where no letter, mark or
-// digit of any script does either, what shows as nothing passed over, so the tail of a longer word is none)
+// digit of any script does either, save as the last of an escape too, what shows as nothing passed over, so the tail
+// of a longer word is none)
 const wordStarts = (text, at, own) => {
   const before = text.slice(Math.max(0, at - 3), at);
   if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
@@ -296,14 +297,15 @@ const wordStarts = (text, at, own) => {
   while (i > 0) {
     const pair = i > 1 && /[\uDC00-\uDFFF]/u.test(text[i - 1]) && /[\uD800-\uDBFF]/u.test(text[i - 2]);
     const c = text.slice(i - (pair ? 2 : 1), i);
-    if (!SHOWS_AS_NOTHING.test(c)) return !/^[\p{L}\p{M}\p{N}]$/u.test(c);
+    if (!SHOWS_AS_NOTHING.test(c)) return ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i)) || !/^[\p{L}\p{M}\p{N}]$/u.test(c);
     i -= c.length;
   }
   return true;
 };
-const ASCII_FORM = /^[A-Za-z0-9_:]$/u;
+const ASCII_FORM = /^[A-Za-z0-9_:]$/u, COMBINING = /^\p{M}$/u;
 // (the text as the word reads when shown: each character whose compatibility form is one ASCII letter, digit, "_" or
-// colon read as that one (a fullwidth or styled letter), each that shows as nothing left out, and where each unit of
+// colon read as that one (a fullwidth or styled letter), each that shows as nothing, and each combining mark but a
+// colon of the class, left out, and where each unit of
 // that reading stands in the text, `at`, one longer than the reading, its last the text's length)
 function shadow(text) {
   if (!/[^\u0000-\u007f]/u.test(text)) return { read: text, at: null };
@@ -311,7 +313,7 @@ function shadow(text) {
   const at = [];
   for (const c of text) {
     const form = c.normalize("NFKC");
-    if (SHOWS_AS_NOTHING.test(c)) { /* shows as nothing: read as no character */ }
+    if (SHOWS_AS_NOTHING.test(c) || (COMBINING.test(c) && !COLONS.includes(c))) { /* shows as nothing, or as part of the letter before it */ }
     else if (ASCII_FORM.test(form)) { read += form; at.push(i); }
     else for (let k = 0; k < c.length; k++) { read += c[k]; at.push(i + k); }
     i += c.length;
@@ -339,14 +341,14 @@ const quoteAt = (text, found) => {
 };
 export const unmarked = text => quoteAt(String(text), markers(text));
 /** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next:
- *  read from its last four characters that show, before the blanks that end it. */
+ *  read from its last four characters that show, before the blanks that end it, each with its combining marks. */
 export const unmarkedEnd = text => {
   const said = unmarked(text);
   let from = said.length, seen = 0;
   while (from > 0 && seen < 4) {
     const pair = from > 1 && /[\uDC00-\uDFFF]/u.test(said[from - 1]) && /[\uD800-\uDBFF]/u.test(said[from - 2]);
     const c = said.slice(from - (pair ? 2 : 1), from);
-    if (!SHOWS_AS_NOTHING.test(c) && (seen > 0 || !/^[\s⠀]$/u.test(c))) seen += 1;
+    if (!SHOWS_AS_NOTHING.test(c) && !COMBINING.test(c) && (seen > 0 || !/^[\s⠀]$/u.test(c))) seen += 1;
     from -= c.length;
   }
   return quoteAt(said, markers(said, MARKER_AT_END, from));
