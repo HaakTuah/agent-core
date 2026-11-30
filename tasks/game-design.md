@@ -194,7 +194,8 @@ player can choose to use.
   prompts counting as part of the version:
   - a change that should change no play proves it by the same seeds and logs;
   - an optimization that changes decisions proves, on fresh seeds, that nothing a player would notice did (skill,
-    styles, feel and look, within noise); its numbers before and after: `tasks/keeps-working.md`;
+    styles, feel and look, within noise); its numbers before and after, and a game's *speed budget* (the time of a
+    frame and of a turn's computing): `tasks/keeps-working.md`;
   - one that changes play says what it changes and starts a new version.
   - A game whose rules changed while it was played replays exactly only from the change on.
 - **The polish lane** also takes its finds from whole games watched at top speed, on a phone and on desktop, and proves
