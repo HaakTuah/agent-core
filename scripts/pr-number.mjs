@@ -11,7 +11,7 @@ export const HOLDS = "What holds it";
 
 // The lines of the part HOLDS, each trimmed, the empty left out; null where the part is not there.
 export function partOf(body) {
-  const lines = String(body ?? "").split(/\r\n|\r|\n/u), heading = l => /^ {0,3}#{1,6}[ \t]+(.*)$/u.exec(l)?.[1];
+  const lines = String(body ?? "").split(/\r\n|\r|\n/u), heading = l => /^ {0,3}#{1,6}[ \t]+(?![ \t])(.*)$/u.exec(l)?.[1];
   const at = lines.findIndex(l => heading(l) && isPart(heading(l), HOLDS));
   if (at < 0) return null;
   const end = lines.findIndex((l, i) => i > at && heading(l));

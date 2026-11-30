@@ -144,7 +144,7 @@ export function asked(arg) {
 // The parts, of those asked for, that the description has no heading for.
 export function missing(body, parts = PARTS) {
   // a heading's words: what follows the #, read as milestones.mjs, beside this file, reads a part's heading
-  const headings = textOf(body).split(/\r\n|\r|\n/u).map(line => /^ {0,3}#{1,6}[ \t]+(.*)$/u.exec(line)?.[1]).filter(Boolean);
+  const headings = textOf(body).split(/\r\n|\r|\n/u).map(line => /^ {0,3}#{1,6}[ \t]+(?![ \t])(.*)$/u.exec(line)?.[1]).filter(Boolean);
   return parts.filter(part => !headings.some(h => isPart(h, part)));
 }
 

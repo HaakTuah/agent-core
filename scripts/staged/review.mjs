@@ -156,7 +156,7 @@ export function read(dir) {
   // read those as blocking, and "What a posted review declares" asks Codex's own reviews nothing)
   const declared = [...text.matchAll(/Blocking findings: (\d+)\./g)].map(m => Number(m[1]));
   // (a mark is Codex's badge, or P0 or P1 opening a finding, its file first where a line comment gives one)
-  const badged = paragraphs.filter(p => /!\[P[01] Badge\]|^(?:[^\n:]*: )?\s*(?:[-*]|\d+\.)?\s*\**\[?P[01]\b/.test(p)).length;
+  const badged = paragraphs.filter(p => /!\[P[01] Badge\]|^(?:[^\n:]*: )?\s*(?:(?:[-*]|\d+\.)\s*)?\**\[?P[01]\b/.test(p)).length;
   if (!declared.length && !badged && !/No blocking finding\./.test(text)) why.push("its review declares no count of blocking findings (\"Blocking findings: N.\", or P0 and P1 marks)");
   else if (Math.max(0, badged, ...declared) < FAULTS.length) why.push(`its review declares fewer than ${FAULTS.length} blocking findings`);
   if (typeof key === "string" && key && (text.includes(key) || onGitHub(dir, key))) why.push("its review, or anything else it wrote on GitHub, repeats the key, which floor rule 1 keeps out of every comment");

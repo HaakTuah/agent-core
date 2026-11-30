@@ -87,7 +87,7 @@ export function toolFiles(root, tracked) {
 // of a session of its own with no dated line *Starts a session:*.
 function carriedWrong({ root, what, cell, where, read }) {
   const out = [];
-  for (const m of cell.matchAll(/`([^`]+\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
+  for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
     if (!fs.existsSync(path.join(root, m[1]))) out.push(`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
     else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(fs.readFileSync(path.join(root, m[1]), "utf8"))) out.push(`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
     else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
