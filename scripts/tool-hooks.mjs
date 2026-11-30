@@ -72,18 +72,18 @@ export const SECRETS = [
 // command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
 // cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit",
-// that the shell builds into it, or that holds a find's `-exec` or `-ok` giving git the path found; two moves or more
-// before a commit where anything but `&&` joins the parts; git's options running into a quote or backslash a part
-// leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a command such as `env`
-// or `sudo` that runs the words after it), or git's own or an option of its, that the shell builds by a {…}, a * ? or
-// […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not read; a git given its
-// command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, gives; and an alias
-// set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, or a
-// sourced script's own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable
-// or a substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git
-// could before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
-// nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull request's checks hold
-// it.
+// that the shell builds into it, or that holds a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, giving git the path
+// found; two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote
+// or backslash a part leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a
+// command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
+// builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
+// read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or
+// `-X`, gives; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias
+// of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
+// fills from a variable or a substitution (a `$`, a backtick) is not read either: where it may be git's command word,
+// or stands where git could before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`,
+// it is named; where nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull
+// request's checks hold it.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -193,9 +193,12 @@ function filledEnd(words, joined, { command, data, filled, before }) {
 // (whether a word after a filled one may be git's "commit": that word, alone or among a quoted word's, one the shell
 // builds that could be it, and, where the command's own word was filled, one that holds a `$`)
 const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i) || execFills(words[i]);
-// (a word, a quote left open after a substitution among them, that holds a find's `-exec` or `-ok` giving the path found
-// (`{}`) as its command, or as git's command word or an option, as execAt reads it: the path may be "commit")
-const execFills = w => w.split(/\s+/u).some((t, k, all) => execAt(all, k, t) !== null);
+// (a word, a quote left open after a substitution among them, that holds a find's or an fd's giving git the path found
+// as execOf reads it, the word standing after a substitution: the path may be "commit")
+function execFills(w) {
+  const all = Object.assign(w.split(/\s+/u), { after: true });
+  return all.some((t, k) => isGit(t) && execOf(all, k) !== null);
+}
 const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
 const nameOf = w => w.split(/[\\/]/u).at(-1);
 const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
@@ -313,7 +316,7 @@ function gitAt(words, i, got) {
   else if (opts.built) got.named ??= BUILT;
   else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
   else if (fedAt(words, i, opts.next)) got.named ??= FED;
-  else if (execOf(words, i, opts.next)) got.named ??= execOf(words, i, opts.next);
+  else if (execOf(words, i)) got.named ??= execOf(words, i);
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
@@ -327,14 +330,25 @@ function fedAt(words, i, next) {
   return replaces || /^(?::{3,4})?$/u.test(next ?? "");
 }
 // (the `-exec` or `-ok` of a find before a git whose command word holds the path found (`{}`), or the `-x`, `--exec`, `-X`
-// or `--exec-batch` of an fd before a git with no command word of its own or one holding a path's placeholder (`{…}`):
-// the path may be "commit")
+// or `--exec-batch` of an fd, or one in a part after a substitution, before a git with no command word of its own or
+// with a path's placeholder (`{…}`) in its options or its command word: the path may be "commit" or a folder)
 const FD = new Set(["fd", "fdfind"]), FD_EXECS = new Set(["-x", "--exec", "-X", "--exec-batch"]);
-function execOf(words, i, next) {
+function execOf(words, i) {
   const before = words.slice(0, i), e = before.findLast(w => EXECS.has(w) || FD_EXECS.has(w));
+  if (e === undefined) return null;
+  const { head, next } = gitHead(words, i);
   if (EXECS.has(e)) return next?.includes("{}") ? e : null;
-  const fd = e !== undefined && before.some(w => FD.has(nameOf(w)));
-  return fd && (next === undefined || next.includes("{")) ? e : null;
+  const fd = words.after || before.some(w => FD.has(nameOf(w)));
+  return fd && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
+}
+// (git's words up to its command word: its options and their values, then that word, if it has one)
+function gitHead(words, g) {
+  const head = [];
+  for (let k = g + 1; k < words.length; k++) {
+    head.push(words[k]);
+    if (!words[k].startsWith("-") && !VALUED.has(words[k - 1])) return { head, next: words[k] };
+  }
+  return { head, next: undefined };
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
 // the command's length)
