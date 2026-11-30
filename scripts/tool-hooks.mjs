@@ -72,17 +72,18 @@ export const SECRETS = [
 // command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
 // cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit",
-// that the shell builds into it, or that holds a find's `-exec` or `-ok` giving git the path found; two moves or more before a commit where anything but `&&` joins the parts; git's
-// options running into a quote or backslash a part leaves open (a `;` in a quoted path); a command word (past any
-// NAME=value, and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an
-// option of its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash,
-// whose escapes the hook does not read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec`
-// or `-ok`, or an fd's `-x` or `-X`, gives; and an alias set in the command (`-c alias.…`). Lines a backslash continues
-// are joined first.
-// An alias of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable or a
-// substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git could
-// before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
-// nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull request's checks hold it.
+// that the shell builds into it, or that holds a find's `-exec` or `-ok` giving git the path found; two moves or more
+// before a commit where anything but `&&` joins the parts; git's options running into a quote or backslash a part
+// leaves open (a `;` in a quoted path); a command word (past any NAME=value, and any word after a command such as `env`
+// or `sudo` that runs the words after it), or git's own or an option of its, that the shell builds by a {…}, a * ? or
+// […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not read; a git given its
+// command by `xargs` or `parallel`, or the path a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, gives; and an alias
+// set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, or a
+// sourced script's own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable
+// or a substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git
+// could before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
+// nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull request's checks hold
+// it.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
