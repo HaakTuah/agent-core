@@ -81,6 +81,8 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
     const linux = process.platform === "linux";
     ok(openedInside(inside, top) && openedInside(outside, top) === !linux && openedInside(outside, away),
       "a file open is read as inside the root where it lies there, and, where the system names an open file, as outside it where it lies elsewhere");
+    fs.unlinkSync(path.join(top, "in.md"));
+    ok(openedInside(inside, top) === !linux, "and a file removed while open, where the system names it so, as inside no root");
   } finally { fs.closeSync(inside); fs.closeSync(outside); }
 }
 

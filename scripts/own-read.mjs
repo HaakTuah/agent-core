@@ -90,9 +90,17 @@ function regular(file, { root, linked, bound, head, tail, single }) {
 // The folder where the system names each open descriptor's own file (Linux's), or null where it names none.
 const FDS = process.platform === "linux" && fs.existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
 /** Whether the file open at `fd` lies inside `root`, read from the descriptor itself where the system names its file
- *  (Linux), so that where it lies is that of the file read, not of a name looked at apart; elsewhere true, the path's
+ *  (Linux): the name the system gives it, read once and walked no further, against root's real place, so that where it
+ *  lies is that of the file read; a name that is not whole or of a file removed is none. Elsewhere true, the path's
  *  own look after the open standing alone. */
-export const openedInside = (fd, root) => FDS === null || !leadsOut(root, `${FDS}/${fd}`);
+export function openedInside(fd, root) {
+  if (FDS === null) return true;
+  let name, top;
+  try { name = fs.readlinkSync(`${FDS}/${fd}`); top = fs.realpathSync.native(root); } catch { return false; }
+  if (!path.isAbsolute(name) || name.endsWith(" (deleted)")) return false;
+  const rel = path.relative(top, name);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
 // The part of a file read alone, its first bytes or its last, by which count was given, `head` before `tail`: a file of
 // any size is read so, never past them. Undefined where neither was.
 const partOf = (head, tail) => [["head", head], ["tail", tail]].find(([, n]) => Number.isSafeInteger(n) && n >= 0)?.[0];

@@ -1,11 +1,15 @@
 // The check that holds the core's scripts to their one reader (#1579; own-read.mjs, beside this file): it fails each
 // script of `scripts/` that reads a file's content in any other way, so that a link out of the project, a device, a pipe
 // or a file past its bound is read nowhere past the reader's guards. The scripts are counted from the folder itself,
-// each file under it of JavaScript (.mjs, .cjs, .js) at any depth, so a new one is held without being listed. A read is
+// each file under it of JavaScript or TypeScript (.mjs, .cjs, .js, .mts, .cts, .ts) at any depth, so a new one is held
+// without being listed. A read is
 // a name of Node's that reads a file's content (READS), written as code or as a string that names it (`fs["readFile"]`),
 // a binding of `open`, `read` or `readv` taken from Node's file module, and that module's promises, by name or
 // by path, the module loaded by a call and neither bound to a name nor taken apart failed too, as its reads cannot be
-// told; comments are passed over, as is the reader itself. Node's own modules and the lexer of the measures
+// told; comments are passed over, as is the reader itself. It follows the module under another name through a plain
+// `g = fs` alone: passed as an argument, chosen by `?:`, `||`, `??` or `&&`, reached by `Reflect`, loaded by a require
+// that `createRequire` made or by an `import()` of a name built as it runs, it is not followed, and those forms are left
+// to review, as the core's own scripts are reviewed. Node's own modules and the lexer of the measures
 // (code-shape-lexer.mjs). This repository only: it reads the core's own scripts, which no project changes.
 //
 //   node scripts/one-reader.mjs [<folder>]     the folder of the scripts, scripts/ of the core where none is given
