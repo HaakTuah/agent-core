@@ -147,7 +147,8 @@ const words = n => n.trim().split(/\s+/u).map(w => w.replace(/[.*+?^${}()|[\]\\]
 export function filled(line, values) {
   let text = String(line);
   for (const [name, value] of values) {
-    text = text.replace(new RegExp(`(?<!\\*)\\*${words(name)}\\*(?!\\*)`, "gu"), value ? `${name} (${value})` : name);
+    // (by a function, so that a "$" in a manifest's value is written as it stands, never read as a pattern's part)
+    text = text.replace(new RegExp(`(?<!\\*)\\*${words(name)}\\*(?!\\*)`, "gu"), () => (value ? `${name} (${value})` : name));
   }
   return text;
 }

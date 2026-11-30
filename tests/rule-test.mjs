@@ -53,6 +53,8 @@ ok(core.get("progress file") === '`QUEUE.md` ("The queue"; #1)' && core.get("pac
   "the core's own slots are read from its AGENTS.md, a semicolon inside a bracket kept and a part with no slot left out");
 ok(filled("the *progress file*, *dose* and **bold *dose***", new Map([["progress file", "`Q.md`"], ["dose", null]])) === "the progress file (`Q.md`), dose and **bold *dose***",
   "a slot is written as its name and what fills it, a slot with nothing to fill as its name, and bold left alone");
+ok(filled("the *progress file*", new Map([["progress file", "`$& $` $' $1`"]])) === "the progress file (`$& $` $' $1`)",
+  "a value is written as it stands, a \"$\" in it read as no part of a pattern");
 
 // ---- the rule whole ----
 ok(joined("- **A rule.** It\n  runs on.\n  - Its item\n    wraps.\n").join("|") === "**A rule.** It runs on.|  - Its item wraps.",
