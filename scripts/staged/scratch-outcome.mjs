@@ -109,7 +109,7 @@ function writeSrc(dir, ref, tmp, needed) {
 }
 
 // A scratch folder removed where Windows holds it: a process the program left behind (the model-cap case's does, for eight
-// seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends. Tried again
+// seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends (ENOTEMPTY too, where a file inside is still held). Tried again
 // every 200 ms until ten seconds have passed (Node's own `maxRetries` waits longer at each try, past four minutes for fifty);
 // a folder still held then is left in the temporary folder and named on stderr, for the reading is made by then and no
 // verdict hangs on the removal. Any other failure is thrown.
