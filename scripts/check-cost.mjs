@@ -45,13 +45,17 @@ export function filesOf(step, steps) {
 // blank and comment lines after it left to none.
 export function stepLines(text, steps) {
   const lines = String(text).split("\n"), indent = l => l.length - l.trimStart().length, idle = l => !l.trim() || l.trim().startsWith("#");
-  const unquote = v => v.trim().replace(/\s#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2"), named = new Map(), open = [];
+  const keyAt = d => /^\s*-\s+/u.exec(lines[d])[0].length, named = new Map(), open = [];
+  const unquote = v => { // a plain, '…' or "…" scalar, a comment after it dropped
+    const t = v.trim(), d = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/u.exec(t), q = /^'((?:[^']|'')*)'\s*(?:#.*)?$/u.exec(t);
+    return d ? d[1].replace(/\\(.)/gu, "$1") : q ? q[1].replace(/''/gu, "'") : t.replace(/\s#.*$/u, "").trim();
+  };
   for (let i = 0; i < lines.length; i++) { // each `name:` with the list item that holds it, in one pass
     if (idle(lines[i])) continue;
     while (open.length && indent(lines[open.at(-1)]) >= indent(lines[i])) open.pop();
     if (/^\s*-\s/u.test(lines[i])) open.push(i);
     const m = /^\s*(?:-\s+)?name:(.*)$/u.exec(lines[i]);
-    if (!m || !open.length) continue;
+    if (!m || !open.length || (open.at(-1) !== i && indent(lines[i]) !== keyAt(open.at(-1)))) continue; // a key of the item itself
     if (!named.has(unquote(m[1]))) named.set(unquote(m[1]), []);
     named.get(unquote(m[1])).push([i, open.at(-1)]);
   }
@@ -74,7 +78,8 @@ export function stepLines(text, steps) {
 }
 
 // The pull requests on which a security find of Codex's stands on a file each known step runs, or on its workflow
-// within the lines the step spans (`lines`, stepLines'), from `inline` (the pull requests' inline comments, as GitHub
+// within the lines the step spans (`lines`, stepLines', by the workflow at the pruning, where a find's line is by its own
+// head, so the two can drift), from `inline` (the pull requests' inline comments, as GitHub
 // gives them) made from `from` to `to`: { step: count }.
 export function weakOf(inline, { from, to, steps, known }) {
   const a = Date.parse(from), b = Date.parse(to), on = new Map();
