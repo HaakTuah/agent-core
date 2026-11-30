@@ -26,7 +26,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      whose jobs stop at 6 and 5 minutes; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; and for the order's own reading of names and asks, `tests/stage-order-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
-     proofs of a pure sync and of a change of comments alone (`scripts/pure-sync.mjs`, `scripts/comment-only.mjs`),
+     proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
+     `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
      the selection of tests (`scripts/select.mjs`, its reader of the folders a file lists `scripts/select-folders.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
      a pull request adds under its manifest's "Differences" (`scripts/pr-reasons.mjs`), the numbers of the entries of
      `scripts/holders/` it adds or changes (`scripts/pr-number.mjs`, which reads a tree's regular files alone in four

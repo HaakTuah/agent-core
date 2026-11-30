@@ -375,7 +375,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -435,13 +435,14 @@ jobs:
           set -euo pipefail
           [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
           d=$(mktemp -d)
-          timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.draft | not) | .head.sha' > "$d/heads"
+          timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100" > "$d/pulls.json"
+          jq -r '.[] | select(.draft | not) | .head.sha' "$d/pulls.json" > "$d/heads"
           while read -r sha; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
             timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" || continue
             node "$ROOT/scripts/pure-revert.mjs" --stale "$d/s.json" > "$d/set.json"
             if [ -s "$d/set.json" ]; then
-              timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input "$d/set.json" > /dev/null \
+              timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - < "$d/set.json" > /dev/null \
                 && echo "Set back ${sha:0:7}: the default branch moved since its proof as a pure revert." \
                 || echo "::warning::${sha:0:7}'s pass as a pure revert could not be set back"
             fi

@@ -283,6 +283,10 @@ ok(is(had([summary(running)]), false, "still running") && is(had([summary(runnin
 // needs none where GitHub's whole list of its files is one Markdown file that runs nothing, since a proof handed by a
 // caller changed in the pull request itself must wave through nothing more.
 const lineOf = { filename: "QUEUE.md", status: "modified", patch: "@@ -1 +1 @@\n-| #1 | builder | |\n+| #2 | builder | |" };
+// A pull request the workflow proved a pure revert of the newest merge (#309): it needs no code review either
+const revertOf = (proved) => judge({ commits: line.length, changed_files: 1, ...inCore }, [], line, [[{ ...lineOf, filename: "scripts/x.mjs" }]], [], true, undefined, null, { revert: proved });
+ok(is(revertOf(true), true, "a pure revert of the newest merge, as pure-revert.mjs proves") && is(revertOf(false), false, "no code review"),
+  "proved a pure revert, it needs no code review; not proved, it is any pull request");
 const queued = (comments, files, p = inCore, proved = true) => judge({ commits: line.length, changed_files: files.length, ...p }, comments, line, [files], [], true, undefined, null, { queue: proved });
 ok(is(queued([], [lineOf]), true, "queue-only, as queue-only.mjs proves") && is(queued([], [lineOf], inCore, false), false, "no code review"),
   "proved queue-only, its one file the progress file, it needs no code review; not proved, it is any pull request");

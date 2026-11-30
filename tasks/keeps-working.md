@@ -4,10 +4,14 @@ Read when a task changes what is released, what is saved or how an error is hand
 `saved-data` and `error`. A project that releases nothing people use has nothing here to act on.
 
 - **Undo first.** By default, where a release breaks what worked, as its check after the release or a user's report
-  shows, the builder who finds it opens a revert of the newest merge before any diagnosis, and the revert's
-  description says what was seen; nobody is asked first, since it restores what the owner had accepted. A pure revert,
-  one commit that is the exact reverse of the newest merge, merges on its checks alone (floor rule 8). The one
-  condition that changes it: where the break came with an older merge, that revert is reviewed as any pull request.
+  shows, the builder who finds it puts back the last good version before any diagnosis, and says what was seen;
+  nobody is asked first, since it restores what the owner had accepted. Where the project publishes each merge, that
+  is a revert of the newest merge: a pure revert, one commit that is the exact reverse of the newest merge, merges on
+  its checks alone (floor rule 8), by hand, its merger running the default branch's `pure-revert.mjs` just before the
+  merge call and merging with the `sha` it prints, and a push to `main` sets its pass back to waiting. Where it
+  releases a tagged build, the last good release is published again, or the merges after it reverted, reviewed as any
+  pull request. The one condition that changes it: where the break came with an older merge, that revert is reviewed
+  as any pull request.
   It does not mean the cause goes unmended: the diagnosis follows, as a bug ("Bugs don't wait"). Reason: a fix found
   under pressure costs users more than the last good version back. Held, for the merge, by `scripts/pure-revert.mjs`
   in `security-review.yml`; the opening of the revert, by nothing yet (#1815).
@@ -23,7 +27,8 @@ Read when a task changes what is released, what is saved or how an error is hand
   version able to read it, or the program keeps a copy of the old data before it rewrites it. An older version that
   opens data from a newer one keeps every key and value it does not know unchanged when it saves; where it cannot, it
   does not save, and says so. The record of a choice of format or protocol (`tasks/choices.md`) says how long its old
-  versions are read. Nothing changes it. It does not mean an update deletes anything a user made: none does. Reason: files people made are
+  versions are read, and no update deletes what a user made. Nothing changes it. It does not mean a format never
+  changes. Reason: files people made are
   what a program they rely on has most to lose. Held by nothing yet (#1815).
 - **An error is mended, passed on or shown, never swallowed.** By default a handler that catches an error and does
   nothing with it fails a check. The one condition that changes it: where nothing can be done, as with a platform call
