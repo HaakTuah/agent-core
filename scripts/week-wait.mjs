@@ -40,10 +40,11 @@ const FLAGS = ["optional", "devOptional", "inBundle"];
 const FIELDS = new Set([...ENTRY_FIELDS, ...SAID, ...FLAGS]);
 const KEY = /^(?:node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*\/)*node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*$/u;
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
-// (a version in the strict form npm publishes, its numbers short enough to stay exact: never a range, tag, address or
-// loose form npm would read as another)
-const NUM = "(?:0|[1-9]\\d{0,14})", PRE = `(?:${NUM}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
-const VERSION = new RegExp(`^${NUM}\\.${NUM}\\.${NUM}(?:-${PRE}(?:\\.${PRE})*)?$`, "u");
+// (a version in the strict form npm publishes, no longer than it reads one, its three numbers exact: never a range,
+// tag, address or loose form npm would read as another)
+const NUM = "(?:0|[1-9]\\d*)", PRE = `(?:${NUM}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const VERSION = new RegExp(`^(${NUM})\\.(${NUM})\\.(${NUM})(?:-${PRE}(?:\\.${PRE})*)?$`, "u");
+const published = v => typeof v === "string" && v.length <= 256 && (VERSION.exec(v)?.slice(1, 4).every(n => Number.isSafeInteger(Number(n))) ?? false);
 // (what is wrong with an entry by its own words alone, before the registry is asked: its key and fields, the address it
 // fetches from and the folder it installs in; else the package and version its address names, or, for one marked as
 // bundled with no address or integrity of its own, those its folder and version field name)
@@ -59,7 +60,7 @@ function entryFault(k, e) {
 // from the registry it is set to, npm's own in every install of the core's, where no tarball bundles it; so those must
 // name a package and a version as the registry publishes one)
 function bundledAs(k, e, folder) {
-  if (!NAME.test(folder) || typeof e.version !== "string" || !VERSION.test(e.version)) return { fault: `${k}: marked as bundled, its folder and version field name ${folder} at ${e.version ?? "no version"}, no version of a package of npm's registry` };
+  if (!NAME.test(folder) || !published(e.version)) return { fault: `${k}: marked as bundled, its folder and version field name ${folder} at ${e.version ?? "no version"}, no version of a package of npm's registry` };
   return { name: folder, version: e.version, bundled: true };
 }
 function fetchedAs(k, e, folder) {
