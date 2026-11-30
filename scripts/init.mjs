@@ -59,7 +59,12 @@ const git = (args, cwd, env) => raw(args, cwd, env).trim();
 const SETTINGS = [...SAFE, "-c", "core.hooksPath=/dev/null"];
 if (SETTINGS.some((a, i) => i % 2 === 0 && a !== "-c")) throw new Error("revision.mjs's SAFE holds more than \"-c key=value\" pairs, which init.mjs gives git through its environment. Mend: keep SAFE to such pairs, or give init.mjs the rest as git's own arguments");
 const GUARDS = SETTINGS.filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
-const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: String(GUARDS.length), ...Object.fromEntries(GUARDS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) });
+// (added after any the caller's environment gives, so a setting of the caller's own, such as an address rewritten,
+// still holds, and the guards, read last, win)
+const guarded = () => {
+  const env = plainEnv(), n = Math.max(0, Number.parseInt(env.GIT_CONFIG_COUNT ?? "0", 10) || 0);
+  return { ...env, GIT_CONFIG_COUNT: String(n + GUARDS.length), ...Object.fromEntries(GUARDS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${n + i}`, key], [`GIT_CONFIG_VALUE_${n + i}`, value]])) };
+};
 
 // What the script makes itself, beside the templates' files: none of these may exist either.
 const MADE = ["checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
@@ -207,7 +212,7 @@ function writeKit(o, here, pin, out) {
   const installer = path.join(here, "core", "scripts", "install.mjs");
   if (fs.existsSync(installer)) {
     // (every install of the copy's, an older pin's (--at) as its installer knows them: #719)
-    const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, env: guarded(), encoding: "utf8" });
     if (r.status !== 0) console.log(`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi\``);
   }
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
@@ -285,19 +290,23 @@ function init(argv) {
   refuseTaken(here, out);
   const empty = fs.readdirSync(here).every(name => name === ".git");
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
-  if (!o.noVerdict) verdict(empty);
+  if (!o.noVerdict) verdict(here, empty);
 }
 
 // One command takes the core in, ending with the copy's one verdict (attached.mjs; #1113). A repository that held
 // nothing but git's own folder has nothing of its own to read against the core, so its reading is recorded as made
 // today (core-reading.mjs; tasks/cleaning.md, "A project is read against the core once, then for what each release
-// changes").
-function verdict(empty) {
+// changes"), and staged with the rest. Each runs with the project's own git settings that run a command turned off, as
+// every call the kit makes in the project does (guarded(), above).
+function verdict(here, empty) {
   const run = (script, args = []) => {
-    const at = path.join("core", "scripts", script);
-    return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { encoding: "utf8", timeout: 600000 }) : null;
+    const at = path.join(here, "core", "scripts", script);
+    return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { cwd: here, env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
   };
-  if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) console.log("\nNothing of the project's own stood to be read against the core: its reading is recorded as made today (checks/core-reading.json).");
+  if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) {
+    git(["add", "--", "checks/core-reading.json"], here, guarded());
+    console.log("\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, and staged (checks/core-reading.json).");
+  }
   const a = run("attached.mjs");
   console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : "\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs");
 }

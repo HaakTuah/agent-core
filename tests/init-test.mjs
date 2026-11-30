@@ -597,10 +597,19 @@ ok(run(path.join(p.dir, "sub"), script, "--owner", "x").status === 1 && run(tmp,
 // read, so the verdict is yes; a repository that held a file of its own is left its reading, which stands in the way.
 const bare = fresh("an-empty-repository"), kept = fresh("one-with-a-readme");
 fs.writeFileSync(path.join(kept, "README.md"), "# Kept\n");
+// (a repository that comes whole from someone else may set a command git runs by itself: the verdict, too, runs with it
+// turned off, as every call the kit makes in the project does)
+const monitor = path.join(tmp, "fsmonitor.sh"), monitorRan = path.join(tmp, "fsmonitor-ran");
+if (process.platform !== "win32") {
+  fs.writeFileSync(monitor, `#!/bin/sh\ntouch '${monitorRan}'\n`, { mode: 0o755 });
+  spawnSync("git", ["config", "core.fsmonitor", monitor], { cwd: kept });
+}
 // (the core's address leads to the scratch core, whose main is the pin, as the copy's verdict fetches it)
 const local = scratchEnv(core, tmp);
 const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
 const [ve, vk] = [bare, kept].map(dir => inCore(dir, script, "--owner", "x"));
+const staged = spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: bare, encoding: "utf8" }).stdout.split("\n");
+ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the verdict runs no command the project's own git settings name", staged.join(" "));
 ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(path.join(bare, "checks", "core-reading.json")) && ve.out.indexOf("attached: yes") > ve.out.indexOf("owner-guide.md"), "in an empty repository the starter kit records the reading and ends with attached: yes", ve.out.slice(-1500));
 ok(vk.status === 0 && /\nattached: no, \d+ things? in the way/u.test(vk.out) && !fs.existsSync(path.join(kept, "checks", "core-reading.json")) && vk.out.includes("project read against the core"), "in a repository that held a file of its own the reading is left to be made, and the verdict names it", vk.out.slice(-1500));
 // (and measured, #1113: the seconds to that verdict and the bytes a builder reads at its start, at the scratch core's
