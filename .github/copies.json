@@ -5,6 +5,7 @@
   "proseFromSecurity": false,
   "tests": ["tests/"],
   "twice": {
-    "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e": "Betterleaks' archive for Linux x64: personal-terms.yml pins it for its own fetch, and scripts/test-downloads.sh fetches the same archive for the tests while the network is up; a workflow's step imports no script, and tests/workflows-test.mjs holds the two equal"
+    "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e": "Betterleaks' archive for Linux x64: personal-terms.yml pins it for its own fetch, and scripts/test-downloads.sh fetches the same archive for the tests while the network is up; a workflow's step imports no script, and tests/workflows-test.mjs holds the two equal",
+    "/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i": "git's variables that point it at another repository: scripts/reading.mjs, which a hook hands to node as plain text with nothing beside it to import (#1696), writes them out beside revision.mjs's `elsewhere`, and tests/revision-test.mjs holds the two alike"
   }
 }
