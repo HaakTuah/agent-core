@@ -74,9 +74,10 @@ export const SECRETS = [
 // cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit";
 // two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote or
 // backslash a part leaves open (a `;` in a quoted path); a $'…' quote and a backslash in a part with git, whose
-// escapes it does not read; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined
-// first. An alias of git's config, a sourced script's own moves, or a command the shell builds (a `$(...)`, a
-// variable), is not read: the pull request's checks hold those.
+// escapes it does not read; a command word, or git's own, that a {…} or such a quote builds; and an alias set in the
+// command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, a sourced script's
+// own moves, or a command the shell builds otherwise (a `$(...)`, a variable), is not read: the pull request's checks
+// hold those.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -85,20 +86,27 @@ const PARTS = /[;&|()`\n]/u;
 // (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off, a backslash
 // taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
 // `open` where the part ends inside a quote or on a backslash, `ansi` where it holds a $'…' quote and a backslash, whose
-// escapes it does not read; a $"…" quote read as a "…" one)
+// escapes it does not read; a $"…" quote read as a "…" one; `built`, the words the shell builds, by a $'…' quote with a
+// backslash or a {…} outside quotes holding a `,` or a `..`)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
-const OPENS = /^\$?(['"])/u;
+const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)/u;
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, ansi = false;
-  const end = () => { if (word || quoted) words.push(word); word = ""; quoted = false; };
+  let word = "", quote = null, quoted = false, open = false, ansi = false, built = false, braced = false;
+  words.built = new Set();
+  const end = () => {
+    if (built || (braced && BRACES.test(word))) words.built.add(words.length);
+    if (word || quoted) words.push(word);
+    word = "";
+    quoted = built = braced = false;
+  };
   for (let k = 0; k < part.length; k++) {
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else word += ch; }
-    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; ansi ||= opens[0] === "$'" && slashed; }
+    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; built ||= opens[0] === "$'" && slashed; ansi ||= built; }
     else if (/\s/u.test(ch)) end();
-    else word += ch;
+    else { braced ||= ch === "{"; word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -153,7 +161,7 @@ function optionsOf(words, i) {
     else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
-  return { next: aliased ? "commit" : words[j], named, dirs };
+  return { next: aliased ? "commit" : words[j], at: j, named, dirs };
 }
 // (what commitOf gathers from one part's words: each move, each git commit with its own options, each quoted word that
 // holds "commit" read again; and a quote the part leaves open that holds a move, which may reach the parts after it.
@@ -161,6 +169,7 @@ function optionsOf(words, i) {
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
 const ANSI = "a quote of the form $'…' holding a backslash, which the hook does not read";
+const BUILT = "a command or git's own command word that the shell builds (a {…} or a $'…' with a backslash)";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
@@ -168,8 +177,15 @@ function readPart(words, got) {
     if (w === "cd" || w === "pushd") moveTo(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~", got);
     else if (w === "git" || w.endsWith("/git")) gitAt(words, i, got);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
+    else builtAt(words, i, got);
   }
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+// (a command word the shell builds, where a command starts, is read as a commit the hook cannot follow)
+function builtAt(words, i, got) {
+  if (!words.built.has(i) || (i > 0 && !STARTS.has(words[i - 1]))) return;
+  got.named ??= BUILT;
+  place(got, []);
 }
 // (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow)
 const STACKED = "a move to the folder before or to one of pushd's stack";
@@ -181,6 +197,7 @@ function gitAt(words, i, got) {
   const opts = optionsOf(words, i + 1);
   if (opts.next === undefined && words.open) got.named ??= OPEN;
   else if (words.ansi) got.named ??= ANSI;
+  else if (words.built.has(opts.at)) got.named ??= BUILT;
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
