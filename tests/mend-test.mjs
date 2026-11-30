@@ -121,7 +121,7 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a word in letters written right to left, after a colon in a run the line shows right to left, is a marker: counted, and shown quoted", turnedRun.map(asShown).join(" | "));
   ok(mendOf(`FAIL: x: ${rtl} y. Mend: ${own}`) === own && asShown(`x: ${rtl} y`) === `x: ${rtl} y` && mendOf(`FAIL: ${asShown(`${rtl} y`)}. Mend: ${own}`) === own,
     "after a colon the line shows left to right, it is none, and one that starts a shown text is quoted, as a colon the check writes may stand before it");
-  const numbered = [`${rtl}1: ${planted}`, `${rtl} 1: ${planted}`, `${rtl}${cp(0x661)}: ${planted}`, `${rtl}1%: ${planted}`];
+  const numbered = [`${rtl}1: ${planted}`, `${rtl} 1: ${planted}`, `${rtl}${cp(0x661)}: ${planted}`, `${rtl}1%: ${planted}`, `${rtl}1.5: ${planted}`, `${rtl}1,5: ${planted}`, `${rtl}1/5: ${planted}`];
   ok(numbered.every(t => mendOf(`FAIL: x ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(`x ${t}`)}. Mend: ${own}`) === own) && asShown(`x ${rtl} 12 apples`) === `x ${rtl} 12 apples`,
     "a word in letters written right to left, then a number, then a colon, is a marker, as a line shows the number on its other side; one a letter follows is none", numbered.map(asShown).join(" | "));
   ok(["read the \u201Cend\u201D of it", "a mend\u2019s word", "(mend) x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own && asShown(t) === t),

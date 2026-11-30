@@ -318,10 +318,20 @@ const carries = (c, on) => (LETTER.test(c) ? kind(c) === kind(on) && range(c) ==
   : SPACING.test(c) && !EAST_ASIAN.test(c) && c.codePointAt(0) >> 7 === on.codePointAt(0) >> 7);
 const marks = (c, latin, on) => c === ":" || (c > "\u007f" && !QUOTE.test(c) && (latin || !carries(c, on)));
 // (a word in letters written right to left alone, and what a line shows beside such a word: past blanks, digits and the
-// signs that join a number (a sign, "%", "#", "$"), which a line shows on the word's other side, so the mark after them
-// may show right beside it)
+// signs that join a number (a sign, "%", "#", "$", and "," "." "/" before a digit), which a line shows on the word's
+// other side, so the mark after them may show right beside it; for each position of the text, where that run from it
+// ends, worked out once for the text, from its end, so no word costs a rescan)
 const rightToLeft = word => [...word].filter(c => !COMBINING.test(c) && !SHOWS_AS_NOTHING.test(c)).every(c => RTL.test(c));
-const NUMBER = { test: c => PAST.test(c) || /^[\p{N}#$%+-]$/u.test(c) };
+const NUMBER = /^[\p{N}#$%+-]$/u, JOINS = /^[,./]$/u, DIGIT = /^\p{N}$/u;
+function numberRuns(text) {
+  const ends = new Int32Array(text.length + 1).fill(text.length), starts = [];
+  for (let i = 0; i < text.length; i += charAt(text, i).length) starts.push(i);
+  for (let k = starts.length - 1; k >= 0; k--) {
+    const i = starts[k], c = charAt(text, i), next = i + c.length;
+    ends[i] = PAST.test(c) || NUMBER.test(c) || (JOINS.test(c) && DIGIT.test(charAt(text, next))) ? ends[next] : i;
+  }
+  return ends;
+}
 // (whether a word starts at `at` of the text as written: for the word in its own letters, where no ASCII letter, digit
 // or "_" stands before it, save as the last of an escape; for one with a letter beyond ASCII, where no letter but a
 // modifier letter, no digit, nor a spacing mark that carries the letter it stands on on, of any script, does either, save
@@ -387,14 +397,14 @@ function shadow(text) {
  *  written right to left that starts it, too, which a colon the check writes beside it may mark (unmarkedEnd()). */
 export function markers(text, ends = false) {
   const said = String(text), { read, at } = shadow(said), found = [];
-  let past = -1, before = null;
-  const prior = () => (before ??= letterBefore(said));
+  let past = -1, before = null, runs = null;
+  const prior = () => (before ??= letterBefore(said)), numberEnd = i => (runs ??= numberRuns(said))[i];
   for (const m of read.matchAll(WORDS)) {
     const start = at ? at[m.index] : m.index, last = at ? at[m.index + m[1].length - 1] : m.index + 3;
     if (start < past || (start !== past && !wordStarts(said, start, OWN.test(m[1])))) continue;
     const end = forward(said, last + (said.codePointAt(last) > 0xffff ? 2 : 1), ON_LETTER), word = said.slice(start, end);
     const latin = [...word].some(c => LATIN.test(c) || /^[A-Za-z]$/u.test(c.normalize("NFKC")));
-    const next = forward(said, end, rightToLeft(word) ? NUMBER : PAST), c = next < said.length ? charAt(said, next) : "";
+    const next = rightToLeft(word) ? numberEnd(end) : forward(said, end, PAST), c = next < said.length ? charAt(said, next) : "";
     if (c ? marks(c, latin, charBefore(said, backward(said, end, ON_LETTER))) : ends) found.push([start, end]);
     else if (markedBefore(said, start, end, word, ends, prior)) found.push([start, end]);
     else continue;
