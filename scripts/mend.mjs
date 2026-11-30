@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MARKER_LIKE, logged, loggedAlone, loggedCause, noSignInWhole, unmarked, unmarkedEnd } from "./guards.mjs";
+import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -30,11 +30,11 @@ const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
 const SAID = /^\S+\s+\S/u;
 
 /** The mend a line says: the words after its marker, where the line holds that one marker and nothing else that reads
- *  as one (guards.mjs, MARKER_LIKE: "mend:" in any case or spacing, a word of its own), read where that one is the check's; null where it holds none or more than one, since
+ *  as one (guards.mjs, markers: "mend:" in any case, spacing or written form, a word of its own), read where that one is the check's; null where it holds none or more than one, since
  *  then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
-  const text = String(line ?? "").normalize("NFKC"), found = [...text.matchAll(MARKER_LIKE)];
-  return found.length === 1 && text.startsWith(MEND, found[0].index) ? text.slice(found[0].index + MEND.length) : null;
+  const text = String(line ?? ""), found = markers(text);
+  return found.length === 1 && text.startsWith(MEND, found[0][0]) ? text.slice(found[0][0] + MEND.length) : null;
 }
 /** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
  *  own to a message it caught. */
@@ -47,7 +47,7 @@ export const asShown = text => unmarkedEnd(logged(text));
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
 export function defused(line, script = "the script that printed it") {
   const text = String(line);
-  if (!FAILURE.test(text) || (text.normalize("NFKC").match(MARKER_LIKE) ?? []).length < 2) return text;
+  if (!FAILURE.test(text) || markers(text).length < 2) return text;
   return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 

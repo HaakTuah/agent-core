@@ -268,19 +268,51 @@ project's files write it with one, and run the check again; where they write non
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
- *  that reads as it; counted, by mendOf, in the text's compatibility form too), written with the word in quotes
- *  ('"Mend": '), so a failure's line that shows it holds one mend, the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
+ *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
+ *  the check's own (mend.mjs). Each letter, digit, "_" or colon is read as the ASCII one its compatibility form is
+ *  (a fullwidth or styled "Ｍ" as "M"), the text itself shown as written (markers()). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
  *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
  *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
  *  logged() writes (%0A, %0D, %25, in either case), since the log reads it as a line's break or a "%". */
 const WORD_START = "(?<![A-Za-z0-9_](?<!%0[AD]|%25))";
-export const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789\\u02D0\\u02F8\\u0589\\u05C3\\u16EC\\u1804\\u205A\\u2982\\u2D42\\uA4FD\\uFE30]`, "giu");
+const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789\\u02D0\\u02F8\\u0589\\u05C3\\u16EC\\u1804\\u205A\\u2982\\u2D42\\uA4FD\\uFE30]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
 const MARKER_AT_END = new RegExp(`${WORD_START}mend\\s*$`, "iu");
-const quoteWord = found => `"${found.slice(0, 4)}"${found.slice(4)}`;
-export const unmarked = text => String(text).replace(MARKER_LIKE, quoteWord);
+// (the text read a code point at a time, each whose compatibility form is one ASCII letter, digit, "_" or colon read as
+// that one, and where each unit of that reading stands in the text: `at`, one longer than the reading, its last the
+// text's length)
+const ASCII_FORM = /^[A-Za-z0-9_:]$/u;
+function shadow(text) {
+  if (!/[^\u0000-\u007f]/u.test(text)) return { read: text, at: null };
+  let read = "", i = 0;
+  const at = [];
+  for (const c of text) {
+    const form = c.normalize("NFKC");
+    if (ASCII_FORM.test(form)) { read += form; at.push(i); }
+    else for (let k = 0; k < c.length; k++) { read += c[k]; at.push(i + k); }
+    i += c.length;
+  }
+  at.push(i);
+  return { read, at };
+}
+/** Where the text holds a mend's marker as MARKER_LIKE reads it, each a [start, end, word's end] of the text as
+ *  written, its letters read as the ASCII ones their compatibility forms are (a fullwidth or styled "Mend:" counts). */
+export function markers(text, pattern = MARKER_LIKE) {
+  const said = String(text), { read, at } = shadow(said), where = n => (at ? at[n] : n);
+  return [...read.matchAll(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`))]
+    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4)]);
+}
+const quoteAt = (text, pattern) => {
+  let out = "", from = 0;
+  for (const [start, end, word] of markers(text, pattern)) {
+    out += `${text.slice(from, start)}"${text.slice(start, word)}"${text.slice(word, end)}`;
+    from = end;
+  }
+  return out + text.slice(from);
+};
+export const unmarked = text => quoteAt(String(text), MARKER_LIKE);
 /** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next. */
-export const unmarkedEnd = text => unmarked(text).replace(MARKER_AT_END, quoteWord);
+export const unmarkedEnd = text => quoteAt(unmarked(text), MARKER_AT_END);
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own
  *  mend, and each marker in it written as unmarked() writes it, so the line holds one mend, the caller's. */

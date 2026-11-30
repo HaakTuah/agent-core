@@ -71,6 +71,11 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "such a marker in a failure's line is counted, so the check's own mend cannot be told from it");
   ok(["%0Bmend: x", "%20mend: x", "\u017Fmend: x", "\u212Amend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
+  const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);
+  ok(styled.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && /^ﬁ ① x "/u.test(asShown(t)) && asShown(t).endsWith(` ${planted} Ⅷ`)),
+    "a marker written in fullwidth or styled letters is quoted where it is shown, the rest of the text shown as written", styled.map(asShown).join(" | "));
+  ok(mendOf(`FAIL: ａmend: x. Mend: ${own}`) === own && asShown("ａmend: x") === "ａmend: x" && asShown("tools/ｍｅｎｄ") === 'tools/"ｍｅｎｄ"',
+    "a fullwidth letter before the word reads as the letter it stands for, and one that ends a shown value is quoted", asShown("tools/ｍｅｎｄ"));
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));
