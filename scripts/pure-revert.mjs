@@ -13,14 +13,16 @@
 // It prints the head it checked, for the merge call's `sha` (`tasks/github-calls.md`), so nothing pushed after the check
 // can merge. Git, gh (through own-head.mjs) and Node's own modules; it changes nothing but the clone's FETCH_HEAD.
 // The proof holds only while main stands where it was proved, and the host merges a branch that is behind: so, given
-// `--stale <statuses.json>` (the host's list of a head's statuses, newest first), it prints the status that sets a
+// `--stale`, with the host's list of a head's statuses, newest first, on its standard input, it prints the status that sets a
 // pure revert's pass back to waiting, or nothing, which security-review.yml posts at each push to main.
 import "./whole-output.mjs";
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import { headFrom } from "./own-head.mjs";
 import { started } from "./started.mjs";
+import { inputText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
 const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
@@ -59,9 +61,9 @@ export function staleRevert(statuses) {
 
 if (started(import.meta.url) && process.argv[2] === "--stale") {
   let list = null;
-  try { list = JSON.parse(fs.readFileSync(process.argv[3], "utf8")); } catch { list = null; }
+  try { list = JSON.parse(inputText()); } catch { list = null; }
   if (!Array.isArray(list)) {
-    console.log(`FAIL ${process.argv[3]} holds no list of statuses, so a pass as a pure revert there stands. Mend: read the head's statuses again.`);
+    console.log(`FAIL the standard input holds no list of statuses, so a pass as a pure revert there stands. Mend: read the head's statuses again.`);
     process.exitCode = 1;
   } else {
     const set = staleRevert(list);

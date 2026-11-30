@@ -102,8 +102,9 @@ const outside = fs.mkdtempSync(path.join(path.dirname(dir), "pure-revert-outside
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "pure-revert.mjs");
 const run = spawnSync(process.execPath, [script], { cwd: outside, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(outside) }, encoding: "utf8" });
 ok(run.status === 1 && /not a pure revert/u.test(run.stdout), "run outside a clone, the script refuses and exits 1", `${run.status} ${run.stdout}${run.stderr}`);
-fs.writeFileSync(path.join(outside, "s.json"), "not json");
-const unread = spawnSync(process.execPath, [script, "--stale", path.join(outside, "s.json")], { encoding: "utf8" });
+const unread = spawnSync(process.execPath, [script, "--stale"], { input: "not json", encoding: "utf8" });
+const stale = spawnSync(process.execPath, [script, "--stale"], { input: JSON.stringify([{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1" }]), encoding: "utf8" });
+ok(stale.status === 0 && JSON.parse(stale.stdout).state === "pending", "given a pure revert's pass on its standard input, it prints the status that sets it back", `${stale.status} ${stale.stdout}${stale.stderr}`);
 ok(unread.status === 1 && /^FAIL .*Mend:/u.test(unread.stdout), "statuses it cannot read fail, with the mend, never pass in silence", `${unread.status} ${unread.stdout}`);
 fs.rmSync(outside, { recursive: true, force: true });
 

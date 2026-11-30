@@ -439,7 +439,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
-          d=$(mktemp -d)
+          d=$(mktemp -d) printed=()
+          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs")
           : > "$d/heads"; page=1 missed=
           while :; do
             timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"
@@ -450,7 +451,7 @@ jobs:
           while read -r sha; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
             if ! timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" \
-              || ! node "$ROOT/scripts/pure-revert.mjs" --stale "$d/s.json" > "$d/set.json"; then
+              || ! "${printed[@]}" node "$ROOT/scripts/pure-revert.mjs" --stale < "$d/s.json" > "$d/set.json"; then
               echo "::error::${sha:0:7}'s statuses could not be read, so its pass as a pure revert, if it has one, stands. Mend: run this job again."
               missed=1; continue
             fi
