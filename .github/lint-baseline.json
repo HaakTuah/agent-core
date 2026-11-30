@@ -1,0 +1,102 @@
+{
+  "scripts/choices-look.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/code-shape-lexer.mjs": {
+    "eslint(no-unused-expressions)": 2
+  },
+  "scripts/core-cost.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/dose.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/entry-files.mjs": {
+    "eslint(no-unused-expressions)": 1
+  },
+  "scripts/fresh.mjs": {
+    "eslint(no-unused-vars)": 2
+  },
+  "scripts/holders.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/install.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/issue-terms.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
+  "scripts/licence-commands.mjs": {
+    "eslint(no-useless-escape)": 3
+  },
+  "scripts/licence-fetchers.mjs": {
+    "eslint(no-useless-escape)": 5
+  },
+  "scripts/licence-scan.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/look-order.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/look.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/names.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/nuget.mjs": {
+    "eslint(no-unused-vars)": 1,
+    "eslint(no-useless-escape)": 6
+  },
+  "scripts/outcomes.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "scripts/queue-form.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/review-record.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/select-csharp.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/shape-verdict.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/size.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/staged.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/staged/gh.cjs": {
+    "eslint(no-unused-vars)": 6
+  },
+  "scripts/staged/review.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "scripts/staged/weakness.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
+  "scripts/stages/380-hostile-tests-for-every-named-input.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/stages/450-the-rules-in-folders-that-say-who-reads-them-or.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/state-report.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/step-checks-jobs.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "scripts/step-checks-tests.mjs": {
+    "eslint(no-useless-escape)": 6
+  },
+  "scripts/sync.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/workflow-tools.mjs": {
+    "eslint(no-unused-vars)": 1
+  }
+}

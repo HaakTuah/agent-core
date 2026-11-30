@@ -20,6 +20,7 @@ import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
 import { started } from "./started.mjs";
+import { saysMend } from "./mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
@@ -97,6 +98,6 @@ if (started(import.meta.url)) {
   if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error("FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded"); process.exitCode = 1; }
   else try { console.log(main(args)); } catch (e) {
     const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
-    console.error(/Mend: /u.test(message) ? `FAIL: ${message}` : `FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
+    console.error(saysMend(message) ? `FAIL: ${message}` : `FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
   }
 }

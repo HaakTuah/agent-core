@@ -9,6 +9,7 @@ import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
 import { whereToolsRead, TOOL_FILES, READS } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
+import { asNote } from "./mend.mjs";
 
 // The config as the base held it, parsed, or null where it held none as a JSON object.
 export function configAtBase(root, base, file) {
@@ -42,7 +43,7 @@ export function sortPins(pins, { head, list, baseProject, baseList, core, mended
     // (as the base pinned it, or as it pinned it with a link's files read in the link's place: mendedBase())
     const same = baseProject && [baseProject, mended].some(b => b && canonical(b.pins.get(k) ?? null) === canonical(head.pins.get(k))) && entry;
     if (core || (baseProject && !same)) fail.push(problem);
-    else notes.push(`${baseProject ? "as the base held it" : "with no base to read against"}, nothing fails here: ${problem.replace(". Mend: ", ". To mend: ")}`);
+    else notes.push(`${baseProject ? "as the base held it" : "with no base to read against"}, nothing fails here: ${asNote(problem)}`);
   }
 }
 // Each hook that takes a file of the project from the working tree into `fail` or `notes`. One that stood in the base,
@@ -56,8 +57,8 @@ export function sortSources({ sources, marked }, { head, baseProject, baseList, 
   // it with them: mendedBase())
   const held = heldBy(head, baseProject, mended), stood = k => !!baseProject && held(k) && (baseProject.sources.has(k) || !!mended?.sources.has(k));
   for (const [k, problem] of sources) {
-    if (!core && !baseProject) notes.push(`with no base to read against, nothing fails here: ${problem.replace(". Mend: ", ". To mend: ")}`);
-    else if (!core && stood(k) && !baseList?.from.has(k)) notes.push(`as the base held it, nothing fails here: ${problem.replace(". Mend: ", ". To mend: ")}; or, to list it in the baseline, give its entry in ${file} "from": ${show(markOf(head.sources.get(k)))}`);
+    if (!core && !baseProject) notes.push(`with no base to read against, nothing fails here: ${asNote(problem)}`);
+    else if (!core && stood(k) && !baseList?.from.has(k)) notes.push(`as the base held it, nothing fails here: ${asNote(problem)}; or, to list it in the baseline, give its entry in ${file} "from": ${show(markOf(head.sources.get(k)))}`);
     else fail.push(problem);
   }
   // (each with its own mend: a setting no starter kit writes is taken out or moved, a hook rewritten in the kit's form)

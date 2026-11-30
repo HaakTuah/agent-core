@@ -14,9 +14,14 @@
 // `project`); of what a role reads at its start, of what each kind of task calls for, of each file and of all, it
 // prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
 // counts: the blocks the files hold beside those the tags file tags; then, for each kind and fact, its lines outside a
-// file of its own and whether they earn a module (#692, point 3). A block no tag covers fails, with its key, so the
+// file of its own and whether they earn a module (#692, point 3); each file whose lines are for two of the places of
+// #692's point 2, to be split (point 5); and, in a project, whether a builder's start passes the mark past which its
+// rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
-// It reads only: Node's own modules, reading.mjs beside it, and `marked` through markdown.mjs.
+// It reads files and writes none of its own; in a copy, loading `marked` may run the copy's installer once
+// (packages.mjs). It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
+// file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs. Through those
+// two last it loads code that calls `git` and `gh`, which runs nothing on import and none of which it calls.
 //
 //   node scripts/applies.mjs <tags>                                  the core as it reads itself
 //   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project, with the modules its manifest takes
@@ -29,6 +34,7 @@ import { counted } from "./file-size.mjs";
 import { parseBounded } from "./guards.mjs";
 import { markdownReader } from "./markdown.mjs";
 import { guard } from "./mend.mjs";
+import { asks } from "./owner-yes.mjs";
 import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -105,13 +111,44 @@ export function cases(files, read, tags, md) {
 export const caseLine = c => `case ${c.tag}: ${kb(c.bytes)} outside a file of its own, in ${c.in.length} files; ` +
   (c.own.length ? `its own: ${c.own.join(", ")}` : c.bytes >= MODULE_MARK ? `none of its own, and it earns one: ${kb(c.bytes)} reach the mark, ${kb(MODULE_MARK)} (#692, point 3)` : `none of its own, under the mark, ${kb(MODULE_MARK)}`);
 
+// The place a tag's lines stand in, by the core's `core-changes/rules.md`, "Where a file stands says whom it is for"
+// (#692, point 2): the core alone, a project alone, or every project and the core, a kind's or a fact's lines among
+// them, which point 3's mark moves.
+const PLACES = { core: "the core alone", project: "a project alone" };
+export const placeOf = tag => PLACES[tag] ?? "every project and the core";
+// Each file whose lines are for two places or more, with the bytes for each place, the most first (#692, point 5; the
+// core's `core-changes/rules.md`, "A file is taken or left whole").
+export function splits(files, read, tags, md) {
+  const out = [];
+  for (const f of files) {
+    const by = new Map();
+    for (const b of blocks(read(f), md)) { const t = tags[f]?.[b.key]; if (TAG.test(t ?? "")) by.set(placeOf(t), (by.get(placeOf(t)) ?? 0) + b.bytes); }
+    if (by.size > 1) out.push({ file: f, places: [...by].sort(([a, m], [b, n]) => n - m || a.localeCompare(b)) });
+  }
+  return out;
+}
+export const splitLine = s => `split ${s.file}: lines for ${s.places.map(([p, n]) => `${p} ${kb(n)}`).join(", ")}; ` +
+  (asks(s.file) ? "split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)" : "split, each place's lines into a file of its folder (#692, point 5)");
+
+// In a project, the rules are rendered for it only where more than this share of a builder's start is not about it or
+// behind a placeholder (#692, point 4; the core's `core-changes/rules.md`, "Rules are rendered for a project only where
+// the layout is not enough").
+export const RENDER_MARK = 0.2;
+export const renderLine = s => {
+  const off = s.byVerdict.placeholder + s.byVerdict["not about it"], tenths = s.bytes ? Math.round((1000 * off) / s.bytes) / 10 : 0;
+  // The verdict is read from the share as printed, so a line never says "20.0%" and "past the mark" together.
+  return `rendering: a builder's start is ${tenths.toFixed(1)}% not about this project or behind a placeholder (${kb(off)} of ${kb(s.bytes)}); ` +
+    (tenths > 100 * RENDER_MARK ? "past the mark, a fifth: the rules are rendered for it (#692, point 4)" : "under the mark, a fifth: its copy is read as it stands (#692, point 4)");
+};
+
 // The core's reading as a repository with that manifest takes it: each role's start, each kind of task's files, each
-// file, every file, then each case a tag names and whether it earns a module.
+// file, every file, then each case a tag names and whether it earns a module, each file to be split, and, in a project,
+// whether its rules are rendered.
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
   const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
-  const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); };
-  for (const r of Object.values(lib.roles).map(x => x.name).sort()) add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start);
+  const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); return s; };
+  const starts = new Map(Object.values(lib.roles).map(x => x.name).sort().map(r => [r, add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start)]));
   for (const [k, files] of kindsOf(lib)) add(`kind ${k}`, files.filter(f => f in lib.modules || f in FLOOR_WHEN));
   const every = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)])].sort();
   for (const f of every) add(`file ${f}`, [f]);
@@ -120,6 +157,9 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   // as its own wherever it is taken.
   const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
   for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
+  for (const s of splits(all, read, tags, md)) out.push(splitLine(s));
+  // The same sum as the line "start, builder" above, so the two cannot disagree.
+  if (manifest !== null) out.push(renderLine(starts.get("builder")));
   return { lines: out, untagged: [...untagged.keys()] };
 }
 

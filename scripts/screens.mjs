@@ -37,6 +37,7 @@ import { notLinked, parseBaseline, unclaimed } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { REVISION, SAFE } from "./revision.mjs";
+import { saysMend } from "./mend.mjs";
 
 export const KIT = "checks/screens.json";
 const MODES = ["reports", "binds"];
@@ -254,5 +255,5 @@ function main(argv) {
 
 if (started(import.meta.url)) {
   try { process.exitCode = main(process.argv.slice(2)); }
-  catch (e) { if (!(e instanceof Refused) && !/\. Mend: /u.test(e.message)) throw e; console.error(`FAIL: ${e.message}`); process.exitCode = 1; }
+  catch (e) { if (!(e instanceof Refused) && !saysMend(e.message)) throw e; console.error(`FAIL: ${e.message}`); process.exitCode = 1; }
 }

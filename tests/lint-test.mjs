@@ -1,0 +1,152 @@
+// Tests for the linter's check (scripts/lint.mjs; #589): the counts of oxlint's report by file and rule, what stands above
+// a baseline and what the baseline holds beyond what is left; and the script itself, run in a scratch project from a
+// stand-in for oxlint that prints the report a file holds: a finding above the baseline fails, naming it and its mend;
+// fewer findings pass, saying the baseline stands above them; the baseline is written and only ever lowered, and a
+// branch's own baseline is no larger than the one it merges into; a run that read nothing says so and why, failing in
+// the core and passing in a copy, which holds no linter; and a config that leaves the project fails.
+//
+//   node tests/lint-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { mended } from "../scripts/mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { above, check, counted, found, isCoreAt, lint, paid } from "../scripts/lint.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+let count = 0, failed = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+
+const finding = (filename, code, line) => ({ message: `a ${code} finding`, code, filename, labels: [{ span: { line } }], help: "mend it" });
+const report = (diagnostics, number_of_files = 3) => JSON.stringify({ diagnostics, number_of_files });
+
+// The pure parts.
+const by = found(JSON.parse(report([finding("scripts\\a.mjs", "eslint(no-unused-vars)", 4), finding("scripts/a.mjs", "eslint(no-unused-vars)", 9), finding("scripts/b.mjs", "unicorn(no-new-array)", 1)])));
+ok(JSON.stringify(counted(by)) === JSON.stringify({ "scripts/a.mjs": { "eslint(no-unused-vars)": 2 }, "scripts/b.mjs": { "unicorn(no-new-array)": 1 } }) && by["scripts/a.mjs"]["eslint(no-unused-vars)"][1].line === 9,
+  "the findings are counted by file and rule, a path with a backslash read with a slash, each with its line", JSON.stringify(counted(by)));
+const then = { "scripts/a.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 } };
+ok(above({ "scripts/a.mjs": { r: 3 }, "scripts/b.mjs": { r: 1 }, "scripts/c.mjs": { r: 1 } }, then).map(w => `${w.file} ${w.n}/${w.was}`).join() === "scripts/a.mjs 3/2,scripts/c.mjs 1/0" && above(then, then).length === 0 && above({ "scripts/a.mjs": { r: 1 } }, then).length === 0,
+  "a count above the baseline's, and a file or rule it does not hold, stand above it; equal and fewer do not");
+// A move or a split takes a rule's findings to a new path: they pass where the rule's total does not rise (#1755).
+const split = { "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { r: 1 }, "scripts/b.mjs": { r: 1 } };
+ok(above(split, then).length === 0 && above({ "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 } }, then).map(w => w.file).join() === "scripts/a-more.mjs"
+  && above({ "scripts/a.mjs": { r: 2, q: 1 }, "scripts/b.mjs": { r: 1 } }, then).map(w => w.rule).join() === "q"
+  && above({ "scripts/a.mjs": { r: 3 }, "scripts/b.mjs": { r: 0 } }, then).map(w => w.file).join() === "scripts/a.mjs"
+  && above({ "scripts/a.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 }, "scripts/c.mjs": { r: 1 } }, then).map(w => w.file).join() === "scripts/c.mjs",
+  "findings that moved to a new path pass where the rule's total does not rise; one more than fell, another rule, a rise in a file that held the rule, or a rise with no fall do not");
+ok(paid({ "scripts/a.mjs": { r: 1 } }, then) === 2 && paid(then, then) === 0, "what the baseline holds beyond what is found is counted, never below none");
+
+// The script, in a scratch project from a stand-in oxlint.
+function project({ tests = true, installed = true } = {}) {
+  const dir = scratchDir("lint-");
+  fs.mkdirSync(path.join(dir, ".github"), { recursive: true });
+  if (tests) fs.mkdirSync(path.join(dir, "tests"));
+  fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts"] }));
+  if (installed) {
+    fs.mkdirSync(path.join(dir, "tests/lint/node_modules/oxlint/bin"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "tests/lint/node_modules/oxlint/bin/oxlint"), 'process.stdout.write(require("node:fs").readFileSync("report.json", "utf8"));\n');
+  }
+  return dir;
+}
+const give = (dir, diagnostics, files) => fs.writeFileSync(path.join(dir, "report.json"), report(diagnostics, files));
+const run = (dir, args = [".github/lint.json"]) => {
+  const r = lint(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")) });
+  return { code: r.code, text: [...r.out, ...r.err].join("\n") };
+};
+const baseline = dir => JSON.parse(fs.readFileSync(path.join(dir, ".github/lint-baseline.json"), "utf8"));
+const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scripts/a.mjs", "eslint(no-unused-vars)", 9)];
+
+{
+  const dir = project();
+  give(dir, two);
+  let r = run(dir);
+  ok(r.code === 1 && /FAIL: \.github\/lint-baseline\.json is not there/u.test(r.text) && mended(r.text, { from: root }), "a project with no baseline fails, saying to write it", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 0 && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 2, "--write writes the counts of what stands", r.text);
+  r = run(dir);
+  ok(r.code === 0 && /read 3 files: 2 findings, none above the baseline/u.test(r.text) && !/stands/u.test(r.text), "what stands, no more than the baseline holds, passes", r.text);
+  give(dir, [...two, finding("scripts/a.mjs", "eslint(no-unused-vars)", 20), finding("scripts/b.mjs", "unicorn(no-new-array)", 2)]);
+  r = run(dir);
+  ok(r.code === 1 && /scripts\/a\.mjs eslint\(no-unused-vars\) 3 \(baseline 2\)/u.test(r.text) && /scripts\/b\.mjs unicorn\(no-new-array\) 1 \(baseline 0\)/u.test(r.text) && /scripts\/a\.mjs:20 eslint\(no-unused-vars\)/u.test(r.text) && mended(r.text, { from: root }),
+    "a finding above the baseline fails, naming the file, the rule, both counts and the line, with its mend", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 1 && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 2 && mended(r.text, { from: root }), "--write refuses where the findings stand above the baseline, so that it only shrinks", r.text);
+  give(dir, [two[0]]);
+  r = run(dir);
+  ok(r.code === 0 && /baseline stands 1 findings above what is left/u.test(r.text), "fewer findings pass, saying the baseline stands above them", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 0 && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 1, "--write lowers it", r.text);
+}
+
+{
+  // a split: the file's findings move to a new path, and the baseline is written and compared to the base's without a change of code
+  const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/lint.json"), "utf8")), rule = "eslint(no-unused-vars)";
+  const before = { "scripts/a.mjs": { [rule]: 2 } };
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(before));
+  give(dir, [finding("scripts/a.mjs", rule, 4), finding("scripts/a-more.mjs", rule, 9)]);
+  let r = run(dir);
+  ok(r.code === 0 && /none above the baseline/u.test(r.text), "a split's findings, one now at a new path, pass the baseline", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 0 && baseline(dir)["scripts/a-more.mjs"][rule] === 1 && baseline(dir)["scripts/a.mjs"][rule] === 1, "--write takes the moved counts in", r.text);
+  const at = () => before, said = () => { try { return { out: check(dir, config, { from: "main", at }) }; } catch (e) { return { failed: `FAIL: ${e.message}` }; } };
+  ok(said().out?.length === 1, "the written baseline passes the comparison with the base's, its total not higher", said().failed);
+  give(dir, [finding("scripts/a.mjs", rule, 4), finding("scripts/a-more.mjs", rule, 9), finding("scripts/c.mjs", rule, 1)]);
+  r = run(dir);
+  ok(r.code === 1 && /scripts\/c\.mjs eslint\(no-unused-vars\) 1 \(baseline 0\)/u.test(r.text) && !/a-more/u.test(r.text.split("Mend")[0]), "a finding more than the rule's baseline held fails, naming the new paths", r.text);
+}
+
+{
+  // (a branch's baseline against the one it merges into, which git gives the script: here, a stand-in for it)
+  const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/lint.json"), "utf8"));
+  const merging = { "scripts/a.mjs": { "eslint(no-unused-vars)": 2 } }, at = () => merging;
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify({ "scripts/a.mjs": { "eslint(no-unused-vars)": 3 } }));
+  give(dir, [...two, finding("scripts/a.mjs", "eslint(no-unused-vars)", 20)]);
+  const said = () => { try { return { out: check(dir, config, { from: "main", at }) }; } catch (e) { return { failed: [`FAIL: ${e.message}`, ...e.details].join("\n") }; } };
+  let r = said();
+  ok(/holds more than main's: scripts\/a\.mjs eslint\(no-unused-vars\) 3 \(was 2\)/u.test(r.failed) && mended(r.failed, { from: root }), "a baseline that holds more than the branch's it merges into fails, though the findings stand within it", r.failed);
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(merging));
+  give(dir, two);
+  r = said();
+  ok(r.out?.length === 1, "a baseline no larger than it passes", r.failed);
+  r = check(dir, config, { from: "main", at: () => null });
+  ok(r.length === 1, "a branch that holds no baseline of its own asks nothing of this one");
+  give(dir, [two[0]]);
+  r = check(dir, config, { write: true, from: "main", at });
+  ok(r[0].startsWith(".github/lint-baseline.json written") && baseline(dir)["scripts/a.mjs"]["eslint(no-unused-vars)"] === 1, "--write with a base given lowers the baseline as it does without one");
+  give(dir, two);
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(merging));
+  r = (() => { try { return check(dir, config, { from: "no-such-branch" }); } catch (e) { return { failed: `FAIL: ${e.message}` }; } })();
+  ok(/no-such-branch is no commit here/u.test(r.failed) && mended(r.failed, { from: root }), "a base that is no commit here fails, saying how to fetch it, never passing the comparison unread", r.failed ?? r);
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), "[1]");
+  r = said();
+  ok(/is no object of files to rules to whole counts/u.test(r.failed) && mended(r.failed, { from: root }), "a baseline that has not the form fails, saying how to take it back", r.failed);
+}
+
+{
+  const none = project({ installed: false });
+  let r = run(none);
+  ok(r.code === 1 && /the linter read nothing: oxlint is not installed in tests\/lint\//u.test(r.text) && /node scripts\/install\.mjs lint/u.test(r.text) && mended(r.text, { from: root }), "in the core, a linter that is not installed fails, saying how to install it", r.text);
+  const own = project({ installed: false });
+  r = lint([".github/lint.json"], { root: own, env: {}, own: false });
+  ok(r.code === 0 && /did not run/u.test(r.out.join("\n")), "given own false, a project that has its own tests/ still passes, saying it did not run");
+  const placed = tests => { const d = scratchDir("lint-place-"); fs.mkdirSync(path.join(d, "scripts")); if (tests) fs.mkdirSync(path.join(d, "tests")); return pathToFileURL(path.join(d, "scripts", "lint.mjs")); };
+  ok(isCoreAt(placed(true)) && !isCoreAt(placed(false)), "the script is the core's where tests/ stands beside its scripts folder, a copy's where none does, wherever it is run from");
+  const copy = project({ tests: false, installed: false });
+  r = run(copy);
+  ok(r.code === 0 && /the linter did not run, and decides nothing: oxlint is not installed/u.test(r.text), "in a copy, which holds no linter, it says it did not run and passes", r.text);
+  const empty = project();
+  give(empty, [], 0);
+  r = run(empty);
+  ok(r.code === 1 && /oxlint read no file of the paths the config names/u.test(r.text) && mended(r.text, { from: root }), "a run that read no file fails, saying so", r.text);
+  fs.writeFileSync(path.join(empty, "report.json"), "no report\n");
+  r = run(empty);
+  ok(r.code === 1 && /oxlint gave no report/u.test(r.text), "a result that is no report fails, saying so", r.text);
+  fs.writeFileSync(path.join(empty, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: "../x.json", baseline: ".github/lint-baseline.json", paths: ["scripts"] }));
+  r = run(empty);
+  ok(r.code === 1 && /does not name tool, oxlintrc, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config whose path leaves the project fails with its mend", r.text);
+  r = run(empty, []);
+  ok(r.code === 1 && /no config named/u.test(r.text), "no config named fails with its mend", r.text);
+}
+
+console.log(`${count - failed} of ${count} lint checks passed`);
+process.exit(failed ? 1 : 0);

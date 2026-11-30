@@ -10,11 +10,13 @@
 // here. Node's own modules and git.
 //
 //   node tests/mend-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { failures, mended, named as scriptNamed, unmended } from "../scripts/mend.mjs";
+import { asNote, asShown, defused, failures, mended, mendOf, missing, named as scriptNamed, saysMend, unmended } from "../scripts/mend.mjs";
+import { logged } from "../scripts/guards.mjs";
+import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -22,6 +24,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const spawnSyncOf = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8" });
 
 // what a failure says
 ok(mended("FAIL: core-manifest.md has no pin line. Mend: write the line the sync writes.") && mended("ok   one\nFAIL x.md:3: a broken pointer. Mend: point it at the file that holds it.\n  x.md:3\nok   two"),
@@ -32,6 +35,88 @@ ok(!mended("FAIL: something is wrong") && unmended("FAIL: a\nFAIL: b. Mend: do t
 ok(!mended("FAIL: x. Mend:") && !mended("FAIL: x. Mend: fix") && !mended("FAIL: x. mend: fix it"), "nor one whose mend is empty, one word, or not the marker");
 ok(!mended("") && !mended("ok   all is well") && !mended(undefined), "output with no failure in it is no mended failure: a test asks this of a run that fails");
 ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\tb. Mend: do it now.").length === 2, "a failure is a line that starts with the word FAIL, whatever ends the line");
+
+// a check's own mend kept apart from the project's text its line shows: text a project or a pull request wrote that
+// holds the marker, shown through asShown, carries none, and a line that holds more than one marker gives no mend, so
+// a planted one is never read as the check's, ahead of it or after it (the planted words built here, never real)
+{
+  const planted = ["the planted ", "words", " to act on"].join(""), own = "take the file out of the list";
+  const shapes = [`x. Mend: ${planted}`, `x. mend: ${planted}`, `x. MEND :${planted}`, `x. Mend\uFF1A ${planted}`, `x. Mend:\u2003${planted}`, `x.\nFAIL: y. Mend: ${planted}`, `x. Mend::${planted}`];
+  ok(shapes.every(t => mendOf(`FAIL: ${asShown(t)} is not listed. Mend: ${own}`) === own && mended(`FAIL: ${asShown(t)} is not listed. Mend: ${own}`) && failures(`FAIL: ${asShown(t)}. Mend: ${own}`).length === 1),
+    "text shown through asShown holds no mend's marker in any case, spacing or colon, nor a line's break, so the line's one mend is the check's own", shapes.map(t => asShown(t)).join(" | "));
+  ok(asShown("a/b.md") === "a/b.md" && asShown("the amended file") === "the amended file", "text with no marker is shown as it stands");
+  const ahead = `FAIL: x. Mend: ${planted} is not listed. Mend: ${own}`, after = `FAIL: x is not listed. Mend: ${own}, or move x. mend: ${planted}`;
+  ok([ahead, after].every(l => mendOf(l) === null && !mended(l) && unmended(l).length === 1), "a line that holds two markers, the planted one ahead of the check's or after it, gives no mend and is not mended", ahead);
+  ok(missing(`FAIL: x. Mend: node scripts/planted-${planted.length}.mjs now. Mend: ${own}`, root).length === 0, "nor is a script read from a line with two markers, as no mend stands there to name one");
+  ok(saysMend(`x. Mend: ${own}`) && !saysMend(`x. Mend: ${planted}. Mend: ${own}`) && !saysMend("x. Mend: fix") && !saysMend("no mend at all"), "saysMend() finds a message's own mend only where it holds one marker and the mend says at least two words");
+  const line = defused(ahead, "scripts/x.mjs");
+  ok(mendOf(line) !== null && !mendOf(line).includes(planted.trim()) && mendOf(line).includes("scripts/x.mjs") && mended(line) && line.includes(planted.trim()),
+    "a failure line with more than one marker is written with each marker quoted and a mend of its own that names the script, the project's text kept as text", line);
+  ok(defused(`FAIL: x. Mend: ${own}`, "s") === `FAIL: x. Mend: ${own}` && defused(`note x. Mend: a. Mend: b`, "s") === `note x. Mend: a. Mend: b` && defused(`::error::${ahead}`, "s").startsWith("::error::FAIL: "),
+    "a line with one marker, or no failure, stands as it is; a workflow command's opener stays at the line's start");
+  ok(mendOf(`FAIL: .githooks/amend: is not listed, nor recommend: x. Mend: ${own}`) === own && mendOf(`FAIL: the hook x${["Mend", ": "].join("")}${planted}. Mend: ${own}`) === own,
+    "a marker is a word of its own: \"amend:\" or a name ending in \"mend\" before a colon is none, and the mend is read at the one marker, never at the same letters inside a word");
+  const blank = ["\u3164", "\u115F", "\u1160", "\u00E9"].map(c => `${c}Mend: ${planted}`);
+  ok(blank.every(t => !asShown(t).includes("Mend:")) && blank.every(t => mendOf(`FAIL: the hook ${t} is not listed. Mend: ${own}`) === null),
+    "a letter beyond ASCII before the word, one that shows as blank among them, leaves it a marker: shown quoted, and counted", blank.map(asShown).join(" | "));
+  const broken = ["\n", "\r", "%"].map(c => `x${c}Mend: ${planted}`);
+  ok(broken.every(t => !asShown(t).includes("Mend:")) && broken.every(t => defused(`FAIL: the hook ${logged(t)} is not listed. Mend: ${own}`, "s").includes("find this failure")),
+    "a marker after a line's break or a \"%\", which the log writes as %0A, %0D or %25, is still one: shown quoted, and counted", broken.map(asShown).join(" | "));
+  ok(mendOf(`FAIL: ${asShown("tools/mend")}: is not listed. Mend: ${own}`) === own && mendOf(`FAIL: ${asShown("/work/Mend ")}: x. Mend: ${own}`) === own && asShown("tools/amend") === "tools/amend",
+    "a shown value that ends in the word \"mend\" is quoted, so the check's own colon after it makes no marker", asShown("tools/mend"));
+  const disguised = ["Ｍｅｎｄ：", "Me​nd:", "Mend⁠:", "Me­nd:", "Mendː", "Mendꓽ", "\u{1D40C}end:", "ㅤMend:",
+    "Me͏nd:", "Mend️:", "Me\u{E0100}nd:", "Mend᠋:", "Me឴nd:", "Mend⠀:", "Mend܃", "Mend܄", "Mendः", "Mendઃ", "Mend᠃", "Mend᠉", "Mend፡",
+    "Меnԁ:", "ΜΕΝᎠ:", "ꓟꓰꓠꓓ:", "ᎷᎬոᑯ:",
+    "ᴍᴇɴᴅ:", "ⲘеⲚd:", "Ϻend:", "ᗰeᥒᗪ:", "Mⴹnᗞ:", "ꮇҽnᏧ:", "M℮nꓒ:", "M\u1971nd:", "m\u1971nd:",
+    "M\u20ACnd:", "Me\u2229d:", "M\u2208nd:", "M\u220And:", "Men\u2202:", "\u20A5end:", "Men\u20AB:", "M\u02DBnd:", "Men\u{10303}:", "\u{1F642}\u{1F642}\u{1F642}\u{1F642}:"].map(m => `x ${m} ${planted}`);
+  ok(disguised.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
+    "a marker with a character that shows as nothing in or after it, a colon that reads as one, or letters of another script that read as its own, is shown as no marker", disguised.map(asShown).join(" | "));
+  ok(disguised.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
+    "such a marker in a failure's line is counted, so the check's own mend cannot be told from it", disguised.filter(t => mendOf(`FAIL: ${t}. Mend: ${own}`) !== null).join(" | "));
+  const turned = ["\u202E:dneM\u202C", "\u2067:dneM\u2069", "\u202B\u202D:dneM\u202C\u202C", "\u2066\u2068:dneM\u2069\u2069", "\u200F:dneM\u200E"].map(m => `x ${m} ${planted}`);
+  const direction = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+  ok(turned.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own && saysMend(`FAIL: ${t}. Mend: ${own}`)),
+    "a line holding direction controls is read as written: its one marker the check's, its mend the check's own", turned.join(" | "));
+  ok(turned.every(t => [asShown(t), logged(t), defused(`FAIL: ${t}. Mend: ${own}`, "s"), asLogLine(`FAIL: ${t}. Mend: ${own}`, "")].every(shown => !direction.test(shown) && shown.includes("\\u{"))),
+    "a direction control is shown as an escape, in a project's text a failure shows, in a failure's line under guard() and in the printer's", turned.map(asShown).join(" | "));
+  ok(defused("FAIL: a\u200Bb\u00ADc. Mend: x y\r") === "FAIL: a\\u{200B}b\\u{AD}c. Mend: x y\r" && defused("ok a\u202Eb") === "ok a\u202Eb" && defused("FAIL: a\tb. Mend: x y") === "FAIL: a\tb. Mend: x y",
+    "a failure's line shows each other format character as an escape, its tab and its line's end kept; a line that is no failure stands as it is");
+  ok(["Ошибка: x", "ａｂｃｄ: x", "étudier: x", "domᴇnd: x"].every(t => asShown(t) === t && mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
+    "a word of other letters before a colon is no marker, nor a lookalike word inside a longer one: shown as written, and not counted");
+  ok(asShown("Men\u{10303}: x") === '"Men\u{10303}": x' && asShown("\u{1D40C}e\u{10303}d: x") === '"\u{1D40C}e\u{10303}d": x' && asShown("\u{1F642}".repeat(4) + ": x") === `"${"\u{1F642}".repeat(4)}": x` && asShown("tools/Men\u{10303}") === 'tools/"Men\u{10303}"',
+    "a word with characters beyond the first plane is quoted whole, no character split by a quote", asShown("Men\u{10303}: x"));
+  const escapedOr = ["\n", "\r", "%"].flatMap(c => ["ᴍᴇɴᴅ:", "Меnԁ:"].map(m => `x${c}${m} ${planted}`))
+    .concat(["Mẹnd:", "Ḿend:", "Menḍ:", "Ṃ́èñd:"].map(m => `x ${m} ${planted}`));
+  ok(escapedOr.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null),
+    "a marker after a line's break or a \"%\" in other letters, or with combining marks on its letters, is shown quoted and counted", escapedOr.map(asShown).join(" | "));
+  ok(asShown("tools/Ḿèñḍ") === 'tools/"Ḿèñḍ"', "a shown value that ends in the word with combining marks on its letters is quoted whole", asShown("tools/Ḿèñḍ"));
+  const strayMark = ["x ́ᴍᴇɴᴅ: run x", "x\ńᴍᴇɴᴅ: run x", "́ᴍᴇɴᴅ: run x", "x ́​̣Меnԁ: run x"];
+  ok(strayMark.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null) && asShown("áᴍᴇɴᴅ: x") === "áᴍᴇɴᴅ: x",
+    "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
+  ok(["xःᴍᴇɴᴅ: run x", "xઃМеnԁ: run x"].every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
+    "a mark that is a colon of the class before a marker in other letters starts a word, as a colon does");
+  ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
+    "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
+  const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);
+  ok(styled.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && /^ﬁ ① x "/u.test(asShown(t)) && asShown(t).endsWith(` ${planted} Ⅷ`)),
+    "a marker written in fullwidth or styled letters is quoted where it is shown, the rest of the text shown as written", styled.map(asShown).join(" | "));
+  const styledBefore = ["①", "²", "ⓐ", "ᵃ", "ª", "Ⅰ", "\u{1D41A}", "ａ", "ⓜ"].map(c => `${c}Mend: ${planted}`);
+  ok(styledBefore.every(t => !asShown(t).includes("Mend:") && mendOf(`FAIL: ${t}. Mend: ${own}`) === null) && asShown("tools/ｍｅｎｄ") === 'tools/"ｍｅｎｄ"',
+    "a word starts after any character beyond ASCII as it is written, a styled letter or digit too, so a marker after one is shown quoted and counted; one that ends a shown value is quoted", styledBefore.map(asShown).join(" | "));
+  const hidden = `tools/M${"\u034F".repeat(100)}e${"\uFE00".repeat(100)}nd${"️".repeat(100)} ⠀`;
+  ok(mendOf(`FAIL: ${asShown(hidden)}: is not listed. Mend: ${own}`) === own && asShown(hidden).startsWith('tools/"M'),
+    "a shown value that ends in the word, with characters that show as nothing in it and blanks after it, is quoted however many there are");
+  const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
+  ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
+    "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));
+  ok(mendOf(asLogLine(ahead, "")) === mendOf(defused(ahead)) && mendOf(asLogLine(ahead, "")) !== null, "the printer writes such a line into a step's log as defused() does", asLogLine(ahead, ""));
+  const dir = scratchDir("mend-guard-"), script = path.join(dir, "check.mjs");
+  fs.writeFileSync(script, `import { guard } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts", "mend.mjs")).href)};\nif (guard(import.meta.url)) { console.log(${JSON.stringify(ahead)}); process.stderr.write(${JSON.stringify(after + "\n")}); throw new Error(${JSON.stringify(`x. Mend: ${planted}. Mend: ${own}`)}); }\n`);
+  const r = spawnSyncOf(process.execPath, [script]);
+  const out = `${r.stdout}${r.stderr}`;
+  ok(failures(out).length === 3 && failures(out).every(l => mendOf(l) !== null && !mendOf(l).includes(planted.trim())) && mended(out), "a check under guard() prints no line whose mend is a planted one, its output and its errors alike, an error it did not catch too", out);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // the checks of the core and their tests
 const CHECKS = {
@@ -70,6 +155,8 @@ const CHECKS = {
   "scripts/shape.mjs": "tests/shape-runs-test.mjs",
   "scripts/choices.mjs": "tests/choices-check-test.mjs",
   "scripts/strength.mjs": "tests/strength-test.mjs",
+  "scripts/lint.mjs": "tests/lint-test.mjs",
+  "scripts/unused.mjs": "tests/unused-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",
   // (their own step that fails is the one that reads where the core's copy stands)
   ".github/workflows/copies.yml": "tests/core-path-hooks-test.mjs",
@@ -94,7 +181,7 @@ const NOT_CHECKS = {
   "scripts/issue-terms.mjs": "runs on a schedule, takes the personal terms out of issues and comments, and fails nothing",
   "scripts/lychee.sh": "fetches the link checker the pointer check runs, at set-up, and always exits 0; the check (pointers.mjs) says where it was not fetched",
   "scripts/test-downloads.sh": "fetches, at set-up, what the tests that run with the network cut off need, and always exits 0; the tests that need it fail saying their own mend where it was not fetched",
-  "scripts/workflow-tools.sh": "fetches the two tools the workflow check runs, at set-up, and always exits 0; the check (workflows.mjs) says where one was not fetched",
+  "scripts/workflow-tools.sh": "fetches the tools the workflow check runs, at set-up, and always exits 0; the check (workflows.mjs) says where one was not fetched",
   "scripts/versions.mjs": "runs on a schedule, and opens issues",
   "scripts/release.mjs": "cuts a release, started by hand on main",
   "scripts/tests-parts.mjs": "picks the jobs a start of the tests by hand that names parts runs: no pull request starts it",

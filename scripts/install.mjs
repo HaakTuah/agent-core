@@ -23,6 +23,7 @@ import { npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
 import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
+import { guardedEnv } from "./revision.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
@@ -40,9 +41,10 @@ const own = fs.existsSync(path.join(root, "tests"));
 // only through the shell, and each argument is the script's own)
 // (each of the core's npm installs, INSTALLS in packages.mjs, in its own folder, where npm reads that folder's .npmrc alone)
 const npmCi = cwd => spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", ...(own ? [] : ["--omit=dev"])], { cwd, encoding: "utf8", shell: windows });
-// (and, in the core's own repository alone, the install of its own mutation tool, Stryker, in tests/mutation/, which no
-// copy carries (.gitattributes) and `all` leaves out: only the job of the strength check names it (#581, #654))
-const OWN_ONLY = own ? { mutation: "tests/mutation" } : {};
+// (and, in the core's own repository alone, the install of its own mutation tool, Stryker, in tests/mutation/, of its
+// linter, oxlint, in tests/lint/, and of its reader of code nothing uses, knip, in tests/unused/, which no copy carries
+// (.gitattributes) and `all` leaves out: only the job of the check that runs each names it (#581, #589, #591, #654))
+const OWN_ONLY = own ? { mutation: "tests/mutation", lint: "tests/lint", unused: "tests/unused" } : {};
 export const REGISTRIES = {
   ...Object.fromEntries(Object.entries({ ...INSTALLS, ...OWN_ONLY }).map(([name, folder]) =>
     [name, { folder, lock: `${folder}/package-lock.json`, into: `${folder}/node_modules/`, run: () => npmCi(path.join(root, folder)) }])),
@@ -73,15 +75,16 @@ function refusal(name) {
   const folder = path.join(root, into.replace(/\/$/u, "")); // (no "/" after it, which would read the link's target)
   // (a link first, before anything is read through it: .packages/, the install's own folder, and its node_modules/)
   for (const f of [...new Set([packages, dir]), folder]) if (fs.lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink()) return `${rel(f)} is a link, which the install would write through, or empty. Mend: remove the link, then run this again`;
-  // (and files git tracks in the install's folder, which it would replace, for every install, PyPI's too)
+  // (and files git tracks in the install's folder, which it would replace, for every install, PyPI's too, asked with
+  // the project's own git settings that run a command off: revision.mjs)
   let tracked = "";
-  try { tracked = spawnSync("git", ["ls-files", "--", into], { cwd: root, encoding: "utf8" }).stdout ?? ""; } catch { /* (no git: nothing tracked) */ }
+  try { tracked = spawnSync("git", ["ls-files", "--", into], { cwd: root, env: guardedEnv(), encoding: "utf8" }).stdout ?? ""; } catch { /* (no git: nothing tracked) */ }
   if (tracked.trim()) return `${rel(folder)} holds files git tracks, which the install would replace. Mend: take them out of git (git rm -r --cached ${into}), then run this again`;
   if (REGISTRIES[name].pip) return null; // (what follows is npm's: pip reads the hashes in its lock file alone)
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: Object.hasOwn(OWN_ONLY, name) }); }
+  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return `${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
@@ -118,7 +121,7 @@ function namesNothing(name) {
 
 const named = [...new Set(process.argv.slice(2).flatMap(n => (n === "all" ? Object.keys(INSTALLS) : [n])))];
 const unknown = named.filter(n => !Object.hasOwn(REGISTRIES, n));
-const notAll = Object.keys(REGISTRIES).filter(n => !Object.hasOwn(INSTALLS, n)); // (what `all` leaves out: mutation, pypi)
+const notAll = Object.keys(REGISTRIES).filter(n => !Object.hasOwn(INSTALLS, n)); // (what `all` leaves out: the installs the core's own tests run, and pypi)
 if (unknown.length) {
   console.error(`FAIL: install.mjs knows no install ${unknown.join(", ")}. Mend: name one of ${Object.keys(REGISTRIES).join(", ")}, all for every one${notAll.length ? ` but ${notAll.join(" and ")}` : ""}, or none for the first`);
   process.exit(1);
