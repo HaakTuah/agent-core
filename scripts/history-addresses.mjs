@@ -19,6 +19,8 @@ import { coreText } from "./own-read.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
 import { shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The core's workflow that holds the form of an address and the addresses allowed, and GitHub's own, whose commits it
 // excepts.
