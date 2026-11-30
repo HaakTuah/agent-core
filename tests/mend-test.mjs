@@ -73,6 +73,14 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a marker with a character that shows as nothing in or after it, a colon that reads as one, or letters of another script that read as its own, is shown as no marker", disguised.map(asShown).join(" | "));
   ok(disguised.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "such a marker in a failure's line is counted, so the check's own mend cannot be told from it", disguised.filter(t => mendOf(`FAIL: ${t}. Mend: ${own}`) !== null).join(" | "));
+  const turned = ["\u202E:dneM\u202C", "\u2067:dneM\u2069", "\u202B\u202D:dneM\u202C\u202C", "\u2066\u2068:dneM\u2069\u2069", "\u200F:dneM\u200E"].map(m => `x ${m} ${planted}`);
+  const direction = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+  ok(turned.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own && saysMend(`FAIL: ${t}. Mend: ${own}`)),
+    "a line holding direction controls is read as written: its one marker the check's, its mend the check's own", turned.join(" | "));
+  ok(turned.every(t => [asShown(t), logged(t), defused(`FAIL: ${t}. Mend: ${own}`, "s"), asLogLine(`FAIL: ${t}. Mend: ${own}`, "")].every(shown => !direction.test(shown) && shown.includes("\\u{"))),
+    "a direction control is shown as an escape, in a project's text a failure shows, in a failure's line under guard() and in the printer's", turned.map(asShown).join(" | "));
+  ok(defused("FAIL: a\u200Bb\u00ADc. Mend: x y\r") === "FAIL: a\\u{200B}b\\u{AD}c. Mend: x y\r" && defused("ok a\u202Eb") === "ok a\u202Eb" && defused("FAIL: a\tb. Mend: x y") === "FAIL: a\tb. Mend: x y",
+    "a failure's line shows each other format character as an escape, its tab and its line's end kept; a line that is no failure stands as it is");
   ok(["Ошибка: x", "ａｂｃｄ: x", "étudier: x", "domᴇnd: x"].every(t => asShown(t) === t && mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "a word of other letters before a colon is no marker, nor a lookalike word inside a longer one: shown as written, and not counted");
   ok(asShown("Men\u{10303}: x") === '"Men\u{10303}": x' && asShown("\u{1D40C}e\u{10303}d: x") === '"\u{1D40C}e\u{10303}d": x' && asShown("\u{1F642}".repeat(4) + ": x") === `"${"\u{1F642}".repeat(4)}": x` && asShown("tools/Men\u{10303}") === 'tools/"Men\u{10303}"',
@@ -95,7 +103,7 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const styledBefore = ["①", "²", "ⓐ", "ᵃ", "ª", "Ⅰ", "\u{1D41A}", "ａ", "ⓜ"].map(c => `${c}Mend: ${planted}`);
   ok(styledBefore.every(t => !asShown(t).includes("Mend:") && mendOf(`FAIL: ${t}. Mend: ${own}`) === null) && asShown("tools/ｍｅｎｄ") === 'tools/"ｍｅｎｄ"',
     "a word starts after any character beyond ASCII as it is written, a styled letter or digit too, so a marker after one is shown quoted and counted; one that ends a shown value is quoted", styledBefore.map(asShown).join(" | "));
-  const hidden = `tools/M${"​".repeat(100)}e${"⁠".repeat(100)}nd${"️".repeat(100)} ⠀`;
+  const hidden = `tools/M${"\u034F".repeat(100)}e${"\uFE00".repeat(100)}nd${"️".repeat(100)} ⠀`;
   ok(mendOf(`FAIL: ${asShown(hidden)}: is not listed. Mend: ${own}`) === own && asShown(hidden).startsWith('tools/"M'),
     "a shown value that ends in the word, with characters that show as nothing in it and blanks after it, is quoted however many there are");
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
