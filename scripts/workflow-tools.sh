@@ -14,7 +14,7 @@
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
 # nothing by it. Each download is bounded (pip's and curl's limits below), and each tool's line is printed as soon as it is fetched,
 # so a step that stalls past the five minutes the jobs give it, and which they let fail without failing them, only leaves
-# the tools after the stall unfetched.
+# the tool that stalled, and those after it, unfetched.
 # A new pin moves the version and every sum at once (zizmor's in requirements.txt; ShellCheck's two for each system, below). Always exits 0.
 core=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"

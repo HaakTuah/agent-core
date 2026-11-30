@@ -2,7 +2,7 @@
 // point 4): where the session did not fetch the tools, each stays unread and is not reported; where it did, each answers
 // done where the tool finds nothing, and lists what it finds where it does; where the tool cannot run, the step is
 // reported as not read, never done. On the starter kit's npm project in a scratch folder, with stand-ins for zizmor,
-// actionlint and lychee. Node's own modules and git.
+// actionlint, ShellCheck and lychee. Node's own modules and git.
 //
 //   node tests/steps-fetched-test.mjs
 import fs from "node:fs";
