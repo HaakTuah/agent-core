@@ -51,7 +51,7 @@ export function readsIn(text) {
 // (what a string literal's text holds, its escapes decoded: \n and its kin, \x, \u, \u{…}, an octal and a line's
 // continuation; any other escaped character stands for itself)
 const SINGLE = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v" };
-const unescaped = raw => raw.replace(/\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([0-7]{1,3})|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/gu,
+const unescaped = raw => raw.replace(/\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([0-3][0-7]{0,2}|[4-7][0-7]?)|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/gu,
   (all, point, unit, hex, octal, broken, other) => {
     const code = point ?? unit ?? hex;
     if (code !== undefined) return parseInt(code, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(code, 16)) : all;

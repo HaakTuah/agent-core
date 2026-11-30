@@ -96,6 +96,13 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), "[1]");
   r = said();
   ok(/is no object of files to rules to whole counts/u.test(r.failed) && mended(r.failed, { from: root }), "a baseline that has not the form fails, saying how to take it back", r.failed);
+  if (process.platform !== "win32") {
+    const away = path.join(scratchDir("lint-away-"), "baseline.json"), at = path.join(dir, ".github/lint-baseline.json");
+    fs.writeFileSync(away, JSON.stringify(merging)); fs.rmSync(at); fs.symlinkSync(away, at);
+    const checked = run(dir), wrote = run(dir, [".github/lint.json", "--write"]);
+    ok([checked, wrote].every(x => x.code === 1 && /is no regular file inside the folder/u.test(x.text) && mended(x.text, { from: root })) && fs.readFileSync(away, "utf8") === JSON.stringify(merging),
+      "a baseline that is a link out of the project fails with the reader's mend, and --write writes nothing through it", `${checked.text}\n${wrote.text}`);
+  }
 }
 
 {

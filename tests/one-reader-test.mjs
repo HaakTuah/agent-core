@@ -76,6 +76,7 @@ const { ok, done } = tally();
     "bd.mjs": `import { "default" as f } from "node:fs";\nf.read(3, () => {});`,
     "be.mjs": `import fs from "node:fs";\nfs["read\\u0046ileSync"]("x"); fs["\\x6fpen"]("x", () => {});`,
     "bf.mjs": `import fs from "node:fs";\nfs.re\\u0061dFileSync("x");`,
+    "bh.cjs": `const f = require("node\\72fs");\nf.open("x", () => {});`,
     "bg.cjs": `const f = require("\\u0066s");\nf.open("x", () => {});`,
     "ar.mjs": `import fs from "node:fs";\nconst g = fs ?? null;`,
   };

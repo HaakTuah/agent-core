@@ -75,7 +75,7 @@ const fail = (first, ...details) => { throw new Failed(first, details); };
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch { fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
   const paths = c?.paths;
   const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(paths) && paths.length > 0 && paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
   if (!ok) fail(`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/lint.json stands`);
@@ -104,9 +104,12 @@ export function baselineAt(root, c, from) {
 }
 
 // The baseline as the project holds it, a file of its own inside `root`: null where there is none, undefined where it
-// is no object of the form or is not read (own-read.mjs).
+// is no object of the form; where it stands but is no file the reader reads (own-read.mjs), a Failed with its mend, so
+// that nothing is written through it either.
 function baselineOf(root, file) {
-  try { const b = parseBounded(readOwn(file, { root })); return form(b) ? b : undefined; } catch (e) { return e.code === "ENOENT" ? null : undefined; }
+  let text;
+  try { text = readOwn(file, { root }); } catch (e) { if (e.code === "ENOENT") return null; fail(e.message); }
+  try { const b = parseBounded(text); return form(b) ? b : undefined; } catch { return undefined; }
 }
 
 function written(root, c, file, now, report) {
