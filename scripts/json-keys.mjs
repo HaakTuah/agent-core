@@ -95,7 +95,9 @@ export function check(root, files) {
     // (read inside `root`, or, named outside it, inside its own folder)
     try { text = readOwn(at, { root: outside ? path.dirname(at) : root, bound: JSON_MAX }); } catch (e) {
       if (e?.code === "ENOENT") return [];
-      return [fs.statSync(at, { throwIfNoEntry: false })?.isDirectory() ? folder(name) : unreadable(name, e)];
+      // (a path whose kind cannot be told, a link that loops among them, is unreadable, never a stack)
+      const isFolder = (() => { try { return fs.statSync(at, { throwIfNoEntry: false })?.isDirectory(); } catch { return false; } })();
+      return [isFolder ? folder(name) : unreadable(name, e)];
     }
     read++;
     return failuresOf(name, text);
