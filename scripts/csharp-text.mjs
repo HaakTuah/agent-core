@@ -3,14 +3,15 @@
 // `extension` where the grammar misreads it as C# 14's keyword.
 // Kept apart from the reading of the tree, so that whoever changes how functions or usings are read skips them.
 
-// The text with the word `extension` written `@extension`, the same name to C#, wherever the grammar did not read it as
-// the keyword of one of C# 14's extension blocks (`extension<T>(T x) where T : U { members }`) with no error in it (one
-// with an error loses the file however its keyword is written), and wherever it read it so inside the body of a type
-// named `extension`, where `extension(...) { }` is its constructor (Codex's finding on #605); the text as it stands
-// where no type is so named and the grammar read the file whole. A member whose type is named `extension` (`extension
-// e;`) loses the file, the grammar taking it for a block it cannot make, and the next such member, after its recovery,
-// for an identifier: all are written so at once. The leaves come in the text's order, so the bodies are passed by once
-// each.
+// The text with the word `extension` written `@extension`, the same name to C#: wherever the grammar read it as an
+// identifier; as the keyword of C# 14's extension blocks (`extension<T>(T x) where T : U { members }`) where it heads no
+// block read with no error and no parameter list follows it; and as that keyword inside the body of a type named
+// `extension`, where `extension(...) { }` is its constructor (Codex's finding on #605). The text as it stands where no
+// type is so named and the grammar read the file whole. A member whose type is named `extension` (`extension e;`) loses
+// the file, the grammar taking it for a block it cannot make, and the next such member, after its recovery, for an
+// identifier: all are written so at once. A keyword before a parameter list stays as it is, so that a block with an
+// error in it loses its file, never read as a constructor (#1753's reviews). The leaves come in the text's order, so
+// the bodies are passed by once each.
 export function asIdentifiers(text, root) {
   const own = outermost(typesNamedExtension(text, root));
   if (!own.length && !(root.hasError && /\bextension\b/u.test(text))) return text;
@@ -21,9 +22,25 @@ export function asIdentifiers(text, root) {
   for (const node of leaves(root)) {
     if (node.type !== "extension" && !(node.type === "identifier" && node.text === "extension")) continue;
     while (at < own.length && own[at][1] <= node.startIndex) at++;
-    if ((at < own.length && node.startIndex > own[at][0]) || node.type !== "extension" || !blocks.has(node.startIndex)) { out += `${text.slice(from, node.startIndex)}@`; from = node.startIndex; }
+    if ((at < own.length && node.startIndex > own[at][0]) || node.type !== "extension" || !(blocks.has(node.startIndex) || parametersAfter(text, node.endIndex))) { out += `${text.slice(from, node.startIndex)}@`; from = node.startIndex; }
   }
   return out + text.slice(from);
+}
+
+// Whether a parameter list opens in the text at `from`, past white space: a ( there, or after type arguments that close
+// within ARGUMENTS characters (so that a text of many that never close is read in time linear in its length). Read in
+// the text, since the grammar's recovery may leave a word it passed over out of the tree.
+const ARGUMENTS = 2000;
+function parametersAfter(text, from) {
+  const end = Math.min(text.length, from + ARGUMENTS);
+  let k = from, depth = 0;
+  while (k < end && /\s/u.test(text[k])) k++;
+  if (text[k] === "<") {
+    for (; k < end && (depth += text[k] === "<" ? 1 : text[k] === ">" ? -1 : 0) > 0; k++);
+    if (depth > 0) return false;
+    for (k++; k < end && /\s/u.test(text[k]); k++);
+  }
+  return text[k] === "(";
 }
 
 // Spans [start, end) as a word strictly inside one of them reads them, in the text's order and none inside another: a

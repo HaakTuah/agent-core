@@ -424,8 +424,13 @@ ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\
 // word it is, so that the file is not lost; a method named extension too.
 const members = "class A\n{\n    extension e;\n    extension<int> g;\n    extension[] a;\n    extension? n;\n    extension P { get; set; }\n    extension Make() { return null; }\n    void extension(int x) { }\n}\n";
 const attributed = "static class P\n{\n    [A] extension(int x) { public int D() { return x; } }\n}\n";
-ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"]),
-  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one", shown(readCsharp(members).functions));
+// (and an extension block with an error in it is lost, never read as a constructor and its members as local functions:
+// #1753's reviews)
+const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        public int D() { if (x > 0) { return 1; } return x; };\n        public int E() { return 2; }\n    }\n}\n",
+  "static class P { extension(int x = 1) { public void D() { } } }\n", "static class E { extension(int x) { System.Console.WriteLine(); } }\n", "static class P { extension<T>(T x) where T : { public void D() { } } }\n"];
+ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
+  && blockErrors.every(src => readCsharp(src).functions === null),
+  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(readCsharp(members).functions), ...blockErrors.map(src => readCsharp(src).functions)]));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
 const kin = "class extension\n{\n    class extension\n    {\n        extension(int x) { }\n    }\n    extension(int y) { }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\nclass extension\n{\n    extension() { }\n}\n";
@@ -447,8 +452,8 @@ readCsharp(`${"#".repeat(400000)}\n`);
 readCsharp(`${"using A = B<".repeat(40000)}\n`);
 csharpPackages({ "x.csproj": "<PackageReference Include=\"a\" ".repeat(100000) });
 ok(Date.now() - started < 5000, `a line of #, aliases that never close and references that never close are read in time linear in their length (${Date.now() - started} ms)`);
-// (the parser's walk: blocks and ifs nested twenty thousand deep, a text of headers of C# 14's extension blocks that
-// never end, and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
+// (the parser's walk: blocks and ifs nested twenty thousand deep, a text of keywords of C# 14's extension blocks that
+// never end, each written anew where the grammar misread it (csharp-text.mjs), and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
 // length; #605's fallback review)
 const walked = Date.now();
 const deepIfs = readCsharp(`class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`).functions?.[0];
