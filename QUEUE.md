@@ -57,7 +57,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1161, #1176, #1178 | builder; one PR | |
 | #1255 | builder; meaning kept | #1161 |
 | #1156, #1132 | builder; one PR each; meaning kept | |
-| #1847, #822, #805, #795, #1099, #815 | rule builder; one PR each, #815 a step each | |
+| #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
 | #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
