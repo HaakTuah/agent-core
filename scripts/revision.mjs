@@ -59,15 +59,16 @@ export const runs = /^(GIT_(EXEC_PATH|SSH|SSH_COMMAND|ASKPASS|EXTERNAL_DIFF|PAGE
 // commonly holds are here (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the
 // fsmonitor and hooks settings are allowed since SAFE's, given after, stand over them, and an include is allowed since
 // the settings it brings in are read and held to the same list, where it holds whatever branch is out or remote is set
-// (plain, or on the repository's folder), so what was read is what git reads later in the same folder. Anything else is
-// refused (refusedSettings).
+// (plain, or on the repository's folder), so what was read is what git reads later in the same folder; the
+// garbage collector's are named one by one, since one of them (its hook for recent objects) runs a command. Anything
+// else is refused (refusedSettings).
 export const ALLOWED = [
   /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|protectntfs|protecthfs|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
   /^extensions\.[a-z]+$/,
   /^remote\..+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|mirror|promisor|partialclonefilter|skipdefaultupdate|skipfetchall|gh-resolved)$/,
   /^branch\..+\.(?!mergeoptions$)[a-z][a-z0-9-]*$/,
   /^(user|author|committer)\.(name|email)$/, /^user\.(signingkey|useconfigonly)$/, /^(commit|tag)\.gpgsign$/, /^gpg\.format$/, /^commit\.template$/,
-  /^(gc|maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|pull|push|blame)\.[a-z]+$/,
+  /^gc\.((.+\.)?reflogexpire(unreachable)?|aggressivedepth|aggressivewindow|auto|autopacklimit|autodetach|bigpackthreshold|writecommitgraph|logexpiry|packrefs|cruftpacks|maxcruftsize|pruneexpire|worktreepruneexpire|rerereresolved|rerereunresolved)$/, /^(maintenance|color|column|i18n)\./, /^(pack|index|feature|advice|status|rerere|fetch|pull|push|blame)\.[a-z]+$/,
   /^init\.defaultbranch$/, /^merge\.(ff|conflictstyle|renames|log|stat|autostash|renamelimit|directoryrenames|verbosity)$/,
   /^diff\.(renames|algorithm|indentheuristic|mnemonicprefix|noprefix|relative|statgraphwidth|submodule|colormoved|context|interhunkcontext|renamelimit|ignoresubmodules)$/, /^diff\..+\.(xfuncname|funcname|wordregex|binary)$/, /^merge\..+\.name$/,
   /^submodule\..+\.(url|active|branch|shallow|ignore|fetchrecursesubmodules)$/, /^submodule\.(active|recurse|fetchjobs)$/,
