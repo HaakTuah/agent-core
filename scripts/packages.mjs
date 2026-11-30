@@ -154,8 +154,11 @@ const plainAddress = r => { try { return /^https:\/\/registry\.npmjs\.org\//u.te
 // (install.mjs, by guards.mjs's noSignInWhole, which this file does not import: it is copied alone; work-saved.sh).
 // `overrides` lets the package list hold npm's field of that name, each at one exact version of npm's registry: given
 // for the core's own mutation tool's install alone (install.mjs, #581), never for an install a copy carries, since npm
-// acts on it in place of what the packages ask.
-export function lockFaults(list, lock, { overrides = false } = {}) {
+// acts on it in place of what the packages ask. `platforms` lets an entry hold the fields that name the systems a package
+// is for (optional, os, cpu, libc), which a program built for each system has in its lock, one entry for each: given for
+// the core's own installs of such programs (its linter's, #589), where npm acts on them only to leave a package named
+// in the lock, with its address and integrity, out of one machine's install; the program then not found says so.
+export function lockFaults(list, lock, { overrides = false, platforms = false } = {}) {
   const out = [], specs = (where, o) => { for (const [n, v] of Object.entries(o ?? {})) if (!registrySpec(v)) out.push(`${where}: the spec of ${JSON.stringify(n)} is not of npm's registry: it names no version, range or tag there`); };
   if (!plainObject(list)) return ["package.json: not an object of fields"];
   if (!plainObject(lock)) return ["package-lock.json: not an object of fields"];
@@ -165,7 +168,7 @@ export function lockFaults(list, lock, { overrides = false } = {}) {
   // (the package list's own packages at one exact version each: floor rule 7)
   for (const f of ["dependencies", "devDependencies", ...own]) for (const [n, v] of Object.entries(list?.[f] ?? {})) if (!/^\d+\.\d+\.\d+$/u.test(String(v))) out.push(`package.json ${f}: ${JSON.stringify(n)} at ${quoted(v)}, not one exact version`);
   out.push(...formFaults(lock));
-  for (const [k, e] of Object.entries(lock?.packages ?? {})) out.push(...(k ? entryFaults(k, e ?? {}, specs) : rootFaults(e, list)));
+  for (const [k, e] of Object.entries(lock?.packages ?? {})) out.push(...(k ? entryFaults(k, e ?? {}, specs, platforms) : rootFaults(e, list)));
   return out;
 }
 
@@ -197,15 +200,15 @@ function formFaults(lock) {
 
 // One lock entry's fields that no package fetched from the registry carries, and those npm would act on that the core's
 // lock never writes, each as a fault.
-function fieldFaults(k, e) {
-  const odd = Object.keys(e).filter(f => !ENTRY_FIELDS.has(f) && !ACTED.has(f)), acted = Object.keys(e).filter(f => ACTED.has(f));
+function fieldFaults(k, e, platforms) {
+  const odd = Object.keys(e).filter(f => !ENTRY_FIELDS.has(f) && !ACTED.has(f)), acted = platforms ? [] : Object.keys(e).filter(f => ACTED.has(f));
   const said = (fields, why) => (fields.length ? [`package-lock.json ${k}: the field${fields.length === 1 ? "" : "s"} ${fields.join(", ")}, ${why}`] : []);
   return [...said(odd, "which no package fetched from the registry carries"), ...said(acted, "which npm would act on and the core's lock never writes")];
 }
 
 // One lock entry's faults, its specs' through `specs(where, fields)`.
-function entryFaults(k, e, specs) {
-  const out = fieldFaults(k, e);
+function entryFaults(k, e, specs, platforms) {
+  const out = fieldFaults(k, e, platforms);
   if (!KEY.test(k)) out.push(`package-lock.json ${JSON.stringify(k)}: a key that names no folder of node_modules/`);
   // (the folder, the version and the address bound together: the address is exactly the registry's tarball of the
   // package the folder names, at the entry's version, so no part of an entry is free for npm to read otherwise)

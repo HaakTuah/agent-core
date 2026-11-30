@@ -30,7 +30,8 @@
 # Once, on Linux, the core's own lock files are held as a project's are: each package it brings looked up in its
 # registry, npm's or PyPI's (scripts/lookup.mjs; #716), the week's wait on each one a change brings or updates (scripts/week-wait.mjs), and the
 # registry's signature on each installed one (npm audit signatures); the
-# mutation tool's in tests/mutation/ in the job that installs it, the step after its install.
+# mutation tool's in tests/mutation/ in the job that installs it, the step after its install, and the linter's, oxlint's,
+# in tests/lint/, in the job of the suites rest, the step after its install (scripts/lint.mjs; #589).
 # Each job of the suites, four on Linux and fifteen on Windows on each Node, the network's on both, and the upgrade
 # test, are measured against a time mark (the "suites" of .github/shape.json, by scripts/shape.mjs), which a job past
 # it says as a warning and never fails on (tasks/tests.md, "A time mark measures and never fails"; #733, point 5).
@@ -343,6 +344,24 @@ jobs:
         env:
           COPIES_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json
+      # (the core's linter, oxlint, a tool that only runs: installed first from its own lock file in tests/lint/ at the
+      # version it pins, with no package's install scripts (floor rules 7 and 15), then its signatures checked, then the
+      # check run, whose baseline only shrinks against the base fetched above; #589)
+      - name: oxlint, from its lock file, with no install scripts (once, on Linux)
+        id: lint
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        shell: bash
+        run: node scripts/printer.mjs node scripts/install.mjs lint # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
+      - name: oxlint's packages, the registry's signature on each (once, on Linux)
+        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        working-directory: tests/lint
+        shell: bash
+        run: npm audit signatures --prefix=. # (only where the install passed, as the core's other installs' are checked, floor rule 7)
+      - name: No new finding of the general linter in the core's scripts, and its baseline only shrinks (once, on Linux)
+        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        env:
+          LINT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/printer.mjs node scripts/lint.mjs .github/lint.json
       - name: Each choice record the change adds is argued in full, one that stood before listed (once, on Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
         env:

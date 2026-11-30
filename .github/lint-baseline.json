@@ -1,0 +1,208 @@
+{
+  "scripts/alerts.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/blind-sample.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/checks.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/choices-check.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "scripts/choices-look.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/code-shape-lexer.mjs": {
+    "eslint(no-unused-expressions)": 2
+  },
+  "scripts/converge.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/copies-values.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/core-cost.mjs": {
+    "eslint(no-unused-vars)": 1,
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/core-owned.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/core-path-scratch.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/core-path.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/dose.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/entry-files.mjs": {
+    "eslint(no-unused-expressions)": 1
+  },
+  "scripts/fixes.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/fresh.mjs": {
+    "eslint(no-unused-vars)": 2,
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/general.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/guards.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/holders.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/host.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/install.mjs": {
+    "eslint(no-unused-vars)": 1,
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/issue-terms.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
+  "scripts/licence-commands.mjs": {
+    "eslint(no-useless-escape)": 3,
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/licence-fetchers.mjs": {
+    "eslint(no-useless-escape)": 5
+  },
+  "scripts/licence-scan.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/licences.mjs": {
+    "unicorn(no-thenable)": 1
+  },
+  "scripts/links.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/look-order.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/look.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/manifest-reads.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "scripts/names.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/nuget-fetch.mjs": {
+    "unicorn(no-new-array)": 1
+  },
+  "scripts/nuget.mjs": {
+    "eslint(no-unused-vars)": 1,
+    "eslint(no-useless-escape)": 6,
+    "unicorn(no-thenable)": 2
+  },
+  "scripts/outcomes-read.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/outcomes.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "scripts/packages.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/pure-sync.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "scripts/queue-form.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/queue-only.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/reach.mjs": {
+    "unicorn(no-new-array)": 3
+  },
+  "scripts/reading.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/review-record.mjs": {
+    "eslint(no-useless-escape)": 2
+  },
+  "scripts/rule-files.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/rules.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "scripts/select-csharp-project.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/select-csharp.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/shape-verdict.mjs": {
+    "eslint(no-unused-vars)": 1,
+    "unicorn(no-thenable)": 1
+  },
+  "scripts/size.mjs": {
+    "unicorn(no-useless-spread)": 1
+  },
+  "scripts/stage-order.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/staged.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/staged/gh.cjs": {
+    "eslint(no-unused-vars)": 6
+  },
+  "scripts/staged/review.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "scripts/staged/scratch-outcome.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/staged/weakness.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
+  "scripts/stages/380-hostile-tests-for-every-named-input.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/stages/450-the-rules-in-folders-that-say-who-reads-them-or.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/state-report.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/step-checks-jobs.mjs": {
+    "unicorn(no-useless-fallback-in-spread)": 2,
+    "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "scripts/step-checks-modules.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/step-checks-tests.mjs": {
+    "eslint(no-useless-escape)": 6
+  },
+  "scripts/sync.mjs": {
+    "eslint(no-unused-vars)": 1
+  },
+  "scripts/toml.mjs": {
+    "unicorn(no-new-array)": 1
+  },
+  "scripts/twice-files.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/twice.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/weakened.mjs": {
+    "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "scripts/workflow-tools.mjs": {
+    "eslint(no-unused-vars)": 1
+  }
+}

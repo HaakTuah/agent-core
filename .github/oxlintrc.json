@@ -1,0 +1,9 @@
+{
+  // oxlint 1.94.0's own defaults (the correctness rules of every plugin it turns on), read by kind in the trial of #589
+  // (inventory/lacks/010-…); a rule is off here only with its reason written beside it.
+  "rules": {
+    // 29 findings, each a character class that strips or tests for control characters in text a check prints or reads
+    // (`/[\u0000-\u001f]/u`): written on purpose, floor rule 5; a finding here would never be a fault.
+    "no-control-regex": "off"
+  }
+}
