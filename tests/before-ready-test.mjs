@@ -30,7 +30,16 @@ const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.
 
 // a scratch repository in the core's form: its two workflows, whose steps stand in for the checks
 const tmp = scratchDir("before-ready-");
-const env = { ...process.env, GIT_AUTHOR_NAME: "test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "test", GIT_COMMITTER_EMAIL: "test@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+// no case reaches a real service (#1751): the run's own GitHub sign-in and repository are left out, gh is pointed at a host
+// that does not resolve with a configuration folder that holds none, and where a shell script can stand in for gh (not
+// Windows, where the runner's own gh, with no sign-in, cannot ask any host), the first gh on the path is the stand-in
+// that answers "no" and keeps what it was asked, which no case should have needed
+const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
+const asked = path.join(tmp, "gh-asked.txt");
+const noSignIn = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_|GITHUB_)/u.test(k)));
+fs.mkdirSync(path.join(tmp, "gh-config"));
+const standIn = process.platform === "win32" ? "" : fake("gh-default", `printf '%s\\n' "$*" >> "${asked}"\nexit 1`);
+const env = { ...noSignIn, ...(standIn && { PATH: `${standIn}${path.delimiter}${process.env.PATH}` }), GH_HOST: "gh.invalid", GH_CONFIG_DIR: path.join(tmp, "gh-config"), GH_PROMPT_DISABLED: "1", GIT_AUTHOR_NAME: "test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "test", GIT_COMMITTER_EMAIL: "test@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
 const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const write = (dir, f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 const repo = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); return dir; };
@@ -82,8 +91,7 @@ git(core, "checkout", "-q", "--", "head.md");
 // the host's read of the base (#1707): the step is given the repository from origin's address, and where gh cannot answer
 // for it, the line checks that read it are said not run, never passed in silence
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
-const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
-const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${process.env.PATH}` }; delete e.GITHUB_REPOSITORY; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
+const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
 const body = description("## What the owner can try\nNone.\n");
 // (its stand-ins for gh are shell scripts, which Windows does not run by their name: the runner's own gh answers there,
 // and cannot read the invented repository)
@@ -118,5 +126,7 @@ r = run(project, description("the project's description\n"), "--base", "main");
 ok(r.status === 0 && r.out.includes(`args ["copies","description","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
   "in a project it runs its copy's checks.mjs with the parts copies and description, on the description given, against the merge's base", r.out);
 
+// no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
+if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
 console.log(failed ? `\n${failed} of ${count} failed` : `ok   ${count} assertions on the checks before ready`);
 process.exit(failed ? 1 : 0);
