@@ -84,7 +84,8 @@ class Lexer {
   blank(c) {
     const { src, i, n } = this;
     if (c === "\n") { this.line++; this.i++; return true; }
-    if (c === " " || c === "\t" || c === "\r" || c === "\f" || c === "\v" || c === "\ufeff") { this.i++; return true; }
+    // (every white space of JavaScript's, a no-break space and the BOM among them, which a name never holds)
+    if (/\s/u.test(c)) { this.i++; return true; }
     if (c === "/" && src[i + 1] === "/") { while (this.i < n && src[this.i] !== "\n") this.i++; commentLines(this.comments, src, i + 2, this.i, this.line); return true; }
     if (c !== "/" || src[i + 1] !== "*") return false;
     const e = src.indexOf("*/", i + 2), end = e < 0 ? n : e + 2;
@@ -118,7 +119,7 @@ class Lexer {
 
   word(rest, t) {
     let j = this.i + 1;
-    while (j < this.n && rest.test(this.src[j])) j++;
+    while (j < this.n && rest.test(this.src[j]) && !/\s/u.test(this.src[j])) j++;
     this.push(t, this.src.slice(this.i, j));
     this.i = j;
     return true;
