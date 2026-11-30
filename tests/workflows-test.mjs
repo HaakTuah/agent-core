@@ -618,7 +618,7 @@ if (process.platform !== "win32") {
     const r = spawnSync("bash", [path.join(core, "scripts", "workflow-tools.sh")], { encoding: "utf8", env: { ...process.env, FAKE_S: s, FAKE_M: m, RUNNER_TEMP: stubs, PATH: `${stubs}:${process.env.PATH}` } });
     return { ...r, url: (fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "").split("\n").find(u => u.includes("/koalaman/shellcheck/")) ?? "" };
   };
-  const systems = { "Linux/x86_64": "linux.x86_64.tar.xz", "Linux/aarch64": "linux.aarch64.tar.xz", "Darwin/x86_64": "darwin.x86_64.tar.xz", "Darwin/arm64": "darwin.aarch64.tar.xz" };
+  const systems = { "Linux/x86_64": "linux.x86_64.tar.xz", "Linux/aarch64": "linux.aarch64.tar.xz", "Linux/arm64": "linux.aarch64.tar.xz", "Darwin/x86_64": "darwin.x86_64.tar.xz", "Darwin/arm64": "darwin.aarch64.tar.xz" };
   const wrong = Object.entries(systems).filter(([sys, asset]) => {
     const r = fetched(...sys.split("/"));
     return !(r.status === 0 && r.url === `https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.${asset}` && !/^SHELLCHECK=/mu.test(r.stdout) && /ShellCheck 0\.11\.0 is not fetched: .*differs from its sums here/u.test(r.stderr));
