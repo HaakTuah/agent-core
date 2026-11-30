@@ -24,7 +24,7 @@ const csTexts = { "src/App.csproj": PROJ, "src/A.cs": "namespace App;\nclass A {
 const lone = { ...app, "shared/Common.cs": "namespace App;\npublic class Common { }\n" };
 const loneRun = selection({ changed: ["shared/Common.cs"], texts: lone, tests: new Set(["tests/UsingTest.cs"]), reach: new Map(), config });
 ok(loneRun.all && /of no project/u.test(loneRun.why), "a changed file of C# of no project runs the whole suite", JSON.stringify(loneRun));
-const r = csharpReach({ ...csTexts, "src/Lost.cs": "namespace App;\nclass Lost { void T() { a?.b += 1; } }\n" }, undefined, nothing);
+const r = csharpReach({ ...csTexts, "src/Lost.cs": "namespace App;\nclass Lost { void T() { a?.b += ; } }\n" }, undefined, nothing);
 ok(same([...r.unsure], ["src/Lost.cs"]), "a file the grammar loses is unsure, and no other", JSON.stringify([...r.unsure]));
 
 // ---- each word of the list ----

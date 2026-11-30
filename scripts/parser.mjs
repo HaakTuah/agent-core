@@ -98,6 +98,7 @@ export function inParser(url, name, ...args) {
   }
   const reply = receiveMessageOnPort(bridge.port)?.message;
   if (!reply) throw new ParserFailed("the parser's thread answered nothing", "load");
+  if (reply.broken) { bridge.worker.terminate(); bridge = null; }
   if (reply.error !== undefined) throw new ParserFailed(reply.error, reply.kind);
   return reply.result;
 }
