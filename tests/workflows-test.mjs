@@ -488,6 +488,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "node scripts/install.mjs lint": "installs oxlint from npm's registry",
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
     "npm audit signatures --prefix=tests/lint": "reads the registry's signatures on oxlint's packages",
+    "node scripts/install.mjs unused": "installs knip from npm's registry",
+    "npm audit signatures --prefix=tests/unused": "reads the registry's signatures on knip's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)

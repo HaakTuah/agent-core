@@ -1,0 +1,35 @@
+{
+  // knip's config for the core's check of code nothing uses across files (scripts/unused.mjs, with .github/unused.json;
+  // #591), read by kind in its trial (inventory/lacks/030-…): what it reads, the kinds it reports, and what it is told
+  // to leave, each with its reason written beside it.
+  //
+  // Every script and test is a way in: each script is started by name, from a workflow, a module, another script or a
+  // test, and knip reads no such name, so no file is "unused" to it (the trial's kind `files`, dropped). What it reads
+  // across files is what each imports, so a test counts as what imports a script's export.
+  "entry": ["scripts/**/*.{mjs,cjs,js}", "tests/**/*.{mjs,cjs,js}"],
+  "project": ["scripts/**/*.{mjs,cjs,js}", "tests/**/*.{mjs,cjs,js}"],
+  // An export no file imports, a way in's own included, re-exports among them: code nothing uses across files, which
+  // the linter, reading a file at a time, never reports (the trial: 36 found, none of them among oxlint's). Its other
+  // kinds are off: the files, as above; the duplicates (11, each a staged case's `holds` given again as `inPart`, two
+  // names its reader asks for); and the dependencies, binaries and what does not resolve, which it reads from a
+  // package.json, where the core's packages stand in its own lock files.
+  "include": ["exports", "nsExports"],
+  "includeEntryExports": true,
+  // 256 exports that their own file uses: code in use, the word `export` only widening who may import it, which is how
+  // code is written, never a fault.
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    // 134 findings, the default export of each step of a sync and each staged step's stage, which their scripts load by
+    // listing the folder (steps.mjs, steps-stage.mjs): a name knip cannot follow, so a finding here would never be a
+    // fault.
+    "scripts/steps/*.mjs": ["exports"],
+    "scripts/stages/*.mjs": ["exports"],
+    // 4 findings, the export `read` of each reader the parser's own thread calls by its name (parser-worker.mjs), which
+    // knip cannot follow either: each file's every export, since its config names no single export (a JSDoc tag in the
+    // script would, which this trial leaves the scripts' code without).
+    "scripts/bash-commands.mjs": ["exports"],
+    "scripts/csharp-tree.mjs": ["exports"],
+    "scripts/javascript-functions.mjs": ["exports"],
+    "scripts/python-tree.mjs": ["exports"]
+  }
+}

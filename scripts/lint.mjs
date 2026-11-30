@@ -76,10 +76,10 @@ const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Ob
   rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));
 
 /** A failure: its first line, which says its mend, and the details read with it. */
-class Failed extends Error {
+export class Failed extends Error {
   constructor(first, details) { super(first); this.details = details; }
 }
-const fail = (first, ...details) => { throw new Failed(first, details); };
+export const fail = (first, ...details) => { throw new Failed(first, details); };
 
 function configOf(root, file) {
   let c;
@@ -112,7 +112,7 @@ export function baselineAt(root, c, from) {
 }
 
 // The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
-function baselineOf(file) {
+export function baselineOf(file) {
   if (!fs.existsSync(file)) return null;
   try { const b = parseBounded(fs.readFileSync(file, "utf8")); return form(b) ? b : undefined; } catch { return undefined; }
 }
