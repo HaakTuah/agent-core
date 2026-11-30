@@ -1,13 +1,13 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
-// blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, the core's
-// reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
+// blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
+// and fact's lines outside a file of its own against the mark of #692's point 3, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/applies-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, line, main, measure, report, slots, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, report, slots, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -53,9 +53,24 @@ ok(line("x", measure(["a.md"], f => files[f], tags, ["project"], ["progress file
 const wrongTag = measure(["a.md"], f => files[f], { "a.md": { [ka[0]]: "always", [ka[1]]: "Kind:x", [ka[2]]: "placeholder" } }, ["project"], [], md);
 ok(wrongTag.tagged === 1 && same(wrongTag.untagged.map(([, k]) => k), [ka[1], ka[2]]), "a tag of no form in the tags file counts as untagged, a placeholder given by hand among them");
 
+// ---- each kind and fact: its lines outside a file of its own, and whether they earn a module (#692, point 3) ----
+const big = "x".repeat(MODULE_MARK);
+const spread = { "own.md": "# Own\n\n- a team line\n", "m1.md": `# M1\n\n${big}\n\n- a private line\n`, "m2.md": `# M2\n\n${big}\n\n- p2 ${big}\n\n- a sold line\n` };
+const keysOf = f => blocks(spread[f]).map(x => x.key);
+const [o, m1, m2] = ["own.md", "m1.md", "m2.md"].map(keysOf);
+const spreadTags = { "own.md": { [o[0]]: "always", [o[1]]: "kind:team" }, "m1.md": { [m1[0]]: "always", [m1[1]]: "always", [m1[2]]: "fact:private" }, "m2.md": { [m2[0]]: "always", [m2[1]]: "always", [m2[2]]: "fact:private", [m2[3]]: "kind:sold" } };
+const found = cases(["own.md", "m1.md", "m2.md"], f => spread[f], spreadTags, md), byCase = Object.fromEntries(found.map(c => [c.tag, c]));
+ok(same(found.map(c => c.tag), ["fact:private", "kind:sold", "kind:team"]) && same(byCase["kind:team"].own, ["own.md"]) && byCase["kind:team"].bytes === 0 &&
+  same(byCase["fact:private"].in, ["m1.md", "m2.md"]) && byCase["fact:private"].bytes === Buffer.byteLength(`- a private line\n- p2 ${big}\n\n`),
+  "each kind and fact is summed outside the files where its lines are half the bytes or more, the most first", JSON.stringify(found).slice(0, 600));
+ok(/^case fact:private: 4\.0 KB outside a file of its own, in 2 files; none of its own, and it earns one: /u.test(caseLine(byCase["fact:private"])) &&
+  /^case kind:sold: 0\.0 KB outside a file of its own, in 1 files; none of its own, under the mark, 4\.0 KB$/u.test(caseLine(byCase["kind:sold"])) &&
+  caseLine(byCase["kind:team"]) === "case kind:team: 0.0 KB outside a file of its own, in 0 files; its own: own.md",
+  "a case with no file of its own whose lines reach the mark is named as earning a module; one under it, or with a file of its own, is not", found.map(caseLine).join("\n"));
+
 // ---- the core's reading measured whole, and a project's ----
 const library = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["core"], md });
-ok(library.untagged.length === 0 && library.lines.some(l => l.startsWith("start, builder: ")) && library.lines.some(l => l.startsWith("kind screen: ")) && library.lines.at(-1).startsWith("every file: "),
+ok(library.untagged.length === 0 && library.lines.some(l => l.startsWith("start, builder: ")) && library.lines.some(l => l.startsWith("kind screen: ")) && library.lines.some(l => l.startsWith("every file: ")),
   "the core's own reading is measured for each role's start, each kind of task and every file", library.lines.slice(0, 3).join("\n"));
 const kb = (lines, name) => Number(/: ([\d.]+) KB/u.exec(lines.find(l => l.startsWith(`${name}: `)) ?? "")?.[1] ?? NaN);
 const project = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `tasks/screens.md` (no screen)\n" });
