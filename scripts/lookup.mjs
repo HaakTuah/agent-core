@@ -30,13 +30,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded, unmarked } from "./guards.mjs";
+import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded } from "./guards.mjs";
 import { baseOf, configAt, loadConfig, lockBundled, lockInstalled, lockName, registryName, textAt } from "./licences.mjs";
 import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
-import { guard, saysMend } from "./mend.mjs";
+import { asShown, guard, saysMend } from "./mend.mjs";
 
 export const YOUNG = 90;
 export const GITHUB_MOST = 20;
@@ -49,7 +49,7 @@ const NUGET_PAGES = 100;
 const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/iu;
 const KINDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 // (any sign-in cut out before the text is cut short, so an "@" past the cut still ends it: floor rule 1)
-const said = (value) => unmarked(logged(noSignInWhole(String(value)).slice(0, 200)));
+export const said = (value) => asShown(noSignInWhole(String(value)).slice(0, 200));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (text) => (typeof text === "string" && /^\d{4}-\d\d-\d\dT/u.test(text) ? Date.parse(text) : NaN);
 

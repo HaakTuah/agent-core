@@ -53,6 +53,8 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a failure line with more than one marker is written with each marker quoted and a mend of its own that names the script, the project's text kept as text", line);
   ok(defused(`FAIL: x. Mend: ${own}`, "s") === `FAIL: x. Mend: ${own}` && defused(`note x. Mend: a. Mend: b`, "s") === `note x. Mend: a. Mend: b` && defused(`::error::${ahead}`, "s").startsWith("::error::FAIL: "),
     "a line with one marker, or no failure, stands as it is; a workflow command's opener stays at the line's start");
+  ok(mendOf(`FAIL: .githooks/amend: is not listed, nor recommend: x. Mend: ${own}`) === own && mendOf(`FAIL: the hook x${["Mend", ": "].join("")}${planted}. Mend: ${own}`) === own,
+    "a marker is a word of its own: \"amend:\" or a name ending in \"mend\" before a colon is none, and the mend is read at the one marker, never at the same letters inside a word");
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));

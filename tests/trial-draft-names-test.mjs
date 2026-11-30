@@ -7,6 +7,7 @@
 //
 //   node tests/trial-draft-names-test.mjs
 import { readDraft } from "../scripts/trial-draft.mjs";
+import { mendOf } from "../scripts/mend.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { TRIED, host } from "./trial-draft-host-test.mjs";
 
@@ -44,6 +45,9 @@ const statuses = [at({ ...ci("success", "skipped"), draftStatuses: [{ context: "
 const statusRenamed = at({ mainFlows: [F("CI", 5, "success")], mainRuns: [J("lint", 5, "success")], draftFlows: [F("CI2", 6, "success")], draftRuns: [J("lint", 6, "skipped")], draftStatuses: [{ context: "CI: lint", state: "success" }] });
 const labelled = [at({ unstarted: true, mainStatuses: [{ context: "audit (could not start)", state: "failure" }] }), at({ unstarted: true, draftRuns: [J("audit (could not start)", 99, "success")] })];
 const appStatus = [at({ mainRuns: [J("app", 50, "success")], draftRuns: [J("app", 51, "skipped")], draftStatuses: [{ context: "app", state: "success" }] }), at({ mainRuns: [J("app", 50, "success")], draftRuns: [J("app", 51, "failure")], mainStatuses: [{ context: "app", state: "failure" }] }), at({ mainStatuses: [{ context: "app", state: "success" }], draftRuns: [J("app", 51, "skipped")] })];
+// (a clash on a name that holds a mend's marker: the name shown with it quoted, so the line's one mend is the trial's)
+const marked = at({ draftFlows: [F("A", 3, "success"), F("A: Mend: y", 4, "success")], draftRuns: [J("Mend: y: x", 3, "success"), J("x", 4, "success")] });
+ok(typeof marked.why === "string" && mendOf(`FAIL: ${marked.why}`)?.startsWith("tell the owner;"), "a clash on a name that holds a mend's marker shows the name with it quoted, the line's one mend the trial's", marked.why);
 const mend = /meet on the name "A: B: x" from two workflows or jobs[^]*Mend: tell the owner; in a pull request of the project's own, never the sync's draft, give one of them another name, and read again once it has merged$/;
 ok(app.failed?.includes("CI: lint (no workflow)") && app.answer?.draftFailedAlone === 2 && /^two checks of \w{7} /.test(clash.why ?? "") && mend.test(clash.why) && /^two checks of main's newest commit and the draft /.test(crossed.why ?? "") && mend.test(crossed.why)
   && statuses[0].answer?.draftSkippedAfter === 1 && statuses[1].answer?.draftFailedAfter === 1 && statuses[1].failed.includes("CI: lint") && /^two checks of main's newest commit and the draft meet on the name "CI: lint"/.test(statusRenamed.why ?? "")

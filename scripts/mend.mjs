@@ -30,11 +30,11 @@ const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
 const SAID = /^\S+\s+\S/u;
 
 /** The mend a line says: the words after its marker, where the line holds that one marker and nothing else that reads
- *  as one (guards.mjs, MARKER_LIKE: "mend:" in any case or spacing); null where it holds none or more than one, since
+ *  as one (guards.mjs, MARKER_LIKE: "mend:" in any case or spacing, a word of its own), read where that one is the check's; null where it holds none or more than one, since
  *  then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
-  const text = String(line ?? ""), found = text.match(MARKER_LIKE) ?? [];
-  return found.length === 1 && text.includes(MEND) ? text.slice(text.indexOf(MEND) + MEND.length) : null;
+  const text = String(line ?? ""), found = [...text.matchAll(MARKER_LIKE)];
+  return found.length === 1 && text.startsWith(MEND, found[0].index) ? text.slice(found[0].index + MEND.length) : null;
 }
 /** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
  *  own to a message it caught. */

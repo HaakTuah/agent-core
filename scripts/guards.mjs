@@ -270,7 +270,7 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
  *  the check's own (mend.mjs). */
-export const MARKER_LIKE = /mend\s*[:\uFF1A\uFE13\uFE55\u2236\uA789]/giu;
+export const MARKER_LIKE = /(?<![\p{L}\p{N}_])mend\s*[:\uFF1A\uFE13\uFE55\u2236\uA789]/giu;
 export const unmarked = text => String(text).replace(MARKER_LIKE, found => `"${found.slice(0, 4)}"${found.slice(4)}`);
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own
