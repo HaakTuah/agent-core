@@ -10,4 +10,5 @@ The index, and how an item is written: `archive/instructions.md`.
      review unless the pull request says why nothing better exists; its siblings looked for; what let it through named;
      and a report says how to make it happen. Point 8, a test that fails at random, stood already in
      `tasks/tests.md`. The run of a pull request's new tests on its starting commit is left to a check of its own. It
-     stands behind the rules of `tasks/bugs.md` and the point "A bug fix" in `roles/shared/review-guidelines.md`.
+     stands behind the rules of `tasks/bugs.md` and a blocking point of "For every reviewer" in
+     `roles/shared/review-guidelines.md`.

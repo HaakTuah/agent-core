@@ -1,5 +1,0 @@
-{
-  "rule": "roles/shared/review-guidelines.md: A bug fix",
-  "behind": ["#308"],
-  "number": "correction: does not work; outcome: robust"
-}
