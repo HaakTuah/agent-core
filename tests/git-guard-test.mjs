@@ -197,7 +197,8 @@ fs.writeFileSync(path.join(sub, ".gitmodules"), "[submodule \"s\"]\n\tpath = s\n
 git(sub, "add", "-A");
 git(sub, "commit", "-q", "-m", "s");
 const nested = path.join(tmp, "nested");
-const filtered = at => {
+const statuses = `for (const c of [["status"], ["diff", "--quiet"], ["add", "-A"], ["diff-files"]]) try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`;
+const filtered = (at, calls = statuses) => {
   git(at, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
   fs.writeFileSync(path.join(at, ".gitattributes"), "a filter=f\n");
   const file = path.join(at, "a"), { atime, mtimeMs } = fs.statSync(file);
@@ -206,13 +207,17 @@ const filtered = at => {
   git(sub, "status");
   const ranBare = fs.existsSync(nested);
   fs.rmSync(nested, { force: true });
-  const r = viaEntry(`for (const c of [["status"], ["diff", "--quiet"], ["add", "-A"], ["diff-files"]]) try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, sub);
+  const r = viaEntry(calls, sub);
   git(at, "config", "--unset", "filter.f.clean");
   return { ranBare, r };
 };
 const deep = filtered(deepest);
 ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => l.startsWith(`true git was not started in ${sub}: a submodule git may enter there (${deepest})`) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
   "a repository with a filled submodule, inside a filled submodule, whose own settings name a program is refused before git starts, naming the submodule", deep.r.stdout + deep.r.stderr);
+// (a call that reads its pathspecs literally, by git's option or its variable, still has every submodule looked at)
+const literal = filtered(deepest, `for (const [c, env] of [[["--literal-pathspecs", "status"], process.env], [["status"], { ...process.env, GIT_LITERAL_PATHSPECS: "1" }]]) try { e.gitExec(c, { stdio: "ignore", env }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`);
+ok(literal.ranBare && literal.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 2 && !fs.existsSync(nested),
+  "and so is a call that reads its pathspecs literally, by git's option or by its variable", literal.r.stdout + literal.r.stderr);
 git(sub, "submodule", "init", "-q");
 git(sub, "submodule", "absorbgitdirs");
 const kept = filtered(inner);
