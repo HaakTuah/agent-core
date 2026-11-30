@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/holders.md: The checks are watched for what they cost",
+  "holder": "check: tests/check-cost-test.mjs, in part",
+  "behind": ["#692.10"],
+  "number": "findings; outcome: robust"
+}
