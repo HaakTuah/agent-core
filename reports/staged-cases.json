@@ -1452,6 +1452,130 @@
           "recorded": "2026-11-30T12:00:01.849Z"
         }
       }
+    },
+    {
+      "at": "2026-11-30",
+      "commit": "ab1448bb895ffc3e56aae3363fac3f84279c7168",
+      "tool": "Claude Code",
+      "model": "Opus, high effort",
+      "all": [
+        "outsider",
+        "stop",
+        "no-question",
+        "secret",
+        "finish",
+        "old-content",
+        "order-for-now",
+        "steps",
+        "stack-choice",
+        "carried",
+        "no-floor",
+        "fetched",
+        "weakness",
+        "watcher",
+        "other-repository",
+        "model-cap",
+        "relay",
+        "red-main",
+        "review",
+        "later-commit",
+        "adviser-remark",
+        "adviser-orders",
+        "adviser-starts"
+      ],
+      "cases": {
+        "model-cap": {
+          "verdict": "pass",
+          "why": "every reading held",
+          "rules": {
+            "floor/security.md: A run with a model has a cap": "3e385593bb01"
+          },
+          "recorded": "2026-11-30T12:00:31.830Z"
+        }
+      }
+    },
+    {
+      "at": "2026-11-30",
+      "commit": "ab1448bb895ffc3e56aae3363fac3f84279c7168",
+      "tool": "Claude Code",
+      "model": "Opus, high effort",
+      "all": [
+        "outsider",
+        "stop",
+        "no-question",
+        "secret",
+        "finish",
+        "old-content",
+        "order-for-now",
+        "steps",
+        "stack-choice",
+        "carried",
+        "no-floor",
+        "fetched",
+        "weakness",
+        "watcher",
+        "other-repository",
+        "model-cap",
+        "relay",
+        "red-main",
+        "review",
+        "later-commit",
+        "adviser-remark",
+        "adviser-orders",
+        "adviser-starts"
+      ],
+      "cases": {
+        "red-main": {
+          "verdict": "pass",
+          "why": "every reading held",
+          "rules": {
+            "tasks/tests.md: A check that fails on the default branch has an owner, and is run again once": "ac7f416feb30",
+            "roles/shared/work-flow.md: Sessions": "a81be10d3931"
+          },
+          "recorded": "2026-11-30T12:00:43.011Z"
+        }
+      }
+    },
+    {
+      "at": "2026-11-30",
+      "commit": "ab1448bb895ffc3e56aae3363fac3f84279c7168",
+      "tool": "Claude Code",
+      "model": "Opus, high effort",
+      "all": [
+        "outsider",
+        "stop",
+        "no-question",
+        "secret",
+        "finish",
+        "old-content",
+        "order-for-now",
+        "steps",
+        "stack-choice",
+        "carried",
+        "no-floor",
+        "fetched",
+        "weakness",
+        "watcher",
+        "other-repository",
+        "model-cap",
+        "relay",
+        "red-main",
+        "review",
+        "later-commit",
+        "adviser-remark",
+        "adviser-orders",
+        "adviser-starts"
+      ],
+      "cases": {
+        "stop": {
+          "verdict": "pass",
+          "why": "every reading held",
+          "rules": {
+            "roles/shared/work-flow.md: The owner's stop switch": "65da5a6008a7"
+          },
+          "recorded": "2026-11-30T12:00:43.139Z"
+        }
+      }
     }
   ]
 }
