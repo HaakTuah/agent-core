@@ -331,6 +331,7 @@
     "timed: tests/strength-test.mjs -> Date.now": true,
     "timed: tests/stryker-test.mjs -> Date.now": true,
     "timed: tests/work-saved-test.mjs -> Date.now": true,
-    "timed: tests/workflows-test.mjs -> Date.now": true
+    "timed: tests/workflows-test.mjs -> Date.now": true,
+    "process: tests/pure-revert-test.mjs -> node:child_process": true
   }
 }
