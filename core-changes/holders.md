@@ -64,6 +64,21 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   where it would today. Reason: a rule learned from a check after the work comes too late where it shapes the work, and
   a check of an issue's text fires once the text is public, the host keeping it. Held by nothing yet: no rule leaves a
   session's start before that change, whose first rule to leave brings the failure.
+- **A rule is given whole, never the check** (#692, point 9). By default a session finds a rule in the file that holds
+  it and looks each placeholder up in the manifest. Where a session is given one rule rather than its file (a check's
+  failure that names the rule it holds, as #692's point 12 asks, or a rule given when a task touches its ground, once
+  point 8's moments stand), whoever builds that gives it by `scripts/rule.mjs`: the rule whole, its own items with it,
+  each slot filled from the project's manifest or else the core's default, the manifest's names for the words it uses
+  beside it, its citations and its holder left out. What a check adds to it is what in the change breaks the rule and
+  the mend, never how the check finds a breach or where it stops. The one condition that changes it: where #534's point
+  8 finds that every agent tool the core supports loads a skill by itself for a task that calls for it, a rule given
+  when a task touches its ground is carried as a skill, its body what the script gives. It does not mean a rule leaves
+  the file it stands in, nor that point 4's rendering is built where the script serves, nor that a rule moves from a
+  session's start before point 13's trial finds that change ahead. Reason: a rule looked up across files and
+  placeholders costs a session more than the rule, and a skill loads at the model's own pick
+  (`reports/2026-11-16-a-module-as-a-skill.md`), which a check's firing cannot wait on. Held, in part, by
+  `tests/rule-test.mjs`, which fails where the script gives a rule with a citation, a holder or a slot it can fill left
+  in; that a check gives its rule so, by nothing yet: #692's point 12 builds it.
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
   rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
   project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting

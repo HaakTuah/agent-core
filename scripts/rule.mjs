@@ -14,7 +14,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
-import { holderOf } from "./holder-form.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { ROOT, rules } from "./rules.mjs";
@@ -116,7 +115,7 @@ export function manifestSlots(manifest) {
 /** The slots the core fills for itself, in its AGENTS.md's paragraph "The slots here:": each part between semicolons
  *  outside a bracket that opens with slots in italics and a colon, and what follows it. */
 export function coreSlots(agents) {
-  const para = /^The slots here: ([\s\S]*?)(?:\n\s*\n|$)/mu.exec(String(agents ?? ""))?.[1] ?? "";
+  const para = /(?:^|\n)The slots here: ([\s\S]*?)(?=\n\s*\n|(?![\s\S]))/u.exec(String(agents ?? ""))?.[1] ?? "";
   const text = para.replace(/\s+/gu, " ").trim().replace(/\.$/u, ""), parts = [];
   let depth = 0, from = 0, code = false;
   for (let i = 0; i < text.length; i++) {
@@ -176,7 +175,10 @@ export function whole(rule, { titles, values = new Map(), names = [], copy = "" 
   const lines = joined(rule.text).map(l => {
     let t = unheld(uncited(l, titles));
     if (copy) t = t.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``);
-    return filled(t, values);
+    // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
+    // that a value naming its own slot ends)
+    for (let i = 0, before = null; i < 3 && before !== t; i++) { before = t; t = filled(t, values); }
+    return t;
   });
   const text = lines.join("\n");
   const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
@@ -193,13 +195,12 @@ export function find(all, ask) {
   return { wrong: `${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them` };
 }
 
-/** The rules whose entries in `holdersOf` (rule key to its holder or holders) name the check at `check`. */
-export function ofCheck(all, holdersOf, check, root = ROOT) {
+/** The rules whose entries in `holdersOf` (rule key to its holder or holders, "check: <what>" with ", in part" where it
+ *  holds some) name the check at `check` among the words of what holds them. */
+export function ofCheck(all, holdersOf, check) {
   const asked = String(check).replace(/^\.\//u, "");
-  return all.filter(r => [holdersOf[r.key] ?? []].flat().some(v => {
-    const h = holderOf(r.key, v, root);
-    return h && typeof h === "object" && h.kind === "check" && h.by.split(/[\s,;()]+/u).includes(asked);
-  }));
+  return all.filter(r => [holdersOf[r.key] ?? []].flat().some(v =>
+    typeof v === "string" && /^check: /u.test(v) && v.slice("check: ".length).split(/[\s,;()`]+/u).includes(asked)));
 }
 
 /** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
@@ -210,27 +211,32 @@ export function context(cwd = process.cwd(), root = ROOT) {
   const defaults = slotDefaults(read(path.join(root, "README.md")));
   const manifest = manifestText(path.join(cwd, MANIFEST));
   const own = manifest === null ? coreSlots(read(path.join(root, "AGENTS.md"))) : manifestSlots(manifest);
+  // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
+  for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
   return { all, titles, values, names: namesOf(manifest), copy };
 }
 
-if (guard(import.meta.url)) {
-  const args = process.argv.slice(2), at = args.indexOf("--check");
-  const ctx = context();
+/** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
+export function run(args, cwd = process.cwd()) {
+  const at = args.indexOf("--check");
+  const ctx = context(cwd);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
-    if (!args[at + 1]) { console.error("FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (`node scripts/rule.mjs --check scripts/size.mjs`)"); process.exit(1); }
+    if (!args[at + 1]) return { code: 1, out: "FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (`node scripts/rule.mjs --check scripts/size.mjs`)" };
     const found = ofCheck(ctx.all, named(ROOT).named, strip(args[at + 1]));
-    if (!found.length) { console.error(`FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"`); process.exit(1); }
-    console.log(found.map(r => whole(r, ctx)).join("\n\n"));
-  } else if (args.length === 1) {
-    const r = find(ctx.all, strip(args[0]));
-    if (r.wrong) { console.error(`FAIL: ${r.wrong}`); process.exit(1); }
-    console.log(whole(r, ctx));
-  } else {
-    console.error('FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run `node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"`');
-    process.exit(1);
+    if (!found.length) return { code: 1, out: `FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"` };
+    return { code: 0, out: found.map(r => whole(r, ctx)).join("\n\n") };
   }
+  if (args.length !== 1) return { code: 1, out: 'FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run `node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"`' };
+  const r = find(ctx.all, strip(args[0]));
+  return r.wrong ? { code: 1, out: `FAIL: ${r.wrong}` } : { code: 0, out: whole(r, ctx) };
+}
+
+if (guard(import.meta.url)) {
+  const { out, code } = run(process.argv.slice(2));
+  (code ? console.error : console.log)(out);
+  process.exit(code);
 }

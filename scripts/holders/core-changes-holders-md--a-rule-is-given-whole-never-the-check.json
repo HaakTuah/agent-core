@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/holders.md: A rule is given whole, never the check",
+  "holder": "check: tests/rule-test.mjs, in part",
+  "behind": ["#692.9"],
+  "number": "findings; outcome: readable"
+}
