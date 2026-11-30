@@ -132,6 +132,9 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   const named = run(separate, ["copies", "description", "--from-calls"]);
   ok(named.status === 0 && /^ran copies\.mjs \[own\/copies\.json\]/m.test(named.out) && !/this check reads/.test(named.out),
     "given --from-calls, only the parts named run, each with its call's inputs: copies with its config, never the signature check", named.out);
+  const none = run(separate, ["nuget", "--from-calls"]);
+  ok(none.status === 0 && /^note the part nuget is not run: none of the project's calls/m.test(none.out) && !/^ran /m.test(none.out),
+    "and a part named that no call runs is said not to run, never passed in silence", none.out);
   ok(/^ran copies\.mjs \[own\/copies\.json\]/m.test(s.out) && /^ran reading-size\.mjs \[own\/sizes\.json\]/m.test(s.out) && /^== Does the pull request change what this check reads\?$/m.test(s.out), "the calls of their own: copies with its config and marks, and the signature check", s.out);
   // (two calls of the signature check, each for a lock file's folder of its own: each runs, nothing merged into one)
   const two = project({ "web/package.json": "{}\n", "api/package.json": "{}\n", ".github/workflows/signatures.yml": ["web", "api"].map((d, k) => `${k ? "" : "name: signatures\non: pull_request\njobs:\n"}  s${k}:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: ${d}\n`).join("") });

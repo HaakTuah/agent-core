@@ -161,15 +161,23 @@ export function fromCalls(root, given) {
     const set = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, k === "advisory" ? v === true : String(v)]));
     if (!runs.some(r => r.part === part && JSON.stringify(r.settings) === JSON.stringify(set))) runs.push({ part, settings: set });
   }
-  if (!runs.length) fail("no part is named, and the project calls none of the core's workflows these parts run.", `name a part (${PARTS.join(", ")}) with its options, as the usage line at the top of scripts/checks.mjs shows.`);
-  // (given --from-calls, only the parts named, each with the calls' inputs)
-  let parts = [...new Set(runs.map(r => r.part))].filter(p => !given.fromCalls || given.parts.includes(p));
+  if (!runs.length) fail(`${given.fromCalls ? "the parts take their inputs from the project's calls" : "no part is named"}, and the project calls none of the core's workflows these parts run.`, `name a part (${PARTS.join(", ")}) with its options, as the usage line at the top of scripts/checks.mjs shows.`);
+  let parts = chosen(runs, given);
   // (the description, by hand, only where one is given)
   if (given.description === undefined && process.env.PR_BODY === undefined) {
     parts = parts.filter(p => p !== "description");
     console.log("note the description check is not run: give --description <a file that holds the pull request's description>");
   }
   return { parts, runs };
+}
+
+// The parts the calls run: given --from-calls with parts named, only those, each with the calls' inputs, a part no call
+// runs said so.
+function chosen(runs, given) {
+  const all = [...new Set(runs.map(r => r.part))];
+  if (!given.fromCalls || !given.parts.length) return all;
+  for (const p of given.parts.filter(n => !all.includes(n))) console.log(`note the part ${p} is not run: none of the project's calls to the core's workflows runs it`);
+  return all.filter(p => given.parts.includes(p));
 }
 
 // The settings a part runs with, once for each call that runs it: the project's calls' (fromCalls), each with what the
