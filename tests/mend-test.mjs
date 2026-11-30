@@ -95,7 +95,8 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
   // What stands after the word marks it by what it is, never by its shape: each of these, a colon's shape in some script
   // or font among them, is built from its code point here, after the word in Latin letters and in other letters, with
-  // case and without, and none of them is listed in the script.
+  // case and without, and none of them is listed in the script but those their scripts class as a letter or a vowel's
+  // sign (below).
   const cp = n => String.fromCodePoint(n), hex = n => `U+${n.toString(16).toUpperCase().padStart(4, "0")}`;
   const shown = [0x3A, 0xFF1A, 0xFE13, 0xFE55, 0x2236, 0xA789, 0x2D0, 0x2F8, 0x589, 0x5C3, 0x703, 0x704, 0x706, 0x707, 0x903, 0xA83,
     0x983, 0xA03, 0xB03, 0xC03, 0xC83, 0xD03, 0xD83, 0x1038, 0x17C7, 0xF7F, 0xAAF5, 0xA881, 0x302F, 0x1361, 0x1366, 0x16EC, 0x1803,
@@ -107,6 +108,16 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     const t = shown.map(n => `x ${word}${cp(n)} ${planted}`), missed = t.filter(l => mendOf(`FAIL: ${l}. Mend: ${own}`) !== null || mendOf(`FAIL: ${asShown(l)}. Mend: ${own}`) !== own || !asShown(l).includes(`"${word}"`));
     ok(missed.length === 0, `each of ${shown.length} characters that may show as a colon, after the word in ${kind}, makes it a marker: counted, and shown quoted`, missed.map(l => hex([...l][word.length + 2].codePointAt(0))).join(" "));
   }
+  // a colon that its script classes as a letter or a vowel's sign, after four letters of its own block, makes the word a
+  // marker; each other spacing mark of that block, a vowel's sign, after the same letters does not (Hangul's tone marks,
+  // which carry no word of its letters on, aside)
+  const block = n => Array.from({ length: 256 }, (_, k) => cp((n >> 7 << 7) + k));
+  const ownBlock = shown.filter(n => /^[\p{Lo}\p{Mc}]$/u.test(cp(n)))
+    .map(n => [n, block(n).filter(c => /^\p{Lo}$/u.test(c) && c !== cp(n)).slice(0, 4).join("")]).filter(([, w]) => [...w].length === 4);
+  const unmarked = ownBlock.filter(([n, w]) => mendOf(`FAIL: x ${w}${cp(n)} ${planted}. Mend: ${own}`) !== null || !asShown(`x ${w}${cp(n)} y`).includes(`"${w}"`));
+  ok(ownBlock.length >= 20 && unmarked.length === 0, `each of ${ownBlock.length} colons classed as a letter or a vowel's sign, after a word in letters of its own block, makes it a marker`, unmarked.map(([n]) => hex(n)).join(" "));
+  const signs = ownBlock.flatMap(([n, w]) => block(n).filter(c => /^\p{Mc}$/u.test(c) && !shown.includes(c.codePointAt(0)) && c.codePointAt(0) >> 7 === n >> 7 && !/^\p{Script=Hangul}$/u.test(c)).map(c => `x ${w}${c} y`));
+  ok(signs.length > 50 && signs.every(t => asShown(t) === t), `each of ${signs.length} other spacing marks, a vowel's sign, after such a word is shown as written`, signs.filter(t => asShown(t) !== t).join(" | "));
   const letterLike = [0x2D42, 0x13A0, 0x661, 0x2460, 0x3002];
   ok(letterLike.every(n => mendOf(`FAIL: x Mend${cp(n)} ${planted}. Mend: ${own}`) === null && asShown(`x Mend${cp(n)} ${planted}`).includes('"Mend"')),
     "after the word in Latin letters any character beyond ASCII makes it a marker, a letter or digit of another script that may be drawn as a colon too");

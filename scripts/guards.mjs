@@ -279,10 +279,11 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
  *  one mend, the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a
  *  letter in its compatibility form (fullwidth or styled), what shows as nothing and combining marks left out, and in
  *  each letter's place any character beyond ASCII but a blank, a quote or a bracket, which may show as it in some
- *  script, style or font. What stands after the word marks it, read as written, never by a list of the shapes a colon
- *  may take: ":"; after a word with a Latin letter, any character beyond ASCII but a quote or bracket; after any other,
- *  any of those but a letter that carries the word on, of the kind and the script of its last (with case or without,
- *  written left to right or right to left). A word in letters written right to left alone is read past a number after
+ *  script, style or font. What stands after the word marks it, read as written, by its class, never by a list of the
+ *  shapes a colon may take: ":"; after a word with a Latin letter, any character beyond ASCII but a quote or bracket;
+ *  after any other, any of those but a letter that carries the word on, of the kind and the script of its last (with
+ *  case or without, written left to right or right to left), save the few colons their scripts class as a letter or a
+ *  vowel's sign, which no class tells apart, so named (DRAWN_AS_COLON). A word in letters written right to left alone is read past a number after
  *  it, which a line shows on its other side, and, where it ends a word, is marked as well by what stands before it, past
  *  blanks, where that stands in a run the line shows right to left, so shown on its right. A word of its own: one in its
  *  own letters where no ASCII letter, digit or "_" stands before it as written ("amend:" is none), nor the two letters
@@ -314,7 +315,10 @@ const EAST_ASIAN = /^[\u1100-\u11FF\u2E80-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900
 const QUOTE = /^[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]$/u;
 const kind = c => (CASED.test(c) ? 1 : 0) + (RTL.test(c) ? 2 : 0);
 const range = c => (EAST_ASIAN.test(c) ? -1 : c.codePointAt(0) >> 8);
-const carries = (c, on) => (LETTER.test(c) ? kind(c) === kind(on) && range(c) === range(on)
+// (the colons that their scripts class as a letter or a vowel's sign, which no class tells apart from one, so named:
+// the visargas of the scripts of India and South-East Asia, Tibetan's rnam bcad and Tifinagh's yah)
+const DRAWN_AS_COLON = /^[\u0903\u0983\u0A03\u0A83\u0B03\u0C03\u0C83\u0D03\u0D83\u0F7F\u1038\u17C7\u2D42\uA881\uAAF5\u{11002}\u{11082}\u{11182}\u{11303}\u{11445}\u{114C1}\u{115BE}\u{1163E}\u{116AC}\u{11838}\u{119DF}\u{11A39}\u{11C3E}\u{11D96}]$/u;
+const carries = (c, on) => !DRAWN_AS_COLON.test(c) && (LETTER.test(c) ? kind(c) === kind(on) && range(c) === range(on)
   : SPACING.test(c) && !EAST_ASIAN.test(c) && c.codePointAt(0) >> 7 === on.codePointAt(0) >> 7);
 const marks = (c, latin, on) => c === ":" || (c > "\u007f" && !QUOTE.test(c) && (latin || !carries(c, on)));
 // (a word in letters written right to left alone, and what a line shows beside such a word: past blanks, digits and the
