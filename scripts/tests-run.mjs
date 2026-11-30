@@ -26,6 +26,8 @@ import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { WORKFLOW, pullLists } from "./tests-parts.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const MAP = "tests/parts.json";
 export const TESTS = "tests";

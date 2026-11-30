@@ -22,6 +22,8 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { asks } from "./owner-yes.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export { INVALID };
 export const SELF = "scripts/path-only.mjs";

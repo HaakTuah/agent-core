@@ -393,15 +393,18 @@ export function lineMend(body, called, command) {
 }
 
 // git, read only: its output, or null where it fails. The settings that run commands (fsmonitor, hooks) are turned
-// off (revision.mjs's SAFE, written out, since this file stands alone: tests/revision-test.mjs holds the two alike); it
+// off, and git's variables that point it at another repository than the folder it runs in are dropped (revision.mjs's
+// SAFE and `elsewhere`, written out, since this file stands alone: tests/revision-test.mjs holds them alike); it
 // never asks for a sign-in, never fetches what a clone made without its files lacks, and is given ten seconds a call,
 // the hook's line eight for all of them, so that a session's start is held no longer than that.
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
+const ELSEWHERE = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.test(name)));
 let until = Infinity; // (the hook's line has eight seconds for all its calls together: past them each call fails at once)
 const git = (dir, ...args) => {
   const left = until - Date.now();
   if (left <= 0) return null;
-  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...process.env, ...QUIET } });
+  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...gitEnv, ...QUIET } });
   return r.status === 0 ? r.stdout : null;
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.

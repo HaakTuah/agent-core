@@ -6,6 +6,8 @@ import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { OWN, calledByPaths, coreAt, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, whole } from "./reading.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // What the paths a pull request changes call for, [{ file, why }], in the checkout at `dir`, the merge commit against
 // its first parent, the base: each file by its path from the root (under core/ in a project). The kinds a project

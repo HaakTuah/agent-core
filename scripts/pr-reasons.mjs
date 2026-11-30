@@ -3,6 +3,8 @@
 import { spawnSync } from "node:child_process";
 import { differencesOf } from "./manifest-reads.mjs";
 import { textOf } from "./reading.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const REASONS = "Reasons read:";
 

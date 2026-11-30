@@ -10,6 +10,8 @@ import { codexFind } from "./review-record.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // How far back a late finding is read (tasks/reviews.md, "A late review is still read": the last week), the most pull
 // requests whose merge is read for it in one run, and the most pages of the week's review comments read for it.

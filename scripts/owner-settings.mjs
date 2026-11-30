@@ -25,6 +25,8 @@ import { inBare, plainEnv } from "./releases.mjs";
 import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const SETTINGS = parseBounded(coreText("scripts/owner-settings.json"));
 const LIST = "scripts/owner-settings.json";

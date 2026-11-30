@@ -26,6 +26,8 @@ import { MEND } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The jobs the host runs on the core's own pull requests that this reads: own-description.yml's and size.yml's.
 export const JOBS = [[".github/workflows/own-description.yml", "own-description"], [".github/workflows/size.yml", "size"]];

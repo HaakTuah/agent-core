@@ -22,6 +22,8 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { posix } from "node:path";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // A name of a file: an optional run of "./" or "../", then path parts of letters, digits and ". _ - @ +", the last
 // with an extension that holds a letter. A mark with anything else (a space, "<", "*", "{", ":", "/" at its start) is

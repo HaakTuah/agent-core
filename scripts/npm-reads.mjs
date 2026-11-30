@@ -5,6 +5,8 @@
 //
 //   import { NPM_KEYLESS, npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { spawnSync } from "node:child_process";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The npm settings that keep an install to the registry, and to a release a week old, each with the first npm that reads
 // it, as npm's own docs/content/using-npm/config.md of each version lists it: an older npm, npm 10 that Node 22 brings

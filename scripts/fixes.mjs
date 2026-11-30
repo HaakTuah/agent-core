@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { DAY, defaultRef, repoOf } from "./core-cost.mjs";
 import { isShallow, shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // A script the checker is run on: one of scripts/, and no test.
 export const SCRIPT = /^scripts\/[^/]+\.mjs$/u;

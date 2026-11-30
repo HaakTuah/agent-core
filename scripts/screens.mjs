@@ -37,8 +37,9 @@ import { notLinked, parseBaseline, unclaimed } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
-import { REVISION, SAFE } from "./revision.mjs";
+import { guardProcess, REVISION, SAFE } from "./revision.mjs";
 import { saysMend } from "./mend.mjs";
+guardProcess();
 
 export const KIT = "checks/screens.json";
 const MODES = ["reports", "binds"];

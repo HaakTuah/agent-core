@@ -13,6 +13,8 @@ import { onPullRequests } from "./step-checks.mjs";
 import { where as shapeAt } from "./shape.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // Whether a test of the project's own lies under its shape check's config's "tests", wherever they stand beside its code:
 // a file of the copy of the core (core/) is none.

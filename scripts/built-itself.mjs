@@ -17,6 +17,8 @@ import { aRepository, oneLine } from "./guards.mjs";
 import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const TITLE = "The orchestrator's session committed more than the queue";
 export const COMMITS = 500;
