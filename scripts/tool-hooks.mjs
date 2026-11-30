@@ -412,10 +412,10 @@ function partsOf(command) {
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
     words.filled = said ?? (filled && words.opens ? FILLED : null);
     after = false;
-    if (sep === "(") opened.push(Boolean(ends) && pieces[k].endsWith("$"));
+    if (sep === "(") opened.push(Boolean(said || ends) && pieces[k].endsWith("$"));
     else if (sep === ")") after = opened.pop() ?? false;
     else if (sep === "`" && tick !== null) [after, tick] = [tick, null];
-    else if (sep === "`") tick = Boolean(ends);
+    else if (sep === "`") tick = Boolean(said || ends);
     parts.push(words);
   }
   return parts;
