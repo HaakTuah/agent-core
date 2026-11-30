@@ -2,7 +2,7 @@
 // #309, point 1): in a scratch repository of a few commits, the revert git makes of main's newest commit passes, and
 // each way a head can carry more, or another revert, is refused for the reason it means: a head not shown to come from
 // the repository, a change beside the revert, a revert of an older merge, a head of two commits, a head on an older
-// main, a revert of a commit with no parent. A merge of two parents is reverted to its first. A clone whose own settings
+// main, a revert of a commit with no parent. A merge of two parents is reverted to its first. A copy whose own settings
 // name a program for git is refused, git started through scripts/git-entry.mjs alone, its refusal and mend the reason
 // given. The script run by itself outside a clone refuses too. Git and Node's own modules; no call reaches the network.
 //
@@ -87,16 +87,16 @@ ok(unmerged.pure === true && unmerged.before === main, "the revert of a merge of
 
 ok(prove("main", merged).pure === false, "a head given by a name, not a whole SHA, is refused");
 
-// git is started through the guarded entry: in a clone of its own the same revert is pure, and in a clone whose own
+// git is started through the guarded entry: in a copy of the repository the same revert is pure, and in a copy whose own
 // settings name a program for git to run, the entry refuses to start git there, and its refusal, with the mend, is the
 // reason given, by the proof and by the script run there
-const cloned = (name) => { const at = path.join(path.dirname(dir), `${path.basename(dir)}-${name}`); execFileSync("git", ["clone", "-q", "--no-checkout", dir, at], { env, stdio: "ignore" }); return at; };
-const plain = cloned("plain"), hostile = cloned("hostile");
-ok(proveRevert({ cwd: plain, head: revert, main, own: OWN }).pure === true, "in a clone with no setting of its own beyond the allowed, the revert is pure");
+const copied = (name) => { const at = path.join(path.dirname(dir), `${path.basename(dir)}-${name}`); fs.cpSync(dir, at, { recursive: true }); return at; };
+const plain = copied("plain"), hostile = copied("hostile");
+ok(proveRevert({ cwd: plain, head: revert, main, own: OWN }).pure === true, "in a copy with no setting of its own beyond the allowed, the revert is pure");
 execFileSync("git", ["config", "filter.x.clean", "false"], { cwd: hostile, env });
 const refusal = /^git was not started in .*filter\.x\.clean.*Mend: /u;
 const refused = proveRevert({ cwd: hostile, head: revert, main, own: OWN });
-ok(refused.pure === false && refusal.test(refused.why ?? ""), "in a clone whose own settings name a program for git, the same revert is refused, the entry's refusal its reason", JSON.stringify(refused));
+ok(refused.pure === false && refusal.test(refused.why ?? ""), "in a copy whose own settings name a program for git, the same revert is refused, the entry's refusal its reason", JSON.stringify(refused));
 const inHostile = spawnSync(process.execPath, [script], { cwd: hostile, env, encoding: "utf8" });
 ok(inHostile.status === 1 && /^ {2}NOT PURE git was not started in .*filter\.x\.clean.*Mend: /mu.test(inHostile.stdout), "run there, the script says the entry's refusal and its mend, and exits 1", `${inHostile.status} ${inHostile.stdout}${inHostile.stderr}`);
 for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
