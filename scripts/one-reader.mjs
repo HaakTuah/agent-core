@@ -56,9 +56,9 @@ function at(toks, i) {
   return MODULE.test(t.v) ? moduleAt(toks, i) : [];
 }
 // (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes, by
-// `from` or as the first of a load's arguments)
+// `from`, for its effect alone (`import "<a>.json"`) or as the first of a load's arguments)
 function json(toks, i) {
-  const from = isId(toks[i - 1], "from"), first = isP(toks[i - 1], "(") && toks[i - 2]?.t === "id" && LOADS.has(toks[i - 2].v);
+  const from = isId(toks[i - 1], "from") || isId(toks[i - 1], "import"), first = isP(toks[i - 1], "(") && toks[i - 2]?.t === "id" && LOADS.has(toks[i - 2].v);
   if (!from && !first) return false;
   if (first && isP(toks[i + 1], ",")) return true;
   return JSON_FILE.test(toks[i].v) || (from && (isId(toks[i + 1], "with") || isId(toks[i + 1], "assert")));
@@ -195,9 +195,9 @@ function through(toks, i) {
 // (whether the name at `i` stands where it is bound: after `import`, `as`, `const`, `let` or `var`, or before a plain `=`)
 const BINDS = new Set(["import", "as", "const", "let", "var"]);
 const bound = (toks, i) => (toks[i - 1]?.t === "id" && BINDS.has(toks[i - 1].v)) || (isP(toks[i + 1], "=") && !isP(toks[i + 2], "=") && !isP(toks[i - 1], "="));
-// (whether the token at `i` is a name that reads taken by name, not what it is renamed to: `{ open: o }` and
+// (whether the token at `i` is a name that reads taken by name, plain or quoted, not what it is renamed to: `{ open: o }`, `{ "open": o }` and
 // `{ open as o }` take open)
-const named = (toks, i) => toks[i].t === "id" && TAKEN.has(toks[i].v) && !isP(toks[i - 1], ":") && !isId(toks[i - 1], "as");
+const named = (toks, i) => (toks[i].t === "id" || (toks[i].t === "str" && toks[i].v !== "`")) && TAKEN.has(toks[i].v) && !isP(toks[i - 1], ":") && !isId(toks[i - 1], "as");
 
 /** Each script of `folder` at any depth, a link where one stands counted too (read as what it leads to, and failed
  *  where that is no script of the folder's own), its path from `folder` with "/" between its parts, in order. */

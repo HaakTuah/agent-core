@@ -69,6 +69,9 @@ const { ok, done } = tally();
     "aw.mjs": `const p = import("node:fs");\np.then(({ existsSync }) => existsSync);`,
     "ax.mjs": `import * as fs from "node:fs";\nconst f = fs.default;`,
     "ay.cjs": `const fs = require("fs");\nmodule.exports = fs;`,
+    "az.cjs": `const { "open": o, 'read': r } = require("node:fs");`,
+    "ba.mjs": `import { "open" as o } from "node:fs";`,
+    "bb.mjs": `import "./data.json" with { type: "json" };`,
     "ar.mjs": `import fs from "node:fs";\nconst g = fs ?? null;`,
   };
   const passes = {
@@ -90,7 +93,7 @@ const { ok, done } = tally();
   ok(report(dir, settings).err.every(l => !l.includes("scripts/hook.mjs:")) && [ "", elsewhere].every(t => report(dir, t).err.some(l => l.includes("scripts/hook.mjs:"))),
     "a script a hook of Claude Code's settings runs as text, which can import nothing, passes, and only that one, named nowhere else in the settings");
   const got = report(dir, ""), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
-  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name or reached through the module, the module reached by what a name or template holds, loaded by import() or getBuiltinModule, taken by default as or under another name, or loaded and not bound or with a member taken, by `?.`, a computed, rest or default key, passed on, chosen between or reached by Reflect, its name held in a string, a JSON module loaded by `from` or `import()`, the module exported again or set on another object, an import() not awaited, its `default` member, a name as a string, an open to read, and a link where a script stands that leads out of the folder", got.err.join("\n"));
+  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name or reached through the module, the module reached by what a name or template holds, loaded by import() or getBuiltinModule, taken by default as or under another name, or loaded and not bound or with a member taken, by `?.`, a computed, rest or default key, passed on, chosen between or reached by Reflect, its name held in a string, a JSON module loaded by `from` or `import()`, the module exported again or set on another object, an import() not awaited, its `default` member, a read taken by a quoted name, a JSON module imported for its effect, a name as a string, an open to read, and a link where a script stands that leads out of the folder", got.err.join("\n"));
   ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a write through the module loaded by import() under another name, a write or a look taken from a load, by `?.`, a list of modules' names, a write named as a plain string, a function of the script's own named open, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
   ok(mended(got.err.join("\n")) && got.err.every(l => /own-read\.mjs/u.test(l)), "each failure names the line and says its mend, the reader to read through");
 }
