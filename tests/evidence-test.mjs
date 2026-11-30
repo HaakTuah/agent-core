@@ -37,17 +37,17 @@ ok(reviews.some(l => l.length === WIDE + "… (cut: run the command to read it w
 
 // ---- what the check fails ----
 const fails = (text, re, what) => { const w = check(text); ok(w !== null && re.test(w) && /Mend: write the page again with `node scripts\/evidence\.mjs --write`/.test(w), what, w ?? "passed"); };
-const lines = written.split("\n"), i = lines.indexOf("line one: 3 of 4"), last = lines.lastIndexOf("````");
+const lines = written.split("\n"), i = lines.indexOf("line one: 3 of 4");
 fails([...lines.slice(0, i - 1), "Pass rate: 99%", ...lines.slice(i - 1)].join("\n"), /output does not stand next/, "a number set between a section's command and its output fails");
 fails(written.replace(INTRO[2], `${INTRO[2]} 99% of reviews pass.`), /opening is not its fixed text/, "a number added to the page's opening fails");
-fails([...lines.slice(0, last + 1), "", "Better than last month: 12 fewer bugs.", ...lines.slice(last + 1)].join("\n"), /after the last section/, "a line after the last section fails");
+fails(`${written}\nBetter than last month: 12 fewer bugs.\n`, /after the last section/, "a line after the last section fails");
 fails(written.replace("From `node scripts/staged-rates.mjs`, run on 2026-12-01.", "From the staged cases, run on 2026-12-01."), /does not name its command, `node scripts\/staged-rates\.mjs`/, "a section that names no script fails");
 fails(written.replace("From `node scripts/staged-rates.mjs`, run on 2026-12-01.", "From `node scripts/staged-rates.mjs`, run on 2026-13-01."), /the day 2026-13-01 is no day/, "a section whose day is no day fails");
 fails(written.replace("From `node scripts/staged-rates.mjs`, run on", "From `node scripts/staged-rates.mjsX.mjs`, run on"), /does not name its command/, "a command that only starts with the script's name fails");
 ok(/does not stand/.test(check(written, s => s !== "pruning.mjs") ?? ""), "a section whose script no longer stands fails");
 fails(written.replace(`## ${MEASURES[3].title}`, "## Something else"), /section "The effect of each rule pruned" does not stand next/, "a section renamed or lost fails");
 fails(written.replace(`\n${MEASURES[4].note}`, "\nThe trials went well."), /lacks its note/, "a section's fixed note changed fails");
-fails(written.replace(/\n````\n$/u, "\n"), /never closed|does not stand next/, "an output block left open fails");
+fails(`${written.slice(0, written.lastIndexOf("\n````\n"))}\n`, /never closed/, "an output block left open fails");
 
 // ---- the staged cases' rates ----
 const record = { runs: [

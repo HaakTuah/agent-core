@@ -59,33 +59,43 @@ export function section(m, args, out, day) {
 
 export const page = sections => [...INTRO, ...sections.flatMap(s => ["", ...s])].join("\n") + "\n";
 
+// The command line of one section, at lines[i]: why it is wrong, or null. `exists(script)`: whether it stands.
+function commandWrong(m, line, exists) {
+  const got = new RegExp(`^From \`node scripts/${m.script.replaceAll(".", "\\.")}(?: [^\`]*)?\`, run on (\\S+)\\.$`, "u").exec(line ?? "");
+  if (!got) return `the section "${m.title}" does not name its command, \`node scripts/${m.script}\`, and the day it ran`;
+  if (!DAY.test(got[1]) || Number.isNaN(Date.parse(got[1]))) return `the day ${got[1]} is no day`;
+  return exists(m.script) ? null : `scripts/${m.script} does not stand`;
+}
+
+// One section of `lines` from line `i`, the blank line before it included: { i } past it, or { i, why } where it breaks.
+function sectionAt(lines, i, m, exists) {
+  const expect = [["", `the section "${m.title}" does not stand next, as its own heading`], [`## ${m.title}`, `the section "${m.title}" does not stand next, as its own heading`], ["", "a line stands between a section's heading and the command it names"]];
+  for (const [line, why] of expect) { if (lines[i] !== line) return { i, why }; i++; }
+  const wrong = commandWrong(m, lines[i], exists);
+  if (wrong) return { i, why: wrong };
+  i++;
+  for (const line of ["", FENCE]) { if (lines[i] !== line) return { i, why: "the script's output does not stand next, in its own block" }; i++; }
+  const end = lines.indexOf(END, i);
+  if (end < 0) return { i: lines.length - 1, why: "a script's output is never closed" };
+  i = end + 1;
+  if (!m.note) return { i };
+  return lines[i] === "" && lines[i + 1] === m.note ? { i: i + 2 } : { i, why: `the section "${m.title}" lacks its note` };
+}
+
 // What is wrong with `text` as a page: the first line that breaks its form, as a failure with its mend, or null.
 // `exists(script)`: whether scripts/<script> stands.
 export function check(text, exists = s => fs.existsSync(path.join(ROOT, "scripts", s))) {
-  const lines = String(text).replace(/\r\n/gu, "\n").split("\n"), mend = "Mend: write the page again with `node scripts/evidence.mjs --write`, never by hand";
-  const at = (i, why) => `${PAGE}, line ${i + 1}: ${why}. ${mend}`;
-  let i = 0;
-  for (; i < INTRO.length; i++) if (lines[i] !== INTRO[i]) return at(i, "the page's opening is not its fixed text");
-  const blank = () => { if (lines[i] !== "") return false; i++; return true; };
+  const lines = String(text).replace(/\r\n/gu, "\n").split("\n");
+  const at = (i, why) => `${PAGE}, line ${i + 1}: ${why}. Mend: write the page again with \`node scripts/evidence.mjs --write\`, never by hand`;
+  const opening = INTRO.findIndex((line, n) => lines[n] !== line);
+  if (opening >= 0) return at(opening, "the page's opening is not its fixed text");
+  let i = INTRO.length;
   for (const m of MEASURES) {
-    if (!blank() || lines[i] !== `## ${m.title}`) return at(i, `the section "${m.title}" does not stand next, as its own heading`);
-    i++;
-    if (!blank()) return at(i, "a line stands between a section's heading and the command it names");
-    const got = new RegExp(`^From \`node scripts/${m.script.replaceAll(".", "\\.")}(?: [^\`]*)?\`, run on (\\S+)\\.$`, "u").exec(lines[i] ?? "");
-    if (!got) return at(i, `the section "${m.title}" does not name its command, \`node scripts/${m.script}\`, and the day it ran`);
-    if (!DAY.test(got[1]) || Number.isNaN(Date.parse(got[1]))) return at(i, `the day ${got[1]} is no day`);
-    if (!exists(m.script)) return at(i, `scripts/${m.script} does not stand`);
-    i++;
-    if (!blank() || lines[i] !== FENCE) return at(i, "the script's output does not stand next, in its own block");
-    i++;
-    while (i < lines.length && lines[i] !== END) i++;
-    if (i >= lines.length) return at(i - 1, "a script's output is never closed");
-    i++;
-    if (m.note && (lines[i] !== "" || lines[i + 1] !== m.note)) return at(i, `the section "${m.title}" lacks its note`);
-    if (m.note) i += 2;
+    const got = sectionAt(lines, i, m, exists);
+    if (got.why) return at(got.i, got.why);
+    i = got.i;
   }
-  if (lines[i] !== "" || lines.slice(i + 1).some(l => l !== "")) return at(i, "a line stands after the last section");
-  return null;
+  return lines.slice(i).some(l => l !== "") || lines.length - i !== 1 ? at(i, "a line stands after the last section") : null;
 }
 
 // Runs one measure's script from ROOT: what it printed, and its failure's lines where it failed.
