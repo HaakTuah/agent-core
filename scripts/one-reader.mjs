@@ -43,6 +43,10 @@ export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, n
 // regular expression the other reads as code: the findings of both, each once)
 export function readsIn(text) {
   const found = new Map();
+  // (a line ended otherwise than by LF or CRLF, which the lexer does not end a comment or a line at, is failed as
+  // unread: the first such end, named once)
+  const odd = /\r(?!\n)|[\u2028\u2029]/u.exec(text);
+  if (odd) found.set("end", { line: text.slice(0, odd.index).split("\n").length, how: "a line ended by a lone CR, U+2028 or U+2029, which the lexer does not read as a line's end, so what follows cannot be told: end each line with LF, and write those characters as escapes (\\r, \\u2028, \\u2029)" });
   for (const division of [false, true]) for (const f of readOnce(tokens(text, false, { division }), division)) found.set(`${f.line} ${f.how}`, f);
   return [...found.values()];
 }

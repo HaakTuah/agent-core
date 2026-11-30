@@ -107,7 +107,8 @@ class Lexer {
   quoted(c) {
     const { src, i, n } = this;
     let j = i + 1;
-    while (j < n && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+    // (a \ before CRLF continues the string on the next line, as before LF)
+    while (j < n && src[j] !== c && src[j] !== "\n") j += src[j] !== "\\" ? 1 : src.startsWith("\r\n", j + 1) ? 3 : 2;
     const from = this.line;
     this.lines(i, Math.min(j, n));
     this.push("str", src.slice(i + 1, j), from);
