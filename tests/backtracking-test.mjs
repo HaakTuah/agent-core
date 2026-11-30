@@ -48,11 +48,11 @@ function patternsOf(src) {
         // (a string in double quotes, or in single quotes with no quote escaped, read as JSON reads it; any other is unread)
         const spelled = n => {
           if (n?.type !== "string") return null;
-          try { return JSON.parse(n.text[0] === "'" ? `"${n.text.slice(1, -1).replace(/"/gu, '\\"')}"` : n.text); } catch { return null; }
+          try { return JSON.parse(n.text[0] === "'" ? `"${n.text.slice(1, -1).replace(/\\[\s\S]|"/gu, m => (m === '"' ? '\\"' : m))}"` : n.text); } catch { return null; }
         };
         const s = spelled(source), f = flags ? spelled(flags) : "";
         if (s === null || f === null) unread++;
-        else patterns.push({ line, literal: `/${s.replace(/\//gu, "\\/")}/${f}` });
+        else patterns.push({ line, literal: `/${s.replace(/\\[\s\S]|\//gu, m => (m === "/" ? "\\/" : m))}/${f}` });
       }
     }
   } finally { tree.delete(); }
