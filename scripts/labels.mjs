@@ -47,6 +47,8 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LIST = parseBounded(fs.readFileSync(new URL("./labels.json", import.meta.url), "utf8"));
 export const STATES = Object.keys(LIST.state), SENDERS = Object.keys(LIST.sender);

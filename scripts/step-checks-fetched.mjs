@@ -14,6 +14,8 @@ import { keysTwice, reads } from "./workflows.mjs";
 import { run as toolsOn } from "./workflow-tools.mjs";
 import { copyAt, readable as yamlRead } from "./workflow-calls.mjs";
 import { shown } from "./step-checks.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The most findings a mend names, the rest counted, so that a project with many keeps a report a session reads whole.
 export const NAMED = 20;

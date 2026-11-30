@@ -23,6 +23,8 @@ import { CORE } from "./core-address.mjs";
 import { asks, countedOf, ghCall, quoted } from "./owner-yes.mjs";
 import { read } from "./path-only.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LINE = "Meaning unchanged:", ABSENT = "absent";
 const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;

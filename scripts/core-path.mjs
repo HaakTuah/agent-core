@@ -20,7 +20,8 @@ import path from "node:path";
 import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { started } from "./started.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
 // (a folder of the repository, from its root: plain names joined by "/", ending in "/"; none is "." or "..", nor .git,

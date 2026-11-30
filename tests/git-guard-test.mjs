@@ -1,0 +1,114 @@
+// Checks that every script at the top of scripts/ that starts a program guards its whole process first, as
+// scripts/revision.mjs's guardProcess() does: called as the first statement after its imports, so no code of its own and
+// no program it starts runs before git's variables that point elsewhere are gone and git's settings that run a command
+// are off; that no such script writes git's settings into an environment itself, which revision.mjs's guardedEnv()
+// alone does, after any the caller set, so the guard stays last; and that the guard does so in a process and in each git
+// it starts. Run by the core's tests workflow (.github/workflows/tests.yml).
+//
+//   node tests/git-guard-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { SAFE, guardedEnv } from "../scripts/revision.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
+
+const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
+// Not held, each for its reason: revision.mjs defines the guard; reading.mjs and tool-hooks.mjs, each handed to node
+// as plain text with nothing beside it to import, write SAFE's settings into their own call of git, as
+// tests/revision-test.mjs holds (#1696, #1115); a scratch script sets up the tests' own scratch repositories alone.
+const ALONE = new Set(["revision.mjs", "reading.mjs", "tool-hooks.mjs"]);
+const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.test(name);
+
+// (whether a script's code starts a program: it imports node's child_process, by import, by a dynamic import or by
+// require, or re-exports from it)
+const starts = text => /^(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text);
+// (the statement that follows a script's imports, its opening comments, blank lines and its import and re-export
+// declarations, each read to its end, passed over)
+function afterImports(text) {
+  const lines = text.split("\n");
+  let i = 0, open = false;
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (open) { if (/\bfrom\s*["'][^"']+["']\s*;?\s*$/u.test(l)) open = false; continue; }
+    if (/^\s*$/u.test(l) || /^\s*(?:\/\/|\/\*|\*)/u.test(l) || (i === 0 && l.startsWith("#!"))) continue;
+    if (/^(?:import|export\s+(?:\*|\{[^}]*\}?))\b/u.test(l) && !/^import\s*\(/u.test(l)) { if (!/["']\s*;?\s*(?:\/\/.*)?$/u.test(l)) open = true; continue; }
+    break;
+  }
+  return lines[i] ?? "";
+}
+const takesGuard = text => /^import\s*\{[^}]*\bguardProcess\b[^}]*\}\s*from\s*["']\.\/revision\.mjs["'];?$/mu.test(text);
+// (writing one of git's own variables of settings: as a key of an object, a pair of entries, an assignment or a
+// deletion; reading one is no write)
+const writesSettings = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\*)/u.test(l)).some(l =>
+  /["'`]?\bGIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\w*|VALUE_\w*)["'`]?\s*:(?!:)/u.test(l)
+  || /\[\s*`GIT_CONFIG_(?:KEY|VALUE)_\$\{[^}]*\}`\s*,/u.test(l)
+  || /(?:\.GIT_CONFIG_\w+|\[\s*["'`]GIT_CONFIG_[^\]]*\])\s*=(?!=)/u.test(l)
+  || /\bdelete\s+[\w.]+(?:\.GIT_CONFIG_\w+|\[[^\]]*GIT_CONFIG[^\]]*\])/u.test(l));
+
+// the forms the check reads, on samples
+const sample = (...body) => ["// a script", "import fs from \"node:fs\";", "import {", "  a,", "  b,", "} from \"./x.mjs\";", "import { spawnSync } from \"node:child_process\";", "import { guardProcess } from \"./revision.mjs\";", ...body].join("\n");
+ok(starts(sample()) && starts("const { spawn } = require(\"child_process\");") && starts("const c = await import(\"node:child_process\");") && starts("export { spawnSync } from \"node:child_process\";") && starts("import {\n  spawnSync,\n} from \"node:child_process\";") && !starts("// node:child_process, in a comment's words\nconst IMPORT = /^import\\s*\\{([^}]*)\\}\\s*from\\s*[\"'](?:node:)?child_process[\"']/u;\nconst NAMES = [\"child_process\", \"node:child_process\"];"),
+  "a script starts a program where it imports node's child_process in any form, and not where it only names it");
+ok(afterImports(sample("guardProcess();", "spawnSync(\"git\", []);")) === "guardProcess();" && afterImports(sample("", "// (why)", "guardProcess();")) === "guardProcess();",
+  "the statement after a script's imports is read past an import that spans lines, its comments and blank lines");
+ok(afterImports(sample("const x = spawnSync(\"git\", [\"rev-parse\"]);", "guardProcess();")) !== "guardProcess();" && afterImports(sample("if (x) guardProcess();")) !== "guardProcess();",
+  "a guard after other code, or under a condition, is not the first statement");
+ok(takesGuard(sample()) && !takesGuard(sample().replace("./revision.mjs", "./other.mjs")) && !takesGuard("// import { guardProcess } from \"./revision.mjs\";"),
+  "the guard is taken from revision.mjs alone, in an import of code");
+ok(["const env = { ...process.env, GIT_CONFIG_COUNT: \"1\" };", "  [`GIT_CONFIG_KEY_${i}`, key],", "env.GIT_CONFIG_PARAMETERS = x;", "process.env[\"GIT_CONFIG_COUNT\"] = \"0\";", "delete env.GIT_CONFIG_COUNT;", "'GIT_CONFIG_VALUE_0': v,"].every(writesSettings)
+  && !["const n = Number(env.GIT_CONFIG_COUNT ?? 0);", "const key = env[`GIT_CONFIG_KEY_${i}`] ?? \"\";", "if (env.GIT_CONFIG_COUNT === \"1\") x();", "// GIT_CONFIG_COUNT: \"1\" in a comment"].some(writesSettings),
+  "writing git's variables of settings into an environment is told from reading them");
+
+// every script at the top of scripts/ held to it
+const names = fs.readdirSync(scripts).filter(held).sort();
+const text = Object.fromEntries(names.map(n => [n, fs.readFileSync(path.join(scripts, n), "utf8")]));
+const starting = names.filter(n => starts(text[n]));
+ok(starting.length > 100, "the check reads the scripts that start a program", starting.length);
+const unguarded = starting.filter(n => !takesGuard(text[n]) || afterImports(text[n]) !== "guardProcess();");
+ok(unguarded.length === 0, "every script at the top of scripts/ that starts a program imports guardProcess from revision.mjs and calls it as the first statement after its imports. Mend: add `import { guardProcess } from \"./revision.mjs\";` to its imports and `guardProcess();` on the line after them", unguarded.join(", "));
+const writing = starting.filter(n => writesSettings(text[n]));
+ok(writing.length === 0, "no such script writes git's variables of settings into an environment itself. Mend: give the settings to revision.mjs's guardedEnv(env, [\"-c\", \"key=value\", ...]), which keeps the guard after them", writing.join(", "));
+
+// the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given in both of
+// git's forms after the caller's own, and a second call changing nothing
+const tmp = scratchDir("git-guard-test-"), repo = path.join(tmp, "repo"), other = path.join(tmp, "other"), ran = path.join(tmp, "ran");
+const base = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+for (const name of Object.keys(base)) if (/^GIT_(CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS)|DIR$|WORK_TREE$|INDEX_FILE$|COMMON_DIR$)/u.test(name)) delete base[name];
+const git = (cwd, ...args) => spawnSync("git", args, { cwd, env: base, encoding: "utf8" });
+for (const at of [repo, other]) {
+  fs.mkdirSync(at);
+  fs.writeFileSync(path.join(at, "a"), `${path.basename(at)}\n`);
+  git(at, "init", "-q");
+  git(at, "add", "a");
+  git(at, "commit", "-q", "-m", "a");
+}
+git(repo, "config", "core.fsmonitor", `${JSON.stringify(process.execPath)} -e "require('fs').appendFileSync(process.argv[1], '')" ${JSON.stringify(ran)}`);
+const revision = pathToFileURL(path.join(scripts, "revision.mjs")).href;
+const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/", GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'" };
+const pointed = { ...base, ...caller, GIT_DIR: path.join(other, ".git"), GIT_WORK_TREE: other, GIT_INDEX_FILE: path.join(other, ".git", "index") };
+const inGuarded = code => spawnSync(process.execPath, ["--input-type=module", "-e", `import { guardProcess } from ${JSON.stringify(revision)}; guardProcess(); guardProcess(); ${code}`], { cwd: repo, env: pointed, encoding: "utf8" });
+const seen = inGuarded("console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith(\"GIT_\")))));");
+const env = JSON.parse(seen.stdout || "{}");
+ok(!("GIT_DIR" in env) && !("GIT_WORK_TREE" in env) && !("GIT_INDEX_FILE" in env), "the guard leaves none of git's variables that point it at another repository", seen.stderr || Object.keys(env).join(" "));
+const want = guardedEnv(caller);
+ok(env.GIT_CONFIG_COUNT === "2" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_KEY_1 === SAFE[1].split("=")[0] && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS.endsWith(`'${SAFE[1]}'`),
+  "it gives SAFE's settings once, after the caller's own, in git's count and in the form every git reads", JSON.stringify(env));
+fs.rmSync(ran, { force: true });
+git(repo, "ls-files");
+const runsBare = fs.existsSync(ran);
+fs.rmSync(ran, { force: true });
+// (and each git a guarded process starts, inheriting it, runs in the folder it is run in, with no command the
+// repository's own settings name)
+const listed = inGuarded(`const { spawnSync } = await import("node:child_process"); const r = spawnSync("git", ["ls-files"], { encoding: "utf8" }); process.stdout.write(r.stdout + spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout);`);
+ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs.realpathSync(listed.stdout.split("\n")[1] || tmp) === fs.realpathSync(repo) && !fs.existsSync(ran),
+  "a git that a guarded process starts lands in the folder it runs in and runs none of a command its settings name, where git started without the guard runs it", `ran unguarded: ${runsBare}; ${JSON.stringify(listed.stdout)} ${listed.stderr}`);
+// (a held script, imported, guards the process that imports it before its own code runs)
+const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(path.join(scripts, "check-runs.mjs")).href)}); console.log(process.env.GIT_DIR ?? "none", process.env.GIT_CONFIG_PARAMETERS ?? "")`], { cwd: repo, env: pointed, encoding: "utf8" });
+ok(imported.stdout.startsWith("none ") && imported.stdout.trim().endsWith(`'${SAFE[1]}'`), "a script that starts a program guards the process that loads it", imported.stdout + imported.stderr);
+
+console.log(`${count - failed} of ${count} passed`);
+process.exitCode = failed ? 1 : 0;

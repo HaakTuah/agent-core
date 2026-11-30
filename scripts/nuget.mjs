@@ -143,6 +143,8 @@ import { takeEach } from "./licence-audit-fetches.mjs";
 import { MOVED_OFF, baseOf, configAt, licenceOk, loadConfig, movedOff, policy, textAt } from "./licences.mjs";
 import { copyAside, projectAt, regularText } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const PROJECT = /\.(?:cs|fs|vb)proj$/iu;
 // Whether the commit `rev` held a file of its own (a regular file, never a folder, a link or a submodule of that name)

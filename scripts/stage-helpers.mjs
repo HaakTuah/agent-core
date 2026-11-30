@@ -7,6 +7,8 @@ import { CORE } from "./core-address.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { project } from "./steps.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const at = (dir, f) => path.join(dir, f);
 export const read = (dir, f) => fs.readFileSync(at(dir, f), "utf8");

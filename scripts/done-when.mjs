@@ -17,6 +17,8 @@ import { OWNER } from "./core-address.mjs";
 import { leftOut, asked as toRead, whole } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
 // The most items one pull request may queue or close, each read with a call or a few: a handful in practice.

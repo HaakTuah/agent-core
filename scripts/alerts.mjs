@@ -20,6 +20,8 @@ import { CORE } from "./core-address.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { plain } from "./look-kinds.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const DAY = 24 * 3600 * 1000;
 export const LABELS = ["bug", "queued", "by:orchestrator"];

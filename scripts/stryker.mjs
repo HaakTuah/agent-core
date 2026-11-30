@@ -37,6 +37,8 @@ import { LONGEST, Refused, copyOf, limitOf, projectOf, refuse, run, stopAll, tak
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // A path as one word of the shell the command runner starts, read as it is written: in single quotes off Windows, each

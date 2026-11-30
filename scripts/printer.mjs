@@ -29,6 +29,8 @@ import { MARK, asText, markOf, withoutMark } from "./guards.mjs";
 import { defused } from "./mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (the openers the core's scripts write on purpose, each with no parameters: size.mjs, install.mjs and others
 // "::warning::" and "::error::", daily-try.mjs "::add-mask::", which only hides a value)

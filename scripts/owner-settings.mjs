@@ -24,6 +24,8 @@ import { inBare, plainEnv } from "./releases.mjs";
 import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SETTINGS = parseBounded(fs.readFileSync(path.join(HERE, "owner-settings.json"), "utf8"));

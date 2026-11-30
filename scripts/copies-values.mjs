@@ -30,6 +30,8 @@ import { execFileSync } from "node:child_process";
 import { tokens, jsxIn } from "./code-shape-lexer.mjs";
 import { marked } from "./core-owned.mjs";
 import { logged, noSignInWhole } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const PATTERN_LEAST = 30;
 // The key a value is listed by in the baseline's "values": the first 12 hexadecimal characters of its SHA-256, so that a

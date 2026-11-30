@@ -9,7 +9,8 @@ import path from "node:path";
 import os from "node:os";
 import { inProject } from "./guards.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 // ---- the project's files ----
 

@@ -13,6 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject } from "./guards.mjs";
 import { readAt } from "./rule-files.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const TIMEOUT = 120000; // (ms lychee may take on the rule files: the core's take well under one second)
 

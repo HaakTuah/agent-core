@@ -13,6 +13,8 @@ import { Unread, copyAt } from "./workflow-calls.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // Whether what the copies and pointer checks hold against in an agent tool's files is listed (#405; core-changes/projects.md of the
 // core, "Nothing locks a project": no old breach goes unlisted): each copy there in the copies check's baseline, which

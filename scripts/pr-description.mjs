@@ -75,6 +75,8 @@ import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
 import { WAITS, heldAt, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (what each line's check holds, exported from here as before they were split)
 export { HOLDS, entriesChanged, entriesMend, calledFor, headMends, MANIFEST_MAX, NO_COST, OBVIOUS, REASONS, UNREADABLE, WAITS, costMend, differencesAdded, heldAt, numberMend, obviousMend, reasonsMend, waitsMend, waitsOn };

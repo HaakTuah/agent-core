@@ -22,6 +22,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
 const MARK_FORM = "[0-9a-f]{32}";

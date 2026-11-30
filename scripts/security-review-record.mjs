@@ -32,6 +32,8 @@ import { DEPENDABOT } from "./security-review.mjs";
 import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
 import { started } from "./started.mjs";
 import { parseBounded, unmarked } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // the host, through gh: a call is gh api's arguments, its answer the JSON gh prints (the test hands in its own)
 export const gh = (args) => parseBounded(execFileSync("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }));

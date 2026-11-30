@@ -40,9 +40,10 @@ import { asText, logged, loggedAlone, parseBounded } from "./guards.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
-import { REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
+import { REVISION, SAFE as GIT_SAFE, guardProcess } from "./revision.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
+guardProcess();
 
 const SAFE = [...GIT_SAFE, "-c", "core.quotePath=false"];
 const git = (args, cwd) => execFileSync("git", [...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });

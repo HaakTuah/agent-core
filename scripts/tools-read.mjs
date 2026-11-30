@@ -22,6 +22,8 @@ import { repoOf } from "./inbox.mjs";
 import { hostAccount, hostSaid, ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { toolOf } from "./stand-in-record.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const NONE = "no tool named";
 const LED = /^\s*(?:Security|Code) review:/u;

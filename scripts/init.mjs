@@ -41,9 +41,10 @@ import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
-import { SAFE, guardedEnv } from "./revision.mjs";
+import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
+guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (every call without git's own variables that point at another repository, so each lands in the folder it names:

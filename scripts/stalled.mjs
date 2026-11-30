@@ -23,6 +23,8 @@ import { reviewEvents } from "./review-comments.mjs";
 import { LOOP, loopLines, loopOf, roundsOf } from "./review-rounds.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // A description's hand-off note: a line that opens "Hand-off:", bare, bold, a heading or an item of a list.
 export const HAND_OFF = /^(?:[-*] |#{1,6} )?(?:\*\*)?Hand-off:/mu;

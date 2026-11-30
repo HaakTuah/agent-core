@@ -30,6 +30,8 @@ import { NOT_A_FILE, NOT_A_FILE_IS, REGISTRY, heldBefore, lockPackages, nugetCon
 import { asText } from "./guards.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const FLAT = "https://api.nuget.org/v3-flatcontainer/"; // the registry's own address for package files
 const TOOLS = "dotnet-tools.json"; // its name, in any case, in .config/ or in any folder, as dotnet reads it

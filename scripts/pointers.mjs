@@ -47,6 +47,8 @@ import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.m
 import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

@@ -28,6 +28,8 @@ import { asText, leadsOut } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
 import { parseYaml, yamlMark } from "./parse-yaml.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const AGENTS = "AGENTS.md";
 // One key of a file's front matter (the lines between a first line "---" and the next "---"), read by the core's YAML

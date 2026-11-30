@@ -9,6 +9,8 @@ import path from "node:path";
 import { CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { WORKFLOW } from "./power.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const MANIFEST = "core-manifest.md";
 // (the manifest's first `Core:` line alone, as pure-sync.mjs reads its pin; each call to the core's workflows)

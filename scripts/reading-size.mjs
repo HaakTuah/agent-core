@@ -38,6 +38,8 @@ import { sizeOf as size } from "./file-size.mjs";
 import { asText, firstLink, leadsOut, linkedOut, logged, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

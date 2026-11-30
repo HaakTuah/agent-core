@@ -12,6 +12,8 @@ import { whole } from "./core-owned.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { inBare } from "./releases.mjs";
 import { ownText } from "./twice-text.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const SKIP = /^(?:reports|archive|words)\//u;
 const NOT_COMPARED = /(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)[^/]*$|(?:^|\/)\.git(?:ignore|attributes|keep)$/iu;

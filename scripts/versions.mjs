@@ -15,6 +15,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const DAY = 864e5;
 // A stable release: two or three plain numbers (PyPI's "2.0" too), each short enough to compare exactly.

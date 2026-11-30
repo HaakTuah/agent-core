@@ -8,6 +8,8 @@ import { parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { BOT, LABELS, OWNERS, text } from "./look-keep.mjs";
 import { COUNTS } from "./release-trial.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const OWNER = CORE.split("/")[0];
 export const SECRET = "PROJECTS_READ";

@@ -30,7 +30,8 @@ import { tokens } from "./code-shape.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { SAFE as GIT_SAFE } from "./revision.mjs";
+import { SAFE as GIT_SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LONGEST = 60; // seconds: a test slower as it stands (a whole upgrade) is no test a fault is run against
 // The time a test may take with a fault in, in seconds, from the time it took as it stands: past it, the fault is caught.

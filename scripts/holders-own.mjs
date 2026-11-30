@@ -17,6 +17,8 @@ import { inProject, leadsOut, oneLine, parseBounded } from "./guards.mjs";
 import { counts, holderOf } from "./holder-form.mjs";
 import { FLOOR, linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { rulesOf } from "./rules.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const OWN = "checks/holders.json";
 // (text from a project's files as the report and the log carry it: on one line, in a code span, so that no line break,

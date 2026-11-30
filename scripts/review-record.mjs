@@ -43,6 +43,8 @@ import { started } from "./started.mjs";
 import { HERE, realFiles, regular } from "./reading.mjs";
 import { ROOT, rules, rulesOf } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
 export { blockingOf, broughtBy, codexFind, firstLine, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";

@@ -40,6 +40,8 @@ import { leadsOut, logged, opener } from "./guards.mjs";
 import { MEND, guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
 const VERSION = (() => {

@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MANIFEST, manifestText, readCore } from "./core-path.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The most a file read so may hold: past any rule file, config, workflow, audit or baseline a project writes.
 export const READ_MOST = 64 << 20;

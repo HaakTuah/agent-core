@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const SKIP = ["archive/", "words/"];
 const LOCKS = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/u;

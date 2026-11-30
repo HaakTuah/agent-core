@@ -5,6 +5,8 @@
 // nothing of its own. Tests only: no project and no workflow of the core's uses it. Node's own modules only.
 import fs from "node:fs";
 import path from "node:path";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 /** The stand-in for npm's install, for a test that runs the core's checks again and again on scratch projects
  *  (check-test.mjs), each job of each run in a fresh clone that installs the core's packages anew: an `npm` first on

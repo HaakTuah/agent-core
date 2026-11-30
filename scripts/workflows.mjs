@@ -62,6 +62,8 @@ import { CORE } from "./core-address.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { compared, run } from "./workflow-tools.mjs";
 import { guard, saysMend } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const WORD = "pull_request_target";
 const BREAK = "\\r\\n|[\\r\\n\\u0085\\u2028\\u2029]"; // every line break YAML 1.1 or 1.2 knows

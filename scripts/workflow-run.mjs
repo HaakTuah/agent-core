@@ -18,6 +18,8 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { evaluate, fill, holds, str } from "./workflow-expressions.mjs";
 import { installKey, keepInstall, takeInstall } from "./workflow-install.mjs";
 import { inNeedsOrder, needsOf } from "./workflow-needs.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (the expressions, for those that import them from the runner, check.mjs among them)
 export { evaluate, fill, holds };

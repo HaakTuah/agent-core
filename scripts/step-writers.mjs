@@ -24,6 +24,8 @@ import { HERE, plain, shown } from "./step-checks.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
 import { installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 /** A writer that could not run: it wrote nothing, and its message says why; a check that reads with a writer's pieces
  * throws it as workflow-calls.mjs's `Unread`, which it is. */

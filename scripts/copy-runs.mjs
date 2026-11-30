@@ -15,6 +15,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { shown } from "./step-checks.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (no program is looked for in the folder it is started in, which the project fills, as check.mjs holds it, for each
 // process that loads this file: the steps, attached.mjs, and the copy's scripts they run)

@@ -53,6 +53,8 @@ import * as stop from "./staged/stop.mjs";
 import * as watcher from "./staged/watcher.mjs";
 import * as weakness from "./staged/weakness.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, watcher, otherRepository, modelCap, relay, redMain, review, laterCommit, adviserRemark, adviserOrders, adviserStarts];
 export const RECORD = "reports/staged-cases.json";

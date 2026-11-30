@@ -42,6 +42,8 @@ import { privateOf } from "./host-private.mjs";
 import { headFrom } from "./own-head.mjs";
 import { project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone, before
 // anything runs: workflow-run.mjs)
