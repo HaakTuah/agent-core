@@ -12,7 +12,8 @@
 //   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
 //   copyright line of LICENSE or NOTICE.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
-//   repository's own is checked out (never a detached head or another remote's branch, a fork's read as data) and the
+//   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
+//   a fork's read as data) and the
 //   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
 //   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
 //   failure's last lines given; ending again with nothing changed since the check ran goes through, and so does a third
@@ -95,13 +96,13 @@ function marks(root) {
 }
 // A safety hook's refusal where no mark can be kept: every time, since nothing could let the same call through.
 const noMarks = what => say(2, `${what}, and the core's hooks could keep no mark (no folder of theirs, under the temp folder, the runtime folder, ~/.cache or the checkout's git folder, could be made a private folder of yours), so it cannot ask once and let the same call through: make one of them a folder of yours open to no one else, then make the call again.`);
-// Whether a folder is, or is made, the user's own: no link, owned by the user and open to no one else (where the system
-// has owners and modes).
+// Whether a folder is, or is made, the user's own: no link (a link's own entry is never a folder), owned by the user and
+// open to no one else (where the system has owners and modes).
 function privateFolder(dir, uid) {
   try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
   try {
     const s = fs.lstatSync(dir);
-    return s.isDirectory() && !s.isSymbolicLink() && (uid === null || (s.uid === uid && (s.mode & 0o077) === 0));
+    return s.isDirectory() && (uid === null || (s.uid === uid && (s.mode & 0o077) === 0));
   } catch { return false; }
 }
 const marked = (dir, name) => { try { fs.lstatSync(path.join(dir, name)); return true; } catch { return false; } };
@@ -120,9 +121,17 @@ function rootOf(input) {
   return top.status === 0 ? top.stdout.trim() : null;
 }
 
-// A path from the project's root, "/" between its parts, or null where it lies outside it.
+// A path with its links followed as far as it exists (the file an edit through a link writes), the rest as named.
+function real(p) {
+  const rest = [];
+  for (let at = p; ; at = path.dirname(at)) {
+    try { return path.join(fs.realpathSync(at), ...rest); } catch { if (path.dirname(at) === at) return p; rest.unshift(path.basename(at)); }
+  }
+}
+
+// A path from the project's root, "/" between its parts, links followed, or null where it lies outside it.
 function inside(root, p) {
-  const rel = path.relative(root, path.resolve(root, p)).split(path.sep).join("/");
+  const rel = path.relative(real(root), real(path.resolve(root, p))).split(path.sep).join("/");
   return rel && !rel.startsWith("../") && rel !== ".." && !path.isAbsolute(rel) ? rel : null;
 }
 
@@ -368,17 +377,28 @@ function standing(root) {
   return hash(head, diff.status === 0 ? diff.stdout : "unread", ...others); // (an unread diff one value, so it never makes each stop new)
 }
 
-// Whether what is checked out is the session's own work: a branch tracking no remote but origin, and no pull request's
-// head; or, tracking none, one its log shows was made here, not fetched (a fork's head fetched into a branch, say).
-function ownWork(root) {
-  const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
-  if (head.status !== 0) return false;
-  const branch = head.stdout.trim().replace(/^refs\/heads\//u, ""), setting = key => git(root, ["config", "--get", `branch.${branch}.${key}`]);
+// Whether a branch was made here: one tracking no remote but origin or this repository, and no pull request's head; or,
+// tracking none, one its log shows was made here, not fetched (a fork's head fetched into a branch, say).
+function madeHere(root, branch) {
+  const setting = key => git(root, ["config", "--get", `branch.${branch}.${key}`]);
   if (/^refs\/pull\//u.test(setting("merge").stdout ?? "")) return false;
   const remote = setting("remote");
   if (remote.status === 0) return ["origin", "."].includes(remote.stdout.trim());
   const first = (git(root, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`, "--"]).stdout ?? "").trim().split("\n").pop();
   return Boolean(first) && !/^fetch\b|FETCH_HEAD|pull\//u.test(first);
+}
+
+// Whether what is checked out is the session's own work: a branch made here, whose first commit not on main no branch
+// holds that was not (one of another remote's, or one a fetch made: a branch made from a fork's head, say).
+function ownWork(root) {
+  const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
+  if (head.status !== 0) return false;
+  const branch = head.stdout.trim().replace(/^refs\/heads\//u, "");
+  if (!madeHere(root, branch)) return false;
+  const first = (git(root, ["rev-list", "--reverse", "refs/remotes/origin/main..HEAD"]).stdout ?? "").split("\n")[0];
+  if (!first) return true;
+  const holders = (git(root, ["for-each-ref", "--contains", first, "--format=%(refname)", "refs/heads", "refs/remotes"]).stdout ?? "").split("\n").filter(Boolean);
+  return holders.every(ref => ref.startsWith("refs/remotes/") ? ref.startsWith("refs/remotes/origin/") : madeHere(root, ref.slice("refs/heads/".length)));
 }
 
 // The quick check run in the project's root, in a process group of its own, which goes once the check ends, so nothing
@@ -393,7 +413,8 @@ function runQuick(root, command) {
 // The quick check's end, as the stop hook answers it: through where it passed or the fault is the core's; else the
 // work as the check left it recorded (so a log or report it writes makes no stop after it new) and the reply kept going.
 function answer(root, dir, ids, command, run, kept) {
-  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${run.error?.code === "ETIMEDOUT" || run.signal ? `ran past ${QUICK_TIME / 1000} seconds` : "could not start"}, so the stop hook let the reply end. Run it yourself before the pull request is ready.`);
+  const late = run.error?.code === "ETIMEDOUT", ended = !late && !run.error && run.signal;
+  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${late ? `ran past ${QUICK_TIME / 1000} seconds` : ended ? `was ended by ${run.signal}` : "could not start"}, so the stop hook let the reply end unchecked.`);
   if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
   if (run.status === 0) { record(dir, ids.streak, "0"); return record(dir, ids.passed, standing(root)); }
   record(dir, ids.failed, standing(root));
@@ -410,10 +431,10 @@ function stop(input) {
   if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own (a detached head, or a branch of another remote, a fork's head read as data, say), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
   const now = standing(root), ids = Object.fromEntries(["passed", "failed", "streak"].map(k => [k, `${k}-${hash(root, session)}`]));
   if (recordOf(dir, ids.passed) === now) return;
-  if (recordOf(dir, ids.failed) === now) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails, and nothing changed since: say why in your last message."); }
+  if (recordOf(dir, ids.failed) === now) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails, and nothing changed since, so the stop hook let the reply end."); }
   // (kept going twice in a row already, by the tool's own word: the third stop goes through, so nothing traps a session)
   const kept = input.stop_hook_active === true ? Number(recordOf(dir, ids.streak)) || 0 : 0;
-  if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice: say why in your last message."); }
+  if (kept >= 2) { record(dir, ids.streak, "0"); return say(0, "The quick check still fails after the session was kept going twice, so the stop hook let the reply end."); }
   const command = quickOf(mainFile(root, "core-manifest.md"), mainFile(root, "AGENTS.md"));
   if (command === null) return say(0, "Not run: main names no quick check (its manifest's row *quick check*), so the stop hook let the reply end.");
   answer(root, dir, ids, command, runQuick(root, command), kept);
@@ -426,5 +447,5 @@ if (which) {
   try { raw = fs.readFileSync(0, "utf8"); input = JSON.parse(raw); } catch {}
   if (input !== null && typeof input === "object" && !Array.isArray(input)) HOOKS[which](input);
   else if (which === "stop") say(0, "Not run: the stop hook could not read what the tool passed it.");
-  else askOnce(marks(rootOf({})), ["input", which, raw], `The core's ${which} hook could not read what the tool passed it, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+  else { const root = rootOf({}); askOnce(marks(root), ["input", which, root, sessionOf({}), raw], `The core's ${which} hook could not read what the tool passed it, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`); }
 }

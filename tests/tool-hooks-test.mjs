@@ -96,6 +96,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.writeFileSync(own, "");
     const twice = [edit("SECURITY.md"), edit("SECURITY.md")];
     ok(twice.every(x => x.status === 2 && /could keep no mark/.test(x.stderr)), `${tool}: where no mark can be kept anywhere, a protected file's edit is refused every time, saying why`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+    const unnamed = () => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: {} });
+    const blind = [unnamed(), unnamed()];
+    ok(blind.every(x => x.status === 2 && /could keep no mark/.test(x.stderr)), `${tool}: and so is an edit that names no file`, blind.map(x => `${x.status} ${x.stderr}`).join(" / "));
     fs.rmSync(own);
     r = edit("SECURITY.md");
     ok(r.status === 2 && /is a protected file/.test(r.stderr) && fs.statSync(own).isDirectory(), `${tool}: the checkout's own git folder keeps the marks where nothing else can`, `${r.status} ${r.stderr}`);
@@ -103,6 +106,21 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     fs.rmSync(cache);
     fs.renameSync(`${cache}.aside`, cache);
     fs.chmodSync(shared, 0o700);
+    // (nor is a link in its place, never written through; nor, where the test can make one, a folder of another user's)
+    const linked = path.join(tmp, `linked-${id}`), before = fs.readdirSync(shared).length;
+    fs.renameSync(shared, `${shared}.aside`);
+    fs.mkdirSync(linked, { mode: 0o700 });
+    fs.symlinkSync(linked, shared);
+    r = edit("docs/threat-model.md");
+    ok(r.status === 2 && fs.readdirSync(linked).length === 0, `${tool}: a link in the folder of marks' place is never written through, and the guard still asks`, `${r.status} ${r.stderr}`);
+    fs.rmSync(shared);
+    fs.renameSync(`${shared}.aside`, shared);
+    if (process.getuid() === 0) {
+      fs.chownSync(shared, 65534, 65534);
+      r = edit("REVIEW.md");
+      ok(r.status === 2 && fs.readdirSync(shared).length === before, `${tool}: nor a folder another user owns`, `${r.status} ${r.stderr}`);
+      fs.chownSync(shared, 0, 0);
+    }
   }
   // the stop, now that the session edited: a failing check keeps the reply going, once for the same work
   r = stop();
@@ -115,7 +133,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "checkout", "-q", "--detach");
   r = stop(true);
   ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a detached head, a fork's read as data say, the quick check is never run`, `${r.status} ${r.stdout} ${r.stderr}`);
-  git(dir, "fetch", "-q", dir, "main:fork-head"); // (a head fetched into a branch, as a fork's pull request is read)
+  git(dir, "checkout", "-q", "-b", "scratch", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "a fork's work");
+  git(dir, "fetch", "-q", dir, "scratch:fork-head"); // (a head fetched into a branch, as a fork's pull request is read)
+  git(dir, "checkout", "-q", "--detach");
+  git(dir, "branch", "-q", "-D", "scratch");
   git(dir, "checkout", "-q", "fork-head");
   r = stop(true);
   ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a branch a fetch made, a fork's head say, the quick check is never run either`, `${r.status} ${r.stdout} ${r.stderr}`);
@@ -124,8 +146,18 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "config", "branch.pr-head.merge", "refs/pull/7/head");
   r = stop(true);
   ok(r.status === 0 && /Not run/.test(r.stdout), `${tool}: nor on one tracking a pull request's head`, `${r.status} ${r.stdout} ${r.stderr}`);
+  const made = [["mine", "fork-head"], ["tracks", "--track", "fork-head"], ["elsewhere", "main"]].map(([b, ...from]) => {
+    git(dir, "checkout", "-q", "-b", b, ...from);
+    if (b === "elsewhere") git(dir, "config", "branch.elsewhere.remote", "other");
+    return stop(true);
+  });
+  ok(made.every(x => x.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(x.stdout)), `${tool}: nor on a branch made from a fetched head, one tracking it, or one tracking another remote`, made.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
+  git(dir, "checkout", "-q", "-b", "own", "main");
+  git(dir, "commit", "-q", "-m", "the session's own", "--", "app.js");
+  r = stop();
+  ok(r.status === 2 && /the quick check failed/.test(r.stderr), `${tool}: while on a branch of its own with work not yet on main, it is run`, `${r.status} ${r.stdout} ${r.stderr}`);
   git(dir, "checkout", "-q", "main");
-  git(dir, "branch", "-q", "-D", "fork-head", "pr-head");
+  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own");
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   r = stop(true);
   ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
@@ -244,6 +276,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const nameless = { cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "AGENTS.md") } };
   const days = [run(t.edit, nameless), run(t.edit, nameless)];
   ok(days[0].status === 2 && days[1].status === 0, "where the tool names no session, a protected file is still asked once", days.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  const other = project("other");
+  r = raw(t.edit, "not json", { CLAUDE_PROJECT_DIR: other });
+  ok(r.status === 2, "an input it cannot read is asked once in each project, not once on the machine", `${r.status} ${r.stderr}`);
+  // (a path through a link is the file it opens: the project reached through one, or a link inside it to a rule file)
+  fs.symlinkSync(dir, path.join(tmp, "via-link"));
+  fs.symlinkSync("AGENTS.md", path.join(dir, "notes.md"));
+  const linked = [path.join(tmp, "via-link", "SECURITY.md"), path.join(dir, "notes.md")].map((file, n) => run(t.edit, { session_id: `${id}-link-${n}`, cwd: dir, tool_name: "Edit", tool_input: { file_path: file } }));
+  ok(/SECURITY\.md is a protected file/.test(linked[0].stderr) && /AGENTS\.md is a protected file/.test(linked[1].stderr), "an edit through a link is guarded as the file it reaches", linked.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.rmSync(path.join(dir, "notes.md"));
   r = run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(tmp, "elsewhere", "AGENTS.md") } });
   ok(r.status === 0 && !r.stderr, "a file outside the project is not the project's to guard", `${r.status} ${r.stderr}`);
   const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
@@ -253,6 +294,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
+  // (a diff git cannot give, its index broken, is refused once, then goes through)
+  const index = path.join(dir, ".git", "index");
+  fs.copyFileSync(index, `${index}.aside`);
+  fs.writeFileSync(index, "not an index");
+  const broken = [commit("git commit -m broken"), commit("git commit -m broken")];
+  ok(broken[0].status === 2 && /could not read what this commit adds/.test(broken[0].stderr) && broken[1].status === 0, "a commit whose diff cannot be read is refused once, then goes through", broken.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.renameSync(`${index}.aside`, index);
   if (process.platform !== "win32") {
     // (a pipe in the terms file's place never holds the hook: it is no file, so it is refused once, saying so)
     fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
@@ -272,6 +320,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = stop(false, { AGENT_CORE_QUICK_SECONDS: "1" });
   spawnSync("sleep", ["3"]);
   ok(r.status === 0 && /ran past 1 seconds/.test(r.stdout) && !fs.existsSync(path.join(dir, "LATE")), "one past its time lets it end, saying why, and nothing it started outlives it", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `kill -KILL $$` |\n");
+  change(5);
+  r = stop();
+  ok(r.status === 0 && /was ended by SIGKILL/.test(r.stdout), "one ended by a signal of its own lets it end, naming the signal, not the time", `${r.status} ${r.stdout} ${r.stderr}`);
   quick("| *quick check* | `date +%s%N > out.log; exit 1` |\n");
   r = stop();
   const again = stop(true);
