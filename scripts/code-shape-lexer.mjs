@@ -153,8 +153,8 @@ class Lexer {
   // TypeScript's postfix ! (`n! / 2`; one that leads, `!/a/.test(s)`, negates), a
   // keyword not taken as a member (`o.in / 2`), or the ) that closes a condition (`if (x) /a/.test(y)`). Given
   // `division`, a / where a value may stand before it is read as division: after a }, which ends a block or an object,
-  // a condition's ), or of, yield or await, which may be names; so that a reader that must miss nothing reads a file
-  // both ways.
+  // a condition's ), a > that may close TypeScript's type arguments, or of, yield or await, which may be names; so that
+  // a reader that must miss nothing reads a file both ways.
   regexHere() {
     const prev = this.prev;
     if (this.postfix() || (this.division && this.unsure())) return false;
@@ -186,7 +186,13 @@ class Lexer {
   member() { const before = this.out.at(-2); return before?.t === "punct" && before.v === "."; }
   unsure() {
     const prev = this.prev;
-    return !this.opened && ((prev?.t === "punct" && (prev.v === "}" || (prev.v === ")" && prev.condition))) || (prev?.t === "id" && MAYBE_NAMES.has(prev.v)));
+    return !this.opened && ((prev?.t === "punct" && (prev.v === "}" || (prev.v === ")" && prev.condition) || this.typeEnd())) || (prev?.t === "id" && MAYBE_NAMES.has(prev.v)));
+  }
+  // Whether the / follows a > that may close TypeScript's type arguments (`n<number> / 2`), which a value stands
+  // before; never the > of an arrow, `=>`, after which only a regular expression may stand.
+  typeEnd() {
+    const before = this.out.at(-2);
+    return this.prev.v === ">" && !(before?.t === "punct" && before.v === "=" && before.at === this.prev.at - 1);
   }
 
   // Where a scan from each place ends, out of a class and in one ([0] and [1]): at the / that closes it, or -1; made
