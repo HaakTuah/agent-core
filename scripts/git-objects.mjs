@@ -180,7 +180,8 @@ export function ignoredAt(root, file) {
     const cwd = path.resolve(root), reply = ask(ignoreKey(root), ["check-ignore", "--stdin", "-z", "-v", "-n"], file, false, { cwd, ignore: true });
     if (!reply.failed) return reply.ignored;
   }
-  try { gitExec(["check-ignore", "-q", "--", file], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
+  // (a repository the entry refuses is no answer, so its refusal is thrown on)
+  try { gitExec(["check-ignore", "-q", "--", file], { cwd: root, stdio: "ignore" }); return true; } catch (e) { if (e.refused) throw e; return false; }
 }
 
 // Stop the process ignoredAt() runs in the working tree at `root`, and wait until it has: the next reader there reads the

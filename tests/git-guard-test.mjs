@@ -220,6 +220,11 @@ ok(fs.existsSync(path.join(sub, ".git", "modules", "s", "config")) && kept.ranBa
   "and so is one whose submodule's repository is kept under the repository's own .git", kept.r.stdout + kept.r.stderr);
 const allowedSub = viaEntry(`for (const c of [["status"], ["diff"], ["show"], ["log", "-p", "-1"]]) e.gitExec(c, { stdio: "ignore" }); console.log("ran")`, sub);
 ok(/^ran/mu.test(allowedSub.stdout), "where no submodule's settings name a program, git runs", allowedSub.stdout + allowedSub.stderr);
+// (a look that could not start, its folder not made yet, is not kept: the folder, made later with a setting outside the
+// list, is refused)
+const later = path.join(tmp, "later");
+const madeLater = viaEntry(`const { spawnSync } = await import("node:child_process"), fs = await import("node:fs"); for (const made of [false, true]) { if (made) { spawnSync("git", ["init", "-q", ${JSON.stringify(later)}]); fs.appendFileSync(${JSON.stringify(path.join(later, ".git", "config"))}, "[filter \\"x\\"]\\n\\tclean = x\\n"); } try { e.gitExec(["status"], { cwd: ${JSON.stringify(later)}, stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused ?? err.code); } }`, tmp);
+ok(madeLater.stdout.trim() === "ENOENT\ntrue", "a folder looked at before it was made is looked at again once it is", madeLater.stdout + madeLater.stderr);
 // (a remote's address that names a program of git's for it, "<x>::", is refused; git's local transport still works)
 const helper = viaEntry(`for (const remote of ["x::y", ${JSON.stringify(repo)}]) console.log(e.gitSync(["ls-remote", remote], { encoding: "utf8" }).stderr.trim() || "listed")`, tmp);
 ok(/^fatal: transport 'x' not allowed\nlisted$/mu.test(helper.stdout.trim()), "a remote's address that names a program of git's for it is refused, a local one listed", helper.stdout + helper.stderr);

@@ -32,22 +32,22 @@ let filling = false;
 // (the repository's own settings, looked at with the same options and environment the call runs with, again where a
 // variable of git's differs (the settings the caller gives, an include among them, or where git is pointed), and within the
 // caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
-// later call looks again; the time it took is taken from the call's. A call that may fill a submodule makes every
+// later call looks again, as one that could not start (no such folder yet) is not; the time it took is taken from the call's. A call that may fill a submodule makes every
 // folder be looked at again.)
 function look(leading, cwd, env, { timeout, killSignal } = {}) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, Object.entries(env).filter(([name]) => /^GIT_/iu.test(name)).sort()]);
-  let said = looked.get(key), timedOut = false;
+  let said = looked.get(key), unsure = false;
   if (said === undefined) {
     const end = timeout > 0 ? Date.now() + timeout : 0;
     const run = (args, at, withEnv) => {
       const r = spawnSync("git", args, { cwd: at, env: withEnv, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], ...end ? { timeout: Math.max(1, end - Date.now()), killSignal } : {} });
-      if (r.error?.code === "ETIMEDOUT") timedOut = true;
+      if (r.error?.code === "ETIMEDOUT" || r.error?.code === "ENOENT") unsure = true;
       return r;
     };
     said = settingsSaid(leading, path.resolve(cwd ?? "."), env, run, new Set());
     // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen)
     if (said) console.error(`FAIL ${said}`);
-    if (!timedOut) looked.set(key, said);
+    if (!unsure) looked.set(key, said);
   }
   if (said) throw Object.assign(new Error(said), { refused: true });
 }
@@ -57,8 +57,8 @@ function look(leading, cwd, env, { timeout, killSignal } = {}) {
 // add, a stash, a checkout), whatever git's own settings say, since a submodule's .gitmodules entry stands over them,
 // and where its command line cannot say otherwise (an add); each read by git's own parser, as git started there would read it,
 // with only the settings the call gives on the command line and none of git's variables that point elsewhere, which
-// git drops as it enters one. A folder with no work tree has none; a list of the index that fails refuses, as a failed
-// look does.)
+// git drops as it enters one. A folder with no work tree, or an index git cannot read, has none; a list of the index
+// cut short refuses, as a failed look does.)
 function settingsSaid(leading, at, env, run, seen, within) {
   const said = stopped(run([...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], at, env), at, within);
   if (said) return said;
@@ -81,7 +81,9 @@ function filled(leading, at, env, run, within) {
   const top = run([...leading, "rev-parse", "--show-toplevel"], at, env);
   if (top.error?.code === "ENOENT" || (!top.error && top.status !== 0)) return { dirs: [] };
   const index = top.error ? top : run([...leading, "ls-files", "--stage", "-z", "--full-name", "--", ":/"], at, env);
-  if (index.error || index.status !== 0) return { refused: `git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.status ?? index.signal}`}). Mend: mend what git says when run there, then run this again` };
+  // (an index git cannot read names no submodule for it to enter; a listing cut short refuses)
+  if (!index.error && !index.signal && index.status !== 0) return { dirs: [] };
+  if (index.error || index.signal) return { refused: `git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.signal}`}). Mend: mend what git says when run there, then run this again` };
   const root = path.resolve(at, top.stdout.trim());
   return { dirs: index.stdout.split("\0").map(entry => /^160000 \S+ \d\t(.+)$/su.exec(entry)?.[1]).filter(Boolean).map(sub => path.join(root, sub)).filter(dir => fs.existsSync(path.join(dir, ".git"))) };
 }
