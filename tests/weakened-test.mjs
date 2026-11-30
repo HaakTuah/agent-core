@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
-import { ASSERT, LINE, SKIP, baseOf, changedMend, testsChanged, weakened } from "../scripts/weakened.mjs";
+import { ASSERT, LINE, SKIP, baseOf, changedMend, testFiles, testsChanged, weakened } from "../scripts/weakened.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -109,6 +109,13 @@ git("checkout", "-q", "main"); git("update-ref", "-d", "refs/remotes/origin/main
 ok(baseOf(tmp) === git("rev-parse", "HEAD^1").trim(), "where origin/main cannot be read, a merge commit is read against its first parent, the base");
 const read = testsChanged(tmp, baseOf(tmp));
 ok(read?.map(f => f.file).sort().join() === `test/${odd}.test.mjs,test/sum.test.mjs` && read.every(f => f.asserts.length === 1 && f.weaker), "a merge commit is read against its base: the tests the base's config names, never a file outside them, not as the pull request's own config would have it, a name git would quote read as its own, and as text whatever the pull request's attributes say", JSON.stringify(read));
+git("checkout", "-q", "-b", "gone"); put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: ["test/"] })); git("commit", "-q", "-am", "tests named again");
+git("rm", "-q", "test/sum.test.mjs"); put(`test/${odd}.test.mjs`, "assert.equal(3, 3);\n"); git("commit", "-q", "-am", "a test deleted, another changed");
+ok(testFiles(tmp, "HEAD^1").sort().join() === `test/${odd}.test.mjs,test/sum.test.mjs` && testFiles(tmp, "HEAD^1", { kept: true }).join() === `test/${odd}.test.mjs`,
+  "the test files a change touches include one it deletes, and with kept leave it out (a bug's test, #308)", JSON.stringify(testFiles(tmp, "HEAD^1", { kept: true })));
+git("rm", "-q", `test/${odd}.test.mjs`); git("commit", "-q", "-m", "the other deleted too");
+ok(Array.isArray(testFiles(tmp, "HEAD^1", { kept: true })) && testFiles(tmp, "HEAD^1", { kept: true }).length === 0, "a change that only deletes tests has none kept");
+git("checkout", "-q", "main");
 git("checkout", "-q", "-b", "untested");
 put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: [] })); git("commit", "-q", "-am", "no tests named");
 put("test/sum.test.mjs", ""); git("commit", "-q", "-am", "a test emptied");

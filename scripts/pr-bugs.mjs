@@ -1,9 +1,9 @@
 // What a pull request that mends a bug says (tasks/bugs.md; #308): of one whose description closes an issue labelled
 // `bug` ("Fixes #n"), the lines CAUSE and SIBLINGS, each on a line of its own with words after it; a test file it
-// changes, as the *shape check*'s config names them (weakened.mjs's testFiles), or the line NO_TEST; and the heading
-// THROUGH. An issue it cannot read is asked nothing and named, as done-when.mjs does of a feature's. It reads that the
-// lines are there, never whether they are true: that stays with the reviews. pr-description.mjs, beside this file,
-// says what the check asks as a whole, runs this one and exports what it holds.
+// adds or changes, as the *shape check*'s config names them (weakened.mjs's testFiles, a deleted one not counted), or
+// the line NO_TEST; and the heading THROUGH. An issue it cannot read is asked nothing and named, as done-when.mjs does
+// of a feature's. It reads that the lines are there, never whether they are true: that stays with the reviews.
+// pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { closes, headingOf, shown } from "./done-when.mjs";
 
 export const KIND = "bug", CAUSE = "Cause:", SIBLINGS = "Siblings:", NO_TEST = "No test:", THROUGH = "What let it through";

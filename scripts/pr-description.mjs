@@ -187,7 +187,8 @@ if (guard(import.meta.url)) {
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
-    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) ? queueAt(process.cwd(), at) : null;
+    const bugsAsked = created >= BUGS_SINCE && Boolean(then?.includes("export const BUGS_SINCE"));
+    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugsAsked ? queueAt(process.cwd(), at) : null;
     // (one read of each item for both checks, so that a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : undefined, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
@@ -207,8 +208,9 @@ if (guard(import.meta.url)) {
       if (plan.mends.length) mends.push(...plan.mends);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
-    if (created >= BUGS_SINCE && then?.includes("export const BUGS_SINCE")) {
-      const bug = bugMends({ body: process.env.PR_BODY, read, tested: testFiles(process.cwd()) });
+    if (bugsAsked && queue && !takesIt(queue.manifest, at, "bugs.md")) console.log("ok   the lines of a bug's mend are not asked here: the manifest leaves bugs.md out");
+    else if (bugsAsked) {
+      const bug = bugMends({ body: process.env.PR_BODY, read, tested: testFiles(process.cwd(), "HEAD^1", { kept: true }) });
       for (const note of bug.notes) console.log(`ok   ${note}`);
       if (bug.mends.length) mends.push(...bug.mends);
       else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");

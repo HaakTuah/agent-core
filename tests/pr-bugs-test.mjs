@@ -3,6 +3,7 @@
 //
 //   node tests/pr-bugs-test.mjs
 import { bugMends, said, MOST } from "../scripts/pr-bugs.mjs";
+import { takesIt } from "../scripts/done-when.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -29,6 +30,8 @@ ok(run("Fixes #3, fixes #4").mends.length === 0 && run("Fixes #3, fixes #4").not
 ok(run("Fixes #2, fixes #1").bugs.join() === "#1", "of several, the bug among them is asked");
 ok(run("Refs #1").mends.length === 0, "an issue named but not closed asks nothing");
 ok(said("Cause:x", "Cause:") && said("  1. Cause: y", "Cause:") && !said("The Cause: y", "Cause:"), "a line opens with its mark, after a list's marker or none");
+ok(!takesIt("Floor: whole. Modules: `a.md`.\nNot taken: `bugs.md` (no bugs filed here).\n", "core/", "bugs.md") && takesIt("Floor: whole. Modules: all.\n", "core/", "bugs.md"),
+  "a project whose manifest leaves bugs.md out is asked none of its lines, as the description check reads it; one that takes every module is");
 const many = Array.from({ length: MOST + 1 }, (_, i) => `Fixes #${i + 10}`).concat("Fixes #1").join("\n");
 ok(run(many).bugs.length === 0 && run(many).notes.some(n => n.includes(`first ${MOST}`)), `no more than ${MOST} issues are read, and the rest are named as not read`);
 

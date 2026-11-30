@@ -91,9 +91,9 @@ export function baseOf(dir = ".", ref = null) {
 }
 
 // The test files, as the *shape check*'s config at the commit `base` names them, that the pull request in the checkout
-// at `dir` changes against `base`, by their names; null where it cannot be read (no base, no config at the base, or one
-// that names no tests).
-export function testFiles(dir = ".", base = "HEAD^1") {
+// at `dir` changes against `base`, by their names; with `kept`, only those still there, a deleted one left out; null where
+// it cannot be read (no base, no config at the base, or one that names no tests).
+export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
   if (typeof base !== "string" || !base || base.startsWith("-")) return null;
   const git = gitIn(dir);
   const manifest = git("show", `${base}:core-manifest.md`) ?? git("show", `${base}:AGENTS.md`);
@@ -105,7 +105,7 @@ export function testFiles(dir = ".", base = "HEAD^1") {
   if (!tests.length) return null;
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
   // quote, and no attribute a pull request sets, keeps a line from its own file)
-  const names = git("diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--", ...tests);
+  const names = git("diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
   return names === null ? null : names.split("\0").filter(Boolean);
 }
 

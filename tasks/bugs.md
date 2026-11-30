@@ -18,7 +18,7 @@ of them.
   writes on the line `No test:` why none can be written and what it ran instead. It does not mean a change made before
   the bug is shown, however plain it looks, nor a test of the reported case alone. Reason: a fix not seen to fail first
   may mend nothing, and models lean on making the failing case pass, with values written in for the inputs under test.
-  Held, in part, by the description check, where the pull request changes no test the *shape check*'s config names; that
+  Held, in part, by the description check, where the pull request adds or changes no test the *shape check*'s config names; that
   the test fails on the starting commit, by nothing yet; the neighbours, by the reviews and the strength of the tests on
   the lines changed (`tasks/code-shape.md`).
 - **A bug is mended at its cause** (#308, point 3). By default the builder says on the line `Cause:`, in a line or two,
