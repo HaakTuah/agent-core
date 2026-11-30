@@ -392,8 +392,16 @@ function madeHere(root, branch) {
   return Boolean(first) && !/^fetch\b|FETCH_HEAD|pull\//u.test(first);
 }
 
-// Whether what is checked out is the session's own work: a branch made here, whose first commit not on main no branch
-// holds that was not (one of another remote's, or one a fetch made: a branch made from a fork's head, say).
+// Whether a ref of origin's is one of its branches: a fetch mapping of origin's from refs/heads/ names it, and none from
+// anything else (a pull request's head fetched under origin, +refs/pull/*/head:refs/remotes/origin/pr/*, say).
+function originBranch(root, ref) {
+  const maps = (git(root, ["config", "--get-all", "remote.origin.fetch"]).stdout ?? "").split("\n").map(l => /^\+?([^:]+):(.+)$/u.exec(l.trim())).filter(Boolean);
+  const under = dst => dst.endsWith("*") ? ref.startsWith(dst.slice(0, -1)) : ref === dst;
+  return maps.some(([, src, dst]) => src.startsWith("refs/heads/") && under(dst)) && !maps.some(([, src, dst]) => !src.startsWith("refs/heads/") && under(dst));
+}
+
+// Whether what is checked out is the session's own work: a branch made here, whose first commit not on main no ref
+// holds that is not (another remote's or origin's not of its branches, or a branch a fetch made: a fork's head, say).
 function ownWork(root) {
   const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
   if (head.status !== 0) return false;
@@ -402,7 +410,7 @@ function ownWork(root) {
   const first = (git(root, ["rev-list", "--reverse", "refs/remotes/origin/main..HEAD"]).stdout ?? "").split("\n")[0];
   if (!first) return true;
   const holders = (git(root, ["for-each-ref", "--contains", first, "--format=%(refname)", "refs/heads", "refs/remotes"]).stdout ?? "").split("\n").filter(Boolean);
-  return holders.every(ref => ref.startsWith("refs/remotes/") ? ref.startsWith("refs/remotes/origin/") : madeHere(root, ref.slice("refs/heads/".length)));
+  return holders.every(ref => ref.startsWith("refs/remotes/") ? originBranch(root, ref) : madeHere(root, ref.slice("refs/heads/".length)));
 }
 
 // The quick check run in the project's root, in a process group of its own, which goes once the check ends, so nothing
