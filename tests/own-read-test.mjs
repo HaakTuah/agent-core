@@ -38,6 +38,9 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   ok(own("dir") === null && code(() => readOwn(at("dir"), { root: top })) === "ENOTOWN", "the wrong type: a folder is not read");
   ok(own("none.md") === null && code(() => readOwn(at("none.md"), { root: top })) === "ENOENT" && code(() => readOwn(null)) === "ENOTOWN" && ownText(42) === null,
     "nothing at all: a file not there throws ENOENT, as fs.readFileSync does, and what is no path is not read");
+  const unlooked = at(`${"n".repeat(300)}.md`);
+  ok(code(() => readOwn(unlooked, { root: top })) === "ENOTOWN" && /cannot be looked at \(ENAMETOOLONG\)/u.test(String((() => { try { readOwn(unlooked, { root: top }); } catch (e) { return e.message; } })())),
+    "a path that cannot be looked at, otherwise than by standing nowhere, is not read and says why, never taken for missing");
   ok(ownText(path.join(away, "b.md"), { root: top }) === null && ownText(`${top}/../${path.basename(away)}/b.md`, { root: top }) === null,
     "a file path out of the folder, named outright or by `..`, is not read");
   ok(/is no regular file inside the folder .* Mend: /u.test((() => { try { readOwn(at("dir"), { root: top }); } catch (e) { return e.message; } })()),

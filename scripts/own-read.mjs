@@ -55,8 +55,11 @@ function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, 
   const missing = { value: null, code: "ENOENT", why: "is not there" };
   if (typeof file !== "string" && !(file instanceof URL)) return { value: null, code: "ENOTOWN", why: "is no path" };
   const at = file instanceof URL ? fileURLToPath(file) : file;
-  const standing = (() => { try { fs.lstatSync(at); return true; } catch { return false; } })();
-  if (!standing) return missing;
+  // (only a path where nothing stands is missing; one that cannot be looked at, a folder on its way not searchable,
+  // is not read, and says why)
+  const failed = (() => { try { fs.lstatSync(at); return null; } catch (e) { return e.code ?? "an error"; } })();
+  if (failed === "ENOENT") return missing;
+  if (failed) return { value: null, code: "ENOTOWN", why: `cannot be looked at (${failed}), so it is not read. Mend: let this user read each folder on its way, and name it by a path the system takes` };
   if (leadsOut(root, at)) return { value: null, code: "ENOTOWN", why: NOT_OWN };
   const value = regular(at, { root, linked, bound, head, tail, single });
   if (value === null) return { value: null, code: "ENOTOWN", why: NOT_OWN };
