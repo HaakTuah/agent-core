@@ -1,4 +1,4 @@
 {
   "rule": "roles/shared/review-guidelines.md: For every reviewer",
-  "behind": [36, 255, "#307"]
+  "behind": [36, 255, "#307", "#308"]
 }
