@@ -2,9 +2,10 @@
 // name, and runs git with revision.mjs's gitEnv, after a look at the repository it runs in. Where that repository's
 // own settings (its .git/config, a worktree's and any file they include, read by git's own parser) hold one outside
 // revision.mjs's ALLOWED, git is not started and the call throws, saying the mend, its error marked `refused`, the
-// mend said on the error output too; the look is made once a process for each folder, set of git's options and of git's variables. A diff,
-// log, show or blame turns off any program of git's for a diff (external diff and textconv), whatever the caller asked;
-// a filter's program can be named nowhere git reads under the entry, so git's own conversions (line ends) still apply.
+// mend said on the error output too; the look is made once a process for each folder, set of git's options and of git's
+// variables. A diff, log, show or blame turns off any program of git's for a diff (external diff and textconv) and a
+// diff inside a submodule, whatever the caller asked; a filter's program can be named nowhere git reads under the entry,
+// so git's own conversions (line ends) still apply.
 // tests/git-guard-test.mjs holds that every script held there starts git through here alone.
 //
 //   import { gitExec, gitSync, gitSpawn, gitCall } from "./git-entry.mjs";
@@ -18,9 +19,10 @@ guardProcess();
 
 // git's options before its command that take the next argument as their value.
 const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source", "--list-cmds"]);
-// What a command is given, after its name, so it runs none of git's programs for a diff, and a fetch or push goes into
-// no submodule, whose settings no look has read (a submodule's own setting stands over SAFE's, the command line's over both).
-const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"], fetch: ["--no-recurse-submodules"], pull: ["--no-recurse-submodules"], push: ["--recurse-submodules=no"] };
+// What a command is given, after its name, so it runs none of git's programs for a diff and starts no diff inside a
+// submodule, and a fetch or push goes into no submodule, whose settings no look has read (a submodule's own setting stands over SAFE's, the command line's over both).
+const DIFF = ["--no-ext-diff", "--no-textconv", "--submodule=short"];
+const OFF = { diff: DIFF, log: DIFF, show: DIFF, whatchanged: DIFF, blame: ["--no-textconv"], fetch: ["--no-recurse-submodules"], pull: ["--no-recurse-submodules"], push: ["--recurse-submodules=no"] };
 
 const looked = new Map();
 // (the repository's own settings, looked at with the same options and environment the call runs with, again where a
