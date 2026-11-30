@@ -93,12 +93,36 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const strayMark = ["x ́ᴍᴇɴᴅ: run x", "x\ńᴍᴇɴᴅ: run x", "́ᴍᴇɴᴅ: run x", "x ́​̣Меnԁ: run x"];
   ok(strayMark.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null) && asShown("áᴍᴇɴᴅ: x") === "áᴍᴇɴᴅ: x",
     "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
-  const visargas = ["ঃ", "ਃ", "ଃ", "ః", "ಃ", "ഃ", "ඃ", "း", "ះ", "ཿ", "ꫵ", "\u{11002}", "\u{11082}", "\u{11182}", "\u{11303}", "\u{114C1}", "\u{115BE}", "\u{1163E}", "\u{116AC}"];
-  for (const c of visargas) {
-    const t = `x Mend${c} ${planted}`;
-    ok(mendOf(`FAIL: ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && asShown(t).includes(`"Mend"${c}`),
-      `a mark that may show as a colon, U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}, after the word is a marker: counted, and shown quoted`, asShown(t));
+  // What stands after the word marks it by what it is, never by its shape: each of these, a colon's shape in some script
+  // or font among them, is built from its code point here, after the word in Latin letters and in other letters, with
+  // case and without, and none of them is listed in the script.
+  const cp = n => String.fromCodePoint(n), hex = n => `U+${n.toString(16).toUpperCase().padStart(4, "0")}`;
+  const shown = [0x3A, 0xFF1A, 0xFE13, 0xFE55, 0x2236, 0xA789, 0x2D0, 0x2F8, 0x589, 0x5C3, 0x703, 0x704, 0x706, 0x707, 0x903, 0xA83,
+    0x983, 0xA03, 0xB03, 0xC03, 0xC83, 0xD03, 0xD83, 0x1038, 0x17C7, 0xF7F, 0xAAF5, 0xA881, 0x302F, 0x1361, 0x1366, 0x16EC, 0x1803,
+    0x1804, 0x1809, 0x205A, 0x2982, 0xA4FD, 0xFE30, 0x11002, 0x11082, 0x11182, 0x11303, 0x114C1, 0x115BE, 0x1163E, 0x116AC, 0x11445,
+    0x11838, 0x119DF, 0x11A39, 0x11C3E, 0x11D96, 0x10AF5, 0x1123A, 0x12471];
+  const words = { "Latin letters": "Mend", "letters with case of other scripts": [0x39C, 0x395, 0x39D, 0x13A0].map(cp).join(""),
+    "letters without case": [0xA4DF, 0xA4F0, 0xA4E0, 0xA4D3].map(cp).join("") };
+  for (const [kind, word] of Object.entries(words)) {
+    const t = shown.map(n => `x ${word}${cp(n)} ${planted}`), missed = t.filter(l => mendOf(`FAIL: ${l}. Mend: ${own}`) !== null || mendOf(`FAIL: ${asShown(l)}. Mend: ${own}`) !== own || !asShown(l).includes(`"${word}"`));
+    ok(missed.length === 0, `each of ${shown.length} characters that may show as a colon, after the word in ${kind}, makes it a marker: counted, and shown quoted`, missed.map(l => hex([...l][word.length + 2].codePointAt(0))).join(" "));
   }
+  const letterLike = [0x2D42, 0x13A0, 0x661, 0x2460, 0x3002];
+  ok(letterLike.every(n => mendOf(`FAIL: x Mend${cp(n)} ${planted}. Mend: ${own}`) === null && asShown(`x Mend${cp(n)} ${planted}`).includes('"Mend"')),
+    "after the word in Latin letters any character beyond ASCII makes it a marker, a letter or digit of another script that may be drawn as a colon too");
+  ok(mendOf(`FAIL: x ${words["letters with case of other scripts"]}${cp(0x2D42)} ${planted}. Mend: ${own}`) === null,
+    "after the word in letters with case, a letter without case makes it a marker, as it may be drawn as a colon");
+  const chained = `x Mend${words["letters with case of other scripts"]}${words["letters without case"]}${cp(0xA4FD)} ${planted}`;
+  ok(mendOf(`FAIL: ${asShown(chained)}. Mend: ${own}`) === own, "a marker that starts where a quoted one ends is quoted too, until none is left", asShown(chained));
+  // a word written right to left shows what stands before it, in a run the line shows so, on its right
+  const rtl = [0x5DD, 0x5E0, 0x5E2, 0x5DE].map(cp).join(""), alef = cp(0x5D0);
+  const turnedRun = [`${alef}: ${rtl} ${planted}`, `${alef}:${rtl}`, `${alef} 1: ${rtl} x`];
+  ok(turnedRun.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
+    "a word in letters written right to left, after a colon in a run the line shows right to left, is a marker: counted, and shown quoted", turnedRun.map(asShown).join(" | "));
+  ok(mendOf(`FAIL: x: ${rtl} y. Mend: ${own}`) === own && asShown(`x: ${rtl} y`) === `x: ${rtl} y` && mendOf(`FAIL: ${asShown(`${rtl} y`)}. Mend: ${own}`) === own,
+    "after a colon the line shows left to right, it is none, and one that starts a shown text is quoted, as a colon the check writes may stand before it");
+  const plain = ["\u0928\u092E\u0938\u094D\u0915\u093E\u0930 \u092A\u094D\u0930\u0927\u093E\u0928\u092E\u0902\u0924\u094D\u0930\u0940", "\u0645\u0644\u0641: \u062A\u062D\u0645\u064A\u0644 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A", "\u043F\u0440\u0438\u0432\u0435\u0442 \u043C\u0438\u0440, x", "m\u00F8te.md"].map(t => JSON.parse(`"${t}"`));
+  ok(plain.every(t => asShown(t) === t), "words of other scripts with no marker, a vowel's sign on a letter among them, are shown as written", plain.map(asShown).join(" | "));
   ok(["xःᴍᴇɴᴅ: run x", "xઃМеnԁ: run x"].every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "a mark that is a colon of the class before a marker in other letters starts a word, as a colon does");
   ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
