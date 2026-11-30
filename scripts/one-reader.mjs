@@ -116,9 +116,14 @@ const isLoad = t => t?.t === "id" && LOADS.has(t.v);
 // (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes, by
 // `from`, for its effect alone (`import "<a>.json"`) or as the first of a load's arguments)
 function json(toks, i) {
-  const from = isId(toks[i - 1], "from") || isId(toks[i - 1], "import"), first = isP(toks[i - 1], "(") && toks[i - 2]?.t === "id" && LOADS.has(toks[i - 2].v);
+  // (a load's first argument, wrapped in parentheses of its own or not, the load called by `?.(` or wrapped too)
+  let k = i - 1;
+  while (isP(toks[k], "(")) k--;
+  const from = isId(toks[i - 1], "from") || isId(toks[i - 1], "import"), first = k < i - 1 && callee(toks, k);
   if (!from && !first) return false;
-  if (first && isP(toks[i + 1], ",")) return true;
+  let after = i + 1;
+  for (let wrapped = i - 2 - k; wrapped > 0 && isP(toks[after], ")"); wrapped--) after++;
+  if (first && isP(toks[after], ",")) return true;
   return JSON_FILE.test(toks[i].v) || (from && (isId(toks[i + 1], "with") || isId(toks[i + 1], "assert")));
 }
 // (the reads where the module's name stands as a string at `i`: none where it is imported or listed, but the bindings
