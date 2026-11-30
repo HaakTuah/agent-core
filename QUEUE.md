@@ -89,7 +89,6 @@ They read and change no rule.
 | --- | --- | --- |
 | #1490 | the owner | |
 | #278 | builder | a project's choice record first naming a Cargo dependency that ships |
-| #400 | a session of Kiro | a session of Kiro, which no session here can start |
 | #315 | the owner | the count of its point 3, which the orchestrator posts on it before the release |
 | #163, #187 | the owner | on hold |
 | #188, #189 | the owner | on hold, after #187 |
