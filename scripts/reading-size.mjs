@@ -120,12 +120,12 @@ const regularOwn = f => { try { const st = fs.lstatSync(f); return st.isFile() &
 const big = [...tracked].filter(f => !skip.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split
   && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split);
 // The reports ("reports" in the config): each file of those paths past the split mark, by its size, against the baseline.
-const WRITE = process.argv.includes("--write-reports"), up = f => f.split(path.sep).join("/");
+const WRITE = process.argv.slice(3).includes("--write-reports"), up = f => f.split(path.sep).join("/");
 const BASELINE = up(path.relative(real(process.cwd()), path.join(path.dirname(MARKS_AT), "reports-baseline.json")));
 const WRITER = `node ${up(path.relative(process.cwd(), fileURLToPath(import.meta.url)))} ${MARKS} --write-reports`;
 const formed = b => obj(b) && nums(b.listed), sizes = Object.create(null); // (report to size, past the mark)
 const own = (o, k) => Object.hasOwn(o, k);
-let listed = null, there = false; // (the baseline's list, null where none stands; whether its file does)
+let reportNotes = 0, listed = null, there = false; // (the baseline's list, null where none stands; whether its file does)
 if (!marks.reports) {
   if (WRITE) { console.error(`FAIL: --write-reports needs "reports" in ${MARKS}. Mend: list the paths of the project's reports there, or leave the flag out`); process.exit(1); }
 } else {
@@ -139,7 +139,7 @@ if (!marks.reports) {
     let b;
     try { b = fs.lstatSync(BASELINE).isFile() && !leadsOut(".", BASELINE) ? parseBounded(regularText(BASELINE, { bound: 1 << 26 }) ?? "") : undefined; } catch { b = undefined; }
     if (formed(b)) listed = b.listed;
-    else fail.push(`${BASELINE} is no plain file of the project's own holding { "listed": { "<a report>": <its bytes> } }. Mend: take it back (git checkout origin/main -- ${BASELINE}), or write it again with ${WRITER}`);
+    else fail.push(`${BASELINE} is no plain file of the project's own holding { "listed": { "<a report>": <its bytes> } }. Mend: take it back (git checkout origin/main -- ${BASELINE}), or delete it and write it again with ${WRITER}`);
   }
   if (WRITE) {
     if (fail.length > earlier) { for (const x of fail.slice(earlier)) console.error(asText(`FAIL: ${x}`)); process.exit(1); }
@@ -147,10 +147,11 @@ if (!marks.reports) {
     for (const f of Object.keys(sizes)) if (listed === null) next[f] = sizes[f]; else if (own(listed, f)) next[f] = Math.min(listed[f], sizes[f]);
     try { fs.mkdirSync(path.dirname(BASELINE), { recursive: true }); fs.writeFileSync(BASELINE, `${JSON.stringify({ listed: next }, null, 2)}\n`); }
     catch (e) { console.error(`FAIL: ${logged(`${BASELINE} could not be written (${e.code ?? String(e.message).split("\n")[0]})`)}. Mend: make it a file of the project's own that can be written`); process.exit(1); }
-    console.log(asText(`ok   ${BASELINE}: ${Object.keys(next).length} reports listed${listed === null ? ", the first baseline" : ""}`));
+    console.log(asText(`ok   ${BASELINE}: ${Object.keys(next).length} report(s) listed${listed === null ? ", the first baseline" : ""}`));
     process.exit(0);
   }
   if (listed === null && !fail.length) {
+    reportNotes = notes.length;
     for (const f of Object.keys(sizes).slice(0, 5)) notes.push(`${f} is ${sizes[f]} bytes, past the ${mark}, and ${BASELINE} is not there yet, which fails nothing. Mend: write it with ${WRITER} and commit it`);
     if (Object.keys(sizes).length > 5) notes.push(`${Object.keys(sizes).length - 5} more reports are past it`);
   } else if (listed !== null) {
@@ -159,14 +160,13 @@ if (!marks.reports) {
       else if (n > listed[f]) fail.push(`${f} is ${n} bytes, past the ${listed[f]} the baseline holds. Mend: make it smaller than that, moving what was added to another report`);
       else if (n < listed[f]) fail.push(`${f} has shrunk to ${n} bytes. Mend: lower its size in ${BASELINE} with ${WRITER}`);
     }
-    for (const f of Object.keys(listed)) if (!own(sizes, f)) fail.push(`${f} is listed in ${BASELINE} but is ${tracked.has(f) ? `not past ${marks.split} bytes now` : "no tracked file"}. Mend: take it out of the baseline with ${WRITER}`);
+    for (const f of Object.keys(listed)) if (!own(sizes, f)) fail.push(`${f} is listed in ${BASELINE} but is ${tracked.has(f) ? `no report past ${marks.split} bytes now` : "no tracked file"}. Mend: take it out of the baseline with ${WRITER}`);
   }
 }
 let base = process.env.SIZES_BASE;
 if (!base) try { base = git(["merge-base", "origin/main", "HEAD"]).trim(); } catch { base = ""; }
 if (base) {
-  // (a submodule's files show here only as its path: a file of a library that carries the core, changed when the pull
-  // request moves the library, is not seen as changed, which leaves its split mark unheld, as before such files were read)
+  // (a submodule's files show here only as its path: one changed by moving the library is not seen as changed)
   let changed;
   try { changed = new Set(git(["diff", "--name-only", base]).split("\n")); } catch (e) { if (e.code === "ENOBUFS") { console.error("FAIL: git could not read the changed paths: more than the 256 MB the check reads. Mend: split the pull request, or bring its branch up to date with the default branch, then run this again"); process.exit(1); } console.error(`FAIL: ${base} is not a commit here. Mend: fetch it (git fetch origin ${base}), or set SIZES_BASE to the pull request's base`); process.exit(1); }
   // (the base's own lines of "past", where its config can be read there: a line the base did not hold is this PR's)
@@ -176,7 +176,7 @@ if (base) {
   if (marks.reports && (listed || !there)) {
     let was = null;
     try { const b = JSON.parse(git(["show", `${base}:${BASELINE}`])); if (formed(b)) was = b.listed; } catch { /* (none on the base: this PR's first) */ }
-    if (was && !listed) fail.push(`${BASELINE} is not there, and the base's lists ${Object.keys(was).length} reports. Mend: take it back (git checkout ${base} -- ${BASELINE}); it is never deleted`);
+    if (was && !listed) { fail.push(`${BASELINE} is not there, and the base's lists ${Object.keys(was).length} report(s). Mend: take it back (git checkout ${base} -- ${BASELINE}); it is never deleted`); notes.splice(reportNotes); }
     else if (was) for (const [f, n] of Object.entries(listed)) {
       if (!Object.hasOwn(was, f)) fail.push(`${BASELINE} lists ${f}, which the base's baseline does not. Mend: take it out, and make the report smaller`);
       else if (n > was[f]) fail.push(`${BASELINE} lists ${f} at ${n} bytes, past the ${was[f]} the base's baseline holds. Mend: put it back at ${was[f]} or lower`);
