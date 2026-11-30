@@ -28,11 +28,12 @@ const { ok, done } = tally();
     "f.mjs": `import fs from "node:fs";\nawait fs.promises.readFile("x");`,
     "g.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x", "r");`,
     "h.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x");`,
+    "j.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x", fs.constants.O_RDWR | fs.constants.O_WRONLY);`,
     "deep/i.js": `require("fs").createReadStream("x");`,
   };
   const passes = {
     "own-read.mjs": `import fs from "node:fs";\nfs.readFileSync("x");`,
-    "p.mjs": `import fs from "node:fs";\nfs.writeFileSync("x", "y"); fs.readdirSync("."); fs.statSync("x");\nconst fd = fs.openSync("log", "a");\n// fs.readFileSync, said in a comment\nimport { ownText } from "./own-read.mjs";\nownText("x");`,
+    "p.mjs": `import fs from "node:fs";\nfs.writeFileSync("x", "y"); fs.readdirSync("."); fs.statSync("x");\nconst fd = fs.openSync("log", "a"), w = fs.openSync("rec", fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW);\n// fs.readFileSync, said in a comment\nimport { ownText } from "./own-read.mjs";\nownText("x");`,
     "notes.md": "fs.readFileSync(\"x\")",
   };
   const dir = scratchDir("one-reader-test-");

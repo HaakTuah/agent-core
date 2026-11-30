@@ -38,18 +38,27 @@ export function readsIn(text) {
   }
   return found;
 }
-// (an openSync whose flags, its second argument, are written as a string that opens to write alone: "a", "w" and their
-// kin, which read nothing)
+// (an openSync whose flags, its second argument, open to write alone: a string "a", "w" or their kin, or flags that
+// name O_WRONLY and neither O_RDWR nor O_RDONLY)
 const WRITE = new Set(["a", "ax", "as", "w", "wx"]);
 function writes(toks, at) {
-  if (!(toks[at + 1]?.t === "punct" && toks[at + 1].v === "(")) return false;
-  for (let i = at + 2, depth = 0; i < toks.length; i++) {
+  const flags = second(toks, at);
+  if (flags.length === 1 && flags[0].t === "str") return WRITE.has(flags[0].v);
+  const names = new Set(flags.filter(t => t.t === "id").map(t => t.v));
+  return names.has("O_WRONLY") && !names.has("O_RDWR") && !names.has("O_RDONLY");
+}
+// (the tokens of a call's second argument, the call's name at `at`; none where it has none)
+function second(toks, at) {
+  if (!isP(toks[at + 1], "(")) return [];
+  const out = [];
+  for (let i = at + 2, depth = 0, arg = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.t === "punct" && "([{".includes(t.v)) depth++;
-    else if (t.t === "punct" && ")]}".includes(t.v)) { if (depth-- === 0) return false; }
-    else if (depth === 0 && t.t === "punct" && t.v === ",") return toks[i + 1]?.t === "str" && WRITE.has(toks[i + 1].v) && toks[i + 2]?.t === "punct" && [",", ")"].includes(toks[i + 2].v);
+    else if (t.t === "punct" && ")]}".includes(t.v) && depth-- === 0) break;
+    else if (depth === 0 && isP(t, ",")) { if (++arg > 1) break; continue; }
+    if (arg === 1) out.push(t);
   }
-  return false;
+  return out;
 }
 // (the names a script takes from Node's file module that read: `import { open } from "node:fs"`, `const { read } =
 // require("fs")`, whose braces stand just before the module's name, its `from` or `require(` between)
