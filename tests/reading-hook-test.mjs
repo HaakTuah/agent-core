@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
+import { copied } from "../scripts/core-path-scratch.mjs";
 import { hookLine, whole } from "../scripts/reading.mjs";
 import { file, scratchProject } from "../scripts/reading-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
@@ -39,6 +40,10 @@ fs.writeFileSync(path.join(project, "scripts", "core-path.mjs"), "export {};\n")
 git("add", "-A"); git("commit", "-q", "-m", "own"); git("update-ref", "refs/remotes/origin/main", "HEAD");
 fs.writeFileSync(path.join(project, "src", "screens", "again.js"), "z\n");
 ok(hook().status === 0 && hook().stdout === "", "a main that tracks the core's own script is read as the core, not by the manifest at its root", hook().stdout + hook().stderr);
+// (and where that manifest has a `Core:` line too, the state is named, #1843)
+fs.appendFileSync(path.join(project, "core-manifest.md"), `\n${copied().split("\n").find(l => l.startsWith("Core: "))}\n`);
+git("add", "-A"); git("commit", "-q", "-m", "both"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+ok(hook().status === 0 && /^Note: main tracks scripts\/core-path\.mjs.*Mend: .*\n?$/u.test(hook().stdout) && !/calls for/u.test(hook().stdout), "a main that tracks the core's own script is read as the core, not by the manifest at its root, and says that it holds both", hook().stdout + hook().stderr);
 // (a git that never answers holds the hook's line no longer than its eight seconds, and then nothing is said)
 if (process.platform !== "win32") {
   const bin = path.join(tmp, "slow-bin");

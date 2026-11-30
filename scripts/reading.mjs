@@ -532,7 +532,9 @@ export function hookLine(dir, ms = 8000) {
   until = Date.now() + ms;
   const read = f => git(dir, "--no-replace-objects", "show", `${MAIN}:${f}`);
   // (the core's own repository is told by the script it tracks, as core-path.mjs's coreItself tells it, whatever manifest stands at its root, #1842; this file imports none)
-  const manifest = read("scripts/core-path.mjs") !== null ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
+  const own = read("scripts/core-path.mjs") !== null, manifest = own ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
+  // (main tracking both the core's script and a manifest with a "Core:" line is said, never read as the core in silence: core-both.mjs, #1843)
+  const both = own && /^Core: /mu.test(read("core-manifest.md") ?? "") ? "Note: main tracks scripts/core-path.mjs, which marks the core's own repository, and core-manifest.md with a \"Core:\" line, which marks a project, so this branch is read as the core. Mend: take scripts/core-path.mjs out of the project's own files (core-both.mjs)." : null;
   // (the core's files from main's tree, or, where a library's submodule carries the core, from the library's commit main
   // pins, in the submodule's own repository: tasks/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
@@ -542,7 +544,8 @@ export function hookLine(dir, ms = 8000) {
   const late = Date.now() >= until;
   until = Infinity;
   // (out of time, nothing is said: a list read in part would name too little)
-  return called.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  const said = called.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  return [both, said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.
 function alone(argv, dir, prefix, lib) {
