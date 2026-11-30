@@ -79,12 +79,28 @@ const lying = listed(r, X, CLEAN).map((c) => (c.sha === CLEAN ? { ...c, parents:
 ok(proved(pullOf(CLEAN, [X, CLEAN]), lying, r).length === 0, "a list that names other parents than git holds proves nothing");
 ok(proved(pullOf(X, [X]), listed(r, X), r).length === 0 && proved(pullOf(CLEAN, [CLEAN]), listed(r, CLEAN), r).join() === CLEAN && proved(pullOf("main", []), [], r).length === 0, "a head that is no merge, or no SHA, proves none; one whose reviewed commit is not listed still proves the merge");
 ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), tmp).length === 0, "outside a repository that holds the commits, none is proved");
+// given the default branch's newest commit (Dependabot's own, #1858, point 1): only a merge whose second parent is that
+// branch's is proved, so that nothing but the default branch enters the pull request
+const NEWEST = git(r, "rev-parse", "main");
+git(r, "checkout", "-q", "-b", "side", B0);
+write(r, "e.txt", "a branch that is not main\n");
+const SIDE = commit(r, "not main");
+git(r, "checkout", "-q", "-B", "sided", X);
+const SIDED = merge(r, SIDE);
+ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, NEWEST).join() === CLEAN && proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r, NEWEST).join() === [TWICE, CLEAN].join(),
+  "given the default branch, a merge of it as git makes it is proved, an older commit of it too");
+ok(proved(pullOf(SIDED, [X, SIDED]), listed(r, X, SIDED), r).join() === SIDED && proved(pullOf(SIDED, [X, SIDED]), listed(r, X, SIDED), r, NEWEST).length === 0,
+  "  a merge of another branch, though git makes it, is not");
+ok([SIDE, "main", "", "f".repeat(40)].every((onto) => proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, onto).length === 0),
+  "  nor any merge where what is given is not a commit of the default branch the clone holds, by its whole SHA");
 const cli = spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name, i) => {
   const file = path.join(tmp, `${name}.json`);
   fs.writeFileSync(file, JSON.stringify(i === 0 ? pullOf(TWICE, [X, CLEAN, TWICE]) : [listed(r, X, CLEAN, TWICE)]));
   return file;
 })], { cwd: r, env, encoding: "utf8" });
 ok(cli.status === 0 && JSON.stringify(JSON.parse(cli.stdout)) === JSON.stringify([TWICE, CLEAN]), "run as the workflow runs it, in the clone, it prints the merges proved, as JSON (the commits as pages)", cli.stdout + cli.stderr);
+const onto = (at) => JSON.parse(spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name) => path.join(tmp, `${name}.json`)), at], { cwd: r, env, encoding: "utf8" }).stdout);
+ok(JSON.stringify(onto(NEWEST)) === JSON.stringify([TWICE, CLEAN]) && JSON.stringify(onto(SIDE)) === "[]", "  and, given the default branch's newest commit, only those of that branch");
 const usage = spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs")], { env, encoding: "utf8" });
 ok(usage.status === 2 && usage.stderr.includes("usage:"), "with no files named, it says how it is run");
 
@@ -118,11 +134,11 @@ const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, 
 // (by default the files name the check's scripts, so that the pull request is held by what they read: the workflow's
 // "held"; given others, the head's copy is read from the host, which has none here, as of a pull request from before)
 const scripts = ["scripts/security-review.mjs", "scripts/code-review-wait.mjs"];
-const check = (number, head, posted = [], rights = {}, { names = scripts, opened = "2026-11-15T09:00:00Z" } = {}) => {
+const check = (number, head, posted = [], rights = {}, { names = scripts, opened = "2026-11-15T09:00:00Z", user = { login: "someone" }, commits = listed(repo, SEEN, head), codex = summary } = {}) => {
   const repoOf = { full_name: "someone/project" };
   const files = names.map((filename) => ({ filename, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }));
-  const pull = { number, state: "open", draft: false, created_at: opened, changed_files: files.length, commits: 2, head: { sha: head, repo: repoOf }, base: { sha: BASE, repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
-  fs.writeFileSync(ghData, JSON.stringify({ [`pulls/${number}$`]: pull, [`issues/${number}/comments`]: [summary, ...posted], [`pulls/${number}/comments`]: [], [`pulls/${number}/commits`]: listed(repo, SEEN, head), [`pulls/${number}/files`]: files, ...rights }));
+  const pull = { number, state: "open", draft: false, created_at: opened, changed_files: files.length, commits: commits.length, head: { sha: head, repo: repoOf }, base: { sha: BASE, repo: { ...repoOf, owner: { login: "someone" } } }, user };
+  fs.writeFileSync(ghData, JSON.stringify({ [`pulls/${number}$`]: pull, [`issues/${number}/comments`]: [codex, ...posted], [`pulls/${number}/comments`]: [], [`pulls/${number}/commits`]: commits, [`pulls/${number}/files`]: files, ...rights }));
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: { action: "synchronize", pull_request: pull, repository: { default_branch: "main", private: false } } };
@@ -192,6 +208,38 @@ ok(twice.passed && twice.security.state === "success" && onLine.passed && onLine
 const long = alone({ ...history("2026-11-16T00:00:00Z", "2026-11-17T00:00:00Z"), "commits\\?path=": Array.from({ length: 100 }, () => ({ sha: FIRST })) });
 ok(unknown.passed && unknown.security.state === "pending" && unknown.code.state === "pending" && long.passed && long.security.state === "pending" && long.code.state === "pending",
   "  and where when it came cannot be read, or its history runs past five pages, it is held", unknown.out + long.out + JSON.stringify([unknown.security, unknown.code, long.security, long.code]));
+
+// ---- Dependabot's own pull request, brought up to date by the host (#1858, point 1) ----
+// Dependabot's commit, then: the host's update of the branch, a merge of the default branch as git makes it, which
+// passes as Dependabot's own; and what does not: a merge of another branch, though git makes it, a merge of the default
+// branch with a change of its own, and a commit of anyone else's, each signed by GitHub as the host's merge is
+git(repo, "push", "-q", "origin", "main");
+git(repo, "checkout", "-q", "-B", "bump", BASE);
+write(repo, "versions.json", "{ \"version\": 2 }\n");
+const BUMP = commit(repo, "Bump a package");
+const UPDATED = merge(repo, MAIN);
+git(repo, "checkout", "-q", "-B", "elsewhere", BASE);
+write(repo, "elsewhere.txt", "a branch that is not main\n");
+const ELSEWHERE = commit(repo, "not main");
+git(repo, "checkout", "-q", "-B", "bump-elsewhere", BUMP);
+const MERGED_ELSEWHERE = merge(repo, ELSEWHERE);
+git(repo, "checkout", "-q", "-B", "bump-own", BUMP);
+const MERGED_OWN = merge(repo, MAIN, () => write(repo, "versions.json", "{ \"version\": 3 }\n"));
+git(repo, "checkout", "-q", "-B", "bump-pushed", BUMP);
+write(repo, "versions.json", "{ \"version\": 4 }\n");
+const PUSHED = commit(repo, "a change of somebody else's");
+git(repo, "push", "-q", "origin", `${UPDATED}:refs/pull/4/head`, `${MERGED_ELSEWHERE}:refs/pull/5/head`, `${MERGED_OWN}:refs/pull/6/head`, `${PUSHED}:refs/pull/7/head`);
+const bot = { login: "dependabot[bot]", type: "Bot" }, signed = (author) => (c) => ({ ...c, author, committer: { login: "web-flow", type: "User" }, commit: { verification: { verified: true } } });
+const bumped = (head) => [...listed(repo, BUMP).map(signed(bot)), ...listed(repo, head).map(signed({ login: "someone", type: "User" }))];
+// (Codex's code review of Dependabot's commit, its security review not begun: floor rule 17 holds it)
+const codeOnly = { ...summary, body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: BUMP, status: "completed" }, security_review: { commit_sha: null, has_any_findings: null, has_unresolved_findings: null, status: null } })} -->\n<details>the table</details>` };
+const dependabot = (number, head) => check(number, head, [], {}, { names: ["versions.json"], user: bot, commits: bumped(head), codex: codeOnly });
+const updated = dependabot(4, UPDATED);
+ok(updated.passed && updated.out.includes("Merges from main that are the ones git makes: 1.") && updated.security.state === "success" && updated.security.description.includes("Dependabot's own"),
+  "the workflow: Dependabot's own pull request brought up to date by the host's merge of the default branch passes as Dependabot's own", updated.out + JSON.stringify([updated.security, updated.code]));
+const others = [dependabot(5, MERGED_ELSEWHERE), dependabot(6, MERGED_OWN), dependabot(7, PUSHED)];
+ok(others.every((o) => o.passed && o.security.state === "pending" && !o.security.description.includes("Dependabot's own")),
+  "  and one holding a merge of another branch, a merge with a change of its own or a commit of anyone else's does not", others.map((o) => o.out + JSON.stringify(o.security)).join("\n"));
 
 console.log(`\n${count - failed} of ${count} passed`);
 process.exit(failed ? 1 : 0);

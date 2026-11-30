@@ -396,7 +396,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      what the check would have done. Where every review is posted (none starts by itself, as through a plug-in), the
      *owner's account*'s counts with nothing to set, and the status proves that a review was posted for the head, not
      who made it, since builder and reviewer may post under one login. Dependabot's own pull request passes it (floor
-     rule 17), save while the `code-review` status below waits (#1339); one that needs no security review and gets
+     rule 17), brought up to date by the host's merge of `main` too (`tasks/updates.md`), save while the `code-review` status below waits (#1339); one that needs no security review and gets
      none by itself (floor rule 8) says so in such a comment.
      Beside it, in the same job, the status `code-review` waits while Codex's code review runs on the head commit, until
      it finishes or a comment that opens "Code review:", from an account the security review counts, names that commit
