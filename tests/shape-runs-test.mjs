@@ -12,6 +12,7 @@ import { notLinked, offBy, parseConfig, scanMend, where } from "../scripts/shape
 import { BOUND, standing } from "../scripts/shape-files.mjs";
 import { fileURLToPath } from "node:url";
 import { mended as mendedFrom } from "../scripts/mend.mjs";
+import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { projectOf, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "../scripts/shape-scratch.mjs";
 
@@ -327,6 +328,17 @@ ok(["../shape.json", "checks/../../shape.json", "/etc/shape.json", "C:/shape.jso
   try { standing({ code: ["src"], tests: [] }, dir); } catch (e) { refused = e.message; }
   fs.rmSync(big);
   ok(/src\/rules\/big\.js stands and is not read: it is past 64 MB/.test(refused) && mended(`FAIL: ${refused}`), "a file of code past the 64 MB the check reads is refused with its mend, not left out of the count", refused);
+}
+
+// shape.mjs, dose.mjs and choices.mjs read the rows from AGENTS.md in the core's own repository, whatever manifest stands at its root, and from the manifest in a project (#1842; core-path.mjs's coreItself; reading.mjs's hookLine is in tests/reading-hook-test.mjs)
+{
+  const files = { "core-manifest.md": `${copied("lib/")}\n| *choice records* | \`manifest-recs.md\` |\n| *shape check* | \`none\`: reason |\n`,
+    "AGENTS.md": "the *choice records*: `agents-recs.md`\nthe *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n", "agents-recs.md": "# x\n" };
+  const said = (name, dir) => { const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "scripts", `${name}.mjs`)], { cwd: dir, encoding: "utf8" }); return r.stdout + r.stderr; };
+  const own = checkout(dir, "rows3-own", { ...OWN_SCRIPT, ...files }, { commit: true }), copy = checkout(dir, "rows3-copy", files, { commit: true });
+  ok(/agents-recs\.md/u.test(said("choices", own)) && /manifest-recs\.md/u.test(said("choices", copy)), "choices.mjs reads the choice records row from AGENTS.md in the core's own repository, from the manifest in a project", said("choices", own) + said("choices", copy));
+  ok(/\.github\/shape\.json/u.test(said("dose", own)) && /checks\/shape\.json/u.test(said("dose", copy)), "dose.mjs reads the shape check row from AGENTS.md in the core's own repository, from the manifest in a project", said("dose", own) + said("dose", copy));
+  ok(!/is off/u.test(said("shape", own)) && /is off/u.test(said("shape", copy)), "shape.mjs reads no manifest's `none` in the core's own repository, a project's", said("shape", own) + said("shape", copy));
 }
 
 done("the shape check: runs");

@@ -24,7 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
-import { manifestRead, manifestText } from "./core-path.mjs";
+import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -209,7 +209,7 @@ function main(args) {
   const at = new Date().toISOString();
   // (a manifest that stands but was not read is never read as none, which would read the starter kit's config, and
   // record an audit in its baseline, in the project's place)
-  const { text, unread } = manifestRead("core-manifest.md");
+  const { text, unread } = coreItself() ? { text: null, unread: null } : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
   if (unread) throw new Error(unread);
   const { rules, home } = rulesOf(text, ".");
   const r = reading(rules);
