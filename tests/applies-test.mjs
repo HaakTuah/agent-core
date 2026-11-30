@@ -84,17 +84,18 @@ const screenTags = new Proxy({}, { get: (_, f) => (f === "tasks/screens.md" ? Ob
 const withCases = report({ tags: screenTags, profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `tasks/screens.md` (no screen)\n" });
 ok(withCases.lines.at(-2) === "case kind:screen: 0.0 KB outside a file of its own, in 0 files; its own: tasks/screens.md" && withCases.lines.at(-3).startsWith("every file: "),
   "the report gives each case after every file, a file of a case's own counted as its own where the manifest leaves it out", withCases.lines.slice(-3).join("\n"));
-ok(new RegExp(`^rendering: a builder's start is \\d+% not about this project or behind a placeholder \\([\\d.]+ KB of ${kb(withCases.lines, "start, builder").toFixed(1)} KB\\); (?:under|past) the mark, a fifth: `, "u").test(withCases.lines.at(-1)) &&
+ok(new RegExp(`^rendering: a builder's start is \\d+\\.\\d% not about this project or behind a placeholder \\([\\d.]+ KB of ${kb(withCases.lines, "start, builder").toFixed(1)} KB\\); (?:under|past) the mark, a fifth: `, "u").test(withCases.lines.at(-1)) &&
   !library.lines.some(l => l.startsWith("rendering: ")),
   "a project's report ends with whether a builder's start passes the mark of a rendering, and the core's, which renders nothing, gives no such line", withCases.lines.at(-1));
 
 // ---- a builder's start against the mark past which a project's rules are rendered (#692, point 4) ----
 const startOf = (placeholder, notAbout, bytes) => ({ bytes, byVerdict: { applies: bytes - placeholder - notAbout, placeholder, "not about it": notAbout } });
-ok(RENDER_MARK === 0.2 && renderLine(startOf(1024, 1024, 10240)) === "rendering: a builder's start is 20% not about this project or behind a placeholder (2.0 KB of 10.0 KB); under the mark, a fifth: its copy is read as it stands (#692, point 4)" &&
-  renderLine(startOf(1024, 1025, 10240)).endsWith("past the mark, a fifth: the rules are rendered for it (#692, point 4)") &&
-  renderLine(startOf(2049, 0, 10240)).includes("past the mark") && renderLine(startOf(0, 0, 0)).includes("0% not about this project") && renderLine(startOf(0, 0, 0)).includes("under the mark"),
-  "a builder's start is past the mark only where more than a fifth of it is not about the project or behind a placeholder, either counting, and an empty one is under it",
-  [renderLine(startOf(1024, 1024, 10240)), renderLine(startOf(1024, 1025, 10240))].join("\n"));
+ok(RENDER_MARK === 0.2 && renderLine(startOf(1024, 1024, 10240)) === "rendering: a builder's start is 20.0% not about this project or behind a placeholder (2.0 KB of 10.0 KB); under the mark, a fifth: its copy is read as it stands (#692, point 4)" &&
+  renderLine(startOf(1024, 1025, 10240)).includes("20.0% not about") && renderLine(startOf(1024, 1025, 10240)).includes("under the mark") &&
+  renderLine(startOf(1024, 1035, 10240)).includes("20.1% not about") && renderLine(startOf(1024, 1035, 10240)).endsWith("past the mark, a fifth: the rules are rendered for it (#692, point 4)") &&
+  renderLine(startOf(2059, 0, 10240)).includes("past the mark") && renderLine(startOf(0, 2059, 10240)).includes("past the mark") && renderLine(startOf(0, 0, 0)).includes("0.0% not about this project") && renderLine(startOf(0, 0, 0)).includes("under the mark"),
+  "a builder's start is past the mark only where more than a fifth of it, as printed to a tenth, is not about the project or behind a placeholder, either counting, and an empty one is under it",
+  [renderLine(startOf(1024, 1024, 10240)), renderLine(startOf(1024, 1025, 10240)), renderLine(startOf(1024, 1035, 10240))].join("\n"));
 
 // ---- its command line, run in this process: its output and its failures ----
 const tmp = scratchDir("applies-test-");

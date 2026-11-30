@@ -111,9 +111,10 @@ export const caseLine = c => `case ${c.tag}: ${kb(c.bytes)} outside a file of it
 // the layout is not enough").
 export const RENDER_MARK = 0.2;
 export const renderLine = s => {
-  const off = s.byVerdict.placeholder + s.byVerdict["not about it"];
-  return `rendering: a builder's start is ${share(off, s.bytes)} not about this project or behind a placeholder (${kb(off)} of ${kb(s.bytes)}); ` +
-    (off > RENDER_MARK * s.bytes ? "past the mark, a fifth: the rules are rendered for it (#692, point 4)" : "under the mark, a fifth: its copy is read as it stands (#692, point 4)");
+  const off = s.byVerdict.placeholder + s.byVerdict["not about it"], tenths = s.bytes ? Math.round((1000 * off) / s.bytes) / 10 : 0;
+  // The verdict is read from the share as printed, so a line never says "20.0%" and "past the mark" together.
+  return `rendering: a builder's start is ${tenths.toFixed(1)}% not about this project or behind a placeholder (${kb(off)} of ${kb(s.bytes)}); ` +
+    (tenths > 100 * RENDER_MARK ? "past the mark, a fifth: the rules are rendered for it (#692, point 4)" : "under the mark, a fifth: its copy is read as it stands (#692, point 4)");
 };
 
 // The core's reading as a repository with that manifest takes it: each role's start, each kind of task's files, each
