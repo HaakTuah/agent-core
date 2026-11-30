@@ -5,8 +5,8 @@
 // (#534, point 10):
 // - never worse: a count above the baseline's, or a rule in a file the baseline does not list, fails, naming each
 //   finding and the mend, unless it moved with a file: a rule's counts in files the baseline does not hold it in pass
-//   where its counts fall by as much in others (a move or a split, #1755); a count below it passes, saying that the baseline stands above what is left, and `--write`
-//   lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
+//   where its counts fall by as much in others (a move or a split, #1755); a rule's total below the baseline's passes, saying that the baseline stands above what is left
+//   (#1772), and `--write` lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
 //   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
 //   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
