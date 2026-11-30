@@ -24,6 +24,7 @@ ok(same(wrong, { [A]: 2, [B]: 2 }), "only the owner's account's bugs filed in th
 // ---- the security finds on a check's files ----
 const steps = { [W]: [{ name: "A", run: "node scripts/a.mjs && node tests/a-test.mjs" }, { name: "B", run: "node core/scripts/b.mjs; ./run.sh; npm test" }] };
 ok(same(filesOf(A, steps), ["scripts/a.mjs", "tests/a-test.mjs"]) && same(filesOf(B, steps), ["core/scripts/b.mjs", "run.sh"]), "a step runs each script its run names, a leading folder kept; never its workflow");
+ok(same(filesOf(`${W}#C`, { [W]: [{ name: "C", run: 'node "$GITHUB_WORKSPACE/scripts/y.mjs" && node ${{ github.workspace }}/scripts/z.mjs && node ${ROOT}/x.mjs' }] }), ["scripts/y.mjs", "scripts/z.mjs", "x.mjs"]), "a leading $NAME/, ${NAME}/ or ${{ expression }}/ is dropped before a script is matched");
 const codex = (path, pr, body, at = "2026-11-02T00:00:00Z") => ({ user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, path, created_at: at, body, pull_request_url: `https://api.github.com/repos/o/r/pulls/${pr}` });
 const sec = "<!-- codex-security-review-finding:v1 -->\n**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Security: a way round it**";
 const code = "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  A name is wrong**";

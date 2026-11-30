@@ -31,11 +31,12 @@ export function wronglyOf(issues, { from, to, owner, known }) {
 }
 
 // The files the step `step` runs: each script its `run` names by its path from the repository's root, a leading folder
-// kept (core/scripts/x.mjs in a project). Not its workflow, whose finds would spread to every step it holds; a step that
+// kept (core/scripts/x.mjs in a project) and a leading variable's dropped ($GITHUB_WORKSPACE/, ${{ github.workspace }}/).
+// Not its workflow, whose finds would spread to every step it holds; a step that
 // names no script (`npm test`) has none, and is never counted weak.
 export function filesOf(step, steps) {
   const [w, name] = [step.slice(0, step.indexOf("#")), step.slice(step.indexOf("#") + 1)];
-  const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "");
+  const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "").replace(/\$(?:\w+|\{\{[^{}$]*\}\}|\{[^{}$\s]*\})\//gu, "");
   return [...new Set((run.match(/(?<![\w./-])(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|ts|py|sh|ps1|rb)\b/gu) ?? []).map(f => f.replace(/^\.\//u, "")))];
 }
 
