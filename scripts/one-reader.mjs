@@ -34,6 +34,8 @@ const PASSED = new Set([READER, "one-reader.mjs"]);
 export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "readSync", "readvSync", "openAsBlob"]);
 // (the bindings of Node's file module that read where taken by name, and its promises)
 const TAKEN = new Set(["open", "read", "readv", "promises"]);
+// (the members that give the module itself again: its default export, and valueOf, which every object inherits)
+const AGAIN = new Set(["default", "valueOf"]);
 const MODULE = /^(?:node:)?fs(?:\/promises)?$/u, PROMISES = /^(?:node:)?fs\/promises$/u;
 const CODE = /\.(?:mjs|cjs|js|mts|cts|ts)$/u;
 export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, naming the folder the file is to lie in as root, or by coreText where it is a file of the core's own, or inputText for the standard input`;
@@ -127,7 +129,7 @@ function loaded(toks, i) {
   return isId(toks[j], "await") ? j - 1 : j;
 }
 // (what is taken from the module where it stands at `k`, a name bound to it or the `)` of the call that loads it, by
-// `.`, `?.` or `[…]`: a name that reads, `default` (the module again), or anything by `[…]` but a plain string, a
+// `.`, `?.` or `[…]`: a name that reads, `default` or `valueOf` (the module again), or anything by `[…]` but a plain string, a
 // finding; null where nothing is
 // taken from it there)
 function member(toks, k) {
@@ -135,7 +137,7 @@ function member(toks, k) {
   let n = isP(toks[k + 1], "?") && isP(toks[k + 2], ".") ? k + 2 : k + 1;
   if (isP(toks[n], ".") && isP(toks[n + 1], "[")) n++;
   const name = isP(toks[n], ".") ? toks[n + 1] : isP(toks[n], "[") && toks[n + 1]?.t === "str" && toks[n + 1].v !== "`" && isP(toks[n + 2], "]") ? toks[n + 1] : null;
-  if (name && (name.t === "id" || isP(toks[n], "["))) return TAKEN.has(name.v) ? [{ line, how: `${name.v}, reached through Node's file module` }] : name.v === "default" ? [{ line, how: UNTOLD }] : [];
+  if (name && (name.t === "id" || isP(toks[n], "["))) return TAKEN.has(name.v) ? [{ line, how: `${name.v}, reached through Node's file module` }] : AGAIN.has(name.v) ? [{ line, how: UNTOLD }] : [];
   return isP(toks[n], "[") ? [{ line, how: "a name of Node's file module reached by what it holds, which can name a read" }] : null;
 }
 // (whether the module at `k` ends what it stands in: nothing follows it but `;`, `,`, `}`, or the next line's word)
