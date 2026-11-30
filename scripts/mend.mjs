@@ -33,7 +33,7 @@ const SAID = /^\S+\s+\S/u;
  *  as one (guards.mjs, MARKER_LIKE: "mend:" in any case or spacing, a word of its own), read where that one is the check's; null where it holds none or more than one, since
  *  then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
-  const text = String(line ?? ""), found = [...text.matchAll(MARKER_LIKE)];
+  const text = String(line ?? "").normalize("NFKC"), found = [...text.matchAll(MARKER_LIKE)];
   return found.length === 1 && text.startsWith(MEND, found[0].index) ? text.slice(found[0].index + MEND.length) : null;
 }
 /** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
@@ -47,7 +47,7 @@ export const asShown = text => unmarkedEnd(logged(text));
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
 export function defused(line, script = "the script that printed it") {
   const text = String(line);
-  if (!FAILURE.test(text) || (text.match(MARKER_LIKE) ?? []).length < 2) return text;
+  if (!FAILURE.test(text) || (text.normalize("NFKC").match(MARKER_LIKE) ?? []).length < 2) return text;
   return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 

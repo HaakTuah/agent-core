@@ -64,6 +64,11 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a marker after a line's break or a \"%\", which the log writes as %0A, %0D or %25, is still one: shown quoted, and counted", broken.map(asShown).join(" | "));
   ok(mendOf(`FAIL: ${asShown("tools/mend")}: is not listed. Mend: ${own}`) === own && mendOf(`FAIL: ${asShown("/work/Mend ")}: x. Mend: ${own}`) === own && asShown("tools/amend") === "tools/amend",
     "a shown value that ends in the word \"mend\" is quoted, so the check's own colon after it makes no marker", asShown("tools/mend"));
+  const disguised = ["\uFF2D\uFF45\uFF4E\uFF44\uFF1A", "Me\u200Bnd:", "Mend\u2060:", "Me\u00ADnd:", "Mend\u02D0", "Mend\uA4FD", "\u{1D40C}end:", "\u3164Mend:"].map(m => `x ${m} ${planted}`);
+  ok(disguised.every(t => !/mend\s*[:\u02D0\uA4FD]/iu.test(asShown(t)) && !/[\u200B\u2060\u00AD\u3164]/u.test(asShown(t))),
+    "a marker in another width or style, with a character that shows as nothing in or after it, or a colon that reads as one, is shown as no marker", disguised.map(asShown).join(" | "));
+  ok(disguised.slice(0, 1).concat(disguised.slice(4, 7)).every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
+    "such a marker in a failure's line is counted, so the check's own mend cannot be told from it");
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));

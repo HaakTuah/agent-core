@@ -93,9 +93,9 @@ export const firstLink = at => {
   return null;
 };
 
-/** Text with every control character and line separator shown as "?": on one line, and, where it changes nothing,
- *  text that held none. */
-export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/gu, "?");
+/** Text with every control character, line separator, format character and Hangul filler shown as "?": on one line,
+ *  holding no character that shows as nothing, and, where it changes nothing, text that held none. */
+export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029\p{Cf}\u115F\u1160\u3164\uFFA0]/gu, "?");
 
 /** Text for a line of a step's log, read there as text alone (#1348): on one line (oneLine), each "::" and "##[" a
  *  workflow command opens broken as ": :" and "# #[", also with only characters beyond ASCII between their marks. */
@@ -244,10 +244,11 @@ export const quotedAlone = value => JSON.stringify(value, (key, part) => {
   return Object.fromEntries(Object.entries(part).map(([name, inner]) => [noSignInWhole(name), inner]));
 });
 
-/** Text from a project, made safe to print on one line of a workflow's log: any address's sign-in cut out (noSignIn),
+/** Text from a project, made safe to print on one line of a workflow's log: in its compatibility form (NFKC), so a
+ *  letter or mark written in another width or style reads as the one it stands for, any address's sign-in cut out (noSignIn),
  *  "%", a carriage return and a line feed escaped as GitHub documents a command's data is (%25, %0D, %0A), and any other
  *  control character or line separator shown as "?", and a command's marks broken (asText). */
-export const logged = text => asText(noSignIn(text).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
+export const logged = text => asText(noSignIn(String(text).normalize("NFKC")).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
 /** A value printed to the log on its own (a failure's message, a name), its sign-in cut whole (noSignInWhole), then as
  *  logged. A sign-in may hold a mend's marker (". Mend: "), as a password may, and the URL standard reads one from an
  *  address to a later "@" all the same where the words between are a message's mend ("https://example.invalid. Mend:
@@ -268,13 +269,13 @@ project's files write it with one, and run the check again; where they write non
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
- *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
- *  the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
+ *  that reads as it; counted in the text's compatibility form, as logged() writes it), written with the word in quotes
+ *  ('"Mend": '), so a failure's line that shows it holds one mend, the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
  *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
  *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
  *  logged() writes (%0A, %0D, %25), since the log reads it as a line's break or a "%". */
 const WORD_START = "(?<![A-Za-z0-9_](?<!%0[AD]|%25))";
-export const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789]`, "giu");
+export const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789\\u02D0\\u02F8\\u0589\\u05C3\\u16EC\\u1804\\u205A\\u2982\\u2D42\\uA4FD\\uFE30]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
 const MARKER_AT_END = new RegExp(`${WORD_START}mend\\s*$`, "iu");
 const quoteWord = found => `"${found.slice(0, 4)}"${found.slice(4)}`;
