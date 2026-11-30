@@ -54,7 +54,9 @@ function serve({ port, flag }) {
       return void child.stdin.end();
     }
     let p = live.get(key);
-    if (!p) { p = start(key, args, cwd, ignore); live.set(key, p); } else { live.delete(key); live.set(key, p); }
+    // (a process the entry would not start, its repository's settings refused, is answered as failed at once: the single
+    // call is then made, which says the refusal, and the caller waits for nothing)
+    if (!p) { try { p = start(key, args, cwd, ignore); } catch { return answer({ failed: true }); } live.set(key, p); } else { live.delete(key); live.set(key, p); }
     // (a process of what git ignores is never closed so: its reader ends it, and waits for it, once it has read)
     for (const [k, other] of live) { if (live.size <= OLDEST_KEPT) break; if (other.ignore || k === key) continue; live.delete(k); other.child.stdin.end(); }
     p.batch = batch;

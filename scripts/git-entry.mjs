@@ -44,8 +44,9 @@ export function gitCall(args = [], options = {}) {
   const env = gitEnv(options.env ?? process.env);
   let cwd = options.cwd;
   for (let j = 0; j < leading.length; j++) if (leading[j] === "-C") cwd = path.resolve(cwd ?? ".", leading[++j]);
-  // (git's version alone reads no repository)
-  if (command !== "version") look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env);
+  // (git's version reads no repository; git's settings read following no include run no program of theirs, the editor
+  // gitEnv gives running nothing, and a look, which follows each include, would open a file that reading does not)
+  if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env);
   return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...options, env }];
 }
 
