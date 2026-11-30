@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/game-design.md: Readable by every player",
-  "mark": "check",
-  "by": "project",
-  "why": "a game's own test that compares what the computer players are shown with what the game shows a person"
-}

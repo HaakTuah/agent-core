@@ -1,0 +1,4 @@
+{
+  "rule": "tasks/screens.md: The builder looks before it asks",
+  "holder": "check: scripts/screens.mjs, in part"
+}
