@@ -41,11 +41,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool is asked (`claude.md`, `codex.md`, `copilot.md`, `kiro.md`, `antigravity.md`, and `other-builders.md` for every
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
-  `cleaning.md`; for a queue planned, `planning.md`; for a change its users will notice, `done-when.md`;
-  for what is released, saved or done with an error, `keeps-working.md`; for a project
-  people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
-  module by its file's name, which stands once across the three folders. Until the second release after 16 November 2026
-  a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+  `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
+  `done-when.md`; for what is released, saved or done with an error, `keeps-working.md`; for a project people use
+  through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a module by
+  its file's name, which stands once across the three folders. Until the second release after 16 November 2026 a file
+  at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
   core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
@@ -117,7 +117,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    the starter kit writes today, save the words of the project's own that the one process keeps (`scripts/fresh.mjs`), where the owner's
    inbox is (`scripts/inbox.mjs`), what its labels and openers lack (`scripts/labels.mjs`), the settings only the owner
    gives where the sync brings one the old copy's list did not hold (`scripts/owner-settings.mjs`; "Setting up (the
-   owner's part)"), what the project holds twice or against the core (`scripts/twice.mjs`), the line `Read for it:`
+   owner's part)"), what the project holds twice or against the core (`scripts/twice.mjs`), once, where the check of a commit's address is new to the project, how many commits its main already holds under another address (`scripts/history-addresses.mjs`; a number alone), the line `Read for it:`
    (`scripts/reading.mjs`) and, last, one line that says whether the project then holds the core whole and wired,
    `attached: yes` or `attached: no` with how many things stand in the way (`scripts/attached.mjs`, which lists each with
    its mend when a session runs it), for the sync PR's description, and each is done in a PR of its own once the sync is merged, nothing waiting on it (`core-changes/projects.md`'s "A

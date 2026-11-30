@@ -49,9 +49,11 @@
 // And, in the core's own repository, of one opened since the copy on its base held FORM_SINCE, a line "Reading only:"
 // under "What holds it" for each rule it adds or changes that a reading alone holds (pr-form.mjs; #896, part 1). These
 // two of the core's own repository fail there where its base is not in the checkout (pr-form.mjs's ownLines; #1708).
+// And, of one opened since the copy on its base held BUGS_SINCE that closes an issue labelled `bug`, the lines of a
+// bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
 // the run that asks them.
 // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
 // description workflow (.github/workflows/pr-description.yml).
@@ -66,6 +68,7 @@ import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
+import { bugCheck } from "./pr-bugs.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
 import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
@@ -122,6 +125,10 @@ export const doneAsked = (created, then) => String(created) >= DONE_SINCE && Boo
 // The day from which the milestones are asked (tasks/planning.md; #322), in the same way.
 export const PLAN_SINCE = "2026-11-17T00:00:00Z";
 export const planAsked = (created, then) => String(created) >= PLAN_SINCE && Boolean(then?.includes("export const PLAN_SINCE"));
+// The day from which the lines a pull request that closes a bug asks are asked (pr-bugs.mjs; tasks/bugs.md; #308), in
+// the same way.
+export const BUGS_SINCE = "2026-11-30T00:00:00Z";
+export const bugsAsked = (created, then) => String(created) >= BUGS_SINCE && Boolean(then?.includes("export const BUGS_SINCE"));
 
 // The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
@@ -184,7 +191,8 @@ if (guard(import.meta.url)) {
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
-    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) ? queueAt(process.cwd(), at) : null;
+    const bugs = bugsAsked(created, then);
+    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs ? queueAt(process.cwd(), at) : null;
     // (one read of each item for both checks, so that a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
@@ -204,6 +212,13 @@ if (guard(import.meta.url)) {
       if (plan.mends.length) mends.push(...plan.mends);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
+    const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
+    if (bug.line) console.log(`ok   ${bug.line}`);
+    else {
+      for (const note of bug.notes) console.log(`ok   ${note}`);
+      if (bug.mends.length) mends.push(...bug.mends);
+      else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
+    }
     if (created >= COST_SINCE && then?.includes("export const COST_SINCE")) { const mend = costMend(process.env.PR_BODY); if (mend) mends.push(mend); else console.log("ok   the description has its cost line, or the mark that the script printed none"); }
     else console.log(`ok   the cost line or its mark is not asked here: ${why}`);
     if (created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE")) {

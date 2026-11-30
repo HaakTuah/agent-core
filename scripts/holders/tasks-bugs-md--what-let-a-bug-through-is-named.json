@@ -1,0 +1,10 @@
+{
+  "rule": "tasks/bugs.md: What let a bug through is named",
+  "holder": [
+    "check: scripts/pr-bugs.mjs, in part"
+  ],
+  "behind": [
+    "#308"
+  ],
+  "number": "correction: does not work; outcome: robust"
+}

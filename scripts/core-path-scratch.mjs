@@ -1,4 +1,4 @@
-// What the tests of core-path.mjs stand on (core-path-test.mjs and core-path-hooks-test.mjs): the manifest's "Core:" line in both of its forms,
+// What the tests of core-path.mjs stand on (core-path-test.mjs, core-path-hooks-test.mjs and core-itself-test.mjs): the manifest's "Core:" line in both of its forms,
 // and the checkouts by which the tests of the scripts that take copyHeld or copyAside set the core's own repository beside a project's copy. Tests only.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

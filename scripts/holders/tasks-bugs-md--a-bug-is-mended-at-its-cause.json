@@ -1,0 +1,10 @@
+{
+  "rule": "tasks/bugs.md: A bug is mended at its cause",
+  "holder": [
+    "check: scripts/pr-bugs.mjs, in part"
+  ],
+  "behind": [
+    "#308"
+  ],
+  "number": "correction: does not work; outcome: robust"
+}
