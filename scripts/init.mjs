@@ -156,9 +156,11 @@ function checkProject(o, here) {
   if (fs.realpathSync.native(here) === fs.realpathSync.native(ROOT)) fail("run it in the project, not in the core itself");
   o.name ??= path.basename(here).normalize("NFC");
   if (!named(o.name)) fail(`the folder's name does not serve as the project's (${NAME}): give --name`);
+  // (the project's own scopes: .git/config and, where worktreeConfig is on, the worktree's own file beside it)
   let filters = "";
-  try { filters = raw(["config", "--local", "--includes", "--get-regexp", "^filter\\."], here, guarded()); } catch { /* (none: git ends with 1) */ }
-  if (filtered(filters).length) fail(`the project's own git settings hold ${filtered(filters).join(", ")}, which would run a command when the kit adds its files: take it out of .git/config first, or start from a fresh git init`);
+  try { filters = raw(["config", "--includes", "--show-scope", "--get-regexp", "^filter\\."], here, guarded()); } catch { /* (none: git ends with 1) */ }
+  filters = filters.split("\n").flatMap(l => /^(?:local|worktree)\t(.*)$/su.exec(l)?.[1] ?? []).join("\n");
+  if (filtered(filters).length) fail(`the project's own git settings hold ${filtered(filters).join(", ")}, which would run a command when the kit adds its files: take it out of the repository's own git settings first (.git/config, or config.worktree beside it), or start from a fresh git init`);
 }
 
 // The commit of the core the project starts from: --at, or the clone's own HEAD.

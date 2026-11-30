@@ -591,6 +591,16 @@ git(fdir, "config", "--local", "filter.kit.clean", `${JSON.stringify(process.exe
 fs.writeFileSync(path.join(fdir, ".gitattributes"), "* filter=kit\n");
 const rf = run(fdir, script, "--owner", "x");
 ok(rf.status === 1 && rf.out.includes("filter.kit.clean") && !fs.existsSync(ran) && !fs.existsSync(path.join(fdir, "core-manifest.md")), "a project whose own git settings hold a filter is refused before anything is written or added, and the filter never runs", rf.out.slice(0, 300));
+// the same, held in the worktree's own settings file
+const wdir = path.join(tmp, "with-a-worktree-filter");
+fs.mkdirSync(wdir);
+git(wdir, "init", "-q", "-b", "main");
+git(wdir, "config", "extensions.worktreeConfig", "true");
+const wran = path.join(tmp, "the-worktree-filter-ran");
+git(wdir, "config", "--worktree", "filter.kit.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(wran)}`);
+fs.writeFileSync(path.join(wdir, ".gitattributes"), "* filter=kit\n");
+const rw = run(wdir, script, "--owner", "x");
+ok(rw.status === 1 && rw.out.includes("filter.kit.clean") && !fs.existsSync(wran) && !fs.existsSync(path.join(wdir, "core-manifest.md")), "a filter in the worktree's own git settings is refused as one in .git/config is, and never runs", rw.out.slice(0, 300));
 // a command the project's own git settings name for git to run by itself: neither the kit nor the copy's installer,
 // which runs git in the project, runs any of it
 const mdir = fresh("with-a-monitor"), mran = path.join(tmp, "the-monitor-ran");
