@@ -39,7 +39,7 @@ ok(throws(() => options(["--owner", "x", "--npm", "../out"])) && throws(() => op
 ok(options(["--owner", "x", "--nuget", "src\\"]).nuget === "src" && options(["--owner", "x", "--nuget", "."]).nuget === "." && options(["--owner", "x", "--npm", "web", "--nuget", "."]).packages === "web" && throws(() => options(["--owner", "x", "--nuget", "../out"])) && throws(() => options(["--owner", "x", "--nuget"])), "the NuGet folder is held to the same form, with the npm folder or without it");
 ok(options(["--owner", "x", "--name", "A fine project"]).name === "A fine project" && named("Bark & Bite (2nd), v1.0!") && named("Tr\u00e6na's tool") && named("x") && named("Snake: the game") && named("C# tools"), "a name is letters, digits and blanks, with the few marks a name uses");
 ok(named("\u0939\u093f\u0928\u094d\u0926\u0940") && named("Cafe\u0301") && options(["--owner", "x", "--name", "Cafe\u0301"]).name === "Caf\u00e9" && !named("\u0301x"), "a script written with marks on its letters is a name too, a letter and its accent are read as the one letter, and a mark alone begins no name");
-ok(filtered("filter.x.clean sh -c evil\nfilter.lfs.required true\nFILTER.Y.process run\nfilter.x.clean again\n").join() === "filter.x.clean,FILTER.Y.process" && filtered("").length === 0, "a project's own filters that run a command are found by name, and one that runs none is not");
+ok(filtered("local\0filter.x.clean\0local\0filter.lfs.required\0worktree\0filter.Y.process\0local\0filter.x.clean\0global\0filter.g.clean\0system\0filter.s.smudge\0local\0filter.k\u00a0x.smudge\0").join() === "filter.x.clean,filter.Y.process,filter.k\u00a0x.smudge" && filtered("").length === 0, "a project's own filters that run a command are found by name, whatever the name holds, and one that runs none, or one of the user's own settings, is not");
 for (const [what, bad] of [["a line break", "two\nlines"], ["a template's word", "{{pin}}"], ["a bar", "a | b"], ["blanks around it", " padded "], ["a blank at its end", "padded "], ["an @, which Claude Code reads as a file to take in", "Try @~/.ssh/id_rsa"], ["an @ at its start", "@AGENTS.md"], ["a tab", "a\tb"], ["a line separator", "a\u2028b"], ["a control character", "a\u0007b"], ["a backtick", "a`b"], ["an angle bracket", "a<b"], ["a dash at its start", "-x"], ["81 characters", "x".repeat(81)], ["nothing", ""]]) {
   ok(!named(bad) && throws(() => options(["--owner", "x", "--name", bad])), `a name with ${what} is refused`);
 }
@@ -119,6 +119,17 @@ ok(ecosystems(both) === 3 && both.indexOf('directory: "/web"') > 0 && both.index
 ok(JSON.parse(fromFolder("claude-settings.json.tmpl")).hooks.PreToolUse[0].hooks[0].command === COMMAND, "the helper hook's command in the settings template is, letter for letter, the one helper-call.mjs holds and its test runs");
 ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fromFolder("claude-settings.json.tmpl").replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3)");
 ok(!/\{\{[a-z]+\}\}/.test(whole) && whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
+
+// (and every program but git the kit starts, the copy's scripts and the sync it hands over to, is given git's settings
+// that run a command off, as the kit's own calls of git are: each call of child_process's is read whole, over as many
+// lines as it takes, and only one that starts git itself, whose calls the cases below run, is left to them)
+const initText = fs.readFileSync(path.join(root, "scripts/init.mjs"), "utf8");
+const starts = [...initText.matchAll(/(?<![.\w])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\(/gu)].map(m => {
+  let depth = 0, i = m.index + m[0].length - 1;
+  for (; i < initText.length; i++) if (initText[i] === "(") depth++; else if (initText[i] === ")" && --depth === 0) break;
+  return initText.slice(m.index, i + 1);
+}).filter(c => !/^\w+\("git",/u.test(c));
+ok(starts.length >= 5 && starts.every(c => /\benv: (guarded\(\)|guardedEnv\()/u.test(c)), "every program but git the starter kit starts runs git with the project's settings that run a command off", starts.filter(c => !/\benv: (guarded\(\)|guardedEnv\()/u.test(c)).join("\n").slice(0, 600));
 
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
 const { tmp, env, git, run, core, pin, script, fresh, project } = scratch("init-test-");
@@ -586,6 +597,59 @@ git(fdir, "config", "--local", "filter.kit.clean", `${JSON.stringify(process.exe
 fs.writeFileSync(path.join(fdir, ".gitattributes"), "* filter=kit\n");
 const rf = run(fdir, script, "--owner", "x");
 ok(rf.status === 1 && rf.out.includes("filter.kit.clean") && !fs.existsSync(ran) && !fs.existsSync(path.join(fdir, "core-manifest.md")), "a project whose own git settings hold a filter is refused before anything is written or added, and the filter never runs", rf.out.slice(0, 300));
+// the same, held in the worktree's own settings file
+const wdir = path.join(tmp, "with-a-worktree-filter");
+fs.mkdirSync(wdir);
+git(wdir, "init", "-q", "-b", "main");
+git(wdir, "config", "extensions.worktreeConfig", "true");
+const wran = path.join(tmp, "the-worktree-filter-ran");
+git(wdir, "config", "--worktree", "filter.kit.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(wran)}`);
+fs.writeFileSync(path.join(wdir, ".gitattributes"), "* filter=kit\n");
+const rw = run(wdir, script, "--owner", "x");
+ok(rw.status === 1 && rw.out.includes("filter.kit.clean") && !fs.existsSync(wran) && !fs.existsSync(path.join(wdir, "core-manifest.md")), "a filter in the worktree's own git settings is refused as one in .git/config is, and never runs", rw.out.slice(0, 300));
+// the same, with a name that holds a space of Unicode's
+const udir = path.join(tmp, "with-a-spaced-filter");
+fs.mkdirSync(udir);
+git(udir, "init", "-q", "-b", "main");
+const uran = path.join(tmp, "the-spaced-filter-ran");
+git(udir, "config", "--local", "filter.k\u00a0x.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(uran)}`);
+fs.writeFileSync(path.join(udir, ".gitattributes"), "* filter=k\u00a0x\n");
+const ru2 = run(udir, script, "--owner", "x");
+ok(ru2.status === 1 && ru2.out.includes("filter.k\u00a0x.clean") && !fs.existsSync(uran) && !fs.existsSync(path.join(udir, "core-manifest.md")), "a filter whose name holds a space of Unicode's is refused as any other is, and never runs", ru2.out.slice(0, 300));
+// a git that cannot read the settings the kit hands it, or whose read of the project's own settings fails, stops the
+// kit before it writes, never taken as a project with none (a stand-in git, a script, so not on Windows)
+if (process.platform !== "win32") {
+  const realGit = spawnSync("sh", ["-c", "command -v git"], { env, encoding: "utf8" }).stdout.trim();
+  const standIn = (name, body) => {
+    const bin = path.join(tmp, name);
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${body}\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+    return { ...env, PATH: `${bin}${path.delimiter}${env.PATH}` };
+  };
+  const older = fresh("with-an-older-git");
+  const ro = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: older, env: standIn("older-git", `if [ "$1" = version ]; then echo "git version 2.30.9"; exit 0; fi`), encoding: "utf8" });
+  ok(ro.status === 1 && /git 2\.31 or later/u.test(ro.stdout + ro.stderr) && !fs.existsSync(path.join(older, "core-manifest.md")), "a git older than 2.31 stops the kit before it writes, saying the git it needs", (ro.stdout + ro.stderr).slice(0, 300));
+  const unread = fresh("with-an-unread-setting");
+  const ru = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: unread, env: standIn("failing-git", `if [ "$1" = config ]; then echo "unknown option" >&2; exit 129; fi`), encoding: "utf8" });
+  ok(ru.status === 1 && /could not read the project's own settings \(it ended with 129\)/u.test(ru.stdout + ru.stderr) && !fs.existsSync(path.join(unread, "core-manifest.md")), "a read of the project's own settings that fails stops the kit before it writes, never taken as one with no filter", (ru.stdout + ru.stderr).slice(0, 300));
+}
+// a command the project's own git settings name for git to run by itself: neither the kit nor the copy's installer,
+// which runs git in the project, runs any of it
+const mdir = fresh("with-a-monitor"), mran = path.join(tmp, "the-monitor-ran");
+fs.writeFileSync(path.join(mdir, "README.md"), "# a\n");
+git(mdir, "add", "README.md");
+git(mdir, "commit", "-q", "-m", "a");
+git(mdir, "config", "--local", "core.fsmonitor", `${JSON.stringify(process.execPath)} -e "require('fs').appendFileSync(process.argv[1], '')" ${JSON.stringify(mran)}`);
+const rm = run(mdir, script, "--owner", "x");
+ok(rm.status === 0 && fs.existsSync(path.join(mdir, "core-manifest.md")) && !fs.existsSync(mran), "a project whose own git settings name a command for git to run gets the kit, and the command never runs", rm.out.slice(0, 300));
+fs.rmSync(mran, { force: true });
+const im = run(mdir, "core/scripts/install.mjs");
+ok(!fs.existsSync(mran), "nor does the copy's installer, run in the project by itself, run it", im.out.slice(0, 300));
+// (and the verdict whether the core is attached, read there with git's own variables pointing at another project's
+// repository: it reads the project it is run in, and runs none of the command)
+const verdict = extra => { const v = spawnSync(process.execPath, ["core/scripts/attached.mjs", "--fetched", core], { cwd: mdir, env: { ...env, ...extra }, encoding: "utf8" }); return `${v.status}\n${v.stdout}${v.stderr}`; };
+const own = verdict({}), pointedAt = verdict({ GIT_DIR: path.join(p.dir, ".git"), GIT_WORK_TREE: p.dir });
+ok(own === pointedAt && !fs.existsSync(mran), "nor does the verdict whether the core is attached, which reads the project it is run in with git pointed elsewhere as without", `the command ran: ${fs.existsSync(mran)}; ${own.split("\n").filter(l => !pointedAt.split("\n").includes(l)).join(" | ").slice(0, 300)} / ${pointedAt.split("\n").filter(l => !own.split("\n").includes(l)).join(" | ").slice(0, 300)}`);
 const r = project("no-owner");
 ok(r.status === 1 && fs.readdirSync(r.dir).join() === ".git", "without an owner it writes nothing");
 fs.mkdirSync(path.join(p.dir, "sub"));

@@ -42,7 +42,7 @@ import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardedEnv } from "./revision.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 
@@ -52,14 +52,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const raw = (args, cwd, env = plainEnv()) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const git = (args, cwd, env) => raw(args, cwd, env).trim();
 // For every call made in the project itself, whose own git settings are not the kit's to trust (a folder may come
-// whole from someone else): the two settings that run a command by themselves are turned off, as work-saved.sh turns
-// them off: revision.mjs's settings and the hooks after them, each "-c key=value" given through git's environment. A
+// whole from someone else), and every script the kit runs there, the copy's installer too: the two settings that run a
+// command by themselves are turned off, as work-saved.sh turns them off: revision.mjs's settings and the hooks after
+// them, each "-c key=value" given through git's environment after any the caller set (guardedEnv). A
 // filter of the project's own, which would run on `git add`, cannot be turned off so: the kit refuses a project whose
 // own settings hold one, before it adds anything (`filtered`, below).
 const SETTINGS = [...SAFE, "-c", "core.hooksPath=/dev/null"];
-if (SETTINGS.some((a, i) => i % 2 === 0 && a !== "-c")) throw new Error("revision.mjs's SAFE holds more than \"-c key=value\" pairs, which init.mjs gives git through its environment. Mend: keep SAFE to such pairs, or give init.mjs the rest as git's own arguments");
-const GUARDS = SETTINGS.filter((_, i) => i % 2).map(s => s.split(/=(.*)/su, 2));
-const guarded = () => ({ ...plainEnv(), GIT_CONFIG_COUNT: String(GUARDS.length), ...Object.fromEntries(GUARDS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) });
+const guarded = () => guardedEnv(plainEnv(), SETTINGS);
 
 // What the script makes itself, beside the templates' files: none of these may exist either.
 const MADE = ["checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
@@ -74,9 +73,15 @@ export const NAME = "at most 80 letters, digits and blanks, with . _ ' & , ( ) +
 export const named = text => /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._'&,()+!:#-]{0,79}$/u.test(text.normalize("NFC")) && !text.endsWith(" ");
 
 // The commands the project's own git settings would run on `git add`: its filters, read with what its settings
-// include, as names only. None is the usual case; the user's own settings, outside the project, are the user's.
-export function filtered(lines) {
-  return [...new Set(lines.split("\n").map(l => /^(filter\.[^\s]*\.(?:clean|smudge|process))(?:\s|$)/i.exec(l)?.[1]).filter(Boolean))];
+// include, as each setting's scope and name, each ended by NUL (`--show-scope --name-only --null`), so a name is
+// taken whole, whatever it holds, and matched by its two ends alone. Only the project's own scopes count (.git/config
+// and, where worktreeConfig is on, the worktree's file beside it); the user's own settings, outside the project, are
+// the user's. None is the usual case.
+export function filtered(read) {
+  const parts = read.split("\0");
+  const names = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) if ((parts[i] === "local" || parts[i] === "worktree") && /^filter\./iu.test(parts[i + 1]) && /\.(?:clean|smudge|process)$/iu.test(parts[i + 1])) names.push(parts[i + 1]);
+  return [...new Set(names)];
 }
 
 // The part of a path inside the project that is a link, if any, or null: nothing is written through one, since it may
@@ -150,6 +155,9 @@ function firstBaselines(here) {
 // The project the kit is run in, held to what the kit writes into: the root of its git repository, not the core, a
 // name that serves, and no filter of its own that `git add` would run. Its name is set where --name left it out.
 function checkProject(o, here) {
+  // (git's own reading of the settings guarded() hands it, and of each settings file's scope below, is git 2.31's)
+  const [, major, minor] = /^git version (\d+)\.(\d+)/u.exec(raw(["version"], ROOT)) ?? [];
+  if (!major || Number(major) * 1000 + Number(minor) < 2031) fail("the kit needs git 2.31 or later, which reads the settings it hands git through its environment: update git, then run it again");
   // (asked of git as a path from the repository's root, empty at the root itself: no two spellings of one folder,
   // such as Windows' short names, are ever compared)
   let below;
@@ -158,9 +166,11 @@ function checkProject(o, here) {
   if (fs.realpathSync.native(here) === fs.realpathSync.native(ROOT)) fail("run it in the project, not in the core itself");
   o.name ??= path.basename(here).normalize("NFC");
   if (!named(o.name)) fail(`the folder's name does not serve as the project's (${NAME}): give --name`);
-  let filters = "";
-  try { filters = raw(["config", "--local", "--includes", "--get-regexp", "^filter\\."], here, guarded()); } catch { /* (none: git ends with 1) */ }
-  if (filtered(filters).length) fail(`the project's own git settings hold ${filtered(filters).join(", ")}, which would run a command when the kit adds its files: take it out of .git/config first, or start from a fresh git init`);
+  const read = spawnSync("git", ["config", "--includes", "--show-scope", "--name-only", "--null", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
+  // (git ends with 1 where there is none; anything else is a read that failed, never taken as none)
+  if (read.status !== 0 && read.status !== 1) fail(`git could not read the project's own settings (it ended with ${read.status ?? read.error?.code}): mend what it says, then run the kit again${read.stderr ? `: ${read.stderr.trim()}` : ""}`);
+  const filters = filtered(read.status === 0 ? read.stdout : "");
+  if (filters.length) fail(`the project's own git settings hold ${filters.map(f => JSON.stringify(f)).join(", ")}, which would run a command when the kit adds its files: take it out of the repository's own git settings first (.git/config, or config.worktree beside it), or start from a fresh git init`);
 }
 
 // The commit of the core the project starts from: --at, or the clone's own HEAD.
@@ -207,7 +217,7 @@ function writeKit(o, here, pin, out) {
   const installer = path.join(here, "core", "scripts", "install.mjs");
   if (fs.existsSync(installer)) {
     // (every install of the copy's, an older pin's (--at) as its installer knows them: #719)
-    const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, env: guarded(), encoding: "utf8" });
     if (r.status !== 0) console.log(`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi\``);
   }
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
@@ -247,7 +257,7 @@ function sayLeft(o, pin, out, { written, left, made, tool }) {
   // (the settings only the owner gives, in one checklist the owner takes in one sitting: the copy's owner-settings.mjs,
   // run here, where the copy holds it; #1085)
   const settings = path.join("core", "scripts", "owner-settings.mjs");
-  const r = fs.existsSync(settings) ? spawnSync(process.execPath, [settings], { encoding: "utf8", timeout: 600000 }) : null;
+  const r = fs.existsSync(settings) ? spawnSync(process.execPath, [settings], { env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
   console.log(r?.status === 0 && r.stdout.trim() ? `\nLeft for the owner:\n${r.stdout.trim()}` : `\nLeft for the owner: the settings in the core's README, "Setting up (the owner's part)".`);
   console.log("\nWhat owning this project asks of the owner, in one plain page: core/setup/owner-guide.md");
 }
@@ -257,10 +267,11 @@ function init(argv) {
   const here = process.cwd();
   checkProject(o, here);
   // (a project that holds the core already, its manifest naming a copy, is taken the one way every such project is:
-  // the sync, run from this clone, which writes what the core owns as this kit would; #1083)
+  // the sync, run from this clone, which writes what the core owns as this kit would; #1083), with the project's settings
+  // that run a command off, its hooks left as a sync run by hand finds them)
   if (/^Core: /m.test(ownText(path.join(here, "core-manifest.md"), { root: here }) ?? "")) {
     console.log("The project holds the core already (core-manifest.md names a copy): taken by the sync, as every such project is.");
-    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "sync.mjs"), ...(o.at ? [o.at] : [])], { cwd: here, stdio: "inherit" });
+    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "sync.mjs"), ...(o.at ? [o.at] : [])], { cwd: here, env: guardedEnv(plainEnv()), stdio: "inherit" });
     if (r.status !== 0) process.exitCode = r.status ?? 1;
     return;
   }
