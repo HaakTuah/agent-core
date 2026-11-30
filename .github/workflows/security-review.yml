@@ -26,7 +26,8 @@
 # posted after Codex's summary last changed and, where one is to be found, after its newest finding; nothing else
 # counts. A pure sync needs none where no review starts by itself (floor rule 8): the job runs the default branch's
 # scripts/pure-sync.mjs on the head itself, and one it proves passes with no review and no note
-# (scripts/security-review.mjs, whose header says what it does not hold). So does one the caller proved queue-only (the
+# (scripts/security-review.mjs, whose header says what it does not hold); so does a pure revert of the newest merge, which
+# the default branch's scripts/pure-revert.mjs proves on the head of one commit on its base (#309, point 1). So does one the caller proved queue-only (the
 # input "queue": the head a job of the caller's proved with the default branch's scripts/queue-only.mjs, whose token may
 # read issues, which this job's may not; #750), where its files are one Markdown file and nothing that runs by itself. Where the pull request's files show a change
 # to what runs by itself beyond its pins, it asks floor rule 3's two security reviews (the same script says
@@ -35,8 +36,8 @@
 # which stood before the check came, what the check reads more is said, never waited for. A project
 # calls it (workflow_call) from
 # a workflow of its own of the same name, on pull_request (the types opened, reopened, synchronize and ready_for_review)
-# and on issue_comment (created and edited), so that the status follows a review the moment its comment arrives and
-# moves with each push, in a job that grants contents: read, pull-requests: read and statuses: write, pinned to a full
+# on issue_comment (created and edited) and on a push to main, so that the status follows a review the moment its comment arrives and
+# moves with each push, and a pure revert's pass is set back once main moves past its proof, in a job that grants contents: read, pull-requests: read and statuses: write, pinned to a full
 # commit SHA ("How a project takes the core" in README.md, point 5).
 #
 # Advisory, unless the caller turns that off: the status always passes and says what the check would have done ("would
@@ -250,7 +251,7 @@ jobs:
           # request has a sync's shape (the manifest among its files, all of them whole, and each of them the manifest,
           # a workflow or a file of the copy, at core/ or the path the base's line in the manifest's patch names), and
           # where its head is an update from main (a merge whose second parent is no commit of the pull request's)
-          shape= merge= cloned= pure=
+          shape= merge= revert= cloned= pure= reverted=
           # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
           # through its printer, once it holds one: scripts/printer.mjs)
           here="$PWD/$ROOT" printed=()
@@ -267,6 +268,11 @@ jobs:
               and (.parents | length) == 2 and (.parents[1].sha as $p | any($s[]; . == $p) | not))' \
               "$d/commits.json" > /dev/null
           then merge=1; fi
+          # and where it has a pure revert's shape (floor rule 8; #309, point 1): one commit, whose one parent is its base
+          if [ -z "$shape" ] && [ -f "$ROOT/scripts/pure-revert.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] \
+            && jq -e --arg h "$head" --arg b "$(jq -r '.base.sha // empty' "$d/pull.json")" '[.[][]] | length == 1
+              and .[0].sha == $h and (.[0].parents | length) == 1 and .[0].parents[0].sha == $b' "$d/commits.json" > /dev/null
+          then revert=1; fi
           # and, for which of its files run with power and which of its commits are light, touching none of it (#1134,
           # points 1 and 4: power.mjs reads the set from each commit's tree, never checking one out), every pull request,
           # its own commits and their parents alone where neither proof above needs the history whole
@@ -275,7 +281,9 @@ jobs:
             many=1
             [ -n "$shape$merge" ] || depth=(--depth "$(($(jq '[.[][]] | length' "$d/commits.json") + 1))")
           fi
-          if [ -n "$shape$merge$many" ]; then
+          # (a revert's proof reads its base's first parent too, one commit deeper)
+          [ -z "$revert" ] || [ -n "$shape$merge" ] || depth=(--depth 3)
+          if [ -n "$shape$merge$many$revert" ]; then
             key=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$key"
             n=${GIT_CONFIG_COUNT:-0}
@@ -292,6 +300,19 @@ jobs:
             if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-sync.mjs" > "$d/pure.txt" 2>&1)
             then pure=$head; echo "A pure sync, as pure-sync.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure sync: it gets its security review as any pull request."; fi
+          fi
+          # a pure revert of the newest merge needs none either (floor rule 8; #309, point 1): the default branch's
+          # pure-revert.mjs proves it on the head, in that clone
+          if [ -n "$revert" ]; then
+            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-revert.mjs" > "$d/revert.txt" 2>&1)
+            then pure=$head reverted=$(sed -n 's/^reverted=\([0-9a-f]\{40\}\)$/\1/p' "$d/revert.txt" | head -n 1)
+              echo "A pure revert of ${reverted:0:7}, as pure-revert.mjs proves: it needs no security review of its own."
+            else echo "Not proved a pure revert: it gets its security review as any pull request."; fi
+            # the default branch read again once the proof is done, seconds before the status is posted: a push since
+            # the proof leaves it unproved, so a set-back that ran meanwhile is not undone by this run's late pass
+            if [ -n "$reverted" ] && [ "$(cd "$d/pr" && env "${auth[@]}" timeout 20 git ls-remote origin "refs/heads/$DEFAULT" | cut -f1)" != "$reverted" ]; then
+              pure= reverted=; echo "The default branch moved since the proof: it gets its security review as any pull request."
+            fi
           fi
           # an update from main stands for nothing reviewed before it unless it is the merge git makes of its parents
           # (#323): the default branch's clean-merges.mjs proves which are, in that clone, with no token (the step's
@@ -359,7 +380,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -367,7 +388,7 @@ jobs:
             code=("CODE=$d/code.json")
           fi
           bound security-review.mjs
-          env "${power[@]}" "${code[@]}" PURE="$pure" RIGHTS="$d/rights.json" "${printed[@]}" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
+          env "${power[@]}" "${code[@]}" PURE="$pure" REVERTED="$reverted" RIGHTS="$d/rights.json" "${printed[@]}" node "$ROOT/scripts/security-review.mjs" "$d/pull.json" \
             "$d/comments.json" "$d/findings.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/out.json"
           sha=$(jq -r '.sha // empty' "$d/out.json")
           if [ -z "$sha" ]; then
@@ -389,3 +410,55 @@ jobs:
               && jq '.status' "$d/code.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then :
             else echo "::warning::the code-review status could not be written: its post failed"; fi
           fi
+
+  # at each push to the default branch, a pure revert's pass on any open pull request is set back to waiting (#309,
+  # point 1): its proof held only for the default branch it was run on, and the host merges a branch that is behind, so
+  # a revert proved against one merge could land on a newer one, undoing an older merge with no review; the pull
+  # request's next run proves it afresh, which a revert that is behind fails. Where the status only advises, it
+  # waits for nothing, and nothing is set back. The default branch's pure-revert.mjs says which, from the host's list
+  # of each head's statuses; the token writes commit statuses alone.
+  stale-reverts:
+    if: >-
+      ${{ !inputs.advisory && github.event_name == 'push'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ inputs.root }}/.node-version
+      - name: Set back a pure revert's pass, now that the default branch has moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ROOT: ${{ inputs.root }}
+        run: |
+          set -euo pipefail
+          [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
+          d=$(mktemp -d) printed=()
+          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs")
+          : > "$d/heads"; page=1 missed=
+          while :; do
+            timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"
+            jq -r '.[] | select(.draft | not) | .head.sha' "$d/pulls.json" >> "$d/heads"
+            [ "$(jq length "$d/pulls.json")" -eq 100 ] || break
+            page=$((page + 1))
+          done
+          while read -r sha; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            if ! timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" \
+              || ! "${printed[@]}" node "$ROOT/scripts/pure-revert.mjs" --stale < "$d/s.json" > "$d/set.json"; then
+              echo "::error::${sha:0:7}'s statuses could not be read, so its pass as a pure revert, if it has one, stands. Mend: run this job again."
+              missed=1; continue
+            fi
+            if [ -s "$d/set.json" ]; then
+              timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - < "$d/set.json" > /dev/null \
+                && echo "Set back ${sha:0:7}: the default branch moved since its proof as a pure revert." \
+                || { echo "::error::${sha:0:7}'s pass as a pure revert could not be set back. Mend: run this job again."; missed=1; }
+            fi
+          done < "$d/heads"
+          [ -z "$missed" ]

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/keeps-working.md: Undo first",
+  "holder": ["check: scripts/pure-revert.mjs, in part"],
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust"
+}

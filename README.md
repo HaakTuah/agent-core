@@ -42,10 +42,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
   `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
-  `done-when.md`; for a project people use through a screen, `screens.md`; and, for games only, `game-design.md`). A
-  manifest takes or leaves out a module by its file's name, which stands once across the three folders. Until the
-  second release after 16 November 2026 a file at each path the rules left (`modules/`, `floor/topics.md`) points to
-  where they stand.
+  `done-when.md`; for what is released, saved or done with an error, `keeps-working.md`; for a project people use
+  through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a module by
+  its file's name, which stands once across the three folders. Until the second release after 16 November 2026 a file
+  at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
   core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
@@ -382,7 +382,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      comment naming the head, or the merge where that stops, by its whole SHA; a pure sync passes with none where no review starts by itself, the check running
      `pure-sync.mjs` on its head, and so does a pull request of the *progress file* alone that a job of the caller's proves with
      `queue-only.mjs`, whose token may read issues, handing the head to the input `queue` (the core's own caller does;
-     #750); where the pull request changes what runs with power beyond its pins (`power.mjs`; where it read
+     #750), and a pure revert of the newest merge, the check running `pure-revert.mjs` on a head of one commit on its
+     base, its pass set back to waiting at each push to `main` (#309); where the pull request changes what runs with power beyond its pins (`power.mjs`; where it read
      nothing, each workflow, each file that may run and each that runs by itself changed), both, or two such
      comments (floor rule 3), or one holding what `comment-only.mjs` printed on the head. Where a summary of Codex's is
      there but its state cannot be read, a form nobody documents having changed, the status says so, the run warns, and

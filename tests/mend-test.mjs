@@ -243,6 +243,7 @@ const NOT_CHECKS = {
   "scripts/nuget-look.sh": "decides whether the NuGet check restores, and fails nothing by itself: checks.mjs runs it, whose test reads its mends",
   "scripts/sync.mjs": "named in core.yml's mends, as what a session runs to mend the copy",
   "scripts/pure-sync.mjs": "run by security-review.yml as a proof alone: where it fails, the sync is not proved pure and the status says its own mend",
+  "scripts/pure-revert.mjs": "run by security-review.yml as a proof alone: where it fails, the revert is not proved pure and gets its reviews as any pull request, the status saying its own mend; at a push to main it only sets a pass back to waiting",
   "scripts/clean-merges.mjs": "run by security-review.yml as a proof alone: a merge it does not prove stops a review of an earlier commit, and the status says its own mend",
   "scripts/power.mjs": "run by security-review.yml as a proof alone: where it fails or reads a commit too late, no later commit is light, each review is asked of the head as before, and each script or workflow changed asks floor rule 3's two",
   "scripts/queue-only.mjs": "run by own-security-review.yml as a proof alone: a pull request it does not prove gets its reviews as any other, the job passing and the status saying its own mend",

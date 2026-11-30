@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: The product shows its version, and says what changed",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: usable"
+}

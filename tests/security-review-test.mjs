@@ -363,6 +363,14 @@ ok(is(pure([]), true, "a pure sync, as pure-sync.mjs proves") && is(pure([summar
 ok(is(pure([summary(running)]), false, "no security review") && is(pure([summary({ ...running, status: "queued" })]), false, "no security review") && is(pure([summary(open)], syncs), false, "Mend: fallback"), "a review that began by itself is waited for, and its open finding answered");
 ok(is(pure([summary(done)], syncs), true, `has run (on ${SEEN.slice(0, 7)}`) && is(judge(pull, [], [], [], undefined, true, { pure: false }), false, "no security review"), "one that has run, on any commit of the sync, is done with; not proved pure, it is any pull request");
 
+// A pure revert of the newest merge (#309, point 1): pure-revert.mjs, which the workflow runs, proves it, and it needs
+// no review unless one began by itself, its reason naming the revert; a revert flag without the proof counts for nothing.
+const reverted = (comments, proved = true) => judge(pull, comments, [], [], undefined, true, { pure: proved, reverted: true });
+ok(is(reverted([]), true, "a pure revert of the newest merge, as pure-revert.mjs proves") && is(reverted([summary(running)]), false, "no security review")
+  && is(reverted([], false), false, "no security review")
+  && is(judge(pull, [], [], [], undefined, true, { pure: true, reverted: "0123456789abcdef0123456789abcdef01234567" }), true, "a pure revert of the newest merge, 0123456,"),
+  "proved a pure revert, it passes with no review and says so, naming the merge it undoes; a review begun is waited for; not proved, it is any pull request");
+
 // A pull request its caller proved queue-only (#750): queue-only.mjs, which the caller runs, proves it, and the check
 // honours the proof only where GitHub's whole list of its files is one Markdown file that runs nothing, since a proof
 // handed by a caller changed in the pull request itself must wave through nothing more.

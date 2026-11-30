@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: An error is mended, passed on or shown, never swallowed",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust"
+}
