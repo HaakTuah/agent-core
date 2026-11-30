@@ -308,6 +308,11 @@ jobs:
             then pure=$head reverted=$(sed -n 's/^reverted=\([0-9a-f]\{40\}\)$/\1/p' "$d/revert.txt" | head -n 1)
               echo "A pure revert of ${reverted:0:7}, as pure-revert.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure revert: it gets its security review as any pull request."; fi
+            # the default branch read again just before the status is worked out: a push since the proof leaves it
+            # unproved, so a set-back that ran meanwhile is not undone by this run's late pass
+            if [ -n "$reverted" ] && [ "$(cd "$d/pr" && env "${auth[@]}" timeout 20 git ls-remote origin "refs/heads/$DEFAULT" | cut -f1)" != "$reverted" ]; then
+              pure= reverted=; echo "The default branch moved since the proof: it gets its security review as any pull request."
+            fi
           fi
           # an update from main stands for nothing reviewed before it unless it is the merge git makes of its parents
           # (#323): the default branch's clean-merges.mjs proves which are, in that clone, with no token (the step's
@@ -414,7 +419,7 @@ jobs:
   # of each head's statuses; the token writes commit statuses alone.
   stale-reverts:
     if: >-
-      ${{ !inputs.advisory && (!github.event.repository.private || inputs.private) && github.event_name == 'push'
+      ${{ !inputs.advisory && github.event_name == 'push'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -435,15 +440,24 @@ jobs:
           set -euo pipefail
           [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
           d=$(mktemp -d)
-          timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100" > "$d/pulls.json"
-          jq -r '.[] | select(.draft | not) | .head.sha' "$d/pulls.json" > "$d/heads"
+          : > "$d/heads"; page=1 missed=
+          while :; do
+            timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"
+            jq -r '.[] | select(.draft | not) | .head.sha' "$d/pulls.json" >> "$d/heads"
+            [ "$(jq length "$d/pulls.json")" -eq 100 ] || break
+            page=$((page + 1))
+          done
           while read -r sha; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
-            timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" || continue
-            node "$ROOT/scripts/pure-revert.mjs" --stale "$d/s.json" > "$d/set.json"
+            if ! timeout 20 gh api "repos/$REPO/commits/$sha/statuses?per_page=100" > "$d/s.json" \
+              || ! node "$ROOT/scripts/pure-revert.mjs" --stale "$d/s.json" > "$d/set.json"; then
+              echo "::error::${sha:0:7}'s statuses could not be read, so its pass as a pure revert, if it has one, stands. Mend: run this job again."
+              missed=1; continue
+            fi
             if [ -s "$d/set.json" ]; then
               timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - < "$d/set.json" > /dev/null \
                 && echo "Set back ${sha:0:7}: the default branch moved since its proof as a pure revert." \
-                || echo "::warning::${sha:0:7}'s pass as a pure revert could not be set back"
+                || { echo "::error::${sha:0:7}'s pass as a pure revert could not be set back. Mend: run this job again."; missed=1; }
             fi
           done < "$d/heads"
+          [ -z "$missed" ]

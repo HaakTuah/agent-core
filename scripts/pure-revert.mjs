@@ -60,8 +60,13 @@ export function staleRevert(statuses) {
 if (started(import.meta.url) && process.argv[2] === "--stale") {
   let list = null;
   try { list = JSON.parse(fs.readFileSync(process.argv[3], "utf8")); } catch { list = null; }
-  const set = staleRevert(list);
-  if (set) console.log(JSON.stringify(set));
+  if (!Array.isArray(list)) {
+    console.log(`FAIL ${process.argv[3]} holds no list of statuses, so a pass as a pure revert there stands. Mend: read the head's statuses again.`);
+    process.exitCode = 1;
+  } else {
+    const set = staleRevert(list);
+    if (set) console.log(JSON.stringify(set));
+  }
 } else if (started(import.meta.url)) {
   // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone: workflow-run.mjs)
   lookOnlyOnPath();

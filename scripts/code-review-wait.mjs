@@ -65,6 +65,7 @@ import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { status } from "./review-status.mjs";
 import { boundOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
+import { PASSED } from "./pure-revert.mjs";
 
 export const CONTEXT = "code-review";
 const SHA = /^[0-9a-f]{40}$/u;
@@ -153,7 +154,7 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
   // (nor one the workflow proved a pure revert of the newest merge with the default branch's pure-revert.mjs: #309)
-  if (more?.revert === true) return { sha, done: true, why: "a pure revert of the newest merge, as pure-revert.mjs proves: no code review needed" };
+  if (more?.revert === true) return { sha, done: true, why: `${PASSED}, as pure-revert.mjs proves: no code review needed` };
   return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more), checked);
 }
 // the commits a code review that found nothing blocking ran on: posted with no blocking finding, or Codex's completed

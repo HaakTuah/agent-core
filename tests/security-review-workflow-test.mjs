@@ -200,12 +200,12 @@ ok(reverting(oneOnBase) && [onOther, twoOnBase, mergeOne].every((r) => r.passed 
 ok(oneOnBase.security?.state !== "success" || !/pure revert/u.test(oneOnBase.security.description), "  and a head the proof does not prove (no such commit to fetch) is no pure revert", show(oneOnBase));
 
 // ---- at a push to main, a pure revert's pass is set back to waiting (#309): that alone, not where it advises ----
-const pushed = (statuses, inputs = { advisory: false, root: "." }) => {
+const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false) => {
   const dir = fs.mkdtempSync(path.join(tmp, "push-")), ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   fs.writeFileSync(ghData, JSON.stringify({ "pulls\\?state=open": [{ draft: false, head: { sha: HEAD } }, { draft: true, head: { sha: OWN } }], [`commits/${HEAD}/statuses`]: statuses, [`commits/${OWN}/statuses`]: statuses }));
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "push", ref: "refs/heads/main", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
-    event: { repository: { default_branch: "main", private: false } } };
+    event: { repository: { default_branch: "main", private: hidden } } };
   const jobs = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace: () => fx.repo,
     base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
@@ -213,10 +213,11 @@ const pushed = (statuses, inputs = { advisory: false, root: "." }) => {
   return { jobs, posts: log.filter((e) => e.post) };
 };
 const passedRevert = [{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1, as pure-revert.mjs proves: no review needed" }];
-const setBack = pushed(passedRevert), notRevert = pushed([{ context: "security-review", state: "success", description: "the review ran" }]), revertAdvised = pushed(passedRevert, { advisory: true, root: "." });
+const setBack = pushed(passedRevert), notRevert = pushed([{ context: "security-review", state: "success", description: "the review ran" }]), revertAdvised = pushed(passedRevert, { advisory: true, root: "." }), privateSetBack = pushed(passedRevert, undefined, true);
 ok(setBack.posts.length === 1 && setBack.posts[0].post.includes(`statuses/${HEAD}`) && setBack.posts[0].body.state === "pending" && notRevert.posts.length === 0 && revertAdvised.posts.length === 0
-  && !setBack.jobs.find((j) => j.id === "report")?.ran, "a push to main sets back an open pull request's pass as a pure revert, not a draft's, nor any other pass, nor where the status advises",
-  JSON.stringify([setBack, notRevert, revertAdvised].map((r) => r.posts)));
+  && privateSetBack.posts.length === 1
+  && !setBack.jobs.find((j) => j.id === "report")?.ran, "a push to main sets back an open pull request's pass as a pure revert, not a draft's, nor any other pass, nor where the status advises; in a private repository with no input private too",
+  JSON.stringify([setBack, notRevert, revertAdvised, privateSetBack].map((r) => r.posts)));
 
 // ---- the merge filter (P7), and a default branch whose core lacks clean-merges.mjs (R7) ----
 const fromMain = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }, { sha: MAIN }] }];
