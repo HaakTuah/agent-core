@@ -94,15 +94,25 @@ const plainEnv = { ...env };
 {
   const { tooYoung, failure } = await import(pathToFileURL(path.join(root, "scripts/week-wait.mjs")).href);
   ok(mended(failure(["yaml@2.9.2: published 2026-11-17T00:00:00.000Z"])), "the week's wait fails with its mend on the failure's own line", failure(["x"]));
-  // (and as the step runs it, in a copy whose lock files hold one entry with a field no registry package carries, which
-  // fails before any registry is asked, so the run needs no network: its exit code is 1 and its mend on the line it prints)
+  // (and as the step runs it, in a copy whose install's lock files hold no entry and whose lock file in a folder named
+  // nowhere, as a tool's install added later would be, holds one entry with a field no registry package carries, which
+  // fails before any registry is asked, so the run needs no network: every lock file git tracks is read, none listed by
+  // hand, and its exit code is 1 with its mend on the line it prints; untracked, that lock file is not read)
   const where = scratchDir("week-wait-");
   fs.cpSync(path.join(root, "scripts"), path.join(where, "scripts"), { recursive: true });
-  fs.mkdirSync(path.join(where, ".packages/parser"), { recursive: true });
-  fs.writeFileSync(path.join(where, ".packages/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz", integrity: "sha512-a", link: true } } }));
-  fs.writeFileSync(path.join(where, ".packages/parser/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
-  const run = spawnSync(process.execPath, [path.join(where, "scripts/week-wait.mjs")], { cwd: where, encoding: "utf8", env: { ...env, PACKAGES_BASE: "no-such-commit" } });
-  ok(run.status === 1 && mended(run.stdout) && /its field link/u.test(run.stdout), "the check, run as its step runs it, exits 1 with its mend on the line it prints", `${run.status} ${run.stdout}${run.stderr}`);
+  for (const d of [".packages/parser", "tests/a-tool"]) fs.mkdirSync(path.join(where, d), { recursive: true });
+  for (const d of [".packages", ".packages/parser"]) fs.writeFileSync(path.join(where, d, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
+  fs.writeFileSync(path.join(where, "tests/a-tool/package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz", integrity: "sha512-a", link: true } } }));
+  const waitRun = () => spawnSync(process.execPath, [path.join(where, "scripts/week-wait.mjs")], { cwd: where, encoding: "utf8", env: { ...env, PACKAGES_BASE: "no-such-commit" } });
+  const unlisted = waitRun();
+  execFileSync("git", ["init", "-q"], { cwd: where });
+  execFileSync("git", ["add", ".packages", "scripts"], { cwd: where });
+  const untracked = waitRun();
+  execFileSync("git", ["add", "tests"], { cwd: where });
+  const run = waitRun();
+  ok(run.status === 1 && mended(run.stdout) && /its field link/u.test(run.stdout) && untracked.status === 0 && / 2 lock files /u.test(untracked.stdout) && !/a-tool/u.test(untracked.stdout)
+    && unlisted.status === 1 && mended(unlisted.stdout) && /could not be listed/u.test(unlisted.stdout),
+  "the check, run as its step runs it, reads every lock file git tracks, one in a folder it names nowhere too, and exits 1 with its mend on the line it prints; where git lists nothing it fails, with its mend", `${run.status} ${run.stdout}${run.stderr} | ${untracked.status} ${untracked.stdout} | ${unlisted.status} ${unlisted.stdout}`);
   // (held on a lock written by hand: a version field kept while the address names another tarball, an entry with no
   // version, an address off the registry, and a young version, against answers made here)
   const day = 86400000, now = Date.parse("2026-11-18T00:00:00Z");
@@ -134,6 +144,28 @@ const plainEnv = { ...env };
   ok(cases.every(([, said], i) => results[i].length === 1 && said.test(results[i][0])) && (await tooYoung(held, held, ask, now)).length === 0
     && (await tooYoung({ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a" } }, {}, ask, now + day)).length === 0,
     "and the week's wait reads the tarball the address names, never the version field alone, and fails an entry whose address names no version of npm's registry", results.map(r => r.join(" | ")).join(" || "));
+  // (a package that bundles others, as npm's own does, and one built for some systems, as a linter's is: the fields npm
+  // writes from the registry's document held to it, and an entry it bundles held by its tarball, never asked itself,
+  // save where it names an address or integrity of its own or lies below no package that bundles; and the base's
+  // entries at a key, of every lock file read, each one that holds it the same)
+  const npmTgz = "https://registry.npmjs.org/npm/-/npm-11.20.0.tgz";
+  const bundler = { version: "11.20.0", resolved: npmTgz, integrity: "sha512-n", bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"], optional: true };
+  const npmDocs = { npm: { time: { "11.20.0": "2026-09-01T00:00:00Z" }, versions: { "11.20.0": { dist: { tarball: npmTgz, integrity: "sha512-n" }, bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"] } } } };
+  const askNpm = async name => ({ status: 200, json: { name, ...(npmDocs[name] ?? {}) } });
+  const inside = { version: "2.1.3", inBundle: true, license: "MIT", optional: true };
+  const bundles = [
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": inside }, 0],
+    [{ "node_modules/npm": { ...bundler, workspaces: ["other"] }, "node_modules/npm/node_modules/ms": inside }, /npm@11\.20\.0: its workspaces not the registry's/u],
+    [{ "node_modules/npm": { ...bundler, os: ["darwin"] } }, /npm@11\.20\.0: its os not the registry's/u],
+    [{ "node_modules/npm": { ...bundler, optional: "yes" } }, /its field optional/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, resolved: "https://example.invalid/ms.tgz" } }, /node_modules\/npm\/node_modules\/ms: its field inBundle/u],
+    [{ "node_modules/npm": { ...bundler, bundleDependencies: [] }, "node_modules/npm/node_modules/ms": inside }, /its bundleDependencies not the registry's|its field inBundle/u],
+    [{ "node_modules/ms": inside }, /node_modules\/ms: its field inBundle/u],
+  ];
+  const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
+  const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
+  ok(bundles.every(([, said], i) => (said === 0 ? bundleResults[i].length === 0 : bundleResults[i].length >= 1 && bundleResults[i].some(r => said.test(r)))) && twice.length === 0,
+    "and it holds a package that bundles others, or is built for some systems, to the registry's own document, an entry it bundles to its tarball, and an entry to any the base held at its key", bundleResults.map(r => r.join(" | ")).join(" || "));
 }
 
 // (where the lock file or the week's wait failed, nothing below installs or loads a package of it)
