@@ -533,8 +533,12 @@ ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git :
   && !commits("ls | xargs -n1 git -C sub add") && !commits("ls | xargs -0 -n1 git add"),
   "a git that xargs or parallel may give its command is named; one with a command of its own after an xargs with no replace string is read as any git", "");
 ok(["touch commit; find commit -maxdepth 0 -exec git {} -m x \\;", "find . -name x -ok git -C {} commit -m x \\;", "find /usr/bin/git -exec {} commit -m x \\;",
-  "find . -exec git -c a.b={} commit \\;", "touch commit; find commit -exec git -C sub {} -m x \\;"].every(c => /^-(?:exec|ok)$/u.test(commitOf(c)?.named ?? ""))
-  && ["find . -exec git add {} + && git commit -m x", "find . -name '*.js' -exec grep -l y {} \\; && git commit -m x"].every(c => commitOf(c)?.named === null),
+  "find . -exec git -c a.b={} commit \\;", "touch commit; find commit -exec git -C sub {} -m x \\;",
+  'find "$D" -maxdepth 0 -exec git {} -m x \\;',
+  "find $(echo commit) -maxdepth 0 -exec git {} -m x \\;"].every(c => /^-(?:exec|ok)$/u.test(commitOf(c)?.named ?? ""))
+  && /substitution/u.test(commitOf('find "$(echo commit)" -maxdepth 0 -ok git {} -m x \\;')?.named ?? "")
+  && ["find . -exec git add {} + && git commit -m x", "find . -name '*.js' -exec grep -l y {} \\; && git commit -m x"].every(c => commitOf(c)?.named === null)
+  && !commits('find "$(date)" -exec grep y \\; ; echo commit') && !commits('node "$(date)" {} ; echo commit'),
   "a find's -exec or -ok that gives the path found as its command, or as git's command word or an option, is named; one that gives it past git's command word is read as any git", "");
 ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"

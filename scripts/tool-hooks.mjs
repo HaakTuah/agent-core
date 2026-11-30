@@ -76,9 +76,9 @@ export const SECRETS = [
 // options running into a quote or backslash a part leaves open (a `;` in a quoted path); a command word (past any
 // NAME=value, and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an
 // option of its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash,
-// whose escapes the hook does not read; a git given its command by `xargs` or `parallel`; and an alias set in the
-// command (`-c alias.…`). Lines a backslash continues are joined first. An alias of git's config, or a sourced script's
-// own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable or a
+// whose escapes the hook does not read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec`
+// or `-ok` gives (`{}`); and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first.
+// An alias of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable or a
 // substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git could
 // before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
 // nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull request's checks hold it.
@@ -135,8 +135,9 @@ function movesAt(words, i, name) {
 }
 // (a `-exec` or `-ok` of find's whose command takes the path found (`{}`) as its own word, or as git's command word or
 // an option of a git it runs, up to that command word: the path may be git's command word or a folder)
+const EXECS = new Set(["-exec", "-ok"]);
 function execAt(words, i, name) {
-  if (name !== "-exec" && name !== "-ok") return null;
+  if (!EXECS.has(name)) return null;
   if (words[i + 1]?.includes("{}")) return name;
   const g = words.findIndex((w, j) => j > i && isGit(w));
   for (let k = g + 1; g > i && k < words.length; k++) {
@@ -189,7 +190,10 @@ function filledEnd(words, joined, { command, data, filled, before }) {
 }
 // (whether a word after a filled one may be git's "commit": that word, alone or among a quoted word's, one the shell
 // builds that could be it, and, where the command's own word was filled, one that holds a `$`)
-const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i);
+const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i) || execFills(words[i]);
+// (a word, a quote left open after a substitution among them, that holds a find's `-exec` or `-ok` giving the path found
+// (`{}`): the path may be "commit")
+const execFills = w => w.split(/\s+/u).some((t, k, all) => EXECS.has(t) && all.slice(k + 1).some(x => x.includes("{}")));
 const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
 const nameOf = w => w.split(/[\\/]/u).at(-1);
 const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
@@ -307,6 +311,7 @@ function gitAt(words, i, got) {
   else if (opts.built) got.named ??= BUILT;
   else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
   else if (fedAt(words, i, opts.next)) got.named ??= FED;
+  else if (opts.next?.includes("{}") && words.slice(0, i).some(w => EXECS.has(w))) got.named ??= words.slice(0, i).findLast(w => EXECS.has(w));
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
