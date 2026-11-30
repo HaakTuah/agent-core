@@ -347,7 +347,7 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   for (const f of named) call({ file: f, why: "the issue names it" });
   calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
   calledByPaths(lib, paths, own, within).forEach(call);
-  const held = tools.includes("claude") ? loaded : [];
+  const held = tools.length === 1 && tools[0] === "claude" ? loaded : []; // (another tool beside it expands no import)
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
 }
@@ -382,7 +382,7 @@ const closesFence = (open, run, line) => Boolean(run) && run[0] === open[0] && r
 
 // The code span a line leaves open (0: none): a run of backticks opens one and the next run of its length closes it.
 function spanAfter(span, line) {
-  for (const run of line.match(/`+/gu) ?? []) if (span === 0 || span === run.length) span = span === 0 ? run.length : 0;
+  for (const run of line.replace(/\\./gu, "").match(/`+/gu) ?? []) if (span === 0 || span === run.length) span = span === 0 ? run.length : 0;
   return span;
 }
 
@@ -602,7 +602,7 @@ function main(argv) {
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
-  const loaded = tools.includes("claude") ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
+  const loaded = tools.length === 1 && tools[0] === "claude" ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
   const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const notes = [...task.notes];
