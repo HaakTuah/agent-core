@@ -43,7 +43,7 @@ function project({ tests = true, installed = true } = {}) {
 }
 const give = (dir, diagnostics, files) => fs.writeFileSync(path.join(dir, "report.json"), report(diagnostics, files));
 const run = (dir, args = [".github/lint.json"]) => {
-  const r = lint(args, { root: dir, env: {} });
+  const r = lint(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")) });
   return { code: r.code, text: [...r.out, ...r.err].join("\n") };
 };
 const baseline = dir => JSON.parse(fs.readFileSync(path.join(dir, ".github/lint-baseline.json"), "utf8"));
@@ -86,12 +86,20 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   ok(r.out?.length === 1, "a baseline no larger than it passes", r.failed);
   r = check(dir, config, { from: "main", at: () => null });
   ok(r.length === 1, "a branch that holds no baseline of its own asks nothing of this one");
+  r = (() => { try { return check(dir, config, { from: "no-such-branch" }); } catch (e) { return { failed: `FAIL: ${e.message}` }; } })();
+  ok(/no-such-branch is no commit here/u.test(r.failed) && mended(r.failed, { from: root }), "a base that is no commit here fails, saying how to fetch it, never passing the comparison unread", r.failed ?? r);
+  fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), "[1]");
+  r = said();
+  ok(/is no object of files to rules to whole counts/u.test(r.failed) && mended(r.failed, { from: root }), "a baseline that has not the form fails, saying how to take it back", r.failed);
 }
 
 {
   const none = project({ installed: false });
   let r = run(none);
   ok(r.code === 1 && /the linter read nothing: oxlint is not installed in tests\/lint\//u.test(r.text) && /node scripts\/install\.mjs lint/u.test(r.text) && mended(r.text, { from: root }), "in the core, a linter that is not installed fails, saying how to install it", r.text);
+  const own = project({ installed: false });
+  r = lint([".github/lint.json"], { root: own, env: {}, own: false });
+  ok(r.code === 0 && /did not run/u.test(r.out.join("\n")), "a copy run from a project that has its own tests/ still passes, saying it did not run: it reads where it stands, not the project's folders");
   const copy = project({ tests: false, installed: false });
   r = run(copy);
   ok(r.code === 0 && /the linter did not run, and decides nothing: oxlint is not installed/u.test(r.text), "in a copy, which holds no linter, it says it did not run and passes", r.text);

@@ -82,7 +82,7 @@ function refusal(name) {
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: Object.hasOwn(OWN_ONLY, name), platforms: name === "lint" }); }
+  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: name === "mutation", platforms: name === "lint" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return `${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
@@ -119,7 +119,7 @@ function namesNothing(name) {
 
 const named = [...new Set(process.argv.slice(2).flatMap(n => (n === "all" ? Object.keys(INSTALLS) : [n])))];
 const unknown = named.filter(n => !Object.hasOwn(REGISTRIES, n));
-const notAll = Object.keys(REGISTRIES).filter(n => !Object.hasOwn(INSTALLS, n)); // (what `all` leaves out: mutation, pypi)
+const notAll = Object.keys(REGISTRIES).filter(n => !Object.hasOwn(INSTALLS, n)); // (what `all` leaves out: the installs the core's own tests run, and pypi)
 if (unknown.length) {
   console.error(`FAIL: install.mjs knows no install ${unknown.join(", ")}. Mend: name one of ${Object.keys(REGISTRIES).join(", ")}, all for every one${notAll.length ? ` but ${notAll.join(" and ")}` : ""}, or none for the first`);
   process.exit(1);

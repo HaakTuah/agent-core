@@ -16,9 +16,11 @@
 // The config: { "tool": the folder of the install, "oxlintrc": oxlint's own config, "baseline": the baseline's path,
 // "paths": the folders and files it reads }, each a path inside the project. Reads the project; writes the baseline
 // where told. Node's own modules, git and oxlint.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { atCommit } from "./choices-check.mjs";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
 import { installStep } from "./packages.mjs";
@@ -26,6 +28,8 @@ import { started } from "./started.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
+// (the core's own repository holds tests/ beside its scripts; a copy of the core holds none, whatever folder it stands in)
+const isCore = fs.existsSync(fileURLToPath(new URL("../tests", import.meta.url)));
 const FIELDS = ["tool", "oxlintrc", "baseline", "paths"];
 
 /** The findings of oxlint's JSON report as { file: { rule: [line, ...] } }, each file's path with "/" between its parts. */
@@ -83,14 +87,18 @@ export function run(root, c) {
   const r = spawnSync(process.execPath, [bin, "-c", c.oxlintrc, "--format", "json", ...c.paths], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   let report = null;
   try { report = parseBounded(r.stdout); } catch { /* (no report: said below) */ }
-  if (!report || !Array.isArray(report.diagnostics)) return { none: `oxlint gave no report (${r.error?.message ?? String(r.stderr).trim().split("\n")[0] ?? `status ${r.status}`})` };
+  if (!report || !Array.isArray(report.diagnostics)) return { none: `oxlint gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
   if (!(report.number_of_files > 0)) return { none: "oxlint read no file of the paths the config names" };
   return { report };
 }
 
-/** The baseline of the branch a pull request merges into, from git, or null where it holds none. */
+/** The baseline of the branch a pull request merges into, from git, or null where it holds none there; a Failed where
+ *  `from` is no commit here, since the comparison could not be made. */
 export function baselineAt(root, c, from) {
-  try { return parseBounded(execFileSync("git", ["show", `${from}:${c.baseline}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; }
+  const text = atCommit(from, c.baseline, root);
+  if (text === undefined) fail(`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch it (git fetch --depth=1 origin ${from}), then run this check again`);
+  if (typeof text !== "string") return null;
+  try { return parseBounded(text); } catch { return null; }
 }
 
 // The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
@@ -106,17 +114,17 @@ function written(c, file, now, report) {
   return [`${c.baseline} written: ${Object.values(now).reduce((s, r) => s + Object.keys(r).length, 0)} counts, ${report.diagnostics.length} findings`];
 }
 
-function readNothing(root, ran) {
+function readNothing(own, ran) {
   // (in the core, whose jobs name what they install, a linter not there never passes; a copy holds none)
-  if (fs.existsSync(path.join(root, "tests"))) fail(`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
+  if (own) fail(`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
   return [`the linter did not run, and decides nothing: ${ran.none} (a copy of the core holds no linter; nothing locks a project)`];
 }
 
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
-export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config" } = {}) {
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
   const ran = run(root, c);
-  if (ran.none) return readNothing(root, ran);
+  if (ran.none) return readNothing(own, ran);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) return written(c, file, now, ran.report);
   const then = baselineOf(file);
@@ -134,11 +142,11 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
 }
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of lines. */
-export function lint(argv, { root = process.cwd(), env = process.env } = {}) {
+export function lint(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
   const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
   try {
     if (!file || !inProject(file)) fail("no config named. Mend: run node scripts/lint.mjs .github/lint.json");
-    return { code: 0, out: check(root, configOf(root, file), { write, from: env.LINT_BASE ?? "", config: file }), err: [] };
+    return { code: 0, out: check(root, configOf(root, file), { write, from: env.LINT_BASE ?? "", config: file, own }), err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
     return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };

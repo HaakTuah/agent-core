@@ -23,7 +23,7 @@
       "pattern": "\"oxlint\": \"(\\d+\\.\\d+\\.\\d+)\"",
       "days": 7,
       "sameMajor": false,
-      "how": "Put the version in `tests/lint/package.json`, then write its lock file afresh in that folder with `npm install --ignore-scripts --before <the time a week ago>`, so that no package it brings is under a week old (floor rule 7), install it with `node scripts/install.mjs lint`, check the registry's signatures there (`npm audit signatures`, as for the mutation tool above), and run `node scripts/lint.mjs .github/lint.json`: a version that finds more fails the check, and its new findings are read by kind before any is baselined (`inventory/lacks/010-…`); the licence check and the lookup read what it brings."
+      "how": "Put the version in `tests/lint/package.json`, then write its lock file afresh in that folder with `npm install --ignore-scripts --before <the time a week ago>`, so that no package it brings is under a week old (floor rule 7), install it with `node scripts/install.mjs lint`, check the registry's signatures there (`npm audit signatures`, as for the mutation tool above), and run `node scripts/lint.mjs .github/lint.json`: a version that finds more fails the check, since the baseline only shrinks: its new findings are read by kind (`inventory/lacks/010-…`) and either taken out of the scripts or their rule turned off in `.github/oxlintrc.json` with its reason; the licence check and the lookup read what it brings."
     }
   ]
 }

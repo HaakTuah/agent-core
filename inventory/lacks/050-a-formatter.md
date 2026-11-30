@@ -5,9 +5,12 @@
   the sessions already keep.
   *Weighed again for #589 (30 November 2026), on each tool's defaults over the 308 scripts of `main` (48,504 lines):*
   Prettier 3.9.10 changed 305 files and 68,369 lines of a diff, Biome 2.6.8 305 files and 93,478, oxfmt 0.80.0 (a
-  formatter of the oxc project, which writes Prettier's style, 0.x) 304 files and 55,822: each tool's defaults differ
-  from the style the sessions keep (two spaces, 120 columns), so none changes fewer than 304 files, and the owner's
-  condition (22 November 2026), that each file a formatter changes is changed by it alone in a pull request of its
-  own before it is checked, makes that some 300 pull requests that every open lane's files meet and every baseline of
-  the copies and shape checks reads as new. **None is taken in #589's pull request**; the record stands as the measure
-  to start from if the owner asks for it, with its first question: the tool's defaults or the style kept.
+  formatter of the oxc project, which writes Prettier's style, 0.x) 304 files and 55,822. Each tool's defaults differ
+  from the style the sessions keep (two spaces, 120 columns), so each changes nearly every file. The owner's condition
+  (22 November 2026), a file changed by the formatter alone in a pull request of its own first, is one pull request
+  that holds the formatter's changes and no other change (the stand-in's reading, sure), not one for each file.
+  **Taken: oxfmt, on its defaults** (the smallest diff of the three, from the maker of the linter taken above, so its
+  program installs as the linter's does; unsure, a reading of the measure, not the owner's word). Its adoption is two
+  pull requests after this one, each a line of its own: first the one that holds oxfmt's changes alone, then the one
+  that installs it, writes its config and turns the check on, which fails a file it would change. Every open lane's
+  files meet the first, so it is merged at a moment the orchestrator picks, with the other lanes brought up to date.
