@@ -24,15 +24,18 @@ const form = String.raw`/^\w[\w./^~-]*$/`, own = [];
 for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs")) if (fs.readFileSync(path.join(scripts, name), "utf8").includes(form)) own.push(name);
 ok(own.length === 0, "no other script of the core writes the form's text as scripts/revision.mjs writes it: each takes it from there", own.join(", "));
 
-// (the setting, too, is written once: a script that runs git takes SAFE and adds its own after it; reading.mjs alone
-// writes SAFE's text out, since a hook hands it to node as plain text, with nothing beside it to import, #1696)
-const ALONE = "reading.mjs", setting = /["'`]core\.fsmonitor\b/iu, writes = [];
-for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs" && f !== ALONE)) if (setting.test(fs.readFileSync(path.join(scripts, name), "utf8"))) writes.push(name);
+// (the setting, too, is written once: a script that runs git takes SAFE and adds its own after it; reading.mjs and
+// tool-hooks.mjs alone write SAFE's text out, since a hook hands each to node as plain text, with nothing beside it to
+// import, #1696, #1115)
+const ALONE = ["reading.mjs", "tool-hooks.mjs"], setting = /["'`]core\.fsmonitor\b/iu, writes = [];
+for (const name of fs.readdirSync(scripts).filter(f => f.endsWith(".mjs") && f !== "revision.mjs" && !ALONE.includes(f))) if (setting.test(fs.readFileSync(path.join(scripts, name), "utf8"))) writes.push(name);
 ok(writes.length === 0, "no other script at the top of scripts/ writes git's fsmonitor setting out, in its arguments or its environment: each takes SAFE from scripts/revision.mjs", writes.join(", "));
 // (read in its lines of code alone, never a comment, as the arguments its call of git opens with)
 const opens = `["--no-optional-locks", ${SAFE.map(a => JSON.stringify(a)).join(", ")}, `;
-const code = fs.readFileSync(path.join(scripts, ALONE), "utf8").split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/u.test(l));
-ok(code.some(l => l.includes(opens)), `${ALONE}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
+for (const alone of ALONE) {
+  const code = fs.readFileSync(path.join(scripts, alone), "utf8").split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/u.test(l));
+  ok(code.some(l => l.includes(opens)), `${alone}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
+}
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

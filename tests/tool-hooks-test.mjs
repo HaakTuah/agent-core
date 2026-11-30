@@ -11,8 +11,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { commits, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { commits, commitsAll, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -45,7 +46,7 @@ function project(name) {
   const dir = path.join(tmp, name);
   fs.mkdirSync(path.join(dir, "core", "scripts"), { recursive: true });
   fs.copyFileSync(fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), path.join(dir, "core", "scripts", "tool-hooks.mjs"));
-  fs.writeFileSync(path.join(dir, "core-manifest.md"), "# Core manifest\n\nCore: HaakTuah/agent-core at 0000000000000000000000000000000000000000, copied whole under core/\n\n| Slot | Fill |\n| --- | --- |\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at 0000000000000000000000000000000000000000, copied whole under core/\n\n| Slot | Fill |\n| --- | --- |\n| *quick check* | \`grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }\` |\n`);
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   for (const f of [".codex/hooks.json", ".kiro/hooks/work-saved.json"]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), "{}\n"); }
   fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Rules\n");
@@ -130,7 +131,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
-ok(protectedPath("lib/core/x.md", "Core: HaakTuah/agent-core, carried by lib/ under lib/core/\n") && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null),
+ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null),
   "the copy where the manifest names it, and the floor in the core itself");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
@@ -141,6 +142,8 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && !commits("echo git commit-tree") && !commits(slow), "a commit is read in each part of a command, its options skipped, and a long run of options read word by word");
+ok(commitsAll("git commit -am x") && commitsAll("git commit --all") && commitsAll("git commit -v -a") && !commitsAll("git commit -m all") && !commitsAll("git commit --amend") && !commitsAll("git add -A"),
+  "a commit that takes the changes not staged is told by -a, --all or -a among short options");
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");

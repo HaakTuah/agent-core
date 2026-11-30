@@ -50,19 +50,23 @@ export const SECRETS = [
   ["a Stripe key", /\b[rs]k_live_[A-Za-z0-9]{20,}/u],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/u],
 ];
-// Whether a shell command commits: in any of its parts, git, perhaps with options before its command, then commit.
-// Read word by word, never by one pattern, so no command can make the reading slow.
-export function commits(command) {
+// The words after `commit` where a shell command commits: in any of its parts, git, perhaps with options before its
+// command, then commit; null where none does. Read word by word, never by one pattern, so no command can make the
+// reading slow.
+function commitWords(command) {
   for (const part of command.split(/[;&|()`\n]/u)) {
-    const words = part.split(/\s+/u).map(w => w.replace(/^['"]+|['"]+$/gu, "")).filter(Boolean);
+    const words = part.split(/\s+/u).map(w => w.replace(/^['"]+/u, "").replace(/['"]+$/u, "")).filter(Boolean);
     for (let i = words.indexOf("git"); i !== -1 && i < words.length; i = words.indexOf("git", i + 1)) {
       let j = i + 1;
       while (j < words.length && words[j].startsWith("-")) j += /^-[cC]$/u.test(words[j]) ? 2 : 1;
-      if (words[j] === "commit") return true;
+      if (words[j] === "commit") return words.slice(j + 1);
     }
   }
-  return false;
+  return null;
 }
+export const commits = command => commitWords(command) !== null;
+// Whether the commit takes the tracked changes not staged too (-a, --all, or -a among short options).
+export const commitsAll = command => (commitWords(command) ?? []).some(w => w === "--all" || (/^-[A-Za-z]+$/u.test(w) && w.includes("a")));
 const QUICK_TIME = 240_000; // (inside the hook's 300 seconds)
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
@@ -123,7 +127,7 @@ export function editedPaths(input) {
   const ti = input.tool_input ?? {};
   const named = PATH_FIELDS.map(f => ti[f]).filter(p => typeof p === "string" && p);
   const patch = [ti.command, ti.input, ti.patch].find(t => typeof t === "string" && t.includes("*** "));
-  if (patch) for (const m of patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$/gmu)) named.push(m[1]);
+  if (patch) for (const m of patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): ([^\n]*)$/gmu)) if (m[1].trim()) named.push(m[1].trim());
   return named;
 }
 
@@ -196,7 +200,7 @@ function commit(input) {
   if (typeof command !== "string" || !commits(command)) return;
   const root = rootOf(input);
   if (root === null) return;
-  const all = /\bcommit\b[^;&|\n]*?(?:\s--all\b|\s-[A-Za-z]*a[A-Za-z]*\b)/u.test(command);
+  const all = commitsAll(command);
   const lines = added(root, all);
   if (lines === null) {
     const dir = marks(), asked = `ask-${hash(String(input.session_id ?? "none"), "commit", command)}`;
@@ -218,10 +222,24 @@ function commit(input) {
   say(2, `Not committed: ${faults.join("; ")} (floor rules 1 and 11). Take it out before committing; a test builds a fake key from pieces as it runs, and a person is "the owner". A secret already pushed is told to the owner at once, to revoke.`);
 }
 
+// The cells of a table's row, each trimmed, a pipe escaped by a backslash kept in its cell; none where the line is no
+// row. Read character by character, never by one pattern.
+function cellsOf(line) {
+  if (!line.trimStart().startsWith("|")) return [];
+  const cells = [];
+  let cell = "";
+  for (let i = line.indexOf("|") + 1; i < line.length; i++) {
+    if (line[i] === "\\" && i + 1 < line.length) { cell += line[i] + line[i + 1]; i++; }
+    else if (line[i] === "|") { cells.push(cell.trim()); cell = ""; }
+    else cell += line[i];
+  }
+  return cells;
+}
+
 // The quick check's command, from main's own files: the manifest's row, else (the core) AGENTS.md's slot; printable
 // ASCII alone, its backticks taken off; null where neither names one.
 export function quickOf(manifest, agents) {
-  const row = /^\|[ \t]*\*quick check\*[ \t]*\|[ \t]*((?:[^|\\\n]|\\.)*)\|/mu.exec(manifest ?? "")?.[1];
+  const row = (manifest ?? "").split("\n").map(cellsOf).find(c => c[0] === "*quick check*")?.[1];
   const slot = /the \*quick check\*: `([^`\n]+)`/u.exec(agents ?? "")?.[1];
   const cell = (row ?? "").trim().replace(/\\\|/gu, "|").replace(/^`(.*)`$/u, "$1");
   const command = (cell || slot || "").replace(/[^\x20-\x7e]/gu, "").trim();
