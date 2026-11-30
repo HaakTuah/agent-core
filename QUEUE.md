@@ -26,7 +26,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #1763 | builder | |
-| #1757 | builder; on Opus at high; one at a time | |
+| #1757 | builder | |
 | #1756 | builder | after #1772 |
 | #1760 | builder | |
 | #591 | builder | #589 |
