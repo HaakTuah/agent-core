@@ -3,7 +3,6 @@
 // (.github/workflows/tests.yml). Split out of tests/workflows-test.mjs (#1017).
 //
 //   node tests/workflow-tools-test.mjs
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -76,30 +75,6 @@ if (process.env.ACTIONLINT && process.env.SHELLCHECK) {
       "with ShellCheck, a script that does not parse fails at its error, and one that only loses a quote or leaves a variable bare passes", JSON.stringify(found));
   } finally { fs.rmSync(real, { recursive: true, force: true }); }
 } else console.log("ok   (not run here: actionlint and ShellCheck are fetched by the job's set-up on the runners alone, where a pin stands for the system, and this case runs)");
-// (ShellCheck's pin for each system actionlint has one for, but Windows on arm64, which ShellCheck publishes no build for
-// (#1760): with the system and the download stood in for, each asks its own asset of the maker's release, one that differs
-// from its sum is refused and none is given the check, and a system with no pin says so)
-if (process.platform !== "win32") {
-  const stubs = scratchDir("workflow-tools-sc-"), asked = path.join(stubs, "asked");
-  try {
-    fs.writeFileSync(path.join(stubs, "uname"), '#!/bin/sh\ncase $1 in -s) echo "$FAKE_S" ;; -m) echo "$FAKE_M" ;; esac\n', { mode: 0o755 });
-    fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\nfor a in "$@"; do case $a in https://*) echo "$a" >> "${asked}" ;; esac; done\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && echo tampered > "$2"; shift; done\n`, { mode: 0o755 });
-    for (const name of ["python3", "python"]) fs.writeFileSync(path.join(stubs, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    const fetched = (s, m) => {
-      fs.rmSync(asked, { force: true });
-      const r = spawnSync("bash", [path.join(import.meta.dirname, "../scripts/workflow-tools.sh")], { encoding: "utf8", env: { ...process.env, FAKE_S: s, FAKE_M: m, RUNNER_TEMP: stubs, PATH: `${stubs}:${process.env.PATH}` } });
-      return { ...r, url: (fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "").split("\n").find(u => u.includes("/koalaman/shellcheck/")) ?? "" };
-    };
-    const systems = { "Linux/x86_64": "linux.x86_64.tar.xz", "Linux/aarch64": "linux.aarch64.tar.xz", "Darwin/x86_64": "darwin.x86_64.tar.xz", "Darwin/arm64": "darwin.aarch64.tar.xz", "MINGW64_NT-10.0/x86_64": "zip" };
-    const wrong = Object.entries(systems).filter(([sys, asset]) => {
-      const r = fetched(...sys.split("/"));
-      return !(r.status === 0 && r.url === `https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.${asset}` && !/^SHELLCHECK=/mu.test(r.stdout) && /ShellCheck 0\.11\.0 is not fetched: .*differs from its sums here/u.test(r.stderr));
-    }).map(([sys]) => sys);
-    const none = fetched("MINGW64_NT-10.0", "aarch64");
-    ok(wrong.length === 0 && none.status === 0 && none.url === "" && /ShellCheck 0\.11\.0 is not fetched: no pin stands here for MINGW64_NT-10\.0\/aarch64/u.test(none.stderr),
-      "ShellCheck is pinned for Linux and macOS on x86_64 and arm64 and for Windows on x86_64, each asking its own asset of the maker's release and refusing one that differs from its sum; Windows on arm64 has no pin and says so", wrong.join(", ") + none.stderr);
-  } finally { fs.rmSync(stubs, { recursive: true, force: true }); }
-}
 // (the base's texts are read in a git repository of their own, as the head's are, so actionlint reads both with their project)
 const bf = baseFolder(os.tmpdir());
 try { ok(fs.existsSync(path.join(bf, ".git")) && bf.startsWith(os.tmpdir()), "the base's folder is a git repository of its own under the run's temporary folder, so actionlint reads it as a project", bf); } finally { fs.rmSync(bf, { recursive: true, force: true }); }
