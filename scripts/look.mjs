@@ -51,8 +51,9 @@
 // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
 // (inbox.mjs), what it would open goes to the folder inbox/ instead, one file each: written by --inbox, which a session
 // then commits in a pull request of its own; else printed, with that mend. It writes issues and, with --inbox, files
-// in inbox/, nothing else, and fails nothing (exit 0; a repository that tracks both the core's own script and a manifest with a "Core:" line is named in the summary, core-both.mjs), save where it is not run from a repository's root or is given a
-// wrong option. gh, git and Node's own modules.
+// in inbox/, nothing else, and fails nothing (exit 0; a repository that tracks both the core's own script and a
+// manifest with a "Core:" line is named in the summary, core-both.mjs), save where it is not run from a repository's root
+// or is given a wrong option. gh, git and Node's own modules.
 //
 //   node core/scripts/look.mjs            the look (GITHUB_REPOSITORY and GH_TOKEN set by GitHub's job; else the
 //                                         clone's origin and gh's own sign-in)
