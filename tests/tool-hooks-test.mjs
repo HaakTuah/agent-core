@@ -35,8 +35,8 @@ ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new
 
 const tmp = scratchDir("tool-hooks-test-");
 const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
-const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR)$/i.test(name)));
-const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, TMPDIR: path.join(tmp, "marks") };
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR|XDG_RUNTIME_DIR)$/i.test(name)));
+const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, HOME: home, TMPDIR: path.join(tmp, "marks") };
 fs.mkdirSync(env.TMPDIR);
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
@@ -82,6 +82,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, `${tool}: the same edit made again goes through`, `${r.status} ${r.stderr}`);
   r = edit(".github/workflows/x.yml");
   ok(r.status === 2 && /\.github\/workflows\/x\.yml/.test(r.stderr), `${tool}: another protected file is asked on its own`, `${r.status} ${r.stderr}`);
+  // (a folder of marks others can write is not taken: the hook keeps its marks under the user's home instead)
+  const shared = path.join(env.TMPDIR, `core-hooks-${process.getuid?.() ?? "user"}`);
+  if (process.getuid) {
+    fs.chmodSync(shared, 0o777);
+    r = edit("SECURITY.md");
+    ok(r.status === 2 && fs.readdirSync(path.join(home, ".cache", "agent-core-hooks")).length > 0, `${tool}: where the folder of marks is open to others, the marks go under the user's home and the guard still asks`, `${r.status} ${r.stderr}`);
+    fs.chmodSync(shared, 0o700);
+  }
   // the stop, now that the session edited: a failing check keeps the reply going, once for the same work
   r = stop();
   ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.stderr) && /the quick check failed/.test(r.stderr), `${tool}: a failing quick check keeps the reply going, its output given`, `${r.status} ${r.stderr}`);
@@ -90,6 +98,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
   r = stop(true);
   ok(r.status === 2, `${tool}: changed work that still fails keeps it going again`, `${r.status} ${r.stderr}`);
+  git(dir, "checkout", "-q", "--detach");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a detached head, a fork's read as data say, the quick check is never run`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "main");
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   r = stop(true);
   ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
@@ -133,12 +145,18 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit(`git commit -m 'for ${term}'`);
   ok(r.status === 2 && /the command itself/.test(r.stderr), `${tool}: and so is one in the command's message`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "notes.md");
+  fs.writeFileSync(path.join(dir, `for-${term}.md`), `${key}\n`);
+  git(dir, "add", `for-${term}.md`);
+  r = commit("git commit -m 'x'");
+  ok(r.status === 2 && /a file whose path holds one too, not named here,:1 holds a GitHub token/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: a file whose path holds a term is not named`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "--cached", `for-${term}.md`);
+  fs.rmSync(path.join(dir, `for-${term}.md`));
   r = commit("git commit -m 'x'", { GIT_AUTHOR_NAME: `${term} T` });
   ok(r.status === 2 && /as the author or committer holds a personal term/.test(r.stderr), `${tool}: and so is one in the name git will write, from wherever git takes it`, `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
   fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
   r = commit("git commit -m 'unread'");
-  ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), `${tool}: a terms file that cannot be read is refused once, saying so`, `${r.status} ${r.stderr}`);
+  ok(r.status === 2 && /could not read the owner's file of personal terms \(\$XDG_CONFIG_HOME\/agent-core\/personal-terms/.test(r.stderr) && !r.stderr.includes(home), `${tool}: a terms file that cannot be read is refused once, saying so, the home folder not spelt out`, `${r.status} ${r.stderr}`);
   r = commit("git commit -m 'unread'");
   ok(r.status === 0, `${tool}: and the same call made again goes through`, `${r.status} ${r.stderr}`);
   fs.writeFileSync(path.join(dir, "big.js"), `${"const a = 1;\n".repeat(150_000)}export const token = "${key}";\n`);

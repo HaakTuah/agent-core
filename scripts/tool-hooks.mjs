@@ -10,8 +10,9 @@
 //   11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
 //   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
 //   only the secrets are read.
-// - stop (as a reply is about to end; a hook of quality): where the session edited a file and the work differs from
-//   the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
+// - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
+//   repository's own is checked out (never a detached head or another remote's branch, a fork's read as data) and the
+//   work differs from the last the quick check passed on, the quick check runs, the command as main's manifest gives it in its row *quick
 //   check* (or, in the core, its AGENTS.md's slot), never the branch's; while it fails, the session is kept going, the
 //   failure's last lines given; ending again with nothing changed goes through, so a failure the session cannot mend (one
 //   main has too) never traps it. It runs the project's code as the session's own commands do, through the same path, so
@@ -19,8 +20,8 @@
 // A safety hook fails closed: where it cannot read what it guards, it refuses, saying why, and the same call made again
 // goes through, so a fault never locks a session. A hook of quality fails open: where the fault is the core's (no quick
 // check named, its command not found, past its time), it lets the reply end, saying why. A mark is an empty file in a
-// folder of the user's own under the temp folder, named by a hash, never opened or written through; where none can be
-// kept, the edit goes through with a note (nothing could be asked again). What a hook holds is held too where the tool
+// private folder of the user's own (under the temp folder, else its runtime or home folder), named by a hash, never
+// opened or written through; where none can be kept, the edit goes through with a note (nothing could be asked again). What a hook holds is held too where the tool
 // does not matter, by the checks on the pull request (security-review.yml, personal-terms.yml); a hook saves the work a
 // failing check costs. Exit 0 lets the call or the end go on; exit 2 refuses it, the reason on stderr, which Claude
 // Code, Codex and Kiro each give the agent. Node's own modules.
@@ -68,20 +69,29 @@ export const commits = command => commitWords(command) !== null;
 const QUICK_TIME = 240_000; // (inside the hook's 300 seconds)
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
+// (git's own settings that would run code are off: fsmonitor and hooks here, an external diff and text conversion where
+// a diff is read. A clean filter the repository's config names still runs on a diff of the working tree, as the
+// session's own `git status` and `git add` run it: the hooks guard the session's own project, never a `.git` another
+// handed over.)
 const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
-// The folder of marks: the user's own under the temp folder, made private, no link; null where none can be kept.
+// The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
+// user's home; the first that is a private folder of the user's own, no link; null where none can be kept.
 function marks() {
-  const dir = path.join(os.tmpdir(), `core-hooks-${typeof process.getuid === "function" ? process.getuid() : "user"}`);
-  try {
-    fs.mkdirSync(dir, { mode: 0o700 });
-  } catch (e) { if (e.code !== "EEXIST") return null; }
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
+  const runtime = process.env.XDG_RUNTIME_DIR;
+  const places = [path.join(os.tmpdir(), `core-hooks-${uid ?? "user"}`), runtime && path.join(runtime, "core-hooks"), path.join(os.homedir(), ".cache", "agent-core-hooks")];
+  return places.find(dir => dir && privateFolder(dir, uid)) ?? null;
+}
+// Whether a folder is, or is made, the user's own: no link, owned by the user and open to no one else (where the system
+// has owners and modes).
+function privateFolder(dir, uid) {
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
   try {
     const s = fs.lstatSync(dir);
-    if (!s.isDirectory() || s.isSymbolicLink() || (typeof process.getuid === "function" && s.uid !== process.getuid())) return null;
-  } catch { return null; }
-  return dir;
+    return s.isDirectory() && !s.isSymbolicLink() && (uid === null || (s.uid === uid && (s.mode & 0o077) === 0));
+  } catch { return false; }
 }
 const marked = (dir, name) => { try { fs.lstatSync(path.join(dir, name)); return true; } catch { return false; } };
 const mark = (dir, name) => { try { fs.closeSync(fs.openSync(path.join(dir, name), "wx")); return true; } catch (e) { return e.code === "EEXIST"; } };
@@ -205,6 +215,8 @@ function untrackedLines(root) {
 // Whether a command does more than commit: a part of it, split as commitWords splits one, that runs anything else.
 const moreThanCommit = command => command.split(/[;&|()`\n]/u).filter(p => p.trim()).length > 1;
 
+// The terms file's place as a refusal names it, the home folder not spelt out (floor rule 1: no personal path).
+const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-core/personal-terms" : "~/.config/agent-core/personal-terms";
 // The owner's terms, as personal-terms.yml reads the secret; [] where the file is not there, null where it is but
 // cannot be read (a folder in its place, no right to read it).
 export function termsOf(text) {
@@ -229,7 +241,7 @@ function unreadCommit(input, command, what) {
   mark(dir, asked);
   say(2, what === "diff"
     ? `The core's commit hook could not read what this commit adds (git's diff failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read the staged diff yourself, then run the same command again, which goes through.`
-    : `The core's commit hook could not read the owner's file of personal terms (${TERMS()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through.`);
+    : `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it could not look for one (floor rule 11): mend the file, or read the staged diff yourself, then run the same command again, which goes through.`);
 }
 
 // What a commit would write that may not be: in the name and address git will write (as its settings and the
@@ -242,7 +254,7 @@ function faultsOf(root, command, lines, terms) {
   if (said) faults.push(`the command itself (its message, say) holds ${said}`);
   for (const l of lines) {
     const kind = found(l.text, terms);
-    if (kind) faults.push(`${l.file}:${l.line} holds ${kind}`);
+    if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }
   return faults;
@@ -294,11 +306,20 @@ function standing(root) {
   return hash(head, diff.status === 0 ? diff.stdout : `unread ${Date.now()}`, ...others);
 }
 
+// Whether what is checked out is the session's own work: a branch, tracking no remote but origin.
+function ownWork(root) {
+  const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
+  if (head.status !== 0) return false;
+  const remote = git(root, ["config", "--get", `branch.${head.stdout.trim().replace(/^refs\/heads\//u, "")}.remote`]);
+  return remote.status !== 0 || ["origin", "."].includes(remote.stdout.trim());
+}
+
 function stop(input) {
   const root = rootOf(input);
   if (root === null) return;
   const session = String(input.session_id ?? "none"), dir = marks();
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
+  if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own (a detached head, or a branch of another remote, a fork's head read as data, say), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
   const now = standing(root), passed = `passed-${hash(root, session)}`, failed = `failed-${hash(root, session)}`;
   if (recordOf(dir, passed) === now) return;
   if (recordOf(dir, failed) === now) return say(0, "The quick check still fails, and nothing changed since: say why in your last message.");
