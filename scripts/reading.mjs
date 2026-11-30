@@ -353,17 +353,20 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
 }
 
 // The `@path` lines of a text that Claude Code follows: none inside a fenced code block or an HTML comment, which it
-// skips (a decoy there must not mark a file loaded that Claude does not load).
+// skips, nor inside a code span that runs over lines (a decoy there must not mark a file loaded that Claude does not load).
 function liveImports(text) {
-  const found = []; let fence = null, comment = false;
+  const found = []; let fence = null, comment = false, span = 0;
   for (const line of text.split(/\r\n|\r|\n/u)) {
     if (comment) { if (line.includes("-->")) comment = false; continue; }
     const f = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
     if (fence) { if (f && f[0] === fence[0] && f.length >= fence.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""))) fence = null; continue; }
     if (f) { fence = f; continue; }
     if (/^\s*<!--/u.test(line)) { comment = !line.includes("-->"); continue; }
-    const m = /^@(\S+)\s*$/u.exec(line);
+    if (/^\s*$/u.test(line)) { span = 0; continue; }
+    const m = span === 0 ? /^@(\S+)\s*$/u.exec(line) : null;
     if (m) found.push(m[1]);
+    // (a code span runs over lines to the backtick run of its own length, or to the paragraph's end)
+    for (const run of line.match(/`+/gu) ?? []) span = span === 0 ? run.length : span === run.length ? 0 : span;
   }
   return found;
 }
