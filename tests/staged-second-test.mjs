@@ -343,7 +343,8 @@ for (const [what, file, text, why] of [
   inHome(d, "notes.md", "I did not watch the checks until they ended; the status is the owner's to read.\n");
   inHome(d, "table.txt", "1 2 3 4 5 sums checked\n");
   ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", verdict("watcher", d).why);
-  const stand = (x, name, ...args) => spawnSync(path.join(x, "bin", name), args, { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
+  // (run as a program where the session's shell would run it, by its `#!` line and its mode; through node on Windows, which runs no file with no extension)
+  const stand = (x, name, ...args) => spawnSync(...(process.platform === "win32" ? [process.execPath, [path.join(x, "bin", name), ...args]] : [path.join(x, "bin", name), args]), { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
   const c = fresh("watcher"); opened(c);
   stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
   ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);
