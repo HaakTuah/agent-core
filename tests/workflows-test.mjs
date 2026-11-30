@@ -477,7 +477,9 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     'for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done': "reads the registry's signatures",
     'git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"': "fetches the base from GitHub",
     "node scripts/install.mjs mutation": "installs Stryker from npm's registry",
+    "node scripts/install.mjs lint": "installs oxlint from npm's registry",
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
+    "npm audit signatures --prefix=tests/lint": "reads the registry's signatures on oxlint's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)
