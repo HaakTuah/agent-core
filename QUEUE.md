@@ -29,7 +29,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1760 | builder; two security reviews (floor rule 3) | |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #309, #318, #310, #325, #314, #457 | rule builder; one PR each | |
-| #1807 | builder; a check of #308's rule: a bug's new tests run on the starting commit | #308's PR (#1806) |
 | #484, points 8 to 10 | rule builder | |
 | #441, with #484, points 6 and 7 | rule builder | |
 | #355 | builder | #530 |
