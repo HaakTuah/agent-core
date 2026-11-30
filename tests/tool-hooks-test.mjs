@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { commits, commitsAll, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { commits, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -63,7 +63,7 @@ function project(name) {
 let session = 0;
 for (const [tool, t] of Object.entries(TOOLS)) {
   const dir = project(tool.replace(/ /g, "-").toLowerCase());
-  const run = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", env: tool === "Claude Code" ? { ...env, CLAUDE_PROJECT_DIR: dir } : env });
+  const run = (h, input, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}), ...more } });
   const id = `s${++session}`;
   const editOf = file => t.editTool === "apply_patch" ? { command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` } : t.editTool === "fs_write" ? { path: path.join(dir, file) } : { file_path: path.join(dir, file) };
   const edit = file => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: editOf(file) });
@@ -101,14 +101,22 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "checkout", "-q", "--", "core-manifest.md");
 
   // the commit scan
-  const commit = (command, input = {}) => run(t.commit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command, ...input } });
+  const commit = (command, more = {}) => run(t.commit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command } }, more);
   const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
   fs.writeFileSync(path.join(dir, "config.js"), `export const token = "${key}";\n`);
   git(dir, "add", "config.js");
   r = commit("git status");
   ok(r.status === 0, `${tool}: a command that commits nothing is not read`, `${r.status} ${r.stderr}`);
-  r = commit("git add -A && git commit -m 'the config'");
+  r = commit("git commit -m 'the config'");
   ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(key), `${tool}: a commit adding a secret is refused, naming the file and line, never the secret`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "config.js");
+  r = commit("git add -A && git commit -m 'the config'");
+  ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and where a file git does not track yet is staged in the same call`, `${r.status} ${r.stderr}`);
+  const app = fs.readFileSync(path.join(dir, "app.js"), "utf8");
+  fs.writeFileSync(path.join(dir, "app.js"), `${app}export const t = "${key}";\n`);
+  r = commit("git commit -am 'the app'");
+  ok(r.status === 2 && /app\.js:2 holds a GitHub token/.test(r.stderr), `${tool}: and where it lies in a tracked change not staged, which a commit of all or of its path takes`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "app.js"), app);
   fs.writeFileSync(path.join(dir, "config.js"), "export const token = process.env.TOKEN;\n");
   git(dir, "add", "config.js");
   r = commit("git -c core.quotepath=off commit -m 'the config'");
@@ -125,14 +133,22 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit(`git commit -m 'for ${term}'`);
   ok(r.status === 2 && /the command itself/.test(r.stderr), `${tool}: and so is one in the command's message`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "notes.md");
+  r = commit("git commit -m 'x'", { GIT_AUTHOR_NAME: `${term} T` });
+  ok(r.status === 2 && /as the author or committer holds a personal term/.test(r.stderr), `${tool}: and so is one in the name git will write, from wherever git takes it`, `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), `${tool}: a terms file that cannot be read is refused once, saying so`, `${r.status} ${r.stderr}`);
+  r = commit("git commit -m 'unread'");
+  ok(r.status === 0, `${tool}: and the same call made again goes through`, `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
-ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null),
-  "the copy where the manifest names it, and the floor in the core itself");
+ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null) && protectedPath("scripts/tool-hooks.mjs", null),
+  "the copy where the manifest names it, and every file in the core itself");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
@@ -142,8 +158,6 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && !commits("echo git commit-tree") && !commits(slow), "a commit is read in each part of a command, its options skipped, and a long run of options read word by word");
-ok(commitsAll("git commit -am x") && commitsAll("git commit --all") && commitsAll("git commit -v -a") && !commitsAll("git commit -m all") && !commitsAll("git commit --amend") && !commitsAll("git add -A"),
-  "a commit that takes the changes not staged is told by -a, --all or -a among short options");
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
