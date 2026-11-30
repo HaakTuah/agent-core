@@ -537,9 +537,12 @@ ok(["touch commit; find commit -maxdepth 0 -exec git {} -m x \\;", "find . -name
   'find "$D" -maxdepth 0 -exec git {} -m x \\;',
   "find $(echo commit) -maxdepth 0 -exec git {} -m x \\;"].every(c => /^-(?:exec|ok)$/u.test(commitOf(c)?.named ?? ""))
   && /substitution/u.test(commitOf('find "$(echo commit)" -maxdepth 0 -ok git {} -m x \\;')?.named ?? "")
+  && ['F=$(echo commit); find "$F" -exec git {} -m x \\;', "fd commit -x git {} -m x", "fd commit --exec git", "fd commit -X git {/} -m x", "fdfind c --exec-batch git"]
+    .every(c => /^(?:-exec|-x|--exec|-X|--exec-batch)$/u.test(commitOf(c)?.named ?? ""))
+  && ["fd -e js -x git add", "fd x -x git add {}", "fd -x git status && git commit -m x", "sudo -X git {} commit -m x"].every(c => commitOf(c)?.named == null)
   && ["find . -exec git add {} + && git commit -m x", "find . -name '*.js' -exec grep -l y {} \\; && git commit -m x"].every(c => commitOf(c)?.named === null)
   && !commits('find "$(date)" -exec grep y \\; ; echo commit') && !commits('node "$(date)" {} ; echo commit'),
-  "a find's -exec or -ok that gives the path found as its command, or as git's command word or an option, is named; one that gives it past git's command word is read as any git", "");
+  "a find's -exec or -ok, or an fd's -x or -X, that gives the path found as its command, or as git's command word or an option, is named; one that gives it past git's command word is read as any git", "");
 ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
   && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",

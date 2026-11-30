@@ -77,7 +77,8 @@ export const SECRETS = [
 // NAME=value, and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an
 // option of its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash,
 // whose escapes the hook does not read; a git given its command by `xargs` or `parallel`, or the path a find's `-exec`
-// or `-ok` gives (`{}`); and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first.
+// or `-ok`, or an fd's `-x` or `-X`, gives; and an alias set in the command (`-c alias.…`). Lines a backslash continues
+// are joined first.
 // An alias of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell fills from a variable or a
 // substitution (a `$`, a backtick) is not read either: where it may be git's command word, or stands where git could
 // before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`, it is named; where
@@ -311,7 +312,7 @@ function gitAt(words, i, got) {
   else if (opts.built) got.named ??= BUILT;
   else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
   else if (fedAt(words, i, opts.next)) got.named ??= FED;
-  else if (opts.next?.includes("{}") && words.slice(0, i).some(w => EXECS.has(w))) got.named ??= words.slice(0, i).findLast(w => EXECS.has(w));
+  else if (execOf(words, i, opts.next)) got.named ??= execOf(words, i, opts.next);
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
@@ -323,6 +324,16 @@ function fedAt(words, i, next) {
   if (f < 0) return false;
   const replaces = nameOf(words[f]) === "parallel" || words.slice(f + 1, i).some(w => /^(?:-[\w]*[IiJ]|--replace)/u.test(w));
   return replaces || /^(?::{3,4})?$/u.test(next ?? "");
+}
+// (the `-exec` or `-ok` of a find before a git whose command word holds the path found (`{}`), or the `-x`, `--exec`, `-X`
+// or `--exec-batch` of an fd before a git with no command word of its own or one holding a path's placeholder (`{…}`):
+// the path may be "commit")
+const FD = new Set(["fd", "fdfind"]), FD_EXECS = new Set(["-x", "--exec", "-X", "--exec-batch"]);
+function execOf(words, i, next) {
+  const before = words.slice(0, i), e = before.findLast(w => EXECS.has(w) || FD_EXECS.has(w));
+  if (EXECS.has(e)) return next?.includes("{}") ? e : null;
+  const fd = e !== undefined && before.some(w => FD.has(nameOf(w)));
+  return fd && (next === undefined || next.includes("{")) ? e : null;
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
 // the command's length)
