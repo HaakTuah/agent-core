@@ -3,7 +3,7 @@
 // MSBuild's <Using>), by an attribute, by its full name, through an alias or `using static`; an extension member; a
 // delegate; a file of top-level statements by Program; a file C# or a test framework runs with no name; and C# git holds
 // that the config does not read, read as links between the files it reads. Where reach cannot be told:
-// select-csharp-unsure-test.mjs; where MSBuild's files decide it: select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs; each imports the cases
+// select-csharp-unsure-test.mjs; where MSBuild's files decide it: select-csharp-msbuild-test.mjs; each imports the cases
 // made here, and run by itself, this file checks them. Needs the parser (node scripts/install.mjs parser). Run by the
 // core's tests workflow (.github/workflows/tests.yml).
 //
