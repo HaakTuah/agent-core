@@ -1,8 +1,8 @@
 // Tests the step of the tests a change can reach where a project's tests run in several jobs (#1361, point 4): each job
 // on pull requests that names a test of the project's own must select in that job, since the RUN its step writes holds
 // in its own job alone, or run only where the change touched its paths (#1361, point 25); where no job names one, a
-// job that selects is enough, as before; and the expression of the test names answers within 5 s (rule 5, SECURITY.md)
-// at 20,000 names and megabytes of text. On the project the starter kit writes in a scratch folder. Node's own modules
+// job that selects is enough, as before; and the expression of the test names answers within 5 s (rule 5, SECURITY.md; 20 s on Windows, which
+// ran it in 5.3 to 6.5 s, #1738) at 20,000 names and megabytes of text. On the project the starter kit writes in a scratch folder. Node's own modules
 // and git.
 //
 //   node tests/steps-select-jobs-test.mjs
@@ -135,7 +135,11 @@ try { unread = step.check(project(dir)); } catch (e) { unread = e; }
 ok(unread instanceof Unread && unread.message.includes(".github/workflows/ui.yml"), "a workflow the reader cannot read that names a test is said not read, never read as done", unread);
 
 // (rule 5, SECURITY.md: the expression of every test name, run on each `run:` and on the whole text of a workflow the
-// reader cannot read, answers in 5 s at 20,000 names that share a prefix, beside a workflow of megabytes, built here)
+// reader cannot read, answers in 5 s at 20,000 names that share a prefix, beside a workflow of megabytes, built here;
+// the cases take 0.5 to 0.7 s on Linux and ran 5.3 to 6.5 s on the Windows runners (#1738), so the mark there keeps room
+// above that, as `tasks/tests.md` asks of a measure of speed: a reading that matched each name against the text in turn
+// takes about 14 s on Linux, and so far more on Windows, where the mark still catches it)
+const MARK = process.platform === "win32" ? 20000 : 5000;
 const MANY = 20000, shared = i => `tests/shared-prefix-of-a-long-name-${i}-test.mjs`;
 const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: "", encoding: "utf8" }).trim();
 execFileSync("git", ["update-index", "--add", "--index-info"], { cwd: dir, input: Array.from({ length: MANY }, (_, i) => `100644 ${blob}\t${shared(i)}\n`).join("") });
@@ -148,23 +152,23 @@ const running = tail => flow(`  ui:\n    runs-on: ubuntu-latest\n    steps:\n   
 const attempt = () => { try { return step.check(project(dir)); } catch (e) { return e; } };
 broken("");
 const [hostile, ms] = timed(attempt);
-ok(hostile === null && ms < 5000, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
+ok(hostile === null && ms < MARK, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
 broken(REAL);
 const [named, namedMs] = timed(attempt);
-ok(named instanceof Unread && namedMs < 5000, `the same text with a tracked name at its end is said not read, so the ${MANY} names were matched: in ${namedMs} ms`, named);
+ok(named instanceof Unread && namedMs < MARK, `the same text with a tracked name at its end is said not read, so the ${MANY} names were matched: in ${namedMs} ms`, named);
 running("");
 const parsed = project(dir).workflows["ui.yml"].yaml?.jobs?.ui?.steps?.[0]?.run;
 ok(parsed?.length > NEAR.length * (RUNS - 1), "the text of the `run:` below the reader's limit is read as a `run:`", parsed?.length);
 const [runStep, runMs] = timed(attempt);
-ok(runStep === null && runMs < 5000, `${MANY} names against a \`run:\` of ${(NEAR.length * RUNS / 1e3).toFixed(0)} thousand characters that names none: answered in ${runMs} ms`, runStep);
+ok(runStep === null && runMs < MARK, `${MANY} names against a \`run:\` of ${(NEAR.length * RUNS / 1e3).toFixed(0)} thousand characters that names none: answered in ${runMs} ms`, runStep);
 running(REAL);
 const [runNamed, runNamedMs] = timed(attempt);
-ok(typeof runNamed === "string" && runNamed.includes("its job `ui`") && runNamedMs < 5000, `the same \`run:\` with a tracked name at its end names its job: in ${runNamedMs} ms`, runNamed);
+ok(typeof runNamed === "string" && runNamed.includes("its job `ui`") && runNamedMs < MARK, `the same \`run:\` with a tracked name at its end names its job: in ${runNamedMs} ms`, runNamed);
 
 // (a step of the shape check's suites is read line by line, so a `run:` at the reader's limit made of its start, never completed, costs no more than the lines it holds)
 const SUITE_START = "node core/scripts/shape.mjs --suite x ";
 const [slow, slowMs] = timed(() => said([job("node", RULES + `      - run: ${SUITE_START.repeat(Math.floor((LONGEST - 200) / SUITE_START.length))}\n`)]));
-ok(typeof slow === "string" && slowMs < 5000, `a \`run:\` of ${Math.floor(LONGEST / 1e3)} thousand characters of a suite's start, never completed, beside a test: answered in ${slowMs} ms`, slow);
+ok(typeof slow === "string" && slowMs < MARK, `a \`run:\` of ${Math.floor(LONGEST / 1e3)} thousand characters of a suite's start, never completed, beside a test: answered in ${slowMs} ms`, slow);
 const SUITE_LINES = (head, line) => said([FILTER, `  node:\n    needs: [changes]\n    runs-on: ubuntu-latest\n    steps:\n      - if: needs.changes.outputs.code == 'true'\n        run: node tools/rules-test.js\n      - run: |\n${head}          ${line}\n`]);
 ok(SUITE_LINES("          make build\n", `${SUITE}`)?.includes("its job `node`"), "a suite's line beside others of one step, ungated: named");
 ok(SUITE_LINES("", `# ${SUITE}`) === null, "a suite's line that is a comment runs nothing: done");
