@@ -1,6 +1,7 @@
 // The tree a project's copy of the core must be: the core's at a pin, without the folders that commit's own
-// .gitattributes keeps in the core alone (the lines `/reports export-ignore`, `/words export-ignore` and
-// `/tests export-ignore`, which `git archive` obeys when the sync makes the copy; #252, #527). A pin from before such a
+// .gitattributes keeps in the core alone (the lines `/reports export-ignore`, `/words export-ignore`,
+// `/tests export-ignore` and `/core-changes export-ignore`, which `git archive` obeys when the sync makes the copy; #252,
+// #527; #692, point 2). A pin from before such a
 // line keeps that folder, and so does any other spelling of the line: each is read as a whole line, byte for byte, as
 // core.yml reads it (`grep -x`). Only these names are read, the same list as core.yml's (copy-tree-test.mjs holds the
 // two and .gitattributes to it), so a line for another folder needs both changed first. Built in the repository whose git folder is
@@ -17,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { inBare } from "./releases.mjs";
 import { SAFE } from "./revision.mjs";
 
-export const KEPT = ["reports", "words", "tests"];
+export const KEPT = ["reports", "words", "tests", "core-changes"];
 const git = (args, gitDir, input) =>
   inBare(gitDir, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 26 });
 

@@ -102,3 +102,17 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   that rewords it. The owner is never "he" or "his" in new text: the same check reads each line a PR adds under
   `archive/` and `reports/` for a gendered pronoun, a line quoted with `>` (the owner's own words) and a record moved
   word for word aside, while the older records stay as they were.
+- **Where a file stands says whom it is for** (#692, point 2). By default each rule file of the core stands in one of
+  three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
+  the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
+  (`setup/`: how a project takes the core in and keeps in step with it, and how the machine its agents run on is set
+  up); and what the core alone reads, which no copy carries (`core-changes/`, which `.gitattributes` keeps out of the
+  copy as it keeps `reports/`, `words/` and `tests/`). Whoever adds a rule file to the core, or moves one, puts it in
+  the place of those who read it, and a file of `core-changes/` opens "Read in the core", as no file of the first place
+  does. The one condition that changes it: a file that holds lines for two of the places stands where it does until
+  #692's point 5 splits it. It does not mean that a file of the first place names no file of `core-changes/`: it names
+  it as the core's, read in the core's own repository; nor that a record, a script or a template moves. Reason: on 28
+  November 2026 a project's copy carried 67.7 KB of rules for the core alone, which no session there is called to, and
+  where a file stood told no reader whether it was for them. Held by `scripts/reading.mjs --check`, which fails a file
+  whose folder and opening disagree, and by `tests/copy-tree-test.mjs`, which holds `.gitattributes`, `core.yml` and
+  `scripts/copy-tree.mjs` to the same folders kept out, in part.

@@ -45,6 +45,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
   module by its file's name, which stands once across the three folders. Until the second release after 16 November 2026
   a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+- **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
+  every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
+  core alone reads, which no copy carries (the core's `core-changes/rules.md`, "Where a file stands says whom it is
+  for").
 - **The roles** (`roles/`; core archive 234): one file for each role (the builder, the orchestrator, a reviewer, the
   stand-in, the auditor, the design session), read at that role's start with the shared files it names: `tasks/roles.md`, "A file
   for each role".
@@ -83,8 +87,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
 1. **An exact copy under `core/`** (or the folder the manifest's `Core:` line names, or carried by a library of the
    project's: point 8), pinned to one commit of this repository and never edited by hand: everything but
    `reports/`, the dated reports of this repository's own changes, `words/`, the record of the owner's word behind the
-   archive, and `tests/`, the tests of the core's own scripts, which stay here alone (`.gitattributes`; core archive
-   165; #252; #527). The packages of other publishers its scripts run are never in the copy: its
+   archive, `tests/`, the tests of the core's own scripts, and `core-changes/`, the core's own rules for one kind of
+   change, which stay here alone (`.gitattributes`; core archive 165; #252; #527; #692, point 2). The packages of other publishers its scripts run are never in the copy: its
    `.packages/package-lock.json` names each, at one exact version, and `core/scripts/install.mjs` installs them from
    npm's registry into `core/.packages/node_modules/`, which the copy's `.gitignore` keeps out of git (a dot folder, so
    that no workspace pattern of the project's own package list takes the copy's package list in): the sync runs it after

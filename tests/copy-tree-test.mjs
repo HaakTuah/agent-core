@@ -56,6 +56,7 @@ write("reports/one.md", "the core's own\n");
 write("reports/deep/two.md", "the core's own\n");
 write("words/items-001.md", "the owner's own words\n");
 write("tests/one-test.mjs", "the core's own tests\n");
+write("core-changes/rules.md", "the core's own rules\n");
 
 const before = commit("* -text\n");
 ok(copyTree(before, repo) === whole(before), "a pin from before the line: the whole tree");
@@ -79,6 +80,11 @@ ok(paths(bothTree).includes("tests/one-test.mjs"), "a pin without the tests line
 const all = commit("* -text\n/reports export-ignore\n/words export-ignore\n/tests export-ignore\n");
 const allTree = copyTree(all, repo);
 ok(allTree === archived(all) && !paths(allTree).some((p) => /^(reports|words|tests)\//.test(p)), "a pin with the tests line too: none of the three, exactly as git archive copies (#527)", `${allTree} against ${archived(all)}`);
+// the core's own rules (#692, point 2): a pin without their line keeps them, as every release before it did
+ok(paths(allTree).includes("core-changes/rules.md"), "a pin without the core-changes line keeps core-changes/ (#692, point 2)");
+const four = commit("* -text\n/reports export-ignore\n/words export-ignore\n/tests export-ignore\n/core-changes export-ignore\n");
+const fourTree = copyTree(four, repo);
+ok(fourTree === archived(four) && !paths(fourTree).some((p) => /^(reports|words|tests|core-changes)\//.test(p)), "a pin with the core-changes line too: none of the four, exactly as git archive copies (#692, point 2)", `${fourTree} against ${archived(four)}`);
 
 // any other spelling of the line: the whole tree, so only a copy that still holds the folder can equal it
 for (const [what, attributes] of [

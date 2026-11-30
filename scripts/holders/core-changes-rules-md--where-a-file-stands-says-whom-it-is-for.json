@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/rules.md: Where a file stands says whom it is for",
+  "holder": ["check: scripts/reading.mjs, in part", "check: tests/copy-tree-test.mjs, in part"],
+  "behind": ["#692.2"],
+  "number": "check fires; outcome: readable"
+}
