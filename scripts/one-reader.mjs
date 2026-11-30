@@ -139,9 +139,12 @@ function member(toks, k) {
   let n = isP(toks[k + 1], "?") && isP(toks[k + 2], ".") ? k + 2 : k + 1;
   if (isP(toks[n], ".") && isP(toks[n + 1], "[")) n++;
   const name = isP(toks[n], ".") ? toks[n + 1] : isP(toks[n], "[") && toks[n + 1]?.t === "str" && toks[n + 1].v !== "`" && isP(toks[n + 2], "]") ? toks[n + 1] : null;
-  if (name && (name.t === "id" || isP(toks[n], "["))) return TAKEN.has(name.v) ? [{ line, how: `${name.v}, reached through Node's file module` }] : name.v === "default" ? [{ line, how: UNTOLD }] : OWN.has(name.v) ? [] : [{ line, how: INHERITED }];
+  if (name && (name.t === "id" || isP(toks[n], "["))) return byName(name.v, line);
   return isP(toks[n], "[") ? [{ line, how: "a name of Node's file module reached by what it holds, which can name a read" }] : null;
 }
+// (the finding of a member taken from the module by its name `v`, on `line`: one that reads, `default` or one the
+// module does not hold as its own; none for any other)
+const byName = (v, line) => TAKEN.has(v) ? [{ line, how: `${v}, reached through Node's file module` }] : v === "default" ? [{ line, how: UNTOLD }] : OWN.has(v) ? [] : [{ line, how: INHERITED }];
 // (whether the module at `k` ends what it stands in: nothing follows it but `;`, `,`, `}`, or the next line's word)
 const alone = (toks, k) => { const n = toks[k + 1]; return !n || isP(n, ";") || isP(n, ",") || isP(n, "}") || (n.line > toks[k].line && n.t === "id"); };
 // (an openSync whose flags, its second argument, open to write alone: a string "a", "w" or their kin, or flags that
