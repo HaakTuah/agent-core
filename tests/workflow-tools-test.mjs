@@ -59,6 +59,19 @@ if (process.platform !== "win32") {
       "a workflow zizmor could not load is said by zizmor where actionlint did not refuse it (said nothing, said only another kind, or did not run), and left to actionlint where it refused it", JSON.stringify({ alone, both, unfetched, beside }));
   } finally { fs.rmSync(fake, { recursive: true, force: true }); }
 }
+// (the real programs, where the job's set-up fetched them, as on the runners alone (#590): a script's warning, info and style
+// findings are left out, its error stands as actionlint's finding of rule "shellcheck", with the code, severity and line)
+if (process.env.ACTIONLINT && process.env.SHELLCHECK) {
+  const real = scratchDir("workflow-tools-real-");
+  try {
+    fs.mkdirSync(path.join(real, ".github/workflows"), { recursive: true });
+    const wf = (name, script) => fs.writeFileSync(path.join(real, ".github/workflows", name), `on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n${script.split("\n").map(l => `          ${l}`).join("\n")}\n`);
+    wf("loose.yml", "x=1\necho $x\nown= bad=1\necho 'a $b'"); wf("broken.yml", "if [ -z \"$1\" ]; then\n  echo none");
+    const found = run(real, [".github/workflows/loose.yml", ".github/workflows/broken.yml"], { zizmor: "", actionlint: process.env.ACTIONLINT, shellcheck: process.env.SHELLCHECK }).found;
+    ok(found.length === 1 && found[0].file === ".github/workflows/broken.yml" && found[0].rule === "shellcheck" && /SC\d+:error:/u.test(found[0].said) && !found.some(f => /:(info|style|warning):/u.test(f.said)),
+      "with ShellCheck, a script that does not parse fails at its error, and one that only loses a quote or leaves a variable bare passes", JSON.stringify(found));
+  } finally { fs.rmSync(real, { recursive: true, force: true }); }
+} else console.log("ok   (not run here: actionlint and ShellCheck are fetched by the job's set-up on the runners alone, where this case runs)");
 // (the base's texts are read in a git repository of their own, as the head's are, so actionlint reads both with their project)
 const bf = baseFolder(os.tmpdir());
 try { ok(fs.existsSync(path.join(bf, ".git")) && bf.startsWith(os.tmpdir()), "the base's folder is a git repository of its own under the run's temporary folder, so actionlint reads it as a project", bf); } finally { fs.rmSync(bf, { recursive: true, force: true }); }
