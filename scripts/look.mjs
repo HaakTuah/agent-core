@@ -67,6 +67,7 @@ import { report as citedReport } from "./cited.mjs";
 import { report as outcomesReport } from "./outcomes-read.mjs";
 import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
+import { coreItself } from "./core-path.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
 import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
@@ -143,11 +144,13 @@ function optionsOf(args) {
   return { dry: args.includes("--dry"), now: args.includes("--now"), toInbox: args.includes("--inbox") };
 }
 
-// The manifest, read as the steps read it (own-files.mjs): { manifest }, null in the core itself; or { refused }, the
-// line to fail with, where one is there but no file of the project's own.
-function manifestHere() {
-  const manifest = ownFiles(".").read("core-manifest.md", true);
-  if (manifest !== null || !fs.lstatSync("core-manifest.md", { throwIfNoEntry: false })) return { manifest };
+// The manifest, read as the steps read it (own-files.mjs): { manifest }, null in the core itself, whatever manifest stands at
+// its root (core-path.mjs's coreItself, #1821); or { refused }, the line to fail with, where one is there but no file of the
+// project's own.
+export function manifestHere(root = ".") {
+  if (coreItself(root)) return { manifest: null };
+  const manifest = ownFiles(root).read("core-manifest.md", true);
+  if (manifest !== null || !fs.lstatSync(path.join(root, "core-manifest.md"), { throwIfNoEntry: false })) return { manifest };
   return { refused: `FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it` };
 }
 

@@ -4,7 +4,7 @@
 // description it is about to write, so that a failure is mended before the host runs them. It makes the merge the
 // host's run checks, the branch's commit merged into the base in a worktree of its own outside the repository, and runs
 // there what the host runs on it:
-//   - in the core's own repository (no core manifest at its root), the steps of own-description.yml's job and size.yml's
+//   - in the core's own repository (coreItself: a manifest at its root does not make it a project, #1821), the steps of own-description.yml's job and size.yml's
 //     as they stand, each with the values the host would give it (EXPRESSIONS) and the description read from the file;
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
 //     said so;
@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MANIFEST, corePath } from "./core-path.mjs";
+import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -141,7 +141,7 @@ export function main(args) {
     const merge = gitSync(["-C", tree, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(`FAIL the branch does not merge into ${name} without a conflict. ${MEND}bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); return ["the merge"]; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, GITHUB_REPOSITORY: repoOf(top) };
-    return checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)), body, env });
+    return checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env });
   } finally {
     gitSync(["-C", top, "worktree", "remove", "--force", tree], { stdio: "ignore" });
     gitSync(["-C", top, "worktree", "prune"], { stdio: "ignore" });
