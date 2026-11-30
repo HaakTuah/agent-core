@@ -4,7 +4,8 @@
 // each file under it of JavaScript (.mjs, .cjs, .js) at any depth, so a new one is held without being listed. A read is
 // a name of Node's that reads a file's content (READS), written as code or as a string that names it (`fs["readFile"]`),
 // a binding of `open`, `read` or `readv` taken from Node's file module, and that module's promises, by name or
-// by path; comments are passed over, as is the reader itself. Node's own modules and the lexer of the measures
+// by path, the module loaded by a call and neither bound to a name nor taken apart failed too, as its reads cannot be
+// told; comments are passed over, as is the reader itself. Node's own modules and the lexer of the measures
 // (code-shape-lexer.mjs). This repository only: it reads the core's own scripts, which no project changes.
 //
 //   node scripts/one-reader.mjs [<folder>]     the folder of the scripts, scripts/ of the core where none is given
@@ -41,7 +42,20 @@ function at(toks, i) {
   if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) return [{ line: t.line, how: t.v }];
   if (isId(t, "promises") && isP(toks[i - 1], ".")) return [{ line: t.line, how: "the promises of Node's file module" }];
   if (t.t === "str" && (READS.has(t.v) || PROMISES.test(t.v))) return [{ line: t.line, how: `the name ${JSON.stringify(t.v)}` }];
-  return t.t === "str" && MODULE.test(t.v) ? taken(toks, i) : [];
+  if (t.t !== "str" || !MODULE.test(t.v)) return [];
+  const j = loaded(toks, i);
+  // (a load by a call whose module is neither bound to a name nor taken apart is one the check cannot follow)
+  if (j !== null && !(isP(toks[j], "=") && (toks[j - 1]?.t === "id" || isP(toks[j - 1], "}")))) return [{ line: t.line, how: "Node's file module loaded and neither bound to a name nor taken apart, so its reads cannot be told" }];
+  return taken(toks, i);
+}
+// (where the module's name at `i` is the argument of a call that loads it, `require(…)`, `import(…)` or
+// `process.getBuiltinModule(…)`, the index of the token just before that call (-1 where none stands), an `await` passed over; else null)
+const LOADS = new Set(["require", "import", "getBuiltinModule"]);
+function loaded(toks, i) {
+  if (!isP(toks[i - 1], "(") || !(toks[i - 2]?.t === "id" && LOADS.has(toks[i - 2].v))) return null;
+  let j = i - 3;
+  if (isP(toks[j], ".")) j -= 2;
+  return isId(toks[j], "await") ? j - 1 : j;
 }
 // (an openSync whose flags, its second argument, open to write alone: a string "a", "w" or their kin, or flags that
 // name O_WRONLY and neither O_RDWR nor O_RDONLY)
@@ -66,11 +80,11 @@ function second(toks, at) {
   return out;
 }
 // (the names a script takes from Node's file module that read: `import { open } from "node:fs"`, `const { read } =
-// require("fs")`, whose braces stand just before the module's name, its `from` or `require(` between)
+// require("fs")` and their kin by `import(…)` or `getBuiltinModule(…)`, whose braces stand just before the module's name,
+// its `from` or the call between)
 function taken(toks, at) {
-  let i = at - 1;
-  if (isP(toks[i], "(")) i--;
-  if (isId(toks[i], "from") || isId(toks[i], "require")) i--;
+  let i = loaded(toks, at);
+  if (i === null) i = isId(toks[at - 1], "from") ? at - 2 : at - 1;
   if (isP(toks[i], "=")) i--;
   if (!isP(toks[i], "}")) return [];
   const found = [];
@@ -81,27 +95,43 @@ function taken(toks, at) {
   }
   return found;
 }
-// (the names a script binds to Node's file module itself: `import fs from`, `import * as fs from`, `import fs, { … } from`
-// and `const fs = require(…)`, the module named as MODULE reads it)
+// (the names a script binds to Node's file module itself: `import fs from`, `import * as fs from`, `import fs, { … } from`,
+// `import { default as fs } from` and `const fs = require(…)`, `import(…)` or `process.getBuiltinModule(…)`, the module
+// named as MODULE reads it)
 function bindings(toks) {
   const held = new Set();
   for (let i = 0; i < toks.length; i++) {
     if (toks[i].t !== "str" || !MODULE.test(toks[i].v)) continue;
-    if (isP(toks[i - 1], "(") && isId(toks[i - 2], "require") && isP(toks[i - 3], "=") && toks[i - 4]?.t === "id") held.add(toks[i - 4].v);
-    if (!isId(toks[i - 1], "from")) continue;
-    let j = i - 1;
-    while (j > 0 && !isId(toks[j], "import")) j--;
-    if (toks[j + 1]?.t === "id") held.add(toks[j + 1].v);
-    for (let k = j; k < i; k++) if (isP(toks[k], "*") && isId(toks[k + 1], "as") && toks[k + 2]?.t === "id") held.add(toks[k + 2].v);
+    const call = loaded(toks, i);
+    if (call !== null && isP(toks[call], "=") && toks[call - 1]?.t === "id") held.add(toks[call - 1].v);
+    if (isId(toks[i - 1], "from")) for (const name of imported(toks, i)) held.add(name);
+  }
+  return aliased(toks, held);
+}
+// (the names an import statement whose module's name stands at `i` binds to the module itself)
+function imported(toks, i) {
+  let j = i - 1;
+  while (j > 0 && !isId(toks[j], "import")) j--;
+  const names = toks[j + 1]?.t === "id" ? [toks[j + 1].v] : [];
+  for (let k = j; k < i; k++) if ((isP(toks[k], "*") || isId(toks[k], "default")) && isId(toks[k + 1], "as") && toks[k + 2]?.t === "id") names.push(toks[k + 2].v);
+  return names;
+}
+// (`held` with each name given one of its names plainly, `const g = fs`, the module under another name, until no new
+// one is found)
+function aliased(toks, held) {
+  const plain = i => toks[i].t === "id" && held.has(toks[i].v) && isP(toks[i - 1], "=") && toks[i - 2].t === "id" && ![".", "[", "("].some(p => isP(toks[i + 1], p));
+  for (let size = -1; size !== held.size;) {
+    size = held.size;
+    for (let i = 2; i < toks.length; i++) if (plain(i)) held.add(toks[i - 2].v);
   }
   return held;
 }
-// (the reads through a name bound to the module, at `i`: `fs.open` and its kin by name, `fs[…]` by anything but a plain
-// string, which can name any of them, and `{ promises } = fs`)
+// (the reads through a name bound to the module, at `i`: `fs.open` and its kin by name or as a plain string
+// (`fs["open"]`), `fs[…]` by anything but a plain string, which can name any of them, and `{ promises } = fs`)
 function through(toks, i) {
   const at = toks[i].line, next = toks[i + 2];
-  if (isP(toks[i + 1], ".") && next?.t === "id" && TAKEN.has(next.v)) return [{ line: at, how: `${next.v}, reached through Node's file module` }];
   const plain = next?.t === "str" && next.v !== "`" && isP(toks[i + 3], "]");
+  if ((isP(toks[i + 1], ".") && next?.t === "id" || isP(toks[i + 1], "[") && plain) && TAKEN.has(next.v)) return [{ line: at, how: `${next.v}, reached through Node's file module` }];
   if (isP(toks[i + 1], "[") && !plain) return [{ line: at, how: "a name of Node's file module reached by what it holds, which can name a read" }];
   return isP(toks[i - 1], "=") ? taken(toks, i) : [];
 }

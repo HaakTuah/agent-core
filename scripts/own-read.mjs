@@ -21,9 +21,10 @@ export const MIB = 1 << 20;
  *  given), every link on its way followed, and is a regular file of at most `bound` bytes (a mebibyte where none is
  *  given); else null. Given `bytes`, its bytes, as a Buffer. Given `{ linked: false }`, a link itself is no regular
  *  file, whatever it leads to. Given `head`, a count of bytes, the first `head` bytes of it alone, whatever its size,
- *  so that a file's kind is told without reading it whole; given `tail`, its last `tail` bytes alone so. Given
- *  `{ single: true }`, a file that has a second name (a hard link) is no regular file. So a link inside the folder reads as the file it leads to, and one that leads out of it,
- *  or to a device, a pipe or a folder, reads as none. */
+ *  so that a file's kind is told without reading it whole; given `tail`, its last `tail` bytes alone so (given both,
+ *  `head`). Given `{ single: true }`, a file that has a second name (a hard link) is no regular file. So a link inside
+ *  the folder reads as the file it leads to, and one that leads out of it, or to a device, a pipe or a folder, reads as
+ *  none. */
 export const ownText = (file, options = {}) => attempt(file, options).value;
 
 /** As ownText, but where nothing is read it throws, as fs.readFileSync does: an Error with `code` "ENOENT" where nothing
@@ -67,12 +68,12 @@ const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } cat
 // The bytes of the regular file at `file`, read through one descriptor so that what is checked is what is read: opened
 // once, without following a link where `linked` is false and without waiting (a pipe swapped in stops nothing), where
 // the platform gives those flags, then checked open: its kind, its size, its count of names where `single` asks one,
-// and that the path, looked at again, still lies inside `root` and leads to the file open. At most `bound` bytes of it
+// that the path, looked at again, still lies inside `root` and leads to the file open, and, where the system names an
+// open file (openedInside), that the file open lies inside `root` too. At most `bound` bytes of it
 // are read, or its first `head` or last `tail` alone. Null where it is not there, is no regular file (a link, where
 // `linked` is false), is past the bound or cannot be read.
 function regular(file, { root, linked, bound, head, tail, single }) {
-  // (its first or last bytes alone: a file of any size is read so, never past them)
-  const part = [head, tail].find(n => Number.isSafeInteger(n) && n >= 0), most = part === undefined ? bound : Number.MAX_SAFE_INTEGER;
+  const part = partOf(head, tail), most = part === undefined ? bound : Number.MAX_SAFE_INTEGER;
   // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
   if (!linked && fs.constants.O_NOFOLLOW === undefined && isLink(file)) return null;
   // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file)
@@ -82,12 +83,21 @@ function regular(file, { root, linked, bound, head, tail, single }) {
   try { fd = fs.openSync(file, flags(linked)); } catch { return null; }
   try {
     const stat = fs.fstatSync(fd);
-    if (!same(stat, most, seen ?? lookedAt(file, most)) || (single && stat.nlink !== 1) || leadsOut(root, file)) return null;
+    if (!same(stat, most, seen ?? lookedAt(file, most)) || (single && stat.nlink !== 1) || leadsOut(root, file) || !openedInside(fd, root)) return null;
     return readPart(fd, stat.size, { bound, head, tail, part });
   } catch { return null; } finally { fs.closeSync(fd); }
 }
-// What is read of the open file: all of it within `bound`, or its first `head` or last `tail` bytes, the one given as `part`.
-const readPart = (fd, size, { bound, head, tail, part }) => (part === undefined ? readAtMost(fd, bound) : part === tail ? readEnd(fd, size, tail) : readAtMost(fd, head, true));
+// The folder where the system names each open descriptor's own file (Linux's), or null where it names none.
+const FDS = process.platform === "linux" && fs.existsSync("/proc/self/fd") ? "/proc/self/fd" : null;
+/** Whether the file open at `fd` lies inside `root`, read from the descriptor itself where the system names its file
+ *  (Linux), so that where it lies is that of the file read, not of a name looked at apart; elsewhere true, the path's
+ *  own look after the open standing alone. */
+export const openedInside = (fd, root) => FDS === null || !leadsOut(root, `${FDS}/${fd}`);
+// The part of a file read alone, its first bytes or its last, by which count was given, `head` before `tail`: a file of
+// any size is read so, never past them. Undefined where neither was.
+const partOf = (head, tail) => [["head", head], ["tail", tail]].find(([, n]) => Number.isSafeInteger(n) && n >= 0)?.[0];
+// What is read of the open file: all of it within `bound`, or its first `head` or last `tail` bytes, as `part` names.
+const readPart = (fd, size, { bound, head, tail, part }) => (part === undefined ? readAtMost(fd, bound) : part === "tail" ? readEnd(fd, size, tail) : readAtMost(fd, head, true));
 // The flags a file is opened with: to read, without waiting, and without following a link where `linked` is false, where
 // the platform gives those flags.
 const flags = linked => { const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants; return O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0); };

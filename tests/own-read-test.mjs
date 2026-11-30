@@ -8,7 +8,7 @@
 //   node tests/own-read-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { CORE_ROOT, MIB, coreText, inputText, ownText, readOwn } from "../scripts/own-read.mjs";
+import { CORE_ROOT, MIB, coreText, inputText, openedInside, ownText, readOwn } from "../scripts/own-read.mjs";
 import { pipe, quick } from "../scripts/hostile.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -28,8 +28,8 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   ok(Buffer.isBuffer(bytes) && bytes.toString("utf8") === "inside\n", "given bytes, its bytes are read, as a Buffer");
   ok(own("a.md", { bound: 7 }) === "inside\n" && own("a.md", { bound: 6 }) === null && code(() => readOwn(at("a.md"), { root: top, bound: 6 })) === "ENOTOWN",
     "too long: a file of its bound exactly is read, and one a byte past it is not, readOwn throwing");
-  ok(own("a.md", { head: 3 }) === "ins" && own("a.md", { head: 3, bound: 1 }) === "ins" && own("a.md", { head: 99 }) === "inside\n" && own("dir", { head: 3 }) === null,
-    "given head, a file's first bytes alone are read, whatever its size, and still only of a regular file");
+  ok(own("a.md", { head: 3 }) === "ins" && own("a.md", { head: 3, bound: 1 }) === "ins" && own("a.md", { head: 99 }) === "inside\n" && own("a.md", { head: 3, tail: 3 }) === "ins" && own("dir", { head: 3 }) === null,
+    "given head, a file's first bytes alone are read, whatever its size, given tail too, and still only of a regular file");
   ok(own("a.md", { tail: 3 }) === "de\n" && own("a.md", { tail: 99 }) === "inside\n" && own("a.md", { tail: 2, bound: 1 }) === "e\n" && own("dir", { tail: 3 }) === null,
     "given tail, a file's last bytes alone are read, whatever its size, and still only of a regular file");
   fs.linkSync(at("a.md"), at("twin.md"));
@@ -69,6 +69,19 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   const dir = scratchDir("own-read-input-"), run = text => { const f = path.join(dir, "input"); fs.writeFileSync(f, text); const fd = fs.openSync(f, "r"); try { return String(inputText({ bound: 8, from: fd }).length); } catch (e) { return e.code; } finally { fs.closeSync(fd); } };
   ok(run("12345678") === "8" && run("") === "0" && run("123456789") === "ENOTOWN", "the standard input, here a descriptor in its place, is read within its bound, and refused past it");
   ok(MIB === 1 << 20, "the bound where none is given is a mebibyte");
+}
+
+{
+  // (where the system names an open file, Linux, where it lies is read from the descriptor: a file open outside the root
+  // is outside whatever its name now leads to; elsewhere the path's own look stands alone)
+  const top = scratchDir("own-read-open-"), away = scratchDir("own-read-open-away-");
+  fs.writeFileSync(path.join(top, "in.md"), "in\n"); fs.writeFileSync(path.join(away, "out.md"), "out\n");
+  const inside = fs.openSync(path.join(top, "in.md"), "r"), outside = fs.openSync(path.join(away, "out.md"), "r");
+  try {
+    const linux = process.platform === "linux";
+    ok(openedInside(inside, top) && openedInside(outside, top) === !linux && openedInside(outside, away),
+      "a file open is read as inside the root where it lies there, and, where the system names an open file, as outside it where it lies elsewhere");
+  } finally { fs.closeSync(inside); fs.closeSync(outside); }
 }
 
 done("the one reader of the core's scripts");
