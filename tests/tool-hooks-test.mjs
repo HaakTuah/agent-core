@@ -140,7 +140,7 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
-ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl` \| carried: `setup\/template\/kiro-hook\.json\.tmpl` \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
+ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl`[^|]* \| carried: [^|]*`setup\/template\/kiro-hook\.json\.tmpl` \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${failed ? "FAIL" : "ok  "} ${count - failed} of ${count} assertions on the hooks that hold what must hold every time`);

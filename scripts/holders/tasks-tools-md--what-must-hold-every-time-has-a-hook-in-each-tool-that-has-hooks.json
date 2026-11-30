@@ -1,0 +1,10 @@
+{
+  "rule": "tasks/tools.md: What must hold every time has a hook in each tool that has hooks",
+  "holder": [
+    "check: tests/tool-hooks-test.mjs, in part",
+    "check: scripts/tools-offer.mjs, in part"
+  ],
+  "behind": [
+    "#1115"
+  ]
+}

@@ -41,7 +41,7 @@ export function readEntries(root, label, fields, shape) {
 }
 const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 // The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
-export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "setup/template/claude-settings.json.tmpl"]);
+export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "scripts/tool-hooks.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 // The names of a check that are paths, read as there or not (the core's list; a project's passes its own).
 export const PATHS = /^(?:scripts|tests|\.github|setup|floor|roles|tasks|tools)\//u;
