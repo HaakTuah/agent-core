@@ -228,7 +228,7 @@ function tokensOf(text) {
     const close = text[k] === "[" ? text.indexOf("]", k + 2) : -1;
     if (text[k] === "\\") { const [c, n] = decoded(text, k); out.push(c.toLowerCase()); k += n - 1; }
     else if (close >= 0) { out.push("?"); k = close; }
-    else out.push(text[k] === "*" || text[k] === "?" ? text[k] : text[k].toLowerCase());
+    else out.push(text[k].toLowerCase());
   }
   return out;
 }

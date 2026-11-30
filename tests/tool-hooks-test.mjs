@@ -501,7 +501,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "if /usr/bin/gi[t] commit -m x; then :; fi", "until {git,commit} -m x; do :; done", "while {git,commit} -m x", "elif {git,commit} -m x", "unbuffer $'gi\\x74' commit -m x",
     "watch {f..h}it commit", "watch {a,{git,b}} commit", "watch {x,/usr/bin/git} commit", "watch g{i,o}t commit", "watch GI? commit", "watch *", "watch g?t.EXE commit", "watch git-co[m]mit -m x", "watch g[]i]t commit", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}",
     "if {a,b}; then :; fi", "elif {a,b}; then :; fi", "while {a,b}; do :; done", "until {a,b}; do :; done"];
-  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*"];
+  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*", "watch gi{a,b}"];
   const wrong = [...named.filter(c => commitOf(c)?.named !== built), ...none.filter(c => commits(c))];
   ok(!wrong.length && commitOf("/usr/lib/git-core/git-commit -m x")?.named === null && commitOf('"C:\\Git\\bin\\GIT-COMMIT.EXE" -m x')?.named === null && !commits("C:\\Git\\bin\\git.exe commit")
     && commitOf('"C:\\Git\\bin\\git.exe" commit -m x')?.named === null,
