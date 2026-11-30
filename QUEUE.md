@@ -38,7 +38,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #542, point 5 | rule builder | #457 |
 | #485 | rule builder; it changes the floor (rules 7 and 10) | |
 | #486, point 5 | builder | the types record reopening |
-| #460, point 2's count and point 3, one PR each | builder | |
+| #460, points 2 to 5, one PR each | builder | |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
