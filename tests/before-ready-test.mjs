@@ -83,12 +83,17 @@ git(core, "checkout", "-q", "--", "head.md");
 // for it, the line checks that read it are said not run, never passed in silence
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
 const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
-const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}:${process.env.PATH}` }; delete e.GITHUB_REPOSITORY; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
+const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${process.env.PATH}` }; delete e.GITHUB_REPOSITORY; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
 const body = description("## What the owner can try\nNone.\n");
-let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
-ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
-out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
-ok(!/gh could not read the repository/u.test(out), "where gh answers, nothing is said of them", out);
+// (its stand-ins for gh are shell scripts, which Windows does not run by their name: the runner's own gh answers there,
+// and cannot read the invented repository)
+if (process.platform === "win32") console.log("skip where gh answers or cannot: its stand-ins for gh are shell scripts");
+else {
+  let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
+  ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
+  out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
+  ok(!/gh could not read the repository/u.test(out), "where gh answers, nothing is said of them", out);
+}
 // (a base the branch cannot merge into)
 git(core, "checkout", "-q", "main"); write(core, "head.md", "another\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "a conflict"); git(core, "checkout", "-q", "change");
 r = run(core, description("## What the owner can try\nNone.\n"), "--base", "main");
