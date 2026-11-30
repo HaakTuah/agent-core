@@ -13,8 +13,9 @@
 //   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three. A commit whose command
 //   points git at another repository, index or folder in its own words (git's variables that point it elsewhere, set
 //   there; `--git-dir`, `--work-tree`, `core.worktree`), or of which any commit runs in a folder outside the
-//   project's repository (the shell's own, or one a `cd`, a `pushd` or a `-C` moves to), is refused, since the hook
-//   reads the project's own.
+//   project's repository (the shell's own, or one a `cd`, a `pushd` or a `-C` moves to), or that moves the folder in a
+//   way the hook does not follow, is refused, since the hook reads the project's own; so is a commit in a command
+//   longer than the hook reads in its time (64 KB).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -70,10 +71,11 @@ export const SECRETS = [
 // that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
 // command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
-// cannot follow the folder, it says so (`named`): a `popd`, a `cd -`, an `env -C` or `--chdir`, an `eval` or a
-// shell's `-c` in a command with a word that holds "commit", or git's options running into a quote or backslash a
-// part leaves open (a `;` in a quoted path). An alias, or a command the shell builds (a `$(...)`, a variable), is not
-// read: the pull request's checks hold those.
+// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit";
+// two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote or
+// backslash a part leaves open (a `;` in a quoted path); and an alias set in the command (`-c alias.…`). An alias of
+// git's config, a sourced script's own moves, or a command the shell builds (a `$(...)`, a variable), is not read:
+// the pull request's checks hold those.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -100,39 +102,62 @@ function wordsOf(part) {
   words.open = open || quote !== null;
   return words;
 }
-// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd -`, an `env` given `-C`
-// or `--chdir` before its command, an `eval`, or a shell given `-c`)
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd -`, a `cd` where the
+// environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
+// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, or a shell given `-c`
+// among its leading options. Read in one pass, a word's options looked up once, so a long command reads as fast as a
+// short one.)
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
+const STARTS = new Set(["{", "!", "then", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
+const isGit = w => w === "git" || w.endsWith("/git");
+function movesAt(words, i, name) {
+  if (name === "popd" || (name === "cd" && words[i + 1] === "-")) return name === "popd" ? "popd" : "cd -";
+  if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
+  if (name === "foreach" && words[i - 1] === "submodule") return "submodule foreach";
+  return name === "-execdir" || name === "-okdir" ? name : null;
+}
+function runsAt(words, i, name, ahead) {
+  if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
+  if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
+  for (let j = i + 1; SHELLS.has(name) && j < words.length && words[j].startsWith("-"); j++) {
+    if (/^-[A-Za-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
+  }
+  return null;
+}
 function unsureOf(words) {
+  // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
+  const ahead = [];
+  for (let k = words.length - 1, seen = false; k >= 0; k--) ahead[k] = seen = !isGit(words[k]) && (seen || CHDIR.test(words[k]));
   for (let i = 0; i < words.length; i++) {
-    const name = words[i].slice(words[i].lastIndexOf("/") + 1), after = words.slice(i + 1);
-    const git = after.findIndex(w => w === "git" || w.endsWith("/git"));
-    if (name === "popd" || name === "eval") return name;
-    if (name === "cd" && after[0] === "-") return "cd -";
-    if (name === "env" && after.slice(0, git < 0 ? after.length : git).some(w => /^(?:-[A-Za-z]*C|--chdir)/u.test(w))) return "env -C";
-    if (SHELLS.has(name) && after.some(w => /^-[A-Za-z]*c[A-Za-z]*$/u.test(w))) return `${name} -c`;
+    const name = words[i].slice(words[i].lastIndexOf("/") + 1);
+    const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead);
+    if (said) return said;
   }
   return null;
 }
 // (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
-// `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case)
-const WORKTREE = /^core\.worktree=/iu;
+// `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
+// alias, which may name commit, takes git's command as a commit)
+const WORKTREE = /^core\.worktree=/iu, ALIAS = /^alias\./iu;
 function optionsOf(words, i) {
   const dirs = [];
-  let j = i, named = null;
+  let j = i, named = null, aliased = false;
   for (; j < words.length && words[j].startsWith("-"); j += VALUED.has(words[j]) ? 2 : 1) {
     const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(words[j]);
     const config = /^(?:-c|--config-env)$/u.test(words[j]) ? words[j + 1] : /^--config-env=(.*)$/su.exec(words[j])?.[1];
     if (opt) named ??= opt[0];
     else if (config !== undefined && WORKTREE.test(config)) named ??= "core.worktree";
+    else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
-  return { next: words[j], named, dirs };
+  return { next: aliased ? "commit" : words[j], named, dirs };
 }
 // (what commitOf gathers from one part's words: each move, each git commit with its own options, each quoted word that
-// holds "commit" read again; and a quote the part leaves open that holds a move, which may reach the parts after it)
+// holds "commit" read again; and a quote the part leaves open that holds a move, which may reach the parts after it.
+// Where two moves or more come before a commit and anything but `&&` joins the command's parts, a move may be skipped
+// while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
-const OPEN = "a quote or a backslash the hook cannot read whole";
+const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
@@ -147,18 +172,36 @@ function gitAt(words, i, got) {
   if (opts.next === undefined && words.open) got.named ??= OPEN;
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
-  got.places.push([...got.moves, ...opts.dirs]);
+  place(got, opts.dirs);
+}
+function place(got, dirs) {
+  if (got.moves.length > 1 && got.loose) got.named ??= LOOSE;
+  got.places.push([...got.moves, ...dirs]);
 }
 function quotedAt(word, got) {
   const inner = commitOf(word);
   if (inner === null) return;
   got.named ??= inner.named;
-  got.places.push(...(inner.places.length ? inner.places : [[]]).map(dirs => [...got.moves, ...dirs]));
+  for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
+}
+// (whether anything but `&&` joins a command's parts, outside quotes: a `;`, a `||` or `|`, a lone `&`, a subshell or
+// a line; read character by character)
+function looseOf(command) {
+  let quote = null;
+  for (let k = 0; k < command.length; k++) {
+    const ch = command[k];
+    if (ch === "\\" && quote !== "'") k++;
+    else if (quote) { if (ch === quote) quote = null; }
+    else if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "&" && command[k + 1] === "&") k++;
+    else if (/[;|&()`\n]/u.test(ch)) return true;
+  }
+  return false;
 }
 export function commitOf(command) {
   const parts = command.split(PARTS).map(wordsOf);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
-  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null };
+  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean);
   const hides = unsure !== undefined && parts.flat().some(w => w.includes("commit"));
@@ -166,6 +209,8 @@ export function commitOf(command) {
   return { named: got.named ?? (hides ? unsure : null), places: got.places };
 }
 export const commits = command => commitOf(command) !== null;
+// The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
+const LONGEST = 64 * 1024;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
@@ -445,6 +490,9 @@ function inProject(root, input, dirs) {
 }
 function commit(input) {
   const command = input.tool_input?.command;
+  if (typeof command === "string" && command.length > LONGEST && command.includes("commit")) {
+    return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
+  }
   const made = typeof command === "string" ? commitOf(command) : null;
   if (made === null) return;
   const root = rootOf(input);
