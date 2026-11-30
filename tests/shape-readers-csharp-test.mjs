@@ -445,7 +445,7 @@ parentPort.postMessage({ before, after, functions, next: readCsharp("class A { v
     w.stderr.on("data", d => { err += d; });
     w.once("message", m => { reply = m; });
     w.once("error", e => { reply = { error: String(e?.message ?? e) }; });
-    const limit = setTimeout(() => { reply = { error: "the thread did not exit within 30 s: a parser thread kept alive keeps it running" }; w.terminate(); }, 30000);
+    const seconds = 30, limit = setTimeout(() => { reply = { error: `the thread did not exit within ${seconds} s: something it started, such as the parser's thread, is still alive; end it when the read is done` }; w.terminate(); }, seconds * 1000);
     Promise.all([new Promise(r => w.once("exit", r)), new Promise(r => w.stderr.once("end", r))]).then(() => { clearTimeout(limit); resolve({ ...reply, err }); });
   });
   ok(got.functions === null && got.before !== got.after && got.next === 1 && got.err === "", "C#: a file that aborts the parser is lost, the next read with a parser started again, and nothing that names no file is written to stderr", JSON.stringify(got));
