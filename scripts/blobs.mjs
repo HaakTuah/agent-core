@@ -4,6 +4,8 @@
 // as the failure to print, with its mend, never as an empty answer: a follow switched off without a word would pass
 // every narrowing it is there to stop. The runner is git's own unless a test hands it another. Node's own modules only.
 import { execFileSync } from "node:child_process";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const BLOB_MAX = 1 << 20;
 const gitRun = (args, ids) => execFileSync("git", args, { input: Buffer.from(`${ids.join("\n")}\n`), maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "pipe"] });

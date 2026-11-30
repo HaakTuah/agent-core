@@ -30,6 +30,8 @@ import { workflowsIn } from "./runners.mjs";
 import { started } from "./started.mjs";
 import { NONE, ownerFor, readPulls, tally } from "./tools-read.mjs";
 import { coreText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LAST = 30;
 // (the host's own runners' labels, as runners.mjs names them, each with its minute's rate against a Linux one)

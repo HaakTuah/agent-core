@@ -16,6 +16,8 @@ import { execFileSync } from "node:child_process";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (no two runs that can take the same spaces or stars, so a line of any shape is read in time in step with its length)
 export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?(?:(?<!\*)\*+\s*)?(yes|later|no)\b/i;

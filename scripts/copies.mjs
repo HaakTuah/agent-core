@@ -10,6 +10,8 @@
 // none of them. Node's own modules, and the schemas' checker (schemas.mjs) for its config's shape, which where the core's
 // packages cannot be installed it leaves unchecked, saying so, so the check needs no install step. It runs from the project's
 // root, whatever the directory it is started from.
+// A run of code that stands in a test (the config's "tests") and in a file that is none is reported as a kind of its own, a copy of
+// product code in a test, which fails as any new copy does (copies-tests.mjs, beside this file; #460, point 3).
 // The files an agent tool takes its instructions from are rule files too, read since #405 (rule-files.mjs, `toolFiles`),
 // and a project may hold copies in them from before. Nothing locks a project (AGENTS.md of the core): until the
 // baseline lists it, a copy in one of those files that the pull request's base held, in as many places, is noted and
@@ -47,7 +49,10 @@ import { keysOf, shapeFaults } from "./schemas.mjs";
 import { didNotRun } from "./packages.mjs";
 import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
+import { KIND as TEST_KIND, MEND as TEST_MEND, ofTest, standing, testFiles } from "./copies-tests.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
@@ -236,7 +241,7 @@ const placeHere = bound => {
 const ls = (specs, env = process.env) => {
   if (!specs.length) return [];
   try { return execFileSync("git", ["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
-  catch (e) { return fail(`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code" or "prose", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
+  catch (e) { return fail(`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code", "prose" or "tests", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
 };
 // The files pathspecs read in a commit's tree, as git lists them there: from an index of that tree, written to a
 // folder of its own and taken away after, so that every pathspec reads as it does in the tree as it stands.
@@ -373,6 +378,10 @@ function toolCopiesAt(commit) {
 let atBase = null;
 const stood = (h, n) => !!process.env.COPIES_BASE && TOOL_ONLY.size > 0 && ((atBase ??= toolCopiesAt(process.env.COPIES_BASE)).get(h) ?? 0) >= n;
 const CODE_FILES = once(ls(CODE_SPECS), placeHere(CODE));
+// (the files of the config's "tests" among them, and the copies between one of them and a file that is none: copies-tests.mjs)
+// (read at the first copy, so a config whose pathspecs git cannot read fails with the values' mend where no copy stands)
+let TESTS = null;
+const inTest = c => ofTest(c.files, TESTS ??= testFiles(list(config.tests), new Set(CODE_FILES), ls));
 const runs = [find(CODE_FILES, codeUnits, LINES, "\n", MIN_CHARS), find(once(ls(proseSpecs), placeHere(PROSE)), proseUnits, WORDS, " ", 0)];
 if (unread.size) console.log(`note ${unread.size} of the files the config names ${unread.size === 1 ? "is" : "are"} not read: a link that leads out of the project or to no regular file, a file of code past ${CODE >> 20} MiB or of prose past ${PROSE >> 20} MiB, or past the ${TOTAL >> 20} MiB a run reads (${logged([...unread].slice(0, 5).join(", "))}${unread.size > 5 ? ", and more" : ""})`);
 const found = runs.flatMap(r => r.copies);
@@ -480,8 +489,9 @@ function nearCopies() {
 }
 if (!WRITE) {
   const near = nearCopies();
-  if (near.length) console.log(`note ${near.length} ${near.length === 1 ? "run of code matches another" : "runs of code match others"} once names and numbers are set aside (reported, never failed: the audit's reader judges whether one function should serve both)`);
-  for (const c of near.slice(0, 10)) console.log(`  ${logged(c.places.join(" and "))}`);
+  const nearTests = near.filter(inTest);
+  if (near.length) console.log(`note ${near.length} ${near.length === 1 ? "run of code matches another" : "runs of code match others"} once names and numbers are set aside${nearTests.length ? `, ${nearTests.length} of them a ${TEST_KIND}` : ""} (reported, never failed: the audit's reader judges whether one function should serve both)`);
+  for (const c of near.slice(0, 10)) console.log(`  ${logged(c.places.join(" and "))}${inTest(c) ? " (a test and a product file)" : ""}`);
   if (near.length > 10) console.log(`  and ${near.length - 10} more`);
 }
 // (--tools: every window of a copy in an agent tool's file listed, in as many places as it stands in now)
@@ -497,7 +507,7 @@ const fresh = found.filter(c => c.windows.some(over) && !before(c) && !kits(c)),
 for (const c of found.filter(c => c.windows.some(over) && kits(c))) console.log(`note ${logged(`a copy in the core's own files, as the starter kit writes them: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: the core's text, failing nothing`);
 const shrunk = Object.keys(base.windows).filter(h => !places.has(h) || places.get(h) < base.windows[h]);
 for (const c of unlisted) console.log(`note ${logged(`an old copy in an agent tool's file, not yet in the baseline: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: ${process.env.COPIES_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing; list it with ${SELF} ${logged(configPath)} --tools, and commit ${logged(BASELINE)}`);
-for (const c of fresh) console.error(`FAIL: ${logged(`a new copy: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: keep it in the one place it belongs and point there from the others`);
+for (const c of fresh) console.error(`FAIL: ${logged(`a new ${inTest(c) ? TEST_KIND : "copy"}: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: ${inTest(c) ? TEST_MEND : "keep it in the one place it belongs and point there from the others"}`);
 if (WRITE) {
   base.windows = Object.fromEntries(Object.entries(base.windows).filter(([h]) => places.has(h)).map(([h, n]) => [h, Math.min(n, places.get(h))]));
   // (the list of values lowered the same way, never added to: one that holds none yet is written by --first)
@@ -508,6 +518,9 @@ if (WRITE) {
 } else {
   if (shrunk.length) console.error(`FAIL: ${logged(BASELINE)} lists ${shrunk.length} windows that are gone or in fewer places now. Mend: run ${SELF} ${logged(configPath)} --write and commit the baseline it lowers`);
   if (!fresh.length && !shrunk.length) console.log(`ok   no new copies (${found.length - unlisted.length} old ones, listed in ${logged(BASELINE)}, to be removed${unlisted.length ? `; ${unlisted.length} in an agent tool's files, noted above` : ""})`);
+  // (the old copies of product code in a test, noted at every run as a debt: copies-tests.mjs)
+  const oldTests = found.filter(c => inTest(c) && !fresh.includes(c));
+  for (const line of standing(oldTests, logged)) console.log(line);
   // (a value written out in two files, a pin or a pattern, too short for the runs above: copies-values.mjs)
   const values = valuesTwice({ ...RUN, base: process.env.COPIES_BASE || "", listed, listedBase });
   if (fresh.length || shrunk.length || values) process.exit(1);

@@ -30,7 +30,7 @@ import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { selection } from "./select-reach.mjs";
-import { copyOf, pinsOnly } from "./select-copy.mjs";
+import { copyFolder, pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
@@ -38,7 +38,6 @@ import { guard } from "./mend.mjs";
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
 const PLAIN = /^[\w@+.,=-][\w@+./,=-]*$/u;
-
 
 const pick = ({ reach, scripts, unsure }) => ({ reach, scripts, unsure });
 // The conftest.py files git holds that the config's pathspecs leave out: pytest runs them all the same.
@@ -103,7 +102,7 @@ const standsAt = file => { try { fs.lstatSync(file); return true; } catch { retu
 // together, are too many or too slow to read within the time rule 5 of SECURITY.md allows (hurry.mjs; #881, #962).
 function selectedFrom(from, { now, config, failed }) {
   const changed = changedSince(from), watch = hurry({ files: new Set(changed) });
-  try { return selection({ changed, texts: now.texts, tests: now.tests, ...pick(survey(now.texts, config, now.tests, watch)), unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyOf(), pinned: pinsOnly(from, changed) }); }
+  try { return selection({ changed, texts: now.texts, tests: now.tests, ...pick(survey(now.texts, config, now.tests, watch)), unread: unreadConftests(now.texts), failed, config, watch, before: f => textAt(from, f), copy: copyFolder(), pinned: pinMovesOnly(from, changed) }); }
   catch (e) { if (e instanceof Late) return { all: true, why: e.message, tests: [...now.tests].sort() }; throw e; }
 }
 

@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { parseBounded } from "./guards.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { isPart } from "./milestones.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // a rule's number in its form at the start of a line, whatever follows it, in any case (#750, point 4)
 const NUMBER_FIRST = new RegExp(NUMBER.source.replace(/\$$/u, "(?![\\w-])"), "iu");

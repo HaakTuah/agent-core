@@ -10,6 +10,8 @@ import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { copyAt } from "./workflow-calls.mjs";
 import { realFiles, regular } from "./reading.mjs";
 import { HERE, shown } from "./step-checks.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The core's files that moved to folders that say who reads them or when (#304, point 8), old path to new, as the
 // files that point from the old paths say it themselves: each says, under its title, which file or folder "holds these

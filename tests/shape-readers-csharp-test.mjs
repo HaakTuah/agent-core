@@ -412,15 +412,43 @@ ok(sized(LARGEST.csharp / 9).length <= LARGEST.csharp && same(shown(readCsharp(s
 const csNodes = n => `class A { void M() { F(a${",a".repeat(n)}); } }\n`;
 ok(csNodes(MOST_NODES / 3 + 100).length <= LARGEST.csharp && readCsharp(csNodes(MOST_NODES / 3 + 100)).functions === null && same(shown(readCsharp(csNodes(MOST_NODES / 6)).functions), ["M:1:1:0:0"]),
   "C#: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole");
-// The parser's thread: a call that fails there is told as the file's ("read"), and the next call gets its own answer,
-// never an earlier one's.
+// A reader of the test's own, run in the parser's thread as any reader is (inParser): the thread's id, a fault of the
+// parser's WebAssembly thrown as the parser's own would be, and the text csharp-text.mjs gives the parser for a file.
+const own = `data:text/javascript,${encodeURIComponent(`import { threadId } from "node:worker_threads"; import { asIdentifiers } from ${JSON.stringify(new URL("../scripts/csharp-text.mjs", import.meta.url).href)};
+export const thread = () => threadId;
+export const fault = () => { throw new WebAssembly.RuntimeError("a fault the test drives"); };
+export const kept = (parse, src) => { const tree = parse("csharp", src); try { return asIdentifiers(src, tree.rootNode); } finally { tree.delete(); } };`)}`;
+// The parser's thread: a call that fails there is told as the file's ("read"), the thread kept, and the next call gets
+// its own answer, never an earlier one's.
+const firstThread = inParser(own, "thread");
 let failedAs = null;
 try { inParser(new URL("../scripts/csharp-tree.mjs", import.meta.url).href, "no such reader", "class A { }"); } catch (e) { failedAs = e instanceof ParserFailed ? e.kind : String(e); }
-ok(failedAs === "read" && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, and the next call gets its own answer", failedAs);
-// A file that aborts the parser's WebAssembly (grammar 0.24.0 on many `extension<`) is lost, and the thread that can no
-// longer read goes, so that the files read after it are read (the fallback reviewer's finding on #1753).
-const aborting = readCsharp("extension<".repeat(17000));
-ok(aborting.functions === null && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions ?? []), ["M:1:1:1:1"]), "C#: a file that aborts the parser is lost, and the next file is read with a parser started again", JSON.stringify(aborting.functions));
+ok(failedAs === "read" && inParser(own, "thread") === firstThread && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, the thread kept, and the next call gets its own answer", failedAs);
+// A fault of the parser's WebAssembly, driven by the test's own reader: told as the file's, and the next call answered
+// by a thread started again, which reads (the fallback reviewer's finding on #1753; #1763, point 1).
+let faulted = null;
+try { inParser(own, "fault"); } catch (e) { faulted = e instanceof ParserFailed ? e.kind : String(e); }
+const nextThread = inParser(own, "thread");
+ok(faulted === "read" && nextThread !== firstThread && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a fault of the parser's WebAssembly fails its call as the file's, and the next call is answered by a thread started again", JSON.stringify([faulted, firstThread, nextThread]));
+// A file that aborts the parser's WebAssembly (grammar 0.24.0 on many `extension<`): lost, its thread started again,
+// the next file read, and no bare `Aborted()` written to stderr, which would name no file (#1763, point 2). Read in a
+// thread of the test's own, whose stderr the test reads. Where a later grammar no longer faults on it, the thread is
+// kept and the case fails: mend it with a text the grammar of the day faults on.
+{
+  const read = JSON.stringify(new URL("../scripts/shape-csharp.mjs", import.meta.url).href), parser = JSON.stringify(new URL("../scripts/parser.mjs", import.meta.url).href);
+  const code = `const { parentPort } = await import("node:worker_threads"); const { readCsharp } = await import(${read}); const { inParser } = await import(${parser});
+const before = inParser(${JSON.stringify(own)}, "thread"), functions = readCsharp("extension<".repeat(17000)).functions, after = inParser(${JSON.stringify(own)}, "thread");
+parentPort.postMessage({ before, after, functions, next: readCsharp("class A { void M() { } }\\n").functions?.length });`;
+  const got = await new Promise(resolve => {
+    const w = new Worker(code, { eval: true, stderr: true });
+    let err = "", reply = { error: "the thread sent nothing" };
+    w.stderr.on("data", d => { err += d; });
+    w.once("message", m => { reply = m; });
+    w.once("error", e => { reply = { error: String(e?.message ?? e) }; });
+    Promise.all([new Promise(r => w.once("exit", r)), new Promise(r => w.stderr.once("end", r))]).then(() => resolve({ ...reply, err }));
+  });
+  ok(got.functions === null && got.before !== got.after && got.next === 1 && got.err === "", "C#: a file that aborts the parser is lost, the next read with a parser started again, and nothing that names no file is written to stderr", JSON.stringify(got));
+}
 // A type named extension: its constructor `extension() { }` is read as a constructor, never as an extension block's
 // header (Codex's finding on #605).
 ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions), ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions));
@@ -433,8 +461,11 @@ const attributed = "static class P\n{\n    [A] extension(int x) { public int D()
 const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        public int D() { if (x > 0) { return 1; } return x; };\n        public int E() { return 2; }\n    }\n}\n",
   "static class P { extension(int x = 1) { public void D() { } } }\n", "static class E { extension(int x) { System.Console.WriteLine(); } }\n", "static class P { extension<T>(T x) where T : { public void D() { } } }\n",
   "static class P { extension /* c */ (int x = 1) { public void D() { } } }\n", "static class P { extension // c\n<T> /**/ (T x = 1) { public void D() { } } }\n"];
+// (a < or > in a comment among a block's type arguments counts for none: its keyword is kept, never written as a word;
+// #1763, point 3)
+const commented = "static class P { extension<T /* > */>(T x = 1) { public void D() { } } }\n";
 ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
-  && blockErrors.every(src => readCsharp(src).functions === null),
+  && blockErrors.every(src => readCsharp(src).functions === null) && readCsharp(commented).functions === null && inParser(own, "kept", commented) === commented,
   "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(readCsharp(members).functions), ...blockErrors.map(src => readCsharp(src).functions)]));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
@@ -457,18 +488,30 @@ readCsharp(`${"#".repeat(400000)}\n`);
 readCsharp(`${"using A = B<".repeat(40000)}\n`);
 csharpPackages({ "x.csproj": "<PackageReference Include=\"a\" ".repeat(100000) });
 ok(Date.now() - started < 5000, `a line of #, aliases that never close and references that never close are read in time linear in their length (${Date.now() - started} ms)`);
-// (the parser's walk: blocks and ifs nested twenty thousand deep, a text of keywords of C# 14's extension blocks that
-// never end or that comments follow, each written anew where the grammar misread it (csharp-text.mjs), and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
-// length; #605's fallback review)
+// (the parser's walk: blocks and ifs nested twenty thousand deep, and a word or a lambda at the left end of a chain
+// forty thousand long, each read in time linear in its length; #605's fallback review. Timed apart from the headers
+// below, each with room under its mark: together they took 4.3 s of 5 on the tests' runner; #1763)
 const walked = Date.now();
 const deepIfs = readCsharp(`class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`).functions?.[0];
 readCsharp(`class A { void M() {${"{".repeat(40000)}${"}".repeat(40000)}} }`);
+readCsharp(`class A { int x = extension ${"+ a ".repeat(40000)}; }`);
+readCsharp(`class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`);
+ok(deepIfs?.depth === 20000 && deepIfs.branches === 20000 && Date.now() - walked < 5000, `C#: code nested twenty thousand deep and the left ends of long chains are read on the parser in time linear in their length (${Date.now() - walked} ms)`, JSON.stringify(deepIfs));
+// (a text of keywords of C# 14's extension blocks that never end or that comments follow, each written anew where the
+// grammar misread it (csharp-text.mjs), read in time linear in its length)
+const headed = Date.now();
 readCsharp(`class A {${"x; extension(".repeat(5000)}}`);
 readCsharp(`class A {${"x; extension /*".repeat(12000)}}`);
 readCsharp(`class A {${"x; extension //".repeat(12000)}}`);
-readCsharp(`class A { int x = extension ${"+ a ".repeat(40000)}; }`);
-readCsharp(`class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`);
-ok(deepIfs?.depth === 20000 && deepIfs.branches === 20000 && Date.now() - walked < 5000, `C#: code nested twenty thousand deep, headers that never end and the left ends of long chains are read on the parser in time linear in their length (${Date.now() - walked} ms)`, JSON.stringify(deepIfs));
+ok(Date.now() - headed < 5000, `C#: headers of extension blocks that never end are read on the parser in time linear in their length (${Date.now() - headed} ms)`);
+// (grammar 0.24.0's external scanner, which reads ahead from a ( for a lambda's parameters with modifiers and from an
+// #if for an else after it: many ( it reads ahead from, one list of modifiers that never closes, and many #if with an
+// else after each, each near the largest C# is given, read in time linear in their length; #1763, point 4)
+const scanned = Date.now();
+readCsharp(`class A { void M() { var f = ${"(ref a, ".repeat(20000)}; } }`);
+readCsharp(`class A { void M() { var f = (${"scoped ref a, ".repeat(12000)}; } }`);
+const elses = readCsharp(`class A { void M() { ${"if (a) { }\n#if X\nelse { }\n#endif\n".repeat(4000)} } }`).functions;
+ok(elses?.length === 1 && Date.now() - scanned < 5000, `C#: what the grammar's external scanner reads ahead over is read in time linear in its length (${Date.now() - scanned} ms)`, JSON.stringify(elses?.length));
 // (the security review's case: many lines of the preprocessor deep in nested namespaces, under the largest C# is given, read in time, each
 // # looked up among the file's strings and comments rather than by walking up from it)
 const ppStarted = Date.now(), deepDirectives = readCsharp(`${"namespace A{".repeat(2000)}\n${"#region x\n".repeat(15000)}${"}".repeat(2000)}\n`);

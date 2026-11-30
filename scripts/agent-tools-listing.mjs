@@ -3,6 +3,8 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // A commit's files as its one listing holds them, nothing followed: what a path is (reached()), a file's text, the names
 // in a folder, and what a name holds, by its kind and git's object (a file's text, a link's target, a submodule's commit).

@@ -33,6 +33,8 @@ import { repoOf } from "./inbox.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const FILE = "QUEUE.md";
 export const LARGEST = 1 << 20; // (bytes: a progress file past it is refused, never read; SECURITY.md, rule 5)

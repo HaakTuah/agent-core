@@ -48,7 +48,8 @@ import { counted as countedBy, writersOf } from "./review-writers.mjs";
 import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
-import { REVISION as BASE_FORM, SAFE } from "./revision.mjs";
+import { guardProcess, REVISION as BASE_FORM, SAFE } from "./revision.mjs";
+guardProcess();
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
 // leanness check's numbers, stands in scripts/size-raises.md; whoever raises a cap adds its entry there.

@@ -16,17 +16,18 @@ import { repoOf } from "./inbox.mjs";
 import { modulesOf } from "./manifest-reads.mjs";
 import { ownText } from "./own-read.mjs";
 import { MODULES } from "./reading.mjs";
+import { elsewhere, guardProcess } from "./revision.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
+guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/;
 // a release's name: the word and a whole number above zero, written without leading zeros
 export const RELEASE = /^release-([1-9][0-9]{0,8})$/;
 // the core's sync notes: what a sync asks of a project beyond the copy (sync-notes.mjs, beside this file)
 export { NOTES } from "./sync-notes.mjs";
-// Git's own variables that point a command at another repository than the folder it is run in (a hook, or a shell
-// that set them, hands them on): left out of every call here and in release.mjs, so each lands in the folder it names
-// and nowhere else.
-export const elsewhere = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
+// The environment with none of git's own variables that point a command at another repository than the folder it is
+// run in (revision.mjs's `elsewhere`): every call here and in release.mjs takes it, so each lands in the folder it names
+// and nowhere else, whoever imports it.
 export const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
 // Git in the bare repository at `dir`, which every call names outright (--git-dir), never finding it from the folder it
 // runs in: git refuses that where its safe.bareRepository is `explicit`, as Git 3.0 makes it by default. Each script

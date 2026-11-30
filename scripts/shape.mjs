@@ -48,7 +48,7 @@
 // "screens"), new ones failing as any breach does; "clocks" and "processes", names beside those the check knows for
 // each language (shape-readers.mjs, REACH) that a test calls or imports and that reach a real clock or start another
 // process, so that each test file that reaches either is an entry ("timed: <test> -> <what>", "process: <test> ->
-// <what>", found by the readers "clocks" and "processes"; #457); "select", for select.mjs beside this file: "proof", pathspecs of the
+// <what>", found by the readers "clocks" and "processes"; #457); "select", for select.mjs and select-reach.mjs beside this file: "proof", pathspecs of the
 // tests never selected out, "whole", those of the tests that reach every file (one that copies or runs the whole
 // project), and "none", those of the files no test reads; "wait", the time mark in seconds on the checks of one push
 // (wait.mjs), which rises only as a suite's does; and "long", the seconds from which a measurement runs as a job of
@@ -84,11 +84,12 @@ import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
-import { REVISION } from "./revision.mjs";
+import { REVISION, guardProcess } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
+guardProcess();
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";

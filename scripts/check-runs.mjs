@@ -11,6 +11,8 @@
 //   import { execFileSync, spawnSync } from "../scripts/check-runs.mjs";
 import * as child from "node:child_process";
 import { faultsOf, optionsOf, scriptOf } from "./check-runs-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const said = [];
 

@@ -3,7 +3,7 @@
 // adds or changes, one that failed last time, the project's proof, never selected out, a test that reaches every file,
 // the files no test reads, and the whole suite where a changed file's reach cannot be told or no base is told; then
 // whole runs in a scratch repository, with what it writes for the steps after it, and each refusal read for its mend
-// (mend.mjs). The pathspecs (select-matcher-test.mjs) and a tree that passed (select-passed-test.mjs) are tested
+// (mend.mjs). The timed cases of C# are in select-csharp-slow-test.mjs. The pathspecs (select-matcher-test.mjs) and a tree that passed (select-passed-test.mjs) are tested
 // apart (#943). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/select-test.mjs

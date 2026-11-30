@@ -1,4 +1,4 @@
-// The files whose names a text holds, in one pass over the text whatever the count of names (select.mjs, "links"; #881):
+// The files whose names a text holds, in one pass over the text whatever the count of names (select-reach.mjs, "links"; #881):
 // a trie of the names, walked from each place in the text a name could start at. It answers what a regular expression of
 // each name did, `(^|[^\w-])name(?![\w-])`, one for each name tried on each text, which took time in step with the count
 // of names times the count of texts. Node's own modules: none.
