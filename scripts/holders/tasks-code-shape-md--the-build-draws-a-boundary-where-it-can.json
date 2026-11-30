@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/code-shape.md: The build draws a boundary where it can",
+  "holder": "check: scripts/shape.mjs, in part",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: robust"
+}

@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/code-shape.md: Calls go one way through a hierarchy, and a generic earns its place",
+  "holder": "audit",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: readable"
+}
