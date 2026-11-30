@@ -121,6 +121,9 @@ function wordsOf(part) {
 // short one.)
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
 const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
+// (a word after which a command starts again: one of STARTS, or the `run` of git's `bisect run`, which runs the words
+// after it)
+const startsAt = (words, i) => STARTS.has(words[i]) || (words[i] === "run" && words[i - 1] === "bisect");
 const isGit = w => /(?:^|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^|[\\/])git-commit(?:\.exe)?$/iu;
 function movesAt(words, i, name) {
   if (name === "popd") return name;
@@ -156,7 +159,7 @@ function filledOf(words, joined) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     if (filled && w.includes("commit")) return { said: FILLED };
-    if (STARTS.has(w)) command = -1;
+    if (startsAt(words, i)) command = -1;
     else if (command < 0 && ASSIGNS.test(w)) continue;
     else if (command < 0) [command, data] = [i, dataOnly(w)];
     filled = (filled || (!data && w.includes("$"))) && !isGit(w);
@@ -213,7 +216,7 @@ function builtAt(words, got) {
   let started = false, data = false;
   for (let i = 0; i < words.length; i++) {
     const w = words[i], command = !started && !ASSIGNS.test(w);
-    if (STARTS.has(w)) started = false;
+    if (startsAt(words, i)) started = false;
     else if (words.built.has(i) && (command || (!data && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
     else if (command) [started, data] = [true, dataOnly(w)];
   }

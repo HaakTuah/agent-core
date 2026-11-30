@@ -500,8 +500,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const named = ["watch -n1 {git,commit,-m,x}", "strace -f {git,commit,-m,x}", "flock /tmp/l /usr/bin/gi[t] commit -m x", "find . -exec /usr/bin/gi[t] commit -m x {} +",
     "if /usr/bin/gi[t] commit -m x; then :; fi", "until {git,commit} -m x; do :; done", "while {git,commit} -m x", "elif {git,commit} -m x", "unbuffer $'gi\\x74' commit -m x",
     "watch {f..h}it commit", "watch {a,{git,b}} commit", "watch {x,/usr/bin/git} commit", "watch g{i,o}t commit", "watch GI? commit", "watch *", "watch g?t.EXE commit", "watch git-co[m]mit -m x", "watch g[]i]t commit", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}",
-    "env {git,commit,-m} git", "strace -f {git,commit,-m} git", "flock /tmp/l {git,commit,-m} git", "env {git,commit,-m,x} -- git", "if {a,b}; then :; fi", "elif {a,b}; then :; fi", "while {a,b}; do :; done", "until {a,b}; do :; done"];
-  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*", "watch gi{,x}"];
+    "env {git,commit,-m} git", "strace -f {git,commit,-m} git", "flock /tmp/l {git,commit,-m} git", "env {git,commit,-m,x} -- git", "git bisect run {git,commit,-m,x}", "git bisect run /usr/bin/gi[t] commit -m x", "if {a,b}; then :; fi", "elif {a,b}; then :; fi", "while {a,b}; do :; done", "until {a,b}; do :; done"];
+  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*", "watch gi{,x}", "echo run {git,x}", "echo bisect x {git,y}"];
   const wrong = [...named.filter(c => commitOf(c)?.named !== built), ...none.filter(c => commits(c))];
   ok(!wrong.length && commitOf("/usr/lib/git-core/git-commit -m x")?.named === null && commitOf('"C:\\Git\\bin\\GIT-COMMIT.EXE" -m x')?.named === null && !commits("C:\\Git\\bin\\git.exe commit")
     && commitOf('"C:\\Git\\bin\\git.exe" commit -m x')?.named === null,
@@ -512,7 +512,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // with no git between, is named; elsewhere it is read as before)
   const filled = commitOf("$G commit -m x").named;
   const named = ["G=git; ${G} commit -m x", "$(printf gi; printf t) commit -m x", "`echo git` commit -m x", "env $G commit -m x", "env $(echo git) commit",
-    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x"];
+    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x", "git bisect run $G commit -m x"];
   const plain = ['node t.mjs "$S" && git commit -m x', 'sudo -u "$U" git commit -m x', 'x=$(git rev-parse HEAD) && git commit -m "$x"', "x=`date`; git commit -m x",
     'git commit -m "Built $(date) commit hooks"', 'git commit -m "use `x` commit"', "echo $(date) && git commit -m x", '"$S/x.sh" && git commit -m x', "echo $G commit && git commit -m x",
     "git commit -m \"$(cat <<'EOF'\nfix: a\n\n(see #1) the commit hook\nEOF\n)\""];
