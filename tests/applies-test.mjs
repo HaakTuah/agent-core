@@ -1,13 +1,14 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
 // blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
-// and fact's lines outside a file of its own against the mark of #692's point 3, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
+// and fact's lines outside a file of its own against the mark of #692's point 3, a builder's start in a project against
+// the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/applies-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, report, slots, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, RENDER_MARK, renderLine, report, slots, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -81,8 +82,19 @@ ok(kb(project.lines, "every file") < kb(library.lines, "every file") && library.
 const screenKeys = blocks(fs.readFileSync(path.join(root, "tasks/screens.md"), "utf8")).map(x => x.key);
 const screenTags = new Proxy({}, { get: (_, f) => (f === "tasks/screens.md" ? Object.fromEntries(screenKeys.map(k => [k, "kind:screen"])) : new Proxy({}, { get: () => "always" })) });
 const withCases = report({ tags: screenTags, profile: ["project"], md, manifest: "Floor: whole. Modules: `tasks/tools.md`.\nNot taken: `tasks/screens.md` (no screen)\n" });
-ok(withCases.lines.at(-1) === "case kind:screen: 0.0 KB outside a file of its own, in 0 files; its own: tasks/screens.md" && withCases.lines.at(-2).startsWith("every file: "),
-  "the report ends with each case after every file, a file of a case's own counted as its own where the manifest leaves it out", withCases.lines.slice(-2).join("\n"));
+ok(withCases.lines.at(-2) === "case kind:screen: 0.0 KB outside a file of its own, in 0 files; its own: tasks/screens.md" && withCases.lines.at(-3).startsWith("every file: "),
+  "the report gives each case after every file, a file of a case's own counted as its own where the manifest leaves it out", withCases.lines.slice(-3).join("\n"));
+ok(new RegExp(`^rendering: a builder's start is \\d+% not about this project or behind a placeholder \\([\\d.]+ KB of ${kb(withCases.lines, "start, builder").toFixed(1)} KB\\); (?:under|past) the mark, a fifth: `, "u").test(withCases.lines.at(-1)) &&
+  !library.lines.some(l => l.startsWith("rendering: ")),
+  "a project's report ends with whether a builder's start passes the mark of a rendering, and the core's, which renders nothing, gives no such line", withCases.lines.at(-1));
+
+// ---- a builder's start against the mark past which a project's rules are rendered (#692, point 4) ----
+const startOf = (placeholder, notAbout, bytes) => ({ bytes, byVerdict: { applies: bytes - placeholder - notAbout, placeholder, "not about it": notAbout } });
+ok(RENDER_MARK === 0.2 && renderLine(startOf(1024, 1024, 10240)) === "rendering: a builder's start is 20% not about this project or behind a placeholder (2.0 KB of 10.0 KB); under the mark, a fifth: its copy is read as it stands (#692, point 4)" &&
+  renderLine(startOf(1024, 1025, 10240)).endsWith("past the mark, a fifth: the rules are rendered for it (#692, point 4)") &&
+  renderLine(startOf(2049, 0, 10240)).includes("past the mark") && renderLine(startOf(0, 0, 0)).includes("0% not about this project") && renderLine(startOf(0, 0, 0)).includes("under the mark"),
+  "a builder's start is past the mark only where more than a fifth of it is not about the project or behind a placeholder, either counting, and an empty one is under it",
+  [renderLine(startOf(1024, 1024, 10240)), renderLine(startOf(1024, 1025, 10240))].join("\n"));
 
 // ---- its command line, run in this process: its output and its failures ----
 const tmp = scratchDir("applies-test-");

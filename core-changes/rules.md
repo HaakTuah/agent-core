@@ -130,3 +130,20 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   November 2026 #692's measure found lines for the core alone inside modules every project takes (`tasks/tools.md`,
   `tasks/ways.md`, `tasks/cleaning.md` among them), and where a file stood told no reader whether it was for them.
   Held, in part, by `scripts/reading.mjs --check`, which fails a file whose folder and opening disagree.
+- **Rules are rendered for a project only where the layout is not enough** (#692, point 4). By default a project's
+  sessions read the core's rule files as its copy under `core/` holds them, whole files taken or left by its manifest,
+  and look each placeholder up in the manifest. The one condition that changes it: the measure of what a session reads
+  (`scripts/applies.mjs`), taken again in a project, finds more than a fifth of the bytes a builder reads at its start
+  not about that project or behind a placeholder. Then whoever took the measure files it, and the builder of its line
+  weighs first the tool of #692's point 9, which gives one rule whole, its placeholders filled, when a check fires or a
+  task touches its ground; what must still stand in a file at a session's start it renders: a script writes one file
+  for each role from the exact copy and the manifest, the placeholders filled with the project's own paths and names
+  and only the modules of the kinds the project is, and a check fails a rendered file that differs from what the
+  script gives, while the copy under `core/` stays the source and the proof that it is the core's. It does not mean a
+  copy cut by hand for a project, a template language in the rules (#692, point 5) or a setting an owner gives for
+  what is read, nor that a rendering goes out before point 13's trial finds the change to what sessions read ahead.
+  Reason: on 28 November 2026 the measure found a builder's start in each of the owner's projects 19% not about it or
+  behind a placeholder (0.5 KB and 5.4 KB of 30.9 KB), while a rendering is a part written by hand, with a check of its
+  own and a second move of paths in every project. Held, in part, by `scripts/applies.mjs`, which says in a project's
+  run whether a builder's start passes the mark, and its test; that the rendering is then built, by the review
+  guidelines ("A rule file changed").

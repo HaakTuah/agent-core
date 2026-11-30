@@ -14,7 +14,8 @@
 // `project`); of what a role reads at its start, of what each kind of task calls for, of each file and of all, it
 // prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
 // counts: the blocks the files hold beside those the tags file tags; then, for each kind and fact, its lines outside a
-// file of its own and whether they earn a module (#692, point 3). A block no tag covers fails, with its key, so the
+// file of its own and whether they earn a module (#692, point 3); and, in a project, whether a builder's start passes
+// the mark past which its rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
 // It reads only: Node's own modules, reading.mjs beside it, and `marked` through markdown.mjs.
 //
@@ -105,8 +106,19 @@ export function cases(files, read, tags, md) {
 export const caseLine = c => `case ${c.tag}: ${kb(c.bytes)} outside a file of its own, in ${c.in.length} files; ` +
   (c.own.length ? `its own: ${c.own.join(", ")}` : c.bytes >= MODULE_MARK ? `none of its own, and it earns one: ${kb(c.bytes)} reach the mark, ${kb(MODULE_MARK)} (#692, point 3)` : `none of its own, under the mark, ${kb(MODULE_MARK)}`);
 
+// In a project, the rules are rendered for it only where more than this share of a builder's start is not about it or
+// behind a placeholder (#692, point 4; the core's `core-changes/rules.md`, "Rules are rendered for a project only where
+// the layout is not enough").
+export const RENDER_MARK = 0.2;
+export const renderLine = s => {
+  const off = s.byVerdict.placeholder + s.byVerdict["not about it"];
+  return `rendering: a builder's start is ${share(off, s.bytes)} not about this project or behind a placeholder (${kb(off)} of ${kb(s.bytes)}); ` +
+    (off > RENDER_MARK * s.bytes ? "past the mark, a fifth: the rules are rendered for it (#692, point 4)" : "under the mark, a fifth: its copy is read as it stands (#692, point 4)");
+};
+
 // The core's reading as a repository with that manifest takes it: each role's start, each kind of task's files, each
-// file, every file, then each case a tag names and whether it earns a module.
+// file, every file, then each case a tag names and whether it earns a module, and, in a project, whether its rules are
+// rendered.
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
   const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
@@ -120,6 +132,7 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   // as its own wherever it is taken.
   const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
   for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
+  if (manifest !== null) out.push(renderLine(measure(reading(lib, { role: "builder", tools: [tool] }).start, read, tags, profile, names, md)));
   return { lines: out, untagged: [...untagged.keys()] };
 }
 
