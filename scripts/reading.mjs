@@ -355,20 +355,35 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
 // The `@path` lines of a text that Claude Code follows: none inside a fenced code block or an HTML comment, which it
 // skips, nor inside a code span that runs over lines (a decoy there must not mark a file loaded that Claude does not load).
 function liveImports(text) {
-  const found = []; let fence = null, comment = false, span = 0;
+  const found = [], st = { fence: null, comment: false, span: 0 };
   for (const line of text.split(/\r\n|\r|\n/u)) {
-    if (comment) { if (line.includes("-->")) comment = false; continue; }
-    const f = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (fence) { if (f && f[0] === fence[0] && f.length >= fence.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""))) fence = null; continue; }
-    if (f) { fence = f; continue; }
-    if (/^\s*<!--/u.test(line)) { comment = !line.includes("-->"); continue; }
-    if (/^\s*$/u.test(line)) { span = 0; continue; }
-    const m = span === 0 ? /^@(\S+)\s*$/u.exec(line) : null;
+    if (skipped(st, line)) continue;
+    const m = st.span === 0 ? /^@(\S+)\s*$/u.exec(line) : null;
     if (m) found.push(m[1]);
-    // (a code span runs over lines to the backtick run of its own length, or to the paragraph's end)
-    for (const run of line.match(/`+/gu) ?? []) span = span === 0 ? run.length : span === run.length ? 0 : span;
+    st.span = spanAfter(st.span, line);
   }
   return found;
+}
+
+// Whether a line is no live text (inside or opening a fenced block or an HTML comment, or a blank line, which ends a
+// code span), the state `st` moved on past it.
+function skipped(st, line) {
+  if (st.comment) { st.comment = !line.includes("-->"); return true; }
+  const f = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+  if (st.fence) { if (closesFence(st.fence, f, line)) st.fence = null; return true; }
+  if (f) { st.fence = f; return true; }
+  if (/^\s*<!--/u.test(line)) { st.comment = !line.includes("-->"); return true; }
+  if (/^\s*$/u.test(line)) { st.span = 0; return true; }
+  return false;
+}
+
+// Whether a line closes the fence `open`: a run of the same mark, as long, with nothing after it.
+const closesFence = (open, run, line) => Boolean(run) && run[0] === open[0] && run.length >= open.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""));
+
+// The code span a line leaves open (0: none): a run of backticks opens one and the next run of its length closes it.
+function spanAfter(span, line) {
+  for (const run of line.match(/`+/gu) ?? []) if (span === 0 || span === run.length) span = span === 0 ? run.length : 0;
+  return span;
 }
 
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
