@@ -219,6 +219,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("git -c core.quotepath=off commit -m 'the config'");
   ok(r.status === 0, `${tool}: the same commit without it goes through`, `${r.status} ${r.stderr}`);
   fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "back\\slash"), { recursive: true });
   const spaced = path.join(home, "a b");
   fs.mkdirSync(spaced, { recursive: true });
   const away = [["GIT_INDEX_FILE=.git/other git commit -m x", /names GIT_INDEX_FILE/], ["export GIT_DIR=elsewhere/.git; git commit -m x", /names GIT_DIR/],
@@ -227,9 +228,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     ["git --git-dir 'elsewhere dir/.git' commit -m x", /names --git-dir/], ["cd ~ && git commit -m x", /names a folder outside/], ["cd && git commit -m x", /names a folder outside/],
     [`git -C sub commit -m a && git -C ${home} commit -m b`, /names a folder outside/], ["git -c core.worktree=../elsewhere commit -am x", /names core\.worktree/],
     ["git --config-env=CORE.WORKTREE=WHERE commit -am x", /names core\.worktree/], ["git commit -m a; git --work-tree=.. commit -m b", /names --work-tree/],
-    ["git --config-env core.worktree=WHERE commit -am x", /names core\.worktree/]];
+    ["git --config-env core.worktree=WHERE commit -am x", /names core\.worktree/],
+    [`cd ${home} || cd ${dir}; git commit -m x`, /names a folder outside/], [`cd ${home}; (cd ${dir}); git commit -m x`, /names a folder outside/],
+    [`git -C ${home}/a\\ b commit -m x`, /names a folder outside/], ['git -C "sub;x" commit -m x', /names a quote or a backslash/],
+    ["pushd sub; popd; git commit -m x", /names popd/], ["cd - && git commit -m x", /names cd -/], [`env -C ${home} git commit -m x`, /names env -C/],
+    ['bash -lc "git commit -m x"', /names bash -c/], ["sh -c 'git commit -am x'", /names sh -c/], [`watch 'cd ${home}; git commit -m x'`, /names a quote or a backslash/],
+    [`\\cd ${home} && \\git commit -m x`, /names a folder outside/], ["GIT_DIR+=x git commit -m x", /names GIT_DIR,/], ["git -C sub \\\ncommit -m x", /names a quote or a backslash/],
+    [`cd ${home} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd elsewhere && git commit -m x"', /names a quote or a backslash/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/]];
   const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
-  r = commit(`git -C sub commit -m x && git -C ${dir} -C sub commit -m x && cd sub && git commit -m x`);
+  r = commit(`git -C sub commit -m x && git -C ${dir} -C sub commit -m x && git commit -m "a; b" && env A=1 git -C sub commit -m x && git -C "back\\slash" commit -m x && cd sub && git commit -m x`);
   const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
   const outside = run(t.commit, { session_id: id, cwd: home, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git commit -m x" } });
   ok(!refused.length && r.status === 0 && up.status === 0 && outside.status === 2 && /names a folder outside/.test(outside.stderr), `${tool}: a commit whose command points git at another repository, index or folder in its own words, or that runs outside the project's repository (the shell's folder, a cd, a pushd or a -C, a quoted path with a space too), in any of its commits, is refused, saying its mend; one moving into the project's own repository is not`, `${refused.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${r.status} ${r.stderr} ${up.status} ${up.stderr} ${outside.status} ${outside.stderr}`);
@@ -455,7 +462,9 @@ ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothin
 const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
-  && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }"), "a commit is read in each part of a command, its options skipped, and a long run of options read word by word");
+  && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
+  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"'),
+  "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");

@@ -66,27 +66,53 @@ export const SECRETS = [
 // point it elsewhere, set anywhere in it (`GIT_DIR=…`, `export`, `env`), as reading.mjs names them, or `--git-dir`,
 // `--work-tree` or `core.worktree` (in a `-c` or `--config-env`) before any commit (`named`); and, for each commit,
 // the folders it moves to on the way, each `cd` or `pushd` before it, then each of its `-C` (`places`), which the
-// hook lets be only where they lead into the project's own repository. Read
-// word by word, each word as the shell splits it, never by one pattern, so no command can make the reading slow. An
-// alias, or a command the shell builds (a `$(...)`, a variable), is not read: the pull request's checks hold those.
+// hook lets be only where each, taken in turn from the shell's own, lies in the project's own repository, so a move
+// that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
+// command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
+// word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
+// cannot follow the folder, it says so (`named`): a `popd`, a `cd -`, an `env -C` or `--chdir`, an `eval` or a
+// shell's `-c` in a command with a word that holds "commit", or git's options running into a quote or backslash a
+// part leaves open (a `;` in a quoted path). An alias, or a command the shell builds (a `$(...)`, a variable), is not
+// read: the pull request's checks hold those.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
-const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))=/iu;
+const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
-// (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off; read
-// character by character)
+// (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off, a backslash
+// taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
+// `open` where the part ends inside a quote or on a backslash)
+const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
 function wordsOf(part) {
   const words = [];
-  let word = "", quote = null, quoted = false;
-  for (const ch of part) {
-    if (quote) { if (ch === quote) quote = null; else word += ch; }
+  let word = "", quote = null, quoted = false, open = false;
+  for (let k = 0; k < part.length; k++) {
+    const ch = part[k];
+    if (escapes(part, k, quote)) {
+      if (k + 1 < part.length) word += part[++k];
+      else open = true;
+    } else if (quote) { if (ch === quote) quote = null; else word += ch; }
     else if (ch === "'" || ch === '"') { quote = ch; quoted = true; }
     else if (/\s/u.test(ch)) { if (word || quoted) words.push(word); word = ""; quoted = false; }
     else word += ch;
   }
   if (word || quoted) words.push(word);
+  words.open = open || quote !== null;
   return words;
+}
+// (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd -`, an `env` given `-C`
+// or `--chdir` before its command, an `eval`, or a shell given `-c`)
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+function unsureOf(words) {
+  for (let i = 0; i < words.length; i++) {
+    const name = words[i].slice(words[i].lastIndexOf("/") + 1), after = words.slice(i + 1);
+    const git = after.findIndex(w => w === "git" || w.endsWith("/git"));
+    if (name === "popd" || name === "eval") return name;
+    if (name === "cd" && after[0] === "-") return "cd -";
+    if (name === "env" && after.slice(0, git < 0 ? after.length : git).some(w => /^(?:-[A-Za-z]*C|--chdir)/u.test(w))) return "env -C";
+    if (SHELLS.has(name) && after.some(w => /^-[A-Za-z]*c[A-Za-z]*$/u.test(w))) return `${name} -c`;
+  }
+  return null;
 }
 // (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
 // `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case)
@@ -103,22 +129,41 @@ function optionsOf(words, i) {
   }
   return { next: words[j], named, dirs };
 }
-export function commitOf(command) {
-  const parts = command.split(PARTS).map(wordsOf), moves = [], places = [];
-  const set = parts.flat().find(w => ELSEWHERE.test(w));
-  let named = set ? set.slice(0, set.indexOf("=")) : null;
-  for (const words of parts) {
-    for (let i = 0; i < words.length; i++) {
-      if (words[i] === "cd" || words[i] === "pushd") moves.push(words[i + 1] ?? "~");
-      else if (words[i] === "git" || words[i].endsWith("/git")) {
-        const opts = optionsOf(words, i + 1);
-        if (opts.next !== "commit") continue;
-        named ??= opts.named;
-        places.push([...moves, ...opts.dirs]);
-      }
-    }
+// (what commitOf gathers from one part's words: each move, each git commit with its own options, each quoted word that
+// holds "commit" read again; and a quote the part leaves open that holds a move, which may reach the parts after it)
+const MOVES = new Set(["cd", "pushd", "popd"]);
+const OPEN = "a quote or a backslash the hook cannot read whole";
+function readPart(words, got) {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (w === "cd" || w === "pushd") got.moves.push(words[i + 1] ?? "~");
+    else if (w === "git" || w.endsWith("/git")) gitAt(words, i, got);
+    else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
-  return places.length ? { named, places } : null;
+  if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+function gitAt(words, i, got) {
+  const opts = optionsOf(words, i + 1);
+  if (opts.next === undefined && words.open) got.named ??= OPEN;
+  else if (opts.next !== "commit") return;
+  got.named ??= opts.named;
+  got.places.push([...got.moves, ...opts.dirs]);
+}
+function quotedAt(word, got) {
+  const inner = commitOf(word);
+  if (inner === null) return;
+  got.named ??= inner.named;
+  got.places.push(...(inner.places.length ? inner.places : [[]]).map(dirs => [...got.moves, ...dirs]));
+}
+export function commitOf(command) {
+  const parts = command.split(PARTS).map(wordsOf);
+  const set = parts.flat().find(w => ELSEWHERE.test(w));
+  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null };
+  for (const words of parts) readPart(words, got);
+  const unsure = parts.map(unsureOf).find(Boolean);
+  const hides = unsure !== undefined && parts.flat().some(w => w.includes("commit"));
+  if (!got.places.length && !hides) return null;
+  return { named: got.named ?? (hides ? unsure : null), places: got.places };
 }
 export const commits = command => commitOf(command) !== null;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
@@ -387,10 +432,16 @@ function faultsOf(root, command, lines, terms) {
   return faults;
 }
 
-// Whether a commit's folders (the shell's own, then each move) lead into the project's own repository.
+// Whether a commit's folders, the shell's own and then each it moves to, taken in turn, all lie in the project's own
+// repository.
 function inProject(root, input, dirs) {
-  const at = git(dirs.reduce((dir, d) => path.resolve(dir, d), (typeof input.cwd === "string" && input.cwd) || process.cwd()), ["rev-parse", "--show-toplevel"]);
-  return at.status === 0 && real(at.stdout.trim()) === real(root);
+  let dir = (typeof input.cwd === "string" && input.cwd) || process.cwd();
+  for (const d of [".", ...dirs]) {
+    dir = path.resolve(dir, d);
+    const at = git(dir, ["rev-parse", "--show-toplevel"]);
+    if (at.status !== 0 || real(at.stdout.trim()) !== real(root)) return false;
+  }
+  return true;
 }
 function commit(input) {
   const command = input.tool_input?.command;
@@ -398,10 +449,10 @@ function commit(input) {
   if (made === null) return;
   const root = rootOf(input);
   if (root === null) return;
-  // (the folder each commit runs in: the shell's own, then each folder the command moves to; one that is not there, or names
-  // a home or a variable the hook does not read, is in no repository)
-  const off = made.named ?? (made.places.some(dirs => !inProject(root, input, dirs)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to)" : null);
-  if (off) return say(2, `Not committed: the command names ${off}, so git would take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option or variable.`);
+  // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
+  // or names a home or a variable the hook does not read, is in no repository)
+  const off = made.named ?? (made.places.some(dirs => !inProject(root, input, dirs)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
+  if (off) return say(2, `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command.`);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
