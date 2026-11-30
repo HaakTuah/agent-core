@@ -177,6 +177,21 @@ reads is the *shape check*'s config.
   second run that hides an unsteady test is only a stopgap, and such a test is mended once it is counted. Held by the
   scheduled look, which keeps an issue open while a check on the default branch's newest commit has failed
   (`core/scripts/look.mjs`), and by the staged case `red-main`, for the second run and what is filed.
+- **A check that fires names its rule, and the session it stopped says whether it fired rightly** (#692, point 12). By
+  default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
+  whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The
+  session it stopped then does one of two things, and says which under "Readings taken", naming the check: it mends;
+  or, where it finds the check read the rule wrongly (a case the rule does not mean, a file the check should not read),
+  it files a `bug` on the check where the check comes from (one of the core's in the core, as "Reporting to the core"
+  in its README says), naming the rule and the case, with a line `Fired wrongly: <the workflow's path>#<the step's
+  name>` as the failed run names them, and its pull request waits on that bug as on any other (`Waits on: #<n>`). It
+  never switches the check off, narrows it or works round it in that pull request: whether the check was wrong is
+  judged by whoever takes the bug, never by the session it stopped. A check is a floor, not the rule: passing it does
+  not make a change right, and a session that notices a case a check misses files it as a `bug` on that check, a gap
+  in it, which counts as good work. Nothing changes it. It does not mean a check that guards against harm lets anything through meanwhile
+  (floor rule 14), nor that a project's own checks are asked to name their rule. Reason: a session told only that a
+  check failed cannot tell a rule broken from a check mistaken, and nothing counted the second; the bugs filed so are
+  how often each check fired wrongly. Held by nothing yet.
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
   fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,
   "The smallest setup that tests the rule"). The trigger is a test file a pull request adds: its builder writes that

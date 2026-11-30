@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly",
+  "behind": ["#692.12"],
+  "number": "findings; outcome: robust"
+}
