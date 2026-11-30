@@ -85,10 +85,16 @@ function at(toks, i) {
   if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) return [{ line: t.line, how: t.v }];
   if (isId(t, "promises") && isP(toks[i - 1], ".")) return [{ line: t.line, how: "the promises of Node's file module" }];
   if (t.t !== "str") return [];
+  if (t.v === "`" && templateLoad(toks, i)) return [{ line: t.line, how: TEMPLATE }];
   if (READS.has(t.v) || PROMISES.test(t.v)) return [{ line: t.line, how: `the name ${JSON.stringify(t.v)}` }];
   if (json(toks, i)) return [{ line: t.line, how: "a JSON module loaded, which is read whole wherever it leads" }];
   return MODULE.test(t.v) ? moduleAt(toks, i) : [];
 }
+// (whether the template at `i`, whose text the lexer does not keep, names what a load loads: its first argument, or
+// the template a load is tagged with)
+const TEMPLATE = "a module loaded by a name written as a template, which the check cannot read: name it as a plain string";
+const templateLoad = (toks, i) => isLoad(toks[i - 1]) || (isP(toks[i - 1], "(") && isLoad(toks[i - 2]));
+const isLoad = t => t?.t === "id" && LOADS.has(t.v);
 // (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes, by
 // `from`, for its effect alone (`import "<a>.json"`) or as the first of a load's arguments)
 function json(toks, i) {
