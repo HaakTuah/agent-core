@@ -51,17 +51,20 @@ export function found(report, paths, skip = "") {
 function configOf(root, file) {
   let c;
   try { c = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch { fail(`${file} is no JSON config of the check. Mend: write it as .github/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
-  const list = l => Array.isArray(l) && l.length > 0 && l.every(inProject);
+  // (a folder read is one below the project's root, never the root itself nor git's own, where knip would run git)
+  const folder = r => inProject(r) && ![".", ".git"].includes(path.posix.normalize(r.replace(/\\/gu, "/")).split("/")[0]);
+  const list = l => Array.isArray(l) && l.length > 0 && l.every(folder);
   const ok = c && NAMES.every(f => typeof c[f] === "string" && inProject(c[f])) && LISTS.every(f => list(c[f])) && c.paths.every(p => c.reads.includes(p));
-  if (!ok) fail(`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of them, each of paths among reads. Mend: write it as .github/unused.json stands`);
+  if (!ok) fail(`${file} does not name ${NAMES.join(", ")} each as a path inside the project, and ${LISTS.join(" and ")} as lists of folders below its root (not ".", not .git), each of paths among reads. Mend: write it as .github/unused.json stands`);
   return c;
 }
 
-// (the folders knip reads, copied with their own names under `into`, every node_modules left out)
+// (the folders knip reads, copied with their own names under `into`, every node_modules and every link left out, so
+// that knip reads no file outside them)
 function copied(root, reads, into) {
   for (const r of reads) {
     const from = path.resolve(root, r);
-    if (fs.existsSync(from)) fs.cpSync(from, path.join(into, r), { recursive: true, filter: f => path.basename(f) !== "node_modules" });
+    if (fs.existsSync(from)) fs.cpSync(from, path.join(into, r), { recursive: true, filter: f => path.basename(f) !== "node_modules" && !fs.lstatSync(f).isSymbolicLink() });
   }
   return reads.flatMap(r => fs.existsSync(path.join(into, r)) ? fs.readdirSync(path.join(into, r), { recursive: true }).filter(f => /\.[cm]?js$/u.test(f)) : []).length;
 }

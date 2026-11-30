@@ -85,6 +85,18 @@ const two = [issue("scripts/a.mjs", [["one", 1], ["two", 2]])];
 }
 
 {
+  // (a link under a folder read, to a file and a folder outside them, which knip would follow)
+  const dir = project(), outside = scratchDir("unused-outside-");
+  fs.writeFileSync(path.join(outside, "far.mjs"), "export const far = 1;\n");
+  let linked = true;
+  try { fs.symlinkSync(path.join(outside, "far.mjs"), path.join(dir, "scripts/far.mjs")); fs.symlinkSync(outside, path.join(dir, "scripts/away"), "dir"); } catch { linked = false; }
+  give(dir, two);
+  run(dir);
+  const seen = JSON.parse(fs.readFileSync(path.join(dir, "seen.json"), "utf8")), names = seen.files.map(f => f.replace(/\\/gu, "/"));
+  ok(!linked || (!names.includes("far.mjs") && !names.some(f => f.startsWith("away"))), "a link under a folder read is left out of the copy, so knip reads no file outside the folders the config names", names.join());
+}
+
+{
   // (a branch's baseline against the one it merges into, which git gives the script: here, a stand-in for it)
   const dir = project(), config = JSON.parse(fs.readFileSync(path.join(dir, ".github/unused.json"), "utf8"));
   const merging = { "scripts/a.mjs": { exports: 2 } }, at = () => merging;
@@ -115,7 +127,7 @@ const two = [issue("scripts/a.mjs", [["one", 1], ["two", 2]])];
   give(blind, [], { raw: "no report\n" });
   r = run(blind);
   ok(r.code === 1 && /knip gave no report/u.test(r.text), "a result that is no report fails, saying so", r.text);
-  for (const [config, what] of [[{ knip: "../x.jsonc" }, "a path that leaves the project"], [{ paths: ["src"] }, "a counted folder that is not read"], [{ reads: [] }, "no folder read"]]) {
+  for (const [config, what] of [[{ knip: "../x.jsonc" }, "a path that leaves the project"], [{ paths: ["src"] }, "a counted folder that is not read"], [{ reads: [] }, "no folder read"], [{ reads: [".", "scripts"] }, "the project's root read"], [{ reads: ["./.git", "scripts"] }, "git's own folder read"]]) {
     fs.writeFileSync(path.join(blind, ".github/unused.json"), JSON.stringify({ tool: "tests/unused", knip: ".github/knip.jsonc", baseline: ".github/unused-baseline.json", reads: ["scripts", "tests"], paths: ["scripts"], ...config }));
     r = run(blind);
     ok(r.code === 1 && /does not name tool, knip, baseline each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), `a config with ${what} fails with its mend`, r.text);
