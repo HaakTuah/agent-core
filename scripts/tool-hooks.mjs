@@ -77,8 +77,9 @@ export const SECRETS = [
 // command such as `env` or `sudo` that runs the words after it), or git's own or an option of its, that the shell
 // builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash, whose escapes the hook does not
 // read; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined first. An alias of
-// git's config, a sourced script's own moves, or a command the shell builds otherwise (a `$(...)`, a variable), is not
-// read: the pull request's checks hold those.
+// git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
+// fills from a variable or a substitution (a `$`, a backtick), where git could stand, before a word that holds "commit",
+// is not read either, and so is named.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -144,8 +145,25 @@ function unsureOf(words) {
     const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead);
     if (said) return said;
   }
-  return null;
+  return words.filled;
 }
+// (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
+// command that is not git and does not only touch data, before a word that holds "commit" with no git between; and
+// whether a substitution at the part's end stands in such a place, or is `joined` to the command's own word)
+const FILLED = "a command, or a word that may run as git, that the shell fills from a variable or a substitution (a `$`, a backtick)";
+function filledOf(words, joined) {
+  let command = -1, data = false, filled = words.after;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (filled && w.includes("commit")) return { said: FILLED };
+    if (STARTS.has(w)) command = -1;
+    else if (command < 0 && ASSIGNS.test(w)) continue;
+    else if (command < 0) [command, data] = [i, dataOnly(w)];
+    filled = (filled || (!data && w.includes("$"))) && !isGit(w);
+  }
+  return { said: null, ends: (joined && command === words.length - 1) || !data };
+}
+const dataOnly = w => DATA.has(w.split(/[\\/]/u).at(-1)) || isGit(w);
 // (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir`,
 // `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
 // alias, which may name commit, takes git's command as a commit)
@@ -197,7 +215,7 @@ function builtAt(words, got) {
     const w = words[i], command = !started && !ASSIGNS.test(w);
     if (STARTS.has(w)) started = false;
     else if (words.built.has(i) && (command || (!data && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
-    else if (command) [started, data] = [true, DATA.has(w.split(/[\\/]/u).at(-1)) || isGit(w)];
+    else if (command) [started, data] = [true, dataOnly(w)];
   }
 }
 // (whether a word the shell builds could be git or its commit command, the last part of a path, in any case, .exe or
@@ -291,9 +309,27 @@ function looseOf(command) {
 // (a command with each backslash and line break taken out, as the shell joins a line it continues; one in single quotes
 // too, where the shell keeps it, which joins no more than the quote's own words)
 const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n" ? "" : pair));
+// (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
+// git could, and what filledOf finds in it)
+function partsOf(command) {
+  const pieces = command.split(/([;&|()`\n])/u), parts = [], opened = [];
+  let after = false, tick = null;
+  for (let k = 0; k < pieces.length; k += 2) {
+    const words = Object.assign(wordsOf(pieces[k]), { after }), sep = pieces[k + 1];
+    const { said, ends } = filledOf(words, /\S$/u.test(pieces[k]));
+    words.filled = said;
+    after = false;
+    if (sep === "(") opened.push(Boolean(ends) && pieces[k].endsWith("$"));
+    else if (sep === ")") after = opened.pop() ?? false;
+    else if (sep === "`" && tick !== null) [after, tick] = [tick, null];
+    else if (sep === "`") tick = Boolean(ends);
+    parts.push(words);
+  }
+  return parts;
+}
 export function commitOf(text) {
   const command = joined(text);
-  const parts = command.split(PARTS).map(wordsOf);
+  const parts = partsOf(command);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
@@ -529,7 +565,7 @@ function decoded(text, k) {
     const m = form.exec(rest);
     if (m) return [fromCode(parseInt(m[1], base)), m[0].length + 1];
   }
-  if (rest[0] === "c" && rest.length > 1 && rest[1] !== "'") return [String.fromCharCode(rest.charCodeAt(1) & 31), 3];
+  if (rest[0] === "c" && rest.length > 1 && rest[1] !== "'") return [String.fromCharCode(rest.charCodeAt(1) & 31), rest.startsWith("c\\\\") ? 4 : 3];
   const r = rest[0] ?? "";
   return [LETTERS[r] ?? (/^[\\'"?]?$/u.test(r) ? r : `\\${r}`), 2];
 }

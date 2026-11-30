@@ -507,9 +507,23 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     && commitOf('"C:\\Git\\bin\\git.exe" commit -m x')?.named === null,
     "a word the shell builds that could be git, after any command but one that only touches data, is named; git's own commit command and a Windows path are commits", wrong.join(" | "));
 }
+{
+  // (a word the shell fills from a variable or a substitution, where git could stand, before a word that holds "commit"
+  // with no git between, is named; elsewhere it is read as before)
+  const filled = commitOf("$G commit -m x").named;
+  const named = ["G=git; ${G} commit -m x", "$(printf gi; printf t) commit -m x", "`echo git` commit -m x", "env $G commit -m x", "env $(echo git) commit",
+    "env `echo git` -C x commit", "gi$(echo t) commit -m x", '"$(echo git)" commit -m x', "timeout 9 $G -C x commit", "if $G commit; then :; fi", "git`true` commit -m x"];
+  const plain = ['node t.mjs "$S" && git commit -m x', 'sudo -u "$U" git commit -m x', 'x=$(git rev-parse HEAD) && git commit -m "$x"', "x=`date`; git commit -m x",
+    'git commit -m "Built $(date) commit hooks"', 'git commit -m "use `x` commit"', "echo $(date) && git commit -m x", '"$S/x.sh" && git commit -m x', "echo $G commit && git commit -m x",
+    "git commit -m \"$(cat <<'EOF'\nfix: a\n\n(see #1) the commit hook\nEOF\n)\""];
+  const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...plain.filter(c => commitOf(c)?.named !== null)];
+  ok(/fills from a variable or a substitution/u.test(filled) && !wrong.length && !commits("$EDITOR file") && !commits("$(echo ls) x") && !commits("node $(ls) x; echo commit")
+    && !commits("! echo $G commit") && !commits("X=$Y echo commit") && !commits("`true`; echo `date` commit") && !commits("echo `date` commit"),
+    "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
+}
 ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
-  && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard('"a\\\\b"') === "a\\b",
+  && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",
   "the command is read as the shell reads its words too: quotes off, escapes read, a $'…' quote's codes decoded", "");
 {
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by
