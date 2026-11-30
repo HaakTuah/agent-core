@@ -6,7 +6,7 @@
 // folder or a file past the bound is never read. Node's own modules and guards.mjs beside it.
 //
 //   import { ownText, readOwn } from "./own-read.mjs";
-//   ownText(file, { root, bound, bytes, linked, head })   the text, or null where it is not read
+//   ownText(file, { root, bound, bytes, linked, head, tail, single })   the text, or null where it is not read
 //   readOwn(file, { root, bound, bytes, linked })   the text, or it throws, as fs.readFileSync does, saying why
 //   coreText(file, { bound, bytes })                a file of the core's own, from the core's root, or it throws
 //   inputText()                                     what the script was given on its standard input
@@ -21,7 +21,8 @@ export const MIB = 1 << 20;
  *  given), every link on its way followed, and is a regular file of at most `bound` bytes (a mebibyte where none is
  *  given); else null. Given `bytes`, its bytes, as a Buffer. Given `{ linked: false }`, a link itself is no regular
  *  file, whatever it leads to. Given `head`, a count of bytes, the first `head` bytes of it alone, whatever its size,
- *  so that a file's kind is told without reading it whole. So a link inside the folder reads as the file it leads to, and one that leads out of it,
+ *  so that a file's kind is told without reading it whole; given `tail`, its last `tail` bytes alone so. Given
+ *  `{ single: true }`, a file that has a second name (a hard link) is no regular file. So a link inside the folder reads as the file it leads to, and one that leads out of it,
  *  or to a device, a pipe or a folder, reads as none. */
 export const ownText = (file, options = {}) => attempt(file, options).value;
 
@@ -49,14 +50,14 @@ export function inputText({ bound = 64 * MIB, from = 0 } = {}) {
 const NOT_OWN = "is no regular file inside the folder it is read from, within its bound (a link that leads out of it, a device, a folder, a pipe, a file too large), so it is not read. Mend: put the file itself there, at most its bound in size";
 
 // The read: { value } where it was read, else { value: null, code, why }.
-function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, head } = {}) {
+function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, head, tail, single = false } = {}) {
   const missing = { value: null, code: "ENOENT", why: "is not there" };
   if (typeof file !== "string" && !(file instanceof URL)) return { value: null, code: "ENOTOWN", why: "is no path" };
   const at = file instanceof URL ? fileURLToPath(file) : file;
   const standing = (() => { try { fs.lstatSync(at); return true; } catch { return false; } })();
   if (!standing) return missing;
   if (leadsOut(root, at)) return { value: null, code: "ENOTOWN", why: NOT_OWN };
-  const value = regular(at, { linked, bound, head });
+  const value = regular(at, { root, linked, bound, head, tail, single });
   if (value === null) return { value: null, code: "ENOTOWN", why: NOT_OWN };
   return { value: bytes ? value : value.toString("utf8") };
 }
@@ -65,29 +66,42 @@ const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } cat
 
 // The bytes of the regular file at `file`, read through one descriptor so that what is checked is what is read: opened
 // once, without following a link where `linked` is false and without waiting (a pipe swapped in stops nothing), where
-// the platform gives those flags, then checked open, and at most `bound` bytes of it read. Null where it is not there,
-// is no regular file (a link, where `linked` is false), is past the bound or cannot be read.
-function regular(file, { linked, bound, head }) {
-  // (its first bytes alone: a file of any size is read so, never past them)
-  const first = Number.isSafeInteger(head) && head >= 0, most = first ? Number.MAX_SAFE_INTEGER : bound;
+// the platform gives those flags, then checked open: its kind, its size, its count of names where `single` asks one,
+// and that the path, looked at again, still lies inside `root` and leads to the file open. At most `bound` bytes of it
+// are read, or its first `head` or last `tail` alone. Null where it is not there, is no regular file (a link, where
+// `linked` is false), is past the bound or cannot be read.
+function regular(file, { root, linked, bound, head, tail, single }) {
+  // (its first or last bytes alone: a file of any size is read so, never past them)
+  const part = [head, tail].find(n => Number.isSafeInteger(n) && n >= 0), most = part === undefined ? bound : Number.MAX_SAFE_INTEGER;
   // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
   if (!linked && fs.constants.O_NOFOLLOW === undefined && isLink(file)) return null;
-  // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file; the
-  // file opened must then be the one looked at, else nothing of it is read)
+  // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file)
   const seen = linked ? lookedAt(file, most) : undefined;
   if (seen === null) return null;
   let fd;
   try { fd = fs.openSync(file, flags(linked)); } catch { return null; }
-  try { return same(fs.fstatSync(fd), most, seen) ? readAtMost(fd, first ? head : bound, first) : null; } catch { return null; } finally { fs.closeSync(fd); }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!same(stat, most, seen ?? lookedAt(file, most)) || (single && stat.nlink !== 1) || leadsOut(root, file)) return null;
+    if (part === undefined) return readAtMost(fd, bound);
+    return part === tail ? readEnd(fd, stat.size, tail) : readAtMost(fd, head, true);
+  } catch { return null; } finally { fs.closeSync(fd); }
 }
 // The flags a file is opened with: to read, without waiting, and without following a link where `linked` is false, where
 // the platform gives those flags.
 const flags = linked => { const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants; return O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0); };
-// Whether the file open is a regular file within `most` bytes, and the one looked at where one was.
-const same = (stat, most, seen) => stat.isFile() && stat.size <= most && (seen === undefined || (stat.dev === seen.dev && stat.ino === seen.ino));
+// Whether the file open is a regular file within `most` bytes, and the one its path leads to when looked at (`seen`).
+const same = (stat, most, seen) => seen !== null && stat.isFile() && stat.size <= most && stat.dev === seen.dev && stat.ino === seen.ino;
 // What the path leads to, where it is a regular file within `bound` bytes; else null.
 function lookedAt(file, bound) {
   try { const seen = fs.statSync(file); return seen.isFile() && seen.size <= bound ? seen : null; } catch { return null; }
+}
+// The last `n` bytes of the open descriptor of a file of `size` bytes, read from where they start.
+function readEnd(fd, size, n) {
+  const from = Math.max(0, size - n), b = Buffer.alloc(size - from);
+  let got = 0;
+  for (let k; got < b.length && (k = fs.readSync(fd, b, got, b.length - got, from + got)) > 0;) got += k;
+  return b.subarray(0, got);
 }
 // The bytes an open descriptor holds, or null past `bound` bytes: one byte past it is asked, so that a file grown since
 // it was checked is read as past it. Given `first`, its first `bound` bytes, never null.

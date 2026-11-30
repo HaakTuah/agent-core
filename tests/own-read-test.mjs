@@ -30,6 +30,11 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
     "too long: a file of its bound exactly is read, and one a byte past it is not, readOwn throwing");
   ok(own("a.md", { head: 3 }) === "ins" && own("a.md", { head: 3, bound: 1 }) === "ins" && own("a.md", { head: 99 }) === "inside\n" && own("dir", { head: 3 }) === null,
     "given head, a file's first bytes alone are read, whatever its size, and still only of a regular file");
+  ok(own("a.md", { tail: 3 }) === "de\n" && own("a.md", { tail: 99 }) === "inside\n" && own("a.md", { tail: 2, bound: 1 }) === "e\n" && own("dir", { tail: 3 }) === null,
+    "given tail, a file's last bytes alone are read, whatever its size, and still only of a regular file");
+  fs.linkSync(at("a.md"), at("twin.md"));
+  ok(own("a.md", { single: true }) === null && own("twin.md", { single: true }) === null && own("empty.md", { single: true }) === "" && own("twin.md") === "inside\n",
+    "given single, a file with a second name is not read, checked on the file opened, and one of its own is");
   ok(own("dir") === null && code(() => readOwn(at("dir"), { root: top })) === "ENOTOWN", "the wrong type: a folder is not read");
   ok(own("none.md") === null && code(() => readOwn(at("none.md"), { root: top })) === "ENOENT" && code(() => readOwn(null)) === "ENOTOWN" && ownText(42) === null,
     "nothing at all: a file not there throws ENOENT, as fs.readFileSync does, and what is no path is not read");
@@ -55,7 +60,9 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
 {
   ok(coreText("scripts/own-read.mjs").includes("export function readOwn") && path.resolve(CORE_ROOT, "scripts") === path.resolve(import.meta.dirname, "..", "scripts"),
     "a file of the core's own is read from the core's own folder");
-  ok(code(() => coreText("../outside.md")) !== null, "and nothing out of it");
+  const outside = path.join(scratchDir("own-read-outside-"), "outside.md");
+  fs.writeFileSync(outside, "outside\n");
+  ok(code(() => coreText(path.relative(CORE_ROOT, outside))) === "ENOTOWN", "and nothing out of it, a file that stands there refused");
 }
 
 {

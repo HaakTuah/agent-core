@@ -23,7 +23,7 @@ import { npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
 import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
-import { MIB, ownText, readOwn } from "./own-read.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
@@ -89,7 +89,10 @@ function refusal(name) {
   if (faults.length) return `${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
   if (stray) return stray;
-  const npmrc = ownText(at(".npmrc"), { root }) ?? ""; // (none: npm's own registry)
+  // (none: npm's own registry; one that stands and is not read, a link out of the folder or one past its bound, is refused,
+  // since npm would read it all the same)
+  let npmrc = "";
+  try { npmrc = readOwn(at(".npmrc"), { root }); } catch (e) { if (e.code !== "ENOENT") return `${rel(at(".npmrc"))} is no plain file of the folder's own of 1 MB or less, and npm would read it as it stands. Mend: write it as the core's own .npmrc, ignore-scripts=true and min-release-age alone, a file itself in its place`; }
   const others = npmrcOthers(npmrc);
   if (others.length) return `${rel(at(".npmrc"))} holds ${others.length === 1 ? "a line" : `${others.length} lines`} beside the core's own two settings, which npm would read: a registry, a host's token, a proxy or a certificate would send the install elsewhere. Mend: take ${others.length === 1 ? "that line" : "those lines"} out; the core's .npmrc holds ignore-scripts=true and min-release-age alone`;
   return null;

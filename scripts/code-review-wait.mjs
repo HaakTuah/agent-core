@@ -216,10 +216,12 @@ if (guard(import.meta.url)) {
     process.exit(2);
   }
   // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
-  // and each is read where it stands, within 64 mebibytes, since the comments, commits and files are every page of them)
+  // and each is read where it stands, within 256 mebibytes, since the comments, commits and files are every page of them)
+  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+  const ANSWER = 256 * MIB;
   const read = (file) => {
-    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: 64 * MIB })); }
-    catch (e) { console.error(`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
+    catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner hides those of other accounts, a step only the owner can take, which the session asks in an issue; then run the check again` : `FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a

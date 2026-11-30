@@ -30,21 +30,36 @@ const { ok, done } = tally();
     "h.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x");`,
     "j.mjs": `import fs from "node:fs";\nconst fd = fs.openSync("x", fs.constants.O_RDWR | fs.constants.O_WRONLY);`,
     "deep/i.js": `require("fs").createReadStream("x");`,
+    "k.mjs": `import fs from "node:fs";\nfs.open("x", "r", () => {});`,
+    "l.mjs": `import * as f from "node:fs";\nf.readv(3, []);`,
+    "m.cjs": `const f = require("fs");\nf.read(3, () => {});`,
+    "n.mjs": `import fs from "node:fs";\nconst { promises } = fs;`,
+    "o.mjs": "import fs from \"node:fs\";\nconst r = fs[`readFileSync`];",
+    "s.mjs": `import fs from "node:fs";\nnew fs.ReadStream("x");`,
+    "t.ts": `import { readFileSync } from "node:fs";`,
+    "u.mjs": `const t = ${"`${".repeat(250)}1${"}`".repeat(250)};\nimport fs from "node:fs";\nfs.readFileSync("x");`,
+    "big.mjs": `// ${"x".repeat(8 << 20)}\n`,
+    "q.mjs": `import fs, { statSync } from "node:fs";\nconst name = "read" + "FileSync"; fs[name]("x");`,
   };
   const passes = {
     "own-read.mjs": `import fs from "node:fs";\nfs.readFileSync("x");`,
     "p.mjs": `import fs from "node:fs";\nfs.writeFileSync("x", "y"); fs.readdirSync("."); fs.statSync("x");\nconst fd = fs.openSync("log", "a"), w = fs.openSync("rec", fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW);\n// fs.readFileSync, said in a comment\nimport { ownText } from "./own-read.mjs";\nownText("x");`,
     "notes.md": "fs.readFileSync(\"x\")",
+    "r.mjs": `import fs from "node:fs";\nfs["writeFileSync"]("x", "y"); const open = () => 1; open();`,
   };
   const dir = scratchDir("one-reader-test-");
   for (const [f, text] of Object.entries({ ...reads, ...passes })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
+  const away = scratchDir("one-reader-away-");
+  fs.writeFileSync(path.join(away, "far.mjs"), `import fs from "node:fs";\nfs.readFileSync("x");`);
+  if (process.platform !== "win32") { fs.symlinkSync(path.join(away, "far.mjs"), path.join(dir, "far.mjs")); reads["far.mjs"] = ""; }
   fs.writeFileSync(path.join(dir, "hook.mjs"), `import fs from "node:fs";\nfs.readFileSync(0, "utf8");`);
-  const settings = `"command": "bash -c 'f=$(git show refs/remotes/origin/main:scripts/hook.mjs) || exit 0; node --input-type=module -e \\"$f\\"'"`;
-  ok(report(dir, settings).err.every(l => !l.includes("scripts/hook.mjs:")) && report(dir, "").err.some(l => l.includes("scripts/hook.mjs:")),
-    "a script Claude Code's settings run as text, which can import nothing, passes, and only that one");
+  const command = `bash -c 'f=$(git show refs/remotes/origin/main:scripts/hook.mjs) || exit 0; node --input-type=module -e "$f"'`;
+  const settings = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command }] }] } }), elsewhere = JSON.stringify({ permissions: { allow: [command] } });
+  ok(report(dir, settings).err.every(l => !l.includes("scripts/hook.mjs:")) && [ "", elsewhere].every(t => report(dir, t).err.some(l => l.includes("scripts/hook.mjs:"))),
+    "a script a hook of Claude Code's settings runs as text, which can import nothing, passes, and only that one, named nowhere else in the settings");
   const got = report(dir, ""), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
-  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name, a name as a string, an open to read", got.err.join("\n"));
-  ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
+  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name or reached through the module, the module reached by what a name or template holds, a name as a string, an open to read, and a link where a script stands that leads out of the folder", got.err.join("\n"));
+  ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a write named as a plain string, a function of the script's own named open, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
   ok(mended(got.err.join("\n")) && got.err.every(l => /own-read\.mjs/u.test(l)), "each failure names the line and says its mend, the reader to read through");
 }
 

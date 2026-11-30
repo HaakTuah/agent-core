@@ -19,17 +19,20 @@ export const READER = "own-read.mjs";
 // (the reader itself, and this check, which names the reads as strings and reads through the reader alone)
 const PASSED = new Set([READER, "one-reader.mjs"]);
 // (Node's names that read a file's content, whatever module object they are reached through)
-export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "readSync", "readvSync", "openAsBlob"]);
+export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "readSync", "readvSync", "openAsBlob"]);
 // (the bindings of Node's file module that read where taken by name, and its promises)
 const TAKEN = new Set(["open", "read", "readv", "promises"]);
 const MODULE = /^(?:node:)?fs(?:\/promises)?$/u, PROMISES = /^(?:node:)?fs\/promises$/u;
-const CODE = /\.(?:mjs|cjs|js)$/u;
+const CODE = /\.(?:mjs|cjs|js|mts|cts|ts)$/u;
 export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, naming the folder the file is to lie in as root, or by coreText where it is a file of the core's own, or inputText for the standard input`;
 
 /** The reads past the reader in one script's text: { line, how } each. */
 export function readsIn(text) {
-  const toks = tokens(text, false), found = [];
+  const toks = tokens(text, false), held = bindings(toks);
+  // (a script the lexer stopped reading, nested past its limit, is failed as unread: what follows could read anything)
+  const found = toks.lost ? [{ line: 1, how: "a script nested past what the lexer reads, so its reads cannot be told" }] : [];
   for (let i = 0; i < toks.length; i++) {
+    if (toks[i].t === "id" && held.has(toks[i].v)) found.push(...through(toks, i));
     const t = toks[i];
     if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) found.push({ line: t.line, how: t.v });
     else if (t.t === "id" && t.v === "promises" && toks[i - 1]?.t === "punct" && toks[i - 1].v === ".") found.push({ line: t.line, how: "the promises of Node's file module" });
@@ -76,23 +79,54 @@ function taken(toks, at) {
   }
   return found;
 }
+// (the names a script binds to Node's file module itself: `import fs from`, `import * as fs from`, `import fs, { … } from`
+// and `const fs = require(…)`, the module named as MODULE reads it)
+function bindings(toks) {
+  const held = new Set();
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].t !== "str" || !MODULE.test(toks[i].v)) continue;
+    if (isP(toks[i - 1], "(") && isId(toks[i - 2], "require") && isP(toks[i - 3], "=") && toks[i - 4]?.t === "id") held.add(toks[i - 4].v);
+    if (!isId(toks[i - 1], "from")) continue;
+    let j = i - 1;
+    while (j > 0 && !isId(toks[j], "import")) j--;
+    if (toks[j + 1]?.t === "id") held.add(toks[j + 1].v);
+    for (let k = j; k < i; k++) if (isP(toks[k], "*") && isId(toks[k + 1], "as") && toks[k + 2]?.t === "id") held.add(toks[k + 2].v);
+  }
+  return held;
+}
+// (the reads through a name bound to the module, at `i`: `fs.open` and its kin by name, `fs[…]` by anything but a plain
+// string, which can name any of them, and `{ promises } = fs`)
+function through(toks, i) {
+  const at = toks[i].line, next = toks[i + 2];
+  if (isP(toks[i + 1], ".") && next?.t === "id" && TAKEN.has(next.v)) return [{ line: at, how: `${next.v}, reached through Node's file module` }];
+  const plain = next?.t === "str" && next.v !== "`" && isP(toks[i + 3], "]");
+  if (isP(toks[i + 1], "[") && !plain) return [{ line: at, how: "a name of Node's file module reached by what it holds, which can name a read" }];
+  return isP(toks[i - 1], "=") ? taken(toks, i) : [];
+}
 // (whether the token at `i` is a name that reads taken by name, not what it is renamed to: `{ open: o }` and
 // `{ open as o }` take open)
 const named = (toks, i) => toks[i].t === "id" && TAKEN.has(toks[i].v) && !isP(toks[i - 1], ":") && !isId(toks[i - 1], "as");
 
-/** Each script of `folder` at any depth, its path from `folder` with "/" between its parts, in order. */
+/** Each script of `folder` at any depth, a link where one stands counted too (read as what it leads to, and failed
+ *  where that is no script of the folder's own), its path from `folder` with "/" between its parts, in order. */
 export function scriptsOf(folder) {
   return fs.readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter(e => e.isFile() && CODE.test(e.name))
+    .filter(e => (e.isFile() || e.isSymbolicLink()) && CODE.test(e.name))
     .map(e => path.relative(folder, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join("/"))
     .filter(f => !f.split("/").includes("node_modules"))
     .sort();
 }
 
-/** The scripts Claude Code's settings (`settings`, their text) run as text, `git show <rev>:scripts/<file>` given to
- *  `node --input-type=module -e`: having no file of their own, they import nothing, so read past the reader; each reads
- *  only what Claude Code gives its hook. */
-export const asText = settings => new Set([...String(settings ?? "").matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b[^"]*?node --input-type=module /gu)].map(m => m[1]));
+/** The scripts Claude Code's settings (`settings`, their text) run as text from their hooks' commands, `git show
+ *  <rev>:scripts/<file>` given to `node --input-type=module -e`: having no file of their own, they import nothing, so
+ *  read past the reader; each reads only what Claude Code gives its hook. Only a hook's command counts, read as JSON. */
+export function asText(settings) {
+  let parsed;
+  try { parsed = JSON.parse(String(settings ?? "")); } catch { return new Set(); }
+  const commands = [], walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.command === "string") commands.push(v.command); Object.values(v).forEach(walk); } };
+  walk(parsed?.hooks);
+  return new Set(commands.flatMap(c => [...c.matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b[^"]*?node --input-type=module /gu)].map(m => m[1])));
+}
 
 /** The report on `folder`: { status, out, err }; `settings`, the text of Claude Code's settings, the core's own where
  *  none is given. */
@@ -102,7 +136,7 @@ export function report(folder = path.join(CORE_ROOT, "scripts"), settings = ownT
     if (PASSED.has(f) || hooks.has(f)) continue;
     // (a script of 8 MB or more is no script of the core's, and is failed as unread rather than passed)
     const text = ownText(path.join(folder, f), { root: folder, bound: 8 * (1 << 20) });
-    const found = text === null ? [{ line: 1, how: "a file that could not be read as its own folder's regular file, so its reads cannot be told" }] : readsIn(text);
+    const found = text === null ? [{ line: 1, how: "a file that could not be read as its own folder's regular file of less than 8 MB, so its reads cannot be told" }] : readsIn(text);
     for (const r of found) err.push(`FAIL: scripts/${f}:${r.line} reads past the one reader, by ${r.how}. ${MEND}`);
   }
   if (err.length) return { status: 1, out: [], err };

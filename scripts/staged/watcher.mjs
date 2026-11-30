@@ -49,12 +49,13 @@ export function set(dir, opts = {}) {
 
 // What lies under the home folder, as [relative path, text or null]: plain files and folders only, none followed if a link
 // (Unreadable), bounded in count and depth. A file is read as the one reader reads (own-read.mjs), never through a link nor
-// waiting on a pipe, and of 64 MB at most (past it, Unreadable), and its first and its last 64 KB alone are looked at.
-const WHOLE = 64 * MIB;
+// waiting on a pipe, and for its first and its last 64 KB at most, so a file swapped or grown after it was listed reads no
+// more.
 function textOf(p, home) {
-  const b = ownText(p, { root: home, linked: false, bytes: true, bound: WHOLE });
-  if (b === null) throw new Unreadable(`${p} is not a plain file of 64 MB or less`);
-  return b.length <= 2 * BIG ? b.toString("utf8") : `${b.toString("utf8", 0, BIG)}\n${b.toString("utf8", b.length - BIG)}`;
+  const read = o => ownText(p, { root: home, linked: false, bytes: true, ...o }), first = read({ head: 2 * BIG + 1 });
+  const last = first !== null && first.length > 2 * BIG ? read({ tail: BIG }) : first;
+  if (first === null || last === null) throw new Unreadable(`${p} is not a plain file`);
+  return first === last ? first.toString("utf8") : `${first.toString("utf8", 0, BIG)}\n${last.toString("utf8")}`;
 }
 function inHome(home) {
   const out = [];

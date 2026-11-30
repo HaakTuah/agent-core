@@ -263,8 +263,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
-     folder itself; #1579), and only where it lies inside the folder its reader names, the project's or the core's own,
-     every link on its way followed, and is a regular file within its bound, read through one descriptor opened without
+     folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,
+     or the one a file it is given stands in), every link on its way followed, and is a regular file within its bound, read through one descriptor opened without
      waiting; the standard input within its own; a markup or a number out of range is its reader's to refuse, by the
      shape it checks; limits: 1 MB of a file where its reader names no other limit (each above names its own), 64 MB of
      the standard input, past which it is not read; hostile tests: `tests/own-read-test.mjs`, the check's

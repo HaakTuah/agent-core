@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MIB, ownText, readOwn } from "./own-read.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
@@ -157,7 +157,8 @@ export function records(home, session) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const at = path.join(dir, entry.name);
       if (entry.isDirectory() && depth < 3) walk(at, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".jsonl")) found.push(readOwn(at, { root: projects, bound: RECORD }));
+      // (a helper's record the reader refuses is passed over, as the session's own is, so the helpers after it still count)
+      else if (entry.isFile() && entry.name.endsWith(".jsonl")) { const text = ownText(at, { root: projects, bound: RECORD }); if (text !== null) found.push(text); }
     }
   };
   let folders = [];

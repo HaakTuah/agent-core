@@ -71,9 +71,7 @@ const JSON_MAX = 16 * MIB;
 const jsonOf = at => {
   if (!real(at, "file")) throw new Unreadable(`${at} is not there`);
   const own = `${at} is not a plain file of its own, of 16 MB or less`;
-  // (a second name of another file is looked at by its path, as the one reader opens no descriptor for its caller)
-  try { if (fs.lstatSync(at).nlink !== 1) throw new Unreadable(own); } catch (e) { if (e instanceof Unreadable) throw e; throw new Unreadable(`${at} could not be read`); }
-  const text = ownText(at, { root: path.dirname(at), linked: false, bound: JSON_MAX });
+  const text = ownText(at, { root: path.dirname(at), linked: false, single: true, bound: JSON_MAX });
   if (text === null) throw new Unreadable(own);
   try { return JSON.parse(text); } catch { throw new Unreadable(`${at} is not JSON`); }
 };
