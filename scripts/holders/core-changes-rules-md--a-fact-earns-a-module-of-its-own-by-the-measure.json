@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/rules.md: A fact earns a module of its own by the measure",
+  "holder": ["check: scripts/applies.mjs, in part"],
+  "behind": ["#692.3"],
+  "number": "check fires; outcome: readable"
+}

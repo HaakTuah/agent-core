@@ -13,7 +13,8 @@
 // A repository's profile is the tags it meets (the tags file's "core" for the core; --is for a project, which meets
 // `project`); of what a role reads at its start, of what each kind of task calls for, of each file and of all, it
 // prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
-// counts: the blocks the files hold beside those the tags file tags. A block no tag covers fails, with its key, so the
+// counts: the blocks the files hold beside those the tags file tags; then, for each kind and fact, its lines outside a
+// file of its own and whether they earn a module (#692, point 3). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
 // It reads only: Node's own modules, reading.mjs beside it, and `marked` through markdown.mjs.
 //
@@ -87,8 +88,25 @@ export function line(name, s) {
     `placeholder ${kb(v.placeholder)}, not about it ${kb(v["not about it"])} (${share(v.placeholder + v["not about it"], s.bytes)} of it either); ${tagsSaid}`;
 }
 
+// A fact or a kind of project earns a module of its own where its lines outside a file of its own come to this many
+// bytes (#692, point 3; the core's `core-changes/rules.md`, "A fact earns a module of its own by the measure").
+export const MODULE_MARK = 4096;
+// Each case a `kind:` or `fact:` tag names, over the files: the files of its own (where its blocks are half a file's
+// bytes or more) and the bytes and files of its blocks elsewhere, sorted by those bytes, the most first.
+export function cases(files, read, tags, md) {
+  const of = new Map(), at = t => of.get(t) ?? of.set(t, { tag: t, own: [], bytes: 0, in: [] }).get(t);
+  for (const f of files) {
+    const bs = blocks(read(f), md), whole = bs.reduce((n, b) => n + b.bytes, 0), byTag = new Map();
+    for (const b of bs) { const t = tags[f]?.[b.key]; if (/^(?:kind|fact):/u.test(t ?? "") && TAG.test(t)) byTag.set(t, (byTag.get(t) ?? 0) + b.bytes); }
+    for (const [t, n] of byTag) { const c = at(t); if (2 * n >= whole) c.own.push(f); else { c.bytes += n; c.in.push(f); } }
+  }
+  return [...of.values()].sort((a, b) => b.bytes - a.bytes || a.tag.localeCompare(b.tag));
+}
+export const caseLine = c => `case ${c.tag}: ${kb(c.bytes)} outside a file of its own, in ${c.in.length} files; ` +
+  (c.own.length ? `its own: ${c.own.join(", ")}` : c.bytes >= MODULE_MARK ? `none of its own, and it earns one: ${kb(c.bytes)} reach the mark, ${kb(MODULE_MARK)} (#692, point 3)` : `none of its own, under the mark, ${kb(MODULE_MARK)}`);
+
 // The core's reading as a repository with that manifest takes it: each role's start, each kind of task's files, each
-// file, then every file.
+// file, every file, then each case a tag names and whether it earns a module.
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
   const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
@@ -98,6 +116,10 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
   const every = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)])].sort();
   for (const f of every) add(`file ${f}`, [f]);
   add("every file", every);
+  // The cases over every file of the core's, a module a manifest leaves out among them: a file of a case's own counts
+  // as its own wherever it is taken.
+  const all = [...new Set([FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib0.roles), ...Object.keys(lib0.modules)])].sort();
+  for (const c of cases(all, read, tags, md)) out.push(caseLine(c));
   return { lines: out, untagged: [...untagged.keys()] };
 }
 
