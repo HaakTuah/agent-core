@@ -2,8 +2,9 @@
 // #309, point 1): in a scratch repository of a few commits, the revert git makes of main's newest commit passes, and
 // each way a head can carry more, or another revert, is refused for the reason it means: a head not shown to come from
 // the repository, a change beside the revert, a revert of an older merge, a head of two commits, a head on an older
-// main, a revert of a commit with no parent. A merge of two parents is reverted to its first. The script run by itself
-// outside a clone refuses too. Git and Node's own modules; no call reaches the network.
+// main, a revert of a commit with no parent. A merge of two parents is reverted to its first. A clone whose own settings
+// name a program for git is refused, git started through scripts/git-entry.mjs alone. The script run by itself outside a
+// clone refuses too. Git and Node's own modules; no call reaches the network.
 //
 //   node tests/pure-revert-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -84,6 +85,16 @@ const unmerged = prove(git("rev-parse", "HEAD"), merged);
 ok(unmerged.pure === true && unmerged.before === main, "the revert of a merge of two parents, to its first, is a pure revert", JSON.stringify(unmerged));
 
 ok(prove("main", merged).pure === false, "a head given by a name, not a whole SHA, is refused");
+
+// git is started through the guarded entry (#1845): in a clone of its own the same revert is pure, and in a clone
+// whose own settings name a program for git to run it is refused, git never started there
+const cloned = (name) => { const at = path.join(path.dirname(dir), `${path.basename(dir)}-${name}`); execFileSync("git", ["clone", "-q", "--no-checkout", dir, at], { env, stdio: "ignore" }); return at; };
+const plain = cloned("plain"), hostile = cloned("hostile");
+ok(proveRevert({ cwd: plain, head: revert, main, own: OWN }).pure === true, "in a clone with no setting of its own beyond the allowed, the revert is pure");
+execFileSync("git", ["config", "filter.x.clean", "false"], { cwd: hostile, env });
+const refused = proveRevert({ cwd: hostile, head: revert, main, own: OWN });
+ok(refused.pure === false && /not one commit/u.test(refused.why ?? ""), "in a clone whose own settings name a program for git, the same revert is refused, git never started there", JSON.stringify(refused));
+for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
 
 // main moves after the proof: the revert proved on the older main is no longer pure, and the push to main sets its
 // pass back to waiting, only where its newest security-review status is a pure revert's pass

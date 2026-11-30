@@ -11,21 +11,22 @@
 // merge, and the head restores what main held before it, which the owner had accepted. A head that does more, or less,
 // or reverts an older merge, or stands on an older main, is no pure revert, and gets its reviews as any pull request.
 // It prints the head it checked, for the merge call's `sha` (`tasks/github-calls.md`), so nothing pushed after the check
-// can merge. Git, gh (through own-head.mjs) and Node's own modules; it changes nothing but the clone's FETCH_HEAD.
+// can merge. Git (through git-entry.mjs), gh (through own-head.mjs) and Node's own modules; it changes nothing but the
+// clone's FETCH_HEAD.
 // The proof holds only while main stands where it was proved, and the host merges a branch that is behind: so, given
 // `--stale`, with the host's list of a head's statuses, newest first, on its standard input, it prints the status that sets a
 // pure revert's pass back to waiting, or nothing, which security-review.yml posts at each push to main.
 import "./whole-output.mjs";
-import { execFileSync } from "node:child_process";
 import { headFrom } from "./own-head.mjs";
 import { started } from "./started.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { inputText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
-const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
+const git = (args, cwd) => gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
 const tried = (args, cwd) => { try { return git(args, cwd); } catch { return null; } };
 const short = (sha) => sha.slice(0, 7);
 const no = (why) => ({ pure: false, why });
