@@ -4,8 +4,8 @@
 // the folder that holds its package.json, which the core has none of, so the folders the config reads are copied into a
 // temporary folder of their own, with a package.json that names nothing and a file that exports a name nothing imports,
 // which knip must report: where it does not, it read nothing. What it finds in the folders the config counts is counted
-// by file and kind, and the core's glue decides, as the linter's does (lint.mjs, whose counting it shares; #534,
-// point 10):
+// by file and kind, and the core's glue decides, as the linter's does (lint.mjs, whose counting, baseline and failure
+// it shares; #534, point 10):
 // - never worse: a count above the baseline's fails, naming each export and the mend; a count below it passes, saying
 //   so, and `--write` lowers it (refused where the findings are worse than it); and, where the workflow gives the branch
 //   a pull request merges into (UNUSED_BASE), a baseline that holds more than that branch's does fail;
@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { above, baselineAt, counted, isCoreAt, paid } from "./lint.mjs";
+import { above, baselineAt, baselineOf, counted, Failed, fail, isCoreAt, paid } from "./lint.mjs";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
 import { installStep } from "./packages.mjs";
@@ -47,15 +47,6 @@ export function found(report, paths, skip = "") {
   }
   return by;
 }
-
-const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Object.values(b).every(kinds =>
-  kinds !== null && typeof kinds === "object" && !Array.isArray(kinds) && Object.values(kinds).every(n => Number.isInteger(n) && n > 0));
-
-/** A failure: its first line, which says its mend, and the details read with it. */
-class Failed extends Error {
-  constructor(first, details) { super(first); this.details = details; }
-}
-const fail = (first, ...details) => { throw new Failed(first, details); };
 
 function configOf(root, file) {
   let c;
@@ -94,12 +85,6 @@ export function run(root, c) {
     if (!report.issues.some(i => String(i.file).replace(/\\/gu, "/") === told)) return { none: `knip read none of the files the config names (it did not report ${told}, which exports a name nothing imports)` };
     return { report, told, files };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-}
-
-// The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
-function baselineOf(file) {
-  if (!fs.existsSync(file)) return null;
-  try { const b = parseBounded(fs.readFileSync(file, "utf8")); return form(b) ? b : undefined; } catch { return undefined; }
 }
 
 const total = counts => Object.values(counts).reduce((s, k) => s + Object.values(k).reduce((a, n) => a + n, 0), 0);
