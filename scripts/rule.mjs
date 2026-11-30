@@ -261,7 +261,7 @@ export function context(cwd = process.cwd(), root = ROOT) {
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
 export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
-  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in ${cwd}, and it is not the core's own folder, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands` };
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands` };
   const ctx = context(cwd);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {

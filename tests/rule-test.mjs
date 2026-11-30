@@ -125,7 +125,7 @@ const dir = scratchDir("rule-");
   const none = run(["no such rule"], dir), bare = run([], dir);
   fs.mkdirSync(path.join(dir, "docs"));
   const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
-  ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots", below.out);
+  ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
 }
 
