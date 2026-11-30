@@ -27,7 +27,7 @@ const said = (r, re) => re.test(r.out);
 // a project that names no reports is checked as before: a big file where reports might stand fails nothing
 project({ "reports/a.md": 3000 }, {});
 let r = check();
-ok(r.status === 0 && !said(r, /reports/u), "no \"reports\" in the config: a file past the mark in reports/ is not looked at", r.out);
+ok(r.status === 0 && !said(r, /mark of a report|reports-baseline|reports past it/u), "no \"reports\" in the config: a file past the mark in reports/ is not looked at as a report", r.out);
 
 // a project that names its reports, with no baseline yet: what stands is noted, never failed, with the mend that writes it
 write(CONFIG, config({ reports: ["reports/"] }));
@@ -80,4 +80,13 @@ for (const bad of ["{", "[]", '{"listed":[]}', '{"listed":{"reports/a.md":"x"}}'
   write(BASELINE, bad);
   ok(fails(check()) && said(check(), /reports-baseline\.json/u), `a baseline of ${bad} is refused with its mend`, check().out);
 }
+// against the pull request's base the baseline only shrinks: a report it lists that the base's did not, or at a larger size, fails
+write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } })); write("reports/a.md", text(3000)); write("reports/g.md", text(2500));
+gitP("add", "-A"); gitP("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "the base");
+write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3500, "reports/g.md": 2500 } })); write("reports/a.md", text(3500)); gitP("add", "-A");
+process.env.SIZES_BASE = gitP("rev-parse", "HEAD").trim();
+r = check();
+ok(fails(r) && said(r, /reports-baseline\.json lists reports\/g\.md, which the base's baseline does not\. Mend: /u) && said(r, /lists reports\/a\.md at 3500 bytes, past the 3000 the base's baseline holds\. Mend: /u), "a baseline that lists a report the base's did not, or at a larger size, fails, saying its mend", r.out);
+write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } })); write("reports/a.md", text(3000)); fs.rmSync(path.join(p, "reports/g.md")); gitP("add", "-A");
+ok(check().status === 0, "one that holds what the base's did passes", check().out);
 done("the reading-size check's mark on a report");
