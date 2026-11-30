@@ -69,6 +69,7 @@
     "tests/select-csharp-unsure-test.mjs": "rest",
     "tests/select-csharp-msbuild-test.mjs": "rest",
     "tests/select-csharp-compile-test.mjs": "rest",
+    "tests/select-csharp-held-test.mjs": "rest",
     "tests/select-csharp-slow-test.mjs": "rest",
     "tests/select-matcher-test.mjs": "rest",
     "tests/select-folders-test.mjs": "rest",
