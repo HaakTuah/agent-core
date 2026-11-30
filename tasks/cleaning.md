@@ -110,7 +110,9 @@ code is held to: `tasks/code-shape.md`.
   - **Its question, for each rule it is given:** met, partly, not met or not applicable, with its evidence and what
     holds it in the project: a check, a test, the review, or nothing.
 
-  It does not mean that anything fails, blocks or waits on the owner; that the reading runs at every sync; a second
+  It does not mean that anything fails, blocks or waits on the owner; that a repository the starter kit takes the core
+  into while it holds nothing of its own, no file and no commit, is read, where nothing of its own stands to read (the kit records
+  the reading as made that day; #1113); that the reading runs at every sync; a second
   audit of how the code is put together, a score that ranks projects, that a module taken after a reading is read
   whole at its taking (its rules are read as they change, as the rest are), or that anything of the project's code or
   findings leaves it: the core gets counts alone, where the manifest shares them. Reason: the core tells a project what

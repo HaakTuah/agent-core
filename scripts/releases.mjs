@@ -144,13 +144,14 @@ export function namedReleases(dir) {
 }
 
 // The releases in a repository that holds the core's main and its tags, the newest (the highest number) first. A tag
-// counts only where its name is a release's, its commit is one of main, and it is at or past the release numbered
-// before it: a tag on anything else, or one numbered high on an older commit by mistake, is no release, so the newest
-// by number is always the newest in main's history too.
-export function releasesIn(dir) {
+// counts only where its name is a release's, its commit is one of `line` (main, or another commit whose history is
+// read, as adoption.mjs reads a commit measured), and it is at or past the release numbered before it: a tag on
+// anything else, or one numbered high on an older commit by mistake, is no release, so the newest by number is always
+// the newest in that history too.
+export function releasesIn(dir, line = "refs/heads/main") {
   const kept = [];
   for (const r of namedReleases(dir)) {
-    if (r.sha && past(r.sha, "refs/heads/main", dir) && (!kept.length || past(kept.at(-1).sha, r.sha, dir))) kept.push(r);
+    if (r.sha && past(r.sha, line, dir) && (!kept.length || past(kept.at(-1).sha, r.sha, dir))) kept.push(r);
   }
   return kept.reverse();
 }
