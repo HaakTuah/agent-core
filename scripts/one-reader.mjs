@@ -31,15 +31,17 @@ export function readsIn(text) {
   const toks = tokens(text, false), held = bindings(toks);
   // (a script the lexer stopped reading, nested past its limit, is failed as unread: what follows could read anything)
   const found = toks.lost ? [{ line: 1, how: "a script nested past what the lexer reads, so its reads cannot be told" }] : [];
-  for (let i = 0; i < toks.length; i++) {
-    if (toks[i].t === "id" && held.has(toks[i].v)) found.push(...through(toks, i));
-    const t = toks[i];
-    if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) found.push({ line: t.line, how: t.v });
-    else if (t.t === "id" && t.v === "promises" && toks[i - 1]?.t === "punct" && toks[i - 1].v === ".") found.push({ line: t.line, how: "the promises of Node's file module" });
-    else if (t.t === "str" && (READS.has(t.v) || PROMISES.test(t.v))) found.push({ line: t.line, how: `the name ${JSON.stringify(t.v)}` });
-    else if (t.t === "str" && MODULE.test(t.v)) found.push(...taken(toks, i));
-  }
+  for (let i = 0; i < toks.length; i++) found.push(...(toks[i].t === "id" && held.has(toks[i].v) ? through(toks, i) : []), ...at(toks, i));
   return found;
+}
+// (the read the token at `i` makes by itself: a name that reads, the promises reached by `.`, a string that names a
+// read or the promises' module, and the bindings taken from the module where it is named)
+function at(toks, i) {
+  const t = toks[i];
+  if (t.t === "id" && READS.has(t.v) && !(t.v === "openSync" && writes(toks, i))) return [{ line: t.line, how: t.v }];
+  if (isId(t, "promises") && isP(toks[i - 1], ".")) return [{ line: t.line, how: "the promises of Node's file module" }];
+  if (t.t === "str" && (READS.has(t.v) || PROMISES.test(t.v))) return [{ line: t.line, how: `the name ${JSON.stringify(t.v)}` }];
+  return t.t === "str" && MODULE.test(t.v) ? taken(toks, i) : [];
 }
 // (an openSync whose flags, its second argument, open to write alone: a string "a", "w" or their kin, or flags that
 // name O_WRONLY and neither O_RDWR nor O_RDONLY)

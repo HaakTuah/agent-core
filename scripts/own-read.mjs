@@ -83,10 +83,11 @@ function regular(file, { root, linked, bound, head, tail, single }) {
   try {
     const stat = fs.fstatSync(fd);
     if (!same(stat, most, seen ?? lookedAt(file, most)) || (single && stat.nlink !== 1) || leadsOut(root, file)) return null;
-    if (part === undefined) return readAtMost(fd, bound);
-    return part === tail ? readEnd(fd, stat.size, tail) : readAtMost(fd, head, true);
+    return readPart(fd, stat.size, { bound, head, tail, part });
   } catch { return null; } finally { fs.closeSync(fd); }
 }
+// What is read of the open file: all of it within `bound`, or its first `head` or last `tail` bytes, the one given as `part`.
+const readPart = (fd, size, { bound, head, tail, part }) => (part === undefined ? readAtMost(fd, bound) : part === tail ? readEnd(fd, size, tail) : readAtMost(fd, head, true));
 // The flags a file is opened with: to read, without waiting, and without following a link where `linked` is false, where
 // the platform gives those flags.
 const flags = linked => { const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants; return O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0); };
