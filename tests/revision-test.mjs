@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, guardedEnv } from "../scripts/revision.mjs";
+import { REVISION, SAFE, elsewhere, guardedEnv } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -67,6 +67,8 @@ ok(writes.length === 0, "no other script at the top of scripts/ writes git's fsm
 const opens = `["--no-optional-locks", ${SAFE.map(a => JSON.stringify(a)).join(", ")}, `;
 const code = fs.readFileSync(path.join(scripts, ALONE), "utf8").split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/u.test(l));
 ok(code.some(l => l.includes(opens)), `${ALONE}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
+const drops = `/${elsewhere.source}/${elsewhere.flags}`;
+ok(code.some(l => l.includes(drops)), `${ALONE} drops git's variables that point it elsewhere as scripts/revision.mjs's \`elsewhere\` names them`, drops);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

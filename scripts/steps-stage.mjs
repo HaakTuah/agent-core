@@ -12,6 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { STEPS } from "./steps.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const STAGE_FILES = fs.readdirSync(path.join(HERE, "stages")).filter(f => f.endsWith(".mjs")).sort();

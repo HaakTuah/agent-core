@@ -1,9 +1,9 @@
 // Checks that every script at the top of scripts/ that starts a program guards its whole process first, as
-// scripts/revision.mjs's guardProcess() does: called as the first statement after its imports, so no code of its own and
-// no program it starts runs before git's variables that point elsewhere are gone and git's settings that run a command
-// are off; that no such script writes git's settings into an environment itself, which revision.mjs's guardedEnv()
-// alone does, after any the caller set, so the guard stays last; and that the guard does so in a process and in each git
-// it starts. Run by the core's tests workflow (.github/workflows/tests.yml).
+// scripts/revision.mjs's guardProcess() does: called as the first statement after its imports, so no code of its own
+// and no program it starts runs before git's variables that point elsewhere are gone and git's fsmonitor setting is
+// off; that no such script writes git's settings into an environment itself, which revision.mjs's guardedEnv() alone
+// does, after any the caller set, so the guard stays last; and that the guard does so in a process and in each git it
+// starts. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/git-guard-test.mjs
 import { spawnSync } from "node:child_process";
@@ -20,13 +20,20 @@ const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "s
 // Not held, each for its reason: revision.mjs defines the guard; reading.mjs and tool-hooks.mjs, each handed to node
 // as plain text with nothing beside it to import, write SAFE's settings into their own call of git, as
 // tests/revision-test.mjs holds (#1696, #1115); a scratch script sets up the tests' own scratch repositories alone; and
-// npm-once.mjs, the tests' stand-in for npm, loads Node's own modules alone, which tests/npm-once-test.mjs holds.
+// npm-once.mjs, the tests' stand-in for npm, loads Node's own modules alone, which tests/npm-once-test.mjs holds. The
+// modules of scripts/'s own folders (stages/, staged/) are not read: each is loaded only by a script held here
+// (steps-stage.mjs, staged.mjs), whose guard runs before any function of theirs is called, and they run in the tests
+// alone; one loaded another way takes the guard as a script here does.
 const ALONE = new Set(["revision.mjs", "reading.mjs", "tool-hooks.mjs", "npm-once.mjs"]);
 const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.test(name);
 
-// (whether a script's code starts a program: it imports node's child_process, by import, by a dynamic import or by
-// require, or re-exports from it)
-const starts = text => /^(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text);
+// (whether a script's code starts a program, or may: it imports node's child_process, by import, by a dynamic import or
+// by require, or re-exports from it; or, in its lines of code, loads a module by a name it builds as it runs, by a
+// require createRequire makes, by Node's lookup of its own modules or by an import of anything but a name written out,
+// which this reading cannot follow)
+const code = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\*)/u.test(l)).join("\n");
+const starts = text => /^(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text)
+  || /\b(?:createRequire|getBuiltinModule|process\.binding|process\._linkedBinding)\s*\(|\bimport\s*\(\s*(?!["'`]\s*[\w.:/@-]+["'`]\s*\))/u.test(code(text));
 // (the statement that follows a script's imports, its opening comments, blank lines and its import and re-export
 // declarations, each read to its end, passed over)
 function afterImports(text) {
@@ -54,6 +61,8 @@ const writesSettings = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\
 const sample = (...body) => ["// a script", "import fs from \"node:fs\";", "import {", "  a,", "  b,", "} from \"./x.mjs\";", "import { spawnSync } from \"node:child_process\";", "import { guardProcess } from \"./revision.mjs\";", ...body].join("\n");
 ok(starts(sample()) && starts("const { spawn } = require(\"child_process\");") && starts("const c = await import(\"node:child_process\");") && starts("export { spawnSync } from \"node:child_process\";") && starts("import {\n  spawnSync,\n} from \"node:child_process\";") && !starts("// node:child_process, in a comment's words\nconst IMPORT = /^import\\s*\\{([^}]*)\\}\\s*from\\s*[\"'](?:node:)?child_process[\"']/u;\nconst NAMES = [\"child_process\", \"node:child_process\"];"),
   "a script starts a program where it imports node's child_process in any form, and not where it only names it");
+ok(starts("const req = createRequire(import.meta.url);") && starts("const cp = process.getBuiltinModule(\"node:\" + name);") && starts("const m = await import(url);") && starts("const m = await import(`./${name}.mjs`);") && !starts("const m = await import(\"./x.mjs\");") && !starts("// a require createRequire( makes, or import(name), in a comment's words"),
+  "and where it loads a module by a name it builds as it runs, which no reading of its text can follow, and not where the name is written out");
 ok(afterImports(sample("guardProcess();", "spawnSync(\"git\", []);")) === "guardProcess();" && afterImports(sample("", "// (why)", "guardProcess();")) === "guardProcess();",
   "the statement after a script's imports is read past an import that spans lines, its comments and blank lines");
 ok(afterImports(sample("const x = spawnSync(\"git\", [\"rev-parse\"]);", "guardProcess();")) !== "guardProcess();" && afterImports(sample("if (x) guardProcess();")) !== "guardProcess();",

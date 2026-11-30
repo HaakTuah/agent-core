@@ -3,6 +3,8 @@
 // Node's own modules, and the installed packages.
 import { workerData } from "node:worker_threads";
 import { load } from "./parser.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const { port, signal } = workerData;
 const loading = load();

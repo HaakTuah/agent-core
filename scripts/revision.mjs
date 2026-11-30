@@ -44,8 +44,9 @@ export const elsewhere = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERN
 
 // The guard of a script's whole process, at its start: none of git's variables that point it elsewhere, and SAFE's
 // settings given through its environment (guardedEnv), so every git it runs, its own, that of each module it reads
-// through and that of each program it starts, which inherits the environment, lands in the folder it names, with git's
-// settings that run a command off. Once a process: a second call changes nothing.
+// through and that of each program it starts, which inherits the environment, lands in the folder it names, with
+// core.fsmonitor off. It turns off that setting alone: a command git runs on its own other ways is left to the call
+// that runs it. Once a process: a second call changes nothing.
 let processGuarded = false;
 export function guardProcess() {
   if (processGuarded) return;
