@@ -12,10 +12,10 @@
 import { codexFind } from "./review-comments.mjs";
 
 export const HARDENED = 2;
-const FIRED_WRONGLY = /^Fired wrongly: (.+?)\s*$/gmu;
+const FIRED_WRONGLY = /^Fired wrongly: (.*)$/gmu; // trimmed after, so no two repeats meet
 
 // The steps a bug's text says fired wrongly, each once.
-export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIRED_WRONGLY)].map(m => m[1]))];
+export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIRED_WRONGLY)].map(m => m[1].trim()).filter(Boolean))];
 
 // The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
 // from `from` to `to`, counted by step: { step: count }, only the steps of `known` (the core's own), so that no name a
