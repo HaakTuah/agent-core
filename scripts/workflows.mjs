@@ -412,7 +412,7 @@ if (guard(import.meta.url)) {
   const ready = skipped ? { fails: [], notes: [] } : unreadied(texts, against);
   const bad = core && !skipped ? unparsed(texts) : { fails: [] };
   const odd = foreignBroken(texts, against); // (no package is read for it, so it runs where the install did not)
-  // (the two tools, on the files the search could read, and on the base's text of each where a base is told, written to a
+  // (the tools, on the files the search could read, and on the base's text of each where a base is told, written to a
   // folder of this run's own; where a tool was not fetched here, it did not run, and decides nothing: #580)
   const tools = { zizmor: process.env.ZIZMOR || "", actionlint: process.env.ACTIONLINT || "", shellcheck: process.env.SHELLCHECK || "" }, toRead = texts.filter(t => readable(t.text)).map(t => t.file);
   const head = run(".", toRead, tools);
@@ -425,7 +425,7 @@ if (guard(import.meta.url)) {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   const found = compared(head.found, held), twice = core && !skipped && head.unrun.includes("actionlint") ? twiceUnfetched(texts) : { fails: [] };
-  if (head.bare) console.log(`${opener("warning")}The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so the scripts' errors decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
+  if (head.bare) console.log(`${opener("warning")}The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so the scripts' errors decide nothing in this run. Mend: none in a session; the pull request's checks run it on a runner whose system has a ShellCheck pin in scripts/workflow-tools.sh`);
   for (const name of head.unrun) console.log(`${opener("warning")}The workflow check did not run ${name}: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so its findings decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
   for (const line of [...ready.notes, ...odd.notes, ...found.notes, ...bad.fails, ...ready.fails, ...odd.fails, ...found.fails, ...twice.fails]) console.log(logged(line));
   failed += bad.fails.length + ready.fails.length + odd.fails.length + found.fails.length + twice.fails.length;

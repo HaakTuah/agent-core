@@ -71,7 +71,7 @@ if (process.env.ACTIONLINT && process.env.SHELLCHECK) {
     ok(found.length === 1 && found[0].file === ".github/workflows/broken.yml" && found[0].rule === "shellcheck" && /SC\d+:error:/u.test(found[0].said) && !found.some(f => /:(info|style|warning):/u.test(f.said)),
       "with ShellCheck, a script that does not parse fails at its error, and one that only loses a quote or leaves a variable bare passes", JSON.stringify(found));
   } finally { fs.rmSync(real, { recursive: true, force: true }); }
-} else console.log("ok   (not run here: actionlint and ShellCheck are fetched by the job's set-up on the runners alone, where this case runs)");
+} else console.log("ok   (not run here: actionlint and ShellCheck are fetched by the job's set-up on the runners alone, where a pin stands for the system, and this case runs)");
 // (the base's texts are read in a git repository of their own, as the head's are, so actionlint reads both with their project)
 const bf = baseFolder(os.tmpdir());
 try { ok(fs.existsSync(path.join(bf, ".git")) && bf.startsWith(os.tmpdir()), "the base's folder is a git repository of its own under the run's temporary folder, so actionlint reads it as a project", bf); } finally { fs.rmSync(bf, { recursive: true, force: true }); }

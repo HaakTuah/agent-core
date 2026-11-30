@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# The two maintained tools the workflow check (scripts/workflows.mjs) runs, fetched at set-up as their own programs
+# The maintained tools the workflow check (scripts/workflows.mjs) runs, fetched at set-up as their own programs
 # (core-changes/parts.md, "A tool that only runs is fetched at set-up, as its own program"; #580): zizmor, from PyPI by the version
 # and the SHA-256 of each of its wheels that the core's .packages/requirements.txt names, installed by the machine's
 # pip with no dependency and none of its code run; and actionlint, the release its maker publishes on GitHub for the
 # machine's system, the archive and the program in it each checked against the SHA-256 written here (the archive's as
-# its checksums file publishes it). Each goes into a folder of this run's own under the runner's temporary folder,
+# its checksums file publishes it); and ShellCheck, which actionlint runs over each step's script (#590), from its maker's
+# release by the sums written below, for the systems that have a pin. Each goes into a folder of this run's own under the runner's temporary folder,
 # outside the repository, and is never run here. Run by the job before the check, from the project's root:
 #
 #   bash core/scripts/workflow-tools.sh >> "$GITHUB_ENV"      (scripts/workflow-tools.sh in the core's own repository)
 #
-# It prints ZIZMOR=<path> and ACTIONLINT=<path> for each tool it fetched, which the check reads; for one it could not,
+# It prints ZIZMOR=<path>, ACTIONLINT=<path> and SHELLCHECK=<path> for each tool it fetched, which the check reads; for one it could not,
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
 # nothing by it. Each download is bounded (pip's and curl's limits below) well inside the five minutes the jobs give
 # this step, and the jobs let the step fail without failing them, so a stalled fetch only leaves its tool unfetched.
-# A new pin moves the version and every sum at once (zizmor's in requirements.txt). Always exits 0.
+# A new pin moves the version and every sum at once (zizmor's in requirements.txt; ShellCheck's two for each system, below). Always exits 0.
 core=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # (a log shown with the temporary and home folders named, never written out; where that is not beside it, not shown)
