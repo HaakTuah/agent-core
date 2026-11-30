@@ -71,8 +71,8 @@ export const SECRETS = [
 // that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
 // command can make the reading slow: a part's words as the shell splits them, quotes and backslashes read, and a quoted
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
-// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit" or
-// that the shell builds into it; two moves or more before a commit where anything but `&&` joins the parts; git's
+// cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit",
+// that the shell builds into it, or that holds a find's `-exec` or `-ok` giving git the path found; two moves or more before a commit where anything but `&&` joins the parts; git's
 // options running into a quote or backslash a part leaves open (a `;` in a quoted path); a command word (past any
 // NAME=value, and any word after a command such as `env` or `sudo` that runs the words after it), or git's own or an
 // option of its, that the shell builds by a {…}, a * ? or […] pattern, or a $'…' quote in a part with a backslash,
@@ -193,8 +193,8 @@ function filledEnd(words, joined, { command, data, filled, before }) {
 // builds that could be it, and, where the command's own word was filled, one that holds a `$`)
 const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") || (own && words[i].includes("$")) || builtCommit(words, i) || execFills(words[i]);
 // (a word, a quote left open after a substitution among them, that holds a find's `-exec` or `-ok` giving the path found
-// (`{}`): the path may be "commit")
-const execFills = w => w.split(/\s+/u).some((t, k, all) => EXECS.has(t) && all.slice(k + 1).some(x => x.includes("{}")));
+// (`{}`) as its command, or as git's command word or an option, as execAt reads it: the path may be "commit")
+const execFills = w => w.split(/\s+/u).some((t, k, all) => execAt(all, k, t) !== null);
 const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
 const nameOf = w => w.split(/[\\/]/u).at(-1);
 const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
@@ -391,7 +391,7 @@ export function commitOf(text) {
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean);
-  const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i)));
+  const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
   if (!got.places.length && !hides) return null;
   return { named: got.named ?? (hides ? unsure : null), places: got.places };
 }

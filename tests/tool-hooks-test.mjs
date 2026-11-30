@@ -536,7 +536,8 @@ ok(["touch commit; find commit -maxdepth 0 -exec git {} -m x \\;", "find . -name
   "find . -exec git -c a.b={} commit \\;", "touch commit; find commit -exec git -C sub {} -m x \\;",
   'find "$D" -maxdepth 0 -exec git {} -m x \\;',
   "find $(echo commit) -maxdepth 0 -exec git {} -m x \\;"].every(c => /^-(?:exec|ok)$/u.test(commitOf(c)?.named ?? ""))
-  && /substitution/u.test(commitOf('find "$(echo commit)" -maxdepth 0 -ok git {} -m x \\;')?.named ?? "")
+  && ['find "$(echo commit)" -maxdepth 0 -ok git {} -m x \\;', 'find "$(cat l)" -maxdepth 0 -exec git {} -m x \\;', 'find "x$(cat l)" -exec git -C sub {} -m x \\;']
+    .every(c => /substitution/u.test(commitOf(c)?.named ?? "")) && !commits('find "$(date)" -exec grep y {} \\; ; echo hi')
   && ['F=$(echo commit); find "$F" -exec git {} -m x \\;', "fd commit -x git {} -m x", "fd commit --exec git", "fd commit -X git {/} -m x", "fdfind c --exec-batch git"]
     .every(c => /^(?:-exec|-x|--exec|-X|--exec-batch)$/u.test(commitOf(c)?.named ?? ""))
   && ["fd -e js -x git add", "fd x -x git add {}", "fd -x git status && git commit -m x", "sudo -X git {} commit -m x"].every(c => commitOf(c)?.named == null)
