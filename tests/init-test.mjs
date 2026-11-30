@@ -39,7 +39,7 @@ ok(throws(() => options(["--owner", "x", "--npm", "../out"])) && throws(() => op
 ok(options(["--owner", "x", "--nuget", "src\\"]).nuget === "src" && options(["--owner", "x", "--nuget", "."]).nuget === "." && options(["--owner", "x", "--npm", "web", "--nuget", "."]).packages === "web" && throws(() => options(["--owner", "x", "--nuget", "../out"])) && throws(() => options(["--owner", "x", "--nuget"])), "the NuGet folder is held to the same form, with the npm folder or without it");
 ok(options(["--owner", "x", "--name", "A fine project"]).name === "A fine project" && named("Bark & Bite (2nd), v1.0!") && named("Tr\u00e6na's tool") && named("x") && named("Snake: the game") && named("C# tools"), "a name is letters, digits and blanks, with the few marks a name uses");
 ok(named("\u0939\u093f\u0928\u094d\u0926\u0940") && named("Cafe\u0301") && options(["--owner", "x", "--name", "Cafe\u0301"]).name === "Caf\u00e9" && !named("\u0301x"), "a script written with marks on its letters is a name too, a letter and its accent are read as the one letter, and a mark alone begins no name");
-ok(filtered("filter.x.clean sh -c evil\nfilter.lfs.required true\nFILTER.Y.process run\nfilter.x.clean again\n").join() === "filter.x.clean,FILTER.Y.process" && filtered("").length === 0, "a project's own filters that run a command are found by name, and one that runs none is not");
+ok(filtered("local\0filter.x.clean\0local\0filter.lfs.required\0worktree\0filter.Y.process\0local\0filter.x.clean\0global\0filter.g.clean\0system\0filter.s.smudge\0local\0filter.k\u00a0x.smudge\0").join() === "filter.x.clean,filter.Y.process,filter.k\u00a0x.smudge" && filtered("").length === 0, "a project's own filters that run a command are found by name, whatever the name holds, and one that runs none, or one of the user's own settings, is not");
 for (const [what, bad] of [["a line break", "two\nlines"], ["a template's word", "{{pin}}"], ["a bar", "a | b"], ["blanks around it", " padded "], ["a blank at its end", "padded "], ["an @, which Claude Code reads as a file to take in", "Try @~/.ssh/id_rsa"], ["an @ at its start", "@AGENTS.md"], ["a tab", "a\tb"], ["a line separator", "a\u2028b"], ["a control character", "a\u0007b"], ["a backtick", "a`b"], ["an angle bracket", "a<b"], ["a dash at its start", "-x"], ["81 characters", "x".repeat(81)], ["nothing", ""]]) {
   ok(!named(bad) && throws(() => options(["--owner", "x", "--name", bad])), `a name with ${what} is refused`);
 }
@@ -607,6 +607,15 @@ git(wdir, "config", "--worktree", "filter.kit.clean", `${JSON.stringify(process.
 fs.writeFileSync(path.join(wdir, ".gitattributes"), "* filter=kit\n");
 const rw = run(wdir, script, "--owner", "x");
 ok(rw.status === 1 && rw.out.includes("filter.kit.clean") && !fs.existsSync(wran) && !fs.existsSync(path.join(wdir, "core-manifest.md")), "a filter in the worktree's own git settings is refused as one in .git/config is, and never runs", rw.out.slice(0, 300));
+// the same, with a name that holds a space of Unicode's
+const udir = path.join(tmp, "with-a-spaced-filter");
+fs.mkdirSync(udir);
+git(udir, "init", "-q", "-b", "main");
+const uran = path.join(tmp, "the-spaced-filter-ran");
+git(udir, "config", "--local", "filter.k\u00a0x.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(uran)}`);
+fs.writeFileSync(path.join(udir, ".gitattributes"), "* filter=k\u00a0x\n");
+const ru2 = run(udir, script, "--owner", "x");
+ok(ru2.status === 1 && ru2.out.includes("filter.k\u00a0x.clean") && !fs.existsSync(uran) && !fs.existsSync(path.join(udir, "core-manifest.md")), "a filter whose name holds a space of Unicode's is refused as any other is, and never runs", ru2.out.slice(0, 300));
 // a git that cannot read the settings the kit hands it, or whose read of the project's own settings fails, stops the
 // kit before it writes, never taken as a project with none (a stand-in git, a script, so not on Windows)
 if (process.platform !== "win32") {

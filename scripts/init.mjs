@@ -72,9 +72,15 @@ export const NAME = "at most 80 letters, digits and blanks, with . _ ' & , ( ) +
 export const named = text => /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._'&,()+!:#-]{0,79}$/u.test(text.normalize("NFC")) && !text.endsWith(" ");
 
 // The commands the project's own git settings would run on `git add`: its filters, read with what its settings
-// include, as names only. None is the usual case; the user's own settings, outside the project, are the user's.
-export function filtered(lines) {
-  return [...new Set(lines.split("\n").map(l => /^(filter\.[^\s]*\.(?:clean|smudge|process))(?:\s|$)/i.exec(l)?.[1]).filter(Boolean))];
+// include, as each setting's scope and name, each ended by NUL (`--show-scope --name-only --null`), so a name is
+// taken whole, whatever it holds, and matched by its two ends alone. Only the project's own scopes count (.git/config
+// and, where worktreeConfig is on, the worktree's file beside it); the user's own settings, outside the project, are
+// the user's. None is the usual case.
+export function filtered(read) {
+  const parts = read.split("\0");
+  const names = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) if ((parts[i] === "local" || parts[i] === "worktree") && /^filter\./iu.test(parts[i + 1]) && /\.(?:clean|smudge|process)$/iu.test(parts[i + 1])) names.push(parts[i + 1]);
+  return [...new Set(names)];
 }
 
 // The part of a path inside the project that is a link, if any, or null: nothing is written through one, since it may
@@ -159,12 +165,11 @@ function checkProject(o, here) {
   if (fs.realpathSync.native(here) === fs.realpathSync.native(ROOT)) fail("run it in the project, not in the core itself");
   o.name ??= path.basename(here).normalize("NFC");
   if (!named(o.name)) fail(`the folder's name does not serve as the project's (${NAME}): give --name`);
-  // (the project's own scopes: .git/config and, where worktreeConfig is on, the worktree's own file beside it)
-  const read = spawnSync("git", ["config", "--includes", "--show-scope", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
+  const read = spawnSync("git", ["config", "--includes", "--show-scope", "--name-only", "--null", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
   // (git ends with 1 where there is none; anything else is a read that failed, never taken as none)
   if (read.status !== 0 && read.status !== 1) fail(`git could not read the project's own settings (it ended with ${read.status ?? read.error?.code}): mend what it says, then run the kit again${read.stderr ? `: ${read.stderr.trim()}` : ""}`);
-  const filters = (read.status === 0 ? read.stdout : "").split("\n").flatMap(l => /^(?:local|worktree)\t(.*)$/su.exec(l)?.[1] ?? []).join("\n");
-  if (filtered(filters).length) fail(`the project's own git settings hold ${filtered(filters).join(", ")}, which would run a command when the kit adds its files: take it out of the repository's own git settings first (.git/config, or config.worktree beside it), or start from a fresh git init`);
+  const filters = filtered(read.status === 0 ? read.stdout : "");
+  if (filters.length) fail(`the project's own git settings hold ${filters.map(f => JSON.stringify(f)).join(", ")}, which would run a command when the kit adds its files: take it out of the repository's own git settings first (.git/config, or config.worktree beside it), or start from a fresh git init`);
 }
 
 // The commit of the core the project starts from: --at, or the clone's own HEAD.
