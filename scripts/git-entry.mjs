@@ -22,17 +22,20 @@ const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "
 const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"] };
 
 const looked = new Map();
-// (the repository's own settings, looked at with the same options and environment the call runs with)
-function look(leading, cwd, env) {
+// (the repository's own settings, looked at with the same options and environment the call runs with, and within the
+// caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
+// later call looks again; the time it took is taken from the call's)
+function look(leading, cwd, env, { timeout, killSignal } = {}) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, env.GIT_DIR ?? "", env.GIT_WORK_TREE ?? ""]);
-  if (!looked.has(key)) {
-    const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
-    const said = stopped(r, path.resolve(cwd ?? "."));
+  let said = looked.get(key);
+  if (said === undefined) {
+    const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], timeout, killSignal });
+    said = stopped(r, path.resolve(cwd ?? "."));
     // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen)
     if (said) console.error(`FAIL ${said}`);
-    looked.set(key, said);
+    if (r.error?.code !== "ETIMEDOUT") looked.set(key, said);
   }
-  if (looked.get(key)) throw Object.assign(new Error(looked.get(key)), { refused: true });
+  if (said) throw Object.assign(new Error(said), { refused: true });
 }
 
 // ["git", args, options]: the arguments with any of OFF's added after the command's name, and the options with the
@@ -46,8 +49,9 @@ export function gitCall(args = [], options = {}) {
   for (let j = 0; j < leading.length; j++) if (leading[j] === "-C") cwd = path.resolve(cwd ?? ".", leading[++j]);
   // (git's version reads no repository; git's settings read following no include run no program of theirs, the editor
   // gitEnv gives running nothing, and a look, which follows each include, would open a file that reading does not)
-  if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env);
-  return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...options, env }];
+  const at = Date.now(), timed = options.timeout > 0;
+  if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env, timed ? options : {});
+  return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...options, env, ...timed ? { timeout: Math.max(1, options.timeout - (Date.now() - at)) } : {} }];
 }
 
 export const gitExec = (args, options) => execFileSync(...gitCall(args, options));

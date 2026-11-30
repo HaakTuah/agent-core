@@ -159,6 +159,18 @@ git(clean, "config", "--unset", "filter.x.clean");
 git(clean, "config", "include.path", path.join(tmp, "inc"));
 const included = viaEntry(`try { e.gitExec(["-C", ".", "status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.message); }`, clean);
 ok(/alias\.x/u.test(included.stdout) && !/^ran/mu.test(included.stdout), "and so is one a file its settings include holds, read by git's own parser, wherever -C points git", included.stdout + included.stderr);
+// (a settings file that never ends, here a pipe no one writes, is read within the caller's time and refused at its end, not waited on)
+if (process.platform !== "win32") {
+  const pipe = path.join(tmp, "pipe"), stalls = path.join(tmp, "stalls");
+  spawnSync("mkfifo", [pipe]);
+  fs.mkdirSync(stalls);
+  git(stalls, "init", "-q");
+  // (written as text: git's own writing of it would read the pipe too)
+  fs.appendFileSync(path.join(stalls, ".git", "config"), `[include]\n\tpath = ${pipe}\n`);
+  const stalled = viaEntry(`for (let n = 0; n < 2; n++) try { e.gitExec(["status"], { stdio: "ignore", timeout: 300 }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, stalls);
+  ok(stalled.stdout.split("\n").filter(l => /^true .*ETIMEDOUT.*Mend: /u.test(l)).length === 2 && !/^ran/mu.test(stalled.stdout),
+    "a look at settings that do not end within the caller's time is refused at its end, and looked at again at the next call", stalled.stdout + stalled.stderr);
+}
 const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1]]))`, tmp);
 ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "x"], ["log", "--no-ext-diff", "--no-textconv", "-1"], ["hash-object", "--stdin-paths"]]),
   "a diff or log is given no program for a diff, after git's own options, and another command nothing", called.stdout + called.stderr);
