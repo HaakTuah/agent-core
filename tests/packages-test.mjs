@@ -106,13 +106,15 @@ const plainEnv = { ...env };
   const waitRun = () => spawnSync(process.execPath, [path.join(where, "scripts/week-wait.mjs")], { cwd: where, encoding: "utf8", env: { ...env, PACKAGES_BASE: "no-such-commit" } });
   const unlisted = waitRun();
   execFileSync("git", ["init", "-q"], { cwd: where });
-  execFileSync("git", ["add", ".packages", "scripts"], { cwd: where });
+  execFileSync("git", ["add", "scripts"], { cwd: where });
+  const none = waitRun();
+  execFileSync("git", ["add", ".packages"], { cwd: where });
   const untracked = waitRun();
   execFileSync("git", ["add", "tests"], { cwd: where });
   const run = waitRun();
   ok(run.status === 1 && mended(run.stdout) && /its field link/u.test(run.stdout) && untracked.status === 0 && / 2 lock files /u.test(untracked.stdout) && !/a-tool/u.test(untracked.stdout)
-    && unlisted.status === 1 && mended(unlisted.stdout) && /could not be listed/u.test(unlisted.stdout),
-  "the check, run as its step runs it, reads every lock file git tracks, one in a folder it names nowhere too, and exits 1 with its mend on the line it prints; where git lists nothing it fails, with its mend", `${run.status} ${run.stdout}${run.stderr} | ${untracked.status} ${untracked.stdout} | ${unlisted.status} ${unlisted.stdout}`);
+    && [unlisted, none].every(r => r.status === 1 && mended(r.stdout) && /read none/u.test(r.stdout)),
+  "the check, run as its step runs it, reads every lock file git tracks, one in a folder it names nowhere too, and exits 1 with its mend on the line it prints; where git cannot list or tracks no lock file it fails, with its mend", `${run.status} ${run.stdout}${run.stderr} | ${untracked.status} ${untracked.stdout} | ${unlisted.status} ${unlisted.stdout} | ${none.status} ${none.stdout}`);
   // (held on a lock written by hand: a version field kept while the address names another tarball, an entry with no
   // version, an address off the registry, and a young version, against answers made here)
   const day = 86400000, now = Date.parse("2026-11-18T00:00:00Z");
@@ -145,27 +147,41 @@ const plainEnv = { ...env };
     && (await tooYoung({ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a" } }, {}, ask, now + day)).length === 0,
     "and the week's wait reads the tarball the address names, never the version field alone, and fails an entry whose address names no version of npm's registry", results.map(r => r.join(" | ")).join(" || "));
   // (a package that bundles others, as npm's own does, and one built for some systems, as a linter's is: the fields npm
-  // writes from the registry's document held to it, and an entry it bundles held by its tarball, never asked itself,
-  // save where it names an address or integrity of its own or lies below no package that bundles; and the base's
-  // entries at a key, of every lock file read, each one that holds it the same)
+  // writes from the registry's document held to it; an entry marked as bundled asked of the registry by its folder and
+  // version, as npm fetches it where the bundling package's tarball does not hold it, its key and fields held as any
+  // entry's; and the base's entries at a key, of every lock file read, each one that holds it the same, and none
+  // inherited at a key named like a member every object has)
   const npmTgz = "https://registry.npmjs.org/npm/-/npm-11.20.0.tgz";
   const bundler = { version: "11.20.0", resolved: npmTgz, integrity: "sha512-n", bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"], optional: true };
-  const npmDocs = { npm: { time: { "11.20.0": "2026-09-01T00:00:00Z" }, versions: { "11.20.0": { dist: { tarball: npmTgz, integrity: "sha512-n" }, bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"] } } } };
-  const askNpm = async name => ({ status: 200, json: { name, ...(npmDocs[name] ?? {}) } });
+  const npmDocs = { npm: { time: { "11.20.0": "2026-09-01T00:00:00Z" }, versions: { "11.20.0": { dist: { tarball: npmTgz, integrity: "sha512-n" }, bundleDependencies: ["ms"], workspaces: ["docs"], os: ["linux"] } } },
+    ms: { time: { "2.1.3": "2026-09-01T00:00:00Z", "2.1.4": "2026-11-17T00:00:00Z" }, versions: { "2.1.3": { license: "MIT" }, "2.1.4": { license: "MIT" } } } };
+  const asked = new Set();
+  const askNpm = async name => { asked.add(name); return { status: 200, json: { name, ...(npmDocs[name] ?? {}) } }; };
   const inside = { version: "2.1.3", inBundle: true, license: "MIT", optional: true };
   const bundles = [
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": inside }, 0],
     [{ "node_modules/npm": { ...bundler, workspaces: ["other"] }, "node_modules/npm/node_modules/ms": inside }, /npm@11\.20\.0: its workspaces not the registry's/u],
     [{ "node_modules/npm": { ...bundler, os: ["darwin"] } }, /npm@11\.20\.0: its os not the registry's/u],
     [{ "node_modules/npm": { ...bundler, optional: "yes" } }, /its field optional/u],
-    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, resolved: "https://example.invalid/ms.tgz" } }, /node_modules\/npm\/node_modules\/ms: its field inBundle/u],
-    [{ "node_modules/npm": { ...bundler, bundleDependencies: [] }, "node_modules/npm/node_modules/ms": inside }, /its bundleDependencies not the registry's|its field inBundle/u],
-    [{ "node_modules/ms": inside }, /node_modules\/ms: its field inBundle/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, resolved: "https://example.invalid/ms.tgz" } }, /node_modules\/npm\/node_modules\/ms: its address names no package/u],
+    [{ "node_modules/npm": { ...bundler, bundleDependencies: [] }, "node_modules/npm/node_modules/ms": inside }, /its bundleDependencies not the registry's/u],
+    // (marked as bundled where no package bundles it, or one bundled but young, unknown to the registry, its fields not
+    // the registry's, its key off the folder form, a flag not true or no version: each fails as any other entry would)
+    [{ "node_modules/ms": inside }, 0],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "2.1.4" } }, /ms@2\.1\.4: published 2026-11-17/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/other": { ...inside } }, /other@2\.1\.3: the registry holds no such version/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, dependencies: { x: "https://example.invalid/x.tgz" } } }, /ms@2\.1\.3: its dependencies not the registry's/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/../../ms": inside }, /names no installed package's folder/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, optional: "x" } }, /ms: its field optional/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, inBundle: "x" } }, /ms: its field inBundle/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
   ];
   const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
   const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
-  ok(bundles.every(([, said], i) => (said === 0 ? bundleResults[i].length === 0 : bundleResults[i].length >= 1 && bundleResults[i].some(r => said.test(r)))) && twice.length === 0,
-    "and it holds a package that bundles others, or is built for some systems, to the registry's own document, an entry it bundles to its tarball, and an entry to any the base held at its key", bundleResults.map(r => r.join(" | ")).join(" || "));
+  const inherited = await tooYoung({ constructor: {}, toString: {} }, {}, ask, now);
+  ok(bundles.every(([, said], i) => (said === 0 ? bundleResults[i].length === 0 : bundleResults[i].length >= 1 && bundleResults[i].some(r => said.test(r)))) && asked.has("ms") && twice.length === 0
+    && inherited.length === 2 && inherited.every(r => /names no installed package's folder/u.test(r)),
+    "and it holds a package that bundles others, or is built for some systems, to the registry's own document, an entry marked as bundled to the registry's date and document of its folder's package at its version, and an entry to any the base held at its key, none inherited", `${bundleResults.map(r => r.join(" | ")).join(" || ")} | ${[...asked]} | ${inherited.join(" | ")}`);
 }
 
 // (where the lock file or the week's wait failed, nothing below installs or loads a package of it)
