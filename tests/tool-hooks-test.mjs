@@ -499,17 +499,17 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const built = commitOf("git {commit,-m,x}").named;
   const named = ["watch -n1 {git,commit,-m,x}", "strace -f {git,commit,-m,x}", "flock /tmp/l /usr/bin/gi[t] commit -m x", "find . -exec /usr/bin/gi[t] commit -m x {} +",
     "if /usr/bin/gi[t] commit -m x; then :; fi", "until {git,commit} -m x; do :; done", "while {git,commit} -m x", "elif {git,commit} -m x", "unbuffer $'gi\\x74' commit -m x",
-    "watch {f..h}it commit", "watch {a,{git,b}} commit", "watch {x,/usr/bin/git} commit", "watch g{i,o}t commit", "watch GI? commit", "watch *", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}",
+    "watch {f..h}it commit", "watch {a,{git,b}} commit", "watch {x,/usr/bin/git} commit", "watch g{i,o}t commit", "watch GI? commit", "watch *", "watch g?t.EXE commit", "watch git-co[m]mit -m x", "watch g[]i]t commit", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}",
     "if {a,b}; then :; fi", "elif {a,b}; then :; fi", "while {a,b}; do :; done", "until {a,b}; do :; done"];
-  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "npx prettier --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*"];
+  const none = ["timeout 120 node tests/*.mjs", "sudo -u root {a,b}", "node fmt.mjs --write {src,tests}", "ls *", "mkdir {a,b}", "watch gi\\* commit", "watch g[it", "watch {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}", "git add {git,x}", "/bin/ls *", "watch {gi}t*"];
   const wrong = [...named.filter(c => commitOf(c)?.named !== built), ...none.filter(c => commits(c))];
   ok(!wrong.length && commitOf("/usr/lib/git-core/git-commit -m x")?.named === null && commitOf('"C:\\Git\\bin\\GIT-COMMIT.EXE" -m x')?.named === null && !commits("C:\\Git\\bin\\git.exe commit")
     && commitOf('"C:\\Git\\bin\\git.exe" commit -m x')?.named === null,
     "a word the shell builds that could be git, after any command but one that only touches data, is named; git's own commit command and a Windows path are commits", wrong.join(" | "));
 }
-ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\nq'"
+ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
-  && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "c" && heard('"a\\\\b"') === "a\\b",
+  && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard('"a\\\\b"') === "a\\b",
   "the command is read as the shell reads its words too: quotes off, escapes read, a $'…' quote's codes decoded", "");
 {
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by

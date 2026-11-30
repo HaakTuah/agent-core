@@ -213,11 +213,11 @@ function couldBeGit(word) {
 function bracesOf(word) {
   let ways = [""];
   for (let k = 0; k < word.length; k++) {
-    const end = word[k] === "{" ? word.indexOf("}", k) : -1, inner = end < 0 ? null : word.slice(k + 1, end);
-    const alts = inner !== null && inner.includes(",") ? inner.split(",") : [inner === null ? word[k] : `{${inner}}`];
+    const end = word[k] === "{" ? word.indexOf("}", k) : -1, group = end > k && word.slice(k + 1, end).includes(",");
+    const alts = group ? word.slice(k + 1, end).split(",") : [word[k]];
     ways = ways.flatMap(w => alts.map(a => w + a));
     if (ways.length > 64) return null;
-    if (end >= 0) k = end;
+    if (group) k = end;
   }
   return ways;
 }
@@ -530,8 +530,9 @@ function decoded(text, k) {
     const m = form.exec(rest);
     if (m) return [fromCode(parseInt(m[1], base)), m[0].length + 1];
   }
-  if (rest[0] === "c" && rest.length > 1) return [String.fromCharCode(rest.charCodeAt(1) & 31), 3];
-  return [LETTERS[rest[0]] ?? rest[0] ?? "", 2];
+  if (rest[0] === "c" && rest.length > 1 && rest[1] !== "'") return [String.fromCharCode(rest.charCodeAt(1) & 31), 3];
+  const r = rest[0] ?? "";
+  return [LETTERS[r] ?? (/^[\\'"?]?$/u.test(r) ? r : `\\${r}`), 2];
 }
 // (what the character at k writes inside a quote, how many it takes, and the quote it leaves open)
 function inQuote(text, k, quote) {
