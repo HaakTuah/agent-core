@@ -56,7 +56,9 @@ export const runs = /^(GIT_(EXEC_PATH|SSH|SSH_COMMAND|ASKPASS|EXTERNAL_DIFF|PAGE
 // for git to run. A key is matched as git prints it, its section and name in lower case. Those a project's checkout
 // commonly holds are here (git's own, a host's checkout, an editor's, a hooks manager's, large-file storage's); the
 // fsmonitor and hooks settings are allowed since SAFE's, given after, stand over them, and an include is allowed since
-// the settings it brings in are read and held to the same list. Anything else is refused (refusedSettings).
+// the settings it brings in are read and held to the same list, where it holds whatever branch is out or remote is set
+// (plain, or on the repository's folder), so what was read is what git reads later in the same folder. Anything else is
+// refused (refusedSettings).
 export const ALLOWED = [
   /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|checkstat|trustctime|longpaths|protectntfs|protecthfs|untrackedcache|splitindex|commitgraph|multipackindex|preloadindex|abbrev|compression|loosecompression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|sharedrepository|warnambiguousrefs|worktree|excludesfile|attributesfile|fsmonitor|hookspath)$/,
   /^extensions\.[a-z]+$/,
@@ -70,7 +72,7 @@ export const ALLOWED = [
   /^http\.(.+\.)?extraheader$/, /^http\.(postbuffer|version|lowspeedlimit|lowspeedtime|maxrequests)$/,
   /^url\..+\.(insteadof|pushinsteadof)$/, /^safe\.(barerepository|directory)$/, /^credential\.interactive$/,
   /^lfs\.(repositoryformatversion|url)$/, /^lfs\..+\.(access|locksverify)$/,
-  /^include(if\..+)?\.path$/,
+  /^include\.path$/, /^includeif\.gitdir(\/i)?:.+\.path$/,
 ];
 export const allowed = key => ALLOWED.some(re => re.test(key.toLowerCase()));
 

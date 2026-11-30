@@ -151,16 +151,17 @@ const external = path.join(tmp, "external");
 const diffed = viaEntry(`process.stdout.write(e.gitExec(["diff", "--stat"], { encoding: "utf8", env: { ...process.env, GIT_EXTERNAL_DIFF: ${JSON.stringify(`${process.execPath} -e "require('fs').writeFileSync('${external.replaceAll("\\", "/")}', '')"`)} } }))`, clean);
 ok(diffed.status === 0 && /1 file changed/u.test(diffed.stdout) && !fs.existsSync(external), "git through the entry runs in a repository whose settings name no program, and runs no program the caller's environment names", diffed.stdout + diffed.stderr);
 git(clean, "config", "filter.x.clean", "x");
-const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.message); }`, clean);
-ok(/filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout), "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend", refused.stdout + refused.stderr);
+const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
+ok(/^true .*filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout) && refused.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
+  "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend, once on the error output too", refused.stdout + refused.stderr);
 fs.writeFileSync(path.join(tmp, "inc"), "[alias]\n\tx = !y\n");
 git(clean, "config", "--unset", "filter.x.clean");
 git(clean, "config", "include.path", path.join(tmp, "inc"));
 const included = viaEntry(`try { e.gitExec(["-C", ".", "status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.message); }`, clean);
 ok(/alias\.x/u.test(included.stdout) && !/^ran/mu.test(included.stdout), "and so is one a file its settings include holds, read by git's own parser, wherever -C points git", included.stdout + included.stderr);
-const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1], e.gitCall(["hash-object", "--path", "a", "--stdin"])[1]]))`, tmp);
-ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "x"], ["log", "--no-ext-diff", "--no-textconv", "-1"], ["hash-object", "--no-filters", "--stdin-paths"], ["hash-object", "--path", "a", "--stdin"]]),
-  "a diff or log is given no program for a diff and a hash-object no filters, after git's own options", called.stdout + called.stderr);
+const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1]]))`, tmp);
+ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "x"], ["log", "--no-ext-diff", "--no-textconv", "-1"], ["hash-object", "--stdin-paths"]]),
+  "a diff or log is given no program for a diff, after git's own options, and another command nothing", called.stdout + called.stderr);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

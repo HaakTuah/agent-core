@@ -129,7 +129,7 @@ export const copyAmong = (tracked, root = ".") =>
  *  project's own, never less. */
 export function trackedOf(root = ".") {
   try {
-    return gitExec(["--no-optional-locks", ...SAFE, "-c", "core.hooksPath=/dev/null", "ls-files", "-z", "--", MANIFEST, OWN], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
+    return gitExec(["--no-optional-locks", ...SAFE, "ls-files", "-z", "--", MANIFEST, OWN], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
   } catch { return [MANIFEST, OWN].filter(f => fs.existsSync(path.join(root, f))); }
 }
 /** The copy's folder, or null, at the checkout `root`, for the scripts that read what runs with power or gate a merge

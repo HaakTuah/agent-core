@@ -31,7 +31,7 @@ import { ownText, readOwn } from "./own-read.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { SAFE as GIT_SAFE, guardProcess } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
@@ -39,7 +39,6 @@ export const LONGEST = 60; // seconds: a test slower as it stands (a whole upgra
 // The time a test may take with a fault in, in seconds, from the time it took as it stands: past it, the fault is caught.
 export const limitOf = took => Math.max(10, Math.ceil(3 * took + 5));
 // (git's settings that run a command by themselves, off: no hook runs as a working copy is checked out)
-const SAFE = [...GIT_SAFE, "-c", `core.hooksPath=${os.devNull}`];
 const git = (args, cwd = ".") => gitExec([...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const OPERATORS = { "===": "!==", "!==": "===", "==": "!=", "!=": "==", "<=": "<", ">=": ">", "&&": "||", "||": "&&" };
 const SINGLE = { "<": "<=", ">": ">=" };
