@@ -5,7 +5,7 @@
 // due (pruning.mjs, beside this file; #303), which rules each role cited in
 // the month before (cited.mjs, beside this file), what the look keeps open past a week, and the step that files a check
 // for each rule the reviews found twice and the step that adds the rounds of review the pull requests took (#477), both
-// read by review-record.mjs, and the step that adds the merge line's measure (merge-line.mjs, beside this file; #702). In a project it ends with its counts for the core,
+// read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
 // release not done, and of the pull requests merged the month before, how many were the core's upkeep (core-cost.mjs,
 // beside this file, sorts them). In the core it says that a session adds the projects' part, which --projects prints:
@@ -152,7 +152,9 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
   if (core) lines.push("", "**The projects that take the core**",
     "- Not read by GitHub's job, whose token reaches this repository alone. A session where gh answers for the owner's account runs `node scripts/state-report.mjs --projects` and adds what it prints here as a note; where its tool cannot reach a project, a session started in that project reads it and passes back counts and conclusions alone.",
     "", "**The security-review status against the host's record**",
-    "- Not read by GitHub's job, whose token may not read the collaborators. A session where gh answers for the owner's account runs `node scripts/security-review-record.mjs`, commits what it records in a pull request of its own, and files each difference it prints as a bug (#626).");
+    "- Not read by GitHub's job, whose token may not read the collaborators. A session where gh answers for the owner's account runs `node scripts/security-review-record.mjs`, commits what it records in a pull request of its own, and files each difference it prints as a bug (#626).",
+    "", "**The evidence page**",
+    "- Not written by GitHub's job, whose token may not read what its scripts read. A session where gh answers for the owner's account, in a full clone, runs `node scripts/evidence.mjs --write` and commits `EVIDENCE.md` in a pull request of its own (#1114).");
   lines.push("", "**What the reviews found twice**",
     `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice" that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/reviews.md\`, point 8, says.`,
     "", "**The rounds of review**",

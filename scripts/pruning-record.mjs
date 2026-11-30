@@ -48,6 +48,20 @@ export function said({ month, record = readRecord() }) {
   return [`- Not due: ${d.why}, or sooner where the session that takes a report runs on a newer generation of model than the last pruning's (\`node scripts/pruning.mjs --due --model <its id>\`).`];
 }
 
+// The effect of the rules each pruning took out (#1114): for each recorded pruning after the first, the rules the one
+// before it counted (its "cited", which holds every rule that stood then) that it no longer counts, and each outcome's
+// direct measure over its span beside the span before. A rule renamed reads as taken out; the counts say what moved
+// while the rules were gone, never that their going moved it.
+export function effect(record) {
+  const done = ordered(record).filter(x => x.recorded);
+  if (done.length < 2) return [`- No rule pruned to read the effect of: ${done.length ? `one pruning recorded (${done[0].at}), and the effect is read from the second on` : "no pruning is recorded yet"} (\`${RECORD}\`).`];
+  return done.slice(1).map((b, i) => {
+    const a = done[i], gone = Object.keys(a.cited ?? {}).filter(k => !Object.hasOwn(b.cited ?? {}, k));
+    const moved = DIRECT.map(m => `${m.label}: ${a.direct?.[m.key] ?? "not read"}, then ${b.direct?.[m.key] ?? "not read"}`).join("; ");
+    return `- The pruning of ${b.at}, against ${a.at}: ${gone.length ? `taken out between them, ${gone.join("; ")}` : "no rule taken out between them"}. The outcomes' direct counts, the span before it beside its own: ${moved}.`;
+  });
+}
+
 // The pruning in progress: the newest whose counts are not yet recorded, made, dated today, where there is none; so a
 // pruning whose cases run past midnight stays one.
 export function open(record, model, at = new Date().toISOString().slice(0, 10)) {

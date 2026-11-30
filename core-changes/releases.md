@@ -2,7 +2,7 @@
 
 Read in the core by whoever builds a release, its trial or a check of either, or takes the core's review or state
 report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `trial-*`, `daily-try*`, `toolchain.mjs`,
-`state-report.mjs` and `core-cost.mjs`.
+`state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
 - **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
   "How a project takes the core", point 1), so one is cut when the owner says the core as it stands may be handed on,
@@ -148,3 +148,17 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   conclusions are carried, nothing of its code or its discussions. It does not mean a project that is merely public is
   read for the report, though a task may read it (`roles/shared/how-to-work.md`). Reason: the owner wants to see how the
   core works in other projects, and only those that hold use to read.
+- **The core's evidence stands on a public page** (#1114). By default each month the session that takes the core's
+  state report, where gh answers for the owner's account, writes `EVIDENCE.md` again with `node scripts/evidence.mjs
+  --write`, in a full clone, and commits it in a pull request of its own: the staged cases' pass rates by agent tool
+  (`scripts/staged-rates.mjs`), what the reviews found, the rounds they took and the bugs that reached `main` all the
+  same (`scripts/review-record.mjs`), what a merged pull request cost (`scripts/core-cost.mjs`), the effect of each
+  rule pruned (`scripts/pruning.mjs --effect`) and the trials' results (`scripts/builder-trial.mjs`, #767; #1052's
+  once a script reads them), each under the command that printed it and the day it ran, so anyone can run it again.
+  Nothing changes it. The trigger is the monthly state report, whose step names it. It does not mean the page chooses
+  among the numbers: each stands as its script printed it, one that got worse as plainly as one that got better, and
+  a script that failed with its failure; nor that a project writes one. Reason: no public project for agent-built
+  development shows numbers for its effect, and the core had them and kept them inside. Held by `node
+  scripts/evidence.mjs --check`, which `tests/evidence-test.mjs` runs on the page as it stands, failing a line outside
+  a script's output that is not the page's fixed text; that the session writes it each month, by the state report's
+  step.
