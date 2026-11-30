@@ -6,14 +6,13 @@ file*, changes their order, names a milestone or starts builders on them, as the
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
   document of a new project, or of a feature to be built across milestones, the session that writes the *progress
   file* turns it into the queue in these steps, in order:
-  1. the *purpose page*, drawn from the outline: who uses it, what it does and what it is not (for a game, the
-     manifest's row may name its *game page*, which then holds these parts too);
+  1. the *purpose page*, drawn from the outline: who uses it, what it does and what it is not;
   2. on that page, what is not known: the outline's open questions, its contradictions and its riskiest guesses; the
      questions go to the owner once, in one batch ("Questions before a larger feature", `tasks/done-when.md`), and each
      of the rest is taken as a reading and said there;
   3. a record for each choice that is hard to undo, the stack first (`tasks/choices.md`);
   4. the systems named (`tasks/code-shape.md`), the first to be built the rules with no screen;
-  5. the milestones named ("Milestones, named in order"), each an issue, listed in order on the page, the thinnest
+  5. the milestones named ("Milestones, named in order"), each an issue, listed in order on the *purpose page*, the thinnest
      whole first and each later one in a line or two;
   6. a trial at the front of the queue for each risky guess ("Finding out is a task of its own");
   7. the first milestone alone cut into tasks under its heading, each an issue with its "Done when" lines
@@ -30,8 +29,8 @@ file*, changes their order, names a milestone or starts builders on them, as the
   or less. Reason: the pieces stood in the core and nothing chained them, so a builder meeting an outline decided alone
   what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
   the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
-  and the design check run on that pull request: it fails where the page is missing or lacks a part, a milestone it
-  lists names no issue, the *progress file* holds a milestone the page does not list or more than one, or a task of
+  and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a milestone it
+  lists names no issue, the *progress file* holds a milestone that page does not list or more than one, or a task of
   the first milestone has no "Done when" lines in their form; the design check's reading, by its brief.
 - **Milestones, named in order.** By default whoever writes the *progress file* (the orchestrator or the design session)
   names the project's milestones, each an issue of its own that says the state the owner can use and try there and what
