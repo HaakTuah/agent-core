@@ -69,6 +69,12 @@ console.error(\`FAIL: \${planted[0]}\`);
     ok(lines.filter(l => l.startsWith("FAIL: ")).length === 4, `under ${what}, the failure that shows only a project's text is in the log, and has no field`, r.stderr);
     ok(!lines.some(l => /[0-9a-f]{32}/u.test(l)), `under ${what}, no mark reaches the log`, r.stderr);
   }
+  // (a stream that is a file the printer hands to the program as its own, and reads nothing there)
+  const file = path.join(at, "errors.txt"), fd = fs.openSync(file, "w");
+  try { spawnSync(process.execPath, [printer, process.execPath, check], { stdio: ["ignore", "pipe", fd], env: { ...process.env, CORE_PRINTER_MARK: "" } }); } finally { fs.closeSync(fd); }
+  const written = fs.readFileSync(file, "utf8");
+  ok(!/[0-9a-f]{32}/u.test(written) && written.includes("is not listed. Mend: list it in the config\n"),
+    "where the printer's errors are a file, the program writes there as it would with no printer: no mark", written);
 }
 
 // mendOf reads the field under a mark, never the words

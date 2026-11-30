@@ -3,8 +3,8 @@
 // says a mend with the tag `own` (own`FAIL ${asShown(x)} is not listed. Mend: list it in y`): the tag alone knows which
 // parts of the text are the check's own words and which are a value put in, so it records the mend from its own last
 // literal "Mend: " to the text's end, and returns the text as a plain template would. Under the printer, which gives
-// its program a mark of its own each run (MARK, printer.mjs), each line the program writes to its output or its errors
-// that ends with a mend so recorded has that mend written between two marks ("<mark>Mend: <the mend><mark>"), and the
+// its program a mark of its own each run (MARK, printer.mjs), each line the program writes to its output or its errors,
+// where the printer reads them (no file it hands the program as its own), that ends with a mend so recorded has that mend written between two marks ("<mark>Mend: <the mend><mark>"), and the
 // printer takes it apart: in a step's log the line shows "Mend: " as written, and the mend stands apart, as a field
 // (printer.mjs, "Mend" annotations and the file CORE_MENDS names). A project's text the line shows, whatever it holds,
 // is never between the marks, since no text holds a mark it was not told and no value put into a template is the tag's
@@ -14,6 +14,7 @@
 //
 //   import { own } from "./own-mend.mjs";
 //   console.error(own`FAIL ${asShown(file)} is not listed. Mend: list it in .github/copies.json`);
+import fs from "node:fs";
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
 // with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own.
@@ -74,10 +75,14 @@ export function fields(line, mark) {
   return { mends, text: text + rest };
 }
 
-// Under the printer, each line this process writes to its output or its errors goes as marked() writes it.
+// Under the printer, each line this process writes to its output or its errors goes as marked() writes it, save to a
+// stream that is a file: the printer hands a file to its program as the program's own and reads nothing written there,
+// so no mark is taken off it, and the line goes as written.
+const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
 const mark = markOf();
 if (mark) {
   for (const stream of [process.stdout, process.stderr]) {
+    if (isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
     stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
       ? String(chunk).split("\n").map(l => marked(l, mark)).join("\n") : chunk, ...rest);
