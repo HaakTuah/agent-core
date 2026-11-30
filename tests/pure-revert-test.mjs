@@ -3,8 +3,8 @@
 // each way a head can carry more, or another revert, is refused for the reason it means: a head not shown to come from
 // the repository, a change beside the revert, a revert of an older merge, a head of two commits, a head on an older
 // main, a revert of a commit with no parent. A merge of two parents is reverted to its first. A clone whose own settings
-// name a program for git is refused, git started through scripts/git-entry.mjs alone. The script run by itself outside a
-// clone refuses too. Git and Node's own modules; no call reaches the network.
+// name a program for git is refused, git started through scripts/git-entry.mjs alone, its refusal and mend the reason
+// given. The script run by itself outside a clone refuses too. Git and Node's own modules; no call reaches the network.
 //
 //   node tests/pure-revert-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -24,6 +24,7 @@ const put = (file, text) => fs.writeFileSync(path.join(dir, file), text);
 const commit = (msg) => { git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", msg); return git("rev-parse", "HEAD"); };
 const OWN = { own: true, repo: "sample/repo" };
 const prove = (head, main, own = OWN) => proveRevert({ cwd: dir, head, main, own });
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "pure-revert.mjs");
 
 git("init", "-q", "-b", "main");
 put("a.txt", "one\n");
@@ -86,14 +87,18 @@ ok(unmerged.pure === true && unmerged.before === main, "the revert of a merge of
 
 ok(prove("main", merged).pure === false, "a head given by a name, not a whole SHA, is refused");
 
-// git is started through the guarded entry (#1845): in a clone of its own the same revert is pure, and in a clone
-// whose own settings name a program for git to run it is refused, git never started there
+// git is started through the guarded entry: in a clone of its own the same revert is pure, and in a clone whose own
+// settings name a program for git to run, the entry refuses to start git there, and its refusal, with the mend, is the
+// reason given, by the proof and by the script run there
 const cloned = (name) => { const at = path.join(path.dirname(dir), `${path.basename(dir)}-${name}`); execFileSync("git", ["clone", "-q", "--no-checkout", dir, at], { env, stdio: "ignore" }); return at; };
 const plain = cloned("plain"), hostile = cloned("hostile");
 ok(proveRevert({ cwd: plain, head: revert, main, own: OWN }).pure === true, "in a clone with no setting of its own beyond the allowed, the revert is pure");
 execFileSync("git", ["config", "filter.x.clean", "false"], { cwd: hostile, env });
+const refusal = /^git was not started in .*filter\.x\.clean.*Mend: /u;
 const refused = proveRevert({ cwd: hostile, head: revert, main, own: OWN });
-ok(refused.pure === false && /not one commit/u.test(refused.why ?? ""), "in a clone whose own settings name a program for git, the same revert is refused, git never started there", JSON.stringify(refused));
+ok(refused.pure === false && refusal.test(refused.why ?? ""), "in a clone whose own settings name a program for git, the same revert is refused, the entry's refusal its reason", JSON.stringify(refused));
+const inHostile = spawnSync(process.execPath, [script], { cwd: hostile, env, encoding: "utf8" });
+ok(inHostile.status === 1 && /^ {2}NOT PURE git was not started in .*filter\.x\.clean.*Mend: /mu.test(inHostile.stdout), "run there, the script says the entry's refusal and its mend, and exits 1", `${inHostile.status} ${inHostile.stdout}${inHostile.stderr}`);
 for (const at of [plain, hostile]) fs.rmSync(at, { recursive: true, force: true });
 
 // main moves after the proof: the revert proved on the older main is no longer pure, and the push to main sets its
@@ -110,7 +115,6 @@ ok(staleRevert([st("success", "the review ran"), st("success", "x", "code-review
 
 // the script run by itself, outside any clone, refuses and exits 1
 const outside = fs.mkdtempSync(path.join(path.dirname(dir), "pure-revert-outside-"));
-const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "pure-revert.mjs");
 const run = spawnSync(process.execPath, [script], { cwd: outside, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(outside) }, encoding: "utf8" });
 ok(run.status === 1 && /not a pure revert/u.test(run.stdout), "run outside a clone, the script refuses and exits 1", `${run.status} ${run.stdout}${run.stderr}`);
 const unread = spawnSync(process.execPath, [script, "--stale"], { input: "not json", encoding: "utf8" });
