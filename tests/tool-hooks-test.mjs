@@ -527,9 +527,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     && !commits("echo `git`; echo commit") && !commits("echo `env $G x`; echo commit"),
     "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
 }
-ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status"].every(c => /`xargs` or `parallel`/u.test(commitOf(c)?.named ?? ""))
-  && !commits("ls | xargs -n1 git -C sub add") && !commits("parallel git status ::: a"),
-  "a git given its command by xargs or parallel is named; one with a command of its own is read as any git", "");
+ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
+  "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
+  "parallel git {} -m x ::: commit", "parallel git status ::: a"].every(c => /`xargs` or `parallel`/u.test(commitOf(c)?.named ?? ""))
+  && !commits("ls | xargs -n1 git -C sub add") && !commits("ls | xargs -0 -n1 git add"),
+  "a git that xargs or parallel may give its command is named; one with a command of its own after an xargs with no replace string is read as any git", "");
 ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "git commit -m ghp_xAB\x01\n\\q'" && heard(`git commit -m $'\\c' -m "AK""IA"`) === "git commit -m \\c -m AKIA"
   && heard(`a\\ b 'c\\d' "e\\"f\\g" $"h\\$"`) === 'a b c\\d e"f\\g h$' && heard("x\\\ny") === "xy" && heard("$'\\U110000z'") === "z" && heard("'abc") === "abc" && heard("a\\") === "a"
   && heard("$'\\U0010FFFF\\x414\\u00414'") === "\u{10FFFF}A4A4" && heard("$'\\c") === "\\c" && heard("$'a\\") === "a" && heard("$'\\c\\\\' -m AK\"\"IA") === "\x1c -m AKIA" && heard('"a\\\\b"') === "a\\b",

@@ -209,7 +209,7 @@ function builtIn(words, from, to) {
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
 const BUILT = "a command, git's own command word or option, or a folder a move takes, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
-const FED = "a git given its command by `xargs` or `parallel`";
+const FED = "a git that `xargs` or `parallel` may give its command";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
@@ -294,10 +294,18 @@ function gitAt(words, i, got) {
   if (opts.next === undefined && words.open) got.named ??= OPEN;
   else if (opts.built) got.named ??= BUILT;
   else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
-  else if (/^(?::{3,4})?$/u.test(opts.next ?? "") && words.slice(0, i).some(w => FEEDS.has(nameOf(w)))) got.named ??= FED;
+  else if (fedAt(words, i, opts.next)) got.named ??= FED;
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
+}
+// (whether `xargs` or `parallel` before a git gives it its command: where git has none of its own, or `parallel`, or an
+// `xargs` with a replace string (`-I`, `-i`, `-J`, `--replace`), may put any word there)
+function fedAt(words, i, next) {
+  const f = words.slice(0, i).findLastIndex(w => FEEDS.has(nameOf(w)));
+  if (f < 0) return false;
+  const replaces = nameOf(words[f]) === "parallel" || words.slice(f + 1, i).some(w => /^(?:-[\w]*[IiJ]|--replace)/u.test(w));
+  return replaces || /^(?::{3,4})?$/u.test(next ?? "");
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
 // the command's length)
