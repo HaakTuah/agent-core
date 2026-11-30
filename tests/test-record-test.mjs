@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { alone, fromJobs, fromJunit, record, saysWhatItGuards, stepsOf, table } from "../scripts/test-record.mjs";
+import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -123,6 +124,21 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
   const secret = ["made", "up", String(process.pid)].join("-"), at = `https://someone:${secret}@example.invalid/shape.json`;
   r = run([at]);
   ok(r.status === 1 && mended(r.out) && !r.out.includes(secret), "refused, with its mend: a config named by an address that holds a sign-in, the sign-in never printed", r.out);
+}
+
+// ---- the core's own repository read as the core, whatever core-manifest.md stands at its root (#1475; core-itself-test.mjs) ----
+{
+  const own = (name, files) => checkout(tmp, `${name}-own`, { ...OWN_SCRIPT, ...files }, { commit: true }), copy = (name, files) => checkout(tmp, `${name}-copy`, files, { commit: true });
+  const read = d => { const r = spawnSync(process.execPath, [script], { cwd: d, encoding: "utf8" }); return `${r.stdout}${r.stderr}`; };
+  // the shape check's config, as AGENTS.md or the manifest names it
+  const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`checks/other.json\` |\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n" };
+  const a = read(own("rows", rows)), b = read(copy("rows", rows));
+  ok(/\.github\/shape\.json/u.test(a) && !/checks\/other\.json/u.test(a) && /checks\/other\.json/u.test(b), "the core's own repository's shape check is read from AGENTS.md, whatever manifest stands at its root, and a project's from its manifest", a + b);
+  // the tests said to guard a stated rule: the manifest at the core's own root is no rule file there
+  const files = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`.github/shape.json\` |\nThe rule that tests/a-test.mjs guards.\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n",
+    ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
+  const guards = d => /it guards a stated rule/u.test(read(d));
+  ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "a manifest at the core's own root is no rule file a test is said to guard, and a project's is");
 }
 
 console.log(`${count - failed} of ${count} passed`);

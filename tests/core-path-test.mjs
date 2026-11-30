@@ -202,7 +202,7 @@ ok(atCopy("refs/remotes/origin/main:vendor/core/a core/b", "vendor/core/") === "
     return spawnSync(process.execPath, [path.join(root, "scripts/select.mjs")], { cwd: dir, encoding: "utf8", env: { ...process.env, SELECT_BASE: "HEAD^1" } }).stdout;
   };
   const ownSel = changed("select-own"), projectSel = changed("select-copy");
-  ok(!/can run the copy of the core/u.test(ownSel) && /can run the copy of the core \(lib\/notes\.txt\)/u.test(projectSel),
+  ok(!/can run the copy of the core/u.test(ownSel) && /lib\/notes\.txt is no code the readers follow/u.test(ownSel) && /can run the copy of the core \(lib\/notes\.txt\)/u.test(projectSel),
     "  and reads a change under that folder as one to a project's copy only, never in the core's own repository", ownSel + projectSel);
 }
 

@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { copyOf } from "./core-path.mjs";
+import { copyAside, underCopy } from "./core-path.mjs";
 import { inProject, leadsOut, oneLine, parseBounded } from "./guards.mjs";
 import { counts, holderOf } from "./holder-form.mjs";
 import { FLOOR, linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
@@ -37,8 +37,8 @@ function ownRuleFiles(root) {
   // (carrying where a path leads and the links on its way, as the checks' readers do, so that a tool's folder that is a
   // link is listed where it leads: rule-files.mjs, linksIn)
   const read = Object.assign(f => (inProject(f) ? ownText(path.join(root, f), { root }) : null), linksIn(root));
-  // (the core's copy where the manifest places it, core/ by default: its rules are the core's, never the project's)
-  const copy = copyOf(root), mine = f => !`${path.posix.normalize(f)}/`.startsWith(copy) && read(f) !== null;
+  // (the core's copy where the manifest places it, core/ by default, none in the core's own repository: its rules are the core's, never the project's)
+  const copy = copyAside(root), mine = f => !underCopy(`${path.posix.normalize(f)}/`, copy) && read(f) !== null;
   const list = dir => { try { return execFileSync("git", ["-C", root, "ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return []; } };
   const pulled = ["AGENTS.md", "CLAUDE.md"].flatMap(f => [...(read(f) ?? "").matchAll(/^@(\S+\.md)[ \t]*\r?$/gmu)].map(m => path.posix.normalize(m[1])));
   let listed;
