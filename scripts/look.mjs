@@ -68,6 +68,7 @@ import { report as outcomesReport } from "./outcomes-read.mjs";
 import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { coreItself } from "./core-path.mjs";
+import { bothSignals } from "./core-both.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
 import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
@@ -242,6 +243,8 @@ function main(args) {
   if (!options) return 1;
   const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
   if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository"); return 1; }
+  const both = bothSignals();
+  if (both) { console.error(both); return 1; }
   const { manifest, refused } = manifestHere();
   if (refused) { console.error(refused); return 1; }
   const ctx = settingOf(options, manifest);

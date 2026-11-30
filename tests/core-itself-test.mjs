@@ -13,6 +13,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 import { heldPackages } from "../scripts/held.mjs";
 import { run as lookupRun } from "../scripts/lookup.mjs";
 import { manifestHere } from "../scripts/look.mjs";
+import { bothSignals } from "../scripts/core-both.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
 import { main as mergeLine } from "../scripts/merge-line.mjs";
 import { main as runnersMain } from "../scripts/runners.mjs";
@@ -77,6 +78,13 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
   const here = dir => manifestHere(dir);
   ok(here(core("look", files)).manifest === null && here(project("look", files)).manifest === files["core-manifest.md"] && here(checkout(tmp, "look-none", { "AGENTS.md": "# P\n" }, { commit: true })).manifest === null,
     "look.mjs reads no manifest in the core's own repository, a project's from its root, and none where neither stands", JSON.stringify([here(core("look", files)), here(project("look", files))]));
+}
+
+// a repository that tracks the core's own script and a manifest with a "Core:" line is said to be both, not read as the core in silence (#1843)
+{
+  const both = checkout(tmp, "both", { ...OWN_SCRIPT, "core-manifest.md": copied("lib/"), "AGENTS.md": "# P\n" }, { commit: true });
+  ok(/^FAIL: .*scripts\/core-path\.mjs.*Mend: /u.test(bothSignals(both) ?? "") && bothSignals(core("both-a", rows)) !== null && bothSignals(project("both-b", rows)) === null && bothSignals(core("both-c", { "AGENTS.md": "# P\n" })) === null && bothSignals(core("both-d", { "core-manifest.md": "# no line\n" })) === null,
+    "a repository that tracks both the core's own script and a manifest with a Core: line fails with its mend; one that tracks either alone, or a manifest with no such line, does not", String(bothSignals(both)));
 }
 
 done("the core's own repository read as the core");

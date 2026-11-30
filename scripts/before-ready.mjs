@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -134,6 +135,8 @@ function checks({ tree, scratch, project, body, env }) {
 export function main(args) {
   const { body, created, baseName } = given(args);
   const { top, name, base, head } = commits(baseName);
+  const both = bothSignals(top);
+  if (both) { console.error(both); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
   try {
