@@ -8,9 +8,10 @@
 //   where its counts fall by as much in others (a move or a split, #1755); a rule's total below the baseline's passes, saying that the baseline stands above what is left
 //   (#1772), and `--write` lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
 //   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
-// - what would hide a finding from the count fails or is read off (#1756): a comment in a file it reads that turns a rule
-//   off fails, naming each and its mend, and the ignore files are read off (oxlint's --no-ignore); a nested config is
-//   not loaded where -c names one (tried on oxlint 1.93.0);
+// - what would hide a finding from the count fails (#1756): a comment in a file it reads that turns a rule off, naming
+//   each and its mend; and a file left unread, oxlint reading fewer files under the paths than the walk finds, since
+//   an ignore file (.gitignore, which oxlint 1.93.0 reads even with --no-ignore, .ignore, .eslintignore) or a config's
+//   ignorePatterns hides a file's findings whole; a nested config is not loaded where -c names one (tried on 1.93.0);
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
 //   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
 //   linter did not run and passes, since "nothing locks a project" (core-changes/projects.md).
@@ -104,12 +105,14 @@ function configOf(root, file) {
   return c;
 }
 
-/** The comments that turn a rule off in the files oxlint reads under the config's paths, from the project's root, as
- *  [{ file, line }]: each path with "/" between its parts; links followed as oxlint follows them, each folder once; a
+/** The files oxlint reads under the config's paths, from the project's root, and the comments in them that turn a rule
+ *  off, as { files: their count, hits: [{ file, line }] }: each path with "/" between its parts; links followed as
+ *  oxlint follows them, each folder once; a
  *  Failed where such a file is not read (own-read.mjs: a link out of the project, past the bound), since a comment
  *  there could hide a finding unseen. */
 export function directives(root, c) {
   const hits = [], seenDirs = new Set();
+  let files = 0;
   const walk = rel => {
     const at = path.resolve(root, rel);
     let stat;
@@ -120,13 +123,14 @@ export function directives(root, c) {
       seenDirs.add(real);
       for (const name of fs.readdirSync(at).sort()) walk(path.posix.join(rel, name));
     } else if (stat.isFile() && CODE.test(rel)) {
+      files++;
       let text;
       try { text = readOwn(at, { root }); } catch (e) { if (e.code === "ENOENT") return; fail(e.message); }
       text.split("\n").forEach((line, i) => { if (DIRECTIVE.test(line)) hits.push({ file: rel, line: i + 1 }); });
     }
   };
   for (const p of c.paths) walk(p.replace(/\\/gu, "/"));
-  return hits;
+  return { files, hits };
 }
 
 /** The report of one run of oxlint over the config's paths, from the project's root, or the words of why it read nothing. */
@@ -184,8 +188,9 @@ function readNothing(own, ran) {
 export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
   const ran = run(root, c);
   if (ran.none) return readNothing(own, ran);
-  const hidden = directives(root, c);
-  if (hidden.length) fail(`${hidden.length} comments turn a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
+  const { files, hits: hidden } = directives(root, c), read = ran.report.number_of_files;
+  if (read < files) fail(`oxlint read ${read} files of the ${files} under ${c.paths.join(", ")}, so the findings of those it left out are not counted: an ignore file (.gitignore, .ignore, .eslintignore) or the config's ignorePatterns names them. Mend: take that entry out, or leave the path out of the config's paths (${c.oxlintrc}'s ignorePatterns or the paths of the linter's config) with its reason, in a pull request of its own`);
+  if (hidden.length) fail(`${hidden.length} ${hidden.length === 1 ? "comment turns" : "comments turn"} a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) return written(root, c, file, now, ran.report);
   const then = baselineOf(root, file);

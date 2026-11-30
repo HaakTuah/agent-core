@@ -2,7 +2,7 @@
 // a baseline and what the baseline holds beyond what is left; and the script itself, run in a scratch project from a
 // stand-in for oxlint that prints the report a file holds: a finding above the baseline fails, naming it and its mend;
 // fewer findings pass, saying the baseline stands above them; a comment that turns a rule off fails, naming where it
-// stands, and an ignore file hides nothing, since the ignore files are read off; the baseline is written and only ever lowered, and a
+// stands, an .eslintignore is read off, and a file oxlint leaves unread fails; the baseline is written and only ever lowered, and a
 // branch's own baseline is no larger than the one it merges into; a run that read nothing says so and why, failing in
 // the core and passing in a copy, which holds no linter; and a config that leaves the project fails.
 //
@@ -185,15 +185,24 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   fs.writeFileSync(path.join(dir, "scripts/notes.md"), `the ${"ox"}lint-disable comment\n`);
   r = run(dir);
   ok(r.code === 0, "a file oxlint does not read may name the comment", r.text);
+  give(dir, two, 1);
+  fs.writeFileSync(path.join(dir, "scripts/f.mjs"), "const f = 1;\n");
+  r = run(dir);
+  ok(r.code === 1 && /oxlint read 1 files of the 2 under scripts/u.test(r.text) && mended(r.text, { from: root }), "a file oxlint leaves unread, as a .gitignore or ignorePatterns leaves one, fails with its mend", r.text);
+  fs.rmSync(path.join(dir, "scripts/f.mjs"));
+  give(dir, two);
+  fs.symlinkSync("..", path.join(dir, "scripts/deep/back"));
   for (const [file, text] of [["scripts/deep/c.mjs", `const a = 1;\n// ${"ox"}lint-disable-next-line\nconst b = 2;\n`], ["scripts/d.cjs", `/* ${"es"}lint-disable */\n`]]) {
     fs.writeFileSync(path.join(dir, file), text);
   }
   r = run(dir);
-  ok(r.code === 1 && /2 comments turn a rule of the linter off/u.test(r.text) && /scripts\/d\.cjs:1, scripts\/deep\/c\.mjs:2/u.test(r.text) && mended(r.text, { from: root }),
-    "a comment that turns a rule off fails, naming where each stands, in a folder too, and its mend", r.text);
+  ok(r.code === 1 && /FAIL: 2 comments turn a rule of the linter off/u.test(r.text) && /scripts\/d\.cjs:1, scripts\/deep\/c\.mjs:2/u.test(r.text) && mended(r.text, { from: root }),
+    "a comment that turns a rule off fails, naming where each stands, in a folder too, once though a link leads back to its folder, and its mend", r.text);
   r = run(dir, [".github/lint.json", "--write"]);
   ok(r.code === 1 && /comments turn a rule of the linter off/u.test(r.text), "--write refuses it too", r.text);
   fs.rmSync(path.join(dir, "scripts/deep"), { recursive: true });
+  r = run(dir);
+  ok(r.code === 1 && /FAIL: 1 comment turns a rule/u.test(r.text), "one comment is named in the singular", r.text);
   fs.rmSync(path.join(dir, "scripts/d.cjs"));
   const far = scratchDir("lint-far-");
   fs.writeFileSync(path.join(far, "e.mjs"), "const a = 1;\n");
