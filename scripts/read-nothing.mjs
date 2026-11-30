@@ -5,7 +5,9 @@
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
-// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351). Each comes with the rules it holds, as scripts/holders/ says (one fact,
+// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351); and the run of a bug's test on its
+// base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
+// run (#1807). Each comes with the rules it holds, as scripts/holders/ says (one fact,
 // one place), so that a report can say those rules are held by nothing there: a check that passes on nothing makes its
 // rule look held. A check that holds no rule of the modules the project takes is not named. It fails nothing (core-changes/projects.md
 // of the core, "Nothing locks a project"); the sync's report (steps.mjs) and a project's state report
@@ -23,6 +25,7 @@ import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
+import { runnable } from "./bug-fails-first.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
 // modules a project takes alone, its manifest's text `manifest` (rules.mjs, takenRules).
@@ -93,7 +96,7 @@ export function readNothing(root, manifest, read) {
   let config = null;
   if (text !== null) try { config = parseConfig(text, at); } catch { /* (a config the check cannot read fails the check itself, with its mend: it is no check that passes on nothing) */ }
   const seen = { at, text, config };
-  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)]]
+  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", runnable([], read("package.json")).why]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
