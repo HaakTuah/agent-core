@@ -355,20 +355,22 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
 }
 
 // The `@path` lines of a text that Claude Code follows, read plainly so that no decoy marks a file loaded that Claude
-// does not load: the text is read up to its first sign of code or markup that Claude skips (a line that starts a fence
-// or holds "<!--"), and an import counts only in a paragraph with no backtick before it, where a code span may run over
-// lines. A file read less so stays listed to read.
+// does not load: an import counts only in a paragraph made up of import lines alone (so no code span, link definition
+// or sentence holds it), the text is read up to its first line that starts a fence, an HTML block or holds "<!--", and
+// a file that opens with front matter ("---") gives none. A file read less so stays listed to read.
 function liveImports(text) {
-  const found = []; let ticked = false;
-  for (const line of text.split(/\r\n|\r|\n/u)) {
-    if (/^\s*(`{3}|~{3})|<!--/u.test(line)) break;
-    if (/^\s*$/u.test(line)) { ticked = false; continue; }
-    const m = ticked ? null : /^@([^\s`]+)\s*$/u.exec(line);
-    if (m) found.push(m[1]);
-    if (line.includes("`")) ticked = true;
+  const found = []; let para = [];
+  const flush = () => { if (para.length && para.every(l => IMPORT.test(l))) found.push(...para.map(l => IMPORT.exec(l)[1])); para = []; };
+  const lines = text.split(/\r\n|\r|\n/u);
+  if (/^---/u.test(lines[0])) return found;
+  for (const line of lines) {
+    if (/^\s*(`{3}|~{3})|^ {0,3}<|<!--/u.test(line)) break;
+    if (/^\s*$/u.test(line)) flush(); else para.push(line);
   }
+  flush();
   return found;
 }
+const IMPORT = /^@([^\s`]+)\s*$/u;
 
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
 // through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
@@ -383,7 +385,7 @@ export function importedBy(read, entry, base = "") {
       for (const m of liveImports(text)) {
         if (/^[/~]/u.test(m)) continue;
         const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m));
-        if (g.startsWith("..") || seen.has(g)) continue;
+        if (g.startsWith("..") || seen.has(g) || read(g) === null) continue; // (a file not there is loaded by no one)
         seen.add(g); next.push(g);
       }
     }

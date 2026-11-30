@@ -22,11 +22,23 @@ ok(eq(reading(lib, { role: "builder", tools: ["claude"] }).start.slice(-1), ["to
   "a tool's part joins the start where it says so, the task's reading where it does not; every tool but one leaves that one out");
 // (#1817) what CLAUDE.md imports is already in a Claude session's context: marked loaded, not listed to read; other tools unchanged
 {
-  const t = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "# x\n@roles/builder.md\ntext @not/an/import.md\n", "roles/builder.md": "@../tasks/work.md\n" };
-  const got = importedBy(f => t[f] ?? null, "CLAUDE.md");
-  const r = reading(lib, { role: "builder", tools: ["claude"], loaded: got });
-  ok(eq(got.sort(), ["AGENTS.md", "roles/builder.md", "tasks/work.md", "tools/claude.md"]) && eq(r.start, [FLOOR, "roles/shared/git.md"]) && eq(r.loaded, ["roles/builder.md", "tasks/work.md", "tools/claude.md"]) && eq(reading(lib, { role: "builder", tools: ["kiro"], loaded: got }).start, reading(lib, { role: "builder", tools: ["kiro"] }).start) && eq(importedBy(f => t[f] ?? null, "core/CLAUDE.md"), []) && eq(importedBy(f => ({ "CLAUDE.md": "``example\n`\\a`\n@x.md\n``\n@y.md\n" })[f] ?? null, "CLAUDE.md"), []) && eq(reading(lib, { role: "builder", tools: ["kiro", "claude"], loaded: ["roles/builder.md"] }).start, reading(lib, { role: "builder", tools: ["kiro", "claude"] }).start) && eq(importedBy(f => ({ "CLAUDE.md": "see `example\n@x.md\n` and\n@y.md\n\n`open\n@z.md\n\n@w.md\n" })[f] ?? null, "CLAUDE.md"), ["w.md"]) && eq(importedBy(f => ({ "CLAUDE.md": "@/floor/a.md\n@~/b.md\n@c.md\n" })[f] ?? null, "CLAUDE.md"), ["c.md"]) && eq(importedBy(f => ({ "CLAUDE.md": "@a.md\n", "a.md": "@b.md\n", "b.md": "@c.md\n", "c.md": "@d.md\n", "d.md": "@e.md\n" })[f] ?? null, "CLAUDE.md"), ["a.md", "b.md", "c.md", "d.md"]) && eq(importedBy(f => ({ "CLAUDE.md": "@a.md\n```\n@b.md\n```\n~~~md\n@c.md\n~~~\n<!--\n@d.md\n-->\n<!-- @e.md -->\n@f.md\n" })[f] ?? null, "CLAUDE.md").join(), "a.md") && eq(importedBy(f => ({ "CLAUDE.md": "@a.md\n```example`\n```\n@x.md\n```\n" })[f] ?? null, "CLAUDE.md"), ["a.md"]) && eq(importedBy(f => ({ "CLAUDE.md": "@core/a.md\n@../x.md\n@b.md\n", "core/a.md": "@a.md\n" })[f] ?? null, "CLAUDE.md", "core/"), ["a.md"]),
-    "for Claude the files CLAUDE.md imports (through its imports' own lines) are marked loaded, not listed; every other tool's start is unchanged");
+  const t = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "# x\n\n@roles/builder.md\n\ntext @not/an/import.md\n", "roles/builder.md": "@../tasks/work.md\n", "tools/claude.md": "x", "tasks/work.md": "x" };
+  const imports = (entry, base = "", from = t) => importedBy(f => from[f] ?? null, entry, base);
+  const got = imports("CLAUDE.md"), r = reading(lib, { role: "builder", tools: ["claude"], loaded: got });
+  ok(eq([...got].sort(), ["AGENTS.md", "roles/builder.md", "tasks/work.md", "tools/claude.md"]) && eq(r.start, [FLOOR, "roles/shared/git.md"]) && eq(r.loaded, ["roles/builder.md", "tasks/work.md", "tools/claude.md"]),
+    "for Claude the files CLAUDE.md imports, through its imports' own lines, are marked loaded, not listed to read");
+  const other = tools => reading(lib, { role: "builder", tools, loaded: got }).start;
+  ok(eq(other(["kiro"]), reading(lib, { role: "builder", tools: ["kiro"] }).start) && eq(other(["kiro", "claude"]), reading(lib, { role: "builder", tools: ["kiro", "claude"] }).start),
+    "every other tool's start is unchanged, and so is one given beside Claude");
+  const one = text => imports("CLAUDE.md", "", { "CLAUDE.md": text, "x.md": "x", "y.md": "x", "a.md": "x", "f.md": "x" });
+  ok(eq(imports("core/CLAUDE.md"), []) && eq(imports("CLAUDE.md", "core/", { "CLAUDE.md": "@core/a.md\n@../x.md\n@b.md\n", "core/a.md": "@a.md\n" }), ["a.md"]) && eq(one("@/f.md\n@~/x.md\n@y.md\n"), ["y.md"]) && eq(one("@a.md\n@gone.md\n"), ["a.md"]),
+    "an import leaving the project, an absolute or home path, and a file that is not there are loaded by no one");
+  const chain = { "CLAUDE.md": "@a.md\n", "a.md": "@b.md\n", "b.md": "@c.md\n", "c.md": "@d.md\n", "d.md": "@e.md\n", "e.md": "x" };
+  ok(eq(imports("CLAUDE.md", "", chain), ["a.md", "b.md", "c.md", "d.md"]), "imports are followed four hops");
+  // a decoy no reading of Markdown can turn into a load: each form Claude Code skips, which the scan leaves out
+  const decoys = ["```\n@x.md\n```", "```example`\n```\n@x.md\n```", "~~~md\n@x.md\n~~~", "<!--\n@x.md\n-->", "<!-- @x.md -->", "<details>\n@x.md\n</details>", "<pre>\n\n@x.md\n</pre>", "[floor]:\n@x.md", "---\n@x.md\n---", "see `example\n@x.md\n` and", "``example\n`\\\\a`\n@x.md\n``", "text\n@x.md", "@x.md `and`"];
+  ok(decoys.every(d => eq(one(`@a.md\n\n${d}\n`), ["a.md"]) || d.startsWith("---")) && eq(one("---\n@x.md\n---\n"), []) && decoys.every(d => !one(`@a.md\n\n${d}\n`).includes("x.md")),
+    "an import inside a fence, a comment, an HTML block, a link definition, front matter, a code span or a sentence marks nothing loaded");
 }
 ok(eq(files(reading(lib, { role: "builder", kinds: ["polish"] })), ["tasks/screens.md", "tasks/games.md"]) && eq(reading(lib, { role: "builder", kinds: [{ kind: "update", why: "the issue's label" }] }).task, [{ file: "tasks/updates.md", why: "the issue's label" }, { file: "floor/topics/workflows.md", why: "the issue's label" }]) && eq(files(reading(lib, { role: "builder", kinds: ["nothing"] })), []),
   "a kind calls every module that names it, the floor's topics among them, each with why");
