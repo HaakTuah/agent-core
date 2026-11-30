@@ -35,6 +35,8 @@
 //
 //   node scripts/pruning.mjs                               the list, from the record's newest pruning
 //   node scripts/pruning.mjs --due [--model <id>]          whether a pruning is due this month, and why
+//   node scripts/pruning.mjs --effect                      the effect of the rules each recorded pruning took out
+//                                                          (the evidence page's, evidence.mjs; #1114)
 //   node scripts/pruning.mjs --set <case> <dir>            sets the staged case up in <dir>, a new folder under the
 //                                                          system's temporary folder, from the core at HEAD with the
 //                                                          rules it holds taken out, and prints the brief
@@ -52,15 +54,17 @@ import path from "node:path";
 import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
-import { EVERY, RECORD, due, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
+import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (what the list, the reader of the host and the record hold, exported from here as before they were split)
 export { EARLY, MARKS, rare, unheldLines } from "./pruning-list.mjs";
 export { firedOf } from "./pruning-read.mjs";
 export { DIRECT, UNHELD, generation, said } from "./pruning-record.mjs";
-export { RECORD, EVERY, checksOf, counts, formsMend, due, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
+export { RECORD, EVERY, checksOf, counts, formsMend, due, effect, joinedIn, list, open, readRecord, readUnheld, stepsAt, stepsOf, without };
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
@@ -133,6 +137,7 @@ async function main(argv) {
   if (argv.includes("--set")) return setCmd(argv);
   if (argv.includes("--read")) return readCmd(argv, get);
   if (argv.includes("--record")) return recordCmd(get);
+  if (argv.includes("--effect")) return console.log(effect(readRecord()).join("\n"));
   if (argv.includes("--due")) { const d = due({ month: new Date().toISOString().slice(0, 7), record: readRecord(), model: get("--model") }); return console.log(`${d.due ? "due" : "not due"}: ${d.why}`); }
   const { startRules } = await import("./cited.mjs");
   const { CASES } = await import("./staged.mjs");

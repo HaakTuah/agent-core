@@ -51,6 +51,8 @@ import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const OWN = `${OWNER}/`;
 const SHELL = /\.(ya?ml|sh|bash|zsh|fish|mk|toml|envrc)$|(^|\/)(Dockerfile[^/]*|Makefile|GNUmakefile|\.envrc)$/iu;

@@ -15,7 +15,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { inBare } from "./releases.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const KEPT = ["reports", "words", "tests"];
 const git = (args, gitDir, input) =>

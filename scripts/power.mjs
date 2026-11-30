@@ -41,6 +41,8 @@ import path from "node:path";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
 // a file of text, data or a picture, which runs nothing by itself (an action's own action.yml aside)

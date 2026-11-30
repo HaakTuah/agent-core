@@ -6,8 +6,8 @@
 // which knip must report: where it does not, it read nothing. What it finds in the folders the config counts is counted
 // by file and kind, and the core's glue decides, as the linter's does (lint.mjs, whose counting, baseline and failure
 // it shares; #534, point 10):
-// - never worse: a count above the baseline's fails, naming each export and the mend; a count below it passes, saying
-//   so, and `--write` lowers it (refused where the findings are worse than it); and, where the workflow gives the branch
+// - never worse: a count above the baseline's fails, naming each export and the mend; a kind's total below the baseline's passes,
+//   saying so (counted by kind, as the linter's is, #1772), and `--write` lowers it (refused where the findings are worse than it); and, where the workflow gives the branch
 //   a pull request merges into (UNUSED_BASE), a baseline that holds more than that branch's does fail;
 // - a run that read nothing says so and why, and fails in the core; in a copy, which holds no tests/ and no knip, it
 //   says it did not run and passes, since "nothing locks a project" (core-changes/projects.md).
@@ -28,6 +28,8 @@ import { inProject, logged, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

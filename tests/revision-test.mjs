@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, guardedEnv } from "../scripts/revision.mjs";
+import { REVISION, SAFE, elsewhere, guardedEnv } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -23,13 +23,13 @@ ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes
 
 // the settings given through git's environment, after the caller's own, which still hold
 const plain = guardedEnv({ HOME: "h" });
-ok(plain.HOME === "h" && plain.GIT_CONFIG_COUNT === "1" && plain.GIT_CONFIG_KEY_0 === "core.fsmonitor" && plain.GIT_CONFIG_VALUE_0 === "false", "with no setting of the caller's, the settings are git's first");
+ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
 const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
 const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
-ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was");
-ok(guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" }).GIT_CONFIG_KEY_0 === "core.fsmonitor" && guardedEnv({ GIT_CONFIG_COUNT: "-1" }).GIT_CONFIG_COUNT === "1", "a count out of its form, which git would refuse, is replaced");
+ok(added.GIT_CONFIG_COUNT === "1" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_PARAMETERS" in caller), "the caller's own settings are kept, the settings added once after them, and the caller's environment is left as it was");
+ok(!("GIT_CONFIG_KEY_0" in guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" })) && !("GIT_CONFIG_COUNT" in guardedEnv({ GIT_CONFIG_COUNT: "-1" })), "a count out of its form, which git would refuse, is left out with its keys");
 const handed = guardedEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=x'" }, ["-c", "a.b=it's"]);
-ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && handed.GIT_CONFIG_KEY_0 === "a.b" && !("GIT_CONFIG_PARAMETERS" in guardedEnv({})), "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end too, quoted as git reads them, and nowhere else");
+ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
@@ -69,6 +69,11 @@ const opens = `["--no-optional-locks", ${SAFE.map(a => JSON.stringify(a)).join("
 for (const alone of ALONE) {
   const code = fs.readFileSync(path.join(scripts, alone), "utf8").split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/u.test(l));
   ok(code.some(l => l.includes(opens)), `${alone}, which stands alone, runs git with SAFE's settings as scripts/revision.mjs writes them, in its call of git itself`, opens);
+  // reading.mjs alone drops them: tool-hooks.mjs reads the repository the session's own git commands take, git's
+  // variables that point elsewhere included, so that a commit it checks is the one the session makes (#1115).
+  if (alone !== "reading.mjs") continue;
+  const drops = `/${elsewhere.source}/${elsewhere.flags}`;
+  ok(code.some(l => l.includes(drops)), `${alone} drops git's variables that point it elsewhere as scripts/revision.mjs's \`elsewhere\` names them`, drops);
 }
 
 console.log(`${count - failed} of ${count} passed`);

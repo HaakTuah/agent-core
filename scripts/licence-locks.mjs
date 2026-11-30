@@ -13,6 +13,8 @@ import { execFileSync } from "node:child_process";
 import { posix } from "node:path";
 import { copyAmong } from "./core-path.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (its twin is left to the check's own failure only in npm's own case: another case is said here too)
 const EXACT = new RegExp(LOCKFILE.source, "u");

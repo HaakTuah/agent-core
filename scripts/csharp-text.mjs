@@ -29,13 +29,15 @@ export function asIdentifiers(text, root) {
 
 // Whether a parameter list opens in the text at `from`, past white space and comments: a ( there, or after type
 // arguments that close within ARGUMENTS characters (so that a text of many that never close is read in time linear in
-// its length). Read in the text, since the grammar's recovery may leave a word it passed over out of the tree.
+// its length), a < or > in a comment among them counting for none (#1763, point 3). Read in the text, since the
+// grammar's recovery may leave a word it passed over out of the tree. (No line of the preprocessor is passed here: the
+// reader blanked them all before (csharp-tree.mjs).)
 const ARGUMENTS = 2000;
 function parametersAfter(text, from) {
   const end = Math.min(text.length, from + ARGUMENTS);
   let k = past(text, from, end), depth = 0;
   if (text[k] === "<") {
-    for (; k < end && (depth += text[k] === "<" ? 1 : text[k] === ">" ? -1 : 0) > 0; k++);
+    for (; k < end && (depth += text[k] === "<" ? 1 : text[k] === ">" ? -1 : 0) > 0; k = past(text, k + 1, end));
     if (depth > 0) return false;
     k = past(text, k + 1, end);
   }

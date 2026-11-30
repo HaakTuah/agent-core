@@ -1,7 +1,7 @@
 // A project's copy of the core as the selection reads a change to it (select.mjs, select-reach.mjs; tasks/tests.md, "A pull
 // request runs the tests its change can reach"; #1093, point 2): its .node-version selects the whole suite, any other
 // file of it the tests that can run the copy (copyChange), and a workflow in which only the pins of calls to the core's
-// workflows moved, nothing (pinsOnly).
+// workflows moved, nothing (pinMovesOnly).
 import { CORE } from "./core-address.mjs";
 import { copyHeld } from "./core-path.mjs";
 import { git } from "./select-passed.mjs";
@@ -30,7 +30,7 @@ export function copyReaching(texts, reaches, copy) {
 // them: a workflow is no code, and its pins no test reads (#1093, point 2). `core.yml` checks those pins.
 const PIN = new RegExp(`(${CORE.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}/\\.github/workflows/[\\w.-]+\\.ya?ml)@[^\\s'"#]+`, "giu");
 const unpinned = text => text.replace(PIN, "$1@");
-export function pinsOnly(base, changed) {
+export function pinMovesOnly(base, changed) {
   const at = (rev, f) => { try { return git(["show", `${rev}:${f}`]); } catch { return null; } };
   return new Set(changed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(f)).filter(f => {
     const was = at(base, f), now = at("HEAD", f);
@@ -40,4 +40,4 @@ export function pinsOnly(base, changed) {
 
 // The path of the project's copy of the core, or null in the core's own repository, where its files are the code,
 // whatever manifest stands at its root (core-path.mjs's copyHeld).
-export const copyOf = () => { try { return copyHeld("."); } catch { return null; } };
+export const copyFolder = () => { try { return copyHeld("."); } catch { return null; } };

@@ -16,6 +16,8 @@ import { noSignIn, parseBounded } from "./guards.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { project } from "./steps.mjs";
 import { entryFor, unanswered } from "./split-mark.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const ASKED_SINCE = "2026-11-27";
 export const SPLIT_TITLE = "A file past the split mark asks how a split lets someone read less";

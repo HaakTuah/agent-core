@@ -18,6 +18,8 @@ import { started } from "./started.mjs";
 import { STEPS, notDone, project } from "./steps.mjs";
 import { NOTES } from "./sync-notes.mjs";
 import { reviewersNamed } from "./step-checks-host.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // Rows of a list GitHub gives page by page, through `ask` (ghAsk's form): { body } where every page answered, at most
 // `most` pages, else { why }.

@@ -45,6 +45,8 @@ import { HERE, mendAt, plain, shown } from "./step-checks.mjs";
 import { Busy, held } from "./step-writers.mjs";
 import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // What a step reads a project with, and the words of an error with no path of the machine's in them: step-checks.mjs
 // and the files named step-checks-<what it reads>.mjs, beside this file.

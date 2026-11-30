@@ -31,6 +31,8 @@ import { readYaml } from "./comment-only-yaml.mjs";
 import { RUNS, RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
 // the PATH alone: workflow-run.mjs)
