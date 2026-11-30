@@ -270,12 +270,13 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
  *  the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
- *  none): a letter beyond ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the
- *  last of an escape logged() writes (%0A, %0D, %25), since the log reads it as a line's break or a "%". */
-const WORD_START = "(?<!(?<!%0)[A-Za-z_]|(?<!%2)[0-9])";
+ *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
+ *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
+ *  logged() writes (%0A, %0D, %25), since the log reads it as a line's break or a "%". */
+const WORD_START = "(?<![A-Za-z0-9_](?<!%0[AD]|%25))";
 export const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
-export const MARKER_AT_END = new RegExp(`${WORD_START}mend\\s*$`, "iu");
+const MARKER_AT_END = new RegExp(`${WORD_START}mend\\s*$`, "iu");
 const quoteWord = found => `"${found.slice(0, 4)}"${found.slice(4)}`;
 export const unmarked = text => String(text).replace(MARKER_LIKE, quoteWord);
 /** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next. */
