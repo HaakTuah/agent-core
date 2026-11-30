@@ -197,7 +197,12 @@ const mayCommit = (words, i, own) => words[i].split(/\s+/u).includes("commit") |
 // as execOf reads it, the word standing after a substitution: the path may be "commit")
 function execFills(w) {
   const all = Object.assign(w.split(/\s+/u), { after: true });
-  return all.some((t, k) => isGit(t) && execOf(all, k) !== null);
+  for (let k = 0, end = -1; k < all.length; k++) {
+    if (!isGit(all[k]) || k < end) continue;
+    end = optionsEnd(all, k + 1);
+    if (execOf(all, k, all.slice(k + 1, end + 1), all[end]) !== null) return true;
+  }
+  return false;
 }
 const builtCommit = (words, i) => words.built.has(i) && couldBeGit(words[i], ["commit"]);
 const nameOf = w => w.split(/[\\/]/u).at(-1);
@@ -206,6 +211,12 @@ const dataOnly = w => DATA.has(nameOf(w)) || isGit(w);
 // `--work-tree` or a `-c` or `--config-env` that sets `core.worktree`, git's keys taken in any case; one that sets an
 // alias, which may name commit, takes git's command as a commit)
 const WORKTREE = /^core\.worktree=/iu, ALIAS = /^alias\./iu;
+// (where the options from `i` on end: at the first word that is not one, or past the words)
+function optionsEnd(words, i) {
+  let j = i;
+  while (j < words.length && words[j].startsWith("-")) j += VALUED.has(words[j]) ? 2 : 1;
+  return j;
+}
 function optionsOf(words, i) {
   const dirs = [];
   let j = i, named = null, aliased = false;
@@ -217,7 +228,7 @@ function optionsOf(words, i) {
     else if (config !== undefined && ALIAS.test(config)) { named ??= "an alias set in the command"; aliased = true; }
     else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
   }
-  return { next: aliased ? "commit" : words[j], built: builtIn(words, i, j), named, dirs };
+  return { next: aliased ? "commit" : words[j], end: j, built: builtIn(words, i, j), named, dirs };
 }
 // (whether a word from one place to another, both kept, the shell builds)
 function builtIn(words, from, to) {
@@ -233,10 +244,10 @@ const BUILT = "a command, git's own command word or option, or a folder a move t
 const FED = "a git that `xargs` or `parallel` may give its command";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
-  for (let i = 0; i < words.length; i++) {
+  for (let i = 0, end = -1; i < words.length; i++) {
     const w = words[i];
     if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
-    else if (isGit(w)) gitAt(words, i, got);
+    else if (isGit(w) && i >= end) end = gitAt(words, i, got);
     else if (GIT_COMMIT.test(w)) place(got, []);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
@@ -310,24 +321,25 @@ function moveTo(words, at, got) {
   else if (/^[+-]\d*$/u.test(dir)) got.named ??= STACKED;
   got.moves.push(dir);
 }
+// (reads a git's own words and gives back where its options end, so a git among them, an option's value, is not read
+// again as one of its own)
 function gitAt(words, i, got) {
-  const opts = optionsOf(words, i + 1);
+  const opts = optionsOf(words, i + 1), exec = execOf(words, i, words.slice(i + 1, opts.end + 1), opts.next);
   if (opts.next === undefined && words.open) got.named ??= OPEN;
   else if (opts.built) got.named ??= BUILT;
   else if (opts.next === undefined ? words.opens : opts.next.includes("$")) got.named ??= FILLED;
   else if (fedAt(words, i, opts.next)) got.named ??= FED;
-  else if (execOf(words, i)) got.named ??= execOf(words, i);
-  else if (opts.next !== "commit") return;
+  else if (exec) got.named ??= exec;
+  else if (opts.next !== "commit") return opts.end;
   got.named ??= opts.named;
   place(got, opts.dirs);
+  return opts.end;
 }
 // (whether `xargs` or `parallel` before a git gives it its command: where git has none of its own, or `parallel`, or an
 // `xargs` with a replace string (`-I`, `-i`, `-J`, `--replace`), may put any word there)
 function fedAt(words, i, next) {
-  const f = words.slice(0, i).findLastIndex(w => FEEDS.has(nameOf(w)));
-  if (f < 0) return false;
-  const replaces = nameOf(words[f]) === "parallel" || words.slice(f + 1, i).some(w => /^(?:-[\w]*[IiJ]|--replace)/u.test(w));
-  return replaces || /^(?::{3,4})?$/u.test(next ?? "");
+  const p = prefixOf(words);
+  return p.feed[i] && (p.replaces[i] || /^(?::{3,4})?$/u.test(next ?? ""));
 }
 // (the `-exec` or `-ok` of a find before a git whose command word holds the path found (`{}`), or the `-x`, `--exec`, `-X`
 // or `--exec-batch` of an fd, or one in a part after a substitution, before a git with no command word of its own or
@@ -335,21 +347,29 @@ function fedAt(words, i, next) {
 // placeholder in a part after a substitution, which may have cut one off: the path may be "commit" or a folder)
 const CUT = "a git after a substitution, with a placeholder a find's `-exec` or an fd's `-x` before it may fill";
 const FD = new Set(["fd", "fdfind"]), FD_EXECS = new Set(["-x", "--exec", "-X", "--exec-batch"]);
-function execOf(words, i) {
-  const before = words.slice(0, i), e = before.findLast(w => EXECS.has(w) || FD_EXECS.has(w)), { head, next } = gitHead(words, i);
+function execOf(words, i, head, next) {
+  const p = prefixOf(words), e = p.exec[i];
   if (e === undefined) return words.after && head.some(w => w.includes("{")) ? CUT : null;
   if (EXECS.has(e)) return next?.includes("{}") ? e : null;
-  const fd = words.after || before.some(w => FD.has(nameOf(w)));
-  return fd && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
+  return (words.after || p.fd[i]) && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
 }
-// (git's words up to its command word: its options and their values, then that word, if it has one)
-function gitHead(words, g) {
-  const head = [];
-  for (let k = g + 1; k < words.length; k++) {
-    head.push(words[k]);
-    if (!words[k].startsWith("-") && !VALUED.has(words[k - 1])) return { head, next: words[k] };
+// (for each place in a part, what stands before it: whether an `xargs` or `parallel` does, and a replace string after
+// it or `parallel` itself; the last of a find's or fd's words that run a command; and whether an fd does. Read once a
+// part, so each git looks it up at once.)
+const REPLACES = /^(?:-[\w]*[IiJ]|--replace)/u;
+function prefixOf(words) {
+  if (words.prefix) return words.prefix;
+  const p = { feed: [], replaces: [], exec: [], fd: [] };
+  let feed = false, replaces = false, exec, fd = false;
+  for (const w of words) {
+    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd);
+    const name = nameOf(w);
+    if (FEEDS.has(name)) [feed, replaces] = [true, name === "parallel"];
+    else if (REPLACES.test(w)) replaces = true;
+    if (EXECS.has(w) || FD_EXECS.has(w)) exec = w;
+    fd ||= FD.has(name);
   }
-  return { head, next: undefined };
+  return (words.prefix = p);
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
 // the command's length)
