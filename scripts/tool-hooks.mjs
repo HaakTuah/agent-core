@@ -73,9 +73,10 @@ export const SECRETS = [
 // word that holds "commit" read again as a command of its own, from the folder reached (`bash -c '…'`). Where it
 // cannot follow the folder, it says so (`named`): what unsureOf lists, in a command with a word that holds "commit";
 // two moves or more before a commit where anything but `&&` joins the parts; git's options running into a quote or
-// backslash a part leaves open (a `;` in a quoted path); and an alias set in the command (`-c alias.…`). An alias of
-// git's config, a sourced script's own moves, or a command the shell builds (a `$(...)`, a variable), is not read:
-// the pull request's checks hold those.
+// backslash a part leaves open (a `;` in a quoted path); a $'…' quote and a backslash in a part with git, whose
+// escapes it does not read; and an alias set in the command (`-c alias.…`). Lines a backslash continues are joined
+// first. An alias of git's config, a sourced script's own moves, or a command the shell builds (a `$(...)`, a
+// variable), is not read: the pull request's checks hold those.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -83,23 +84,25 @@ const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNAT
 const PARTS = /[;&|()`\n]/u;
 // (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off, a backslash
 // taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
-// `open` where the part ends inside a quote or on a backslash)
+// `open` where the part ends inside a quote or on a backslash, `ansi` where it holds a $'…' quote and a backslash, whose
+// escapes it does not read; a $"…" quote read as a "…" one)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
+const OPENS = /^\$?(['"])/u;
 function wordsOf(part) {
-  const words = [];
-  let word = "", quote = null, quoted = false, open = false;
+  const words = [], slashed = part.includes("\\");
+  let word = "", quote = null, quoted = false, open = false, ansi = false;
+  const end = () => { if (word || quoted) words.push(word); word = ""; quoted = false; };
   for (let k = 0; k < part.length; k++) {
-    const ch = part[k];
-    if (escapes(part, k, quote)) {
-      if (k + 1 < part.length) word += part[++k];
-      else open = true;
-    } else if (quote) { if (ch === quote) quote = null; else word += ch; }
-    else if (ch === "'" || ch === '"') { quote = ch; quoted = true; }
-    else if (/\s/u.test(ch)) { if (word || quoted) words.push(word); word = ""; quoted = false; }
+    const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
+    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; word += part[++k] ?? ""; }
+    else if (quote) { if (ch === quote) quote = null; else word += ch; }
+    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; ansi ||= opens[0] === "$'" && slashed; }
+    else if (/\s/u.test(ch)) end();
     else word += ch;
   }
-  if (word || quoted) words.push(word);
+  end();
   words.open = open || quote !== null;
+  words.ansi = ansi;
   return words;
 }
 // (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd -`, a `cd` where the
@@ -157,6 +160,7 @@ function optionsOf(words, i) {
 // Where two moves or more come before a commit and anything but `&&` joins the command's parts, a move may be skipped
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
+const ANSI = "a quote of the form $'…' holding a backslash, which the hook does not read";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
@@ -170,6 +174,7 @@ function readPart(words, got) {
 function gitAt(words, i, got) {
   const opts = optionsOf(words, i + 1);
   if (opts.next === undefined && words.open) got.named ??= OPEN;
+  else if (words.ansi) got.named ??= ANSI;
   else if (opts.next !== "commit") return;
   got.named ??= opts.named;
   place(got, opts.dirs);
@@ -201,7 +206,11 @@ function looseOf(command) {
   }
   return false;
 }
-export function commitOf(command) {
+// (a command with each backslash and line break taken out, as the shell joins a line it continues; one in single quotes
+// too, where the shell keeps it, which joins no more than the quote's own words)
+const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n" ? "" : pair));
+export function commitOf(text) {
+  const command = joined(text);
   const parts = command.split(PARTS).map(wordsOf);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
@@ -519,7 +528,7 @@ function offOf(root, input, made) {
 }
 function commit(input) {
   const command = input.tool_input?.command;
-  if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"]/gu, "").includes("commit")) {
+  if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
   const made = typeof command === "string" ? commitOf(command) : null;
