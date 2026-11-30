@@ -238,7 +238,7 @@ function pyproject(text) {
   for (const raw of text.split("\n")) {
     const l = raw.replace(/#.*/u, "").trim();
     if (/^\[[^\]]+\]$/u.test(l)) { table = l.slice(1, -1).trim(); list = null; continue; }
-    const key = list ? null : /^([\w.-]+)\s*=\s*(.*)$/u.exec(l), kind = key ? tableKind(table, key[1]) : null;
+    const key = list ? null : /^([\w.-]+)\s*=\s*(?!\s)(.*)$/u.exec(l), kind = key ? tableKind(table, key[1]) : null;
     if (kind === "array") list = table === "project" ? "ships" : "dev";
     else if (kind) out[kind].push(key[1]);
     if (!list) continue;

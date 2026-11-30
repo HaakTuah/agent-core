@@ -180,7 +180,7 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
 
 // whether a pull request needs a code review: not where it holds docs alone, or has a sync's shape (the manifest's pin
 // moved alone among them)
-const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S+\/.*)$/u; // (at the path the manifest names: core-path.mjs)
+const MANIFEST = /^(Core: \S+ at )[0-9a-f]{40}(, copied whole under \S[^\s/]*\/.*)$/u; // (at the path the manifest names: core-path.mjs)
 // A rule file: by the pattern, by the project's own list, or a file of the core's copy where the default branch's
 // manifest names it (`copy`, given apart from the list, which names files alone), a path under one the list names (a
 // link on the way to a tool's folder, which a host may read as a folder), or a file under a folder a tool

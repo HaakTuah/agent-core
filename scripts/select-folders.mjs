@@ -26,7 +26,7 @@ const ROOT = /(?<![\w$])(?!(?:join|split|indexOf|lastIndexOf|includes|startsWith
 const OWN = /(?<![\w$])(?:__dirname|__file__|import\.meta\.(?:dirname|url))(?![\w$])/u;
 // A variable's assignment, a line that opens with it (its name, then what it is given), and a string that only climbs
 // (`..`, `../..`): anchored, so that a line of many names and colons is read once from its start.
-const ASSIGN = /^\s*(?:(?:const|let|var|export)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]*)?=(?![=>])\s*(.*)$/u;
+const ASSIGN = /^\s*(?:(?:const|let|var|export)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]*)?=(?![=>])\s*(?!\s)(.*)$/u;
 // A call that lists, handed a name first: `readdirSync(here, …)`.
 const HANDED = new RegExp(`${LISTS.source}\\s*([A-Za-z_$][\\w$]*)\\s*[,)]`, "gu");
 const CLIMB = /^\.\.(?:\/\.\.)*\/?$/u;

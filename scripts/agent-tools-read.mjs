@@ -145,7 +145,7 @@ export function readMarkets(state, file, settings) {
 // servers. The frontmatter is split from the file as Claude Code splits it, and held whole, as a setting no starter kit
 // writes, unless it is a plain mapping of simple keys at its top, none of them "hooks" or "mcpServers" in any case or
 // spelling, and no longer than FRONT_MAX: one in any other form may hold them in a way this check does not read.
-const FRONT = /^\uFEFF?---\s*\n([\s\S]*?)---\s*\n?/u, FRONT_MAX = 1 << 16, SIMPLE = /^([A-Za-z0-9_-]+):(?:[ \t].*)?$/u;
+const FRONT = /^\uFEFF?---[^\S\n]*\n(?:[^\S\n]*\n)*(?![^\S\n]*\n)([\s\S]*?)---\s*\n?/u, FRONT_MAX = 1 << 16, SIMPLE = /^([A-Za-z0-9_-]+):(?:[ \t].*)?$/u;
 export function readFrontmatter(state, file, text) {
   const front = FRONT.exec(text ?? "")?.[1];
   if (front === undefined) return;

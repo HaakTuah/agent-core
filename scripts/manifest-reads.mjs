@@ -52,7 +52,7 @@ export function slotTable(readme) {
 // What a mark lacks, or "" where it has each part: "read:" names a reader, in backticks, that `stands(path)` finds in
 // the core; "choice:" gives its default, "left out, " and what; "cannot be read:" gives its reason, then its default.
 export function markGap(mark, stands) {
-  const kind = /^(read|choice|cannot be read):\s*(.*)$/su.exec(mark);
+  const kind = /^(read|choice|cannot be read):\s*(?!\s)(.*)$/su.exec(mark);
   if (!kind) return `carries none of the three marks ("read:", "choice:" or "cannot be read:")`;
   const [, what, rest] = kind;
   if (what === "read") {
@@ -80,7 +80,7 @@ export function markGaps(readme, stands) {
 
 // The modules the manifest's line "Not taken:" leaves out, each with its reason ("" where it names none).
 function notTakenOf(manifest) {
-  const notTaken = new Map(), nt = /^Not taken:\s*(.*)$/mu.exec(String(manifest))?.[1] ?? "";
+  const notTaken = new Map(), nt = /^Not taken:\s*(?!\s)(.*)$/mu.exec(String(manifest))?.[1] ?? "";
   for (const m of nt.matchAll(/`(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?`(?:\s*\(([^)]*)\))?/gu)) notTaken.set(`${m[1]}.md`, (m[2] ?? "").trim());
   return notTaken;
 }
@@ -110,11 +110,12 @@ export const heldIn = (to, known) => { const base = path.posix.basename(to); ret
 // bare name that is no plain name).
 const MODULE_NAME = /^(?:[\w-]+\/)*([\w.-]+?)(?:\.md)?$/u;
 export function listOf(line) {
-  const [, head, body] = /^(.*?\bModules:\s*)(.*)$/u.exec(line) ?? [];
+  const [, head, body] = /^(.*?\bModules:\s*)(?!\s)(.*)$/u.exec(line) ?? [];
   if (body === undefined || /^all\b/iu.test(body)) return null;
   if (/^\.?\s*$/u.test(body)) return { head, list: "", tail: body, ticks: false, items: [] };
   const ticks = body.includes("`");
-  const [, list, tail] = (ticks ? /^(.*`)(.*)$/u : /^(.*?)(\.?\s*)$/u).exec(body);
+  // (the tail is a full stop and the blanks after the list, or the blanks alone; each blank read once)
+  const [, list, tail] = (ticks ? /^(.*`)([^`\n\r\u2028\u2029]*)$/u : /^((?:[^\S\n\r\u2028\u2029]*[^\s.]|[^\S\n\r\u2028\u2029]*\.(?!\s*$))*(?:[^\S\n\r\u2028\u2029]+(?=\.\s*$))?)(\.?\s*)$/u).exec(body);
   const raws = ticks ? [...list.matchAll(/`([^`\n]*)`/gu)].map(m => m[1]) : list.split(/\s*,\s*(?:and\s+)?|\s+and\s+/u);
   const items = raws.map(raw => ({ raw, name: (m => m && `${m[1]}.md`)(MODULE_NAME.exec(raw.trim())) }));
   return items.length && (ticks || items.every(i => i.name)) ? { head, list, tail, ticks, items } : null;

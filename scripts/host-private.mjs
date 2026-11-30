@@ -94,7 +94,7 @@ const GIT_READS = ["HEAD", "commondir", "config", "config.worktree", "objects", 
 function originOf(root, origin) {
   let at = root, url = origin;
   for (let hop = 0; hop < 4 && url && !repoOf(url); hop++) {
-    const local = /^file:\/\//i.test(url) ? fileFolder(url) : /^[a-z][\w+.-]*:\/\/|^[^/\\]+@[^:]+:/i.test(url) || afar(url) ? null : path.resolve(at, url);
+    const local = /^file:\/\//i.test(url) ? fileFolder(url) : /^[a-z][\w+.-]*:\/\/|^[^/\\](?:[^/\\@]|@(?=:))*@[^:]+:/i.test(url) || afar(url) ? null : path.resolve(at, url);
     // (a folder that is itself a clone, its .git there or a bare one's HEAD and objects; never one inside another
     // clone, whose origin git would find by searching upward, nor one on another machine)
     const there = name => !linksAfar(local, name) && fs.existsSync(path.join(local, name));

@@ -776,7 +776,7 @@ function withoutNonElements(text) {
 function elementsOf(plain) {
   const walk = { plain, stack: [], licences: [], prefixes: new Set(["xml"]), url: false, last: 0, open: null, roots: 0, metadatas: 0 };
   // (a name ends at XML's own blanks, a slash or the tag's end, and at nothing else)
-  const tags = /<(\/?)([^ \t\r\n/<>]+)((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/gu;
+  const tags = /<(\/?)([^ \t\r\n/<>]+)(?![^ \t\r\n/<>])((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/gu;
   for (const tag of plain.matchAll(tags)) {
     const fault = tagFault(walk, tag) ?? (tag[1] ? closed(walk, tag) : opened(walk, tag));
     if (fault) return { fault };

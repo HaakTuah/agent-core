@@ -23,7 +23,7 @@ export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
 export function postedKind(body) {
   const first = firstLine(body);
   if (/^\s*>/.test(first)) return null;
-  const m = /^\s*(?:\*\*)?(Security review|Code review|Design check):\s*(.*)$/su.exec(first); // (s: a line separator left in the line still matches, so the pattern never goes back over the spaces)
+  const m = /^\s*(?:\*\*)?(Security review|Code review|Design check):\s*(?!\s)(.*)$/su.exec(first); // (s: a line separator left in the line still matches, so the pattern never goes back over the spaces)
   if (!m) return null;
   if (m[1] === "Design check") return "design";
   if (m[1] === "Code review") return "code";

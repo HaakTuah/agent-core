@@ -42,7 +42,9 @@ export const EXPRESSIONS = {
 const HOSTS = /\$RUNNER_TEMP\b/u;
 
 const fail = (what, mend) => { console.error(`FAIL ${what} ${MEND}${mend}`); process.exit(1); };
-const expr = /\$\{\{\s*(.*?)\s*\}\}/gu;
+// (an expression's words between `${{` and `}}`, the blanks around them left out: each blank read once, a run inside
+// the words kept only where words follow it)
+const expr = /\$\{\{\s*(?!\s)((?:(?!\}\})\S|[^\S\n\r\u2028\u2029]+(?!\}\})(?=\S))*)\s*\}\}/gu;
 
 // The steps of the core's two jobs as this runs them: { name, run, env } with each value given, or { name, host: true }
 // for a step the host alone runs; one whose expression stands nowhere in EXPRESSIONS throws, its mend with it.
