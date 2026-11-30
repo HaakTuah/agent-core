@@ -50,12 +50,14 @@ export const MEASURES = [
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u;
 const from = (m, args) => `From \`node scripts/${m.script}${args.length ? ` ${args.join(" ")}` : ""}\`, run on `;
 
-// A line of a script's output as the public page may hold it (floor rules 1 and 11): a path on the machine that ran it
-// (this clone's, the home folder's, the system's temporary folder, or any other absolute one) given as "<a path>",
-// so a failure's message names no folder of whoever ran it; a stack's frame is left out whole by `section`.
+// A line of a script's output as the public page may hold it (floor rules 1 and 11), so a failure's message names no
+// folder of whoever ran it: this clone's folder, the home folder and the system's temporary folder wherever they stand
+// in it, and any other absolute path (a drive letter's, a share's `\\host\`, one of two or more folders, or one under a
+// root that holds people's folders), at the line's start or after a space, a bracket, a quote, a comma, `=`, `:` or
+// `file://`, given as "<a path>"; a stack's frame is left out whole by `section`, and `check` fails a line it would change.
 const HIDDEN = [ROOT, os.homedir(), os.tmpdir()].filter(p => p && p.length > 1).sort((a, b) => b.length - a.length);
 export const scrub = line => HIDDEN.reduce((l, p) => l.split(p).join("<a path>"),
-  line.replace(/(^|[\s("'`=:])(?:[A-Za-z]:[\\/]|\/(?:home|Users|root|tmp|var|private|opt|mnt|workspace|github)\b)[^\s)"'`]*/gu, "$1<a path>"));
+  line.replace(/(^|[\s([{<,;"'`=:]|file:\/\/)(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|\/(?:home|Users|root|tmp|var|private|opt|mnt|workspace|github|Volumes|media|srv)\b|\/[\w.-]+\/)[^\s)\]>"'`]*/gu, "$1<a path>"));
 const FRAME = /^\s+at\s/u;
 
 // One section's lines: `out` what its script printed (its failure's lines where it failed), `day` the day it ran.
@@ -88,6 +90,8 @@ function sectionAt(lines, i, m, exists) {
   for (const line of ["", FENCE]) { if (lines[i] !== line) return { i, why: "the script's output does not stand next, in its own block" }; i++; }
   const end = lines.indexOf(END, i);
   if (end < 0) return { i: lines.length - 1, why: "a script's output is never closed" };
+  const named = lines.slice(i, end).findIndex(l => scrub(l) !== l);
+  if (named >= 0) return { i: i + named, why: "a script's output names a path of the machine that ran it (floor rules 1 and 11)" };
   i = end + 1;
   if (!m.note) return { i };
   return lines[i] === "" && lines[i + 1] === m.note ? { i: i + 2 } : { i, why: `the section "${m.title}" lacks its note` };

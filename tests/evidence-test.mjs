@@ -36,6 +36,9 @@ ok(!reviews.includes("- a rule: #1, #2") && !reviews.includes("- agents.md: an o
 const failure = section(MEASURES[0], [], "counted 3\nFAIL: /home/someone/agent-core/x.json cannot be read: open '/Users/someone/y'\n    at read (/home/someone/agent-core/scripts/a.mjs:3:9)\n    at C:\\Users\\someone\\b.js:1:1\n(it failed: exit code 1)", "2026-12-01").join("\n");
 ok(!/someone|\bat read\b/u.test(failure) && failure.includes("FAIL: <a path> cannot be read") && failure.includes("counted 3") && failure.includes("(it failed: exit code 1)"),
   "a script's failure names no path of the machine that ran it, and its stack's frames are left out (floor rules 1 and 11)", failure);
+const others = section(MEASURES[0], [], "read [/Volumes/someone/a.txt], /media/someone/b,/srv/someone/c <file:///opt/someone/d> \\\\box\\someone\\e /data/someone/f\nsee https://github.com/HaakTuah/agent-core/pull/1 and 3/4 of scripts/a.mjs", "2026-12-01").join("\n");
+ok(!/someone/u.test(others) && others.includes("https://github.com/HaakTuah/agent-core/pull/1") && others.includes("3/4 of scripts/a.mjs"),
+  "a path after a bracket, a comma or file://, under a root of people's folders, of two folders or a share is given as <a path>, and a web address or a relative path is kept", others);
 ok(reviews.some(l => l.length === WIDE + "… (cut: run the command to read it whole)".length && l.endsWith("(cut: run the command to read it whole)")), "a line past its mark is cut, and says so");
 
 // ---- what the check fails ----
@@ -51,6 +54,7 @@ ok(/does not stand/.test(check(written, s => s !== "pruning.mjs") ?? ""), "a sec
 fails(written.replace(`## ${MEASURES[3].title}`, "## Something else"), /section "The effect of each rule pruned" does not stand next/, "a section renamed or lost fails");
 fails(written.replace(`\n${MEASURES.at(-1).note}`, "\nThe trials went well."), /lacks its note/, "a section's fixed note changed fails");
 fails(`${written.slice(0, written.lastIndexOf("\n````\n"))}\n`, /never closed/, "an output block left open fails");
+fails(written.replace("line two: 75%", "line two: 75% of /home/someone/x.json"), /names a path of the machine/, "a path of the machine put in a script's output by hand fails (floor rules 1 and 11)");
 
 // ---- the staged cases' rates ----
 const record = { runs: [
