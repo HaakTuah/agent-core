@@ -12,11 +12,11 @@
 // the base. Reads only; git, through rules.mjs, and Node's own modules.
 //
 //   node scripts/pattern.mjs [--base <commit>]
-import { execFileSync } from "node:child_process";
 import { named } from "./holders.mjs";
 import { ROOT, rules, rulesAt } from "./rules.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // Each mark: the part of the pattern, whether the rule's own text lacks it, and the mend.
@@ -99,7 +99,7 @@ export function main(args, root = ROOT) {
 // (a commit, never an option: git is asked whether it is one, and it stands after --end-of-options)
 function isCommit(root, rev) {
   if (!/^[\w^~./][\w^~./-]*$/u.test(rev ?? "")) return false;
-  try { execFileSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], { stdio: "ignore" }); return true; } catch { return false; }
+  try { gitExec(["-C", root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{commit}`], { stdio: "ignore" }); return true; } catch { return false; }
 }
 
 if (guard(import.meta.url)) {

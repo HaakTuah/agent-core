@@ -2,7 +2,6 @@
 // run of a tree that passed (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share).
 // Each piece takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done;
 // a step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
-import { execFileSync } from "node:child_process";
 import { inCopy } from "./core-path.mjs";
 import { parseConfig } from "./shape.mjs";
 import { folderOf } from "./mutation-tools.mjs";
@@ -14,6 +13,7 @@ import { where as shapeAt } from "./shape.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // Whether a test of the project's own lies under its shape check's config's "tests", wherever they stand beside its code:
@@ -23,7 +23,7 @@ function testsStand(p) {
   try { config = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)); } catch { return false; }
   if (!config.tests.length) return false;
   const copy = copyAt(p); // (once: it reads the manifest, which a file at a time would read for each tracked file)
-  return execFileSync("git", ["ls-files", "-z", "--", ...config.tests], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").some(f => f && !f.startsWith(copy));
+  return gitExec(["ls-files", "-z", "--", ...config.tests], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").some(f => f && !f.startsWith(copy));
 }
 
 // Whether a workflow that runs on pull requests has a step that runs the strength check, with STRENGTH_BASE set on the
@@ -65,7 +65,7 @@ function testFiles(p) {
   try { specs = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).tests; } catch { specs = parseBounded(coreText("setup/template/shape.json.tmpl")).tests; }
   if (!specs.length) return [];
   const copy = copyAt(p); // (once, as in testsStand)
-  return execFileSync("git", ["ls-files", "-z", "--", ...specs], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f && !f.startsWith(copy));
+  return gitExec(["ls-files", "-z", "--", ...specs], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f && !f.startsWith(copy));
 }
 
 // Whether each job on pull requests that names a test of the project's own selects in that job, since the RUN its step

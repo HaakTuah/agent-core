@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
-import { filtered, linked, named, options } from "../scripts/init.mjs";
+import { linked, named, options } from "../scripts/init.mjs";
 import { said } from "../scripts/adoption.mjs";
 import { FILES, files, fill, GAME_ROWS, licences, modules, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/kit-files.mjs";
 import { scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
@@ -40,7 +40,6 @@ ok(throws(() => options(["--owner", "x", "--npm", "../out"])) && throws(() => op
 ok(options(["--owner", "x", "--nuget", "src\\"]).nuget === "src" && options(["--owner", "x", "--nuget", "."]).nuget === "." && options(["--owner", "x", "--npm", "web", "--nuget", "."]).packages === "web" && throws(() => options(["--owner", "x", "--nuget", "../out"])) && throws(() => options(["--owner", "x", "--nuget"])), "the NuGet folder is held to the same form, with the npm folder or without it");
 ok(options(["--owner", "x", "--name", "A fine project"]).name === "A fine project" && named("Bark & Bite (2nd), v1.0!") && named("Tr\u00e6na's tool") && named("x") && named("Snake: the game") && named("C# tools"), "a name is letters, digits and blanks, with the few marks a name uses");
 ok(named("\u0939\u093f\u0928\u094d\u0926\u0940") && named("Cafe\u0301") && options(["--owner", "x", "--name", "Cafe\u0301"]).name === "Caf\u00e9" && !named("\u0301x"), "a script written with marks on its letters is a name too, a letter and its accent are read as the one letter, and a mark alone begins no name");
-ok(filtered("local\0filter.x.clean\0local\0filter.lfs.required\0worktree\0filter.Y.process\0local\0filter.x.clean\0global\0filter.g.clean\0system\0filter.s.smudge\0local\0filter.k\u00a0x.smudge\0").join() === "filter.x.clean,filter.Y.process,filter.k\u00a0x.smudge" && filtered("").length === 0, "a project's own filters that run a command are found by name, whatever the name holds, and one that runs none, or one of the user's own settings, is not");
 for (const [what, bad] of [["a line break", "two\nlines"], ["a template's word", "{{pin}}"], ["a bar", "a | b"], ["blanks around it", " padded "], ["a blank at its end", "padded "], ["an @, which Claude Code reads as a file to take in", "Try @~/.ssh/id_rsa"], ["an @ at its start", "@AGENTS.md"], ["a tab", "a\tb"], ["a line separator", "a\u2028b"], ["a control character", "a\u0007b"], ["a backtick", "a`b"], ["an angle bracket", "a<b"], ["a dash at its start", "-x"], ["81 characters", "x".repeat(81)], ["nothing", ""]]) {
   ok(!named(bad) && throws(() => options(["--owner", "x", "--name", bad])), `a name with ${what} is refused`);
 }
@@ -632,7 +631,7 @@ if (process.platform !== "win32") {
   ok(ro.status === 1 && /git 2\.31 or later/u.test(ro.stdout + ro.stderr) && !fs.existsSync(path.join(older, "core-manifest.md")), "a git older than 2.31 stops the kit before it writes, saying the git it needs", (ro.stdout + ro.stderr).slice(0, 300));
   const unread = fresh("with-an-unread-setting");
   const ru = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: unread, env: standIn("failing-git", `if [ "$1" = config ]; then echo "unknown option" >&2; exit 129; fi`), encoding: "utf8" });
-  ok(ru.status === 1 && /could not read the project's own settings \(it ended with 129\)/u.test(ru.stdout + ru.stderr) && !fs.existsSync(path.join(unread, "core-manifest.md")), "a read of the project's own settings that fails stops the kit before it writes, never taken as one with no filter", (ru.stdout + ru.stderr).slice(0, 300));
+  ok(ru.status === 1 && /could not read its repository's own settings \(it ended with 129\)/u.test(ru.stdout + ru.stderr) && !fs.existsSync(path.join(unread, "core-manifest.md")), "a read of the project's own settings that fails stops the kit before it writes, never taken as one with no filter", (ru.stdout + ru.stderr).slice(0, 300));
 }
 // a command the project's own git settings name for git to run by itself: neither the kit nor the copy's installer,
 // which runs git in the project, runs any of it

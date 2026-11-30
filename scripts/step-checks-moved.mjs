@@ -2,7 +2,6 @@
 // (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share). Each piece takes the
 // project as steps.mjs's `project` reads it and returns the mend, or null where the step is done; a step names the
 // ones it needs, none runs by itself, and the step's writer (step-writers.mjs) reads the project with the same pieces. It reads only. Node's own modules and git only.
-import { spawnSync } from "node:child_process";
 import { copiesConfig, marksConfig } from "./check-configs.mjs";
 import { BEGIN, BLOCKS, END } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
@@ -11,6 +10,7 @@ import { copyAt } from "./workflow-calls.mjs";
 import { realFiles, regular } from "./reading.mjs";
 import { HERE, shown } from "./step-checks.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // The core's files that moved to folders that say who reads them or when (#304, point 8), old path to new, as the
@@ -71,7 +71,7 @@ export function namers(p) {
 function attributed(root, files) {
   const made = new Set(), own = new Set();
   if (!root || !files.length) return { made, own };
-  const r = spawnSync("git", ["check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored"], { cwd: root, input: files.join("\0"), encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = gitSync(["check-attr", "-z", "--stdin", "linguist-generated", "linguist-vendored"], { cwd: root, input: files.join("\0"), encoding: "utf8", maxBuffer: 1 << 28 });
   const parts = r.status === 0 ? r.stdout.split("\0") : [];
   for (let i = 0; i + 2 < parts.length; i += 3) {
     if (["unset", "false"].includes(parts[i + 2])) own.add(parts[i]);

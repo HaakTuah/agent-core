@@ -3,12 +3,12 @@
 // asked of the host, whether a check passed on a commit. Split from the selection so that what changes this is read
 // apart from what a change selects (#943). Reads only, but for that one question to the host (GITHUB_API_URL, the
 // repository GITHUB_REPOSITORY names, the token GH_TOKEN holds); git and Node's own modules.
-import { execFileSync } from "node:child_process";
 import { SAFE, guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // The one git call of the selection's files.
-export const git = args => execFileSync("git", [...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+export const git = args => gitExec([...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 
 // Whether the tree HEAD holds passed whole on the pull request it merges (the header): { none: true, why } where it did,
 // else { all: true, why }. `selects` gives what the change from HEAD's first parent selects; `asked` answers whether

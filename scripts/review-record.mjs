@@ -32,7 +32,6 @@
 // nothing. Git, gh and Node's own modules.
 //
 //   node core/scripts/review-record.mjs [--since YYYY-MM-DD] [--owner login]
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
@@ -45,6 +44,7 @@ import { ROOT, rules, rulesOf } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
@@ -168,7 +168,7 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
 // perPull and its kin, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
 export function gather(since, by, fail) {
   let rules;
-  try { process.chdir(execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
+  try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
   let repo, all;
   try { ({ repo, merged: all } = mergedPulls(rules)); } catch (e) { fail(e.message); }
   if (!repo) fail("the repository is not known (GITHUB_REPOSITORY, or origin's address)");

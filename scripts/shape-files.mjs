@@ -2,7 +2,6 @@
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
-import { execFileSync } from "node:child_process";
 import { isCode, isPackageFile, PACKAGE_FILES } from "./shape-readers.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,11 +10,12 @@ import { inProject } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // ---- the project's files ----
 
-export const git = (args, opts = {}) => execFileSync("git", [...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"], ...opts });
+export const git = (args, opts = {}) => gitExec([...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"], ...opts });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
 const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);
 const readable = f => isCode(f) || isPackageFile(f);
@@ -51,7 +51,7 @@ export function standingAt(commit, config) {
     const aFile = m => m && m[1] !== "120000" && m[1] !== "160000" && !m[3].includes("\n");
     const staged = specs => (specs.length ? git(["ls-files", "-z", "--stage", "--", ...specs], { env }).split("\0").map(l => /^(\d+) ([0-9a-f]+) \d\t([\s\S]+)$/u.exec(l)).filter(aFile) : []);
     const wanted = new Map([...staged([...config.code, ...config.tests]), ...staged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
-    const out = execFileSync("git", [...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
+    const out = gitExec([...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
     const texts = {};
     let at = 0;
     for (const file of wanted.keys()) {

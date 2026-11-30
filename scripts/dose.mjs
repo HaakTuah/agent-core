@@ -21,13 +21,13 @@
 //                                          whether an audit is due (in the core: node scripts/dose.mjs)
 //   node core/scripts/dose.mjs --audited   record that the audit was made today: the session that takes the audit's
 //                                          task runs it in the pull request that holds the audit's report
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
@@ -85,7 +85,7 @@ export function worstFirst(ids, changes) {
     .sort((a, b) => b.entries * (b.changes + 1) - a.entries * (a.changes + 1) || a.file.localeCompare(b.file));
 }
 
-const git = (args, root) => execFileSync("git", [...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = (args, root) => gitExec([...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = (read, otherwise) => { try { return read(); } catch { return otherwise; } };
 
 // How often each file changed in the newest commits git holds here (a merge is none), and how many it read.

@@ -33,7 +33,6 @@
 // give it, never of another repository's change: the
 // steps of the core's workflows then read an event file that names the pull request's head repository as this one, so
 // the NuGet check may run a restore (checks.mjs, ownCode); without it they read none, and no restore runs.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -52,6 +51,7 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { asLog } from "./printer.mjs";
 import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // The core's workflows a project calls that only the host can run, each with why: check-test.mjs holds that every
@@ -98,7 +98,7 @@ export function stepEnv(home) {
 }
 let coreClone = null; // (the clone of the core's address, made at the first call: coreFile)
 const verdicts = {}; // (each job's verdict that ran, by its place, for --verdicts)
-const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
+const git = (cwd, ...a) => gitExec(a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 // Every line printed, each term of the personal-terms list (PERSONAL_TERMS, the host's secret) printed as ***, in any
 // letters' case, as the check matches it: a workflow's, a job's or a step's name too, not only what a step printed.
 const TERMS = (process.env.PERSONAL_TERMS ?? "").split(/\r?\n/).map(t => t.trim()).filter(Boolean).sort((a, b) => b.length - a.length);

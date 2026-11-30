@@ -17,13 +17,13 @@
 //       node scripts/meaning-kept.mjs --month <YYYY-MM> [--repo <owner>/<name>]
 //
 // It never guesses: what it cannot read states nothing, and the yes is asked. gh, git and Node's own modules.
-import { spawnSync } from "node:child_process";
 import { after, mergedIn } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
 import { asks, countedOf, ghCall, quoted } from "./owner-yes.mjs";
 import { read } from "./path-only.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const LINE = "Meaning unchanged:", ABSENT = "absent";
@@ -52,7 +52,7 @@ export function stated({ notes, asked, blob, base }) {
 
 // (owner-yes.mjs's call, a REST route or "graphql" with its query, null where gh's answer is no JSON)
 const ghJson = (route, query) => { try { return ghCall(route, query); } catch { return null; } };
-const git = (cwd, args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
+const git = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 
 // The paths of `asked` the design check of pull request `number` of `repo` states keep their meaning, in `cwd` with the
 // merge commit checked out (HEAD^1 the base, HEAD^2 the head): { paths, refused }, paths [] where anything cannot be

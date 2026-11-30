@@ -17,6 +17,7 @@ import { under } from "./milestones.mjs";
 import { FLOOR, pathIn } from "./reading.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const WORD = "The owner's word";
@@ -35,7 +36,7 @@ export const readable = text => flat(String(text ?? "").split(/\r\n|\r|\n/u).map
 // cannot steer it by the manifest it brings, and as coreAt (reading.mjs) finds it: of the manifest's path and the root,
 // the first under which the base holds roles/ and the floor ("" for the core's own repository); null where neither does
 // or git cannot say.
-export function coreAtBase(dir, git = args => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
+export function coreAtBase(dir, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
   const tree = git(["ls-tree", "--name-only", "HEAD^1", "--", "core-manifest.md"]);
   if (tree.status !== 0) return null;
   let prefixes = [""];

@@ -9,7 +9,6 @@
 // host that are not done; it fails nothing (core-changes/projects.md, "Nothing locks a project"). gh, git and Node's own modules.
 //
 //   node core/scripts/host.mjs     from a project's root: the steps read on the host that are not done, and those not read
-import { spawnSync } from "node:child_process";
 import { asked, namesNoHost, repoOf } from "./inbox.mjs";
 import { RECORD, mine } from "./look-keep.mjs";
 import { SETTINGS, ghAsk, readHost as ownerRead, shown, statesOf } from "./owner-settings.mjs";
@@ -19,6 +18,7 @@ import { STEPS, notDone, project } from "./steps.mjs";
 import { NOTES } from "./sync-notes.mjs";
 import { reviewersNamed } from "./step-checks-host.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // Rows of a list GitHub gives page by page, through `ask` (ghAsk's form): { body } where every page answered, at most
@@ -109,9 +109,9 @@ export const refusal = (what, e, right) => {
 };
 
 function main() {
-  const below = spawnSync("git", ["rev-parse", "--show-prefix"], { encoding: "utf8" });
+  const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
   if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository. Mend: cd to the project's root and run node core/scripts/host.mjs again"); return 1; }
-  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout, repo = repoOf(origin);
+  const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout, repo = repoOf(origin);
   if (namesNoHost(origin)) { console.log("The host was not read: the origin names no host, being none or a folder on this machine, so the steps read on it are not read here; read them where the origin is set, or with this session's own GitHub tools."); return 0; }
   if (!repo) { console.log("The host was not read: the origin is on no github.com, so the steps read on it are left to the project's own host (core/tasks/hosts.md)."); return 0; }
   const root = process.cwd();

@@ -35,13 +35,13 @@
 //         node scripts/power.mjs --list [<folder>]   prints the set of a folder on disk (the repository's root by
 //                                                   default), a path a line with what brought it in (a seed's power,
 //                                                   place, calls or unread; runs, a file that may run beside a seed)
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -141,7 +141,7 @@ export function diskTree(root) {
   return { paths, read };
 }
 
-const git = (args, cwd, input) => execFileSync("git", args, { cwd, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const git = (args, cwd, input) => gitExec(args, { cwd, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 });
 // A tree of a commit in the git repository at `cwd`, its texts read in one call of git's, never checked out; a
 // submodule's pointer (a gitlink) is a path of it, among its `links`.
 export function gitTree(commit, cwd) {
@@ -155,7 +155,7 @@ export function gitTree(commit, cwd) {
   const texts = new Map();
   const small = wanted.filter((entry) => entry.size <= LARGEST);
   if (small.length) {
-    const out = execFileSync("git", ["cat-file", "--batch"], { cwd, input: small.map((entry) => entry.sha).join("\n") + "\n", maxBuffer: 1 << 28 });
+    const out = gitExec(["cat-file", "--batch"], { cwd, input: small.map((entry) => entry.sha).join("\n") + "\n", maxBuffer: 1 << 28 });
     let at = 0;
     for (const entry of small) {
       const end = out.indexOf(10, at);

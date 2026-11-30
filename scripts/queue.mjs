@@ -34,6 +34,7 @@ import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const FILE = "QUEUE.md";
@@ -257,7 +258,7 @@ export function placed(copy = inCopy()) {
   // (never inside the copy, nor inside the library that carries it, whose files are its own repository's)
   const file = copy ? fileAt(manifest ?? "", ownRules(), readCore(manifest ?? "").library ?? copy) : FILE, fail = unplaced(copy, file);
   if (fail) return { fail };
-  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout;
+  const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout;
   const repo = aRepository(process.env.GITHUB_REPOSITORY) ? process.env.GITHUB_REPOSITORY : repoOf(origin) ?? (copy ? null : CORE);
   if (repo === null) return { fail: "FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again" };
   return { copy, file, repo };

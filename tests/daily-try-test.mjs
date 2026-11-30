@@ -14,6 +14,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 import { BARE, cloneLeg, green, holds, list, local, owned, runLeg, runLogged, tryOne } from "../scripts/daily-try.mjs";
 import { LINE, OWNER, formed, gather, legFormed } from "../scripts/daily-try-file.mjs";
 import { COUNTS } from "../scripts/release-trial.mjs";
+import { gitEnv } from "../scripts/revision.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -115,8 +116,10 @@ for (const name of ["game-one", "tool-two"]) {
     fs.mkdirSync(at, { recursive: true }); git(at, "init", "-q");
     fs.writeFileSync(path.join(leg, "private"), priv[k]);
     fs.writeFileSync(path.join(at, "core-manifest.md"), p.at ? manifest.replace(PIN, SHA) : manifest);
+    // (git's own settings, as the entry gives them with none of the caller's, are no sign-in)
+    const guard = gitEnv({});
     const run = (cmd, args, cwd, log, env) => {
-      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, pub: env?.CORE_PRIVATE, bare: !Object.keys(env ?? { GH_TOKEN: 1 }).some(n => BARE.test(n)) });
+      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, pub: env?.CORE_PRIVATE, bare: !Object.entries(env ?? { GH_TOKEN: 1 }).some(([n, v]) => BARE.test(n) && guard[n] !== v) });
       const v = args.indexOf("--verdicts");
       if (v >= 0) { const after = args[v + 1].endsWith("after.json"), runs = after ? p.after : p.before; if (runs) fs.writeFileSync(args[v + 1], JSON.stringify(runs)); return !!runs; }
       if (args.some(a => a.endsWith("sync.mjs"))) return p.sync !== false;

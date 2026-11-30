@@ -26,6 +26,7 @@ import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const SETTINGS = parseBounded(coreText("scripts/owner-settings.json"));
@@ -95,7 +96,7 @@ function rulesetOf(host, rules) {
 // repository of its own.
 function onBranch(root, branch) {
   const ref = `refs/remotes/origin/${branch}`, env = { ...plainEnv(), GIT_LITERAL_PATHSPECS: "1" };
-  const git = (...a) => spawnSync("git", ["--no-replace-objects", ...a], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
+  const git = (...a) => gitSync(["--no-replace-objects", ...a], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
   if (typeof branch !== "string" || /[\u0000-\u001f\u007f]/.test(branch) || !fs.existsSync(path.join(root, ".git")) || git("check-ref-format", ref).status !== 0) return null;
   const sha = git("show-ref", "--verify", "-s", ref).stdout?.trim();
   if (!/^[0-9a-f]{40,64}$/.test(sha ?? "") || git("cat-file", "-e", `${sha}^{commit}`).status !== 0) return null;
@@ -197,7 +198,7 @@ function main(argv) {
     fresh = SETTINGS.map(s => s.id).filter(id => !old.includes(id));
     if (!fresh.length) { console.log(`No setting only the owner gives is new since ${argv[since + 1].slice(0, 7)}: the sitting is not asked again (\`${script}\` prints the checklist).`); return 0; }
   }
-  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], { cwd: root, encoding: "utf8", env: plainEnv() });
+  const origin = gitSync(["config", "--get", "remote.origin.url"], { cwd: root, encoding: "utf8", env: plainEnv() });
   const repo = repoOf(origin.stdout);
   const host = repo ? readHost(repo) : { repo: { why: "the origin is on no github.com" }, rules: null, secrets: null, actions: null };
   const list = checklist({ repo, states: statesOf(host, root), fresh, script });

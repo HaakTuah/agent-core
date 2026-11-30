@@ -2,7 +2,6 @@
 // what the base held, and a link or a hook the base held the same way, each found by reading the base's own files
 // (agent-tools-project.mjs, agent-tools-listing.mjs).
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe } from "./agent-tools-entries.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
@@ -11,6 +10,7 @@ import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // The config as the base held it, parsed, or null where it held none as a JSON object.
@@ -92,7 +92,7 @@ function namedWay(at, text, win = false) {
 function objectAt(root, rev, at) {
   const held = objectIn(root, rev, at)?.oid;
   if (held) return held;
-  try { return execFileSync("git", ["--no-replace-objects", "rev-parse", "-q", "--verify", `${rev}:${at}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }
+  try { return gitExec(["--no-replace-objects", "rev-parse", "-q", "--verify", `${rev}:${at}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }
 }
 // Each link the base held where a tool reads its files that the pull request replaced with the very file or folder it
 // named, as [the link's path, the path its text names]: what HEAD holds at its path is git's same object as what the
@@ -135,7 +135,7 @@ export function sortBehind(root, base, fail, notes) {
   // (each entry the pull request changes, by its path and its modes before and after: `git diff --raw`, renames as an
   // entry taken out and one put in, and every submodule's change shown whatever the project's .gitmodules says)
   let raw = "";
-  try { raw = execFileSync("git", ["--no-replace-objects", "diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", base, "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch { raw = null; }
+  try { raw = gitExec(["--no-replace-objects", "diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", base, "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: LISTING_MAX }); } catch { raw = null; }
   const parts = raw?.split("\0") ?? [], changed = [];
   for (let i = 0; i + 1 < parts.length; i += 2) changed.push({ modes: parts[i].slice(1).split(" ").slice(0, 2), at: parts[i + 1] });
   // (each path either commit holds, a folder or an entry, folded, so a way that ends where neither holds anything is

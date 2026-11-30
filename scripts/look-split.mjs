@@ -6,7 +6,6 @@
 // changed one was failed until its question was answered, and one no change touched asks nothing (tasks/cleaning.md,
 // "Size asks"). In every project: the marks are read where its run of the reading-size check reads them
 // (check-configs.mjs), in the core its own. Git and Node's own modules.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { marksConfig } from "./check-configs.mjs";
@@ -17,6 +16,7 @@ import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { project } from "./steps.mjs";
 import { entryFor, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const ASKED_SINCE = "2026-11-27";
@@ -75,7 +75,7 @@ function lineFor(root, f, { marks, past, before }, skip) {
 // The look's reader, ({ manifest, root }) => { title, body } (a body of null closes the issue) or { title, unread }
 // (leaving it as it stands), where the marks or the history cannot be read; null where no repository or marks stand.
 export function splitAsked({ manifest, root = "." }) {
-  const git = args => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+  const git = args => gitExec(["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
   // (no repository here: no history, so nothing changed asks anything)
   try { git(["rev-parse", "--is-inside-work-tree"]); } catch { return null; }
   const read = marksAt(manifest, root);
