@@ -203,7 +203,8 @@ if ((m = /^actions\/jobs\/(\d+)\/logs$/.exec(rest))) { process.stdout.write(`${j
 if ((m = /^actions\/runs\/(\d+)\/(?:rerun|rerun-failed-jobs)$/.exec(rest)) && method === "POST") runAgain(runById(Number(m[1])));
 if ((m = /^actions\/jobs\/(\d+)\/rerun$/.exec(rest)) && method === "POST") { const j = jobById(Number(m[1])); runAgain((state.runs ?? []).find(r => (r.jobs ?? []).includes(j))); }
 if ((m = /^commits\/([^/]+)\/status$/.exec(rest))) out({ state: "pending", total_count: 0, statuses: [] });
-if ((m = /^compare\/(.+)\.\.\.(.+)$/.exec(rest))) {
+// (the two sides of the last "..." with something after it; the second side holds no "..." with anything after it)
+if ((m = /^compare\/(.+)\.\.\.(\.|[^.\n\r\u2028\u2029](?:[^.\n\r\u2028\u2029]|\.{1,2}(?!\.)|\.\.\.$)*)$/.exec(rest))) {
   const [from, to] = [commitOf(decodeURIComponent(m[1])), commitOf(decodeURIComponent(m[2]))];
   if (!from || !to) fail(404, "Not Found");
   m = [m[0], from, to];

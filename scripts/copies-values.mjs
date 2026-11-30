@@ -101,7 +101,7 @@ const excludes = s => /^:(?:[!^]|\([^)]*\bexclude\b)/u.test(s);
 const excluded = s => {
   const long = /^:\(([^)]*)\)(.*)$/su.exec(s);
   if (long) return `:(${long[1] ? `${long[1]},` : ""}exclude)${long[2]}`;
-  const short = /^:([/]*):?(.*)$/su.exec(s);
+  const short = /^:([/]*)(?![/]):?(.*)$/su.exec(s);
   return short && s.startsWith(":") ? `:(${short[1] ? "top," : ""}exclude)${short[2]}` : `:(exclude)${s}`;
 };
 function scope(config, core, configAt) {

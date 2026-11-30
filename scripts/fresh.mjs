@@ -100,7 +100,7 @@ export function kind(p, host = privateOf(p.root)) {
   const folder = signedIn(p, lock);
   if (folder !== undefined) o.packages = String(folder).replace(/\/+$/, "") || ".";
   const built = shallowest(/\.(sln|slnx|csproj|fsproj|vbproj)$/i);
-  const named = /package-ecosystem:\s*"?nuget"?\s*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
+  const named = /package-ecosystem:\s*"?nuget"?[^\S\n]*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
   if (nugetCalled(p) || built) o.nuget = nugetFolder(named, built);
   if (host.private === true) o.private = true;
   if (/^Floor: whole\. Modules: all\.$/m.test(p.manifest)) o.game = true;

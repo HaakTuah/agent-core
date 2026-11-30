@@ -106,7 +106,7 @@ export function loadedBy(file) {
     if (seen.has(f)) return;
     seen.add(f);
     const code = fs.readFileSync(path.join(root, "scripts", f), "utf8").split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
-    for (const m of code.matchAll(/(?:\bfrom|\bimport\s*\(?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
+    for (const m of code.matchAll(/(?:\bfrom|\bimport(?:\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
   };
   walk(file);
   return [...seen];
