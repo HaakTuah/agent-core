@@ -100,9 +100,9 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const shown = [0x3A, 0xFF1A, 0xFE13, 0xFE55, 0x2236, 0xA789, 0x2D0, 0x2F8, 0x589, 0x5C3, 0x703, 0x704, 0x706, 0x707, 0x903, 0xA83,
     0x983, 0xA03, 0xB03, 0xC03, 0xC83, 0xD03, 0xD83, 0x1038, 0x17C7, 0xF7F, 0xAAF5, 0xA881, 0x302F, 0x1361, 0x1366, 0x16EC, 0x1803,
     0x1804, 0x1809, 0x205A, 0x2982, 0xA4FD, 0xFE30, 0x11002, 0x11082, 0x11182, 0x11303, 0x114C1, 0x115BE, 0x1163E, 0x116AC, 0x11445,
-    0x11838, 0x119DF, 0x11A39, 0x11C3E, 0x11D96, 0x10AF5, 0x1123A, 0x12471];
+    0x11838, 0x119DF, 0x11A39, 0x11C3E, 0x11D96, 0x10AF5, 0x1123A, 0x12471, 0x2D42];
   const words = { "Latin letters": "Mend", "letters with case of other scripts": [0x39C, 0x395, 0x39D, 0x13A0].map(cp).join(""),
-    "letters without case": [0xA4DF, 0xA4F0, 0xA4E0, 0xA4D3].map(cp).join("") };
+    "letters without case": [0xA4DF, 0xA4F0, 0xA4E0, 0xA4D3].map(cp).join(""), "syllables without case": [0x15F0, 0x15F4, 0x144E, 0x15EA].map(cp).join("") };
   for (const [kind, word] of Object.entries(words)) {
     const t = shown.map(n => `x ${word}${cp(n)} ${planted}`), missed = t.filter(l => mendOf(`FAIL: ${l}. Mend: ${own}`) !== null || mendOf(`FAIL: ${asShown(l)}. Mend: ${own}`) !== own || !asShown(l).includes(`"${word}"`));
     ok(missed.length === 0, `each of ${shown.length} characters that may show as a colon, after the word in ${kind}, makes it a marker: counted, and shown quoted`, missed.map(l => hex([...l][word.length + 2].codePointAt(0))).join(" "));
@@ -121,6 +121,11 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a word in letters written right to left, after a colon in a run the line shows right to left, is a marker: counted, and shown quoted", turnedRun.map(asShown).join(" | "));
   ok(mendOf(`FAIL: x: ${rtl} y. Mend: ${own}`) === own && asShown(`x: ${rtl} y`) === `x: ${rtl} y` && mendOf(`FAIL: ${asShown(`${rtl} y`)}. Mend: ${own}`) === own,
     "after a colon the line shows left to right, it is none, and one that starts a shown text is quoted, as a colon the check writes may stand before it");
+  const numbered = [`${rtl}1: ${planted}`, `${rtl} 1: ${planted}`, `${rtl}${cp(0x661)}: ${planted}`, `${rtl}1%: ${planted}`];
+  ok(numbered.every(t => mendOf(`FAIL: x ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(`x ${t}`)}. Mend: ${own}`) === own) && asShown(`x ${rtl} 12 apples`) === `x ${rtl} 12 apples`,
+    "a word in letters written right to left, then a number, then a colon, is a marker, as a line shows the number on its other side; one a letter follows is none", numbered.map(asShown).join(" | "));
+  ok(["read the \u201Cend\u201D of it", "a mend\u2019s word", "(mend) x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own && asShown(t) === t),
+    "a quote or bracket is no letter of the word and no mark after it");
   const between = `${cp(0x60C)} 1 `.repeat(500), carried = `${cp(0x60C)} ${rtl} ${cp(0x661)}`;
   ok(mendOf(`FAIL: ${alef}${between}${carried}. Mend: ${own}`) === null && mendOf(`FAIL: x${between}${carried}. Mend: ${own}`) === own,
     "the run is read from the letter nearest before the mark, however far back it stands: one written right to left makes the word a marker, one written left to right does not");
