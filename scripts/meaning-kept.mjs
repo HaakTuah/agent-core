@@ -53,26 +53,35 @@ const ghJson = (route, query) => { try { return ghCall(route, query); } catch { 
 const git = (cwd, args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 
 // The paths of `asked` the design check of pull request `number` of `repo` states keep their meaning, in `cwd` with the
-// merge commit checked out (HEAD^1 the base, HEAD^2 the head): [] where anything cannot be read, the pull request's
-// comments whole among it, since a newer design check may take the statement back. `gh`, `run` (git's output for its
-// arguments, null where it fails) and `change` (path-only.mjs's read) stand in for the host and git in the tests.
-export function statedOf({ cwd, repo, number, asked, gh = ghJson, run = args => git(cwd, args), change = () => read(cwd, "HEAD^1", "HEAD") }) {
-  if (!asked.length || !/^\d{1,7}$/u.test(String(number)) || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) return [];
+// merge commit checked out (HEAD^1 the base, HEAD^2 the head): { paths, refused }, paths [] where anything cannot be
+// read, the pull request's comments whole among it, since a newer design check may take the statement back, and
+// `refused` what the host or git did not answer (countedOf's among it), so the description check fails where the read
+// came back less than whole, never states nothing unseen. `gh`, `run` (git's output for its arguments, null where it
+// fails) and `change` (path-only.mjs's read) stand in for the host and git in the tests.
+export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args => git(cwd, args), change = () => read(cwd, "HEAD^1", "HEAD") }) {
+  const none = refused => ({ paths: [], refused });
+  if (!asked.length) return none([]);
+  if (!/^\d{1,7}$/u.test(String(number)) || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) return none(["the pull request's number"]);
   const got = change();
-  if (got === null || got.self) return [];
-  const { notes, read: whole } = countedOf(repo, [Number(number)], gh);
-  if (!whole) return [];
+  if (got === null) return none(["the change against its base (git)"]);
+  if (got.self) return none([]);
+  const { notes, read: whole, refused } = countedOf(repo, [Number(number)], gh);
+  if (!whole) return none(refused);
   // (a commit read whole from the host's tree once; a tree it gives cut short is unread)
-  const trees = new Map(), parent = { head: "HEAD^2", base: "HEAD^1" };
+  const trees = new Map(), parent = { head: "HEAD^2", base: "HEAD^1" }, lost = [];
   const blob = (at, p) => {
     if (at in parent) {
       const out = run(["--literal-pathspecs", "ls-tree", "-z", "--full-tree", parent[at], "--", p]);
-      if (out === null) return null;
+      if (out === null) { lost.push("the merge's tree (git)"); return null; }
       if (out === "") return ABSENT;
       const m = out.match(/^\d{6} blob ([0-9a-f]{40})\t([^\0]*)\0$/u);
       return m && m[2] === p ? m[1] : null;
     }
-    if (!trees.has(at)) { const t = gh(`repos/${repo}/git/trees/${at}?recursive=1`); trees.set(at, Array.isArray(t?.tree) && t.truncated === false ? t.tree : null); }
+    if (!trees.has(at)) {
+      const t = gh(`repos/${repo}/git/trees/${at}?recursive=1`);
+      if (!Array.isArray(t?.tree)) lost.push("a commit's tree");
+      trees.set(at, Array.isArray(t?.tree) && t.truncated === false ? t.tree : null);
+    }
     const tree = trees.get(at);
     if (tree === null) return null;
     const entry = tree.find(e => e?.path === p);
@@ -82,10 +91,13 @@ export function statedOf({ cwd, repo, number, asked, gh = ghJson, run = args => 
   const base = sha => {
     const now = run(["rev-parse", "--verify", "--quiet", "HEAD^1"])?.trim();
     const got = /^[0-9a-f]{40}$/u.test(now ?? "") ? gh(`repos/${repo}/compare/${now}...${sha}?per_page=1`)?.merge_base_commit?.sha : null;
+    if (!/^[0-9a-f]{40}$/u.test(String(got))) lost.push("the design check's merge base");
     return /^[0-9a-f]{40}$/u.test(String(got)) ? got : null;
   };
-  return stated({ notes, asked, blob, base });
+  const paths = stated({ notes, asked, blob, base });
+  return { paths, refused: [...new Set(lost)] };
 }
+
 
 // The pull request's number in the run of a pull request's event (GITHUB_REF refs/pull/<n>/merge), or null.
 export const numberOf = ref => String(ref ?? "").match(/^refs\/pull\/(\d{1,7})\/merge$/u)?.[1] ?? null;

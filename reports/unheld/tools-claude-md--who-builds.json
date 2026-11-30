@@ -1,5 +1,0 @@
-{
-  "rule": "tools/claude.md: Who builds",
-  "mark": "describes",
-  "why": "a pointer to `roles/orchestrator.md`, \"The builders\""
-}
