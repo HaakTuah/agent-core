@@ -509,7 +509,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat <<E\nx\nE\\\n;git commit -m x", "echo $(( 1 '))';git commit -m x;'(( ))", "echo `printf '|[a]'`", "echo $(( '|[a]' ))",
     "cat <<'EOF' | bash\ngi[t] co[m]mit -m x\nEOF", "cat <<'EOF' > x.sh\ngi[t] co[m]mit -m x\nEOF\nbash x.sh", "python3 - <<'EOF'\nimport os; os.system('git commit -m x')\nEOF",
     "python3 - \"$f\" <<'EOF'\nprint(x[1])\nEOF", "tee x <<'EOF' | sh\n{git,x} commit -m x\nEOF", "perl <<'EOF'\nprint (x[1])\nEOF\n. ./x", "tee x.sh <<'EOF'\ngi''t co''mmit -m x\nEOF\n./x.sh",
-    "python3 - <<'E' > x.sh\nprint(\"\"\"\ngi''t co\\mmit -m x\n\"\"\")\nE\n./x.sh"];
+    "python3 - <<'E' > x.sh\nprint(\"\"\"\ngi''t co\\mmit -m x\n\"\"\")\nE\n./x.sh", "echo `echo \\`git commit -m x\\``", "echo \"$(echo ${x%)};git commit -m x)\"",
+    "echo \"$(: ${x#)};git commit -m x)\"", "echo \"$(echo $((1)) ${x%)};git commit -m x)\"", "echo \"$(echo ${x%(})\";git commit -m x",
+    `cat <<'${"A".repeat(300)}'\nx\n${"A".repeat(300)}\ngit commit -m x`];
   const wrong = [...none.filter(c => commits(c)), ...made.filter(c => !commits(c))];
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
 }

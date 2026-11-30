@@ -406,16 +406,17 @@ const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n"
 // (where the shell cuts a command into parts: at each `;`, `&`, `|`, `(`, `)`, backtick and line break it reads as one,
 // never inside single or double quotes, where only a `$(…)` or a backtick's command is cut out; and a here-document's
 // text cut as a script's where a shell may be what reads it (bodiesAt). Read character by character, with what stands open: the
-// command, a subshell or `$(…)`, an arithmetic `((…))`, a backtick's command, double quotes, a `${…}` inside them. Null
-// where bash, dash and zsh may read the quotes otherwise, or the hook cannot tell: a $'…' quote with a backslash, which
-// dash reads as two; a quote, a backslash, a parenthesis or a `<` in a comment, which a shell with comments off reads; a
-// quote, a comment or a here-document in an arithmetic or a backtick's command, or a parenthesis in the latter; a quote
-// or a `{` in a `${…}` inside double quotes; a `case`, whose patterns close a parenthesis none opened; a `$[…]`; and a
-// here-document not read whole: in a command a backslash continues, in a backtick's command or in another's text, a
-// delimiter of more than plain characters, a line that only begins as its delimiter, no delimiter line, a line or a
-// parenthesis crossed while its text waits, or, where its delimiter is not quoted, a substitution in its text. The
-// command is then cut at each such character, quoted or not, and read as the shell might.)
-const STRICT = new Set(["`", "(("]), CUTS = /[;&|()`\n]/gu;
+// command, a subshell or `$(…)`, an arithmetic `((…))`, a backtick's command, double quotes, a `${…}`, whose `(` and
+// `)` are its own text. Null where bash and dash may read the quotes otherwise, or the hook cannot tell: a $'…' quote
+// with a backslash, which dash reads as two; a quote, a backslash, a parenthesis or a `<` in a comment, which a shell
+// with comments off reads; a quote, a comment, a `${…}` or a here-document in an arithmetic or a backtick's command, or
+// a parenthesis or a backslash in the latter, which may open a command of its own; a quote or a `{` in a `${…}`; a
+// `case`, whose patterns close a parenthesis none opened; a `$[…]`; and a here-document not read whole: in a command a
+// backslash continues, in a backtick's command or in another's text, a delimiter of more than plain characters or
+// longer than the hook reads, a line that only begins as its delimiter, no delimiter line, a line or a parenthesis
+// crossed while its text waits, or, where its delimiter is not quoted, a substitution in its text. The command is then
+// cut at each such character, quoted or not, and read as the shell might.)
+const STRICT = new Set(["`", "(("]), CUTS = new RegExp(PARTS.source, "gu");
 const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
 function cutsOf(text, continued, body = false) {
   const s = { text, continued, body, stack: ["top"], cuts: [], docs: [], bodies: [], skips: [], stray: false };
@@ -429,18 +430,19 @@ function cutsOf(text, continued, body = false) {
 const unsureIn = (t, k, frame) => /['"]/u.test(t[k]) || t.startsWith("<<", k) || (t[k] === "#" && startsWord(t, k)) || (frame === "`" && /[()]/u.test(t[k]));
 function commandStep(s, k, frame) {
   const t = s.text, ch = t[k];
-  if (ch === "\\") return k + 2;
+  if (ch === "\\") return frame === "`" ? -1 : k + 2;
   if (STRICT.has(frame) && unsureIn(t, k, frame)) return -1;
-  if (/['"$]/u.test(ch)) return openAt(s, k);
+  if (/['"$]/u.test(ch)) return openAt(s, k, frame);
   if ((ch === "#" || ch === "c") && startsWord(t, k)) return ch === "#" ? commentEnd(s, k) : /^case(?:[\s;&|()<>]|$)/u.test(t.slice(k, k + 5)) ? -1 : k + 1;
   if (t.startsWith("<<", k)) return t[k + 2] === "<" ? k + 3 : hereAt(s, k);
   return PARTS.test(ch) ? cutAt(s, k, frame) : k + 1;
 }
-// (outside double quotes, a quote, or a `$` before one; a `$[…]` the hook does not read)
-function openAt(s, k) {
+// (outside double quotes, a quote, or a `$` before one, or a `${…}`; a `$[…]` the hook does not read)
+function openAt(s, k, frame) {
   const t = s.text, ch = t[k], next = t[k + 1];
   if (ch === "'" || (ch === "$" && next === "'")) return quoteEnd(s, k);
   if (ch === '"' || (ch === "$" && next === '"')) return s.stack.push('"') && t.indexOf('"', k) + 1;
+  if (ch === "$" && next === "{") return STRICT.has(frame) ? -1 : s.stack.push("${") && k + 2;
   return ch === "$" && next === "[" ? -1 : k + 1;
 }
 function quotedStep(s, k, frame) {
@@ -496,7 +498,7 @@ const DELIMITER = /^((?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+)(?![^\s;&|()<>])/u
 function hereAt(s, k) {
   const t = s.text, frame = s.stack.at(-1), m = /^<<(-?)[ \t]*/u.exec(t.slice(k, k + 64)), at = k + m[0].length;
   const word = DELIMITER.exec(t.slice(at, at + 256))?.[1] ?? "", plain = word.replace(/['"\\]/gu, "");
-  if (s.continued || s.body || (frame !== "top" && frame !== "(") || !plain) return -1;
+  if (s.continued || s.body || (frame !== "top" && frame !== "(") || !plain || word.length >= 256) return -1;
   s.docs.push({ word: plain, quoted: plain !== word, tabs: m[1] === "-", depth: s.stack.length, at: k });
   return at + word.length;
 }
