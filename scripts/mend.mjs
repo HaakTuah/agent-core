@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MARKER_LIKE, logged, loggedAlone, loggedCause, noSignInWhole, unmarked } from "./guards.mjs";
+import { MARKER_LIKE, logged, loggedAlone, loggedCause, noSignInWhole, unmarked, unmarkedEnd } from "./guards.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -40,8 +40,9 @@ export function mendOf(line) {
  *  own to a message it caught. */
 export const saysMend = text => SAID.test(mendOf(text) ?? "");
 /** A project's text, or a pull request's, as a failure's line shows it: on one line, as logged() prints it to a log,
- *  and holding no marker (guards.mjs, unmarked), so the line's one mend is the check's. */
-export const asShown = text => unmarked(logged(text));
+ *  and holding no marker, nor a "mend" at its end that the check's own colon would make one (guards.mjs, unmarkedEnd),
+ *  so the line's one mend is the check's. */
+export const asShown = text => unmarkedEnd(logged(text));
 /** A failure line that holds more than one marker, written with each quoted (unmarked) and a mend of its own naming the
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
 export function defused(line, script = "the script that printed it") {

@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { asNote, asShown, defused, failures, mended, mendOf, missing, named as scriptNamed, saysMend, unmended } from "../scripts/mend.mjs";
+import { logged } from "../scripts/guards.mjs";
 import { asLogLine } from "../scripts/printer.mjs";
 import { ANSWERS } from "../scripts/check-runs-read.mjs";
 import { folders, partsIn, whole } from "../scripts/inventory.mjs";
@@ -58,6 +59,11 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const blank = ["\u3164", "\u115F", "\u1160", "\u00E9"].map(c => `${c}Mend: ${planted}`);
   ok(blank.every(t => !asShown(t).includes("Mend:")) && blank.every(t => mendOf(`FAIL: the hook ${t} is not listed. Mend: ${own}`) === null),
     "a letter beyond ASCII before the word, one that shows as blank among them, leaves it a marker: shown quoted, and counted", blank.map(asShown).join(" | "));
+  const broken = ["\n", "\r", "%"].map(c => `x${c}Mend: ${planted}`);
+  ok(broken.every(t => !asShown(t).includes("Mend:")) && broken.every(t => defused(`FAIL: the hook ${logged(t)} is not listed. Mend: ${own}`, "s").includes("find this failure")),
+    "a marker after a line's break or a \"%\", which the log writes as %0A, %0D or %25, is still one: shown quoted, and counted", broken.map(asShown).join(" | "));
+  ok(mendOf(`FAIL: ${asShown("tools/mend")}: is not listed. Mend: ${own}`) === own && mendOf(`FAIL: ${asShown("/work/Mend ")}: x. Mend: ${own}`) === own && asShown("tools/amend") === "tools/amend",
+    "a shown value that ends in the word \"mend\" is quoted, so the check's own colon after it makes no marker", asShown("tools/mend"));
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));
