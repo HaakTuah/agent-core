@@ -267,12 +267,98 @@ export const loggedAlone = value => {
 project's files write it with one, and run the check again; where they write none, read this message's own mend in the \
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
+/** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
+ *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
+ *  the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a letter in
+ *  its compatibility form (fullwidth or styled), what shows as nothing and combining marks left out, and in each letter's place any
+ *  character beyond ASCII but a blank or a colon, which may show as it in some script, style or font. A word of its own: one in its own letters
+ *  where no ASCII letter, digit or "_" stands before it as written ("amend:" is none), nor the two letters that case
+ *  folding reads as ASCII ones, "ſ" and the Kelvin sign, while any other character beyond ASCII there counts as none,
+ *  a styled letter or digit too, and so does the last of an escape logged() writes (%0A, %0D, %25, in either case),
+ *  since the log reads it as a line's break or a "%"; one with a letter beyond ASCII, where no letter, mark or digit of
+ *  any script stands before it either, so the tail of a longer word is none. */
+const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃ፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
+// (each letter of the word: its own in ASCII, in any case, or any character beyond ASCII but a blank or a colon, which
+// may show as it in some script, style or font)
+const LETTERS = [..."mend"].map(c => `(?:${c}|[^\\u0000-\\u007f\\s\\u2800${COLONS}])`).join("");
+const MARKER_LIKE = new RegExp(`${LETTERS}[\\s\\u2800]*[${COLONS}]`, "giu");
+/** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
+const MARKER_AT_END = new RegExp(`${LETTERS}[\\s\\u2800]*$`, "iu");
+const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu, OWN = /^mend/iu, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
+// (whether a word starts at `at` of the text as written: for the word in its own letters, where no ASCII letter, digit
+// or "_" stands before it, save as the last of an escape; for one with a letter beyond ASCII, where no letter, mark or
+// digit of any script does either, save as the last of an escape too, what shows as nothing and combining marks but a
+// colon of the class passed over to the character they stand on, so the tail of a longer word is none)
+const wordStarts = (text, at, own) => {
+  const before = text.slice(Math.max(0, at - 3), at);
+  if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
+  if (own) return true;
+  let i = at;
+  while (i > 0) {
+    const pair = i > 1 && /[\uDC00-\uDFFF]/u.test(text[i - 1]) && /[\uD800-\uDBFF]/u.test(text[i - 2]);
+    const c = text.slice(i - (pair ? 2 : 1), i);
+    if (!SHOWS_AS_NOTHING.test(c) && (!COMBINING.test(c) || COLONS.includes(c))) return ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i)) || !/^[\p{L}\p{N}]$/u.test(c);
+    i -= c.length;
+  }
+  return true;
+};
+const ASCII_FORM = /^[A-Za-z0-9_:]$/u, COMBINING = /^\p{M}$/u;
+// (the text as the word reads when shown: each character whose compatibility form is one ASCII letter, digit, "_" or
+// colon read as that one (a fullwidth or styled letter), each that shows as nothing, and each combining mark but a
+// colon of the class, left out, and where each unit of
+// that reading stands in the text, `at`, one longer than the reading, its last the text's length)
+function shadow(text) {
+  if (!/[^\u0000-\u007f]/u.test(text)) return { read: text, at: null };
+  let read = "", i = 0;
+  const at = [];
+  for (const c of text) {
+    const form = c.normalize("NFKC");
+    if (SHOWS_AS_NOTHING.test(c) || (COMBINING.test(c) && !COLONS.includes(c))) { /* shows as nothing, or as part of the letter before it */ }
+    else if (ASCII_FORM.test(form)) { read += form; at.push(i); }
+    else for (let k = 0; k < c.length; k++) { read += c[k]; at.push(i + k); }
+    i += c.length;
+  }
+  at.push(i);
+  return { read, at };
+}
+// (the units of a match's word, its first four characters, some of them two units each)
+const wordLength = found => [...found].slice(0, 4).join("").length;
+/** Where the text, read from `from`, holds a mend's marker as it reads when shown, each a [start, end, word's end] of
+ *  the text as written, whose start begins a word there. */
+export function markers(text, pattern = MARKER_LIKE, from = 0) {
+  const said = String(text), { read, at } = shadow(said.slice(from)), where = n => from + (at ? at[n] : n);
+  return [...read.matchAll(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`))]
+    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + wordLength(m[0])), OWN.test(m[0])])
+    .filter(([start, , , own]) => wordStarts(said, start, own));
+}
+const quoteAt = (text, found) => {
+  let out = "", from = 0;
+  for (const [start, end, word] of found) {
+    out += `${text.slice(from, start)}"${text.slice(start, word)}"${text.slice(word, end)}`;
+    from = end;
+  }
+  return out + text.slice(from);
+};
+export const unmarked = text => quoteAt(String(text), markers(text));
+/** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next:
+ *  read from its last four characters that show, before the blanks that end it, each with its combining marks. */
+export const unmarkedEnd = text => {
+  const said = unmarked(text);
+  let from = said.length, seen = 0;
+  while (from > 0 && seen < 4) {
+    const pair = from > 1 && /[\uDC00-\uDFFF]/u.test(said[from - 1]) && /[\uD800-\uDBFF]/u.test(said[from - 2]);
+    const c = said.slice(from - (pair ? 2 : 1), from);
+    if (!SHOWS_AS_NOTHING.test(c) && !COMBINING.test(c) && (seen > 0 || !/^[\s⠀]$/u.test(c))) seen += 1;
+    from -= c.length;
+  }
+  return quoteAt(said, markers(said, MARKER_AT_END, from));
+};
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own
- *  mend, and each "Mend: " in it written "mend: ", so the line holds one mend, the caller's. */
+ *  mend, and each marker in it written as unmarked() writes it, so the line holds one mend, the caller's. */
 export const loggedCause = value => {
   const { cut, took } = cutAlone(value);
-  return logged(`${cut}${took ? `; ${CUT_SAID}` : ""}`.replace(/Mend: /gu, "mend: "));
+  return unmarked(logged(`${cut}${took ? `; ${CUT_SAID}` : ""}`));
 };
 
 /** How deep a value read from a project's JSON may nest, in objects and lists, before a check refuses it: far past any

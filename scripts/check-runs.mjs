@@ -41,6 +41,6 @@ export function runFaults() { return [...said]; }
 
 process.on("exit", () => {
   if (!said.length) return;
-  for (const s of said) console.log(`FAIL a run of ${s}. Mend: have the script print, on each way it fails, a line that opens "FAIL", says what is wrong and where, then "Mend: " and what a session does, naming each script to run by its path from the folder it runs in (scripts/mend.mjs)`);
+  for (const s of said) console.log(`FAIL a run of ${s}. Mend: have the script print, on each way it fails, a line that opens "FAIL", says what is wrong and where, then the marker, "Mend" with a colon and a space after it, and what a session does, naming each script to run by its path from the folder it runs in (scripts/mend.mjs)`);
   process.exitCode = 1;
 });

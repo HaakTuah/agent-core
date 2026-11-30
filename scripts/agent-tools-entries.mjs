@@ -1,6 +1,7 @@
 // The agent-tools list's own entries, and the words that name one: each entry's kind, name, publisher and version read
 // for what it must hold (agent-tools.mjs, which reads the list against what is configured).
 import { exact } from "./exact-versions.mjs";
+import { unmarked } from "./guards.mjs";
 
 const KINDS = { plugin: "the plug-in", server: "the tool server", skill: "the skill", hook: "the hook" };
 const PINNED = new Set(["plugin", "server"]); // (the kinds that must give a version: neither is a file of the project's)
@@ -10,7 +11,9 @@ const PINNED = new Set(["plugin", "server"]); // (the kinds that must give a ver
 export const TREE = "the working tree", MAIN = "main";
 // (the mark that fits a hook's source, as agent-tools-read.mjs reads it)
 export const markOf = source => (source?.main ? MAIN : TREE);
-export const show = value => JSON.stringify(value) ?? String(value);
+// (a value of the project's as a line shows it: any mend's marker in it, as a hook's own text may hold, quoted as text
+// alone (guards.mjs, unmarked), so the line's one mend is the check's; the whole line is logged() where it is printed)
+export const show = value => unmarked(JSON.stringify(value) ?? String(value));
 // The list a config holds: { keys, versions, from, problems }, keys the "kind name" of each well-formed entry, versions
 // its version by the same key, from the keys of the hooks whose entry says "from" to what it says, "the working tree" or
 // "main" (the baseline of those that stood before the check read where a hook's command comes from); null where the

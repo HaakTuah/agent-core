@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { guard, missing, mended, unknown } from "../scripts/mend.mjs";
+import { guard, mendOf, missing, mended, unknown } from "../scripts/mend.mjs";
 import { faultsOf, optionsOf, scriptOf } from "../scripts/check-runs-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -95,9 +95,15 @@ ok(scriptOf(process.execPath, ["core/scripts/a.mjs", "--x"]) === "core/scripts/a
 {
   const at = scratchDir("mend-runs-");
   ok(faultsOf(0, "", at).length === 0 && faultsOf(null, "", at).length === 0 && faultsOf(1, "FAIL: a. Mend: do it here.", at).length === 0
-    && /no failure line/u.test(faultsOf(1, "Error: x\n    at y", at).join()) && /says no mend/u.test(faultsOf(2, "FAIL: a", at).join())
+    && /no failure line/u.test(faultsOf(1, "Error: x\n    at y", at).join()) && /gives no mend of its own/u.test(faultsOf(2, "FAIL: a", at).join())
     && /not there/u.test(faultsOf(1, "FAIL: a. Mend: run node core/scripts/z.mjs now.", at).join()),
     "a run that fails with no failure line, one unmended or one naming a script not there is a fault; one that passed, was killed or says its mend is none");
+  const faults = [...faultsOf(2, "FAIL: a. Mend: x. Mend: do it here", at), ...faultsOf(1, "FAIL: a. Mend: run node core/scripts/z.mjs now.", at)];
+  ok(faults.length === 2 && faults.every(f => mendOf(`FAIL a run of s: ${f}. Mend: do the watch's own mend`) === "do the watch's own mend"),
+    "a fault shows the run's own line with its markers quoted, so the watch's line holds one mend, its own", faults.join(" | "));
+  const fakeUser = ["us", "er"].join(""), fakePass = ["pa", "ss", "word9"].join(""), cutAt = `FAIL: ${"x".repeat(170)} https://${fakeUser}:${fakePass}@example.invalid/y`;
+  const masked = [...faultsOf(2, cutAt, at), ...missing(`${cutAt}. Mend: run node core/scripts/z.mjs now.`, at)].join(" | ");
+  ok(!masked.includes(fakeUser) && !masked.includes(fakePass.slice(0, 4)), "a sign-in in a run's line is cut out whole before the line is cut to its length, never shown in part", masked.slice(150, 260));
   fs.rmSync(at, { recursive: true, force: true });
 }
 {

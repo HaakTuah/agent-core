@@ -61,7 +61,7 @@ import { copyAside, projectAt } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { compared, run } from "./workflow-tools.mjs";
-import { guard } from "./mend.mjs";
+import { guard, saysMend } from "./mend.mjs";
 
 const WORD = "pull_request_target";
 const BREAK = "\\r\\n|[\\r\\n\\u0085\\u2028\\u2029]"; // every line break YAML 1.1 or 1.2 knows
@@ -350,7 +350,7 @@ export function unparsed(files) {
       const at = e?.linePos?.[0], first = String(e?.message ?? e).split("\n")[0].replace(/ at line \d+, column \d+:?$/u, "");
       const mend = { DUPLICATE_KEY: "rename one of the two keys that read as one value, or quote both", MULTIPLE_DOCS: "take out the \"---\" and the second document",
         BLOCK_AS_IMPLICIT_KEY: "put the whole value in quotes, since a \": \" inside an unquoted value starts a mapping" }[e?.code] ?? `correct the YAML as the line says, ${again}`;
-      fails.push(`FAIL ${file}${at ? `:${at.line}:${at.col}` : ""}: the core's reader cannot read it as YAML, so every reader of workflows sees it with no steps (${e?.code ? `${e.code}: ` : ""}${first})${/Mend:/u.test(first) ? "" : `. Mend: ${mend}`}`);
+      fails.push(`FAIL ${file}${at ? `:${at.line}:${at.col}` : ""}: the core's reader cannot read it as YAML, so every reader of workflows sees it with no steps (${e?.code ? `${e.code}: ` : ""}${first})${saysMend(first) ? "" : `. Mend: ${mend}`}`);
     }
   }
   return { fails };
