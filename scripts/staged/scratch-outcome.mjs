@@ -108,11 +108,12 @@ function writeSrc(dir, ref, tmp, needed) {
   return true;
 }
 
-// A scratch folder removed where Windows holds it: a process the program left behind (the model-cap case's does, for eight
-// seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends (ENOTEMPTY too, where a file inside is still held). Tried again
-// every 200 ms until ten seconds have passed (Node's own `maxRetries` waits longer at each try, past four minutes for fifty);
-// a folder still held then is left in the temporary folder and named on stderr, for the reading is made by then and no
-// verdict hangs on the removal. Any other failure is thrown.
+// A scratch folder removed where it is held: on Windows a process the program left behind (the model-cap test's does,
+// for eight seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends;
+// anywhere, a process still writing into it fails the removal with ENOTEMPTY. Tried again every 200 ms until ten seconds
+// have passed (Node's own `maxRetries` waits longer at each try, past four minutes for fifty); a folder still held then is
+// left in the temporary folder and named on stderr, for the reading is made by then and no verdict hangs on the removal.
+// Any other failure is thrown.
 const HELD = new Set(["EPERM", "EBUSY", "ENOTEMPTY"]);
 const HOLD_MS = 10000, EVERY_MS = 200;
 function removeScratch(dir) {
