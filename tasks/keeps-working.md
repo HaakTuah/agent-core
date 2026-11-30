@@ -13,7 +13,7 @@ Read when a task changes what is released, what is saved or how an error is hand
   in `security-review.yml`; the opening of the revert, by nothing yet (#1815).
 - **The released product is checked where it runs.** By default, straight after every release, a script the project
   runs checks that the product starts, is the new version, shows no error, works along one main path end to end and
-  opens saved data from before; a failure files a bug and opens the revert above. For a product on the web this is
+  opens saved data from before; a failure files a bug and opens the revert above. Nothing changes it. For a product on the web this is
   the live page; for an installed program, the built installer on a machine it was never installed on. It does not
   mean the check runs before the project turns it on, inside a job it already runs. Reason: nothing looked at the released product, and
   checks before a merge never see the build users get. Held by nothing yet (#1815).
@@ -23,7 +23,7 @@ Read when a task changes what is released, what is saved or how an error is hand
   version able to read it, or the program keeps a copy of the old data before it rewrites it. An older version that
   opens data from a newer one keeps every key and value it does not know unchanged when it saves; where it cannot, it
   does not save, and says so. The record of a choice of format or protocol (`tasks/choices.md`) says how long its old
-  versions are read. It does not mean an update deletes anything a user made: none does. Reason: files people made are
+  versions are read. Nothing changes it. It does not mean an update deletes anything a user made: none does. Reason: files people made are
   what a program they rely on has most to lose. Held by nothing yet (#1815).
 - **An error is mended, passed on or shown, never swallowed.** By default a handler that catches an error and does
   nothing with it fails a check. The one condition that changes it: where nothing can be done, as with a platform call
@@ -33,18 +33,18 @@ Read when a task changes what is released, what is saved or how an error is hand
   quarter to over half of the catch blocks in the core and two projects doing nothing with the error. Held by nothing
   yet (#1815).
 - **A failure can be replayed from what it left.** By default each failure records the version, the input or the seed,
-  and the step, in a record the user can send with one action. It does not mean a report the program sends home by
+  and the step, in a record the user can send with one action. Nothing changes it. It does not mean a report the program sends home by
   itself: the record holds nothing secret or personal, and nothing leaves the user's machine unasked (#314). Reason: a
   bug that cannot be made to happen again cannot be shown mended. Held by nothing yet (#1815).
 - **The product shows its version, and says what changed.** By default the product shows its version where users see
-  it, and each release a user would notice says what changed in one line there. It does not mean a line for a change
+  it, and each release a user would notice says what changed in one line there. Nothing changes it. It does not mean a line for a change
   no user notices. Reason: a user who cannot tell which version runs cannot report what broke. Held by nothing yet
   (#1815).
 - **A new version reaches its users, and a step of a release passes or fails.** By default a project whose users
   install the product says, where they can see it, how a new version reaches them: the program asks, a notice, a store,
   or fetched by hand; the check after the release tries that path, the last release installed finding the new one. A
   step of a release never warns and goes on, and a release build refuses to finish while an input it needs is still a
-  placeholder. It does not mean every program updates itself: "by hand" is an answer; a page on the web takes none of
+  placeholder. Nothing changes it. It does not mean every program updates itself: "by hand" is an answer; a page on the web takes none of
   it. Reason: a release no user receives, or one built past a failed step, ships nothing that works. Held by nothing
   yet (#1815).
 - **A save never leaves half a file.** By default a file is written beside the old one and swapped in, the old one
