@@ -25,6 +25,7 @@ import { INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardedEnv, guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -82,7 +83,7 @@ function refusal(name) {
   // (and files git tracks in the install's folder, which it would replace, for every install, PyPI's too, asked with
   // the project's own git settings that run a command off: revision.mjs)
   let tracked = "";
-  try { tracked = spawnSync("git", ["ls-files", "--", into], { cwd: root, env: guardedEnv(), encoding: "utf8" }).stdout ?? ""; } catch { /* (no git: nothing tracked) */ }
+  try { tracked = gitSync(["ls-files", "--", into], { cwd: root, env: guardedEnv(), encoding: "utf8" }).stdout ?? ""; } catch { /* (no git: nothing tracked) */ }
   if (tracked.trim()) return `${rel(folder)} holds files git tracks, which the install would replace. Mend: take them out of git (git rm -r --cached ${into}), then run this again`;
   if (REGISTRIES[name].pip) return null; // (what follows is npm's: pip reads the hashes in its lock file alone)
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches

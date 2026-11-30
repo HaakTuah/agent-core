@@ -29,10 +29,11 @@ import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const git = args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const within = (file, dir) => file === dir || file.startsWith(`${dir}/`);
 
 // A repository's name as GitHub has it: an account (letters, digits, hyphens, and the underscore a managed account

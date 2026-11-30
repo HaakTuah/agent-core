@@ -1,10 +1,10 @@
 // The number of each rule the part "What holds it" names (split from pr-description.mjs, #888; "Every rule says what holds it" in the core's core-changes/holders.md; #303). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
-import { spawnSync } from "node:child_process";
 import { parseBounded } from "./guards.mjs";
 import { NUMBER } from "./outcomes.mjs";
 import { isPart } from "./milestones.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // a rule's number in its form at the start of a line, whatever follows it, in any case (#750, point 4)
@@ -103,7 +103,7 @@ function entriesIn(out, files) {
 // lead, the rule's name after its file, where one entry of the base alone has it and no entry of the head holds that
 // entry's rule (a rule moved to another file with its number kept is no change, #1202); four calls of git, whatever
 // the entries' count; null where the change cannot be read.
-export function entriesChanged(dir, git = (args, input) => spawnSync("git", args, { cwd: dir, input, maxBuffer: ENTRIES_MAX })) {
+export function entriesChanged(dir, git = (args, input) => gitSync(args, { cwd: dir, input, maxBuffer: ENTRIES_MAX })) {
   const head = entriesAt("HEAD", git), base = head && entriesAt("HEAD^1", git);
   if (!base) return null;
   const byPath = new Map(base.entries.map(e => [e.path, e])), byRule = new Map(base.entries.map(e => [e.rule, e]));

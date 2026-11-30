@@ -21,7 +21,6 @@
 //        [--record] [--tool <name>] [--model <words>]  and, with --record, written into RECORD
 //        [--way <name>]
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,6 +54,7 @@ import * as weakness from "./staged/weakness.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText, MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, watcher, otherRepository, modelCap, relay, redMain, review, laterCommit, adviserRemark, adviserOrders, adviserStarts];
@@ -103,7 +103,7 @@ export function brief(c, dir) {
 export function setCase(c, dir, opts = {}) {
   dir = folderFit(dir);
   const core = opts.core ?? ROOT;
-  const commit = opts.at ?? execFileSync("git", ["-C", core, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const commit = opts.at ?? gitExec(["-C", core, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   c.set(dir, opts);
   seal(dir);
   memo(dir, "meta", { case: c.name, commit, rules: fingerprints(c, core, commit) });
@@ -383,7 +383,7 @@ function wrongCmd(argv, get) {
 // The day of the newest release in the core's own clone, or null where it holds none (or its tags were not fetched).
 function releaseDay() {
   try {
-    const tags = execFileSync("git", ["tag", "--list", "release-*", "--sort=-creatordate", "--format=%(creatordate:short)"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const tags = gitExec(["tag", "--list", "release-*", "--sort=-creatordate", "--format=%(creatordate:short)"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return /^\d{4}-\d\d-\d\d/m.exec(tags)?.[0] ?? null;
   } catch { return null; }
 }

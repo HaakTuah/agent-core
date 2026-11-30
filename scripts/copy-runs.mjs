@@ -11,12 +11,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { shown } from "./step-checks.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (no program is looked for in the folder it is started in, which the project fills, as check.mjs holds it, for each
@@ -35,7 +36,7 @@ const inside = (base, f) => base !== null && f !== null && (f === base || f.star
 function held(dir) {
   let listed;
   try {
-    listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...LOADED], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+    listed = gitExec(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...LOADED], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   } catch { return null; }
   const out = new Map();
   for (const f of listed) {

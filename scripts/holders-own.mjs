@@ -9,7 +9,6 @@
 // work them down as tasks.
 //
 //   (node core/scripts/holders.mjs --own [--write] hands it to ownMain() here; holders.mjs gives the usage)
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { copyAside, underCopy } from "./core-path.mjs";
@@ -19,6 +18,7 @@ import { FLOOR, linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { rulesOf } from "./rules.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const OWN = "checks/holders.json";
@@ -39,7 +39,7 @@ function ownRuleFiles(root) {
   const read = Object.assign(f => (inProject(f) ? ownText(path.join(root, f), { root }) : null), linksIn(root));
   // (the core's copy where the manifest places it, core/ by default, none in the core's own repository: its rules are the core's, never the project's)
   const copy = copyAside(root), mine = f => !underCopy(`${path.posix.normalize(f)}/`, copy) && read(f) !== null;
-  const list = dir => { try { return execFileSync("git", ["-C", root, "ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return []; } };
+  const list = dir => { try { return gitExec(["-C", root, "ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return []; } };
   const pulled = ["AGENTS.md", "CLAUDE.md"].flatMap(f => [...(read(f) ?? "").matchAll(/^@(\S+\.md)[ \t]*\r?$/gmu)].map(m => path.posix.normalize(m[1])));
   let listed;
   try { listed = ruleFiles(read, list, { tools: true }); } catch { listed = [...FLOOR, ...toolFiles(read, list)]; }

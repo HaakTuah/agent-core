@@ -19,7 +19,6 @@
 //
 //   node core/scripts/entry-files.mjs           from a project's root, as the copies workflow runs it
 //   node scripts/entry-files.mjs --core         in the core's own repository
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
@@ -29,6 +28,7 @@ import { guard } from "./mend.mjs";
 import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
 import { parseYaml, yamlMark } from "./parse-yaml.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const AGENTS = "AGENTS.md";
@@ -211,7 +211,7 @@ let gitlinks = null;
 const inSubmodule = file => {
   if (!gitlinks) {
     gitlinks = new Set();
-    try { for (const e of execFileSync("git", ["ls-files", "-s", "-z"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0")) { const m = /^160000 \S+ \d+\t([\s\S]+)$/u.exec(e); if (m) gitlinks.add(m[1]); } } catch { /* (none) */ }
+    try { for (const e of gitExec(["ls-files", "-s", "-z"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0")) { const m = /^160000 \S+ \d+\t([\s\S]+)$/u.exec(e); if (m) gitlinks.add(m[1]); } } catch { /* (none) */ }
   }
   const parts = clean(file).split("/");
   return parts.some((_, i) => gitlinks.has(parts.slice(0, i + 1).join("/")));

@@ -9,11 +9,11 @@
 // Left to others: those the config's scan reads (licence-scan.mjs, which fails every one it reads), a shrinkwrap file
 // beside a named lock file or the other way round (the check's own failure), and, in a project, its copy of the core,
 // whose lock files the core holds under its own config, the copy held to the pin byte for byte (core.yml).
-import { execFileSync } from "node:child_process";
 import { posix } from "node:path";
 import { copyAmong } from "./core-path.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (its twin is left to the check's own failure only in npm's own case: another case is said here too)
@@ -24,7 +24,7 @@ const under = (f, paths) => (paths ?? []).some((p) => p === "" || p === f || (p.
 
 // (512 MiB of paths, some 5,000,000 files, near the longest text Node holds, so no project's list overruns it)
 const listed = (root, args) => {
-  try { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return null; }
+  try { return gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return null; }
 };
 
 /** The tracked files of the project at `root` (git ls-files): [] where it tracks none, null where git cannot list them. */

@@ -20,6 +20,7 @@ import { repoOf } from "./inbox.mjs";
 import { parseBounded, unfolded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardedEnv, guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 const gh = route => { const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error(`${r.stderr || r.error || "no answer"}`.trim()); return r.stdout; };
@@ -60,7 +61,7 @@ function originUrl(root) {
   if (dir === null) return "";
   const env = guardedEnv({ ...process.env, GIT_DIR: unfolded(dir), GIT_WORK_TREE: unfolded(root) });
   delete env.GIT_COMMON_DIR;
-  return spawnSync("git", ["config", "--no-includes", "--get", "remote.origin.url"], { cwd: root, encoding: "utf8", env }).stdout?.trim() ?? "";
+  return gitSync(["config", "--no-includes", "--get", "remote.origin.url"], { cwd: root, encoding: "utf8", env }).stdout?.trim() ?? "";
 }
 // The git folder of the clone at `at` (its .git, a link to a folder or to a file naming one, a file naming one, or `at`
 // itself where it is a bare one), or null where it, the common folder it names or any entry of either git reads lies on

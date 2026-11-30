@@ -31,6 +31,7 @@ import { started } from "./started.mjs";
 import { NONE, ownerFor, readPulls, tally } from "./tools-read.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const LAST = 30;
@@ -173,7 +174,7 @@ export function said(repo, r) {
 
 export function main(argv, { ask = a => execFileSync("gh", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }), say = console.log, here = process.env.GITHUB_REPOSITORY } = {}) {
   const at = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-  if (!here) try { here = repoOf(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
+  if (!here) try { here = repoOf(gitExec(["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
   const repo = at("--repo") ?? here, last = Number(at("--last") ?? LAST), warning = at("--warning") ?? null;
   // (nothing read is said so, and every stage starts together: it fails nothing)
   if (!aRepository(repo) || !(Number.isInteger(last) && last > 0 && last <= 100)) { say("note nothing was read: give --repo <owner/name> and --last a whole number up to 100; every stage starts together when the pull request is ready (core/tasks/reviews.md, point 10)"); return 0; }

@@ -38,7 +38,6 @@
 // A project whose packages come from NuGet names its lock files under "nuget", which the NuGet check reads (nuget.mjs,
 // beside this file) with this file's lists, the same audit and an "accepted" of its own. "pypi" names requirements
 // files in PyPI's lock form, which the lookup alone reads (lookup.mjs, beside this file; #716).
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,6 +50,7 @@ import { projectAt } from "./core-path.mjs";
 import { coreText, ownText as ownFile, readOwn } from "./own-read.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // Every licence the Open Source Initiative approves, as the SPDX licence list marks them (isOsiApproved, deprecated ids
@@ -104,7 +104,7 @@ export function movedOff(expression, allow) {
 }
 /** A file's text at a commit of the repository at `root`, or null where git cannot give it. */
 export function textAt(root, rev, file) {
-  try { return execFileSync("git", ["show", `${rev}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { return null; }
+  try { return gitExec(["show", `${rev}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { return null; }
 }
 /** The config at `path` as the commit `rev` held it, parsed, or null where it held none git can give as JSON. */
 export function configAt(root, rev, path) {
@@ -113,7 +113,7 @@ export function configAt(root, rev, path) {
 }
 /** The base a pull request's checkout is read against: the first parent of GitHub's merge of it, or null. */
 export function baseOf(root) {
-  try { execFileSync("git", ["rev-parse", "-q", "--verify", "HEAD^2"], { cwd: root, stdio: "ignore" }); return "HEAD^1"; } catch { return null; }
+  try { gitExec(["rev-parse", "-q", "--verify", "HEAD^2"], { cwd: root, stdio: "ignore" }); return "HEAD^1"; } catch { return null; }
 }
 
 /** Floor rule 10's list for what ships, read from its own words: { any, data, fonts, publicDomain }. */
@@ -813,7 +813,7 @@ if (guard(import.meta.url)) {
   if (!configPath) fail("no config was named. Mend: name it: node core/scripts/licences.mjs <config> [--action]");
   let config, root;
   try {
-    root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim();
+    root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim();
     config = loadConfig(configPath, root);
   } catch (e) { fail(e.message); }
   if (process.argv.includes("--action")) {

@@ -27,6 +27,7 @@ import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -133,7 +134,7 @@ export function wrong({ root = ROOT, text = readOwn(path.join(root, TABLE), { ro
   return { wrong: out, unread: [...new Set(unread)] };
 }
 
-const gitFiles = root => execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+const gitFiles = root => gitExec(["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 // What GitHub's API answers of an issue's state (floor rule 5): true for "open", false for "closed", and null, read as
 // not answered, for anything else, a long, empty or other text among it.
 export const openFrom = answer => { const a = typeof answer === "string" && answer.length <= 20 ? answer.trim() : null; return a === "open" ? true : a === "closed" ? false : null; };

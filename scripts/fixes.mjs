@@ -13,6 +13,7 @@ import { DAY, defaultRef, repoOf } from "./core-cost.mjs";
 import { isShallow, shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // A script the checker is run on: one of scripts/, and no test.
@@ -76,7 +77,7 @@ function main(argv) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
   const since = sinceOf(argv);
   if (!since) fail(NO_DAY);
-  const git = args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+  const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
   const repo = repoOf();
   if (!repo) fail("the repository is not known (GITHUB_REPOSITORY, or origin's address)");
   const ref = defaultRef(name => { try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); return true; } catch { return false; } });

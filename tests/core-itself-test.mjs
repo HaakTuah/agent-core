@@ -12,6 +12,7 @@ import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.
 import { tally } from "../scripts/scratch-core.mjs";
 import { heldPackages } from "../scripts/held.mjs";
 import { run as lookupRun } from "../scripts/lookup.mjs";
+import { manifestHere } from "../scripts/look.mjs";
 import { ownHolders } from "../scripts/holders-own.mjs";
 import { main as mergeLine } from "../scripts/merge-line.mjs";
 import { main as runnersMain } from "../scripts/runners.mjs";
@@ -68,6 +69,14 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
   };
   const empty = { ...files, "src/packages.lock.json": lock({}) }, said = await found(core("lookup", empty)), kept = await found(project("lookup", empty));
   ok(!/nuget\.sources/u.test(said) && /nuget\.sources/u.test(kept), "lookup.mjs takes it so too", said + kept);
+}
+
+// the look reads no manifest in the core's own repository, whatever one stands at its root (#1821; before-ready.mjs's case is in tests/before-ready-test.mjs)
+{
+  const files = { "core-manifest.md": copied("lib/"), "AGENTS.md": "# P\n" };
+  const here = dir => manifestHere(dir);
+  ok(here(core("look", files)).manifest === null && here(project("look", files)).manifest === files["core-manifest.md"] && here(checkout(tmp, "look-none", { "AGENTS.md": "# P\n" }, { commit: true })).manifest === null,
+    "look.mjs reads no manifest in the core's own repository, a project's from its root, and none where neither stands", JSON.stringify([here(core("look", files)), here(project("look", files))]));
 }
 
 done("the core's own repository read as the core");

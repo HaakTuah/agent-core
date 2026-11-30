@@ -126,6 +126,19 @@ r = run(project, description("the project's description\n"), "--base", "main");
 ok(r.status === 0 && r.out.includes(`args ["copies","description","--from-calls","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
   "in a project it runs its copy's checks.mjs on the copies and description parts alone, each with the inputs the project's own calls give (#1785), never the package checks, on the description given, against the merge's base", r.out);
 
+// the core's own repository holds a core-manifest.md at its root, as a project does (#1821, of #1475): what tells it from a
+// project is the script it alone tracks at its root (core-path.mjs's coreItself), so its jobs' steps run and no copy's checks.mjs is looked for
+const manifested = repo("manifested");
+for (const f of [".github/workflows/own-description.yml", ".github/workflows/size.yml"]) write(manifested, f, fs.readFileSync(path.join(core, f), "utf8"));
+write(manifested, "scripts/core-path.mjs", "export {};\n"); write(manifested, "core-manifest.md", "# Core manifest\n"); write(manifested, "base.md", "the base\n");
+git(manifested, "add", "-A"); git(manifested, "commit", "-q", "-m", "base");
+git(manifested, "checkout", "-q", "-b", "change"); write(manifested, "head.md", "the change\n"); git(manifested, "add", "-A"); git(manifested, "commit", "-q", "-m", "change");
+r = run(manifested, description("Built so.\n\n## What the owner can try\nNone.\n"), "--base", "main");
+ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && !/checks\.mjs/u.test(r.out) && trees(manifested) === 1,
+  "the core's own repository with a manifest at its root runs its own jobs' steps, as the core without one does, and looks for no copy's checks.mjs", r.out);
+r = run(manifested, description("Built so.\n"), "--base", "main");
+ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out), "  and fails a description that lacks a part, as the host would", r.out);
+
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
 console.log(failed ? `\n${failed} of ${count} failed` : `ok   ${count} assertions on the checks before ready`);

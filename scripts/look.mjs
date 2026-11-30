@@ -60,7 +60,6 @@
 //   node core/scripts/look.mjs --now      a session's run though the record shows one less than SOON hours before
 //   node core/scripts/look.mjs --inbox    where issues cannot be reached, writes what it would open to inbox/
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { look as choicesDue, signs } from "./choices.mjs";
@@ -68,6 +67,7 @@ import { report as citedReport } from "./cited.mjs";
 import { report as outcomesReport } from "./outcomes-read.mjs";
 import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
+import { coreItself } from "./core-path.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
 import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
@@ -93,6 +93,7 @@ import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // What the look is made of stands in the files beside this one, each read for one thing: look-kinds.mjs (the title of
@@ -143,11 +144,13 @@ function optionsOf(args) {
   return { dry: args.includes("--dry"), now: args.includes("--now"), toInbox: args.includes("--inbox") };
 }
 
-// The manifest, read as the steps read it (own-files.mjs): { manifest }, null in the core itself; or { refused }, the
-// line to fail with, where one is there but no file of the project's own.
-function manifestHere() {
-  const manifest = ownFiles(".").read("core-manifest.md", true);
-  if (manifest !== null || !fs.lstatSync("core-manifest.md", { throwIfNoEntry: false })) return { manifest };
+// The manifest, read as the steps read it (own-files.mjs): { manifest }, null in the core itself, whatever manifest stands at
+// its root (core-path.mjs's coreItself, #1821); or { refused }, the line to fail with, where one is there but no file of the
+// project's own.
+export function manifestHere(root = ".") {
+  if (coreItself(root)) return { manifest: null };
+  const manifest = ownFiles(root).read("core-manifest.md", true);
+  if (manifest !== null || !fs.lstatSync(path.join(root, "core-manifest.md"), { throwIfNoEntry: false })) return { manifest };
   return { refused: `FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it` };
 }
 
@@ -158,7 +161,7 @@ function settingOf(options, manifest) {
   const carrier = job ? "GitHub's daily job" : "a session's run";
   const at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const repo = job && /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY ?? "") ? process.env.GITHUB_REPOSITORY
-    : repoOf(spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
+    : repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
   const owner = ownerOf(manifest ?? "") ?? repo?.split("/")[0] ?? "";
   const scripts = manifest === null ? "scripts" : `${pathIn(manifest)}scripts`;
   const say = line => { console.log(line); if (job && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`); };
@@ -223,7 +226,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLef
   let monthly = null;
   // (in the inbox, a month's report is written once: while no commit has held its file)
   const reportFile = path.join(FOLDER, slug(reportTitle));
-  const written = !reach.yes && spawnSync("git", ["log", "--all", "--format=%H", "-1", "--", reportFile], { encoding: "utf8" }).stdout.trim() !== "";
+  const written = !reach.yes && gitSync(["log", "--all", "--format=%H", "-1", "--", reportFile], { encoding: "utf8" }).stdout.trim() !== "";
   if (reach.yes ? !kept.has(reportTitle) : !written && !fs.existsSync(reportFile)) {
     const previous = [...kept.entries()].filter(([t]) => t.startsWith(`${REPORT}, `) && t < reportTitle).sort(([a], [b]) => a.localeCompare(b)).at(-1)?.[1] ?? null;
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
@@ -237,7 +240,7 @@ function monthlyOf({ repo, owner, manifest, at, scripts }, reach, kept, stepsLef
 function main(args) {
   const options = optionsOf(args);
   if (!options) return 1;
-  const below = spawnSync("git", ["rev-parse", "--show-prefix"], { encoding: "utf8" });
+  const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
   if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository"); return 1; }
   const { manifest, refused } = manifestHere();
   if (refused) { console.error(refused); return 1; }

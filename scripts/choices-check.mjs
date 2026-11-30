@@ -3,11 +3,11 @@
 // adds without a line of ARGUED (choices-records.mjs), and one of a choice already made without its sign, and lists,
 // never fails, one that stood there (core-changes/projects.md, "Nothing locks a project"). It reads only, posts nothing
 // and exits 0, save where the records cannot be read or that check fails. git and Node's own modules.
-import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { MEND } from "./mend.mjs";
 import { MOST, UNREAD, inFolder, parse, wholeOf, where } from "./choices-records.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // The records' check (#515): of the records at the head (`head`, a records file's text), those the base (`base`, its
@@ -34,7 +34,7 @@ export const LINK = Symbol("a link");
 // undefined where `commit` is no commit here, or a name git would read as an option; LINK where the file, or a folder
 // on its way, is a link there.
 export function atCommit(commit, file, root = ".") {
-  const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: MOST * 2 });
+  const git = args => gitExec(args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: MOST * 2 });
   // (a name that opens with "-" would be read by git as an option: it is no commit)
   if (String(commit).startsWith("-")) return undefined;
   try { git(["rev-parse", "--verify", "-q", `${commit}^{commit}`]); } catch { return undefined; }
@@ -61,7 +61,7 @@ export function baseRecords(base, root = ".") {
   const file = where(rules === LINK ? "" : rules ?? "");
   const text = file ? atCommit(base, file, root) : null;
   if (typeof text !== "string") return text;
-  const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: MOST * 2 });
+  const git = args => gitExec(args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: MOST * 2 });
   // (a folder the base held as a link, or that cannot be read there, or is past MOST with the file, reads as a link: its
   // records are listed and none fails, as with no base to compare with, since any of them may have stood there)
   let unreadable = false, total = Buffer.byteLength(text);

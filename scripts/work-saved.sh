@@ -11,7 +11,7 @@
 mode=$1
 input=$(cat 2>/dev/null || true)
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
-g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"; }
+g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 # Where the core stands, as main's manifest names it (the core's tasks/repositories.md; scripts/core-path.mjs reads the
 # line alike): core/ as a rule, nothing in the core's own repository. At the start, a floor that cannot be read there
@@ -139,7 +139,7 @@ quiet=(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never)
 [ -z "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] && [ -z "$(g config --get core.sshCommand 2>/dev/null)" ] && quiet+=("GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=5")
 # (git itself in the background, its output in a file of its own and none on the hook's, so that stopping it leaves
 # nothing holding the hook open)
-env "${quiet[@]}" git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c credential.interactive=never \
+env "${quiet[@]}" git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false -c credential.interactive=never \
   -c protocol.ext.allow=never -c remote.origin.uploadpack=git-upload-pack ls-remote origin refs/heads/agents-stop \
   < /dev/null > "$asked" 2> /dev/null &
 asking=$! waited=0 rc=timeout

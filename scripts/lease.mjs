@@ -49,6 +49,7 @@ import { ownerOf, plainEnv } from "./releases.mjs";
 import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const LABEL = Object.keys(LIST.state).find(s => LIST.state[s].lease === true);
@@ -316,7 +317,7 @@ export function optionsOf(argv) {
 
 function repoHere() {
   if (process.env.GITHUB_ACTIONS === "true" && aRepository(process.env.GITHUB_REPOSITORY ?? "")) return process.env.GITHUB_REPOSITORY;
-  return repoOf(spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8", env: plainEnv() }).stdout);
+  return repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8", env: plainEnv() }).stdout);
 }
 const manifestOwner = () => { try { return ownerOf(readOwn("core-manifest.md")); } catch { return null; } };
 

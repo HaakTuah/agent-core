@@ -24,6 +24,7 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { coreText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const FOLDER = "inbox";
@@ -73,7 +74,7 @@ export const whoAsks = () => {
 
 // The text of `file` at commit `sha` in the repository here, through git; it throws where git has it not.
 const gitShow = (sha, file) => {
-  const r = spawnSync("git", ["show", `${sha}:${file}`], { encoding: "utf8", maxBuffer: 1 << 22 });
+  const r = gitSync(["show", `${sha}:${file}`], { encoding: "utf8", maxBuffer: 1 << 22 });
   if (r.error || r.status !== 0) throw new Error(`git has no ${file} at ${sha}`);
   return r.stdout;
 };
@@ -175,9 +176,9 @@ export function report(reach, open, folder, why = UNASKED) {
 }
 
 function main() {
-  const below = spawnSync("git", ["rev-parse", "--show-prefix"], { encoding: "utf8" });
+  const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
   if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository"); return 1; }
-  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" });
+  const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" });
   const repo = repoOf(origin.stdout);
   let reach, why;
   // (a copy whose origin names no host, such as a release's trial clones, is not read as one with no issues)

@@ -18,11 +18,11 @@
 // (the installer, .node-version, the core's packages), or a file of the repository any of these scripts imports at any
 // depth, as the base holds them (ownFiles), so that the code that proves is always `main`'s, as floor rule 3 asks,
 // though the description check runs the pull request's copy. Git and Node's own modules; it changes nothing.
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { asks } from "./owner-yes.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export { INVALID };
@@ -152,7 +152,7 @@ export function collides(to, files) {
 
 // Whether a line of `git diff --raw` (":<mode> <mode> <id> <id> <status>") is a regular file renamed whole.
 export const moved = line => { const [a, b, , , status] = line.replace(/^:/u, "").split(" "); return status === "R100" && /^100(?:644|755)$/u.test(a ?? "") && /^100(?:644|755)$/u.test(b ?? ""); };
-const run = (cwd, args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
+const run = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 const fields = out => (out === "" ? [] : out.replace(/\0$/u, "").split("\0"));
 
 // The moves from `base` to `head` in `cwd`: each file git finds renamed whole, and each folder (foldersOf) that stands
@@ -185,7 +185,7 @@ function fileOf(cwd, base, head, status, path) {
   if (!asks(path)) return { path, status };
   const mode = at => (run(cwd, ["ls-tree", at, "--", path]) ?? "").split(" ")[0];
   // (read as bytes and refused where they are no UTF-8, which would decode two different bytes the same)
-  const text = at => { if (status !== "M") return null; const r = spawnSync("git", ["show", `${at}:${path}`], { cwd, maxBuffer: 1 << 26 }); try { return r.status === 0 ? UTF8.decode(r.stdout) : null; } catch { return INVALID; } };
+  const text = at => { if (status !== "M") return null; const r = gitSync(["show", `${at}:${path}`], { cwd, maxBuffer: 1 << 26 }); try { return r.status === 0 ? UTF8.decode(r.stdout) : null; } catch { return INVALID; } };
   return { path, status, modes: [mode(base), mode(head)], before: text(base), after: text(head) };
 }
 

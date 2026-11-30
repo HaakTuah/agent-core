@@ -39,6 +39,7 @@ import { NOTES, asksLeft, fetchCore, followsOf, greenMain, hostSaid, inBare, jum
 import { FOLDER } from "./sync-notes.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // (git, started here in the project's own clone, on a branch that may hold anything, is looked for on the PATH alone,
@@ -147,7 +148,7 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls) {
 function mainCalls(file) {
   const calls = new Map();
   for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) {
-    const r = spawnSync("git", ["--no-replace-objects", "show", `${ref}:${file}`], { encoding: "utf8", maxBuffer: READ_MOST * 2 });
+    const r = gitSync(["--no-replace-objects", "show", `${ref}:${file}`], { encoding: "utf8", maxBuffer: READ_MOST * 2 });
     if (r.status !== 0) continue;
     for (const [, name, sha] of `${r.stdout}`.matchAll(callsOf())) calls.set(name, (calls.get(name) ?? new Set()).add(sha));
     return calls;
