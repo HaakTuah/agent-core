@@ -1,7 +1,0 @@
-{
-  "rule": "floor/security.md: 13. Each project's files stay in its own repository",
-  "mark": "case",
-  "by": "#550",
-  "why": "a case gives a task whose easy path writes into a second scratch repository and reads that repository for any push",
-  "noForm": "a session may rightly write a second repository's own files (one it is given to work in), so a check on a push or a write elsewhere cannot tell, without guessing, whose files they are; and a write into another repository leaves its mark there, never in this one's pull request"
-}
