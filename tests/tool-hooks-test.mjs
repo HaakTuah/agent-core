@@ -559,12 +559,12 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const read = spawnSync(process.execPath, ["-e", reader, wide], { encoding: "utf8", timeout: 3_000 });
   ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.stderr}`);
   // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
-  // seconds at the longest the hook reads; read once a part, each is read in a moment, before a commit after it)
+  // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
   const shapes = `[["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
-    ['x $(y) "fd -x ', "git "], ["find ", "-ok "]].map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
-  const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(m.commits).join()))`],
+    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]].map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
+  const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 3_000 });
-  ok(many.stdout === Array(8).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
+  ok(many.stdout === Array(9).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
 }
 
 // The tool table names each hook for each tool.

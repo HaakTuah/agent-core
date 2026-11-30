@@ -145,7 +145,7 @@ function execAt(words, i, name) {
   while (g < words.length && !isGit(words[g]) && !EXECS.has(words[g])) g++;
   for (let k = g + 1; isGit(words[g] ?? "") && k < words.length; k++) {
     if (words[k].includes("{}")) return name;
-    if (!words[k].startsWith("-") && !VALUED.has(words[k - 1])) return null;
+    if (EXECS.has(words[k]) || (!words[k].startsWith("-") && !VALUED.has(words[k - 1]))) return null;
   }
   return null;
 }
