@@ -17,6 +17,7 @@ import { formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
 import { ownText } from "./own-read.mjs";
+import { plainPath } from "./choices-records.mjs";
 import { guard } from "./mend.mjs";
 
 export const PAGE = "docs/purpose.md";
@@ -24,9 +25,6 @@ export const PARTS = ["Who uses it", "What it does", "What it is not", "What is 
 // The most tasks of the first milestone one run reads, each with a call or a few.
 export const READ = 50;
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
-
-// Whether `name` is a plain path inside the project.
-const plainPath = name => /^[\w][\w.-]*(\/[\w][\w.-]*)*$/u.test(name);
 
 // The path a project's rules name for its *purpose page* (the manifest's row, or a line of the core's AGENTS.md that
 // gives the slot), else PAGE; null where the name is no plain path inside the project.
