@@ -8,7 +8,8 @@
 // does by default (its kinds "Trade" and "Self"); a pattern that moves its start along a long run, read once for each
 // place it could start ("Move"), it leaves to the pattern's author, as that rule does, and a pattern built at run time
 // from other text it cannot read, and counts. A pattern held here only because its text is bounded stands in
-// tests/backtracking.json with why; one listed there that no longer stands fails, so the list only shrinks.
+// LEFT below with why; one listed there that no longer stands fails, so the list only shrinks. (The list stands here,
+// since tests/ holds the core's tests alone, #614.)
 //
 //   node tests/backtracking-test.mjs
 import { execFileSync } from "node:child_process";
@@ -69,9 +70,14 @@ function faultsOf(literal) {
   });
 }
 
-const MEND = "Mend: rewrite it so that no two repeats can read the same character where one meets the other: narrow one's class to what the other cannot read (\\s to [ \\t] where no line break can come), take the run between optional parts into one repeat (\\s*(?:-\\s*)? for \\s*-?\\s*), or end the first at a lookahead the next cannot pass (\\s*(?!\\s)(.*) where the first never gives back); each rewrite reads every text it read before as it did. Where the text is bounded, as by a length checked before, list it in tests/backtracking.json with why";
+// The patterns that may read some text in time out of step with its length, each held here only with why: its text
+// bounded, as by a length checked before, or its file in another open lane's pull request, named, to be rewritten once
+// that merges: { file, pattern (as /source/flags), why }.
+const LEFT = [];
 
-// The faults of the scripts of `files` ({ file: text }), against `left` (tests/backtracking.json's entries): each as
+const MEND = "Mend: rewrite it so that no two repeats can read the same character where one meets the other: narrow one's class to what the other cannot read (\\s to [ \\t] where no line break can come), take the run between optional parts into one repeat (\\s*(?:-\\s*)? for \\s*-?\\s*), or end the first at a lookahead the next cannot pass (\\s*(?!\\s)(.*) where the first never gives back); each rewrite reads every text it read before as it did. Where the text is bounded, as by a length checked before, list it in LEFT in tests/backtracking-test.mjs with why";
+
+// The faults of the scripts of `files` ({ file: text }), against `left` (LEFT's entries): each as
 // words, and the entries that no longer stand.
 function faults(files, left) {
   const found = [], seen = new Set();
@@ -88,7 +94,7 @@ function faults(files, left) {
       found.push(`${file}:${line}: the pattern ${literal} reads some text in time out of step with its length: ${its.join("; ")}. ${MEND}`);
     }
   }
-  const stale = left.filter(e => !seen.has(e)).map(e => `tests/backtracking.json lists ${e.pattern} in ${e.file}, which no longer stands there with a fault. Mend: take its entry out`);
+  const stale = left.filter(e => !seen.has(e)).map(e => `LEFT in tests/backtracking-test.mjs lists ${e.pattern} in ${e.file}, which no longer stands there with a fault. Mend: take its entry out`);
   return { found, stale, unread, patterns };
 }
 
@@ -110,11 +116,11 @@ function faults(files, left) {
 {
   const files = Object.fromEntries(execFileSync("git", ["ls-files", "--", "scripts"], { cwd: root, encoding: "utf8" }).split("\n")
     .filter(f => /\.[cm]?js$/u.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]));
-  const left = JSON.parse(fs.readFileSync(path.join(root, "tests", "backtracking.json"), "utf8")).left;
-  ok(left.every(e => typeof e.file === "string" && typeof e.pattern === "string" && typeof e.why === "string" && e.why.trim()), "each entry of tests/backtracking.json names its file, its pattern and why");
+  const left = LEFT;
+  ok(left.every(e => typeof e.file === "string" && typeof e.pattern === "string" && typeof e.why === "string" && e.why.trim()), "each entry of LEFT names its file, its pattern and why");
   const r = faults(files, left);
-  ok(!r.found.length, `each of the ${r.patterns} patterns of the core's ${Object.keys(files).length} scripts reads any text in time in step with its length, save those tests/backtracking.json lists (${r.unread} built at run time are not read)`, r.found.join("\n"));
-  ok(!r.stale.length, "each entry of tests/backtracking.json still stands", r.stale.join("\n"));
+  ok(!r.found.length, `each of the ${r.patterns} patterns of the core's ${Object.keys(files).length} scripts reads any text in time in step with its length, save those LEFT lists (${r.unread} built at run time are not read)`, r.found.join("\n"));
+  ok(!r.stale.length, "each entry of LEFT still stands", r.stale.join("\n"));
 }
 
 console.log(`${count - failed} of ${count} passed`);
