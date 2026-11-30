@@ -8,7 +8,8 @@
 // by path, and a JSON module loaded (a .json file, or a load given attributes, which name JSON alone in Node); the
 // module exported again fails too. The module itself may stand only where it is bound, as a plain `g = fs`, as what
 // a destructuring of plain keys takes apart, or with a member taken by `.`, `?.` or `[<plain string>]`; anywhere else
-// (passed on, chosen between, taken apart by a computed, rest or `default` key, loaded and left unbound) it fails, as
+// (passed on, set on another object, chosen between, taken apart by a computed, rest or `default` key, reached by its
+// `default` member, loaded by an import() not awaited or left unbound) it fails, as
 // its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. Comments are
 // passed over, as is the reader itself. A module loaded by a name built as it runs (a template, a name held, a require
 // that `createRequire` made) cannot be told, as the core's own modules are loaded so, and is left to review, as the
@@ -68,6 +69,8 @@ function json(toks, i) {
 function moduleAt(toks, i) {
   const line = toks[i].line, j = loaded(toks, i);
   if (reexported(toks, i)) return [{ line, how: "Node's file module exported again, so what other scripts read through it cannot be told" }];
+  // (an import() not awaited is a promise of the module, whose reads, by `.then` or a name it is held in, cannot be told)
+  if (j !== null && isId(toks[i - 2], "import") && !isId(toks[i - 3], "await")) return [{ line, how: UNTOLD }];
   if (j === null) return isId(toks[i - 1], "from") || isId(toks[i - 1], "import") || listed(toks, i) ? taken(toks, i) : [{ line, how: "the name of Node's file module where it is not loaded, so what loads it cannot be told" }];
   const got = member(toks, i + 1);
   if (got !== null) return got;
@@ -94,14 +97,15 @@ function loaded(toks, i) {
   return isId(toks[j], "await") ? j - 1 : j;
 }
 // (what is taken from the module where it stands at `k`, a name bound to it or the `)` of the call that loads it, by
-// `.`, `?.` or `[…]`: a name that reads, or anything by `[…]` but a plain string, a finding; null where nothing is
+// `.`, `?.` or `[…]`: a name that reads, `default` (the module again), or anything by `[…]` but a plain string, a
+// finding; null where nothing is
 // taken from it there)
 function member(toks, k) {
   const line = toks[k].line;
   let n = isP(toks[k + 1], "?") && isP(toks[k + 2], ".") ? k + 2 : k + 1;
   if (isP(toks[n], ".") && isP(toks[n + 1], "[")) n++;
   const name = isP(toks[n], ".") ? toks[n + 1] : isP(toks[n], "[") && toks[n + 1]?.t === "str" && toks[n + 1].v !== "`" && isP(toks[n + 2], "]") ? toks[n + 1] : null;
-  if (name && (name.t === "id" || isP(toks[n], "["))) return TAKEN.has(name.v) ? [{ line, how: `${name.v}, reached through Node's file module` }] : [];
+  if (name && (name.t === "id" || isP(toks[n], "["))) return TAKEN.has(name.v) ? [{ line, how: `${name.v}, reached through Node's file module` }] : name.v === "default" ? [{ line, how: UNTOLD }] : [];
   return isP(toks[n], "[") ? [{ line, how: "a name of Node's file module reached by what it holds, which can name a read" }] : null;
 }
 // (whether the module at `k` ends what it stands in: nothing follows it but `;`, `,`, `}`, or the next line's word)
@@ -172,7 +176,7 @@ function imported(toks, i) {
 // (`held` with each name given one of its names plainly, `const g = fs`, the module under another name, until no new
 // one is found)
 function aliased(toks, held) {
-  const plain = i => toks[i].t === "id" && held.has(toks[i].v) && isP(toks[i - 1], "=") && toks[i - 2].t === "id" && alone(toks, i);
+  const plain = i => toks[i].t === "id" && held.has(toks[i].v) && isP(toks[i - 1], "=") && toks[i - 2].t === "id" && !isP(toks[i - 3], ".") && alone(toks, i);
   for (let size = -1; size !== held.size;) {
     size = held.size;
     for (let i = 2; i < toks.length; i++) if (plain(i)) held.add(toks[i - 2].v);
@@ -185,7 +189,7 @@ function through(toks, i) {
   if (bound(toks, i)) return [];
   const got = member(toks, i);
   if (got !== null) return got;
-  const given = isP(toks[i - 1], "=") && !isP(toks[i - 2], "=") && (toks[i - 2]?.t === "id" || isP(toks[i - 2], "}")) && alone(toks, i);
+  const given = isP(toks[i - 1], "=") && !isP(toks[i - 2], "=") && (toks[i - 2]?.t === "id" && !isP(toks[i - 3], ".") || isP(toks[i - 2], "}")) && alone(toks, i);
   return given ? taken(toks, i) : [{ line: toks[i].line, how: UNTOLD }];
 }
 // (whether the name at `i` stands where it is bound: after `import`, `as`, `const`, `let` or `var`, or before a plain `=`)
