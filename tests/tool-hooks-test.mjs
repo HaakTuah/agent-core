@@ -541,7 +541,8 @@ ok(["touch commit; find commit -maxdepth 0 -exec git {} -m x \\;", "find . -name
   && ['F=$(echo commit); find "$F" -exec git {} -m x \\;', "fd commit -x git {} -m x", "fd commit --exec git", "fd commit -X git {/} -m x", "fdfind c --exec-batch git",
     "fd commit -x git {/} -m x", "fd $(cat l) -x git {/} -m x", "fd `cat l` -x git {/} -m x", "fd . sub -x git -C {//} commit -m x", "fd x -x git -C sub {/} -m x", 'fd "$P" -x git -C {} commit -m x']
     .every(c => /^(?:-exec|-x|--exec|-X|--exec-batch)$/u.test(commitOf(c)?.named ?? ""))
-  && ["fd -e js -x git add", "fd x -x git add {}", "fd -x git status && git commit -m x", "sudo -X git {} commit -m x"].every(c => commitOf(c)?.named == null)
+  && ['find "$F" -maxdepth 0 -exec $(true) git {} -m x \\;', 'fd "$F" -x `true` git {/} -m x'].every(c => /after a substitution/u.test(commitOf(c)?.named ?? ""))
+  && ["fd -e js -x git add", "fd x -x git add {}", "fd -x git status && git commit -m x", "sudo -X git {} commit -m x", "node $(ls) && git commit -m '{x}'"].every(c => commitOf(c)?.named == null)
   && ["find . -exec git add {} + && git commit -m x", "find . -name '*.js' -exec grep -l y {} \\; && git commit -m x"].every(c => commitOf(c)?.named === null)
   && !commits('find "$(date)" -exec grep y \\; ; echo commit') && !commits('node "$(date)" {} ; echo commit'),
   "a find's -exec or -ok, or an fd's -x or -X, that gives the path found as its command, or as git's command word or an option, is named; one that gives it past git's command word is read as any git", "");

@@ -331,12 +331,13 @@ function fedAt(words, i, next) {
 }
 // (the `-exec` or `-ok` of a find before a git whose command word holds the path found (`{}`), or the `-x`, `--exec`, `-X`
 // or `--exec-batch` of an fd, or one in a part after a substitution, before a git with no command word of its own or
-// with a path's placeholder (`{…}`) in its options or its command word: the path may be "commit" or a folder)
+// with a path's placeholder (`{…}`) in its options or its command word, or with none before it a git with such a
+// placeholder in a part after a substitution, which may have cut one off: the path may be "commit" or a folder)
+const CUT = "a git after a substitution, with a placeholder a find's `-exec` or an fd's `-x` before it may fill";
 const FD = new Set(["fd", "fdfind"]), FD_EXECS = new Set(["-x", "--exec", "-X", "--exec-batch"]);
 function execOf(words, i) {
-  const before = words.slice(0, i), e = before.findLast(w => EXECS.has(w) || FD_EXECS.has(w));
-  if (e === undefined) return null;
-  const { head, next } = gitHead(words, i);
+  const before = words.slice(0, i), e = before.findLast(w => EXECS.has(w) || FD_EXECS.has(w)), { head, next } = gitHead(words, i);
+  if (e === undefined) return words.after && head.some(w => w.includes("{")) ? CUT : null;
   if (EXECS.has(e)) return next?.includes("{}") ? e : null;
   const fd = words.after || before.some(w => FD.has(nameOf(w)));
   return fd && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
