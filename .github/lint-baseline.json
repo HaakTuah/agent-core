@@ -44,9 +44,6 @@
   "scripts/names.mjs": {
     "eslint(no-unused-vars)": 1
   },
-  "scripts/nuget-fetch.mjs": {
-    "unicorn(no-new-array)": 1
-  },
   "scripts/nuget.mjs": {
     "eslint(no-unused-vars)": 1,
     "eslint(no-useless-escape)": 6
@@ -56,9 +53,6 @@
   },
   "scripts/queue-form.mjs": {
     "unicorn(no-useless-spread)": 1
-  },
-  "scripts/reach.mjs": {
-    "unicorn(no-new-array)": 3
   },
   "scripts/review-record.mjs": {
     "eslint(no-useless-escape)": 2
@@ -101,9 +95,6 @@
   },
   "scripts/sync.mjs": {
     "eslint(no-unused-vars)": 1
-  },
-  "scripts/toml.mjs": {
-    "unicorn(no-new-array)": 1
   },
   "scripts/workflow-tools.mjs": {
     "eslint(no-unused-vars)": 1
