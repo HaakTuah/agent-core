@@ -46,21 +46,23 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   Held by `tests/holders-own-test.mjs`, on a scratch project with one rule held and one not, by `tests/state-report-test.mjs`, for
   the report's list, and by the step `scripts/steps.mjs` reads for the first list; the answers, by the report's lists
   of the rules not yet answered and of those to file, in part.
-- **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever writes, changes
-  or moves a rule gives it at one of three moments: at a session's start, only for point 7's three kinds (what cannot
-  be undone once done, what lies in what a session does, what a product is for); when a task touches a path or a kind
-  of work, where a rule learned from its check would have the work done twice (how code is put together, a package
-  looked for before code is written by hand); and when its check fires, for the rest. Before any of them, where a
-  template, a script or a default makes the right way the one a session takes without knowing the rule, that is built
-  instead. A check that teaches runs before the act it guards, in seconds, and not first on the host: before the push
-  for what is committed, before the post for what a session writes to the host or sends another session, as a hook on
-  the tool that posts. The one condition that changes it: a rule whose check can run only after the act stays shown, at
-  the start or with its task. It does not mean a rule binds less where it comes later, that a check on the host goes
-  where one runs before the act, nor that a rule leaves what sessions read before #692's point 13 finds that change
-  ahead. Reason: a rule learned from a check after the work comes too late where it shapes the work, and a check of an
-  issue's text fires once the text is public, the host keeping it. Held by nothing yet: no rule leaves the reading
-  before point 13's trial, and its check, reading the moment each such rule's entry in `scripts/holders/` gives, comes
-  with the first that leaves (point 7).
+- **A rule reaches a session at the latest moment early enough** (#692, point 8). By default whoever builds the change
+  to what sessions read (#692's, on a branch until point 13's trial finds it ahead) gives each rule one of three
+  moments: a session's start, only for point 7's three kinds (what cannot be undone once done, what lies in what a
+  session does, what a product is for); a task that touches its path or kind of work, where a rule learned from its
+  check would have the work done twice (how code is put together, a package looked for before code is written by
+  hand); and its check's firing, for the rest. Before any of them, where a template, a script or a default makes the
+  right way the one a session takes without knowing the rule, that builder builds it instead. A rule goes to its
+  check's firing only where the check teaches before the act it guards, in seconds, and not first on the host: before
+  the push for what is committed, and before the post, as a hook on the tool that posts, for what a session writes to
+  the host or sends another session. The one condition that changes it: a rule whose check can run only after the act
+  stays shown at a session's start, as point 7's first kind. It does not mean a rule binds less where it comes later,
+  that a check on the host goes where one runs before the act, nor that a rule, new or standing, is given only when its
+  check fires, or moved from a session's start to a task, before point 13 finds that change ahead: until then each
+  stands where it would today. Reason: a rule learned from a check after the work comes too late where it shapes the
+  work, and a check of an issue's text fires once the text is public, the host keeping it. Held by nothing yet: until
+  that change is built no rule leaves a session's start, and its check, reading the moment each rule that leaves gives
+  in its entry in `scripts/holders/`, comes with the first that leaves (point 7).
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
   rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
   project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting

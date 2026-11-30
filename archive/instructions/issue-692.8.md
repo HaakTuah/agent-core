@@ -10,9 +10,12 @@ The index, and how an item is written: `archive/instructions.md`.
      moments, the latest that is early enough: at its start for what cannot be undone, what lies in what a session does
      and what a product is for; when a task touches its ground, where learning it from a check would mean the work done
      twice; and when its check fires, for the rest. A template, a script or a default that makes the right way the
-     one taken comes before all three. A check that teaches runs in seconds before the push or the post it guards, as
-     a hook on the tool that posts, since a check on the host fires once a text is public and the host keeps it; a rule
-     whose check can run only after the act stays shown. That the rule stands in `core-changes/holders.md`, beside
-     what holds a rule, and that its check comes with the first rule that leaves the reading (point 7), reading the
-     moment from that rule's entry in `scripts/holders/`, are this builder's readings.
+     one taken comes before all three. A check that teaches runs in seconds before the act it guards: before the push
+     for what is committed, and before the post, as a hook on the tool that posts, for what a session writes to the host
+     or sends another session, since a check on the host fires once a text is public and the host keeps it; a rule whose
+     check can run only after the act stays shown at a session's start. That the rule binds whoever builds the change to what
+     sessions read, every rule, new or standing, staying where it would today until point 13's trial finds that change
+     ahead; that it stands in `core-changes/holders.md`, beside what holds a rule; and that its check comes with the
+     first rule that leaves a session's start (point 7), reading the moment from that rule's entry in
+     `scripts/holders/`, are this builder's readings.
      It stands behind "A rule reaches a session at the latest moment early enough" in `core-changes/holders.md`.
