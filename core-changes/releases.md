@@ -140,6 +140,17 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   review found and the bugs that reached `main` all the same (#234); the numbers go into that review's report, beside
   the last ones'. Where the
   core's share grew and the project's own work did not, the review says why, or what of the core goes for it.
+- **Taking the core is measured at each release** (#1113). By default the builder of a release's trial ("Each release
+  is tried on a real project first") runs `node scripts/adoption.mjs --at <the commit tried>` from a clone of the core,
+  which gives two numbers beside the newest release's: the seconds from an empty repository to the copy's verdict, the
+  starter kit run in one, and the bytes a builder reads at its start; it gives its lines in the trial's record pull
+  request, and where either number grew, the owner is told so with the release. Nothing changes it. The trigger is the
+  trial. It does not mean a release waits on the numbers, that a number that grew fails anything, or that what a
+  builder reads at its start is held by more than its cap (`scripts/size.mjs`); only a verdict other than
+  `attached: yes`, or a run past ten minutes, fails the script. Reason: the owner set release 7's goal as a core a
+  project takes in ten minutes with one command, its sessions reading little at their start, and no one measured
+  either. Held by `tests/init-test.mjs`, which runs the script on a scratch core and reads its verdict, seconds and
+  bytes, and the kit's verdict in an empty repository; that the trial runs it, by nothing yet.
 - **The core's state report reads the projects that take it:** each month the session that takes
   the core's state report, where gh answers for the owner's account, adds to it what `node scripts/state-report.mjs --projects` prints:
   the counts of each project whose manifest names this core and that is the owner's, or whose owner gave the core's
