@@ -333,6 +333,8 @@ function toolParts(lib, tools) {
 // What a session reads: { start: [file], task: [{ file, why }] }, or { error } where the role has no file. `tools`,
 // `kinds` ([{ kind, why }] or names), `paths` and `named` (files an issue names) are the task; `within`, the budget its
 // paths' tries spend, a fresh one where none is given.
+// (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
+const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
 export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
@@ -347,7 +349,7 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   for (const f of named) call({ file: f, why: "the issue names it" });
   calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
   calledByPaths(lib, paths, own, within).forEach(call);
-  const held = tools.length === 1 && tools[0] === "claude" ? loaded : []; // (another tool beside it expands no import)
+  const held = lone(tools) ? loaded : [];
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
 }
@@ -602,7 +604,7 @@ function main(argv) {
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
-  const loaded = tools.length === 1 && tools[0] === "claude" ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
+  const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
   const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const notes = [...task.notes];
