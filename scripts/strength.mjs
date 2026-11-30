@@ -155,6 +155,17 @@ function project() {
   return { tool, home, config, code: measuredCode(config), at: baselineOf(config) };
 }
 
+// The text of a measured source file, up to `bound` bytes (64 MiB): null where it is not there; one that stands and is not read (past
+// that, or no plain file of the project's own) refuses the run, since a source read as empty would hide the faults that
+// stand on its lines the change left alone.
+export function source(file, bound = 64 * MIB) {
+  try { return readOwn(unlinked(file), { bound }); } catch (e) {
+    if (e instanceof Refused) throw e;
+    if (e.code !== "ENOENT") refuse(`${file}, a source the tool measures, could not be read (${e.code})`, "keep it a plain file of the project's own of at most 64 MiB, or leave it out of what the tool measures");
+    return null;
+  }
+}
+
 // A pull request's run: the tool on the changed lines; then, where a kind's survivors there or its entries lowered
 // call for it (needed()), on the lines the change left alone that could hold that kind (watched()), and once more on
 // those of them whose faults it left unrun (again()).
@@ -162,7 +173,7 @@ function onPullRequest(p, base) {
   const changed = changedLines(base, p.code), deleted = deletedTests(base, p.config.tests), touched = touches(p, base);
   const baseline = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   const was = baselineFrom(tolerant(() => git(["show", `${base}:${p.at}`])), `${base}:${p.at}`);
-  const read = f => (p.code.includes(f) ? tolerant(() => ownText(unlinked(f))) : null);
+  const read = f => (p.code.includes(f) ? source(f) : null);
   const faults = measured(p, changed, baseline);
   const ids = baseline ? needed(faults, baseline, was, recordsWhole(baseline, was, touched)) : [];
   const kinds = new Set(ids.map(kindOf)), ofKinds = all => all.filter(f => kinds.has(kindOf(f.id)));
