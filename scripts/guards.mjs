@@ -244,11 +244,10 @@ export const quotedAlone = value => JSON.stringify(value, (key, part) => {
   return Object.fromEntries(Object.entries(part).map(([name, inner]) => [noSignInWhole(name), inner]));
 });
 
-/** Text from a project, made safe to print on one line of a workflow's log: in its compatibility form (NFKC), so a
- *  letter or mark written in another width or style reads as the one it stands for, any address's sign-in cut out (noSignIn),
+/** Text from a project, made safe to print on one line of a workflow's log: any address's sign-in cut out (noSignIn),
  *  "%", a carriage return and a line feed escaped as GitHub documents a command's data is (%25, %0D, %0A), and any other
  *  control character or line separator shown as "?", and a command's marks broken (asText). */
-export const logged = text => asText(noSignIn(String(text).normalize("NFKC")).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
+export const logged = text => asText(noSignIn(text).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
 /** A value printed to the log on its own (a failure's message, a name), its sign-in cut whole (noSignInWhole), then as
  *  logged. A sign-in may hold a mend's marker (". Mend: "), as a password may, and the URL standard reads one from an
  *  address to a later "@" all the same where the words between are a message's mend ("https://example.invalid. Mend:
@@ -269,7 +268,7 @@ project's files write it with one, and run the check again; where they write non
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
- *  that reads as it; counted in the text's compatibility form, as logged() writes it), written with the word in quotes
+ *  that reads as it; counted, by mendOf, in the text's compatibility form too), written with the word in quotes
  *  ('"Mend": '), so a failure's line that shows it holds one mend, the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
  *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
  *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
