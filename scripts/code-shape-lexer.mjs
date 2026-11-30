@@ -5,6 +5,7 @@
 import path from "node:path";
 
 const MAYBE_NAMES = new Set(["of", "yield", "await"]);
+const LITERAL = new Set(["num", "str", "regex"]);
 const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await", "default"]);
 
 
@@ -148,7 +149,8 @@ class Lexer {
   }
 
   // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
-  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`; a prefix one, `++/a/.lastIndex`, is no value), a
+  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`; a prefix one, `++/a/.lastIndex`, is no value) or
+  // TypeScript's postfix ! (`n! / 2`; one that leads, `!/a/.test(s)`, negates), a
   // keyword not taken as a member (`o.in / 2`), or the ) that closes a condition (`if (x) /a/.test(y)`). Given
   // `division`, a / where a value may stand before it is read as division: after a }, which ends a block or an object,
   // a condition's ), or of, yield or await, which may be names; so that a reader that must miss nothing reads a file
@@ -160,13 +162,15 @@ class Lexer {
   }
 
   // Whether the signs before the / end in ++ or --, which JavaScript reads two at a time from the first: a run of
-  // the same sign, + or -, with nothing between, of an even length.
+  // the same sign, + or -, with nothing between, of an even length; or in TypeScript's postfix ! (any run of them,
+  // spaced or not), after a value on its line, which no JavaScript ! follows.
   postfix() {
     const v = this.prev?.v;
-    if (this.prev?.t !== "punct" || (v !== "+" && v !== "-")) return false;
+    if (this.prev?.t !== "punct" || (v !== "+" && v !== "-" && v !== "!")) return false;
     let run = 1;
     let k = this.out.length - 2;
-    for (; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && this.out[k].at === this.out[k + 1].at - 1; k--) run++;
+    for (; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && (v === "!" || this.out[k].at === this.out[k + 1].at - 1); k--) run++;
+    if (v === "!") return this.operand(k) || (LITERAL.has(this.out[k]?.t) && this.out[k].line === this.out[k + 1].line);
     return run % 2 === 0 && this.operand(k);
   }
   // Whether the token at `k` is one a postfix ++ or -- may follow on its line: a name (of, yield and await only given
