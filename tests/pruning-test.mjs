@@ -56,21 +56,25 @@ ok(JSON.stringify(stepsOf("scripts/a.mjs", steps)) === JSON.stringify([".github/
 const core = await stepsAt();
 ok(core[".github/workflows/tests.yml"].length > 30 && core[".github/workflows/tests.yml"].some(x => x.run.includes("scripts/copies.mjs")) && stepsOf("scripts/tests-run.mjs", core).length > 0 && stepsOf("scripts/holders.mjs", core).length > 0,
   "the core's own workflows are read for their steps, tests.yml's matrix set aside, and a check of the core's is found in a step");
-// (#1849) where the YAML package is not installed, no workflow reads as having no steps: the reading throws, with the mend. A copy of
-// the core's scripts and one workflow stands in a scratch folder with a tests/ folder (so no install is made for it), its packages
-// installed or not, and a workflow that holds no YAML stays without steps either way.
+// (#1849) where the YAML package is not installed, no workflow reads as having no steps: the reading throws, with the mend, and
+// the pruning prints it as its failure. A copy of the core's scripts and one workflow stands in a scratch folder with a tests/
+// folder (so no install is made for it), the installed packages copied in or not, and a workflow that holds no YAML stays
+// without steps either way.
 {
-  const dir = scratchDir("pruning-yaml-"), run = () => spawnSync(process.execPath, ["--input-type=module", "-e", 'import { stepsAt } from "./scripts/pruning-read.mjs"; const s = await stepsAt(); console.log(JSON.stringify(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.length]))));'], { cwd: dir, encoding: "utf8" });
+  const dir = scratchDir("pruning-yaml-"), node = args => spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
+  const run = () => node(["--input-type=module", "-e", 'import { stepsAt } from "./scripts/pruning-read.mjs"; const s = await stepsAt(); console.log(JSON.stringify(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.length]))));']);
   fs.mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true }); fs.mkdirSync(path.join(dir, "tests"));
   fs.cpSync(path.join(root, "scripts"), path.join(dir, "scripts"), { recursive: true });
   fs.cpSync(path.join(root, ".packages"), path.join(dir, ".packages"), { recursive: true, filter: s => !s.split(path.sep).includes("node_modules") });
   fs.writeFileSync(path.join(dir, ".github", "workflows", "a.yml"), "name: A\non: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - name: One\n        run: node scripts/a.mjs\n");
   fs.writeFileSync(path.join(dir, ".github", "workflows", "b.yml"), "name: B\njobs: [unclosed\n");
-  const bare = run();
+  const bare = run(), said = node([path.join("scripts", "pruning.mjs")]);
   ok(bare.status !== 0 && /no step of any workflow was read: the package yaml is not installed/u.test(bare.stderr) && /install\.mjs/u.test(bare.stderr),
     "where the YAML package is not installed, the steps are not read as none: the reading fails, saying what is not installed and the mend", `${bare.status} ${bare.stderr.slice(-400)}`);
-  const inst = spawnSync(process.execPath, [path.join("scripts", "install.mjs")], { cwd: dir, encoding: "utf8" });
-  const read = inst.status === 0 ? run() : inst;
+  ok(said.status !== 0 && /^FAIL: no step of any workflow was read: .*Mend: /mu.test(said.stderr) && !/\n\s+at /u.test(said.stderr),
+    "the pruning prints that failure as one line of its own, with the mend, and no stack", `${said.status} ${said.stderr.slice(-400)}`);
+  fs.cpSync(path.join(root, ".packages", "node_modules"), path.join(dir, ".packages", "node_modules"), { recursive: true });
+  const read = run();
   ok(read.status === 0 && read.stdout.trim().split("\n").pop() === JSON.stringify({ ".github/workflows/a.yml": 1, ".github/workflows/b.yml": 0 }),
     "where it is installed, a workflow's steps are read and one that is no YAML has none", `${read.status} ${read.stdout.slice(-300)}${read.stderr.slice(-300)}`);
 }

@@ -38,8 +38,8 @@ export function joinedCounter(root = ROOT) {
 }
 
 // The workflows' named steps at `root`: { path: [{ name, run, lines }] }, read by the core's reader of YAML
-// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines); a workflow it cannot read has none, but where the YAML package is not installed it throws,
-// with the mend, rather than read every workflow as having none (#1849).
+// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines); a workflow it cannot read has none, but
+// where the YAML package is not installed it throws, with the mend, rather than read every one as having none (#1849).
 export async function stepsAt(root = ROOT) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
   const { parseYaml } = await import("./parse-yaml.mjs"), { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
