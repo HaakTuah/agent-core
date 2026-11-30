@@ -1,0 +1,102 @@
+// The one reader of the files the core's scripts read (#1579; floor/topics/weaknesses.md, "A weakness fixed twice is
+// fixed at its root"): every script of `scripts/` reads a file's content here and nowhere else, which
+// scripts/one-reader.mjs holds. A file is read only where it lies inside the folder its reader names (`root`, the
+// project's by default), every link on its way followed (guards.mjs, leadsOut), and only where it is a regular file
+// within a bound, through one descriptor opened without waiting, so that a link out of the project, a device, a pipe, a
+// folder or a file past the bound is never read. Node's own modules and guards.mjs beside it.
+//
+//   import { ownText, readOwn } from "./own-read.mjs";
+//   ownText(file, { root, bound, bytes, linked })   the text, or null where it is not read
+//   readOwn(file, { root, bound, bytes, linked })   the text, or it throws, as fs.readFileSync does, saying why
+//   coreText(file, { bound, bytes })                a file of the core's own, from the core's root, or it throws
+//   inputText()                                     what the script was given on its standard input
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { leadsOut } from "./guards.mjs";
+
+export const MIB = 1 << 20;
+
+/** The text of the file at `file`, where it lies inside the folder `root` (the folder the script runs in where none is
+ *  given), every link on its way followed, and is a regular file of at most `bound` bytes (a mebibyte where none is
+ *  given); else null. Given `bytes`, its bytes, as a Buffer. Given `{ linked: false }`, a link itself is no regular
+ *  file, whatever it leads to. So a link inside the folder reads as the file it leads to, and one that leads out of it,
+ *  or to a device, a pipe or a folder, reads as none. */
+export const ownText = (file, options = {}) => attempt(file, options).value;
+
+/** As ownText, but where nothing is read it throws, as fs.readFileSync does: an Error with `code` "ENOENT" where nothing
+ *  stands at `file`, else "ENOTOWN", its message naming the file and why it was not read, and its mend. */
+export function readOwn(file, options = {}) {
+  const got = attempt(file, options);
+  if (got.value !== null) return got.value;
+  throw Object.assign(new Error(`${JSON.stringify(String(file))} ${got.why}`), { code: got.code });
+}
+
+/** The core's own folder, which holds `scripts/` (the copy's, in a project), and a file of it, from that folder, as
+ *  readOwn reads it there: so a link in the copy that leads out of it is not read. */
+export const CORE_ROOT = fileURLToPath(new URL("..", import.meta.url));
+export const coreText = (file, options = {}) => readOwn(path.join(CORE_ROOT, file), { ...options, root: CORE_ROOT });
+
+/** What the script was given on its standard input, as text: at most `bound` bytes (64 mebibytes, so that a hook's whole input is read), else it throws. */
+export function inputText({ bound = 64 * MIB } = {}) {
+  const text = readAtMost(0, bound);
+  if (text === null) throw Object.assign(new Error(`the standard input is past ${bound} bytes, and is not read`), { code: "ENOTOWN" });
+  return text.toString("utf8");
+}
+
+const NOT_OWN = "is no regular file inside the folder it is read from, within its bound (a link that leads out of it, a device, a folder, a pipe, a file too large), so it is not read. Mend: put the file itself there, at most its bound in size";
+
+// The read: { value } where it was read, else { value: null, code, why }.
+function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true } = {}) {
+  const missing = { value: null, code: "ENOENT", why: "is not there" };
+  if (typeof file !== "string" && !(file instanceof URL)) return { value: null, code: "ENOTOWN", why: "is no path" };
+  const at = file instanceof URL ? fileURLToPath(file) : file;
+  const standing = (() => { try { fs.lstatSync(at); return true; } catch { return false; } })();
+  if (!standing) return missing;
+  if (leadsOut(root, at)) return { value: null, code: "ENOTOWN", why: NOT_OWN };
+  const value = regular(at, { linked, bound });
+  if (value === null) return { value: null, code: "ENOTOWN", why: NOT_OWN };
+  return { value: bytes ? value : value.toString("utf8") };
+}
+
+const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
+
+// The bytes of the regular file at `file`, read through one descriptor so that what is checked is what is read: opened
+// once, without following a link where `linked` is false and without waiting (a pipe swapped in stops nothing), where
+// the platform gives those flags, then checked open, and at most `bound` bytes of it read. Null where it is not there,
+// is no regular file (a link, where `linked` is false), is past the bound or cannot be read.
+function regular(file, { linked, bound }) {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
+  if (!linked && O_NOFOLLOW === undefined && isLink(file)) return null;
+  // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file; the
+  // file opened must then be the one looked at, else nothing of it is read)
+  const seen = linked ? lookedAt(file, bound) : undefined;
+  if (seen === null) return null;
+  let fd;
+  try { fd = fs.openSync(file, O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); } catch { return null; }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > bound || (seen !== undefined && (stat.dev !== seen.dev || stat.ino !== seen.ino))) return null;
+    return readAtMost(fd, bound);
+  } catch { return null; } finally { fs.closeSync(fd); }
+}
+// What the path leads to, where it is a regular file within `bound` bytes; else null.
+function lookedAt(file, bound) {
+  try { const seen = fs.statSync(file); return seen.isFile() && seen.size <= bound ? seen : null; } catch { return null; }
+}
+// The bytes an open descriptor holds, or null past `bound` bytes: one byte past it is asked, so that a file grown since
+// it was checked is read as past it.
+function readAtMost(fd, bound) {
+  const chunks = [];
+  let total = 0;
+  while (total <= bound) {
+    const chunk = Buffer.alloc(Math.min(1 << 16, bound + 1 - total));
+    let n;
+    // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+    try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }
+    if (n === 0) break;
+    chunks.push(chunk.subarray(0, n)); total += n;
+  }
+  return total > bound ? null : Buffer.concat(chunks);
+}
