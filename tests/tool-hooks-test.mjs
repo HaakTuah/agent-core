@@ -248,7 +248,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const loose = commit("git status; (cd sub && git commit -m x)"), cdpath = commit("cd sub && git commit -m x", { CDPATH: home });
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr), `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused`, `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
-  ok(r.status === 2 && /longer than the 64 KB the hook reads/.test(r.stderr) && /git commit -F/.test(r.stderr), `${tool}: a commit in a command longer than the hook reads in its time is refused, saying its mend`, `${r.status} ${r.stderr.slice(0, 300)}`);
+  const spelt = commit(`echo ${"a ".repeat(40_000)}; git c\\o''mmit -m x`);
+  ok(r.status === 2 && /longer than the 64 KB the hook reads/.test(r.stderr) && /git commit -F/.test(r.stderr) && spelt.status === 2 && /longer than the 64 KB/.test(spelt.stderr), `${tool}: a commit in a command longer than the hook reads in its time is refused, saying its mend, however the word is spelt with quotes and backslashes`, `${r.status} ${r.stderr.slice(0, 300)} ${spelt.status} ${spelt.stderr.slice(0, 300)}`);
   // (a chain of commits, each moving on the way, refused in a moment where it passes the folders the hook checks, and
   // one under it, its folders the same, checked each once)
   const chain = n => ({ cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: `${"cd . && git commit -m x && ".repeat(n)}true` } }), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) }, timeout: 10_000 });

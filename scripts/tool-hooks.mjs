@@ -510,7 +510,7 @@ function offOf(root, input, made) {
 }
 function commit(input) {
   const command = input.tool_input?.command;
-  if (typeof command === "string" && command.length > LONGEST && command.includes("commit")) {
+  if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
   const made = typeof command === "string" ? commitOf(command) : null;
