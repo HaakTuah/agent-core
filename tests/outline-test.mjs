@@ -5,9 +5,9 @@
 //
 //   node tests/outline-test.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { listed, outlineMends, PAGE, pageFaults, pageOf, READ, run as runHere } from "../scripts/outline.mjs";
 
 let failed = 0;
@@ -77,7 +77,7 @@ ok(pageOf(null) === PAGE && pageOf("| *purpose page* | `docs/game.md` |") === "d
 ok(pageOf("| *purpose page* | `../out.md` |") === null && pageOf("| *purpose page* | `/etc/x` |") === null, "a page outside the project is no page");
 
 // a run from a project's root, with no repository to read issues from
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "outline-")), was = process.cwd();
+const dir = scratchDir("outline-"), was = process.cwd();
 try {
   fs.writeFileSync(path.join(dir, "core-manifest.md"), "# Core manifest\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *purpose page* | `plan/for.md` |\n");
   fs.mkdirSync(path.join(dir, "plan")); fs.mkdirSync(path.join(dir, "docs"));
@@ -94,7 +94,7 @@ try {
   ok(given.code === 0 && given.lines.some(l => /docs\/feature\.md/.test(l)), "a run given --page reads that page in place of the project's", given);
   const outside = runHere({ repo: null, page: "../feature.md" });
   ok(outside.code === 1 && /^FAIL: the page given with --page is no plain path .* Mend: /.test(outside.lines[0]), "a --page outside the project is refused, saying its mend", outside);
-} finally { process.chdir(was); fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { process.chdir(was); }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exitCode = failed ? 1 : 0;
