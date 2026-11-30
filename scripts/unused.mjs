@@ -1,15 +1,16 @@
-// The check of code nothing uses across files in the core's own scripts (#591; inventory/lacks/030-…): knip, a tool that
-// only runs, from its own lock file in tests/unused/ (installed by `install.mjs unused`, never with an install script;
-// floor rules 7 and 15), with its config's kinds and reasons (.github/knip.jsonc). knip reads a project from the folder
-// that holds its package.json, which the core has none of, so the folders the config reads are copied into a temporary
-// folder of their own, with a package.json that names nothing and a file that exports a name nothing imports, which knip
-// must report: where it does not, it read nothing. What it finds in the folders the config counts is counted by file and
-// kind, and the core's glue decides, as the linter's does (lint.mjs, whose counting it shares; #534, point 10):
-// - never worse: a count above the baseline's fails, naming each export and the mend; a count below it passes, saying so,
-//   and `--write` lowers it (refused where the findings are worse than it); and, where the workflow gives the branch a
-//   pull request merges into (UNUSED_BASE), a baseline that holds more than that branch's does fail;
-// - a run that read nothing says so and why, and fails in the core; in a copy, which holds no tests/ and no knip, it says
-//   it did not run and passes, since "nothing locks a project" (core-changes/projects.md).
+// The check of code nothing uses across files in the core's own scripts (#591; inventory/lacks/030-…): knip, a tool
+// that only runs, from its own lock file in tests/unused/ (installed by `install.mjs unused`, never with an install
+// script; floor rules 7 and 15), with its config's kinds and reasons (.github/knip.jsonc). knip reads a project from
+// the folder that holds its package.json, which the core has none of, so the folders the config reads are copied into a
+// temporary folder of their own, with a package.json that names nothing and a file that exports a name nothing imports,
+// which knip must report: where it does not, it read nothing. What it finds in the folders the config counts is counted
+// by file and kind, and the core's glue decides, as the linter's does (lint.mjs, whose counting it shares; #534,
+// point 10):
+// - never worse: a count above the baseline's fails, naming each export and the mend; a count below it passes, saying
+//   so, and `--write` lowers it (refused where the findings are worse than it); and, where the workflow gives the branch
+//   a pull request merges into (UNUSED_BASE), a baseline that holds more than that branch's does fail;
+// - a run that read nothing says so and why, and fails in the core; in a copy, which holds no tests/ and no knip, it
+//   says it did not run and passes, since "nothing locks a project" (core-changes/projects.md).
 //
 //   node scripts/unused.mjs .github/unused.json [--write]
 //

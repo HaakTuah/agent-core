@@ -71,6 +71,7 @@ const CHECKS = {
   "scripts/choices.mjs": "tests/choices-check-test.mjs",
   "scripts/strength.mjs": "tests/strength-test.mjs",
   "scripts/lint.mjs": "tests/lint-test.mjs",
+  "scripts/unused.mjs": "tests/unused-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",
   // (their own step that fails is the one that reads where the core's copy stands)
   ".github/workflows/copies.yml": "tests/core-path-hooks-test.mjs",

@@ -1,10 +1,11 @@
-// Tests for the check of code nothing uses across files (scripts/unused.mjs; #591): the findings of knip's report counted
-// by file and kind, in the folders that count alone; and the script itself, run in a scratch project from a stand-in for
-// knip that prints the report a file holds, with the file the check gives it to tell that it read something: an export
-// above the baseline fails, naming it and its mend; fewer pass, saying the baseline stands above them; the baseline is
-// written and only ever lowered, and a branch's own is no larger than the one it merges into; knip runs on a copy of the
-// folders it reads, with a package.json of its own and no node_modules, and the project is left as it was; a run that
-// read nothing says so and why, failing in the core and passing in a copy; and a config that leaves the project fails.
+// Tests for the check of code nothing uses across files (scripts/unused.mjs; #591): the findings of knip's report
+// counted by file and kind, in the folders that count alone; and the script itself, run in a scratch project from a
+// stand-in for knip that prints the report a file holds, with the file the check gives it to tell that it read
+// something: an export above the baseline fails, naming it and its mend; fewer pass, saying the baseline stands above
+// them; the baseline is written and only ever lowered, and a branch's own is no larger than the one it merges into;
+// knip runs on a copy of the folders it reads, with a package.json of its own and no node_modules, and the project is
+// left as it was; a run that read nothing says so and why, failing in the core and passing in a copy; and a config that
+// leaves the project fails.
 //
 //   node tests/unused-test.mjs
 import fs from "node:fs";
@@ -26,8 +27,8 @@ ok(JSON.stringify(Object.keys(by)) === '["scripts/a.mjs"]' && by["scripts/a.mjs"
   "the exports are gathered by file and kind, a path with a backslash read with a slash; a file outside the folders that count, the file that tells it read something and a file with none are left out", JSON.stringify(by));
 ok(Object.keys(found({ issues: [issue("scriptsx/a.mjs", [["one", 1]])] }, ["scripts"])).length === 0, "a folder that only begins with a counted folder's name does not count");
 
-// The script, in a scratch project from a stand-in knip, which checks what it is given and prints the report a file holds
-// with the file that tells it read something added, where the report file asks for it.
+// The script, in a scratch project from a stand-in knip, which checks what it is given and prints the report a file
+// holds with the file that tells it read something added, where the report file asks for it.
 function project({ tests = true, installed = true } = {}) {
   const dir = scratchDir("unused-");
   for (const d of [".github", "scripts/deep", "tests/unused/node_modules/x"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
