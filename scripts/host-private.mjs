@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { parseBounded, unfolded } from "./guards.mjs";
+import { guardedEnv } from "./revision.mjs";
 
 const gh = route => { const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error(`${r.stderr || r.error || "no answer"}`.trim()); return r.stdout; };
 // (GitHub's API with no sign-in, through the machine's proxy where it names one, in a Node process of its own, since
@@ -49,12 +50,13 @@ export function privateOf(root, { env = process.env, ask = gh, bare = anonymous 
 }
 
 // The clone's origin as its own config holds it: git follows no include there, is given the git folder and the work
-// tree found here, so it searches no folder above and takes no work tree from the config, and is not run where
-// gitDirOf() finds none near, so such a clone reads as one with no origin.
+// tree found here, so it searches no folder above and takes no work tree from the config, runs with its settings that
+// run a command off (guardedEnv), and is not run where gitDirOf() finds none near, so such a clone reads as one with no
+// origin.
 function originUrl(root) {
   const dir = gitDirOf(root);
   if (dir === null) return "";
-  const env = { ...process.env, GIT_DIR: unfolded(dir), GIT_WORK_TREE: unfolded(root) };
+  const env = guardedEnv({ ...process.env, GIT_DIR: unfolded(dir), GIT_WORK_TREE: unfolded(root) });
   delete env.GIT_COMMON_DIR;
   return spawnSync("git", ["config", "--no-includes", "--get", "remote.origin.url"], { cwd: root, encoding: "utf8", env }).stdout?.trim() ?? "";
 }
