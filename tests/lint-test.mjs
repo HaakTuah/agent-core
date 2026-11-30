@@ -228,6 +228,20 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   r = run(dir);
   ok(r.code === 1 && /scripts\/broken\.mjs under scripts cannot be read \(ENOENT\)/u.test(r.text) && mended(r.text, { from: root }), "a name under the paths that cannot be read, a broken link, fails with its mend", r.text);
   fs.rmSync(path.join(dir, "scripts/broken.mjs"));
+  if (process.platform === "linux") { // (a name not in UTF-8 can stand on Linux alone)
+    const bad = Buffer.concat([Buffer.from(path.join(dir, "scripts/bad")), Buffer.from([0xff]), Buffer.from(".mjs")]);
+    fs.writeFileSync(bad, "debugger;\n");
+    fs.writeFileSync(path.join(dir, "scripts/bad\ufffd.mjs"), "const a = 1;\n");
+    r = run(dir);
+    ok(r.code === 1 && /scripts\/bad\ufffd\.mjs under scripts cannot be read \(a name not in UTF-8\)/u.test(r.text) && mended(r.text, { from: root }),
+      "a name not in UTF-8 fails with its mend, though a file stands beside it under the name it reads as", r.text);
+    fs.rmSync(bad);
+    fs.rmSync(path.join(dir, "scripts/bad\ufffd.mjs"));
+  }
+  fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts", "gone"] }));
+  r = run(dir);
+  ok(r.code === 0, "a path the config names that does not stand passes", r.text);
+  fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts"] }));
   give(dir, two);
   fs.symlinkSync("..", path.join(dir, "scripts/deep/back"));
   for (const [file, text] of [["scripts/deep/c.mjs", `const a = 1;\n// ${"ox"}lint-disable-next-line\nconst b = 2;\n`], ["scripts/d.cjs", `/* ${"es"}lint-disable */\n`]]) {

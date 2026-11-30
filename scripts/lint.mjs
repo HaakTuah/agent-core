@@ -116,18 +116,25 @@ function configOf(root, file) {
  *  of the project, past the bound), since a comment there could hide a finding unseen. */
 export function directives(root, c) {
   const files = [], hits = [], seenDirs = new Set();
+  const unreadable = (rel, why) => fail(`${rel} under ${c.paths.join(", ")} cannot be read (${why}), so a finding in it could go uncounted. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
   const walk = (rel, top) => {
     const at = path.resolve(root, rel);
     let stat;
     try { stat = fs.statSync(at); } catch (e) {
       if (top && e.code === "ENOENT") return;
-      fail(`${rel} under ${c.paths.join(", ")} cannot be read (${e.code}), so a finding in it could go uncounted. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
+      unreadable(rel, e.code);
     }
     if (stat.isDirectory()) {
       const real = fs.realpathSync(at);
       if (seenDirs.has(real)) return;
       seenDirs.add(real);
-      for (const name of fs.readdirSync(at).sort()) walk(path.posix.join(rel, name));
+      // (read as bytes: a name not in UTF-8 read as text could name another file that stands beside it, read twice)
+      const names = fs.readdirSync(at, { encoding: "buffer" }).map(raw => {
+        const name = raw.toString("utf8");
+        if (!Buffer.from(name, "utf8").equals(raw)) unreadable(path.posix.join(rel, name), "a name not in UTF-8");
+        return name;
+      });
+      for (const name of names.sort()) walk(path.posix.join(rel, name));
     } else if (stat.isFile() && CODE.test(rel)) {
       files.push(rel);
       let text;
