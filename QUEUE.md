@@ -25,7 +25,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
-| #589, #590 | builder; one PR each | |
 | #591 | builder | #589 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #309, #318, #310, #325, #314, #457 | rule builder; one PR each | |
@@ -41,11 +40,9 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #416 | builder | after #441 |
 | #650, #679 to #682, #707 | rule builder; one PR each | |
-| #701 | builder | |
 | #739 | rule builder; it changes the game module (`tasks/game-design.md`) | |
 | #786 | rule builder; it changes the floor (the threat model) | |
 | #831 | rule builder; a page for owners beside the floor, with the rule and check that keep it in step; the floor's wording unchanged | |
-| #899 | builder; `tasks/tests.md`, a change that keeps the meaning, its design check stating it | |
 | #907 | rule builder; each other tool's part under `tools/`, completing #492's point 14 | |
 | #913, #870, #943 | builder; one PR each; #913 a split of `tasks/choices.md`, #943 a split, each its meaning kept | |
 | #974 | rule builder; `roles/adviser.md` | |
@@ -64,7 +61,6 @@ They read and change no rule.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #550 | builder; a case a PR | |
 | #555 | builder | #534's tools, and #554 |
 | #556 | builder | #554; #534's tools, for its linter rules |
 | #557 | builder | #556 |
@@ -72,9 +68,6 @@ They read and change no rule.
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
-| #760, #1420, #1483, #1516 | builder; on Opus at high; one at a time | |
-| #1696 | builder; on Opus at high, since it moves a guard of `scripts/revision.mjs` | |
-| #1708 | builder; on Opus at high; point 1 a protected file, what it asks of a project said | |
 
 ## Not taken up
 
