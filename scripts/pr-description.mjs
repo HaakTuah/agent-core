@@ -62,7 +62,7 @@ import { spawnSync } from "node:child_process";
 import { doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
-import { numberOf, statedOf } from "./meaning-kept.mjs";
+import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
@@ -243,10 +243,11 @@ if (guard(import.meta.url)) {
         // (each path as text alone, the pull request's to name; #1348)
         if (follow.length) console.log(`ok   the owner's yes is not asked of ${asText(follow.join(", "))}: only paths that follow files the pull request moves`);
         // (nor one the design check states keeps its meaning, at the head's text: meaning-kept.mjs; #886, point 2)
-        const kept = statedOf({ cwd: process.cwd(), repo, number: numberOf(process.env.GITHUB_REF), asked: left }), rest = left.filter(p => !kept.includes(p));
+        const design = statedWhole({ cwd: process.cwd(), repo, number: numberOf(process.env.GITHUB_REF), asked: left }), kept = design.paths, rest = left.filter(p => !kept.includes(p));
         if (kept.length) console.log(`ok   the owner's yes is not asked of ${asText(kept.join(", "))}: the design check states that its meaning is unchanged`);
-        const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true };
-        const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got });
+        const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true, refused: [] };
+        // (what the host did not answer, of either read, fails where no quote is found: a read less than whole shows)
+        const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, refused: [...design.refused, ...got.refused] });
         if (yes.mend) mends.push(yes.mend); else console.log(`ok   ${yes.note}`);
       }
     } else console.log(`ok   the owner's yes is not asked here: ${why}`);
