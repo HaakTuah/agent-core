@@ -42,7 +42,8 @@ ok(paid({ "scripts/a.mjs": { r: 1 } }, then) === 2 && paid(then, then) === 0, "w
 
 // The script, in a scratch project from a stand-in oxlint, which, as oxlint 1.93.0 does, reads a file named after "--"
 // whatever ignore file names it, and in a folder it is given leaves out what a .gitignore there names and reads a
-// folder again through each link to it; leaves out what the config's ignorePatterns names, and the endings it does not
+// folder again through each link to it; leaves out what the config's ignorePatterns names (matched from the project's
+// root, where oxlint matches them from the config's folder), and the endings it does not
 // read; counts what it read, with the report's "extra" beyond it, and drops the findings of what it left out.
 const STAND_IN = `const fs = require("node:fs"), path = require("node:path"), r = JSON.parse(fs.readFileSync("report.json", "utf8"));
 const args = process.argv.slice(2), rc = args[args.indexOf("-c") + 1];
@@ -219,6 +220,14 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   give(dir, two, 1);
   r = run(dir);
   ok(r.code === 1 && /oxlint read 4 files of the 3 files/u.test(r.text), "oxlint reading more files than it was given fails too", r.text);
+  give(dir, [{ message: "stream did not contain valid UTF-8" }]);
+  r = run(dir);
+  ok(r.code === 1 && /oxlint could not read 1 file it was given, so its findings are not counted: stream did not contain valid UTF-8/u.test(r.text) && mended(r.text, { from: root }), "a file oxlint cannot read fails, quoting oxlint", r.text);
+  fs.symlinkSync("gone.mjs", path.join(dir, "scripts/broken.mjs"));
+  give(dir, two);
+  r = run(dir);
+  ok(r.code === 1 && /scripts\/broken\.mjs under scripts cannot be read \(ENOENT\)/u.test(r.text) && mended(r.text, { from: root }), "a name under the paths that cannot be read, a broken link, fails with its mend", r.text);
+  fs.rmSync(path.join(dir, "scripts/broken.mjs"));
   give(dir, two);
   fs.symlinkSync("..", path.join(dir, "scripts/deep/back"));
   for (const [file, text] of [["scripts/deep/c.mjs", `const a = 1;\n// ${"ox"}lint-disable-next-line\nconst b = 2;\n`], ["scripts/d.cjs", `/* ${"es"}lint-disable */\n`]]) {
