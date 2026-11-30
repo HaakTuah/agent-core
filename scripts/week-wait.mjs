@@ -40,8 +40,10 @@ const FLAGS = ["optional", "devOptional", "inBundle"];
 const FIELDS = new Set([...ENTRY_FIELDS, ...SAID, ...FLAGS]);
 const KEY = /^(?:node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*\/)*node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*$/u;
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
-// (a version as the registry publishes one, never a range, tag, address or loose form npm would read as another)
-const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u;
+// (a version in the strict form npm publishes, its numbers short enough to stay exact: never a range, tag, address or
+// loose form npm would read as another)
+const NUM = "(?:0|[1-9]\\d{0,14})", PRE = `(?:${NUM}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const VERSION = new RegExp(`^${NUM}\\.${NUM}\\.${NUM}(?:-${PRE}(?:\\.${PRE})*)?$`, "u");
 // (what is wrong with an entry by its own words alone, before the registry is asked: its key and fields, the address it
 // fetches from and the folder it installs in; else the package and version its address names, or, for one marked as
 // bundled with no address or integrity of its own, those its folder and version field name)
@@ -71,12 +73,12 @@ function fetchedAs(k, e, folder) {
   if (folder !== name) return { fault: `${k}: its folder names another package than its address fetches, ${name}` };
   return { name, version };
 }
+// (whether the registry's document of the version holds the entry: one bundled, that it holds the version at all)
+const holds = (meta, e, bundled) => (bundled ? meta !== undefined : meta?.dist?.tarball === e.resolved && meta?.dist?.integrity === e.integrity);
 // (what the registry's document says against the entry: the very tarball npm ci installs, what the entry says it depends
 // on and its licence, which are the registry's own for that version, since a spec of its own could name a source npm
 // would fetch in place of what the lock file names; then the date; of a bundled entry, with no address of its own, that
 // the registry holds that version)
-// (whether the registry's document of the version holds the entry: one bundled, that it holds the version at all)
-const holds = (meta, e, bundled) => (bundled ? meta !== undefined : meta?.dist?.tarball === e.resolved && meta?.dist?.integrity === e.integrity);
 function registryFault(name, version, e, doc, now, bundled) {
   const meta = doc.json?.name === name ? doc.json?.versions?.[version] : undefined;
   if (doc.status === 200 && !holds(meta, e, bundled)) return `${name}@${version}: ${bundled ? "the registry holds no such version of it" : "the registry gives another address or integrity for it than the lock file"}`;

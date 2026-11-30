@@ -178,6 +178,7 @@ const plainEnv = { ...env };
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "02.1.3" } }, /marked as bundled, its folder and version field name ms at 02\.1\.3/u],
+    ...["2.1.3-01", "2.1.3-a..b", "2.1.3-.9", "2.1.3-a.", "9999999999999999.1.3"].map(v => [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: v } }, /marked as bundled, its folder and version field name ms at /u]),
   ];
   const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
   const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
