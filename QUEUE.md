@@ -69,7 +69,6 @@ They read and change no rule.
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
-| #1792 | builder; on Sonnet (#767); `tests/tool-hooks-test.mjs` on the upgrade test's projects | |
 
 ## Not taken up
 
