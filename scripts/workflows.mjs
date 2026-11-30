@@ -414,7 +414,7 @@ if (guard(import.meta.url)) {
   const odd = foreignBroken(texts, against); // (no package is read for it, so it runs where the install did not)
   // (the two tools, on the files the search could read, and on the base's text of each where a base is told, written to a
   // folder of this run's own; where a tool was not fetched here, it did not run, and decides nothing: #580)
-  const tools = { zizmor: process.env.ZIZMOR || "", actionlint: process.env.ACTIONLINT || "" }, toRead = texts.filter(t => readable(t.text)).map(t => t.file);
+  const tools = { zizmor: process.env.ZIZMOR || "", actionlint: process.env.ACTIONLINT || "", shellcheck: process.env.SHELLCHECK || "" }, toRead = texts.filter(t => readable(t.text)).map(t => t.file);
   const head = run(".", toRead, tools);
   let held = core ? [] : null;
   if (!core && base && head.unrun.length < 2) {

@@ -213,6 +213,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: node scripts/printer.mjs bash scripts/workflow-tools.sh >> "$GITHUB_ENV"
+      - name: TRIAL (#590, to be taken out), ShellCheck on and off over the same files
+        if: ${{ contains(matrix.parts, 'third') }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "ACTIONLINT=$ACTIONLINT SHELLCHECK=$SHELLCHECK"
+          [ -n "$ACTIONLINT" ] && [ -n "$SHELLCHECK" ] || { echo "a tool was not fetched"; exit 0; }
+          "$SHELLCHECK" --version | head -2
+          echo "== actionlint, shellcheck off, then on, over .github/workflows/*.yml"
+          off=$("$ACTIONLINT" -shellcheck= -pyflakes= -config-file scripts/actionlint.yml -no-color .github/workflows/*.yml 2>&1 | grep -c '^\.github' || true)
+          "$ACTIONLINT" -shellcheck="$SHELLCHECK" -pyflakes= -config-file scripts/actionlint.yml -no-color .github/workflows/*.yml > "$RUNNER_TEMP/on.txt" 2>&1 || true
+          echo "off: $off findings; on: $(grep -c '^\.github' "$RUNNER_TEMP/on.txt")"
+          grep -c 'shellcheck reported' "$RUNNER_TEMP/on.txt" | sed 's/^/of them by shellcheck: /'
+          grep -o '\[SC[0-9]*\]\|SC[0-9]*:' "$RUNNER_TEMP/on.txt" | sort | uniq -c | sort -rn | head -40
+          head -c 14000 "$RUNNER_TEMP/on.txt"
+          echo "== shellcheck over scripts/*.sh"
+          "$SHELLCHECK" --version >/dev/null; time "$SHELLCHECK" -f gcc scripts/*.sh > "$RUNNER_TEMP/sh.txt" 2>&1 || true
+          wc -l < "$RUNNER_TEMP/sh.txt"
+          grep -o '\[SC[0-9]*\]' "$RUNNER_TEMP/sh.txt" | sort | uniq -c | sort -rn | head -40
+          head -c 9000 "$RUNNER_TEMP/sh.txt"
       - name: lychee, which the pointer check runs, fetched at its pin outside the repository (scripts/lychee.sh; #582)
         if: ${{ contains(matrix.parts, 'third') }}
         timeout-minutes: 5

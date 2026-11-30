@@ -56,7 +56,7 @@ export function run(root, files, tools) {
   for (const [name, read, each] of [["zizmor", files.filter(f => isWorkflow(f) || isAction(f)), zizmorOn], ["actionlint", files.filter(isWorkflow), actionlintOn]]) {
     if (!read.length) continue;
     if (!tools[name]) unrun.push(name);
-    else for (const f of read) found.push(...each(tools[name], root, f));
+    else for (const f of read) found.push(...each(tools[name], root, f, tools.shellcheck));
   }
   // (a workflow zizmor could not load is left to actionlint's word on why, where actionlint ran and refused it, by its
   // syntax check or as unread; otherwise zizmor's own word stands, so that no file passes unread by it)
@@ -78,8 +78,8 @@ function zizmorOn(program, root, f) {
 }
 
 // actionlint on one file: its findings (status 1 where it found some), or the word that it could not read it.
-function actionlintOn(program, root, f) {
-  const r = go(program, root, ["-format", "{{json .}}", "-shellcheck=", "-pyflakes=", "-no-color", "-config-file", path.join(HERE, "actionlint.yml"), "--", f]);
+function actionlintOn(program, root, f, shellcheck) {
+  const r = go(program, root, ["-format", "{{json .}}", `-shellcheck=${shellcheck ?? ""}`, "-pyflakes=", "-no-color", "-config-file", path.join(HERE, "actionlint.yml"), "--", f]);
   const got = r.status === 0 || r.status === 1 ? actionlintFindings(r.stdout ?? "", f) : null;
   return got ?? [unread(f, "actionlint", why(r))];
 }

@@ -61,4 +61,24 @@ else
   echo "actionlint $version is not fetched: its release for $(uname -s)/$(uname -m) could not be downloaded or differs from its sum here. Of the fetch:" >&2
   tail -n 5 "$a/log" | unnamed "$temp" >&2; echo "the archive's SHA-256: $(digest "$a/$got")" >&2
 fi
+
+# (ShellCheck, which actionlint runs over each step's script where it is given the program: a tool of its own, GPL-3.0, that
+# only runs here, never ships; its release for the machine's system, the archive and the program in it each checked as
+# actionlint's are; #590. A system with no pin here gets none, and the check then runs actionlint without it)
+sc=0.11.0
+case $(uname -s)/$(uname -m) in
+  Linux/x86_64) file=linux.x86_64.tar.xz archive=PENDING sum=PENDING ;;
+  *) echo "ShellCheck $sc is not fetched: no pin stands here for $(uname -s)/$(uname -m)." >&2; exit 0 ;;
+esac
+s=$(mktemp -d "$temp/shellcheck.XXXXXX" 2> /dev/null) || { echo "ShellCheck $sc is not fetched: no temporary folder could be made." >&2; exit 0; }
+got="archive.${file#*.*.}" bin="shellcheck-v$sc/shellcheck"
+if (cd "$s" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 1 -o "$got" \
+    "https://github.com/koalaman/shellcheck/releases/download/v$sc/shellcheck-v$sc.$file" \
+  && [ "$(digest "$got")" = "$archive" ] && tar -xJf "$got" "$bin" \
+  && [ "$(digest "$bin")" = "$sum" ] && chmod 755 "$bin") > "$s/log" 2>&1; then
+  echo "SHELLCHECK=$s/$bin"
+else
+  echo "ShellCheck $sc is not fetched: its release for $(uname -s)/$(uname -m) could not be downloaded or differs from its sums here. Of the fetch:" >&2
+  tail -n 5 "$s/log" | unnamed "$temp" >&2; echo "the archive's SHA-256: $(digest "$s/$got"); the program's: $(digest "$s/$bin")" >&2
+fi
 exit 0
