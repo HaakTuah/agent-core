@@ -146,10 +146,11 @@ class Lexer {
   }
 
   // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
-  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`), a keyword not taken as a member (`o.in / 2`), or
-  // the ) that closes a condition (`if (x) /a/.test(y)`). Given `division`, a / where a value may stand before it is
-  // read as division: after a }, which ends a block or an object, a condition's ), or of, yield or await, which may be
-  // names; so that a reader that must miss nothing reads a file both ways.
+  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`; a prefix one, `++/a/.lastIndex`, is no value), a
+  // keyword not taken as a member (`o.in / 2`), or the ) that closes a condition (`if (x) /a/.test(y)`). Given
+  // `division`, a / where a value may stand before it is read as division: after a }, which ends a block or an object,
+  // a condition's ), or of, yield or await, which may be names; so that a reader that must miss nothing reads a file
+  // both ways.
   regexHere() {
     const prev = this.prev;
     if (this.postfix() || (this.division && this.unsure())) return false;
@@ -162,8 +163,18 @@ class Lexer {
     const v = this.prev?.v;
     if (this.prev?.t !== "punct" || (v !== "+" && v !== "-")) return false;
     let run = 1;
-    for (let k = this.out.length - 2; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && this.out[k].at === this.out[k + 1].at - 1; k--) run++;
-    return run % 2 === 0;
+    let k = this.out.length - 2;
+    for (; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && this.out[k].at === this.out[k + 1].at - 1; k--) run++;
+    return run % 2 === 0 && this.operand(k);
+  }
+  // Whether the token at `k` is one a postfix ++ or -- may follow on its line: a name (of, yield and await only given
+  // `division`, since they may be keywords), a member's ] or a ) that closes no condition; before anything else, or past
+  // a line's end, JavaScript reads the signs as a prefix, and a / after them starts a regular expression.
+  operand(k) {
+    const t = this.out[k], after = this.out[k + 1];
+    if (!t || t.line !== after.line) return false;
+    if (t.t === "id") return !REGEX_AFTER.has(t.v) || (this.division && MAYBE_NAMES.has(t.v)) || this.out[k - 1]?.t === "punct" && this.out[k - 1].v === ".";
+    return t.t === "punct" && (t.v === "]" || (t.v === ")" && !t.condition));
   }
   // Whether the name before the / is a member, taken after a . (`o.delete`, `o?.in`): a name, never a keyword.
   member() { const before = this.out.at(-2); return before?.t === "punct" && before.v === "."; }
