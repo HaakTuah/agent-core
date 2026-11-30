@@ -261,6 +261,14 @@ try {
   const bare = keyRun([], { WORKFLOWS_BASE: "HEAD", ZIZMOR: "", ACTIONLINT: "" }), bareOut = bare.stdout + bare.stderr;
   ok(bare.status === 0 && /^::warning::The workflow check did not run zizmor: it was not fetched here/m.test(bareOut) && /^::warning::The workflow check did not run actionlint/m.test(bareOut) && !/[cg]\.yml|action\.yml/u.test(bareOut),
     `with neither tool fetched, as in a session, it says it did not run them, and decides nothing by them${bare.status === 0 ? "" : `:\n${bareOut}`}`);
+  // (actionlint fetched and ShellCheck not (#590): the run says so beside the rest, as a warning, and decides nothing by it)
+  if (process.platform !== "win32") {
+    const quiet = path.join(tmp, "quiet-actionlint"); fs.writeFileSync(quiet, "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+    const noSc = keyRun([], { ZIZMOR: "", ACTIONLINT: quiet, SHELLCHECK: "" }), withSc = keyRun([], { ZIZMOR: "", ACTIONLINT: quiet, SHELLCHECK: "/x/shellcheck" });
+    ok(/^::warning::The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here/m.test(noSc.stdout + noSc.stderr) && !/did not run ShellCheck/u.test(withSc.stdout + withSc.stderr) && !/did not run ShellCheck/u.test(bareOut),
+      "where actionlint ran and ShellCheck was not fetched, the check says it did not run ShellCheck; with it, or with no actionlint, it does not", noSc.stdout + noSc.stderr);
+    fs.rmSync(quiet);
+  }
   const bareCore = keyRun(["--core"], { ZIZMOR: "", ACTIONLINT: "" }), bareCoreOut = bareCore.stdout + bareCore.stderr;
   ok(bareCore.status === 1 && /^FAIL \.github\/workflows\/a\.yml:3: the key "push" is given twice/m.test(bareCoreOut) && mended(bareCoreOut),
     `in the core's own repository with actionlint not fetched, a key given twice still fails, by the core's own reading${bareCore.status === 1 ? "" : `:\n${bareCoreOut}`}`);

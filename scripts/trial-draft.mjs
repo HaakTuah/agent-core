@@ -36,6 +36,7 @@ import { ghAsk } from "./owner-settings.mjs";
 import { started } from "./started.mjs";
 import { DRAFT_COUNTS, LINE } from "./trial-draft-record.mjs";
 import { absentOf, alignedOf, checksAt, crossedOf, waitingOf } from "./trial-draft-checks.mjs";
+import { saysMend } from "./mend.mjs";
 
 // A short hash of a repository's id on the host, which ties a reading to its project under any name; the line that
 // carries it goes to a file outside every repository alone, and the record keeps none.
@@ -122,7 +123,7 @@ export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   if (!aCommit(main)) return { why: `the newest commit of ${base || "its base"} could not be read. Mend: run it again where gh answers for the owner's account` };
   const [then, now] = [checksAt(repo, main, ask), checksAt(repo, head, ask)];
   const unread = then.why ?? now.why ?? crossedOf(then, now);
-  if (unread) return { why: /Mend:/.test(unread) ? unread : `the checks could not be read: ${unread}. Mend: run it again where gh answers for the owner's account` };
+  if (unread) return { why: saysMend(unread) ? unread : `the checks could not be read: ${unread}. Mend: run it again where gh answers for the owner's account` };
   if (!Object.values(now.said).some(v => v !== "skipped")) return { why: "no check has run on the draft yet (a skipped one does not), and a draft with none measures nothing. Mend: read again once its checks have started and finished, without polling" };
   const waiting = waitingOf(then, now);
   if (waiting[0] + waiting[1]) return { why: `${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };

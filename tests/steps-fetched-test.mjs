@@ -2,7 +2,7 @@
 // point 4): where the session did not fetch the tools, each stays unread and is not reported; where it did, each answers
 // done where the tool finds nothing, and lists what it finds where it does; where the tool cannot run, the step is
 // reported as not read, never done. On the starter kit's npm project in a scratch folder, with stand-ins for zizmor,
-// actionlint and lychee. Node's own modules and git.
+// actionlint, ShellCheck and lychee. Node's own modules and git.
 //
 //   node tests/steps-fetched-test.mjs
 import fs from "node:fs";
@@ -42,6 +42,13 @@ if (process.platform !== "win32") {
   const found = ran(env, WORKFLOWS);
   ok(found && !found.unread && found.mend.includes("`.github/workflows/own.yml`:3 zizmor's template-injection") && found.mend.includes("`.github/workflows/own.yml`:4 actionlint's expression") && found.mend.startsWith("File one task, an issue,"),
     "a finding the tools hold in the project's own workflow is listed by file, line and audit, with the task to file", found?.mend);
+  // (ShellCheck, which actionlint runs over the steps' scripts where it is given the program (#590): its errors are listed
+  // where it was fetched, and where it was not, actionlint is not told of it)
+  const SHELLCHECK = tool("shellcheck", "exit 0"), WITH = tool("actionlint-shellcheck", `case " $* " in *" -shellcheck=/"*) echo '[{"kind":"shellcheck","message":"shellcheck reported issue in this script: SC1073:error:2:3: parse","line":4}]'; exit 1;; esac; echo '[]'`);
+  // (SHELLCHECK is set empty for the second, since the job this runs in may have fetched the real one)
+  const fetchedSc = ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend, notFetchedSc = ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK: "" }, WORKFLOWS)?.mend;
+  ok(fetchedSc?.includes("actionlint's shellcheck") && !notFetchedSc?.includes("actionlint's shellcheck"),
+    "where ShellCheck was fetched its error in a step's script is listed, and where it was not, none is", fetchedSc);
   const many = Array.from({ length: NAMED + 3 }, (_, i) => path.join(d, `.github/workflows/w${i}.yml`));
   for (const f of many) fs.writeFileSync(f, "on: push\njobs: {}\n# FINDME\n");
   const counted = ran(env, WORKFLOWS);

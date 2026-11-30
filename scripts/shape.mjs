@@ -88,7 +88,7 @@ import { REVISION } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
-import { guard } from "./mend.mjs";
+import { guard, saysMend } from "./mend.mjs";
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
@@ -287,5 +287,5 @@ function main(argv) {
 if (guard(import.meta.url)) {
   try { process.exitCode = main(process.argv.slice(2)); }
   // (a reader's own failure that says its mend, as the parser's that cannot be loaded, is told as the check's own)
-  catch (e) { if (!(e instanceof Refused) && !/\. Mend: /u.test(String(e?.message))) throw e; console.error(`FAIL: ${loggedAlone(e.message)}`); process.exitCode = 1; }
+  catch (e) { if (!(e instanceof Refused) && !saysMend(e?.message)) throw e; console.error(`FAIL: ${loggedAlone(e.message)}`); process.exitCode = 1; }
 }

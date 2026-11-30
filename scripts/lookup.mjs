@@ -37,7 +37,7 @@ import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } fro
 import { reach } from "./reach.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { guard } from "./mend.mjs";
+import { asShown, guard, saysMend } from "./mend.mjs";
 
 export const YOUNG = 90;
 export const GITHUB_MOST = 20;
@@ -50,7 +50,7 @@ const NUGET_PAGES = 100;
 const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/iu;
 const KINDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 // (any sign-in cut out before the text is cut short, so an "@" past the cut still ends it: floor rule 1)
-const said = (value) => logged(noSignInWhole(String(value)).slice(0, 200));
+export const said = (value) => asShown(noSignInWhole(String(value)).slice(0, 200));
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (text) => (typeof text === "string" && /^\d{4}-\d\d-\d\dT/u.test(text) ? Date.parse(text) : NaN);
 
@@ -394,7 +394,7 @@ export async function fetched(url) {
 // A folder by the system's own spelling of it (on Windows, a short name made long), or as given where it cannot be read.
 const native = (dir) => { try { return realpathSync.native(dir); } catch { return dir; } };
 
-const mended = (message, mend) => (/Mend: /u.test(message) ? message : `${message}. Mend: ${mend}`);
+const mended = (message, mend) => (saysMend(message) ? message : `${message}. Mend: ${mend}`);
 
 /** The check on the project at `root`, read against `base` (a commit, or null), its config at `configPath` as the
  *  working folder names it: { lines, code }, each line as the workflow prints it. */
