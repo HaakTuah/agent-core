@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: An optimisation shows its numbers, measured first",
+  "behind": ["#318"],
+  "number": "findings; outcome: fast"
+}
