@@ -6,7 +6,7 @@ Read at the start of every task.
    - When the work is done, read the task's spec again: build what changed, or queue it if large.
    - Ask its reviews and mark it ready in `tasks/reviews.md`'s order (point 10). Fix all findings together.
    - Once every review the order names has answered on the head commit with no finding open, turn on auto-merge
-     (a sync PR or pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
+     (a sync or pure revert is merged by hand: floor rule 8) and go on: GitHub merges when the checks are green and, where asked,
      the branch is up to date. Where it refuses, the PR already `clean` or `unstable`, merge it yourself as floor rule
      12 says. A check that then fails on `main` is yours while you run (`tasks/tests.md`).
    - A push after that turns auto-merge off first; bringing the branch up to date with `main` keeps it on.
@@ -79,6 +79,6 @@ The calls from a cloud session: `tasks/github-calls.md`.
   which hold runner slots and, on a private repository's free plan, bill a whole minute each, and a failure sends the
   work back. Held by nothing yet.
 - **Push after every commit,** its message's line `Next:` naming the next step (`tasks/tools.md`), even before the PR opens.
-  - Before pushing to a branch whose PR you opened earlier, check whether it merged; if so, start a new branch and
+  - Before pushing to a branch whose PR you opened, check whether it merged; if so, start a new branch and
     PR.
 - **Updates, Dependabot and CodeQL:** `tasks/updates.md`.
