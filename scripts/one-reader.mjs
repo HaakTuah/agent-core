@@ -10,7 +10,7 @@
 //   node scripts/one-reader.mjs [<folder>]     the folder of the scripts, scripts/ of the core where none is given
 import fs from "node:fs";
 import path from "node:path";
-import { tokens } from "./code-shape-lexer.mjs";
+import { isId, isP, tokens } from "./code-shape-lexer.mjs";
 import { asText as printed } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { CORE_ROOT, ownText } from "./own-read.mjs";
@@ -55,20 +55,21 @@ function writes(toks, at) {
 // require("fs")`, whose braces stand just before the module's name, its `from` or `require(` between)
 function taken(toks, at) {
   let i = at - 1;
-  if (toks[i]?.t === "punct" && toks[i].v === "(") i--;
-  if (toks[i]?.t === "id" && (toks[i].v === "from" || toks[i].v === "require")) i--;
-  if (toks[i]?.t === "punct" && toks[i].v === "=") i--;
-  if (!(toks[i]?.t === "punct" && toks[i].v === "}")) return [];
+  if (isP(toks[i], "(")) i--;
+  if (isId(toks[i], "from") || isId(toks[i], "require")) i--;
+  if (isP(toks[i], "=")) i--;
+  if (!isP(toks[i], "}")) return [];
   const found = [];
   for (let depth = 0; i >= 0; i--) {
-    const t = toks[i];
-    if (t.t === "punct" && t.v === "}") depth++;
-    else if (t.t === "punct" && t.v === "{" && --depth === 0) break;
-    // (the name taken, not what it is renamed to: `{ open: o }` and `{ open as o }` take open)
-    else if (t.t === "id" && TAKEN.has(t.v) && !(toks[i - 1]?.t === "punct" && toks[i - 1].v === ":") && toks[i - 1]?.v !== "as") found.push({ line: t.line, how: `${t.v}, taken from Node's file module` });
+    if (isP(toks[i], "}")) depth++;
+    else if (isP(toks[i], "{") && --depth === 0) break;
+    else if (named(toks, i)) found.push({ line: toks[i].line, how: `${toks[i].v}, taken from Node's file module` });
   }
   return found;
 }
+// (whether the token at `i` is a name that reads taken by name, not what it is renamed to: `{ open: o }` and
+// `{ open as o }` take open)
+const named = (toks, i) => toks[i].t === "id" && TAKEN.has(toks[i].v) && !isP(toks[i - 1], ":") && !isId(toks[i - 1], "as");
 
 /** Each script of `folder` at any depth, its path from `folder` with "/" between its parts, in order. */
 export function scriptsOf(folder) {

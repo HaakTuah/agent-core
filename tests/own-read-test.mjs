@@ -6,10 +6,9 @@
 // reader reads through it: core-path-read-test.mjs. Node's own modules only.
 //
 //   node tests/own-read-test.mjs
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { CORE_ROOT, MIB, coreText, ownText, readOwn } from "../scripts/own-read.mjs";
+import { CORE_ROOT, MIB, coreText, inputText, ownText, readOwn } from "../scripts/own-read.mjs";
 import { pipe, quick } from "../scripts/hostile.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -60,8 +59,8 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
 }
 
 {
-  const run = input => spawnSync(process.execPath, ["--input-type=module", "-e", `import { inputText } from ${JSON.stringify(path.join(CORE_ROOT, "scripts/own-read.mjs"))}; try { process.stdout.write(String(inputText({ bound: 8 }).length)); } catch (e) { process.stdout.write(e.code); }`], { input, encoding: "utf8" }).stdout;
-  ok(run("12345678") === "8" && run("") === "0" && run("123456789") === "ENOTOWN", "the standard input is read within its bound, and refused past it");
+  const dir = scratchDir("own-read-input-"), run = text => { const f = path.join(dir, "input"); fs.writeFileSync(f, text); const fd = fs.openSync(f, "r"); try { return String(inputText({ bound: 8, from: fd }).length); } catch (e) { return e.code; } finally { fs.closeSync(fd); } };
+  ok(run("12345678") === "8" && run("") === "0" && run("123456789") === "ENOTOWN", "the standard input, here a descriptor in its place, is read within its bound, and refused past it");
   ok(MIB === 1 << 20, "the bound where none is given is a mebibyte");
 }
 

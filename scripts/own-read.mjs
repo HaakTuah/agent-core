@@ -38,9 +38,10 @@ export function readOwn(file, options = {}) {
 export const CORE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const coreText = (file, options = {}) => readOwn(path.join(CORE_ROOT, file), { ...options, root: CORE_ROOT });
 
-/** What the script was given on its standard input, as text: at most `bound` bytes (64 mebibytes, so that a hook's whole input is read), else it throws. */
-export function inputText({ bound = 64 * MIB } = {}) {
-  const text = readAtMost(0, bound);
+/** What the script was given on its standard input, as text: at most `bound` bytes (64 mebibytes, so that a hook's whole
+ *  input is read), else it throws. `from`, the descriptor read, is the standard input's where none is given. */
+export function inputText({ bound = 64 * MIB, from = 0 } = {}) {
+  const text = readAtMost(from, bound);
   if (text === null) throw Object.assign(new Error(`the standard input is past ${bound} bytes, and is not read`), { code: "ENOTOWN" });
   return text.toString("utf8");
 }
@@ -69,21 +70,21 @@ const isLink = file => { try { return fs.lstatSync(file).isSymbolicLink(); } cat
 function regular(file, { linked, bound, head }) {
   // (its first bytes alone: a file of any size is read so, never past them)
   const first = Number.isSafeInteger(head) && head >= 0, most = first ? Number.MAX_SAFE_INTEGER : bound;
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   // (where the platform gives no flag that refuses a link as it opens, as Windows, the link is refused before it)
-  if (!linked && O_NOFOLLOW === undefined && isLink(file)) return null;
+  if (!linked && fs.constants.O_NOFOLLOW === undefined && isLink(file)) return null;
   // (where it follows a link, what the link leads to is looked at first, and opened only where it is a regular file; the
   // file opened must then be the one looked at, else nothing of it is read)
   const seen = linked ? lookedAt(file, most) : undefined;
   if (seen === null) return null;
   let fd;
-  try { fd = fs.openSync(file, O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); } catch { return null; }
-  try {
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > most || (seen !== undefined && (stat.dev !== seen.dev || stat.ino !== seen.ino))) return null;
-    return first ? readAtMost(fd, head, true) : readAtMost(fd, bound);
-  } catch { return null; } finally { fs.closeSync(fd); }
+  try { fd = fs.openSync(file, flags(linked)); } catch { return null; }
+  try { return same(fs.fstatSync(fd), most, seen) ? readAtMost(fd, first ? head : bound, first) : null; } catch { return null; } finally { fs.closeSync(fd); }
 }
+// The flags a file is opened with: to read, without waiting, and without following a link where `linked` is false, where
+// the platform gives those flags.
+const flags = linked => { const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants; return O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0); };
+// Whether the file open is a regular file within `most` bytes, and the one looked at where one was.
+const same = (stat, most, seen) => stat.isFile() && stat.size <= most && (seen === undefined || (stat.dev === seen.dev && stat.ino === seen.ino));
 // What the path leads to, where it is a regular file within `bound` bytes; else null.
 function lookedAt(file, bound) {
   try { const seen = fs.statSync(file); return seen.isFile() && seen.size <= bound ? seen : null; } catch { return null; }
