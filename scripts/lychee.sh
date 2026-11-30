@@ -10,7 +10,7 @@
 #
 # It prints LYCHEE=<path> where it fetched it; where it could not, it says why on its error output and prints nothing,
 # and the check then says it did not run that part and decides nothing by it. The download is tried again on any failed answer
-# (#1881) and bounded (curl's limits below, tests/release-fetch-test.mjs) well inside the five minutes the jobs give this step, and the jobs let the step fail without failing them, so
+# (#1881) and bounded (curl's limits below, tests/pinned-fetch-test.mjs) well inside the five minutes the jobs give this step, and the jobs let the step fail without failing them, so
 # a stalled fetch only leaves it unfetched. A new pin moves the version and every sum at once. Always exits 0.
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # (a log shown with the temporary and home folders named, never written out; where that is not beside it, not shown)

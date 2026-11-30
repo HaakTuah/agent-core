@@ -7,7 +7,7 @@
 // SHA-256 each fetch then checks is the scripts' own and not tested here. On Linux (tests/parts.json), with curl and
 // OpenSSL, which makes the server's certificate as the test runs; no other network is reached.
 //
-//   node tests/release-fetch-test.mjs
+//   node tests/pinned-fetch-test.mjs
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
@@ -25,7 +25,7 @@ const FILES = ["scripts/test-downloads.sh", "scripts/workflow-tools.sh", "script
 const fetches = FILES.flatMap(file => [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/\bcurl ([^\n]*?) -o \S+[ \\\n]+"https:\/\/github\.com\/[^"]*\/releases\/download\//gu)]
   .map(m => ({ file, options: m[1].trim().split(/\s+/u) })));
 ok(fetches.length === 5, "five fetches of a pinned release are found: Betterleaks' in the tests' set-up and in the personal-terms check, actionlint's, ShellCheck's and lychee's",
-  `${JSON.stringify(fetches.map(f => f.file))}\nMend: where a fetch moved or was added, name its file in FILES of tests/release-fetch-test.mjs and the count here`);
+  `${JSON.stringify(fetches.map(f => f.file))}\nMend: where a fetch moved or was added, name its file in FILES of tests/pinned-fetch-test.mjs and the count here`);
 const plain = fetches.filter(f => f.options.every(o => /^(?:-[A-Za-z]+|--[a-z-]+|=https|\d+)$/u.test(o)));
 ok(plain.length === fetches.length, "each fetch's options are curl's plain flags and numbers", JSON.stringify(fetches.map(f => f.options)));
 // (a try lasts at most --max-time, and none starts once --retry-max-time has passed, so the two together bound the fetch;
@@ -42,7 +42,7 @@ if (tools.length) {
   process.exit(1);
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "release-fetch-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pinned-fetch-"));
 const key = path.join(tmp, "key.pem"), cert = path.join(tmp, "cert.pem");
 // (a certificate for github.com made for this run alone, trusted only by the curl this test starts, and removed with it)
 execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert,

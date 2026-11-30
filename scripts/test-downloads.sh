@@ -16,7 +16,7 @@
 # download fails, or its checksum differs, it says so on the error output, prints nothing and exits 0, and the tests that
 # need it fail saying their own mend where the run's network is cut off (they name the step), never passing unread. As
 # scripts/lychee.sh does, it tries a download again on any failed answer, a passing fault of the host's (#1881), and
-# bounds its tries by curl's limits, inside the five minutes the step is given (tests/release-fetch-test.mjs). Each fetch goes into a folder of its own.
+# bounds its tries by curl's limits, inside the five minutes the step is given (tests/pinned-fetch-test.mjs). Each fetch goes into a folder of its own.
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 case "${1:-}" in
   wheels)

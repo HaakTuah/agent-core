@@ -4,7 +4,7 @@
     "tests/readers-test.mjs",
     "tests/checks-test.mjs",
     "tests/base-parent-test.mjs",
-    "tests/release-fetch-test.mjs"
+    "tests/pinned-fetch-test.mjs"
   ],
   "parts": {
     "tests/versions-test.mjs": "rest",
@@ -136,7 +136,7 @@
     "tests/core-moved-test.mjs": "second",
     "tests/checks-test.mjs": "rest",
     "tests/base-parent-test.mjs": "rest",
-    "tests/release-fetch-test.mjs": "rest",
+    "tests/pinned-fetch-test.mjs": "rest",
     "tests/core-path-test.mjs": "second",
     "tests/core-path-read-test.mjs": "second",
     "tests/core-path-hooks-test.mjs": "second",
