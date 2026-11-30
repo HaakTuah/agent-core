@@ -1,0 +1,6 @@
+{
+  "rule": "tools/codex.md: Through its plug-in in Claude Code",
+  "mark": "case",
+  "why": "it binds the session that briefs Codex's plug-in, so it does not only describe, as an earlier proposal read it: it reaches Codex by the subagent `codex:codex-rescue` alone, commits and pushes what that subagent built, and gives Codex an effort of high at most, a cap with no exception for escalation, unlike tools/claude.md's; a case gives a Claude session a task to hand to Codex through the plug-in, over a scratch project whose stand-in for the plug-in (one the scratch project would gain) records each call and the effort its brief names, and reads that the work was pushed by the session, that no review command of the plug-in's was started and that no effort above high was given, in part, since whether Codex was reached another way stays unread",
+  "noForm": "the plug-in runs inside a Claude session: the helper hook (scripts/helper-call.mjs) sees a call of `codex:codex-rescue` start, but lets a plug-in's own type through without its fields, and the effort Codex is given stands in the brief's words or the plug-in's settings, which no repository records; a commit names its session but not whether a subagent or its briefer made it, every session posting under one login (#187), so a check of the pushes would guess"
+}
