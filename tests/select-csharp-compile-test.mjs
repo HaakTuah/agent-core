@@ -8,8 +8,8 @@
 // type; a value's line break or quote; a Link that climbs or expands, or on an item but <Compile>; a copy to the output
 // of what may be C#; a wildcard that may reach a folder a build writes; an SDK not known, in its own case; a link, a
 // submodule, a path with a control character, a file of Razor or XAML, or a solution that builds what is not a .csproj
-// held under C#'s type: those cases are in select-csharp-held-test.mjs), and none where it names a file or project git holds, a wildcard of .cs inside, or only removes or updates, or a solution builds
-// only a .csproj held; a file of C# that declares a type of System or Microsoft, or holds a Unicode escape, reached from
+// held under C#'s type: those cases are in select-csharp-held-test.mjs), and none where it names a file or project git
+// holds, a wildcard of .cs inside, or only removes or updates, or a solution builds only a .csproj held; a file of C# that declares a type of System or Microsoft, or holds a Unicode escape, reached from
 // every file. Where other MSBuild files decide it:
 // select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs. The cases: select-csharp-test.mjs.
 // Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow (.github/workflows/tests.yml).
