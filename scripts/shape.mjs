@@ -82,8 +82,6 @@ import path from "node:path";
 import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
-// (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
-const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
@@ -92,6 +90,8 @@ import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
 guardProcess();
+// (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
+const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
