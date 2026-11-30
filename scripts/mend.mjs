@@ -50,6 +50,13 @@ export function defused(line, script = "the script that printed it") {
   return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 
+/** A failure's text said as a note, which fails nothing: the check's own marker, the last ". Mend: " (a project's text
+ *  in it shown unmarked, as asShown writes it), written ". To mend: ", so the note reads as no failure's mend. */
+export function asNote(text) {
+  const said = String(text), at = said.lastIndexOf(`. ${MEND}`);
+  return at < 0 ? said : `${said.slice(0, at)}. To mend: ${said.slice(at + 2 + MEND.length)}`;
+}
+
 // The failures in a check's output (its stdout and stderr as one text), one line each.
 export function failures(output) {
   return String(output ?? "").split(/\r?\n/u).filter(line => FAILURE.test(line));
