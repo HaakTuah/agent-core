@@ -1,7 +1,8 @@
 // Tests of the reading-size check's mark on a report (reading-size.mjs, "reports"; #460, point 5): the files where a
 // project keeps its reports and audits stay under the split mark, what stood before listed in a baseline written beside
 // the config and never failed, and each failure saying its mend. Run from a scratch project's copy of the core; every
-// name and byte is made up. Git and Node's own modules.
+// name and byte is made up. Git and Node's own modules. Its round trip (tests/round-trip-test.mjs): the baseline
+// scripts/reading-size.mjs --write-reports writes is read back by the check itself, which each case below runs.
 //
 //   node tests/reading-size-reports-test.mjs
 import fs from "node:fs";

@@ -45,6 +45,7 @@ const WRITERS = {
   "strength.mjs": ["tests/strength-test.mjs", "the strength baseline --whole and --lower write, read by the check"],
   "step-writers.mjs": ["tests/steps-write-test.mjs", "read by each step's check"],
   "sync-pins.mjs": ["tests/steps-write-test.mjs", "the pins put back"],
+  "reading-size.mjs": ["tests/reading-size-reports-test.mjs", "the reports' baseline --write-reports writes, read by the check itself"],
   "twice.mjs": ["tests/twice-test.mjs", "the workflows and pointers --fix corrects, read again by its YAML reader: nothing exact left"],
 };
 // The scripts that write a file no reader of the core reads in a project, each with why.
