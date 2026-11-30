@@ -9,11 +9,11 @@ nothing. A line leaves the guidelines only on the owner's yes to the list below,
 rule 3), and goes out with the change to what sessions read, after point 13's trial (#692's note of 28 November 2026).
 
 **Read:** `roles/shared/review-guidelines.md` as #692's point 11 leaves it (on `main` at `e3f76788`, with its first
-blocking line, a check weakened, read first), 10977 bytes. **The blocks:** each block as
+blocking line, a check weakened, read first, and its example), 11127 bytes. **The blocks:** each block as
 `node scripts/applies.mjs --blocks roles/shared/review-guidelines.md` gives it: its key, its bytes and its first words.
 The tag of point 1, when a block applies, is in `reports/2026-11-30-when-each-line-applies.json` for the blocks that
-stood then, and this record does not repeat it. **Both counts** (#593, point 10): the file holds 64 blocks, and all
-64 are measured below.
+stood then, and this record does not repeat it. **Both counts** (#593, point 10): the file holds 65 blocks, and all
+65 are measured below.
 
 ## How the question was read
 
@@ -32,7 +32,7 @@ stood then, and this record does not repeat it. **Both counts** (#593, point 10)
 - **No block is a candidate.** Every check that reads a line of the guidelines holds its form, and the reviewer its
   truth; most lines ask a judgement no check can read. The lines held in part are named below, by their checks, so
   that the measure taken again after #1118's checks sees which a new check may hold whole.
-- **The guidelines' first blocking line** (`0ef92db31b`) is point 11's own: a check weakened, narrowed or switched off,
+- **The guidelines' first blocking line** (`f29e7a61f7`) is point 11's own: a check weakened, narrowed or switched off,
   read first. It stays whatever holds it.
 - On 30 November 2026, 16 of the 433 rules of the floor and the modules were held whole by a check (`scripts/holders.mjs`).
 
@@ -56,7 +56,7 @@ by its key and bytes, and its pull request asks the owner's yes to the list.
 | `42a26ecd1a` | 321 | - **A later round** checks, on the fix's diff, that its … | none (how a later round reads) | no check can read | stays |
 | `ab749f48a3` | 16 | ## What blocks… | (a heading) | — | stays, with its lines |
 | `c442f315f0` | 34 | **For every reviewer,** blocking:… | (a heading) | — | stays, with its lines |
-| `0ef92db31b` | 320 | - read first, since the checks carry the rules (#692, po… | `weakened.mjs`, in part: it lists a test's lines taken out and asks a name on `Tests changed:`, never whether the reason holds; a check weakened, none | a check weakened | stays |
+| `f29e7a61f7` | 358 | - read first, since the checks carry the rules (#692, po… | `weakened.mjs`, in part: it lists a test's lines taken out and asks a name on `Tests changed:`, never whether the reason holds; a check weakened, none | a check weakened | stays |
 | `29eaafd724` | 60 | - a departure from the design or from the PR's descripti… | none | whether the change does what its issue asks | stays |
 | `bed0d52089` | 55 | - a broken rule of the project, the core or the floor;… | each rule's own check, in part: 16 of the 433 rules of the floor and the modules held whole on 30 November 2026 | what no check can read, for the rest | stays |
 | `b4bd5dcd13` | 241 | - a quote of the owner's, in the change or its descripti… | `owner-yes.mjs`, in part: it reads that a floor yes is quoted, never whether a quote holds more than a decision | no check can read | stays |
@@ -102,6 +102,7 @@ by its key and bytes, and its pull request asks the owner's yes to the list.
 | `bdf6d80bff` | 90 | - mark: a cap raised with no "Leanness check:"; not: one… | (an example: goes with the line it shows) | — | stays, with its line |
 | `9e6ef56cae` | 178 | - baseline: an entry under "grown" with the reason "it r… | (an example: goes with the line it shows) | — | stays, with its line |
 | `4be1a1fabc` | 99 | - test: an assertion taken out, named nowhere; not: one … | (an example: goes with the line it shows) | — | stays, with its line |
+| `724bd73039` | 112 | - check: a step given `continue-on-error`, no reason in t… | (an example: goes with the line it shows) | — | stays, with its line |
 | `2e781c3f34` | 106 | - second copy: a new loop summing where `sum()` stands; … | (an example: goes with the line it shows) | — | stays, with its line |
 | `34fc9c2206` | 111 | - package: a YAML reader by hand with no `Looked for:`; … | (an example: goes with the line it shows) | — | stays, with its line |
 | `12ca2f9d43` | 66 | - text users read: a button "Click here to proceed"; not… | (an example: goes with the line it shows) | — | stays, with its line |

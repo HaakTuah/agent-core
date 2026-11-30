@@ -41,8 +41,8 @@ project's own guidelines, its `SECURITY.md` and the floor.
 
 **For every reviewer,** blocking:
 - read first, since the checks carry the rules (#692, point 11): a check weakened, narrowed or switched off, or a test
-  weakened, skipped or deleted, beyond what the task forces, or one the PR does not name with a reason that holds, each
-  line `core/scripts/weakened.mjs` lists ruled on (`tasks/code-shape.md`, #253);
+  weakened, skipped or deleted, beyond what the task forces, or one the PR does not name with a reason that holds (a
+  test on its line `Tests changed:`), each line `core/scripts/weakened.mjs` lists ruled on (`tasks/code-shape.md`, #253);
 - a departure from the design or from the PR's description;
 - a broken rule of the project, the core or the floor;
 - a quote of the owner's, in the change or its description, that holds more than a decision and the reason behind it,
@@ -123,6 +123,7 @@ Each kind of blocking point above, one that blocks, then one that does not (#307
 - baseline: an entry under "grown" with the reason "it reads YAML"; not: one whose reason is that its fault changes
   nothing the program does, a fresh session's word beside it.
 - test: an assertion taken out, named nowhere; not: one named on `Tests changed:`, the case moved.
+- check: a step given `continue-on-error`, no reason in the PR; not: one narrowed as its task asks, saying why.
 - second copy: a new loop summing where `sum()` stands; not: two tests setting up the same three numbers.
 - package: a YAML reader by hand with no `Looked for:`; not: ten lines splitting a format the project defines.
 - text users read: a button "Click here to proceed"; not: "Save".
