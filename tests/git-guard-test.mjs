@@ -184,14 +184,18 @@ ok(recursing.stdout.trim() === JSON.stringify([["fetch", "--no-recurse-submodule
 // (a diff of a populated submodule, shown inline as the repository's own allowed setting asks, would run a program the
 // submodule's settings, which no look reads, name)
 const sub = path.join(tmp, "withsub");
+const inner = path.join(sub, "s");
 git(tmp, "init", "-q", "withsub");
-git(tmp, "clone", "-q", clean, path.join(sub, "s"));
+git(sub, "init", "-q", "s");
+fs.writeFileSync(path.join(inner, "a"), "a\n");
+git(inner, "add", "a");
+git(inner, "commit", "-q", "-m", "a");
 git(sub, "add", "s");
 git(sub, "commit", "-q", "-m", "s");
-fs.writeFileSync(path.join(sub, "s", "a"), "c\n");
+fs.writeFileSync(path.join(inner, "a"), "c\n");
 git(sub, "config", "diff.submodule", "diff");
 const nested = path.join(tmp, "nested");
-git(path.join(sub, "s"), "config", "diff.external", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+git(inner, "config", "diff.external", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
 const inline = viaEntry(`for (const c of [["diff"], ["show"], ["log", "-p", "-1"]]) e.gitExec(c, { stdio: "ignore" }); console.log("ran")`, sub);
 ok(/^ran/mu.test(inline.stdout) && !fs.existsSync(nested), "a diff, show or log in a repository with a populated submodule starts no diff inside it", inline.stdout + inline.stderr);
 const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1]]))`, tmp);
