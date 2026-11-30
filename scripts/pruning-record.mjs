@@ -8,6 +8,8 @@ import path from "node:path";
 import { MEASURES } from "./outcomes.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { ROOT, rulesAt } from "./rules.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const RECORD = "reports/pruning.json", UNHELD = "reports/unheld";
 export const EVERY = 2;
