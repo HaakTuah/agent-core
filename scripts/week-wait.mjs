@@ -40,8 +40,8 @@ const FLAGS = ["optional", "devOptional", "inBundle"];
 const FIELDS = new Set([...ENTRY_FIELDS, ...SAID, ...FLAGS]);
 const KEY = /^(?:node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*\/)*node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*$/u;
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
-// (a version as the registry publishes one, never a range, tag or address npm would resolve otherwise)
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+// (a version as the registry publishes one, never a range, tag, address or loose form npm would read as another)
+const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u;
 // (what is wrong with an entry by its own words alone, before the registry is asked: its key and fields, the address it
 // fetches from and the folder it installs in; else the package and version its address names, or, for one marked as
 // bundled with no address or integrity of its own, those its folder and version field name)
@@ -51,10 +51,16 @@ function entryFault(k, e) {
   const odd = oddFields(e);
   if (!KEY.test(k) || odd.length) return { fault: `${k}: ${odd.length ? `its field${odd.length === 1 ? "" : "s"} ${odd.join(", ")}, which no package fetched from the registry carries` : "a key that names no installed package's folder"}` };
   const folder = k.slice(k.lastIndexOf("node_modules/") + "node_modules/".length);
-  if (e.inBundle === true && e.resolved === undefined && e.integrity === undefined) {
-    if (!NAME.test(folder) || typeof e.version !== "string" || !VERSION.test(e.version)) return { fault: `${k}: marked as bundled, its folder and version field name ${folder} at ${e.version ?? "no version"}, no version of a package of npm's registry` };
-    return { name: folder, version: e.version, bundled: true };
-  }
+  return e.inBundle === true && e.resolved === undefined && e.integrity === undefined ? bundledAs(k, e, folder) : fetchedAs(k, e, folder);
+}
+// (one marked as bundled with no address or integrity of its own: npm fetches it by its folder's name at its version,
+// from the registry it is set to, npm's own in every install of the core's, where no tarball bundles it; so those must
+// name a package and a version as the registry publishes one)
+function bundledAs(k, e, folder) {
+  if (!NAME.test(folder) || typeof e.version !== "string" || !VERSION.test(e.version)) return { fault: `${k}: marked as bundled, its folder and version field name ${folder} at ${e.version ?? "no version"}, no version of a package of npm's registry` };
+  return { name: folder, version: e.version, bundled: true };
+}
+function fetchedAs(k, e, folder) {
   const name = registryName(e.resolved), version = registryVersion(e.resolved);
   // (an address in its one plain form alone, a name as npm spells one: never one a URL parser reads otherwise)
   const plainAddress = (() => { try { return new URL(e.resolved).href === e.resolved; } catch { return false; } })();
@@ -69,12 +75,17 @@ function entryFault(k, e) {
 // on and its licence, which are the registry's own for that version, since a spec of its own could name a source npm
 // would fetch in place of what the lock file names; then the date; of a bundled entry, with no address of its own, that
 // the registry holds that version)
+// (whether the registry's document of the version holds the entry: one bundled, that it holds the version at all)
+const holds = (meta, e, bundled) => (bundled ? meta !== undefined : meta?.dist?.tarball === e.resolved && meta?.dist?.integrity === e.integrity);
 function registryFault(name, version, e, doc, now, bundled) {
   const meta = doc.json?.name === name ? doc.json?.versions?.[version] : undefined;
-  const held = bundled ? meta !== undefined : meta?.dist?.tarball === e.resolved && meta?.dist?.integrity === e.integrity;
-  if (doc.status === 200 && !held) return `${name}@${version}: ${bundled ? "the registry holds no such version of it" : "the registry gives another address or integrity for it than the lock file"}`;
+  if (doc.status === 200 && !holds(meta, e, bundled)) return `${name}@${version}: ${bundled ? "the registry holds no such version of it" : "the registry gives another address or integrity for it than the lock file"}`;
   const said = SAID.filter(f => (e[f] !== undefined || (f === "license" && meta?.[f] !== undefined)) && whole(e[f]) !== whole(meta?.[f]));
   if (doc.status === 200 && said.length) return `${name}@${version}: its ${said.join(", ")} not the registry's for that version`;
+  return dateFault(name, version, doc, now);
+}
+// (the week, by the registry's date of the version, or what kept it from being read)
+function dateFault(name, version, doc, now) {
   const at = Date.parse(doc.json?.time?.[version] ?? "");
   if (doc.status === 200 && now - at >= WEEK) return null;
   return `${name}@${version}: ${doc.status === 200 ? (Number.isNaN(at) ? "the registry gives no date" : `published ${new Date(at).toISOString()}`) : `the registry answered ${doc.status}`}`;

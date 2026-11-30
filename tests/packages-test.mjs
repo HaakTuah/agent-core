@@ -165,8 +165,9 @@ const plainEnv = { ...env };
     [{ "node_modules/npm": { ...bundler, optional: "yes" } }, /its field optional/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, resolved: "https://example.invalid/ms.tgz" } }, /node_modules\/npm\/node_modules\/ms: its address names no package/u],
     [{ "node_modules/npm": { ...bundler, bundleDependencies: [] }, "node_modules/npm/node_modules/ms": inside }, /its bundleDependencies not the registry's/u],
-    // (marked as bundled where no package bundles it, or one bundled but young, unknown to the registry, its fields not
-    // the registry's, its key off the folder form, a flag not true or no version: each fails as any other entry would)
+    // (marked as bundled where no package bundles it, asked of the registry and passed as any other entry would be; and
+    // one bundled but young, unknown to the registry, its fields not the registry's, its key off the folder form, a flag
+    // not true, or a version no registry publishes, in a range or a loose form: each fails as any other entry would)
     [{ "node_modules/ms": inside }, 0],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "2.1.4" } }, /ms@2\.1\.4: published 2026-11-17/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/other": { ...inside } }, /other@2\.1\.3: the registry holds no such version/u],
@@ -175,6 +176,8 @@ const plainEnv = { ...env };
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, optional: "x" } }, /ms: its field optional/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, inBundle: "x" } }, /ms: its field inBundle/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
+    [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "02.1.3" } }, /marked as bundled, its folder and version field name ms at 02\.1\.3/u],
   ];
   const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
   const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
