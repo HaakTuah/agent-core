@@ -157,7 +157,7 @@ export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.e
 // ...args)` and `run(dir, ...args)`, git and Node run in a folder (run: the script and its arguments, giving its exit
 // status and what it printed); `core`, the scratch copy of the core, `pin`, its one commit, and `script`, its
 // init.mjs; `fresh(name)`, a new empty repository under tmp; and `project(name, ...args)`, a new one in which the
-// starter kit was run with those arguments. The host says each is public, a project's run with --private private
+// starter kit was run with those arguments and --no-verdict. The host says each is public, a project's run with --private private
 // (`hostSays`).
 export function scratch(prefix) {
   hostSays();
@@ -174,7 +174,8 @@ export function scratch(prefix) {
   const pin = git(core, "rev-parse", "HEAD");
   const script = path.join(core, "scripts", "init.mjs");
   const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
-  const project = (name, ...args) => { const dir = fresh(name); hostSays(dir, args.includes("--private")); return { dir, ...run(dir, script, ...args) }; };
+  // (with --no-verdict: the copy's verdict, attached.mjs, is read where a test asks it, not after every kit's run)
+  const project = (name, ...args) => { const dir = fresh(name); hostSays(dir, args.includes("--private")); return { dir, ...run(dir, script, ...args, "--no-verdict") }; };
   return { tmp, env, git, run, core, pin, script, fresh, project };
 }
 

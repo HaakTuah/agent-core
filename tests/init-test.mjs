@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
 import { filtered, linked, named, options } from "../scripts/init.mjs";
+import { said } from "../scripts/adoption.mjs";
 import { FILES, files, fill, GAME_ROWS, licences, modules, READ, READY_ONLY, sizes, startOf, TEMPLATES } from "../scripts/kit-files.mjs";
 import { scratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
@@ -590,6 +591,25 @@ const r = project("no-owner");
 ok(r.status === 1 && fs.readdirSync(r.dir).join() === ".git", "without an owner it writes nothing");
 fs.mkdirSync(path.join(p.dir, "sub"));
 ok(run(path.join(p.dir, "sub"), script, "--owner", "x").status === 1 && run(tmp, script, "--owner", "x").status === 1 && run(core, script, "--owner", "x").status === 1, "it runs only in the root of a project's repository, never in a folder below it, outside one or in the core itself");
+
+// One command takes the core in (#1113): without --no-verdict the kit ends with the copy's verdict, and in a repository
+// that held nothing but git's own folder it records the reading against the core, there being nothing of its own to
+// read, so the verdict is yes; a repository that held a file of its own is left its reading, which stands in the way.
+const bare = fresh("an-empty-repository"), kept = fresh("one-with-a-readme");
+fs.writeFileSync(path.join(kept, "README.md"), "# Kept\n");
+// (the core's address leads to the scratch core, whose main is the pin, as the copy's verdict fetches it)
+const local = scratchEnv(core, tmp);
+const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+const [ve, vk] = [bare, kept].map(dir => inCore(dir, script, "--owner", "x"));
+ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(path.join(bare, "checks", "core-reading.json")) && ve.out.indexOf("attached: yes") > ve.out.indexOf("owner-guide.md"), "in an empty repository the starter kit records the reading and ends with attached: yes", ve.out.slice(-1500));
+ok(vk.status === 0 && /\nattached: no, \d+ things? in the way/u.test(vk.out) && !fs.existsSync(path.join(kept, "checks", "core-reading.json")) && vk.out.includes("project read against the core"), "in a repository that held a file of its own the reading is left to be made, and the verdict names it", vk.out.slice(-1500));
+// (and measured, #1113: the seconds to that verdict and the bytes a builder reads at its start, at the scratch core's
+// one commit, which has no release to stand beside)
+const m = inCore(core, path.join(core, "scripts", "adoption.mjs"));
+ok(m.status === 0 && /^taking the core at [0-9a-f]{7}: attached: yes in [\d.]+ s from an empty repository; a builder reads \d+ bytes at its start$/mu.test(m.out) && !m.out.includes("beside") && git(core, "worktree", "list").split("\n").length === 1, "taking the core is measured: the verdict, its seconds and the builder's bytes, the worktree taken out again", m.out);
+const grown = said({ sha: "a".repeat(40), seconds: 13, verdict: "attached: yes", bytes: 101 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: no, 1 thing in the way", bytes: 100 }, "release-8");
+const kept1 = said({ sha: "a".repeat(40), seconds: 11, verdict: "attached: no, 1 thing in the way", bytes: 100 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: yes", bytes: 100 }, "release-8");
+ok(grown.passes && grown.lines.at(-1).startsWith("grew: the seconds and the bytes") && !kept1.passes && kept1.lines.includes("neither grew") && kept1.lines.at(-1).startsWith("FAIL:"), "a fifth more seconds and any byte more are named as grown, failing nothing; a verdict other than yes fails");
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the starter kit`);
 process.exitCode = failed ? 1 : 0;
