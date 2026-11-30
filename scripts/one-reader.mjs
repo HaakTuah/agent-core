@@ -13,10 +13,10 @@
 // its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. A string is
 // read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Where a /
 // may be division or start a regular expression (after a }, a condition's ), of, yield or await), each script is read
-// both ways, so that code taken for a regular expression is read too. Comments
-// are passed over, as is the reader itself. A module loaded by a name built as it runs (a template, a name held, a require
-// that `createRequire` made) cannot be told, as the core's own modules are loaded so, and is left to review, as the
-// core's own scripts are reviewed. Node's own modules and the lexer of the measures (code-shape-lexer.mjs). This
+// both ways, so that code taken for a regular expression is read too. Comments are passed over, as is the reader
+// itself. A module loaded by a name written as a template fails, its name not read; one loaded by a name held or by a
+// require that `createRequire` made cannot be told, as the core's own modules are loaded so, and is left to review, as
+// the core's own scripts are reviewed. Node's own modules and the lexer of the measures (code-shape-lexer.mjs). This
 // repository only: it reads the core's own scripts, which no project changes.
 //
 //   node scripts/one-reader.mjs [<folder>]     the folder of the scripts, scripts/ of the core where none is given
@@ -90,10 +90,28 @@ function at(toks, i) {
   if (json(toks, i)) return [{ line: t.line, how: "a JSON module loaded, which is read whole wherever it leads" }];
   return MODULE.test(t.v) ? moduleAt(toks, i) : [];
 }
-// (whether the template at `i`, whose text the lexer does not keep, names what a load loads: its first argument, or
-// the template a load is tagged with)
+// (whether the template at `i`, whose text the lexer does not keep, stands in what a load loads: anywhere in its
+// arguments, at any depth, or as the template a load is tagged with; a load called by `?.(` or wrapped in parentheses
+// is a load)
 const TEMPLATE = "a module loaded by a name written as a template, which the check cannot read: name it as a plain string";
-const templateLoad = (toks, i) => isLoad(toks[i - 1]) || (isP(toks[i - 1], "(") && isLoad(toks[i - 2]));
+const OPENS = new Set(["(", "[", "{"]), CLOSES = new Set([")", "]", "}"]);
+function templateLoad(toks, i) {
+  if (callee(toks, i - 1)) return true;
+  for (let k = i - 1, depth = 0; k >= 0; k--) {
+    const p = toks[k].t === "punct" ? toks[k].v : "";
+    if (CLOSES.has(p)) depth++;
+    else if (OPENS.has(p) && depth) depth--;
+    else if (p === "(" && callee(toks, k - 1)) return true;
+  }
+  return false;
+}
+// (whether the token at `j` ends a load as a callee: its name, after it `?.` where called so, or a parenthesis that
+// closes on it)
+function callee(toks, j) {
+  if (isP(toks[j], ".") && isP(toks[j - 1], "?")) j -= 2;
+  while (isP(toks[j], ")")) j--;
+  return isLoad(toks[j]);
+}
 const isLoad = t => t?.t === "id" && LOADS.has(t.v);
 // (whether the string at `i` names a module loaded as JSON: a .json file loaded, or one imported with attributes, by
 // `from`, for its effect alone (`import "<a>.json"`) or as the first of a load's arguments)
