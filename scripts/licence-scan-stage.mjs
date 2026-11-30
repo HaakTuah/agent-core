@@ -55,8 +55,8 @@ export function run(change = () => {}, before = null) {
     }
     change(dir);
     execFileSync("git", ["add", "-A"], { cwd: dir });
-    const { failures } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null);
-    return failures;
+    const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null);
+    return Object.assign(failures, { reports }); // (the reports ride on the list, for a test that reads them)
   } catch (e) {
     return [`threw: ${e.message}`];
   } finally {

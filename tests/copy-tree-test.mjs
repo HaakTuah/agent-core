@@ -125,6 +125,13 @@ if (process.platform !== "win32") {
   try {
     recordModes("core", modes, repo);
     ok((fs.statSync("core/scripts/run.sh").mode & 0o111) && git(project, "ls-files", "-s", "core/scripts/run.sh").startsWith("100755 "), "the sync gives a file the core marks executable its bit, on disk and in the index");
+    // (a command the project's own config names as its fsmonitor runs not when the sync reads and updates its index)
+    const hook = path.join(tmp, "fsmonitor-hook"), marker = path.join(tmp, "fsmonitor-ran");
+    fs.writeFileSync(hook, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    git(project, "config", "core.fsmonitor", hook);
+    recordModes("core", modes, repo);
+    ok(!fs.existsSync(marker), "  with the project's fsmonitor off, so the command its config names does not run");
+    git(project, "config", "--unset", "core.fsmonitor");
     fs.rmSync("core/scripts", { recursive: true }); fs.symlinkSync(outside, "core/scripts");
     recordModes("core", modes, repo);
     ok(!(fs.statSync(path.join(outside, "run.sh")).mode & 0o111), "  and never through a link to a folder outside the copy, a folder of it that is a link");

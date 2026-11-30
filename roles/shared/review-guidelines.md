@@ -22,7 +22,7 @@ project's own guidelines, its `SECURITY.md` and the floor.
   `core/scripts/code-review-wait.mjs`, which waits while the newest posted code review declares no stance;
   `core/scripts/review-record.mjs` counts reviews by stance.
 - **A mechanical move is read by its rule and a sample** (#515). By default a reviewer reads every file changed.
-  Where a move between stacks changes many files alike (`tasks/choices.md`), its reviewer reads the rule applied, a
+  Where a move between stacks changes many files alike (`tasks/moves.md`), its reviewer reads the rule applied, a
   sample, and each file the comparison of old against new flags. It does not mean a security review is skipped (floor
   rule 8), nor a move with judgement in each file. Reason: reading hundreds of like changes one by one finds no more,
   and takes rounds. Held by no check.
