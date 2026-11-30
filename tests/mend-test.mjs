@@ -69,6 +69,8 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a marker in another width or style, with a character that shows as nothing in or after it, or a colon that reads as one, is shown as no marker", disguised.map(asShown).join(" | "));
   ok(disguised.slice(0, 1).concat(disguised.slice(4, 7)).every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "such a marker in a failure's line is counted, so the check's own mend cannot be told from it");
+  ok(["%0Bmend: x", "%20mend: x", "\u017Fmend: x", "\u212Amend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
+    "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));

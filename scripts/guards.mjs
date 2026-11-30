@@ -273,7 +273,7 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
  *  ('"Mend": '), so a failure's line that shows it holds one mend, the check's own (mend.mjs). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
  *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
  *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
- *  logged() writes (%0A, %0D, %25), since the log reads it as a line's break or a "%". */
+ *  logged() writes (%0A, %0D, %25, in either case), since the log reads it as a line's break or a "%". */
 const WORD_START = "(?<![A-Za-z0-9_](?<!%0[AD]|%25))";
 export const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789\\u02D0\\u02F8\\u0589\\u05C3\\u16EC\\u1804\\u205A\\u2982\\u2D42\\uA4FD\\uFE30]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
