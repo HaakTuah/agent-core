@@ -27,6 +27,9 @@ const dupKey = (line, first) => finding("a.yml", line, "syntax-check", `key "pus
 const moved = compared([dupKey(5, 4)], [dupKey(3, 2)]), another = compared([dupKey(5, 4), dupKey(6, 4)], [dupKey(3, 2)]);
 ok(moved.fails.length === 0 && moved.notes.length === 1 && /previously defined at line:4,col:3, as on the base\./u.test(moved.notes[0]) && another.fails.length === 1,
   "a key given twice moved down the file, the place actionlint names for its first one with it, is noted, and said as the head says it; a second such finding fails", [...moved.fails, ...moved.notes, ...another.fails].join("\n"));
+// (ShellCheck's place in a step's script is written into what actionlint says: an error the base held, its place moved by a line added above it in the same script, is the same finding)
+const sc = (at, code = "SC1073") => finding("a.yml", 7, "shellcheck", `shellcheck reported issue in this script: ${code}:error:${at}: Couldn't parse this`);
+ok(compared([sc("3:3")], [sc("2:3")]).fails.length === 0 && compared([sc("3:3", "SC1046")], [sc("2:3")]).fails.length === 1, "a ShellCheck error the base held, moved within its script, is noted; one of another code fails");
 // (zizmor's severity and the text it flags are of the kind: a finding swapped for another of the same words is new)
 const swapped = compared([{ ...finding("a.yml", 4, "template-injection", "code injection"), what: "High\0${{ github.event.issue.title }}" }], [{ ...finding("a.yml", 4, "template-injection", "code injection"), what: "Low\0${{ github.event.issue.number }}" }]);
 const kept = compared([{ ...finding("a.yml", 9, "template-injection", "code injection"), what: "High\0x" }], [{ ...finding("a.yml", 4, "template-injection", "code injection"), what: "High\0x" }]);
