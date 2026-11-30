@@ -68,7 +68,7 @@ import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
-import { bugCheck, bugMends } from "./pr-bugs.mjs";
+import { bugCheck } from "./pr-bugs.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
 import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
@@ -80,7 +80,7 @@ import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 
 // (what each line's check holds, exported from here as before they were split)
-export { HOLDS, bugMends, entriesChanged, entriesMend, calledFor, headMends, MANIFEST_MAX, NO_COST, OBVIOUS, REASONS, UNREADABLE, WAITS, costMend, differencesAdded, heldAt, numberMend, obviousMend, reasonsMend, waitsMend, waitsOn };
+export { HOLDS, entriesChanged, entriesMend, calledFor, headMends, MANIFEST_MAX, NO_COST, OBVIOUS, REASONS, UNREADABLE, WAITS, costMend, differencesAdded, heldAt, numberMend, obviousMend, reasonsMend, waitsMend, waitsOn };
 export const WAITS_SINCE = "2026-11-16T00:00:00Z";
 // The day from which the line "Read for it:" is asked, of a pull request opened since the copy on its base held this.
 export const READS_SINCE = "2026-11-16T00:00:00Z";
