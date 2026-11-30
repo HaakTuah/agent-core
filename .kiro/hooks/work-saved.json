@@ -20,6 +20,38 @@
         "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/work-saved.sh 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" bash -c \"$f\" work-saved stop'"
       },
       "timeout": 30
+    },
+    {
+      "name": "protected-file",
+      "description": "Before an edit of a file floor rule 3 protects: asks once whether the session may change it (scripts/tool-hooks.mjs); runs the copy merged into main.",
+      "trigger": "PreToolUse",
+      "matcher": "^(fs_write|fs_append|str_replace|delete_file)$",
+      "action": {
+        "type": "command",
+        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" edit'"
+      },
+      "timeout": 20
+    },
+    {
+      "name": "commit-scan",
+      "description": "Before a commit: a secret or a personal term in what it adds refuses it (floor rules 1 and 11; scripts/tool-hooks.mjs); runs the copy merged into main.",
+      "trigger": "PreToolUse",
+      "matcher": "^(execute_bash|execute_pwsh)$",
+      "action": {
+        "type": "command",
+        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" commit'"
+      },
+      "timeout": 30
+    },
+    {
+      "name": "quick-check",
+      "description": "When the agent stops after an edit: the quick check runs, and keeps it going while it fails (the core's roles/shared/work-flow.md, \"Sessions\"; scripts/tool-hooks.mjs); runs the copy merged into main.",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.kiro/hooks/work-saved.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" stop'"
+      },
+      "timeout": 300
     }
   ]
 }

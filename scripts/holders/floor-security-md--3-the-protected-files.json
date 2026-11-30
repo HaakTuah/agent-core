@@ -3,7 +3,17 @@
   "holder": [
     "check: .github/workflows/security-review.yml, in part",
     "check: setup/template/claude-settings.json.tmpl, in part",
-    "check: scripts/agent-tools.mjs, in part"
+    "check: scripts/agent-tools.mjs, in part",
+    "check: scripts/tool-hooks.mjs, in part"
   ],
-  "behind": [134, 138, 180, 203, 232, 241, "#492", "#1134.4"]
+  "behind": [
+    134,
+    138,
+    180,
+    203,
+    232,
+    241,
+    "#492",
+    "#1134.4"
+  ]
 }

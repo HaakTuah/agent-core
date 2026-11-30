@@ -28,6 +28,26 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" edit'",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" commit'",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [
@@ -42,6 +62,11 @@
             "type": "command",
             "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/merge-report.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\"'",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'f=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" --no-replace-objects show refs/remotes/origin/main:core/scripts/tool-hooks.mjs 2>/dev/null) || exit 0; node --input-type=module -e \"$f\" stop'",
+            "timeout": 300
           }
         ]
       }
