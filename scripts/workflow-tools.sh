@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# The two maintained tools the workflow check (scripts/workflows.mjs) runs, fetched at set-up as their own programs
+# The maintained tools the workflow check (scripts/workflows.mjs) runs, fetched at set-up as their own programs
 # (core-changes/parts.md, "A tool that only runs is fetched at set-up, as its own program"; #580): zizmor, from PyPI by the version
 # and the SHA-256 of each of its wheels that the core's .packages/requirements.txt names, installed by the machine's
 # pip with no dependency and none of its code run; and actionlint, the release its maker publishes on GitHub for the
 # machine's system, the archive and the program in it each checked against the SHA-256 written here (the archive's as
-# its checksums file publishes it). Each goes into a folder of this run's own under the runner's temporary folder,
+# its checksums file publishes it); and ShellCheck, which actionlint runs over each step's script (#590), from its maker's
+# release by the sums written below, for the systems that have a pin. Each goes into a folder of this run's own under the runner's temporary folder,
 # outside the repository, and is never run here. Run by the job before the check, from the project's root:
 #
 #   bash core/scripts/workflow-tools.sh >> "$GITHUB_ENV"      (scripts/workflow-tools.sh in the core's own repository)
 #
-# It prints ZIZMOR=<path> and ACTIONLINT=<path> for each tool it fetched, which the check reads; for one it could not,
+# It prints ZIZMOR=<path>, ACTIONLINT=<path> and SHELLCHECK=<path> for each tool it fetched, which the check reads; for one it could not,
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
-# nothing by it. Each download is bounded (pip's and curl's limits below) well inside the five minutes the jobs give
-# this step, and the jobs let the step fail without failing them, so a stalled fetch only leaves its tool unfetched.
-# A new pin moves the version and every sum at once (zizmor's in requirements.txt). Always exits 0.
+# nothing by it. Each download is bounded (pip's and curl's limits below), and each tool's line is printed as soon as it is fetched,
+# so a step that stalls past the five minutes the jobs give it, and which they let fail without failing them, only leaves
+# the tool that stalled, and those after it, unfetched.
+# A new pin moves the version and every sum at once (zizmor's in requirements.txt; ShellCheck's two for each system, below). Always exits 0.
 core=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # (a log shown with the temporary and home folders named, never written out; where that is not beside it, not shown)
@@ -60,5 +62,25 @@ if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 
 else
   echo "actionlint $version is not fetched: its release for $(uname -s)/$(uname -m) could not be downloaded or differs from its sum here. Of the fetch:" >&2
   tail -n 5 "$a/log" | unnamed "$temp" >&2; echo "the archive's SHA-256: $(digest "$a/$got")" >&2
+fi
+
+# (ShellCheck, which actionlint runs over each step's script where it is given the program: a tool of its own, GPL-3.0, that
+# only runs here, never ships; its release for the machine's system, the archive and the program in it each checked as
+# actionlint's are; #590. A system with no pin here gets none, and the check then runs actionlint without it)
+sc=0.11.0
+case $(uname -s)/$(uname -m) in
+  Linux/x86_64) file=linux.x86_64.tar.xz archive=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 sum=4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b ;;
+  *) echo "ShellCheck $sc is not fetched: no pin stands here for $(uname -s)/$(uname -m)." >&2; exit 0 ;;
+esac
+s=$(mktemp -d "$temp/shellcheck.XXXXXX" 2> /dev/null) || { echo "ShellCheck $sc is not fetched: no temporary folder could be made." >&2; exit 0; }
+got="archive.${file#*.*.}" bin="shellcheck-v$sc/shellcheck"
+if (cd "$s" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 1 -o "$got" \
+    "https://github.com/koalaman/shellcheck/releases/download/v$sc/shellcheck-v$sc.$file" \
+  && [ "$(digest "$got")" = "$archive" ] && tar -xJf "$got" "$bin" \
+  && [ "$(digest "$bin")" = "$sum" ] && chmod 755 "$bin") > "$s/log" 2>&1; then
+  echo "SHELLCHECK=$s/$bin"
+else
+  echo "ShellCheck $sc is not fetched: its release for $(uname -s)/$(uname -m) could not be downloaded or differs from its sums here. Of the fetch:" >&2
+  tail -n 5 "$s/log" | unnamed "$temp" >&2; echo "the archive's SHA-256: $(digest "$s/$got"); the program's: $(digest "$s/$bin")" >&2
 fi
 exit 0
