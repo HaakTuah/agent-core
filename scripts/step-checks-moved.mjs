@@ -56,7 +56,8 @@ const rulesOf = p => {
 };
 export function namers(p) {
   const rules = rulesOf(p);
-  const some = p.files.filter(f => !f.startsWith(copyAt(p)) && (rules.includes(f) || /^\.[^/]/u.test(f) || (/\.(?:md|json|ya?ml|mjs|cjs|js|ts|sh|txt|toml)$/u.test(f) && !dated(f))));
+  const at = copyAt(p);
+  const some = p.files.filter(f => !f.startsWith(at) && (rules.includes(f) || /^\.[^/]/u.test(f) || (/\.(?:md|json|ya?ml|mjs|cjs|js|ts|sh|txt|toml)$/u.test(f) && !dated(f))));
   const { made } = attributed(p.root, some);
   return some.filter(f => rules.includes(f) || !made.has(f));
 }
