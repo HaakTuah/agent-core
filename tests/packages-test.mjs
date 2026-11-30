@@ -175,6 +175,8 @@ const plainEnv = { ...env };
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/../../ms": inside }, /names no installed package's folder/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, optional: "x" } }, /ms: its field optional/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, inBundle: "x" } }, /ms: its field inBundle/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { version: "2.1.3", license: "MIT" } }, /carrier\/node_modules\/ms: its address names no package of npm's registry at no version/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/Ms": inside }, /marked as bundled, its folder and version field name Ms at 2\.1\.3/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "02.1.3" } }, /marked as bundled, its folder and version field name ms at 02\.1\.3/u],
