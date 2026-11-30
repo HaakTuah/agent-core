@@ -338,6 +338,7 @@ ok(["../shape.json", "checks/../../shape.json", "/etc/shape.json", "C:/shape.jso
   const own = checkout(dir, "rows3-own", { ...OWN_SCRIPT, ...files }, { commit: true }), copy = checkout(dir, "rows3-copy", files, { commit: true });
   ok(/agents-recs\.md/u.test(said("choices", own)) && /manifest-recs\.md/u.test(said("choices", copy)), "choices.mjs reads the choice records row from AGENTS.md in the core's own repository, from the manifest in a project", said("choices", own) + said("choices", copy));
   ok(/\.github\/shape\.json/u.test(said("dose", own)) && /checks\/shape\.json/u.test(said("dose", copy)), "dose.mjs reads the shape check row from AGENTS.md in the core's own repository, from the manifest in a project", said("dose", own) + said("dose", copy));
+  ok(["shape", "dose", "choices"].every(n => /note this repository tracks scripts\/core-path\.mjs.*Mend: /u.test(said(n, own)) && !/this repository tracks scripts/u.test(said(n, copy))), "each says, as a note, that a repository tracks the core's own script and a manifest with a Core: line, and goes on; a project does not hear it", ["shape", "dose", "choices"].map(n => said(n, own)).join(""));
   ok(!/is off/u.test(said("shape", own)) && /is off/u.test(said("shape", copy)), "shape.mjs reads no manifest's `none` in the core's own repository, a project's", said("shape", own) + said("shape", copy));
 }
 
