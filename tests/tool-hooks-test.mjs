@@ -245,6 +245,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
   const outside = run(t.commit, { session_id: id, cwd: home, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git commit -m x" } });
   ok(!refused.length && r.status === 0 && up.status === 0 && outside.status === 2 && /names a folder outside/.test(outside.stderr), `${tool}: a commit whose command points git at another repository, index or folder in its own words, or that runs outside the project's repository (the shell's folder, a cd, a pushd or a -C, a quoted path with a space too), in any of its commits, is refused, saying its mend; one moving into the project's own repository is not`, `${refused.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${r.status} ${r.stderr} ${up.status} ${up.stderr} ${outside.status} ${outside.stderr}`);
+  // (a link in the project to a folder of another repository: its `..` is that repository to git's -C, the project to a cd)
+  const linkTo = path.join(home, `o-${id}`);
+  fs.mkdirSync(path.join(linkTo, "sub"), { recursive: true });
+  git(linkTo, "init", "-q");
+  fs.symlinkSync(path.join(linkTo, "sub"), path.join(dir, "l"));
+  const linked = [commit("git -C l/.. commit -m x"), commit("cd -P l/.. && git commit -m x"), commit(`git -C ${dir}/l/.. commit -m x`)], plain = commit("cd sub/.. && git -C sub/.. commit -m x");
+  fs.rmSync(path.join(dir, "l"));
+  ok(linked.every(x => x.status === 2 && /names a folder a link and a `\.\.` lead to two ways/.test(x.stderr)) && plain.status === 0, `${tool}: a commit in a folder a link and a .. lead to two ways is refused, saying why; a .. with no link goes through`, `${linked.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${plain.status} ${plain.stderr}`);
   const loose = commit("git status; (cd sub && git commit -m x)"), cdpath = commit("cd sub && git commit -m x", { CDPATH: home });
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr), `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused`, `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
@@ -479,7 +487,8 @@ const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
-  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === null,
+  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === null
+  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
 {
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by

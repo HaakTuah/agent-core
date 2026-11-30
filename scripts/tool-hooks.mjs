@@ -161,7 +161,7 @@ const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    if (w === "cd" || w === "pushd") got.moves.push(words[i + 1] ?? "~");
+    if (w === "cd" || w === "pushd") got.moves.push(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~");
     else if (w === "git" || w.endsWith("/git")) gitAt(words, i, got);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
@@ -174,9 +174,12 @@ function gitAt(words, i, got) {
   got.named ??= opts.named;
   place(got, opts.dirs);
 }
+// (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
+// the command's length)
+const FOLDERS = 32;
 function place(got, dirs) {
   if (got.moves.length > 1 && got.loose) got.named ??= LOOSE;
-  got.places.push([...got.moves, ...dirs]);
+  if (got.places.length <= FOLDERS) got.places.push([...got.moves, ...dirs]);
 }
 function quotedAt(word, got) {
   const inner = commitOf(word);
@@ -478,14 +481,20 @@ function faultsOf(root, command, lines, terms) {
 }
 
 // The folders the commits run in on their way, the shell's own and then each it moves to, each named once; null where
-// the commits or the folders are more than the hook checks in its time, each folder costing a git process.
-const FOLDERS = 32;
+// the commits or the folders are more than the hook checks in its time, each folder costing a git process; LINKED where
+// a `..` after a link leads two ways: git's -C, and a cd -P, go back from where the link leads, a cd from the link (a
+// folder not there leads nowhere, and is checked as named).
+const LINKED = "a folder a link and a `..` lead to two ways (git's -C and a cd -P go through the link, a cd does not)";
+const physical = p => { try { return fs.realpathSync.native(p); } catch { return null; } };
+const through = (dir, d) => d.split(/[\\/]/u).includes("..") ? physical(path.isAbsolute(d) ? d : `${dir}/${d}`) : null;
+const twoWays = (dir, d) => { const p = through(dir, d); return p !== null && p !== physical(path.resolve(dir, d)); };
 function foldersOf(input, places) {
   if (places.length > FOLDERS) return null;
   const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), seen = new Set([start]);
   for (const dirs of places) {
     let dir = start;
     for (const d of dirs) {
+      if (twoWays(dir, d)) return LINKED;
       dir = path.resolve(dir, d);
       seen.add(dir);
       if (seen.size > FOLDERS) return null;
@@ -505,7 +514,7 @@ function offOf(root, input, made) {
   if (made.named === null && folders === null) {
     return `Not committed: the command runs more commits, or moves through more folders, than the ${FOLDERS} the hook checks in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with fewer commits and moves in one command.`;
   }
-  const off = made.named ?? ([...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
+  const off = made.named ?? (folders === LINKED ? LINKED : [...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
   return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
 }
 function commit(input) {
