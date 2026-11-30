@@ -8,6 +8,9 @@
 //   where its counts fall by as much in others (a move or a split, #1755); a rule's total below the baseline's passes, saying that the baseline stands above what is left
 //   (#1772), and `--write` lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
 //   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
+// - what would hide a finding from the count fails or is read off (#1756): a comment in a file it reads that turns a rule
+//   off fails, naming each and its mend, and the ignore files are read off (oxlint's --no-ignore); a nested config is
+//   not loaded where -c names one (tried on oxlint 1.93.0);
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
 //   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
 //   linter did not run and passes, since "nothing locks a project" (core-changes/projects.md).
@@ -34,6 +37,10 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 export const isCoreAt = url => fs.existsSync(fileURLToPath(new URL("../tests", url)));
 const isCore = isCoreAt(import.meta.url);
 const FIELDS = ["tool", "oxlintrc", "baseline", "paths"];
+// (the files oxlint reads, by their endings, and the comments it takes as turning rules off, which are case-sensitive;
+// written so that this file holds no such comment itself)
+const CODE = /\.(?:[cm]?[jt]sx?|vue|astro|svelte)$/u;
+const DIRECTIVE = /(?:ox|es)lint-disable/u;
 
 /** The findings of oxlint's JSON report as { file: { rule: [line, ...] } }, each file's path with "/" between its parts. */
 export function found(report) {
@@ -97,11 +104,32 @@ function configOf(root, file) {
   return c;
 }
 
+/** The comments that turn a rule off in the files oxlint reads under the config's paths, from the project's root, as
+ *  [{ file, line }]: each path with "/" between its parts; links followed as oxlint follows them, each folder once. */
+export function directives(root, c) {
+  const hits = [], seenDirs = new Set();
+  const walk = rel => {
+    const at = path.resolve(root, rel);
+    let stat;
+    try { stat = fs.statSync(at); } catch { return; }
+    if (stat.isDirectory()) {
+      const real = fs.realpathSync(at);
+      if (seenDirs.has(real)) return;
+      seenDirs.add(real);
+      for (const name of fs.readdirSync(at).sort()) walk(path.posix.join(rel, name));
+    } else if (stat.isFile() && CODE.test(rel)) {
+      fs.readFileSync(at, "utf8").split("\n").forEach((text, i) => { if (DIRECTIVE.test(text)) hits.push({ file: rel, line: i + 1 }); });
+    }
+  };
+  for (const p of c.paths) walk(p.replace(/\\/gu, "/"));
+  return hits;
+}
+
 /** The report of one run of oxlint over the config's paths, from the project's root, or the words of why it read nothing. */
 export function run(root, c) {
   const bin = path.resolve(root, c.tool, "node_modules", "oxlint", "bin", "oxlint");
   if (!fs.existsSync(bin)) return { none: `oxlint is not installed in ${c.tool}/` };
-  const r = spawnSync(process.execPath, [bin, "-c", c.oxlintrc, "--format", "json", ...c.paths], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = spawnSync(process.execPath, [bin, "-c", c.oxlintrc, "--no-ignore", "--format", "json", ...c.paths], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   let report = null;
   try { report = parseBounded(r.stdout); } catch { /* (no report: said below) */ }
   if (!report || !Array.isArray(report.diagnostics)) return { none: `oxlint gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
@@ -152,6 +180,8 @@ function readNothing(own, ran) {
 export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
   const ran = run(root, c);
   if (ran.none) return readNothing(own, ran);
+  const hidden = directives(root, c);
+  if (hidden.length) fail(`${hidden.length} comments turn a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) return written(root, c, file, now, ran.report);
   const then = baselineOf(root, file);

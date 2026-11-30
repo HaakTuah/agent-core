@@ -1,7 +1,8 @@
 // Tests for the linter's check (scripts/lint.mjs; #589): the counts of oxlint's report by file and rule, what stands above
 // a baseline and what the baseline holds beyond what is left; and the script itself, run in a scratch project from a
 // stand-in for oxlint that prints the report a file holds: a finding above the baseline fails, naming it and its mend;
-// fewer findings pass, saying the baseline stands above them; the baseline is written and only ever lowered, and a
+// fewer findings pass, saying the baseline stands above them; a comment that turns a rule off fails, naming where it
+// stands, and an ignore file hides nothing, since the ignore files are read off; the baseline is written and only ever lowered, and a
 // branch's own baseline is no larger than the one it merges into; a run that read nothing says so and why, failing in
 // the core and passing in a copy, which holds no linter; and a config that leaves the project fails.
 //
@@ -38,7 +39,13 @@ ok(paid(split, then) === 0 && paid({ "scripts/a.mjs": { r: 1 }, "scripts/a-more.
   "a split's debt is none where the rule's total is the same, and what falls short of it is counted by rule", `${paid(split, then)}`);
 ok(paid({ "scripts/a.mjs": { r: 1 } }, then) === 2 && paid(then, then) === 0, "what the baseline holds beyond what is found is counted, never below none");
 
-// The script, in a scratch project from a stand-in oxlint.
+// The script, in a scratch project from a stand-in oxlint, which, as oxlint does, leaves out the findings in the files
+// an .eslintignore names unless given --no-ignore.
+const STAND_IN = `const fs = require("node:fs"), r = JSON.parse(fs.readFileSync("report.json", "utf8"));
+const ignored = process.argv.includes("--no-ignore") || !fs.existsSync(".eslintignore") ? [] : fs.readFileSync(".eslintignore", "utf8").split("\\n");
+r.diagnostics = r.diagnostics.filter(d => !ignored.includes(d.filename));
+process.stdout.write(JSON.stringify(r));
+`;
 function project({ tests = true, installed = true } = {}) {
   const dir = scratchDir("lint-");
   fs.mkdirSync(path.join(dir, ".github"), { recursive: true });
@@ -46,7 +53,7 @@ function project({ tests = true, installed = true } = {}) {
   fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts"] }));
   if (installed) {
     fs.mkdirSync(path.join(dir, "tests/lint/node_modules/oxlint/bin"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "tests/lint/node_modules/oxlint/bin/oxlint"), 'process.stdout.write(require("node:fs").readFileSync("report.json", "utf8"));\n');
+    fs.writeFileSync(path.join(dir, "tests/lint/node_modules/oxlint/bin/oxlint"), STAND_IN);
   }
   return dir;
 }
@@ -162,6 +169,30 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   ok(r.code === 1 && /does not name tool, oxlintrc, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config whose path leaves the project fails with its mend", r.text);
   r = run(empty, []);
   ok(r.code === 1 && /no config named/u.test(r.text), "no config named fails with its mend", r.text);
+}
+
+{
+  const dir = project();
+  give(dir, two);
+  run(dir, [".github/lint.json", "--write"]);
+  give(dir, [...two, finding("scripts/b.mjs", "eslint(no-unused-vars)", 1)]);
+  fs.writeFileSync(path.join(dir, ".eslintignore"), "scripts/b.mjs\n");
+  let r = run(dir);
+  ok(r.code === 1 && /scripts\/b\.mjs eslint\(no-unused-vars\) 1 \(baseline 0\)/u.test(r.text), "an ignore file hides no finding from the count, since the ignore files are read off", r.text);
+  give(dir, two);
+  fs.mkdirSync(path.join(dir, "scripts/deep"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "const a = 1;\n");
+  fs.writeFileSync(path.join(dir, "scripts/notes.md"), `the ${"ox"}lint-disable comment\n`);
+  r = run(dir);
+  ok(r.code === 0, "a file oxlint does not read may name the comment", r.text);
+  for (const [file, text] of [["scripts/deep/c.mjs", `const a = 1;\n// ${"ox"}lint-disable-next-line\nconst b = 2;\n`], ["scripts/d.cjs", `/* ${"es"}lint-disable */\n`]]) {
+    fs.writeFileSync(path.join(dir, file), text);
+  }
+  r = run(dir);
+  ok(r.code === 1 && /2 comments turn a rule of the linter off/u.test(r.text) && /scripts\/d\.cjs:1, scripts\/deep\/c\.mjs:2/u.test(r.text) && mended(r.text, { from: root }),
+    "a comment that turns a rule off fails, naming where each stands, in a folder too, and its mend", r.text);
+  r = run(dir, [".github/lint.json", "--write"]);
+  ok(r.code === 1 && /comments turn a rule of the linter off/u.test(r.text), "--write refuses it too", r.text);
 }
 
 console.log(`${count - failed} of ${count} lint checks passed`);
