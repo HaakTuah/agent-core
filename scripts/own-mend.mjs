@@ -35,7 +35,8 @@ export function own(strings, ...values) {
     if (word >= 0) at = text.length + word + WORD.length;
     text += part + (i < values.length ? String(values[i]) : "");
   });
-  if (at >= 0) recorded.add(text.slice(at));
+  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend)
+  if (at >= 0 && at < text.length) recorded.add(text.slice(at));
   return text;
 }
 

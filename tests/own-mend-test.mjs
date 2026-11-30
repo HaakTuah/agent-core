@@ -29,6 +29,8 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const later = own`FAIL: a. Mend: run node ${"scripts/x.mjs"} now`;
   ok(ownMendOf(later) === "run node scripts/x.mjs now" && ownMendOf(`FAIL ${later}`) === "run node scripts/x.mjs now",
     "a mend that holds a value the check put in it is the check's, also behind a prefix another script adds");
+  const bare = own`. Mend: `;
+  ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }
 
 // the line under a mark, and the fields the printer takes from it
