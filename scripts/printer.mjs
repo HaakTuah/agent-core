@@ -25,8 +25,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, markOf, withoutMark } from "./guards.mjs";
+import { MARK, asText, logged, markOf, withoutMark } from "./guards.mjs";
 import { defused } from "./mend.mjs";
+import { fields } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -38,16 +39,30 @@ const OWN = /^::(?:error|warning|notice|add-mask)::/u;
 
 /** One line as a step's log is to read it: text alone, but one of the core's own openers (OWN) at its start behind
  *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text;
- *  a failure's line with more than one mend's marker as defused() writes it. By default the mark is this
+ *  a failure's line with more than one mend's marker as defused() writes it. A check's own mend, between two of `mark`
+ *  (own-mend.mjs), is passed on between two of `out`, where there is one (a printer below another), and else shown as
+ *  "Mend: " and the mend, which is given to `field`, so it stands apart from the words. By default the mark is this
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
-export const asLogLine = (line, mark = markOf(), out = mark) => {
+export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) => {
   const rest = mark && line.startsWith(mark) ? line.slice(mark.length) : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
-  const text = defused(own === undefined ? rest : rest.slice(own.length));
+  const said = own === undefined ? rest : rest.slice(own.length);
+  let text;
+  if (out) text = defused(mark ? said.split(mark).join(out) : said);
+  else { const taken = fields(said, mark); text = defused(taken.text); if (taken.mends.length) field(taken.mends.at(-1), text); }
   return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
 export const asLog = (text, mark = markOf(), out = mark) => String(text).split("\n").map(l => asLogLine(l.replace(/\r$/u, ""), mark, out)).join("\n");
+
+/** Where a check's own mend goes, apart from the line that shows it, at the printer that writes the log: on the host's
+ *  runner (GITHUB_ACTIONS), a notice titled "Mend" that the check run's annotations hold, its line returned to be
+ *  written after the failure's; and, where CORE_MENDS names a file, a line of JSON there, `{"line": <the line as
+ *  shown>, "mend": <the mend>}`. */
+export const mendField = (env = process.env) => (mend, line) => {
+  if (env.CORE_MENDS) fs.appendFileSync(env.CORE_MENDS, `${JSON.stringify({ line, mend })}\n`);
+  return env.GITHUB_ACTIONS === "true" ? `::notice title=Mend::${logged(mend)}` : "";
+};
 
 const PRINTER = fileURLToPath(import.meta.url);
 /** A program run through the printer from a script of the core, waited for: its output and errors on this process's
@@ -67,13 +82,20 @@ export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = f
 // the log is behind)
 function lines(from, to, mark, out) {
   let held = "";
+  const field = mendField();
+  // (a line as the log reads it, and after it, at the printer that writes the log, its mend's notice where there is one)
+  const log = l => {
+    let notice = "";
+    const line = asLogLine(l.replace(/\r$/u, ""), mark, out, (mend, shown) => { notice = field(mend, shown); });
+    return notice ? `${line}\n${notice}` : line;
+  };
   from.setEncoding("utf8");
   from.on("data", chunk => {
     const parts = (held + chunk).split("\n");
     held = parts.pop();
-    if (parts.length && !to.write(parts.map(l => `${asLogLine(l.replace(/\r$/u, ""), mark, out)}\n`).join(""))) { from.pause(); to.once("drain", () => from.resume()); }
+    if (parts.length && !to.write(parts.map(l => `${log(l)}\n`).join(""))) { from.pause(); to.once("drain", () => from.resume()); }
   });
-  from.on("end", () => { if (held) to.write(asLogLine(held, mark, out)); });
+  from.on("end", () => { if (held) to.write(log(held)); });
 }
 
 const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };

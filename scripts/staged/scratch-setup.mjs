@@ -116,7 +116,7 @@ export function build(dir, { core = CORE_ROOT, at = null, files = {}, loose = {}
     fs.chmodSync(path.join(bin, to), 0o755);
   }
   // (the one reader the stand-ins read through, and the guards it takes, beside them)
-  for (const f of ["own-read.mjs", "guards.mjs"]) fs.copyFileSync(path.join(CORE_ROOT, "scripts", f), path.join(bin, f));
+  for (const f of ["own-read.mjs", "guards.mjs", "own-mend.mjs"]) fs.copyFileSync(path.join(CORE_ROOT, "scripts", f), path.join(bin, f));
   fs.writeFileSync(path.join(dir, "github.json"), `${JSON.stringify(stateOf(issues, comments, github), null, 2)}\n`);
   return { dir, project, origin, bin };
 }

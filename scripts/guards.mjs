@@ -13,6 +13,7 @@
 //   import { inProject, leadsOut, logged } from "./guards.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { MARK, markOf, own } from "./own-mend.mjs";
 
 /** Whether `p`, a path a project's file names, stays inside the project: a non-empty string with no control character,
  *  not rooted (no leading "/" or "\", no drive), and no ".." part that leads above where it starts. "./x" and "a/../b"
@@ -107,12 +108,10 @@ export const visible = text => String(text).replace(/(?![\t\u200c\u200d])[\p{Cc}
  *  with only characters beyond ASCII between their marks. */
 export const asText = text => visible(oneLine(text)).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
 
-// The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
-// with it stands as one of the core's own workflow commands. A script writes each such command behind it (opener); with
-// no printer above it, there is none, and the command is written bare.
-export const MARK = "CORE_PRINTER_MARK";
-/** The mark this process was given, or "" where it was given none of the printer's form. */
-export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+// The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks): a
+// script writes each of the core's own workflow commands behind it (opener); with no printer above it, there is none,
+// and the command is written bare.
+export { MARK, markOf } from "./own-mend.mjs";
 /** An environment without the mark, for a program that runs code the core did not write (a restore, an install). */
 export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return rest; };
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
@@ -270,7 +269,7 @@ const cutAlone = value => {
 };
 export const loggedAlone = value => {
   const { cut, took } = cutAlone(value);
-  return logged(took ? `${cut}${MEND}take any user or password out of each address cut at "${CUT}" where the \
+  return logged(took ? own`${cut}. Mend: take any user or password out of each address cut at "${CUT}" where the \
 project's files write it with one, and run the check again; where they write none, read this message's own mend in the \
 check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
