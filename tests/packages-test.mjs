@@ -129,6 +129,7 @@ const plainEnv = { ...env };
     [{ "node_modules/yaml": { version: "2.9.1", resolved: "https://example.invalid/yaml-2.9.1.tgz", integrity: "sha512-d" } }, /no package of npm's registry/u],
     [{ "node_modules/yaml": { version: "2.9.2", resolved: tgz("2.9.2"), integrity: "sha512-e" } }, /yaml@2\.9\.2: published 2026-11-17/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: "https://registry.npmjs.org/@s\\../z\\..\\yaml/-/z\\..\\yaml-2.9.1.tgz", integrity: "sha512-a" } }, /in no plain form/u],
+    [{ "node_modules/YAML": { version: "2.9.1", resolved: "https://registry.npmjs.org/YAML/-/YAML-2.9.1.tgz", integrity: "sha512-a" } }, /node_modules\/YAML: its address names YAML at 2\.9\.1, and/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-z" } }, /another address or integrity/u],
     [{ "node_modules/yaml": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a", link: true } }, /its field link/u],
     [{ ...held, "https:/registry.npmjs.org/yaml/-/yaml-2.9.1.tgz": { version: "2.9.1", resolved: tgz("2.9.1"), integrity: "sha512-a" } }, /names no installed package's folder/u],
@@ -167,7 +168,8 @@ const plainEnv = { ...env };
     [{ "node_modules/carrier": { ...bundler, bundleDependencies: [] }, "node_modules/carrier/node_modules/ms": inside }, /its bundleDependencies not the registry's/u],
     // (marked as bundled where no package bundles it, asked of the registry and passed as any other entry would be; and
     // one bundled but young, unknown to the registry, its fields not the registry's, its key off the folder form, a flag
-    // not true, or a version no registry publishes, in a range or a loose form: each fails as any other entry would)
+    // not true, an integrity of its own with no address, a folder npm would not name, or a version no registry
+    // publishes, in a range or a loose form; and one with no address not marked bundled: each fails as any other would)
     [{ "node_modules/ms": inside }, 0],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "2.1.4" } }, /ms@2\.1\.4: published 2026-11-17/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/other": { ...inside } }, /other@2\.1\.3: the registry holds no such version/u],
@@ -176,6 +178,7 @@ const plainEnv = { ...env };
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, optional: "x" } }, /ms: its field optional/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, inBundle: "x" } }, /ms: its field inBundle/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { version: "2.1.3", license: "MIT" } }, /carrier\/node_modules\/ms: its address names no package of npm's registry at no version/u],
+    [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, integrity: "sha512-x" } }, /carrier\/node_modules\/ms: its address names no package of npm's registry at no version/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/Ms": inside }, /marked as bundled, its folder and version field name Ms at 2\.1\.3/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
     [{ "node_modules/carrier": bundler, "node_modules/carrier/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
