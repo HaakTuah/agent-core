@@ -137,7 +137,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      hostile tests: `tests/hostile-github-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, and for the last `tests/queue-only-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
-     (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs` and `scripts/attached.mjs`), which compares the repositories
+     (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories
      by the host's number for each alone, says a pull request's number only where it is a number and no name the answer
      gives, and shows nothing where a field is missing or of another shape; limits: 64 MB of an answer, the pages none
      of their own, the 64 MB bounding them all, 60 s; hostile tests: `tests/pure-sync-test.mjs`.
