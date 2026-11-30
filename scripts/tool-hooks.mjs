@@ -5,9 +5,9 @@
 //   refused, saying why, and the same edit made again goes through, for that file, for the rest of the session: the
 //   session judges whether it may change it (a session the owner started, never on an outsider's text), which no hook
 //   can read. Every edit of a file inside the project is marked, so the stop hook knows the session changed something.
-// - commit (before a shell command that commits; a safety hook): the lines the commit may add, its command and the
-//   name and address git will write are read for a secret (the kinds below) and for the personal terms (floor rules 1 and
-//   11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
+// - commit (before a shell command that commits; a safety hook): the lines the commit may add, its command (as
+//   written and as the shell reads its words) and the name and address git will write are read for a secret (the kinds
+//   below) and for the personal terms (floor rules 1 and 11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
 //   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
 //   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
 //   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three. A commit whose command
@@ -173,12 +173,12 @@ function builtIn(words, from, to) {
 // Where two moves or more come before a commit and anything but `&&` joins the command's parts, a move may be skipped
 // while a later one runs, reaching a folder no walk in order checks, so it says so.)
 const MOVES = new Set(["cd", "pushd", "popd"]);
-const BUILT = "a command, or git's own command word or option, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
+const BUILT = "a command, git's own command word or option, or a folder a move takes, that the shell builds (a {…}, a * ? or […] pattern, or a $'…' with a backslash)";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    if (w === "cd" || w === "pushd") moveTo(words.slice(i + 1).find(x => !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "~", got);
+    if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
     else if (isGit(w)) gitAt(words, i, got);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
@@ -198,10 +198,13 @@ function builtAt(words, got) {
     else if (command) [started, wrapped] = [true, WRAPPERS.has(w.slice(w.lastIndexOf("/") + 1))];
   }
 }
-// (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow)
+// (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow, nor a
+// folder word the shell builds; the word at `at`, none being the home folder)
 const STACKED = "a move to the folder before or to one of pushd's stack";
-function moveTo(dir, got) {
-  if (/^[+-]\d*$/u.test(dir)) got.named ??= STACKED;
+function moveTo(words, at, got) {
+  const dir = at < 0 ? "~" : words[at];
+  if (words.built.has(at)) got.named ??= BUILT;
+  else if (/^[+-]\d*$/u.test(dir)) got.named ??= STACKED;
   got.moves.push(dir);
 }
 function gitAt(words, i, got) {
@@ -467,6 +470,44 @@ function readTerms() {
   } catch (e) { return e.code === "ENOENT" ? [] : null; }
 }
 
+// The text a command's words hold once the shell reads them, so a secret spelt in quotes, escapes or a $'…' quote's
+// codes is read as git would write it: quotes taken off, escapes read, a $'…' quote's escapes decoded as bash decodes
+// them (\xHH, \NNN, \uHHHH, \UHHHHHHHH, \cX and the letters). Read character by character, never by one pattern.
+const LETTERS = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
+const CODES = [[/^x([0-9A-Fa-f]{1,2})/u, 16], [/^u([0-9A-Fa-f]{1,4})/u, 16], [/^U([0-9A-Fa-f]{1,8})/u, 16], [/^([0-7]{1,3})/u, 8]];
+const fromCode = n => (n <= 0x10ffff ? String.fromCodePoint(n) : "");
+// (the character a $'…' quote's escape at k writes, and how many characters the escape takes)
+function decoded(text, k) {
+  const rest = text.slice(k + 1, k + 10);
+  for (const [form, base] of CODES) {
+    const m = form.exec(rest);
+    if (m) return [fromCode(parseInt(m[1], base)), m[0].length + 1];
+  }
+  if (rest[0] === "c" && rest.length > 1) return [String.fromCharCode(rest.charCodeAt(1) & 31), 3];
+  return [LETTERS[rest[0]] ?? rest[0] ?? "", 2];
+}
+// (what the character at k writes inside a quote, how many it takes, and the quote it leaves open)
+function inQuote(text, k, quote) {
+  const ch = text[k];
+  if (ch === quote.at(-1)) return ["", 1, null];
+  if (ch === "\\" && quote === "$'") return [...decoded(text, k), quote];
+  if (ch === "\\" && quote.endsWith('"') && /[$`"\\]/u.test(text[k + 1] ?? "")) return [text[k + 1], 2, quote];
+  return [ch, 1, quote];
+}
+export function heard(command) {
+  const text = joined(command);
+  let out = "", quote = null;
+  for (let k = 0; k < text.length;) {
+    const opens = quote === null && OPENS.exec(text.slice(k, k + 2));
+    let [ch, n] = [text[k], 1];
+    if (quote) [ch, n, quote] = inQuote(text, k, quote);
+    else if (opens) [ch, n, quote] = ["", opens[0].length, opens[0]];
+    else if (ch === "\\") [ch, n] = [text[k + 1] ?? "", 2];
+    out += ch;
+    k += n;
+  }
+  return out;
+}
 // What a piece of text holds that may not be committed: the kind of secret, or "a personal term", or null. As
 // personal-terms.yml reads it, a Claude Code session's id in a whole link to it is read for no term, since a random
 // run of characters holds a short one by chance (#261); the rest of the link and of its line is read.
@@ -510,7 +551,7 @@ function faultsOf(root, command, lines, terms) {
   const faults = [];
   const who = ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map(k => git(root, ["var", k]).stdout?.trim() ?? "").join(" ");
   if (terms.length && found(who, terms)) faults.push("the name or address git will write as the author or committer holds a personal term: set them to the account's login and its no-reply address (git config user.name, user.email, and any author.* or committer.* setting or GIT_AUTHOR_* or GIT_COMMITTER_* variable)");
-  const said = found(command, terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
+  const said = found(command, terms) ?? found(heard(command), terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
   if (said) faults.push(`the command itself (its message, say) holds ${said}`);
   const copies = new Map(); // (read once a file, and only of LICENSE or NOTICE: a diff of many such lines costs one read)
   const copiesOnce = file => copies.get(file) ?? copies.set(file, copiesFor(root, file)).get(file);
