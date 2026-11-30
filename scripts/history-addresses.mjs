@@ -6,15 +6,15 @@
 // project"). The form of an address is the workflow's, read from its text where this runs (one fact, one place), so a
 // project is counted by the check it runs; where the workflow is not there, or its text is not read, it says nothing.
 // The count is a lower bound: it leaves out a commit GitHub made as the workflow does, but without a signature's check.
-// Git and Node's own modules.
+// Git, Node's own modules and the one reader of files (own-read.mjs).
 //
 //   node core/scripts/history-addresses.mjs                                   from a project's root: the count, of the commits its main holds
 //   node core/scripts/history-addresses.mjs --since <SHA> --fetched <dir>     the count where the check is new since that commit of
 //                                                                             the core, read from the bare repository <dir>
 //                                                                             (the sync's report), else nothing
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
+import { ownText } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { started } from "./started.mjs";
 
@@ -29,8 +29,8 @@ export const FEATURE = "scripts/history-addresses.mjs";
 // `allowed=` write them (grep -E and -F), read from the workflow in the project at `cwd`; null where it is not there or
 // does not hold both.
 export function rules(cwd = process.cwd()) {
-  let text;
-  try { text = fs.readFileSync(path.join(cwd, WORKFLOW), "utf8"); } catch { return null; }
+  const text = ownText(path.join(cwd, WORKFLOW), { root: cwd });
+  if (text === null) return null;
   const form = /^\s*form='([^'\n]+)'\s*$/mu.exec(text)?.[1], allowed = /^\s*allowed='([^']+)'\s*$/mu.exec(text)?.[1];
   if (!form || !allowed) return null;
   let re;
