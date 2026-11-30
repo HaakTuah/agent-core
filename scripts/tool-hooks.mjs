@@ -284,16 +284,18 @@ export function found(text, terms) {
 // unread for the terms (floor rule 11's exception: the holder's name): a year, then at most a hundred characters of
 // holder, none of them @, / or :, so no address.
 const HELD = /^Copyright(?: \([cC]\)| ©)? (?:[0-9]{4}(?:[-,] ?[0-9]{4})*|\[yyyy\]|\[year\]|<year>|YEAR),? [^@/:\p{Cc}]{1,100}$/u;
-// (and only where the file, as the commit leaves it, holds one to three copyright lines, as that check asks; its whole
-// shape the check reads)
-export const heldLine = (file, text, core = "core/", whole = text) => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file))
-  && HELD.test(text.trim()) && [1, 2, 3].includes(String(whole).split("\n").filter(l => /^\s*Copyright\s/u.test(l)).length);
-// A file as the commit would take it: the index's copy, else (a file git does not track yet) the working tree's, a
-// file of 4 MB at most; "" where neither can be read.
-function staged(root, file) {
+// (and only where each copy of the file a commit may take, the index's and the working tree's, holds one to three
+// copyright lines, as that check asks; its whole shape the check reads)
+const copyrights = whole => String(whole).split("\n").filter(l => /^\s*Copyright\s/u.test(l)).length;
+export const heldLine = (file, text, core = "core/", copies = [text]) => ["LICENSE", "NOTICE", `${core}LICENSE`, `${core}NOTICE`].includes(String(file))
+  && HELD.test(text.trim()) && copies.every(c => c === null || [1, 2, 3].includes(copyrights(c))) && copies.some(c => c !== null);
+// The copies of a file a commit may take: the index's and the working tree's (a regular file of 4 MB at most), each
+// null where there is none.
+function copiesFor(root, file) {
   const r = git(root, ["show", `:${file}`], 4 * 1024 * 1024);
-  if (r.status === 0) return r.stdout;
-  try { const at = path.join(root, file), s = fs.lstatSync(at); return s.isFile() && s.size <= 4 * 1024 * 1024 ? fs.readFileSync(at, "utf8") : ""; } catch { return ""; }
+  let tree = null;
+  try { const at = path.join(root, file), s = fs.lstatSync(at); if (s.isFile() && s.size <= 4 * 1024 * 1024) tree = fs.readFileSync(at, "utf8"); } catch {}
+  return [r.status === 0 ? r.stdout : null, tree];
 }
 
 // A commit whose additions or terms cannot be read: refused once (the safety hook fails closed), the same call made
@@ -313,7 +315,7 @@ function faultsOf(root, command, lines, terms) {
   const said = found(command, terms), core = copiesOf(mainFile(root, "core-manifest.md")).core;
   if (said) faults.push(`the command itself (its message, say) holds ${said}`);
   for (const l of lines) {
-    const kind = found(l.text, heldLine(l.file, l.text, core, HELD.test(l.text.trim()) ? staged(root, l.file) : "") ? [] : terms);
+    const kind = found(l.text, heldLine(l.file, l.text, core, HELD.test(l.text.trim()) ? copiesFor(root, l.file) : [""]) ? [] : terms);
     if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }

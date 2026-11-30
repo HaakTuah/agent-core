@@ -199,6 +199,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("git commit -m 'notice'");
   ok(r.status === 2 && /NOTICE:2 holds a personal term/.test(r.stderr), `${tool}: four copyright lines in a NOTICE are no longer its shape, so a term there is refused`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", "NOTICE");
+  // (nor where only the working tree's copy has a fourth, which a commit of all takes)
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\nCopyright 2026 ${term}\n`);
+  git(dir, "add", "NOTICE");
+  fs.appendFileSync(path.join(dir, "NOTICE"), [2, 3, 4].map(n => `Copyright 202${n} ${term}\n`).join(""));
+  r = commit("git commit -am 'notice'");
+  ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the working tree's copy has four, the index's one`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
   fs.rmSync(path.join(dir, "NOTICE"));
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
   fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
@@ -291,7 +298,7 @@ const link = `https://claude.ai/code/session_01${"Ab3".repeat(7)}c`;
 ok(found(`Claude-Session: ${link}`, ["ab3"]) === null && found(`see ${link}x for ab3`, ["ab3"]) === "a personal term" && found(["AKIA", "ABCDEFGH12345678"].join(""), []) === "an AWS access key",
   "a session's id in a whole link to it holds no term, as personal-terms.yml reads it; the rest is read; an AWS key found");
 ok(heldLine("LICENSE", "Copyright 2026 Some Holder", "core/") && heldLine("lib/core/NOTICE", " Copyright (c) 2025-2026 Holder ", "lib/core/") && !heldLine("LICENSE", "Copyright 2026 a@b.example") && !heldLine("docs/LICENSE", "Copyright 2026 Holder") && !heldLine("LICENSE", "Some Holder wrote this")
-  && !heldLine("NOTICE", "Copyright 2026 Holder", "core/", "A work\nCopyright 2026 A\nCopyright 2026 B\nCopyright 2026 C\nCopyright 2026 Holder\n"),
+  && !heldLine("NOTICE", "Copyright 2026 Holder", "core/", ["A work\nCopyright 2026 Holder\n", "A work\nCopyright 2026 A\nCopyright 2026 B\nCopyright 2026 C\nCopyright 2026 Holder\n"]),
   "a copyright line of LICENSE or NOTICE, at the root or in the copy, alone goes unread for the terms, and only in a file of one to three");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
