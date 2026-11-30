@@ -1,0 +1,5 @@
+{
+  "rule": "core-changes/holders.md: A rule reaches a session at the latest moment early enough",
+  "behind": ["#692.8"],
+  "number": "findings; outcome: fast"
+}
