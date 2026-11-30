@@ -85,6 +85,8 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const strayMark = ["x ́ᴍᴇɴᴅ: run x", "x\ńᴍᴇɴᴅ: run x", "́ᴍᴇɴᴅ: run x", "x ́​̣Меnԁ: run x"];
   ok(strayMark.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null) && asShown("áᴍᴇɴᴅ: x") === "áᴍᴇɴᴅ: x",
     "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
+  ok(["xःᴍᴇɴᴅ: run x", "xઃМеnԁ: run x"].every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
+    "a mark that is a colon of the class before a marker in other letters starts a word, as a colon does");
   ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
   const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);

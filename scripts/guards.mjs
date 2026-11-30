@@ -287,8 +287,8 @@ const MARKER_AT_END = new RegExp(`${LETTERS}[\\s\\u2800]*$`, "iu");
 const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu, OWN = /^mend/iu, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
 // (whether a word starts at `at` of the text as written: for the word in its own letters, where no ASCII letter, digit
 // or "_" stands before it, save as the last of an escape; for one with a letter beyond ASCII, where no letter, mark or
-// digit of any script does either, save as the last of an escape too, what shows as nothing and combining marks passed
-// over to the character they stand on, so the tail of a longer word is none)
+// digit of any script does either, save as the last of an escape too, what shows as nothing and combining marks but a
+// colon of the class passed over to the character they stand on, so the tail of a longer word is none)
 const wordStarts = (text, at, own) => {
   const before = text.slice(Math.max(0, at - 3), at);
   if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
@@ -297,7 +297,7 @@ const wordStarts = (text, at, own) => {
   while (i > 0) {
     const pair = i > 1 && /[\uDC00-\uDFFF]/u.test(text[i - 1]) && /[\uD800-\uDBFF]/u.test(text[i - 2]);
     const c = text.slice(i - (pair ? 2 : 1), i);
-    if (!SHOWS_AS_NOTHING.test(c) && !COMBINING.test(c)) return ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i)) || !/^[\p{L}\p{N}]$/u.test(c);
+    if (!SHOWS_AS_NOTHING.test(c) && (!COMBINING.test(c) || COLONS.includes(c))) return ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i)) || !/^[\p{L}\p{N}]$/u.test(c);
     i -= c.length;
   }
   return true;
