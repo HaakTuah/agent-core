@@ -9,14 +9,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { FEATURE, WORKFLOW, count, isNew, landed, rules } from "../scripts/history-addresses.mjs";
+import { FEATURE, count, isNew, landed, rules, workflowText } from "../scripts/history-addresses.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail.replaceAll("\n", "\n     ")}`); } };
 
 // ---- the form is the workflow's, read where it stands (one fact, one place) ----
 const here = fileURLToPath(new URL("..", import.meta.url));
-const real = rules(here);
+const real = rules();
 ok(real !== null && ["a@users.noreply.github.com", "12345+a-b@users.noreply.github.com", "bot[bot]@users.noreply.github.com", "NOREPLY@GITHUB.COM", "noreply@anthropic.com"].every(real.noReply)
   && ["a@example.invalid", "a@users.noreply.github.com.example.invalid", "x@noreply.github.com"].every(a => !real.noReply(a)), "the core's own personal-terms.yml is read: an account's no-reply address with or without an id, a bot's, GitHub's and the agent tool's pass, other addresses do not");
 
@@ -34,8 +34,6 @@ try {
     return git(cwd, "rev-parse", "HEAD");
   };
   git(project, "init", "-q", "-b", "main");
-  fs.mkdirSync(path.join(project, path.dirname(WORKFLOW)), { recursive: true });
-  fs.copyFileSync(path.join(here, WORKFLOW), path.join(project, WORKFLOW));
   git(core, "init", "-q");
   // (the core before the check: no note; with its note but not yet the report; with the report's script)
   const before = commit(core, "README.md", "a@users.noreply.github.com");
@@ -70,15 +68,11 @@ try {
   commit(project, "h", "someone@example.invalid");
   r = run("--since", before, "--fetched", bare);
   ok(/^1 commit already on the default branch carries an address/.test(r.stdout), "one commit is said in the singular", r.stdout);
-  // (no workflow to read the form from: nothing said, nothing failed)
-  const wf = path.join(project, WORKFLOW);
-  fs.rmSync(wf);
-  ok(rules(project) === null && run("--since", before, "--fetched", bare).stdout === "", "a project without the workflow says nothing");
-  fs.writeFileSync(wf, "form='('\nallowed='noreply@github.com'\n");
-  ok(rules(project) === null, "a form that is no pattern is not read");
-  fs.writeFileSync(wf, "name: x\n");
-  ok(rules(project) === null, "a workflow with no form or list is not read");
-  git(project, "checkout", "-q", "--", WORKFLOW);
+  // (no workflow text to read the form from: nothing counted, nothing failed)
+  ok(rules(null) === null && count("HEAD", project, rules(null) ?? {}) === 0, "where the workflow is not read, nothing is counted");
+  ok(rules("form='('\nallowed='noreply@github.com'\n") === null, "a form that is no pattern is not read");
+  ok(rules("name: x\n") === null, "a workflow with no form or list is not read");
+  ok(workflowText() !== null && rules(workflowText()) !== null, "the core's workflow, read beside the script, holds both");
   // (what a sync branch adds is not what already stands)
   git(project, "checkout", "-q", "-b", "sync");
   commit(project, "i", "someone@example.invalid");

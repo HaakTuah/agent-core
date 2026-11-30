@@ -3,8 +3,9 @@
 // (personal-terms.yml, its step "own commits"), and history is not rewritten, so what stood before is told, as a number, to
 // whoever reads the sync that brings the check: never an address or a commit, a number alone, which a public pull
 // request's description may hold. It reports and fails nothing (core-changes/projects.md of the core, "Nothing locks a
-// project"). The form of an address is the workflow's, read from its text where this runs (one fact, one place), so a
-// project is counted by the check it runs; where the workflow is not there, or its text is not read, it says nothing.
+// project"). The form of an address is the core's workflow's (the one a project's own `personal-terms.yml` calls), read
+// from its text in the core, or in the copy a project holds, beside this script (one fact, one place), so a project is
+// counted by the check it runs; where that text is not read, it says nothing.
 // The count is a lower bound: it leaves out a commit GitHub made as the workflow does, but without a signature's check.
 // Git, Node's own modules and the one reader of files (own-read.mjs).
 //
@@ -13,12 +14,12 @@
 //                                                                             the core, read from the bare repository <dir>
 //                                                                             (the sync's report), else nothing
 import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { ownText } from "./own-read.mjs";
+import { coreText } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { started } from "./started.mjs";
 
-// The workflow that holds the form of an address and the addresses allowed, and GitHub's own, whose commits it excepts.
+// The core's workflow that holds the form of an address and the addresses allowed, and GitHub's own, whose commits it
+// excepts.
 export const WORKFLOW = ".github/workflows/personal-terms.yml";
 export const GITHUB = "noreply@github.com";
 // This report's own script; where the core's copy at the old pin holds it, the count has been said already (the check's
@@ -26,10 +27,10 @@ export const GITHUB = "noreply@github.com";
 export const FEATURE = "scripts/history-addresses.mjs";
 
 // The form of an account's no-reply address (case ignored) and the other addresses allowed, as the workflow's `form=` and
-// `allowed=` write them (grep -E and -F), read from the workflow in the project at `cwd`; null where it is not there or
-// does not hold both.
-export function rules(cwd = process.cwd()) {
-  const text = ownText(path.join(cwd, WORKFLOW), { root: cwd });
+// `allowed=` write them (grep -E and -F), read from the text of the core's workflow, the copy's beside this script; null
+// where that is not read or does not hold both.
+export const workflowText = () => { try { return coreText(WORKFLOW); } catch { return null; } };
+export function rules(text = workflowText()) {
   if (text === null) return null;
   const form = /^\s*form='([^'\n]+)'\s*$/mu.exec(text)?.[1], allowed = /^\s*allowed='([^']+)'\s*$/mu.exec(text)?.[1];
   if (!form || !allowed) return null;
@@ -42,7 +43,7 @@ export function rules(cwd = process.cwd()) {
 // How many commits of `rev` carry, in their author line or committer line, an address that is no no-reply one by
 // `noReply` (rules, above). A commit GitHub made (its committer GitHub, at GitHub's own address) is left out: its author
 // line is the profile address GitHub writes, which rule 11 excepts.
-export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules(cwd) ?? {}) {
+export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules() ?? {}) {
   if (!noReply) return 0;
   const log = execFileSync("git", ["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
   let n = 0;
