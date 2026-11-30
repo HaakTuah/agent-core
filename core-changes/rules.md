@@ -178,5 +178,5 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   only on the owner's yes to the list of them, quoted in the pull request that moves it (floor rule 3), and goes out
   with the change to what sessions read once #692's point 13 finds it ahead. It does not mean a rule binds less where it
   is read later. Reason: on 30 November 2026 the measure found 3.5 KB of the file's 10.3 KB candidates, every one a line
-  no task, or only one case, can break. Held by `tests/floor-start-test.mjs`, which fails a line no record measures;
+  no task, or only one case, can break. Held by `tests/start-measured-test.mjs`, which fails a line no record measures;
   that a line leaves only on the owner's yes, by `scripts/pr-description.mjs`.
