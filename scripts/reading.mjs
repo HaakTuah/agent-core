@@ -352,13 +352,29 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
 }
 
+// The `@path` lines of a text that Claude Code follows: none inside a fenced code block or an HTML comment, which it
+// skips (a decoy there must not mark a file loaded that Claude does not load).
+function liveImports(text) {
+  const found = []; let fence = null, comment = false;
+  for (const line of text.split(/\r\n|\r|\n/u)) {
+    if (comment) { if (line.includes("-->")) comment = false; continue; }
+    const f = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence) { if (f && f[0] === fence[0] && f.length >= fence.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""))) fence = null; continue; }
+    if (f) { fence = f; continue; }
+    if (/^\s*<!--/u.test(line)) { comment = !line.includes("-->"); continue; }
+    const m = /^@(\S+)\s*$/u.exec(line);
+    if (m) found.push(m[1]);
+  }
+  return found;
+}
+
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
 // through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
 export function importedBy(read, entry, base = "") {
   const seen = new Set(), walkFrom = f => {
     const text = read(f); if (text === null) return;
-    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) {
-      const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1]));
+    for (const m of liveImports(text)) {
+      const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m));
       if (g.startsWith("..") || seen.has(g)) continue;
       seen.add(g); walkFrom(g);
     }
