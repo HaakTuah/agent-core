@@ -207,7 +207,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
 {
   const dir = project("faults"), id = "faults";
   const t = TOOLS["Claude Code"];
-  const raw = (h, text, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: dir, ...more } });
+  const raw = (h, text, more = {}) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: text, encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir, ...more } });
   const run = (h, input, more) => raw(h, JSON.stringify(input), more);
   const stop = (active = false, more = {}) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active }, more);
   const commit = command => run(t.commit, { session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command } });
@@ -233,6 +233,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
+  if (process.platform !== "win32") {
+    // (a pipe in the terms file's place never holds the hook: it is no file, so it is refused once, saying so)
+    fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+    execFileSync("mkfifo", [path.join(home, "agent-core", "personal-terms")]);
+    r = commit("git commit --allow-empty -m 'piped'");
+    ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
+    fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  }
   run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
   quick("No row names the quick check.\n");
   r = stop();

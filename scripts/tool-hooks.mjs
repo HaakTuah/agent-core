@@ -263,8 +263,12 @@ const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-c
 export function termsOf(text) {
   return String(text ?? "").split("\n").map(t => t.replace(/\r$/u, "").trim().toLowerCase()).filter(Boolean);
 }
+// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook)
 function readTerms() {
-  try { return termsOf(fs.readFileSync(TERMS(), "utf8")); } catch (e) { return e.code === "ENOENT" ? [] : null; }
+  try {
+    const s = fs.statSync(TERMS());
+    return s.isFile() && s.size <= 1024 * 1024 ? termsOf(fs.readFileSync(TERMS(), "utf8")) : null;
+  } catch (e) { return e.code === "ENOENT" ? [] : null; }
 }
 
 // What a piece of text holds that may not be committed: the kind of secret, or "a personal term", or null. As
