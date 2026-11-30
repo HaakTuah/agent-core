@@ -92,7 +92,7 @@ update       -     -         -              -             -          -
 Sent back by the host's checks: 27 of the 30 pull requests read (76 heads failed of 80 checked).
 ````
 
-The rules the findings named twice, the names they gave that no rule stands under, and the pull requests listed by their rounds, each with its pull requests, are left out here; the script lists them.
+The rules the findings named twice and the names they gave that no rule stands under, each with its pull requests, and the pull requests listed by their rounds are left out here; the script lists them.
 
 ## What a merged pull request cost
 
