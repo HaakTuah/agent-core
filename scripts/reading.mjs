@@ -46,7 +46,8 @@ export const textOf = body => (typeof body === "string" ? body : "");
 // shared files, a tool's part) or when (a kind of task, a topic of the floor).
 export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes"];
 // Of those, the folder of the core's own rules for one kind of change, read in the core's own repository alone: a
-// project's session is never called to them (#1202), and its copy carries none (.gitattributes; #692, point 2).
+// project's copy carries them as the core's text until none holds a line a project reads, and a project's session is
+// never called to them (#1202; #692, point 2).
 export const HERE = "core-changes";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
 export const MODULES = ["roles/shared", "tasks", "tools"];
@@ -71,12 +72,12 @@ export function opening(text) {
 }
 
 // When a file says it is read: { start, kinds, paths, tools, others (every tool but these), roles, core (read in the
-// core alone, its opening "Read in the core") }, or null where its opening paragraph does not begin "Read".
+// core alone, its opening "Read in the core by") }, or null where its opening paragraph does not begin "Read".
 export function whenOf(text) {
   const said = opening(text);
   if (!/^Read\b/u.test(said)) return null;
   return { start: /\bat (?:the|its) start\b/u.test(said), kinds: clause(said, "the kinds?"), paths: clause(said, "the paths?"),
-    tools: clause(said, "the tools?"), others: clause(said, "every tool but"), roles: clause(said, "the roles?"), core: /^Read in the core\b/u.test(said) };
+    tools: clause(said, "the tools?"), others: clause(said, "every tool but"), roles: clause(said, "the roles?"), core: /^Read in the core by\b/u.test(said) };
 }
 
 // The files a role's file names after a lead ("Reads at its start:"), up to the first stop or semicolon.
@@ -364,8 +365,8 @@ function moduleFaults(f, w, named) {
   if (w.start && !named && !tool) found.push(`${f} says it is read at the start, and no role's file names it. Mend: name it on the line "${START}" of each role that reads it then (roles/), or say when a task calls for it`);
   // where a file stands says whom it is for (core-changes/rules.md, "Where a file stands says whom it is for"): the core's own folder holds what the core alone reads, and no other what it alone reads
   const own = f.startsWith(`${HERE}/`);
-  if (own && !w.core) found.push(`${f} stands in ${HERE}/, which holds what the core alone reads and no copy carries, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
-  if (!own && w.core) found.push(`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it, which no copy carries; or, where a project reads it too, say when without "in the core"`);
+  if (own && !w.core) found.push(`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
+  if (!own && w.core) found.push(`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
 export function faults(lib, exists) {

@@ -5,9 +5,7 @@
 # out, and core.yml and scripts/copy-tree.mjs compare a copy with the core without it. Both read these lines, each
 # spelled exactly so and named in both: another folder kept here needs both changed first, or every project's check of
 # its copy fails. The dated reports, and the record of the owner's word behind the archive (#252); the core's own
-# tests, which no project runs (#527); the core's own rules for one kind of change, which no project's session is
-# called to (#1202; #692, point 2).
+# tests, which no project runs (#527).
 /reports export-ignore
 /words export-ignore
 /tests export-ignore
-/core-changes export-ignore

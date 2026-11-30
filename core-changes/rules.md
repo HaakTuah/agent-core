@@ -106,13 +106,13 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
   the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
   (`setup/`: how a project takes the core in and keeps in step with it, and how the machine its agents run on is set
-  up); and what the core alone reads, which no copy carries (`core-changes/`, which `.gitattributes` keeps out of the
-  copy as it keeps `reports/`, `words/` and `tests/`). Whoever adds a rule file to the core, or moves one, puts it in
-  the place of those who read it, and a file of `core-changes/` opens "Read in the core", as no file of the first place
-  does. The one condition that changes it: a file that holds lines for two of the places stands where it does until
-  #692's point 5 splits it. It does not mean that a file of the first place names no file of `core-changes/`: it names
+  up); and what the core alone reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
+  the place of those who read it, and a file of `core-changes/` opens "Read in the core by", as no file of the first
+  place does. The one condition that changes it: a file that holds lines for two of the places stands where it does
+  until #692's point 5 splits it, and until no file of `core-changes/` holds a line a project reads, the copy carries
+  the folder as the core's text; once none does, `.gitattributes` keeps it out of the copy as it keeps `reports/`,
+  `words/` and `tests/`. It does not mean that a file of the first place names no file of `core-changes/`: it names
   it as the core's, read in the core's own repository; nor that a record, a script or a template moves. Reason: on 28
-  November 2026 a project's copy carried 67.7 KB of rules for the core alone, which no session there is called to, and
-  where a file stood told no reader whether it was for them. Held by `scripts/reading.mjs --check`, which fails a file
-  whose folder and opening disagree, and by `tests/copy-tree-test.mjs`, which holds `.gitattributes`, `core.yml` and
-  `scripts/copy-tree.mjs` to the same folders kept out, in part.
+  November 2026 #692's measure found lines for the core alone inside modules every project takes (`tasks/tools.md`,
+  `tasks/ways.md`, `tasks/cleaning.md` among them), and where a file stood told no reader whether it was for them.
+  Held, in part, by `scripts/reading.mjs --check`, which fails a file whose folder and opening disagree.

@@ -22,8 +22,9 @@ const each = [
   [{ "roles/planner.md": "# P\n\nRead at its start by the role `planner`.\n" }, /roles\/planner\.md names no file its role reads at its start\. Mend:/],
   [{ "roles/planner.md": `# P\n\nRead at its start by the role \`planner\`.\n\n**${START}** \`tasks/gone.md\`.\n` }, /roles\/planner\.md names tasks\/gone\.md, which is no file of the core\. Mend:/],
   [{ "roles/planner.md": `# P\n\nRead at its start by the role \`planner\`.\n\n**${START}** \`${FLOOR}\`, \`roles/shared/git.md\`.\n` }, /which every role reads whatever its file names\. Mend: take it out/],
-  [{ "roles/The Planner.md": `# P\n\nRead at its start by the role \`The Planner\`.\n\n**${START}** \`roles/shared/git.md\`.\n` }, /its name is no word a session can give as its role\. Mend:/],  // where a file stands says whom it is for (#692, point 2): the core's own folder, and every other, by the opening
-  [{ "core-changes/new.md": "# N\n\nRead by whoever builds a release: the kind `trial`.\n" }, /core-changes\/new\.md stands in core-changes\/, which holds what the core alone reads and no copy carries, and its opening does not say it is read in the core alone\. Mend:/],
+  [{ "roles/The Planner.md": `# P\n\nRead at its start by the role \`The Planner\`.\n\n**${START}** \`roles/shared/git.md\`.\n` }, /its name is no word a session can give as its role\. Mend:/],
+  // where a file stands says whom it is for (#692, point 2): the core's own folder, and every other, by the opening
+  [{ "core-changes/new.md": "# N\n\nRead by whoever builds a release: the kind `trial`.\n" }, /core-changes\/new\.md stands in core-changes\/, which holds what the core alone reads, and its opening does not say it is read in the core alone\. Mend:/],
   [{ "tasks/new.md": "# N\n\nRead in the core by whoever builds a release: the kind `trial`.\n" }, /tasks\/new\.md says it is read in the core alone, and stands where every project reads it\. Mend: move it to core-changes\//],
 ];
 ok(eq(fault({ "core-changes/new.md": "# N\n\nRead in the core by whoever builds a release: the kind `trial`.\n", "tasks/new.md": "# N\n\nRead by whoever reads the core's text: the kind `trial`.\n" }), []),
