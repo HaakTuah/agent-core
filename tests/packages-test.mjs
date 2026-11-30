@@ -178,9 +178,9 @@ const plainEnv = { ...env };
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "^2.1.3" } }, /marked as bundled, its folder and version field name ms at \^2\.1\.3/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "2.1.3+b" } }, /marked as bundled, its folder and version field name ms at 2\.1\.3\+b/u],
     [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: "02.1.3" } }, /marked as bundled, its folder and version field name ms at 02\.1\.3/u],
-    ...["2.1.3-01", "2.1.3-a..b", "2.1.3-.9", "2.1.3-a.", "9007199254740992.1.3", `2.1.3-x.${"a".repeat(250)}`].map(v => [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: v } }, /marked as bundled, its folder and version field name ms at /u]),
+    ...["2.1.3-01", "2.1.3-a..b", "2.1.3-.9", "2.1.3-a.", "9007199254740992.1.3", "2.9007199254740992.3", "2.1.3.9007199254740992", `2.1.3-${"a".repeat(251)}`, `2.1.3-x.${"a".repeat(250)}`, ["2.1.3"]].map(v => [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: v } }, /marked as bundled, its folder and version field name ms at /u]),
     // (and each strict form npm publishes is taken, then asked of the registry, which holds none of these)
-    ...["2.1.3-rc.0a.1", "9007199254740991.0.0", "2.1.3-1000000000000000", `2.1.3-${"a".repeat(240)}`].map(v => [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: v } }, /ms@\S+: the registry holds no such version/u]),
+    ...["2.1.3-rc.0a.1", "9007199254740991.0.0", "2.1.3-1000000000000000", `2.1.3-${"a".repeat(250)}`].map(v => [{ "node_modules/npm": bundler, "node_modules/npm/node_modules/ms": { ...inside, version: v } }, /ms@\S+: the registry holds no such version/u]),
   ];
   const bundleResults = await Promise.all(bundles.map(([lock]) => tooYoung(lock, {}, askNpm, now)));
   const twice = await tooYoung(held, { "node_modules/yaml": [{ version: "2.9.0" }, held["node_modules/yaml"]] }, async () => { throw new Error("asked"); }, now);
