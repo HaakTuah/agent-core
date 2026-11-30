@@ -7,6 +7,7 @@
 //   node tests/reading-size-reports-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { copied } from "../scripts/core-path-scratch.mjs";
 import { configProject } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -115,5 +116,16 @@ if (process.platform !== "win32") {
   write(CONFIG, config({ reports: ["reports/"] })); write("other.json", JSON.stringify({ listed: {} })); fs.rmSync(path.join(p, BASELINE), { force: true });
   fs.symlinkSync(path.join(p, "other.json"), path.join(p, BASELINE)); gitP("add", "-A");
   ok(fails(check()) && fails(check("--write-reports")) && fs.readFileSync(path.join(p, "other.json"), "utf8") === JSON.stringify({ listed: {} }), "a baseline that is a link is refused with its mend, and the file it leads to is left as it was", check().out);
+}
+// the core's own repository: a file in the folder a manifest at its root names is one of its own, so a report there is counted (#1475; core-itself-test.mjs)
+{
+  const own = configProject("reading-size-own", { core: true });
+  own.write("scripts/core-path.mjs", "export {};\n"); // (the script the core's own repository alone tracks at its root)
+  own.write("core-manifest.md", copied("lib/"));
+  own.write("lib/big.md", text(3000));
+  own.write(CONFIG, JSON.stringify({ each: 1024, read: {}, total: 1024, split: MARK, reports: ["lib/"] }));
+  own.gitP("add", "-A");
+  const o = own.run("reading-size.mjs", CONFIG);
+  ok(/lib\/big\.md/u.test(o.out), "a report in the folder a manifest at the core's own root names is counted as one of the repository's own", o.out.slice(0, 600));
 }
 done("the reading-size check's mark on a report");
