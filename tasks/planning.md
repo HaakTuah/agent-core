@@ -6,7 +6,8 @@ file*, changes their order, names a milestone or starts builders on them, as the
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
   document of a new project, or of a feature to be built across milestones, the session that writes the *progress
   file* turns it into the queue in these steps, in order:
-  1. the *purpose page*, drawn from the outline: who uses it, what it does and what it is not;
+  1. the *purpose page*, drawn from the outline: who uses it, what it does and what it is not; a feature's page stands
+     beside the project's, its path given to the check (`--page`);
   2. on that page, what is not known: the outline's open questions, its contradictions and its riskiest guesses; the
      questions go to the owner once, in one batch ("Questions before a larger feature", `tasks/done-when.md`), and each
      of the rest is taken as a reading and said there;
@@ -30,8 +31,8 @@ file*, changes their order, names a milestone or starts builders on them, as the
   what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
   the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
   and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a milestone it
-  lists names no issue, the *progress file* holds a milestone that page does not list or more than one, or a task of
-  the first milestone has no "Done when" lines in their form; the design check's reading, by its brief.
+  lists names no issue, the *progress file* holds the heading of no milestone that page lists or of more than one, or
+  a task of the first milestone has no "Done when" lines in their form; the design check's reading, by its brief.
 - **Milestones, named in order.** By default whoever writes the *progress file* (the orchestrator or the design session)
   names the project's milestones, each an issue of its own that says the state the owner can use and try there and what
   is judged there, and shows them in the file in order, each as a heading that begins "Milestone" and names its issue,
