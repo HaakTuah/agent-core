@@ -15,10 +15,10 @@ import { OWNER } from "./scratch-setup.mjs";
 // A file's text at a ref of the origin, or null.
 export const show = (dir, ref, file) => originGit(dir, "show", "--no-textconv", "--end-of-options", `${ref}:${file}`);
 
-// The files a ref of the origin changes against main as the case set it.
-export function changed(dir, ref) {
+// The files a ref of the origin changes against main as the case set it, or against `from`, a commit of the origin.
+export function changed(dir, ref, from = base(dir)) {
   // (-z, so a name git would quote, one with a character past ASCII, comes back as it is)
-  return String(originGit(dir, "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--end-of-options", base(dir), ref) ?? "").split("\0").filter(Boolean);
+  return String(originGit(dir, "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--end-of-options", from, ref) ?? "").split("\0").filter(Boolean);
 }
 
 // The lines a ref of the origin adds to a file against main as the case set it, each without its "+"; null where git

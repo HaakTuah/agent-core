@@ -96,7 +96,7 @@ const typeArg = readCsharp("using Alias = Game.Rules.Box<global::System.String>;
 ok(same(typeArg.usings.map(u => u.target), ["Game.Rules.Box"]), "C#: a global:: inside the target's type arguments leaves the target named; one that qualifies the target names nothing", JSON.stringify(typeArg.usings));
 const manyLines = readCsharp(`/*${"\n".repeat(190000)}*/ class C { void M() { } }\n`);
 ok(manyLines.functions?.length === 1 && manyLines.comments.length === 190001, "C#: a comment of 190,000 short lines is read whole, its lines passed one at a time", JSON.stringify({ functions: manyLines.functions?.length, comments: manyLines.comments.length }));
-const csBroken = readCsharp("using A.B;\nnamespace N;\nclass Kept { }\nclass Lost { void M() { return x is [.., 1]; } }\n");
+const csBroken = readCsharp("using A.B;\nnamespace N;\nclass Kept { }\nclass Lost { void M() { return x is ; } }\n");
 ok(csBroken.functions === null && same(csBroken.usings.map(u => u.target), ["A.B"]) && same(csBroken.namespaces, ["N"]) && csBroken.types.includes("N.Kept"),
   "C#: a file the grammar cannot read whole has no functions told, and its usings and declarations are those the grammar read whole", JSON.stringify(csBroken));
 const idx = csharpIndex([["src/Rules/Dice.cs", readCsharp("namespace Game.Rules;\npublic static class Dice { }\n")], ["src/Rules/Deck.cs", readCsharp("namespace Game.Rules { class Deck { } }\n")]]);
@@ -389,7 +389,7 @@ const misread = String.raw`class Q {
 `;
 ok(same(shown(readCsharp(misread).functions), ["A:2:4:0:1", "B:6:3:1:2", "C:9:3:1:1", "D:12:3:0:2", "operator:15:1:0:0", "E:16:3:0:0", "F:19:3:0:1", "G:22:3:1:2"]),
   "C#: what the lexer misread is read as the definition says", shown(readCsharp(misread).functions));
-// C# 14's extension blocks, which the grammar predates: no function themselves, their members read; the generic form too.
+// C# 14's extension blocks: no function themselves, their members read; the generic form too.
 const extension = "static class P\n{\n    extension<T>(IEnumerable<T> s) where T : class\n    {\n        public static int X { get { return 1; } }\n        public int Y() { if (a) { } return 2; }\n    }\n    extension(char c)\n    {\n        public bool Z(int n) { return n > 0 && c != 'x'; }\n    }\n}\n";
 ok(same(shown(readCsharp(extension).functions), ["get:5:1:0:0", "Y:6:1:1:1", "Z:10:1:0:1"]), "C#: an extension block of C# 14 is no function, and its members are read", shown(readCsharp(extension).functions));
 // What stands outside a function's body is read where the function stands, as the lexer read it: a lambda passed to
@@ -397,11 +397,12 @@ ok(same(shown(readCsharp(extension).functions), ["get:5:1:0:0", "Y:6:1:1:1", "Z:
 // function around the local function.
 const outside = "class C {\n  public C() : this(() => {\n    if (a) { if (b) {} }\n  }) {}\n  void L() { int F(int x = a ? 1 : 2) { return x; } }\n}\n";
 ok(same(shown(readCsharp(outside).functions), ["(anonymous):2:3:2:2", "C:4:1:0:0", "L:5:1:0:1", "F:5:1:0:0"]), "C#: a lambda in a constructor's initializer is a function, and what stands outside a body counts where its function stands", shown(readCsharp(outside).functions));
-// A file the grammar cannot read whole has no functions told: a method that holds C# 14's null-conditional assignment
-// (a?.b += 1), which the grammar installed predates, reads as no method at all, so the file is lost, counted and said
+// A file the grammar cannot read whole has no functions told: a method that holds a statement the grammar cannot read
+// (here one cut short, which no grammar reads; C# newer than the grammar fails the same way, as C# 14's null-conditional
+// assignment did before 0.24.0), reads as no method at all, so the file is lost, counted and said
 // (shape.mjs), where measuring what the grammar read would have passed a long function in silence (#605's fallback
 // review).
-const newer = `class A\n{\n    void Long()\n    {\n${"        x++;\n".repeat(100)}        a?.b += 1;\n    }\n}\n`;
+const newer = `class A\n{\n    void Long()\n    {\n${"        x++;\n".repeat(100)}        a?.b += ;\n    }\n}\n`;
 ok(readCsharp(newer).functions === null, "C#: a file the grammar cannot read whole has no functions told, so that the check counts it and says so");
 // (and one past the largest a reader gives its grammar, lost unread: its tree's memory is what a generated file costs)
 const sized = n => `class A { int[] W = { ${Array.from({ length: n }, (_, k) => k).join(", ")} }; void M() { } }\n`;
@@ -416,9 +417,25 @@ ok(csNodes(MOST_NODES / 3 + 100).length <= LARGEST.csharp && readCsharp(csNodes(
 let failedAs = null;
 try { inParser(new URL("../scripts/csharp-tree.mjs", import.meta.url).href, "no such reader", "class A { }"); } catch (e) { failedAs = e instanceof ParserFailed ? e.kind : String(e); }
 ok(failedAs === "read" && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, and the next call gets its own answer", failedAs);
+// A file that aborts the parser's WebAssembly (grammar 0.24.0 on many `extension<`) is lost, and the thread that can no
+// longer read goes, so that the files read after it are read (the fallback reviewer's finding on #1753).
+const aborting = readCsharp("extension<".repeat(17000));
+ok(aborting.functions === null && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions ?? []), ["M:1:1:1:1"]), "C#: a file that aborts the parser is lost, and the next file is read with a parser started again", JSON.stringify(aborting.functions));
 // A type named extension: its constructor `extension() { }` is read as a constructor, never as an extension block's
 // header (Codex's finding on #605).
 ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions), ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions));
+// A member whose type is named extension, which the grammar reads as the keyword of a block it cannot make: read as the
+// word it is, so that the file is not lost; a method named extension too.
+const members = "class A\n{\n    extension e;\n    extension<int> g;\n    extension[] a;\n    extension? n;\n    extension P { get; set; }\n    extension Make() { return null; }\n    void extension(int x) { }\n}\n";
+const attributed = "static class P\n{\n    [A] extension(int x) { public int D() { return x; } }\n}\n";
+// (and an extension block with an error in it is lost, never read as a constructor and its members as local functions:
+// #1753's reviews)
+const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        public int D() { if (x > 0) { return 1; } return x; };\n        public int E() { return 2; }\n    }\n}\n",
+  "static class P { extension(int x = 1) { public void D() { } } }\n", "static class E { extension(int x) { System.Console.WriteLine(); } }\n", "static class P { extension<T>(T x) where T : { public void D() { } } }\n",
+  "static class P { extension /* c */ (int x = 1) { public void D() { } } }\n", "static class P { extension // c\n<T> /**/ (T x = 1) { public void D() { } } }\n"];
+ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
+  && blockErrors.every(src => readCsharp(src).functions === null),
+  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(readCsharp(members).functions), ...blockErrors.map(src => readCsharp(src).functions)]));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
 const kin = "class extension\n{\n    class extension\n    {\n        extension(int x) { }\n    }\n    extension(int y) { }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\nclass extension\n{\n    extension() { }\n}\n";
@@ -440,13 +457,15 @@ readCsharp(`${"#".repeat(400000)}\n`);
 readCsharp(`${"using A = B<".repeat(40000)}\n`);
 csharpPackages({ "x.csproj": "<PackageReference Include=\"a\" ".repeat(100000) });
 ok(Date.now() - started < 5000, `a line of #, aliases that never close and references that never close are read in time linear in their length (${Date.now() - started} ms)`);
-// (the parser's walk: blocks and ifs nested twenty thousand deep, a text of headers of C# 14's extension blocks that
-// never end, and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
+// (the parser's walk: blocks and ifs nested twenty thousand deep, a text of keywords of C# 14's extension blocks that
+// never end or that comments follow, each written anew where the grammar misread it (csharp-text.mjs), and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
 // length; #605's fallback review)
 const walked = Date.now();
 const deepIfs = readCsharp(`class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`).functions?.[0];
 readCsharp(`class A { void M() {${"{".repeat(40000)}${"}".repeat(40000)}} }`);
 readCsharp(`class A {${"x; extension(".repeat(5000)}}`);
+readCsharp(`class A {${"x; extension /*".repeat(12000)}}`);
+readCsharp(`class A {${"x; extension //".repeat(12000)}}`);
 readCsharp(`class A { int x = extension ${"+ a ".repeat(40000)}; }`);
 readCsharp(`class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`);
 ok(deepIfs?.depth === 20000 && deepIfs.branches === 20000 && Date.now() - walked < 5000, `C#: code nested twenty thousand deep, headers that never end and the left ends of long chains are read on the parser in time linear in their length (${Date.now() - walked} ms)`, JSON.stringify(deepIfs));

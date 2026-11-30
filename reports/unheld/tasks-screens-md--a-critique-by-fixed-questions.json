@@ -2,5 +2,6 @@
   "rule": "tasks/screens.md: A critique by fixed questions",
   "mark": "check",
   "by": "project",
-  "why": "a PR that changes a screen with no \"Critique:\" comment on its head is read exactly: a project's, beside its *screen checks*"
+  "why": "a critique missing on a pull request that changes a screen is read exactly once its comment has a fixed opening, which the rule does not give it: today it posts its answers in any words, so the check waits on its form",
+  "form": "\"the critique posts its answers in one comment on the pull request that opens `Critique:` and gives each fixed question with its answer\", which a project's check beside its *screen checks* reads exactly, failing a pull request marked ready whose screen checks' run lists a screen it changes while no comment on it opens `Critique:`, in part: that its critic wrote none of the change and was given nothing from the builder stays a reading; it changes what the rule asks (a fixed opening, where today the answers are posted in any words), so it goes to the owner (#1118, point 2)"
 }

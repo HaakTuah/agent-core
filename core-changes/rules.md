@@ -97,11 +97,25 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
 - **Rules are written for any project.** The projects that take the core differ in what they build (a game, a program
   people rely on at work), where they are built (the cloud, the owner's own computer), who can read them (anyone, the
   owner alone) and how they release (every merge, a tagged build). A rule reads true in each, what differs is a slot,
-  and what holds for one kind alone goes in a module of its own. `scripts/general.mjs` fails a word in the floor or the
+  and what holds for one kind alone goes in a module of its own once its lines earn one ("A fact earns a module of its
+  own by the measure"). `scripts/general.mjs` fails a word in the floor or the
   modules that fits only some (`scripts/general.json`); a word a project finds untrue for it joins that list in the PR
   that rewords it. The owner is never "he" or "his" in new text: the same check reads each line a PR adds under
   `archive/` and `reports/` for a gendered pronoun, a line quoted with `>` (the owner's own words) and a record moved
   word for word aside, while the older records stay as they were.
+- **A fact earns a module of its own by the measure** (#692, point 3). By default a line that holds for one fact about
+  a project alone (a private repository, a host other than GitHub, an agent tool) or one kind of project (a product
+  that is sold) stands in the module whose task it serves, beside the lines that hold everywhere. The one condition that
+  changes it: the measure of what a session reads (`scripts/applies.mjs`, #692's point 1), taken again, names a fact
+  or kind with no file of its own whose lines elsewhere come to 4 KB or more as earning one. Then whoever took the
+  measure files it, and the builder of its line gathers those lines into a module of their own, read where the fact is
+  read to be so ("What can be read is never asked or declared"), as `tasks/hosts.md` is for the host, never by a
+  setting a project gives. It does not mean a module for a line or two, nor that a module that stands goes when its
+  fact falls under the mark, nor that a game's rule moves by it ("A rule of a game's kind moves to the core once a
+  second game needs it"). Reason: on 28 November 2026 the measure found a private repository's lines at 1.4 KB in two
+  files and a sold product's at 0.2 KB in one, while every file opened is a cost of its own. Held by `scripts/applies.mjs`,
+  which names each fact or kind past the mark when the measure is taken, and its test; that the module is made and
+  read where its fact is, by the review guidelines ("A rule file changed").
 - **Where a file stands says whom it is for** (#692, point 2). By default each rule file of the core stands in one of
   three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
   the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
