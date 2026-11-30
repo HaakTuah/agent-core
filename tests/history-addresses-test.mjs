@@ -37,7 +37,7 @@ try {
   // (the core before the check: no note; after it: the note)
   const before = commit(core, "README.md", "a@users.noreply.github.com");
   const after = commit(core, NOTE, "a@users.noreply.github.com");
-  git(root, "clone", "-q", "--bare", core, bare);
+  execFileSync("git", ["clone", "-q", "--bare", "--", `file://${core}`, bare], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: "utf8" });
   ok(run().status === 0 && run().stdout === "", "a project with no commit yet says nothing and fails nothing");
