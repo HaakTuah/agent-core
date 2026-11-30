@@ -7,6 +7,7 @@
 // from its text in the core, or in the copy a project holds, beside this script (one fact, one place), so a project is
 // counted by the check it runs; where that text is not read, it says nothing.
 // The count is a lower bound: it leaves out a commit GitHub made as the workflow does, but without a signature's check.
+// In a shallow clone, which holds a part of the history, the count is said not made, with the mend of shallow.mjs (#1027).
 // Git, Node's own modules and the one reader of files (own-read.mjs).
 //
 //   node core/scripts/history-addresses.mjs                                   from a project's root: the count, of the commits its main holds
@@ -15,7 +16,8 @@
 //                                                                             (the sync's report), else nothing
 import { execFileSync } from "node:child_process";
 import { coreText } from "./own-read.mjs";
-import { inBare } from "./releases.mjs";
+import { inBare, plainEnv } from "./releases.mjs";
+import { shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
 
 // The core's workflow that holds the form of an address and the addresses allowed, and GitHub's own, whose commits it
@@ -45,7 +47,7 @@ export function rules(text = workflowText()) {
 // line is the profile address GitHub writes, which rule 11 excepts.
 export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules() ?? {}) {
   if (!noReply) return 0;
-  const log = execFileSync("git", ["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const log = execFileSync("git", ["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, env: plainEnv(), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
   let n = 0;
   for (const line of log.split("\n")) {
     if (!line) continue;
@@ -77,8 +79,10 @@ export function main(args) {
   const at = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
   if (args.includes("--since") && isNew(at("--since"), at("--fetched")) !== true) return 0;
   const main = landed(), found = rules();
-  let n;
-  try { n = main && found ? count(main, process.cwd(), found) : 0; } catch { return 0; }
+  let n, gap = null;
+  try { gap = main && found ? shallowGap(null, process.cwd()) : null; n = main && found && !gap ? count(main, process.cwd(), found) : 0; } catch { return 0; }
+  // (a shallow clone holds a part of the history, and a count from it would be told as the whole count, once: said not made)
+  if (gap) console.log(`The commits the default branch already holds under an address that is no no-reply one (floor rule 11) could not be counted: ${gap.replace(/ the command again$/u, " node core/scripts/history-addresses.mjs from the project's root")}.`);
   if (n) console.log(`${n} ${n === 1 ? "commit" : "commits"} already on the default branch ${n === 1 ? "carries" : "carry"} an address in the author or committer line that is no no-reply one (floor rule 11): ${n === 1 ? "it is" : "they are"} left as ${n === 1 ? "it stands" : "they stand"}, since history is not rewritten, and the personal-terms check fails the new commits of a pull request only.`);
   return 0;
 }

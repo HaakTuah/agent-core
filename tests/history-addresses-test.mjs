@@ -73,6 +73,11 @@ try {
   ok(rules("form='('\nallowed='noreply@github.com'\n") === null, "a form that is no pattern is not read");
   ok(rules("name: x\n") === null, "a workflow with no form or list is not read");
   ok(workflowText() !== null && rules(workflowText()) !== null, "the core's workflow, read beside the script, holds both");
+  // (a shallow clone holds a part of the history: the count is said not made, with its mend, never a part told as the whole)
+  const shallow = path.join(root, "shallow");
+  execFileSync("git", ["clone", "-q", "--depth", "1", "--", `file://${project}`, shallow], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const cut = spawnSync(process.execPath, [script], { cwd: shallow, encoding: "utf8" });
+  ok(cut.status === 0 && /could not be counted: the clone is shallow/.test(cut.stdout) && /Mend: run git fetch --unshallow in this clone, then run node core\/scripts\/history-addresses\.mjs from the project's root\.$/m.test(cut.stdout) && !/\d+ commits? already/.test(cut.stdout) && !/example\.invalid|someone/.test(cut.stdout), "in a shallow clone the count is said not made, with its mend, and no number", cut.stdout);
   // (what a sync branch adds is not what already stands)
   git(project, "checkout", "-q", "-b", "sync");
   commit(project, "i", "someone@example.invalid");
