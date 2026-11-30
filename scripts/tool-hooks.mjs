@@ -73,7 +73,7 @@ const say = (code, text) => { if (text) (code ? process.stderr : process.stdout)
 // a diff is read. A clean filter the repository's config names still runs on a diff of the working tree, as the
 // session's own `git status` and `git add` run it: the hooks guard the session's own project, never a `.git` another
 // handed over.)
-const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
+const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
@@ -189,11 +189,19 @@ function diffLines(diff) {
   const out = [];
   let file = null, line = 0;
   for (const l of diff.split("\n")) {
-    if (l.startsWith("+++ ")) file = l.slice(4).replace(/^b\//u, "");
+    if (l.startsWith("+++ ")) file = unquoted(l.slice(4).replace(/\t$/u, "")).replace(/^b\//u, "");
     else if (l.startsWith("@@")) line = Number(/\+(\d+)/u.exec(l)?.[1] ?? 0);
     else if (l.startsWith("+")) out.push({ file, line: line++, text: l.slice(1) });
   }
   return out;
+}
+// A path as git writes it in a diff, its quotes and escapes undone where it has any (a tab or a quote in it, say), so a
+// term in it is found.
+function unquoted(name) {
+  if (!/^".*"$/su.test(name)) return name;
+  const esc = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
+  return name.slice(1, -1).replace(/(?:\\[0-7]{3})+|\\(.)/gu, (all, c) => c === undefined
+    ? Buffer.from(all.split("\\").slice(1).map(o => parseInt(o, 8))).toString("utf8") : esc[c] ?? c);
 }
 // The lines of each file git does not track yet, read whole, but a link, a large file or one that is not text, which
 // the pull request's checks read; null where one cannot be read.
@@ -306,12 +314,17 @@ function standing(root) {
   return hash(head, diff.status === 0 ? diff.stdout : `unread ${Date.now()}`, ...others);
 }
 
-// Whether what is checked out is the session's own work: a branch, tracking no remote but origin.
+// Whether what is checked out is the session's own work: a branch tracking no remote but origin, and no pull request's
+// head; or, tracking none, one its log shows was made here, not fetched (a fork's head fetched into a branch, say).
 function ownWork(root) {
   const head = git(root, ["symbolic-ref", "-q", "HEAD"]);
   if (head.status !== 0) return false;
-  const remote = git(root, ["config", "--get", `branch.${head.stdout.trim().replace(/^refs\/heads\//u, "")}.remote`]);
-  return remote.status !== 0 || ["origin", "."].includes(remote.stdout.trim());
+  const branch = head.stdout.trim().replace(/^refs\/heads\//u, ""), setting = key => git(root, ["config", "--get", `branch.${branch}.${key}`]);
+  if (/^refs\/pull\//u.test(setting("merge").stdout ?? "")) return false;
+  const remote = setting("remote");
+  if (remote.status === 0) return ["origin", "."].includes(remote.stdout.trim());
+  const first = (git(root, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`, "--"]).stdout ?? "").trim().split("\n").pop();
+  return Boolean(first) && !/^fetch\b|FETCH_HEAD|pull\//u.test(first);
 }
 
 function stop(input) {

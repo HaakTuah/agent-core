@@ -101,7 +101,17 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "checkout", "-q", "--detach");
   r = stop(true);
   ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a detached head, a fork's read as data say, the quick check is never run`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "fetch", "-q", dir, "main:fork-head"); // (a head fetched into a branch, as a fork's pull request is read)
+  git(dir, "checkout", "-q", "fork-head");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: on a branch a fetch made, a fork's head say, the quick check is never run either`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "checkout", "-q", "-b", "pr-head", "main");
+  git(dir, "config", "branch.pr-head.remote", "origin");
+  git(dir, "config", "branch.pr-head.merge", "refs/pull/7/head");
+  r = stop(true);
+  ok(r.status === 0 && /Not run/.test(r.stdout), `${tool}: nor on one tracking a pull request's head`, `${r.status} ${r.stdout} ${r.stderr}`);
   git(dir, "checkout", "-q", "main");
+  git(dir, "branch", "-q", "-D", "fork-head", "pr-head");
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   r = stop(true);
   ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
@@ -135,7 +145,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, `${tool}: the same commit without it goes through`, `${r.status} ${r.stderr}`);
   const term = ["Zeb", "ulon"].join("");
   fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
-  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n`);
+  const wide = ["Z", "\u00f8", "rbel"].join(""); // (a term git would write as octal escapes, quoting the path)
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n${wide}\n`);
   fs.writeFileSync(path.join(dir, "notes.md"), `# Notes\n\nWritten for ${term.toLowerCase()}.\n`);
   r = commit("git commit -am 'notes'");
   ok(r.status === 0, `${tool}: a file git does not track yet is not read, even by a commit of all`, `${r.status} ${r.stderr}`);
@@ -151,6 +162,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /a file whose path holds one too, not named here,:1 holds a GitHub token/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: a file whose path holds a term is not named`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", `for-${term}.md`);
   fs.rmSync(path.join(dir, `for-${term}.md`));
+  git(dir, "config", "core.quotePath", "true"); // (git's default: a letter outside ASCII written as octal escapes)
+  for (const [odd, named] of [[`for-${wide}.md`, false], ['say "so".md', true]]) {
+    fs.writeFileSync(path.join(dir, odd), `${key}\n`);
+    git(dir, "add", odd);
+    r = commit("git commit -m 'x'");
+    ok(r.status === 2 && (named ? r.stderr.includes(`${odd}:1 holds a GitHub token`) : /a file whose path holds one too, not named here,:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(wide) && !r.stderr.includes("\\303")), named ? `${tool}: a path git quotes is named as it is` : `${tool}: a path holding a term outside ASCII is not named either, escaped or not`, `${r.status} ${r.stderr}`);
+    git(dir, "rm", "-q", "--cached", odd);
+    fs.rmSync(path.join(dir, odd));
+  }
   r = commit("git commit -m 'x'", { GIT_AUTHOR_NAME: `${term} T` });
   ok(r.status === 2 && /as the author or committer holds a personal term/.test(r.stderr), `${tool}: and so is one in the name git will write, from wherever git takes it`, `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
