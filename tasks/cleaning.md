@@ -55,7 +55,7 @@ code is held to: `tasks/code-shape.md`.
   starts that reader, writes its answers as a report in the *audits*, named by its day, beside the
   last one's, and records the audit in the baseline (`core/scripts/dose.mjs --audited`), in one pull request.
   - **The brief:** it answers for the project's owner and for the cleaning lane: where the code resists change, what to clean up first, and what no check sees.
-  - **Thirteen questions, the same at every audit,** on this scale: 0, nothing found; 1, found, and it costs no work
+  - The same thirteen questions at every audit, on this scale: 0, nothing found; 1, found, and it costs no work
     yet; 2, it costs work today; 3, it stops a lane or makes work merge one change after another.
     1. Can what each system offers be said in a sentence, and do the others use only that?
     2. How many systems would each of the next three entries of the queue touch?
