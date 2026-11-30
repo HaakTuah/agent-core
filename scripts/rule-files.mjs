@@ -24,6 +24,8 @@ import path from "node:path";
 import { leadsOut } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
 // The folders a tool takes its instructions from (floor rule 3; tools/kiro.md and antigravity.md): every file in them.

@@ -27,6 +27,8 @@ import { inProject, leadsOut, logged, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 

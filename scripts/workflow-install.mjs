@@ -6,6 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
 import { INSTALLS } from "./packages.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (the core's npm installs, as .packages/ holds them: its own folder and each one below it, named in INSTALLS)
 const FOLDERS = Object.values(INSTALLS).map(f => path.relative(".packages", f));

@@ -16,6 +16,8 @@ import { spawnSync } from "node:child_process";
 import { under } from "./milestones.mjs";
 import { FLOOR, pathIn } from "./reading.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const WORD = "The owner's word";
 // The paths that ask for the yes, relative to the core's root.

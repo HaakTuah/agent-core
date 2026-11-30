@@ -17,7 +17,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
+import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
+guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const LIMIT = 600;

@@ -9,6 +9,8 @@ import { aRepository, liesOutside } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { answersOf, syncCounts, syncFormed, syncSaid, syncsIn } from "./trial-sync.mjs";
 import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The key check.mjs --verdicts adds where it was run from outside the project, a clone of the core (check.mjs's RUN_FROM,
 // which the test holds to this one; #1244): no job's place.

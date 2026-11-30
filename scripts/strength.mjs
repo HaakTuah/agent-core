@@ -41,9 +41,10 @@ import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
-import { REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
+import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
+guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
 

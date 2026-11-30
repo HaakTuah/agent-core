@@ -10,6 +10,8 @@ import { FOLDER } from "./inbox.mjs";
 import { timeOf } from "./moment.mjs";
 import { TITLES } from "./look-kinds.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const BOT = "github-actions[bot]";
 export const LABELS = ["queued", "by:look"];

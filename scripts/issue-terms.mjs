@@ -42,6 +42,8 @@ import { EDITED } from "./owner-yes.mjs";
 import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const DAYS = 8;
 export const MARK = "[…]";

@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { NOTES, elsewhere, fetchCore } from "./releases.mjs";
+import { NOTES, fetchCore } from "./releases.mjs";
+import { elsewhere } from "./revision.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 
 /** The scratch core: `core` is its path, `git(dir, ...args)` runs git there with no variable that points elsewhere,

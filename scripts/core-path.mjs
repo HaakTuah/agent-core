@@ -21,7 +21,8 @@ import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
-import { SAFE } from "./revision.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
+guardProcess();
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
 // (a folder of the repository, from its root: plain names joined by "/", ending in "/"; none is "." or "..", nor .git,

@@ -14,9 +14,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
 import { ROOT } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { before } from "./state-report.mjs";
+guardProcess();
 
 export const PAGE = "EVIDENCE.md";
 // The most lines of one script's output the page holds; the rest are counted, to be read by running it.

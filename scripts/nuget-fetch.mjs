@@ -31,6 +31,8 @@ import { asText } from "./guards.mjs";
 import { copyAside, projectAt, underCopy } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const FLAT = "https://api.nuget.org/v3-flatcontainer/"; // the registry's own address for package files
 const TOOLS = "dotnet-tools.json"; // its name, in any case, in .config/ or in any folder, as dotnet reads it

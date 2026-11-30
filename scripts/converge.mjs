@@ -49,6 +49,8 @@ import { inside } from "./step-paths.mjs";
 import { asText } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { requiredOf } from "./schemas.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;

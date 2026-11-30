@@ -16,6 +16,8 @@ import { execFileSync } from "node:child_process";
 import { named } from "./holders.mjs";
 import { ROOT, rules, rulesAt } from "./rules.mjs";
 import { guard } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // Each mark: the part of the pattern, whether the rule's own text lacks it, and the mend.
 export const MARKS = [

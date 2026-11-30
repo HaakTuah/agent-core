@@ -30,14 +30,15 @@ import { differences, fresh, kind, mendOf } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
 import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
-import { elsewhere, fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
-import { guardedEnv } from "./revision.mjs";
+import { fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
+import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
 import { copyRefused, outside } from "./copy-runs.mjs";
 import { plain, shown } from "./step-checks.mjs";
 import { unmarked } from "./packages.mjs";
 import { notDone, project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+guardProcess();
 
 // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone, before
 // anything runs: workflow-run.mjs)
@@ -242,11 +243,6 @@ export function report(found) {
 }
 
 if (started(import.meta.url)) {
-  // (every git it runs, its own and that of each script it reads through, in the project it is run in as it stands: no
-  // variable that points git at another repository, and the project's settings that run a command off: releases.mjs,
-  // revision.mjs)
-  for (const name of Object.keys(process.env)) if (elsewhere.test(name)) delete process.env[name];
-  Object.assign(process.env, guardedEnv());
   const at = process.argv.indexOf("--fetched");
   try {
     const found = attached(process.cwd(), { fetched: at < 0 ? null : path.resolve(process.argv[at + 1]) });

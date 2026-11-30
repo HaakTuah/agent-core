@@ -27,11 +27,12 @@ import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { saysMend } from "./mend.mjs";
+guardProcess();
 
 export const STATES = ["in debt", "paying down", "in standard"];
 export const DEBT = 0.05, STANDARD = 0.005, DAYS = 30, BATCH = 0.1, MOVED = 0.25;
