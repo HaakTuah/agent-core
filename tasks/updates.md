@@ -23,13 +23,26 @@ and leaves the forms' heading on its reasons out or empty.
 
 **The newest stable version, unless there is a reason.**
 - Updates are upkeep: they wait for no queue entry.
-- Dependabot's version updates (weekly, grouped) come as PRs under floor rule 17. They are kept up to
-  date by its own rebase (a comment `@dependabot rebase`), never by merging `main`, so that every commit stays its own.
+- Dependabot's version updates (weekly, grouped) come as PRs under floor rule 17, kept up to date as the next rule
+  says.
 - What it cannot see, listed where each is written, the core's versions workflow checks monthly, an `enhancement` issue
   for each one behind.
 - A new major version is its own PR, with the *major version checks*.
 - One is held back only for a reason (it breaks something, runs worse, changes its licence, or its project is abandoned
   or changes hands), written in the closed PR and an open issue.
+
+**A Dependabot pull request that falls behind is brought up to date by a session** (#1858, point 1). By default the
+session that merges a Dependabot pull request whose branch is behind `main` brings it up to date by the host's own
+update of the branch (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/update-branch`), which adds a merge of `main` and
+nothing else, and never waits on the owner for it. The reviews and the checks that read Dependabot's own pull request
+(floor rule 17) read Dependabot's commits alone, taking that merge's second parent as `main`'s content. The one
+condition that changes it: a person may still post Dependabot's own rebase command, and it stands. It does not mean a
+session pushes a change of its own to Dependabot's branch, nor that anything but `main` enters it: a pull request
+holding any other commit is Dependabot's own no longer. Reason: a session's post of the bot's command is refused by a
+tool's safety filter, so every stale update waited on the owner (#1749), which floor rule 14 forbids. Held by
+`scripts/security-review.mjs` with `scripts/clean-merges.mjs`, which pass Dependabot's own only where each commit not
+Dependabot's is a merge GitHub made and signed, git's own merge of its parents, its second the default branch's; that
+the session brings the branch up to date, by nothing yet.
 
 **An alert Dependabot does not mend** (#1142). By default a Dependabot alert's mend is Dependabot's own pull request,
 taken under floor rule 17. The one condition that changes it: the daily reading of the alerts (floor rule 9,
