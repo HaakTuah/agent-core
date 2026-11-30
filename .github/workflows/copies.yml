@@ -77,10 +77,10 @@ jobs:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
       - name: The core's packages, installed from its lock files for the copies check, the parser's for the shape check (#654, #719)
         run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi; fi
-      # (the two tools the workflow check runs, fetched at their pins outside the repository: the core's
-      # scripts/workflow-tools.sh; where one cannot be fetched, the check says it did not run it and decides nothing by it;
-      # #580)
-      - name: zizmor and actionlint, which the workflow check runs, fetched at their pins (the core's scripts/workflow-tools.sh)
+      # (the tools the workflow check runs, fetched at their pins outside the repository: the core's
+      # scripts/workflow-tools.sh, ShellCheck, which actionlint runs, among them; where one cannot be fetched, the check says
+      # it did not run it and decides nothing by it; #580, #590)
+      - name: zizmor, actionlint and ShellCheck, which the workflow check runs, fetched at their pins (the core's scripts/workflow-tools.sh)
         timeout-minutes: 5
         continue-on-error: true
         run: if [ -f "${CORE_AT}scripts/workflow-tools.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/workflow-tools.sh" >> "$GITHUB_ENV"; fi

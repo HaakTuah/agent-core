@@ -9,7 +9,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { baseFolder, twiceUnfetched } from "../scripts/workflows.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
-import { actionlintFindings, compared, isAction, isWorkflow, run, zizmorFindings } from "../scripts/workflow-tools.mjs";
+import { actionlintFindings, compared, isAction, isWorkflow, line, run, zizmorFindings } from "../scripts/workflow-tools.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -44,6 +44,17 @@ if (process.platform !== "win32") {
   try {
     const z = tool("zizmor", "exit 3"), quiet = tool("quiet", "echo '[]'"), loud = tool("loud", `echo '[{"kind":"syntax-check","message":"key \\"on\\" is duplicated","line":2}]'; exit 1`), other = tool("other", `echo '[{"kind":"expression","message":"x","line":2}]'; exit 1`);
     const alone = run(fake, [".github/workflows/w.yml"], { zizmor: z, actionlint: quiet }).found, both = run(fake, [".github/workflows/w.yml"], { zizmor: z, actionlint: loud }).found, unfetched = run(fake, [".github/workflows/w.yml"], { zizmor: z, actionlint: "" }).found, beside = run(fake, [".github/workflows/w.yml"], { zizmor: z, actionlint: other }).found;
+    // (ShellCheck, which actionlint runs over each step's script where it is given the program (#590): given the program it
+    // is passed on with the pattern that leaves out all below an error, so that an error is a finding and a warning is not;
+    // given none, actionlint is told so, and the run says that it had no ShellCheck)
+    const argv = tool("argv", `printf '[{"kind":"shellcheck","message":"%s","line":3}]' "$*" | sed 's/"/\\"/g;s/\\"\\([^\\"]*\\)\\"/"\\1"/'; exit 1`);
+    const asked = run(fake, [".github/workflows/w.yml"], { zizmor: "", actionlint: argv, shellcheck: "/s/shellcheck" }), unasked = run(fake, [".github/workflows/w.yml"], { zizmor: "", actionlint: argv, shellcheck: "" });
+    const said = asked.found[0]?.said ?? "", pattern = said.match(/-ignore (.+?) -pyflakes=/u)?.[1];
+    const below = ["SC2086:info:2:8: Double quote", "SC1007:warning:1:5: Remove space", "SC1091:style:1:1: Not following"].map(t => `shellcheck reported issue in this script: ${t}`), error = "shellcheck reported issue in this script: SC1073:error:2:3: Couldn't parse this";
+    ok(/-shellcheck=\/s\/shellcheck /u.test(said) && !!pattern && below.every(m => new RegExp(pattern, "u").test(m)) && !new RegExp(pattern, "u").test(error) && /-shellcheck= /u.test(unasked.found[0]?.said ?? "") && asked.bare === false && unasked.bare === true && run(fake, [".github/workflows/w.yml"], { zizmor: "", actionlint: "", shellcheck: "" }).bare === false && run(fake, ["tools/action.yml"], { zizmor: "", actionlint: argv }).bare === false,
+      "actionlint is given the ShellCheck program and the pattern that leaves out its info, style and warning lines, not its errors; given none, it is told none, and the run says it had no ShellCheck only where actionlint ran over a workflow", JSON.stringify({ asked, unasked }));
+    ok(mended(line({ file: "w.yml", line: 3, tool: "actionlint", rule: "shellcheck", said: error, url: "u" }, "FAIL")) && /shellcheck\.net\/wiki.*# shellcheck disable=/u.test(line({ file: "w.yml", line: 3, tool: "actionlint", rule: "shellcheck", said: error, url: "u" }, "FAIL")),
+      "a ShellCheck error in a step's script fails with its own mend: ShellCheck's page for the code, or a disable comment with the reason beside it");
     ok(alone.length === 1 && alone[0].tool === "zizmor" && alone[0].rule === "unread" && !("quiet" in alone[0]) && both.length === 1 && both[0].tool === "actionlint" && unfetched.length === 1 && unfetched[0].rule === "unread" && beside.some(f => f.tool === "zizmor" && f.rule === "unread"),
       "a workflow zizmor could not load is said by zizmor where actionlint did not refuse it (said nothing, said only another kind, or did not run), and left to actionlint where it refused it", JSON.stringify({ alone, both, unfetched, beside }));
   } finally { fs.rmSync(fake, { recursive: true, force: true }); }

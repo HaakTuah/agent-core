@@ -11,7 +11,7 @@
 // audits it for the rest of rule 2 and more (untrusted text in a script, an action not pinned, a token kept past its
 // step), and actionlint, which reads it as GitHub does, refusing a key given twice in one mapping, which GitHub's reader
 // refuses, running none of the file's jobs (#393), whatever line break or spelling hides it, and an expression that
-// names what does not exist; each with the core's policy as its config, fetched at set-up and never in a session
+// names what does not exist, and runs ShellCheck over each step's script, its errors only (#590); each with the core's policy as its config, fetched at set-up and never in a session
 // (workflow-tools.sh), and where one was not fetched the check says it did not run and decides nothing by it. Nothing
 // locks a project (AGENTS.md of the core): with WORKFLOWS_BASE set to the pull request's base (as the copies workflow
 // sets it), the tools run on the base's files too, and of each kind of finding in a file as many as the base held are
@@ -425,6 +425,7 @@ if (guard(import.meta.url)) {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   const found = compared(head.found, held), twice = core && !skipped && head.unrun.includes("actionlint") ? twiceUnfetched(texts) : { fails: [] };
+  if (head.bare) console.log(`${opener("warning")}The workflow check did not run ShellCheck over the steps' scripts: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so the scripts' errors decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
   for (const name of head.unrun) console.log(`${opener("warning")}The workflow check did not run ${name}: it was not fetched here, which only the job's set-up step does (core/scripts/workflow-tools.sh), so its findings decide nothing in this run. Mend: none in a session; the pull request's checks run it`);
   for (const line of [...ready.notes, ...odd.notes, ...found.notes, ...bad.fails, ...ready.fails, ...odd.fails, ...found.fails, ...twice.fails]) console.log(logged(line));
   failed += bad.fails.length + ready.fails.length + odd.fails.length + found.fails.length + twice.fails.length;
