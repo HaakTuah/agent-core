@@ -81,7 +81,8 @@ recorded; that the runs are made, by nothing yet.
 - *Installs:* none: read on 19 November 2026 in one agent tool's cloud, in a session's own container, where git showed nothing written into
   `.claude/`, `.codex/` or `.kiro/`, ignored files included.
 - *Floor:* each session it starts is started by the owner or from a session the owner started, in a container and a
-  clone of its own, one a scheduled task starts counting as started by the session that set the task; its environment holds no other tool's sign-in, and no key in its variables (floor rule 1).
+  clone of its own, one a scheduled task starts counting as started by the session that set the task; its environment
+  holds no other tool's sign-in, and no key in its variables (floor rule 1).
 
 ## Side by side: `side-by-side`
 
