@@ -141,8 +141,9 @@ const EXECS = new Set(["-exec", "-ok"]);
 function execAt(words, i, name) {
   if (!EXECS.has(name)) return null;
   if (words[i + 1]?.includes("{}")) return name;
-  const g = words.findIndex((w, j) => j > i && isGit(w));
-  for (let k = g + 1; g > i && k < words.length; k++) {
+  let g = i + 1;
+  while (g < words.length && !isGit(words[g]) && !EXECS.has(words[g])) g++;
+  for (let k = g + 1; isGit(words[g] ?? "") && k < words.length; k++) {
     if (words[k].includes("{}")) return name;
     if (!words[k].startsWith("-") && !VALUED.has(words[k - 1])) return null;
   }
