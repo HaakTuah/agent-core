@@ -119,8 +119,8 @@ function wordsOf(part) {
 // among its leading options. Read in one pass, a word's options looked up once, so a long command reads as fast as a
 // short one.)
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
-const STARTS = new Set(["{", "!", "then", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
-const isGit = w => /(?:^|\/)git(?:\.exe)?$/iu.test(w);
+const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
+const isGit = w => /(?:^|[\\/])git(?:\.exe)?$/iu.test(w), GIT_COMMIT = /(?:^|[\\/])git-commit(?:\.exe)?$/iu;
 function movesAt(words, i, name) {
   if (name === "popd") return name;
   if ((name === "cd" && process.env.CDPATH) || /^CDPATH\+?=/u.test(words[i])) return "CDPATH";
@@ -180,23 +180,70 @@ function readPart(words, got) {
     const w = words[i];
     if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
     else if (isGit(w)) gitAt(words, i, got);
+    else if (GIT_COMMIT.test(w)) place(got, []);
     else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
   }
   builtAt(words, got);
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
 }
-// (a word the shell builds where a command starts, after any NAME=value, or anywhere after a command that runs the
-// words after it, is read as a commit the hook cannot follow; read in one pass)
-const WRAPPERS = new Set(["env", "command", "builtin", "exec", "nohup", "nice", "timeout", "sudo", "doas", "xargs", "stdbuf", "setsid", "ionice", "chrt", "taskset"]);
+// (a word the shell builds where a command starts, after any NAME=value, is read as a commit the hook cannot follow;
+// so is one that could be git, in a part with no git of its own, after any command but those that only touch data,
+// since no list of the commands that run the words after them is whole; read in one pass)
+const DATA = new Set(["echo", "printf", "ls", "cat", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "grep", "head", "tail", "wc", "diff", "sort", "uniq", "chmod", "ln", "stat", "du", "realpath", "basename", "dirname", "test", "[", "true", "false"]);
 const ASSIGNS = /^[A-Za-z_]\w*\+?=/u;
 function builtAt(words, got) {
-  let started = false, wrapped = false;
+  let started = false, data = false;
+  const gitless = !words.some(isGit);
   for (let i = 0; i < words.length; i++) {
     const w = words[i], command = !started && !ASSIGNS.test(w);
-    if (STARTS.has(w)) started = wrapped = false;
-    else if (words.built.has(i) && (command || wrapped)) return void place(got, [], (got.named ??= BUILT));
-    else if (command) [started, wrapped] = [true, WRAPPERS.has(w.slice(w.lastIndexOf("/") + 1))];
+    if (STARTS.has(w)) started = false;
+    else if (words.built.has(i) && (command || (!data && gitless && couldBeGit(w)))) return void place(got, [], (got.named ??= BUILT));
+    else if (command) [started, data] = [true, DATA.has(w.split(/[\\/]/u).at(-1))];
   }
+}
+// (whether a word the shell builds could be git or its commit command, the last part of a path, in any case, .exe or
+// not: each of its {…} alternatives taken, a pattern's * any run and ? or […] any one character, an escape decoded; a
+// {…} nested or counting, or of more than 64 ways, could be anything)
+const GITS = ["git", "git.exe", "git-commit", "git-commit.exe"];
+function couldBeGit(word) {
+  const ways = /\{[^{}]*\{|\{[^}]*\.\./u.test(word) ? null : bracesOf(word);
+  return ways === null || ways.some(way => { const last = tokensOf(way.slice(way.lastIndexOf("/") + 1)); return GITS.some(t => globbed(last, t)); });
+}
+// (a word's {…} alternatives, each taken: null past 64)
+function bracesOf(word) {
+  let ways = [""];
+  for (let k = 0; k < word.length; k++) {
+    const end = word[k] === "{" ? word.indexOf("}", k) : -1, inner = end < 0 ? null : word.slice(k + 1, end);
+    const alts = inner !== null && inner.includes(",") ? inner.split(",") : [inner === null ? word[k] : `{${inner}}`];
+    ways = ways.flatMap(w => alts.map(a => w + a));
+    if (ways.length > 64) return null;
+    if (end >= 0) k = end;
+  }
+  return ways;
+}
+// (a pattern's pieces: "*" any run, "?" any one character, else the one character it stands for, lower case)
+function tokensOf(text) {
+  const out = [];
+  for (let k = 0; k < text.length; k++) {
+    const close = text[k] === "[" ? text.indexOf("]", k + 2) : -1;
+    if (text[k] === "\\") { const [c, n] = decoded(text, k); out.push(c.toLowerCase()); k += n - 1; }
+    else if (close >= 0) { out.push("?"); k = close; }
+    else out.push(text[k] === "*" || text[k] === "?" ? text[k] : text[k].toLowerCase());
+  }
+  return out;
+}
+// (whether a pattern's pieces match a whole name: each piece against each place in the name, once)
+function globbed(pieces, name) {
+  let at = new Set([0]);
+  for (const p of pieces) {
+    const next = new Set();
+    for (const k of at) {
+      if (p === "*") for (let j = k; j <= name.length; j++) next.add(j);
+      else if (k < name.length && (p === "?" || p === name[k])) next.add(k + 1);
+    }
+    at = next;
+  }
+  return at.has(name.length);
 }
 // (a move to the folder before, `-`, or to one of pushd's stack, `+N` or `-N`, is one the hook does not follow, nor a
 // folder word the shell builds; the word at `at`, none being the home folder)
