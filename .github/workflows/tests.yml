@@ -22,8 +22,10 @@
 # reaches a project only through a release. The staged cases' test, which writes a scratch project with the starter kit
 # for each case it reads, runs in thirds: on Linux one after another in a job of their own beside the upgrade test's,
 # and on Windows in three jobs of the same name (#508, #715).
-# A third runs the reference parsers the hand-written readers are held to, tools that only run, the devDependencies of
-# the core's lock file, which its own jobs install and a copy does not (tests/readers-test.mjs, on Linux).
+# A third runs the reference parsers the hand-written readers are held to and the reader of patterns that holds every
+# pattern of the core's scripts to read in time in step with its text, tools that only run, the devDependencies of the
+# core's lock file, which its own jobs install and a copy does not (tests/readers-test.mjs, on Linux;
+# tests/backtracking-test.mjs).
 # Each job first installs the core's own packages from its lock files in .packages/, the parser's in .packages/parser/
 # among them (#719), from npm's registry, running no install script (scripts/install.mjs; #654), and a fourth holds that install: its lock file's form, nothing of another publisher's
 # tracked, and each script that loads a package saying it did not run where none is installed (tests/packages-test.mjs).
