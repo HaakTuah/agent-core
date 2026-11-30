@@ -208,6 +208,7 @@ const CHECKS = {
   "scripts/shape.mjs": "tests/shape-runs-test.mjs",
   "scripts/choices.mjs": "tests/choices-check-test.mjs",
   "scripts/strength.mjs": "tests/strength-test.mjs",
+  "scripts/bug-fails-first.mjs": "tests/bug-fails-first-test.mjs",
   "scripts/lint.mjs": "tests/lint-test.mjs",
   "scripts/unused.mjs": "tests/unused-test.mjs",
   ".github/workflows/core.yml": "tests/core-yml-test.mjs",
