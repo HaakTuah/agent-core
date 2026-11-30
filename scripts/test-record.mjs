@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
-import { coreItself } from "./core-path.mjs";
+import { coreItself, rulesFile } from "./core-path.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -188,7 +188,7 @@ function main(argv) {
     if (!["--repo", "--workflow", "--count", "--junit", "--mutation"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the record does not know ${rest.slice(i).join(" ")}`, "run node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file>] [--count <n>] [--junit <folder>] [--mutation <report>]");
     opts[rest[i]] = rest[i + 1];
   }
-  const rules = (coreItself(".") ? ["AGENTS.md"] : ["core-manifest.md", "AGENTS.md"]).find(f => fs.existsSync(f)), at = named ?? where(rules ? readOwn(rules) : "");
+  const rules = rulesFile(), at = named ?? where(rules ? readOwn(rules) : "");
   if (!fs.existsSync(asOwn(() => notLinked(at)))) refuse(`there is no shape check's config at ${at}`, "write it as the starter kit does, with the project's test files under \"tests\"");
   const config = asOwn(() => parseConfig(readOwn(at), at)), now = standing(config);
   let mutation = null;

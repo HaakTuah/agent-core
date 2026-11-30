@@ -138,6 +138,7 @@
     "tests/core-path-test.mjs": "second",
     "tests/core-path-read-test.mjs": "second",
     "tests/core-path-hooks-test.mjs": "second",
+    "tests/core-itself-test.mjs": "second",
     "tests/inbox-test.mjs": "second",
     "tests/labels-test.mjs": "second",
     "tests/reasons-said-test.mjs": "second",

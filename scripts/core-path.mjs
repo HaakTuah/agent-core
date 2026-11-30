@@ -8,7 +8,7 @@
 // (a folder of this repository: its files committed, or a submodule), at <path>/ inside it, as that library's own
 // manifest, <library>/core-manifest.md, pins it: one sync, in the library. `core/` is the default and the first form's
 // usual path, so a project in one repository reads as it always did. The core's own repository has no manifest, and its
-// path is "" (its root). Node's own modules only; proven by core-path-test.mjs, core-path-hooks-test.mjs
+// path is "" (its root). Node's own modules only; proven by core-path-test.mjs, core-path-hooks-test.mjs, core-itself-test.mjs
 // and core-path-read-test.mjs.
 //
 //   node core/scripts/core-path.mjs           prints the path, from the project's root; a line with its mend where the
@@ -144,6 +144,9 @@ export const copyAside = (root = ".") => coreItself(root) ? null : copyOf(root);
 /** Whether the file `file` (a tracked path from the root) lies in the copy copyAside or copyHeld gave, `copy`: never where
  *  that is null, the core's own repository, which leaves nothing out (#1475; one test for the five checks that left a copy aside). */
 export const underCopy = (file, copy) => Boolean(copy) && file.startsWith(copy);
+/** The file a script reads the repository's rows and slots from: AGENTS.md in the core's own repository, whatever manifest
+ *  stands at its root, else the manifest where there is one, else AGENTS.md; undefined where none stands (#1475). */
+export const rulesFile = (root = ".") => (coreItself(root) ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find(f => fs.existsSync(path.join(root, f)));
 
 /** The folder of the floor's own copy the manifest names on its line "Floor copy: <folder>/", which a repository whose
  *  core a library carries keeps until every agent tool has passed the staged cases carried and no-floor; null where it
