@@ -92,6 +92,8 @@ What is no part of the core, each with why; every other tracked file is claimed 
   text a person or a session fills, weighed as the starter kit's forms are, on its line above.
 - `CHOICES.md`, `choices/`, `INVENTORY.md`, `inventory/`, `reports/`: records of work done and choices made, which the parts
   above read and none of which runs.
+- `EVIDENCE.md`: the page of the core's evidence, the output of the scripts `scripts/evidence.mjs` runs, which writes
+  and checks it (#1114); a record, which runs nothing.
 - `archive/`, `words/`: the archive of the owner's decisions and, in this repository alone, the owner's words.
 - `LICENSE`, `NOTICE`: the core's licence and its holder's notice, which the holder alone writes (floor rule 11).
 
