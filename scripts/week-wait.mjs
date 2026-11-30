@@ -39,8 +39,10 @@ const KEY = /^(?:node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*\/)*node_modu
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
 // (what is wrong with an entry by its own words alone, before the registry is asked: its key and fields, the address it
 // fetches from and the folder it installs in; else the package and version its address names)
+// (the fields of an entry that no package fetched from the registry carries, or a flag of npm's not true)
+const oddFields = e => Object.keys(e).filter(f => !FIELDS.has(f) || (FLAGS.includes(f) && e[f] !== true));
 function entryFault(k, e) {
-  const odd = Object.keys(e).filter(f => !FIELDS.has(f) || (FLAGS.includes(f) && e[f] !== true));
+  const odd = oddFields(e);
   if (!KEY.test(k) || odd.length) return { fault: `${k}: ${odd.length ? `its field${odd.length === 1 ? "" : "s"} ${odd.join(", ")}, which no package fetched from the registry carries` : "a key that names no installed package's folder"}` };
   const name = registryName(e.resolved), version = registryVersion(e.resolved);
   // (an address in its one plain form alone, a name as npm spells one: never one a URL parser reads otherwise)
