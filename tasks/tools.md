@@ -44,7 +44,7 @@ each tool whose documentation gives the events, three hooks of `scripts/tool-hoo
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
 (floor rules 1 and 11); and at a stop after an edit, running the *quick check* and keeping the session going while it
 fails. A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
-where the fault is the core's, saying why. It does not mean a hook decides who may change a protected file. Reason:
+where the fault is the core's, saying why. Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
 what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by
 `tests/tool-hooks-test.mjs`, each hook run through each tool's command, failing and passing, and the table's check.
 
