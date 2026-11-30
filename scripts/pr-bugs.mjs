@@ -22,17 +22,18 @@ const heading = (body, name) => lines(body).some(l => headingOf(l)?.toLowerCase(
 
 // { mends, notes }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
 // `tested`, the test files the pull request changes, null where they cannot be read.
-export function bugMends({ body, read, tested }) {
+export function bugMends({ body, read, tested, at = "" }) {
   const items = closes(body), notes = [], bugs = [], mends = [];
-  if (items.length > MOST) notes.push(`only the first ${MOST} of the ${items.length} issues it closes are read for a bug`);
-  for (const item of items.slice(0, MOST)) {
+  // (past the most read, it fails, as doneMends does: a bug placed past them would pass unasked)
+  if (items.length > MOST) return { mends: [`this pull request closes ${items.length} issues, more than the ${MOST} the description check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (${at}tasks/bugs.md)`], notes, bugs };
+  for (const item of items) {
     const got = read(item);
-    if (got?.limited) mends.push(`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
+    if (got?.limited) mends.push(`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
     else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
   }
   if (!bugs.length) return { mends, notes, bugs };
-  const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (tasks/bugs.md)`;
+  const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (${at}tasks/bugs.md)`;
   if (!said(body, CAUSE)) mends.push(`${of}, and holds no line "${CAUSE}". Mend: add it, in a line or two what caused the bug and why the change removes it; where the fix is one of the five shapes that mend a symptom, why nothing better exists`);
   if (!said(body, SIBLINGS)) mends.push(`${of}, and holds no line "${SIBLINGS}". Mend: search for the same fault elsewhere, mend or file what you find, and add the line, saying where you looked and what you found`);
   if (tested === null) notes.push("the test files it changes could not be read, so a test is not asked");
@@ -50,5 +51,5 @@ export function bugCheck({ asked, why, queue, at = "", body, read, dir = "." }) 
   if (!asked) return { line: `${not}${why}` };
   if (!queue) return { line: `${not}the change could not be read against its base` };
   if (!takesIt(queue.manifest, at, "bugs.md")) return { line: `${not}the manifest leaves bugs.md out` };
-  return bugMends({ body, read, tested: testFiles(dir, "HEAD^1", { kept: true }) });
+  return bugMends({ body, read, tested: testFiles(dir, "HEAD^1", { kept: true }), at });
 }

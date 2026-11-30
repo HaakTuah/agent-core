@@ -35,8 +35,9 @@ of them.
   the work back: it is filed. Reason: a fault mended in one place comes back to the owner from the next. Held, in part,
   by the description check, for the line; where it looked, by the reviews.
 - **What let a bug through is named** (#308, point 6). By default, of a bug that reached the default branch or a user,
-  which every bug filed has (one in the task at hand is mended unfiled), its builder says under the heading "What let it through", in three lines, what should have caught it (which test,
-  check or review), why it did not, and what does now. Nothing changes it. Its trigger too is a bug's pull request. It
+  which every bug filed has (one in the task at hand is mended unfiled), its builder says under the heading "What let
+  it through", in three lines, what should have caught it (which test, check or review), why it did not, and what does
+  now. Nothing changes it. Its trigger too is a bug's pull request. It
   does not mean blame, nor a stop on new work until no bug is open. Reason: a fix that leaves the gap open lets the next
   bug of its kind through. Held, in part, by the description check, for the heading.
 - **A bug report says how to make it happen** (#308, point 7). By default whoever files a bug writes, under the bug

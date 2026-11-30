@@ -33,7 +33,9 @@ ok(run("Fixes #2, fixes #1").bugs.join() === "#1", "of several, the bug among th
 ok(run("Refs #1").mends.length === 0, "an issue named but not closed asks nothing");
 ok(said("Cause:x", "Cause:") && said("  1. Cause: y", "Cause:") && !said("The Cause: y", "Cause:"), "a line opens with its mark, after a list's marker or none");
 const many = Array.from({ length: MOST + 1 }, (_, i) => `Fixes #${i + 10}`).concat("Fixes #1").join("\n");
-ok(run(many).bugs.length === 0 && run(many).notes.some(n => n.includes(`first ${MOST}`)), `no more than ${MOST} issues are read, and the rest are named as not read`);
+ok(run(many).mends.length === 1 && run(many).mends[0].includes(`more than the ${MOST}`) && run(many).bugs.length === 0, `more than ${MOST} issues closed fails, its mend to split the pull request: a bug placed past them would pass unasked`);
+ok(run(many.split("\n").slice(-MOST).join("\n")).mends.length === 3, `${MOST} closed are each read`);
+ok(bugMends({ body: "Fixes #3", read, tested: [], at: "core/" }).mends[0].includes("(core/tasks/bugs.md)"), "a mend points to the module where the copy holds it");
 
 
 // ---- what the description check does of a bug's lines (bugCheck); the test files it reads, in tests/weakened-test.mjs ----
