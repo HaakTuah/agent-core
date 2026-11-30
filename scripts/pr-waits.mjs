@@ -26,6 +26,12 @@ export function heldAt(commits, created, holds) {
   return then ? holds(then.sha) : false;
 }
 
+// The time of a pull request's opening as GitHub gives it (`created_at`): whole seconds and the Z, never milliseconds. The
+// description check reads a time in no other form as none, and so asks none of the lines it asks only of a pull request
+// opened since a day; `hostTime` gives a moment in this form, for a run that gives the check a time of its own (#1855).
+export const HOST_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u;
+export const hostTime = when => new Date(when).toISOString().replace(/\.\d{3}Z$/u, "Z");
+
 // The mend where a description asked for the line lacks it or words it in none of the forms; null where it is right.
 export function waitsMend(body) {
   const w = waitsOn(body);
