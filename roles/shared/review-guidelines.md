@@ -91,9 +91,8 @@ makes a process measure its goal (`tasks/cleaning.md`).
 - A finding: no three lines of the builder's (point 16), and a difference between them and the critique's answers to
   its first two questions.
 
-**A bug fix** (`tasks/bugs.md`): blocking where it mends the symptom, not the cause: an error caught and dropped, trying
-again until it works, a special case for the reported input, a longer time limit or a check switched off, and its line
-`Cause:` does not say why nothing better exists.
+**A bug fix:** blocking where it mends the symptom, not the cause, in one of the five shapes `tasks/bugs.md` names ("A
+bug is mended at its cause"), and its line `Cause:` does not say why nothing better exists.
 
 **A rule file changed:**
 - Blocking: a rule that departs from the owner's word behind it: on its issue, in the archive's items it cites, or in

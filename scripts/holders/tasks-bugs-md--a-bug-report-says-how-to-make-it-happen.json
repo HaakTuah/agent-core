@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/bugs.md: A bug report says how to make it happen",
+  "behind": [
+    "#308"
+  ],
+  "number": "findings; outcome: robust"
+}

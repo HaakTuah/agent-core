@@ -19,6 +19,9 @@ The file, and its section or line. The commit of the core your project holds (th
 **What happened**
 What the rule, hook, check or script did, in plain words. An error it printed, if it names nothing of the project.
 
+**How to make it happen**
+The steps, or the record to replay, that make it happen again (`tasks/bugs.md`); where you found none, say so.
+
 **What should happen**
 What you expected instead, and the rule or section that says so, if there is one.
 
