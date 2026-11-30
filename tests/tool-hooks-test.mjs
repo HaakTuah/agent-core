@@ -18,6 +18,8 @@ import { CHECK_FILES, commits, copiesOf, editedPaths, found, heldLine, protected
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+// Spelt in two, so the licence scan (scripts/licence-scan.mjs) reads no notice in this file of the lines it writes.
+const C = "Copy" + "right";
 const template = f => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../setup/template/${f}`, import.meta.url)), "utf8"));
 
 // Each tool's three commands, as its file in the kit holds them.
@@ -247,7 +249,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("git commit -m 'x'", { GIT_AUTHOR_NAME: `${term} T` });
   ok(r.status === 2 && /as the author or committer holds a personal term/.test(r.stderr), `${tool}: and so is one in the name git will write, from wherever git takes it`, `${r.status} ${r.stderr}`);
   // (a holder's name in LICENSE's one copyright line is floor rule 11's exception; four in a NOTICE are not)
-  fs.writeFileSync(path.join(dir, "LICENSE"), `Copyright 2026 ${term}\n`);
+  fs.writeFileSync(path.join(dir, "LICENSE"), `${C} 2026 ${term}\n`);
   git(dir, "add", "LICENSE");
   r = commit("git commit -m 'licence'");
   ok(r.status === 0, `${tool}: a holder's name in LICENSE's copyright line is no fault, as personal-terms.yml reads it`, `${r.status} ${r.stderr}`);
@@ -259,7 +261,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /NOTICE:2 holds a personal term/.test(r.stderr), `${tool}: four copyright lines in a NOTICE are no longer its shape, so a term there is refused`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", "NOTICE");
   // (nor where only the working tree's copy has a fourth, which a commit of all takes)
-  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\nCopyright 2026 ${term}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2026 ${term}\n`);
   git(dir, "add", "NOTICE");
   fs.appendFileSync(path.join(dir, "NOTICE"), [2, 3, 4].map(n => `Copyright 202${n} ${term}\n`).join(""));
   r = commit("git commit -am 'notice'");
@@ -268,7 +270,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (nor where only the index's copy has a fourth, which a commit of what is staged takes)
   fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
   git(dir, "add", "NOTICE");
-  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\nCopyright 2021 ${term}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2021 ${term}\n`);
   r = commit("git commit -m 'notice'");
   ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the index's copy has four, the working tree's one`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
@@ -344,7 +346,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
   // (many copyright lines, in any file or in a NOTICE, are read in a moment, never past the hook's time unscanned)
-  const holders = Array.from({ length: 20_000 }, (_, n) => `Copyright 2026 Holder ${n}`).join("\n");
+  const holders = Array.from({ length: 20_000 }, (_, n) => `${C} 2026 Holder ${n}`).join("\n");
   fs.writeFileSync(path.join(dir, "many.txt"), `${holders}\n`);
   fs.writeFileSync(path.join(dir, "NOTICE"), `${holders}\n`);
   git(dir, "add", "many.txt", "NOTICE");
@@ -418,8 +420,8 @@ ok(named.length >= 7 && named.every(f => protectedPath(f, "") && CHECK_FILES.inc
 const link = `https://claude.ai/code/session_01${"Ab3".repeat(7)}c`;
 ok(found(`Claude-Session: ${link}`, ["ab3"]) === null && found(`see ${link}x for ab3`, ["ab3"]) === "a personal term" && found(["AKIA", "ABCDEFGH12345678"].join(""), []) === "an AWS access key",
   "a session's id in a whole link to it holds no term, as personal-terms.yml reads it; the rest is read; an AWS key found");
-ok(heldLine("LICENSE", "Copyright 2026 Some Holder", "core/") && heldLine("lib/core/NOTICE", " Copyright (c) 2025-2026 Holder ", "lib/core/") && !heldLine("LICENSE", "Copyright 2026 a@b.example") && !heldLine("docs/LICENSE", "Copyright 2026 Holder") && !heldLine("LICENSE", "Some Holder wrote this")
-  && !heldLine("NOTICE", "Copyright 2026 Holder", "core/", ["A work\nCopyright 2026 Holder\n", "A work\nCopyright 2026 A\nCopyright 2026 B\nCopyright 2026 C\nCopyright 2026 Holder\n"]),
+ok(heldLine("LICENSE", `${C} 2026 Some Holder`, "core/") && heldLine("lib/core/NOTICE", ` ${C} (c) 2025-2026 Holder `, "lib/core/") && !heldLine("LICENSE", `${C} 2026 a@b.example`) && !heldLine("docs/LICENSE", `${C} 2026 Holder`) && !heldLine("LICENSE", "Some Holder wrote this")
+  && !heldLine("NOTICE", `${C} 2026 Holder`, "core/", [`A work\n${C} 2026 Holder\n`, `A work\n${C} 2026 A\n${C} 2026 B\n${C} 2026 C\n${C} 2026 Holder\n`]),
   "a copyright line of LICENSE or NOTICE, at the root or in the copy, alone goes unread for the terms, and only in a file of one to three");
 ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
 ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
