@@ -77,7 +77,7 @@ import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-nu
 import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
-import { HOST_TIME, WAITS, heldAt, waitsMend, waitsOn } from "./pr-waits.mjs";
+import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -168,7 +168,7 @@ if (guard(import.meta.url)) {
   // (each line asked only of a pull request opened since the copy on its base gained it)
   const created = String(process.env.PR_CREATED ?? ""), base = String(process.env.BASE_SHA ?? ""), repo = String(process.env.GITHUB_REPOSITORY ?? "");
   const mends = [];
-  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(created) && created >= WAITS_SINCE && /^[0-9a-f]{40}$/.test(base) && /^[\w-]+\/[\w.-]+$/.test(repo) && !/\/\.+$/.test(repo)) {
+  if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
     const file = copyAtBase(".");
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
     // the copy as it stood when the pull request opened, read once
@@ -274,10 +274,9 @@ if (guard(import.meta.url)) {
     const obvious = obviousMend(process.env.PR_BODY, asked);
     if (obvious) mends.push(obvious); else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
   // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
-  } else if (created !== "" && !HOST_TIME.test(created)) {
-    mends.push(`the pull request's opening, ${JSON.stringify(created)}, is not in the form GitHub gives it, so none of the lines asked only of a pull request opened since a day would be asked. Mend: give it as GitHub does, whole seconds and a Z (2026-11-28T09:00:00Z), never with milliseconds`);
-  } else if (created === "" || created >= WAITS_SINCE) {
-    console.log(`ok   the lines asked only of a pull request opened since a day are not asked here: ${created === "" ? "no time of the pull request's opening was given" : /^[0-9a-f]{40}$/.test(base) ? "the repository is not known" : "the base is no commit's full hash"}`);
+  } else {
+    const said = outOfForm(created, base, repo, WAITS_SINCE);
+    if (said?.mend) mends.push(said.mend); else if (said) console.log(`ok   ${said.note}`);
   }
   for (const mend of mends) console.log(asText(`FAIL ${mend}`));
   process.exit(absent.length || mends.length ? 1 : 0);
