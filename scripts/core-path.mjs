@@ -8,13 +8,12 @@
 // (a folder of this repository: its files committed, or a submodule), at <path>/ inside it, as that library's own
 // manifest, <library>/core-manifest.md, pins it: one sync, in the library. `core/` is the default and the first form's
 // usual path, so a project in one repository reads as it always did. The core's own repository has no manifest, and its
-// path is "" (its root). Node's own modules only; proven by core-path-test.mjs, core-path-hooks-test.mjs
+// path is "" (its root). Node's own modules only; proven by core-path-test.mjs, core-path-hooks-test.mjs, core-itself-test.mjs
 // and core-path-read-test.mjs.
 //
 //   node core/scripts/core-path.mjs           prints the path, from the project's root; a line with its mend where the
 //                                             line is wrong
 //   node core/scripts/core-path.mjs --hooks   the commands of Claude Code's hooks for that path (hookCommands)
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE, CORE_SOURCE } from "./core-address.mjs";
@@ -22,6 +21,7 @@ import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, SAFE } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
@@ -129,7 +129,7 @@ export const copyAmong = (tracked, root = ".") =>
  *  project's own, never less. */
 export function trackedOf(root = ".") {
   try {
-    return execFileSync("git", ["--no-optional-locks", ...SAFE, "-c", "core.hooksPath=/dev/null", "ls-files", "-z", "--", MANIFEST, OWN], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
+    return gitExec(["--no-optional-locks", ...SAFE, "ls-files", "-z", "--", MANIFEST, OWN], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
   } catch { return [MANIFEST, OWN].filter(f => fs.existsSync(path.join(root, f))); }
 }
 /** The copy's folder, or null, at the checkout `root`, for the scripts that read what runs with power or gate a merge
@@ -142,6 +142,12 @@ export const coreItself = (root = ".") => trackedOf(root).includes(OWN);
 /** The same for a check that leaves a copy out of a project's own files even where no manifest names it: null in the
  *  core's own repository, which leaves nothing out; else copyOf(root), core/ where no manifest names a path. */
 export const copyAside = (root = ".") => coreItself(root) ? null : copyOf(root);
+/** Whether the file `file` (a tracked path from the root) lies in the copy copyAside or copyHeld gave, `copy`: never where
+ *  that is null, the core's own repository, which leaves nothing out (#1475; one test for the five checks that left a copy aside). */
+export const underCopy = (file, copy) => Boolean(copy) && file.startsWith(copy);
+/** The file a script reads the repository's rows and slots from: AGENTS.md in the core's own repository, whatever manifest
+ *  stands at its root, else the manifest where there is one, else AGENTS.md; undefined where none stands (#1475). */
+export const rulesFile = (root = ".") => (coreItself(root) ? ["AGENTS.md"] : [MANIFEST, "AGENTS.md"]).find(f => fs.existsSync(path.join(root, f)));
 
 /** The folder of the floor's own copy the manifest names on its line "Floor copy: <folder>/", which a repository whose
  *  core a library carries keeps until every agent tool has passed the staged cases carried and no-floor; null where it
@@ -171,7 +177,7 @@ export function carriedAt(core, read) {
  *  so, the project's own, so that no check reads the library's files in the project's place; and the path from that
  *  root to `from`, as git spells it, with its last "/" ("" at the root). Both "" where `from` is in no work tree. */
 export function projectAt(from) {
-  const ask = args => { try { return execFileSync("git", ["rev-parse", ...args], { cwd: from, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+  const ask = args => { try { return gitExec(["rev-parse", ...args], { cwd: from, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   const top = ask(["--show-toplevel"]), prefix = ask(["--show-prefix"]), above = top ? ask(["--show-superproject-working-tree"]) : "";
   if (!above) return { root: top, prefix };
   const text = manifestText(path.join(above, MANIFEST));

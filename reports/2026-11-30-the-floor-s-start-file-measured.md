@@ -142,3 +142,15 @@ the place point 9 makes for a line that only describes a check: the check that f
 | `0cca957599` | 66 | a sign-in that leaks is told to the owner at once, to re… | yes | none | stays |
 | `bf1d0dd144` | 66 | A machine's name and address are never written in a repo… | yes | none | stays |
 | `6eabad8771` | 89 | What the owner chose for the machine where agents run si… | no: it binds no one | none | candidate: floor/topics/accounts.md |
+
+## Added with #1812 (30 November 2026)
+
+Floor rule 8's pure revert (#309), merged after this record, changes the block `7f8465f81b` and the progress file's
+block `fa0603883b`, and adds one: three new keys, put to the same test as the blocks above, read the same way. The
+rows above stand as measured; these three take the place of the two they change.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `17718e8c5c` | 206 | A PR that scripts/pure-sync.mjs, queue-only.mjs or pure-… | no: only a sync, a queue-only PR or a revert | pure-sync.mjs, queue-only.mjs, pure-revert.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
+| `b0f6abafa8` | 31 | the progress file alone;… | no: only a sync, a queue-only PR or a revert | queue-only.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
+| `8ce7d0e352` | 80 | a pure revert: one commit, the exact reverse of the newe… | no: only a revert | pure-revert.mjs, in part: the security-review status, set back by a push to `main` | candidate: a topic of reviews |

@@ -1,7 +1,7 @@
 # The security-review check on this repository's own pull requests: the core's workflow (security-review.yml, beside
 # this file), with the script from its source (scripts/security-review.mjs on main). It marks each open pull
 # request's head commit with whether its security review has run, when the pull request opens, at each push and
-# whenever a review's comment arrives. This repository only; no project calls it. What it may do and what keeps it
+# whenever a review's comment arrives, and at each push to main sets a pure revert's pass back to waiting (#309). This repository only; no project calls it. What it may do and what keeps it
 # safe is in that workflow's header: it reads, and writes one commit status, with no secret. Not advisory here: the
 # status waits until the review has run, so that the core's ruleset can require it, the core first (#99); a project's
 # stays advisory until its owner turns that off and requires it.
@@ -15,6 +15,8 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   issue_comment:
     types: [created, edited]
+  push: # to the default branch: a pure revert proved before it is proved afresh (#309, point 1)
+    branches: [main]
 
 permissions:
   contents: read

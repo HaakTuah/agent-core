@@ -69,27 +69,29 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // `files` and `commits` are the pull request's, as GitHub lists them; `comments` follow Codex's summary of `reviewed`;
 // `data` adds routes; `inputs` the call's; `missing` the scripts the default branch's core lacks, `broken` those that
 // fail as they run; `action` the event's;
-// `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918).
+// `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
+// `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
 function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
-  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null } = {}) {
+  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project" };
   const pull = { number: 7, state: "open", draft: false, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
-    head: { sha: HEAD, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
+    head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
     body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify(state)} -->\n<details>the table</details>` };
   fs.writeFileSync(ghData, JSON.stringify({ "pulls/7$": pull, "issues/7/comments": [summary, ...comments], "pulls/7/comments": [], "pulls/7/commits": commits, "pulls/7/files": files, ...data }));
   fs.writeFileSync(ghLog, "");
   // (a copy, its history with it, where a script is taken out of the working tree; otherwise the one repository, which
-  // the shell writes nothing into)
+  // the shell writes nothing into, and to which a case adds at most a ref its fetch needs)
   const workspace = () => {
-    if (!missing.length && !broken.length && copyAt === null) return fx.repo;
+    if (!missing.length && !broken.length && !Object.keys(stand).length && copyAt === null) return fx.repo;
     const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
     fs.cpSync(fx.repo, ws, { recursive: true });
     for (const p of missing) fs.rmSync(path.join(ws, p));
     for (const p of broken) fs.writeFileSync(path.join(ws, p), "process.exit(1);\n");
+    for (const [p, text] of Object.entries(stand)) fs.writeFileSync(path.join(ws, p), text);
     if (copyAt !== null) {
       // (the manifest tracked, and the core's own scripts/core-path.mjs not, as in a project's checkout: the scripts at
       // the root stay on disk for the workflow to run, but git tracks them as a project would not, so the core's own
@@ -188,6 +190,59 @@ const unnamed = run({ files: [manifest(), { filename: "vendor/core/scripts/x.mjs
 const noManifest = run({ files: [{ filename: "core/scripts/x.mjs" }] });
 ok([outside, unnamed, noManifest].every((r) => r.passed && !/pure sync/u.test(r.out) && r.security),
   "  a file outside both, a copy at a path the manifest does not name, or no manifest, does not", [outside, unnamed, noManifest].map(show).join("\n"));
+
+// ---- the revert-shape filter (#309): one commit whose one parent is the base takes the proof; any other does not ----
+const reverting = (r) => r.passed && /pure revert/u.test(r.out);
+const oneOnBase = run({ commits: [{ sha: HEAD, parents: [{ sha: BASE }] }] });
+const onOther = run({ commits: [{ sha: HEAD, parents: [{ sha: SEEN }] }] });
+const twoOnBase = run();
+const mergeOne = run({ commits: [{ sha: HEAD, parents: [{ sha: BASE }, { sha: SEEN }] }] });
+ok(reverting(oneOnBase) && [onOther, twoOnBase, mergeOne].every((r) => r.passed && !/pure revert/u.test(r.out) && r.security),
+  "the revert-shape filter: one commit on the base takes the proof; one on another commit, two, or a merge does not", [oneOnBase, onOther, twoOnBase, mergeOne].map(show).join("\n"));
+ok(oneOnBase.security?.state !== "success" || !/pure revert/u.test(oneOnBase.security.description), "  and a head the proof does not prove (no such commit to fetch) is no pure revert", show(oneOnBase));
+
+// ---- a proved revert's pass stands only where the default branch has not moved since its proof (#309): its re-read ----
+// (a head the clone can fetch, its ref the one thing added to the shared repository; the proof's verdict given by a
+// stand-in that keeps the real script's exports, the real script beside it in the case's own workspace; and a `git`
+// ahead of the real one that answers ls-remote of `refs/heads/main` alone, with the newest commit the case sets, so a
+// wrong ref reads nothing and drops the pass where the branch has not moved)
+const realGit = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { env, encoding: "utf8" }).split(/\r?\n/)[0];
+const fxGit = (...args) => execFileSync("git", args, { cwd: fx.repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const proved = fxGit("rev-parse", "HEAD"), reverter = fxGit("commit-tree", "HEAD^{tree}", "-p", proved, "-m", "a revert");
+fxGit("update-ref", "refs/heads/a-revert", reverter);
+const shims = path.join(tmp, "shims");
+fs.mkdirSync(shims);
+fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nls=; for a in "$@"; do [ "$a" = ls-remote ] && ls=1; last=$a; done\nif [ -n "$ls" ]; then [ "$last" = refs/heads/main ] && printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; fi\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });
+const realRevert = fs.readFileSync(path.join(fx.repo, "scripts/pure-revert.mjs"), "utf8");
+const provedRevert = (main) => run({ head: reverter, commits: [{ sha: reverter, parents: [{ sha: BASE }] }], data: { "issues/7/comments": [] },
+  stand: { "scripts/pure-revert-real.mjs": realRevert, "scripts/pure-revert.mjs": `export * from "./pure-revert-real.mjs";\nimport { started } from "./started.mjs";\nif (started(import.meta.url)) console.log("reverted=${proved}");\n` },
+  base: { PATH: `${shims}${path.delimiter}${fx.bin}${path.delimiter}${env.PATH}`, LS_REMOTE: main } });
+const unmoved = provedRevert(proved), moved = provedRevert(MAIN);
+ok(unmoved.passed && /A pure revert of/u.test(unmoved.out) && unmoved.security?.state === "success" && unmoved.security.description.startsWith(`a pure revert of the newest merge, ${proved.slice(0, 7)}`),
+  "a proved revert passes where the default branch still stands on the merge it undoes", show(unmoved));
+ok(moved.passed && /The default branch moved since the proof/u.test(moved.out) && unmoved.code?.state === "success" && /pure revert/u.test(unmoved.code.description)
+  && moved.security && moved.code && ![moved.security, moved.code].some((s) => /pure revert/u.test(s.description)),
+  "  and not where the default branch moved since the proof: it gets its review as any pull request", show(moved));
+
+// ---- at a push to main, a pure revert's pass is set back to waiting (#309): that alone, not where it advises ----
+const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false) => {
+  const dir = fs.mkdtempSync(path.join(tmp, "push-")), ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
+  fs.writeFileSync(ghData, JSON.stringify({ "pulls\\?state=open": [{ draft: false, head: { sha: HEAD } }, { draft: true, head: { sha: OWN } }], [`commits/${HEAD}/statuses`]: statuses, [`commits/${OWN}/statuses`]: statuses }));
+  fs.writeFileSync(ghLog, "");
+  const github = { event_name: "push", ref: "refs/heads/main", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
+    event: { repository: { default_branch: "main", private: hidden } } };
+  const jobs = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace: () => fx.repo,
+    base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog },
+    uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
+  const log = fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  return { jobs, posts: log.filter((e) => e.post) };
+};
+const passedRevert = [{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1, as pure-revert.mjs proves: no review needed" }];
+const setBack = pushed(passedRevert), notRevert = pushed([{ context: "security-review", state: "success", description: "the review ran" }]), revertAdvised = pushed(passedRevert, { advisory: true, root: "." }), privateSetBack = pushed(passedRevert, undefined, true);
+ok(setBack.posts.length === 1 && setBack.posts[0].post.includes(`statuses/${HEAD}`) && setBack.posts[0].body.state === "pending" && notRevert.posts.length === 0 && revertAdvised.posts.length === 0
+  && privateSetBack.posts.length === 1
+  && !setBack.jobs.find((j) => j.id === "report")?.ran, "a push to main sets back an open pull request's pass as a pure revert, not a draft's, nor any other pass, nor where the status advises; in a private repository with no input private too",
+  JSON.stringify([setBack, notRevert, revertAdvised, privateSetBack].map((r) => r.posts)));
 
 // ---- the merge filter (P7), and a default branch whose core lacks clean-merges.mjs (R7) ----
 const fromMain = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }, { sha: MAIN }] }];

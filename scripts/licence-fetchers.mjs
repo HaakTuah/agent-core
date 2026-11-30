@@ -20,6 +20,7 @@ export const OTHER_FETCHER = new RegExp(
   "(?:(?:^|[\\s;&|(`$\'\"/\\\\])(?:curl|wget)|\\\\?\"(?:[^\"\\n]*[/\\\\])?(?:curl|wget)\\\\?\"|\\\\?\'(?:[^\'\\n]*[/\\\\])?(?:curl|wget)\\\\?\')" +
     "\\s+(?:-[-a-zA-Z]|[A-Za-z][\\w+.-]*://|[\'\"$]|(?:[\\w.%+-]+(?::[^\\s@/]*)?@)?(?:[\\w-]+\\.)+[\\w-]+(?::\\d+)?(?![\\w.%@:-]))|['\"`](?:[^'\"`\\s]*[/\\\\])?(?:curl|wget|pip3?|pipx|pnpm|yarn|bunx|bun|gem|cargo|deno)['\"`]\\s*,\\s*\\[|" +
     "['\"`](?:[^'\"`\\s]*[/\\\\])?git['\"`]\\s*,\\s*\\[\\s*['\"`](?:clone|-)|" +
+    "(?<![\\w$#.])(?:gitExec|gitSync|gitSpawn)\\s*\\(\\s*\\[\\s*['\"`](?:clone|-)|" +
     `(?:${fetcher("pipx?3?", "(?:install|download|wheel)")}|${fetcher("pnpm", "(?:dlx|add|install|i)[\"']?\\s")}|${fetcher("yarn", "(?:dlx|add)[\"']?\\s")}|${program("bunx")}\\s+[\\w@./"'$~\`\\\\-]|` +
     `${fetcher("bun", "(?:add|x|install)[\"']?\\s")}|${fetcher("playwright", "install")}|${fetcher("git", "clone")}|${fetcher("gem", "install")}|` +
     `${fetcher("cargo", "install")}|${fetcher("go", "install")}|${fetcher("apt(?:-get)?", "install")}|${fetcher("brew", "install")}|` +
@@ -199,12 +200,16 @@ function directCall(text, i) {
     [...rest.matchAll(new RegExp(`(?<![${IDENT}#])${name}(?![${IDENT}])`, "gu"))]
       .every((m) => /^\s*\(/u.test(rest.slice(m.index + name.length)) && standsAlone(rest, m.index));
 }
-// Whether the match m of OTHER_FETCHER is a clone by git, written as an array, whose source reads exactly as local (above).
+// Whether the match m of OTHER_FETCHER is a clone by git, written as an array, whose source reads exactly as local (above),
+// called through one of Node's or the core's entry for git.
 function localClone(text, m) {
-  if (!/^['"`]git['"`]\s*,\s*\[\s*['"`]clone$/u.test(m[0])) return false;
+  const entry = /^(git(?:Exec|Sync|Spawn|File))\s*\(\s*\[\s*['"`]clone$/u.exec(m[0]);
+  if (!entry && !/^['"`]git['"`]\s*,\s*\[\s*['"`]clone$/u.test(m[0])) return false;
   const array = arrayAt(text, m.index + m[0].lastIndexOf("["));
-  return Boolean(array) && array.args[0]?.value === "clone" && localArguments(array.args) && callCloses(text, array.end) && directCall(text, m.index);
+  return Boolean(array) && array.args[0]?.value === "clone" && localArguments(array.args) && callCloses(text, array.end) && (entry ? entryCall(text, entry[1]) : directCall(text, m.index));
 }
+// Whether `name` is one of the core's entry for git (git-entry.mjs), imported by that name from it.
+const entryCall = (text, name) => opening(text).imports.some((line) => /from\s*["']\.\/git-entry\.mjs["']/u.test(line) && /\{([^}]*)\}/u.exec(line)?.[1].split(",").some((entry) => entry.trim() === name));
 // git's own options that take the next argument as their value, and some that take none, read before its subcommand.
 const GIT_VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source", "--shallow-file"]);
 const GIT_FLAGS = new Set(["-p", "-P", "--paginate", "--no-pager", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs"]);
@@ -226,7 +231,7 @@ export const holdsClone = (args) => args.some((a) => (a.kind === "text" ? a.valu
 // from the arguments up to it, reads as another than "clone"; where it cannot be read, the array is a clone where it
 // holds "clone" (above) or cannot be read whole.
 function otherCommand(text, m) {
-  if (!/git['"`]\s*,\s*\[\s*['"`]-$/u.test(m[0])) return false;
+  if (!/(?:git['"`]\s*,|\bgit(?:Exec|Sync|Spawn|File)\s*\()\s*\[\s*['"`]-$/u.test(m[0])) return false;
   const array = arrayAt(text, m.index + m[0].lastIndexOf("["), "]", true), sub = gitSubcommand(array.args);
   return sub ? sub !== "clone" : array.end > 0 && !holdsClone(array.args);
 }

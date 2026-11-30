@@ -17,6 +17,7 @@ import { linksIn, ruleFiles } from "./rule-files.mjs";
 import { hostSays, root } from "./scratch-core.mjs";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const PIN = "a".repeat(40);
@@ -33,7 +34,7 @@ export function kitIn(tmp) {
   function kit(name, o, { at = "core/", library = null, submodule = false } = {}) {
     const dir = path.join(tmp, name);
     fs.mkdirSync(dir);
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+    gitExec(["init", "-q", "-b", "main"], { cwd: dir });
     hostSays(dir, o.private);
     const there = text => at === "core/" ? text : text.replace(/(?<![\w-])core\//gu, at);
     const readAt = f => at === "core/" ? f : f.replace(/^core\//u, at);
@@ -59,17 +60,17 @@ export function kitIn(tmp) {
     // synced project, where staging them cost a Windows runner over a minute; and the size marks the kit writes for it)
     for (const part of ["floor", "modules", "roles", "tasks", "tools", "scripts", ".packages", "setup", ".gitignore"]) fs.cpSync(path.join(root, part), path.join(dir, at, part), { recursive: true });
     if (submodule) {
-      const lib = path.join(dir, library), git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
+      const lib = path.join(dir, library), git = (...args) => gitExec(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: lib, stdio: "ignore" });
       git("init", "-q", "-b", "main");
       git("add", "-A");
       git("commit", "-q", "-m", "the library");
-      execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", "-q", `${lib.replace(/\\/g, "/")}-origin.git`, library.replace(/\/$/, "")], { cwd: dir, stdio: "ignore" });
+      gitExec(["-c", "protocol.file.allow=always", "submodule", "add", "-q", `${lib.replace(/\\/g, "/")}-origin.git`, library.replace(/\/$/, "")], { cwd: dir, stdio: "ignore" });
     }
     // (the files the marks name stand under the copy's path; the total counts the project's own alone, as for core/)
     const marks = sizes(Object.fromEntries(READ.map(f => [f, fs.statSync(path.join(dir, readAt(f))).size])));
     marks.read = Object.fromEntries(Object.entries(marks.read).map(([f, mark]) => [readAt(f), mark]));
     fs.writeFileSync(path.join(dir, "checks/sizes.json"), `${JSON.stringify(marks, null, 2)}\n`);
-    execFileSync("git", ["add", "-A"], { cwd: dir });
+    gitExec(["add", "-A"], { cwd: dir });
     // (the copies check's first baseline as the starter kit writes it, its two entry files' shared sentence listed)
     execFileSync(process.execPath, [`${at}scripts/copies.mjs`, "checks/copies.json", "--first"], { cwd: dir, stdio: "ignore" });
     fs.writeFileSync(path.join(dir, "checks/shape-baseline.json"), `${JSON.stringify({ reads: Object.keys(READERS), listed: {} }, null, 2)}\n`);

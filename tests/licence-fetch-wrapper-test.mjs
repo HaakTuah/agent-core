@@ -1,6 +1,6 @@
 // Checks the licence scan (scripts/licence-scan.mjs, with its readers licence-fetchers.mjs and licence-wrappers.mjs) on
 // more of the forms a repository fetch takes: a clone through a function that hands its arguments on to git, defined in
-// the file or imported from a file of the project's; git's array with its own options before "clone"; and curl or wget
+// the file or imported from a file of the project's; git's array with its own options before "clone"; a clone through the core's own entry for git (git-entry.mjs); and curl or wget
 // before an address with no scheme. Each staged in the project licence-scan-stage.mjs writes, failing as a fetch, beside
 // the forms that fetch nothing, which pass; and such a clone that stood at the pull request's base, reported. Run by
 // the core's tests workflow (.github/workflows/tests.yml).
@@ -15,6 +15,7 @@ import { unauditedIn } from "../scripts/licence-scan.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 const OPEN = 'import { execFileSync, spawnSync } from "node:child_process";\n';
+const ENTRY = 'import { gitExec, gitSync } from "./git-entry.mjs";\n';
 const both = (...changes) => (dir) => { for (const change of changes) change(dir); };
 // A clone through a function whose body holds `code`, and through one called by `code`.
 const body = (code) => write("scripts/copy.mjs", `${OPEN}function git(...args) {\n  ${code}\n  return execFileSync("git", args);\n}\ngit("clone", u, "to");\n`);
@@ -98,6 +99,10 @@ for (const [what, change] of [
   ["a generator whose body holds a regular expression after yield", write("scripts/copy.mjs", `${OPEN}function* git(...args) {\n  yield /}/;\n  return execFileSync("git", args);\n}\ngit("clone", u, "to");\n`)],
   ["a function whose body holds an HTML-like comment that closes, in a script", write("scripts/copy.cjs", `const { execFileSync } = require("node:child_process");\nfunction git(...args) {\n  x = 1\n--> }\n  return execFileSync("git", args);\n}\ngit("clone", u, "to");\n`)],
   ["a function called with an option the scan does not know before clone", write("scripts/copy.mjs", `${OPEN}const git = (args) => execFileSync("git", args);\ngit(["--moss", "x", "clone", url]);\n`)],
+  ["a clone through the core's entry for git", write("scripts/copy.mjs", `${ENTRY}gitExec(["clone", "--quiet", url, "to"]);\n`)],
+  ["a clone through the core's entry for git, its options first", write("scripts/copy.mjs", `${ENTRY}gitSync(["-C", dir, "clone", url, "to"]);\n`)],
+  ["a clone through a function that hands its arguments on to the core's entry for git", write("scripts/copy.mjs", `${ENTRY}const git = (cwd, ...args) => gitExec(args, { cwd });\ngit(".", "clone", url, "to");\n`)],
+  ["a local clone through a name the core's entry does not export", write("scripts/copy.mjs", `import { gitExec } from "./other.mjs";\ngitExec(["clone", "--quiet", "--", ".", "to"]);\n`)],
 ]) {
   const f = run(change);
   ok(fetch(f), `fails ${what}`, f.join("\n"));
@@ -115,6 +120,8 @@ for (const [what, change] of [
   ["git's array with an option of git's own it takes no value for before another command", write("scripts/log.mjs", `${OPEN}execFileSync("git", ["--no-pager", "log", "--grep", "clone"]);\n`)],
   ["git's array whose arguments cannot all be read, after another command", write("scripts/log.mjs", `${OPEN}execFileSync("git", ["-C", dir, "log", "--grep", word.replace(/x/g, "y")]);\n`)],
   ["a function whose body holds a regular expression, called for another command", write("scripts/log.mjs", `${OPEN}function git(...args) {\n  return String(execFileSync("git", args)).replace(/\\n$/u, "");\n}\ngit("log", "-1");\n`)],
+  ["the core's entry for git, called for another command", write("scripts/log.mjs", `${ENTRY}gitExec(["-C", dir, "log", "-1"]);\ngitSync(["rev-parse", "HEAD"]);\n`)],
+  ["a clone of a local source through the core's entry for git", write("scripts/copy.mjs", `${ENTRY}gitExec(["clone", "--quiet", "--", ".", core], { cwd: ROOT });\n`)],
 ]) {
   const f = run(change);
   ok(!fetch(f), `passes ${what}`, f.join("\n"));

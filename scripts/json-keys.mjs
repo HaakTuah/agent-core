@@ -8,12 +8,12 @@
 // Its cases and a run over the tracked files are in tests/parse-errors-test.mjs.
 //
 //   node scripts/json-keys.mjs [<file> ...]     (no file: those git tracks)
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MIB, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const SKIP = ["archive/", "words/"];
@@ -66,7 +66,7 @@ export function toRead(root, files) {
 
 // The JSON files git tracks under `root` that the check reads, their paths from `root`.
 export function trackedJson(root = process.cwd()) {
-  return toRead(root, execFileSync("git", ["ls-files", "-z", "*.json"], { cwd: root, encoding: "utf8" }).split("\0"));
+  return toRead(root, gitExec(["ls-files", "-z", "*.json"], { cwd: root, encoding: "utf8" }).split("\0"));
 }
 
 // What a file's duplicates say, one failure each, in the form of scripts/mend.mjs.
@@ -77,7 +77,7 @@ export function failuresOf(file, text) {
 
 // The top folder of the git repository `cwd` is in, or null where it is in none.
 export function repoRoot(cwd = process.cwd()) {
-  try { return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
+  try { return gitExec(["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
 }
 export const outside = dir => `FAIL ${clip(path.basename(dir) || dir)} is in no git repository, so no tracked JSON file could be read. Mend: run the check from inside the repository, or name the files to read`;
 

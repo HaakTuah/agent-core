@@ -22,7 +22,8 @@
 // a sync's shape: the copy at that path, the manifest's pin and workflows whose pins alone move (floor rule 8: a pure
 // sync gets no review; that its copy is the core's is scripts/pure-sync.mjs's to prove, not this check's), nor where
 // the caller proved it queue-only with the default branch's queue-only.mjs (QUEUE, its files one Markdown file: floor
-// rule 8, #750). Given
+// rule 8, #750), nor where the workflow proved it a pure revert of the newest merge (REVERT: the head pure-revert.mjs
+// proved; #309). Given
 // neither list, it waits only for a review running, as it did before it read them. A list GitHub cut short (3000
 // files, 250 commits) is read as needing a review and as proving no update from main. A pull request that leaves this
 // script alone and whose head does not hold it as the default branch does (BOUND=false, which the workflow sets), and
@@ -64,6 +65,7 @@ import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { status } from "./review-status.mjs";
 import { boundOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
+import { PASSED } from "./pure-revert.mjs";
 
 export const CONTEXT = "code-review";
 const SHA = /^[0-9a-f]{40}$/u;
@@ -151,6 +153,8 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
   if (more?.queue === true && queueOnly(pull, files, copy)) return { sha, done: true, why: "queue-only, as queue-only.mjs proves: no code review needed" };
+  // (nor one the workflow proved a pure revert of the newest merge with the default branch's pure-revert.mjs: #309)
+  if (more?.revert === true) return { sha, done: true, why: `${PASSED}, as pure-revert.mjs proves: no code review needed` };
   return reviewRan(sha, posted, review, pull, commits, bound, merges, clearOf(list, review, pull, bound, more), checked);
 }
 // the commits a code review that found nothing blocking ran on: posted with no blocking finding, or Codex's completed
@@ -240,7 +244,8 @@ if (guard(import.meta.url)) {
   const pull = read(pullFile);
   const more = { all, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS) : undefined,
     folders: (() => { try { return toolFolders(); } catch { return []; } })(),
-    queue: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.QUEUE === pull.head.sha };
+    queue: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.QUEUE === pull.head.sha,
+    revert: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.REVERT === pull.head.sha };
   const verdict = judge(pull, read(commentsFile), commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, rules, boundOf(process.env.BOUND, pull, process.env.SINCE), mergesFile ? read(mergesFile) : undefined, copy, more);
   // (done and why, the verdict itself, which security-review.mjs folds into its own status: #1339)
   console.log(JSON.stringify(verdict === undefined ? {} : { sha: verdict.sha, done: verdict.done, why: verdict.why, status: status(verdict, process.env.ADVISORY !== "false", process.env.RUN_URL, CONTEXT), ...(verdict.warning ? { warning: verdict.warning } : {}) }));

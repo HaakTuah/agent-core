@@ -13,7 +13,7 @@
     "code": { "type": "array", "items": { "type": "string", "minLength": 1 }, "mend": "write it as a list of git pathspecs, each a non-empty string" },
     "prose": { "type": "array", "items": { "type": "string", "minLength": 1 }, "mend": "write it as a list of git pathspecs, each a non-empty string" },
     "proseFromSecurity": { "type": "boolean", "mend": "set it to true, to read the project's rule files, or false" },
-    "tests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "mend": "write it as a list of git pathspecs, each a non-empty string: the files that are tests, whose values the check leaves out (copies-values.mjs)" },
+    "tests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "mend": "write it as a list of git pathspecs, each a non-empty string, the files that are tests; the check leaves their values out (copies-values.mjs) and reports a run of code they share with a file that is none as a kind of its own (copies-tests.mjs)" },
     "twice": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "mend": "write it as an object of each value written in two files, a pin or a pattern as it stands, to why both must hold it, a non-empty string" }
   }
 }

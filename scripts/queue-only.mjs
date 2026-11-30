@@ -37,7 +37,6 @@
 // Usage:  node scripts/queue-only.mjs <the pull request, as GitHub's API gives it> <its files, the same>
 //         REPO (or GITHUB_REPOSITORY) the repository; GH_TOKEN for gh. Prints the head's SHA and exits 0 where it
 //         proves it; otherwise prints why not and exits 1 (no check: a pull request it does not prove is reviewed).
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { asText } from "./guards.mjs";
@@ -49,6 +48,7 @@ import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
@@ -247,7 +247,7 @@ if (started(import.meta.url)) {
   const manifest = ownText(prefix ? "core-manifest.md" : "AGENTS.md") ?? "";
   const owner = ownerAt(manifest, prefix, repo), progress = progressOf(manifest);
   // (the progress file as the default branch's commit holds it, from git, so that a link is never followed)
-  const shown = spawnSync("git", ["show", `HEAD:${progress}`], { encoding: "utf8", maxBuffer: LARGEST + 1 });
+  const shown = gitSync(["show", `HEAD:${progress}`], { encoding: "utf8", maxBuffer: LARGEST + 1 });
   const base = shown.status === 0 && shown.stdout.length <= LARGEST ? shown.stdout : null;
   const rules = rulesHere(() => ruleFiles(undefined, undefined, { tools: true }));
   const verdict = /^[\w-]+\/[\w.-]+$/u.test(repo) ? judge(read(pullFile), read(filesFile), { progress, owner, read: (item) => readItem(repo, item, ".", owner), base, rules })

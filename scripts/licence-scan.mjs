@@ -37,7 +37,6 @@
 // The config's "scan" names "served", the folders (each ending in "/", or "" for the whole repository) whose files
 // reach users ([] if none); "tools", the folders within them whose files do not; and "skip", the folders or files
 // left out. Node's own modules only.
-import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { OWNER } from "./core-address.mjs";
@@ -49,9 +48,10 @@ import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { executable } from "./licence-pages.mjs";
-import { copyAmong } from "./core-path.mjs";
+import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const OWN = `${OWNER}/`;
@@ -99,10 +99,10 @@ function linesIn(json, f, byHand, fail) {
 export function scan(settings, root, entries, auditPath, lockfiles = [], base = null, baseAudit = null, baseLockfiles = []) {
   const failures = [], reports = [];
   const fail = (m) => { if (!failures.includes(m)) failures.push(m); };
-  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+  const git = (...args) => gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
   const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
   const copy = copyAmong(tracked, root); // (a project's copy of the core, which the core audits; none in the core itself)
-  const files = tracked.filter((f) => !(copy !== null && f.startsWith(copy)) && !under(f, settings.skip));
+  const files = tracked.filter((f) => !underCopy(f, copy) && !under(f, settings.skip));
   const binary = new Set(git("ls-files", "--eol", "-z").split("\0").filter((l) => /^i\/-text\s/u.test(l)).map((l) => l.slice(l.indexOf("\t") + 1)));
   // (what the scan's parts share: scanned, below)
   const c = { settings, root, entries, auditPath, lockfiles, tracked, files, binary, fail, reports, base, baseAudit, baseLockfiles };
@@ -233,8 +233,8 @@ function pinnedIfRead(c, f, text) {
  *  project"). Read from the scan's own readers of fetches: what a package manager fetches by name is not read here. */
 // A file of the base, as text, or null where the base held none.
 /** Whether `file` is a file (not a folder) at commit `rev` of the repository at `root`. */
-export const blobAt = (root, rev, file) => { try { return execFileSync("git", ["cat-file", "-t", `${rev}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "blob"; } catch { return false; } };
-const atBase = (c, path) => { try { return execFileSync("git", ["show", `${c.base}:${path}`], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 }); } catch { return null; } };
+export const blobAt = (root, rev, file) => { try { return gitExec(["cat-file", "-t", `${rev}:${file}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "blob"; } catch { return false; } };
+const atBase = (c, path) => { try { return gitExec(["show", `${c.base}:${path}`], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 }); } catch { return null; } };
 // The audit's entries as the base held them, at the path the base's own config named it (a pull request may move it),
 // read once for the scan.
 function baseEntries(c) {

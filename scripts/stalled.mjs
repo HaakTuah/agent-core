@@ -25,6 +25,7 @@ import { LOOP, loopLines, loopOf, roundsOf } from "./review-rounds.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // A description's hand-off note: a line that opens "Hand-off:", bare, bold, a heading or an item of a list.
@@ -203,7 +204,7 @@ function main(args) {
   if (!(hours > 0 && hours <= 168)) fail("--hours needs a number of hours above 0 and up to 168 after it");
   let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
   if (!repo) try {
-    repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
+    repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
   } catch { /* (no origin) */ }
   if (!REPO.test(repo ?? "")) fail("the repository is not known: give --repo owner/name, or run in a clone of it");
   const api = (path, jq) => execFileSync("gh", ["api", path, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 26 });

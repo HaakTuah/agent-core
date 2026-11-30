@@ -14,6 +14,7 @@ import { scratchDir } from "../scripts/scratch-core.mjs";
 import { BARE, cloneLeg, green, holds, list, local, owned, runLeg, runLogged, tryOne } from "../scripts/daily-try.mjs";
 import { LINE, OWNER, formed, gather, legFormed } from "../scripts/daily-try-file.mjs";
 import { COUNTS } from "../scripts/release-trial.mjs";
+import { gitEnv } from "../scripts/revision.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -115,8 +116,10 @@ for (const name of ["game-one", "tool-two"]) {
     fs.mkdirSync(at, { recursive: true }); git(at, "init", "-q");
     fs.writeFileSync(path.join(leg, "private"), priv[k]);
     fs.writeFileSync(path.join(at, "core-manifest.md"), p.at ? manifest.replace(PIN, SHA) : manifest);
+    // (git's own settings, as the entry gives them with none of the caller's, are no sign-in)
+    const guard = gitEnv({});
     const run = (cmd, args, cwd, log, env) => {
-      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, pub: env?.CORE_PRIVATE, bare: !Object.keys(env ?? { GH_TOKEN: 1 }).some(n => BARE.test(n)) });
+      ran.push({ k, args: args.join(" "), log, cwd, root: env?.DOTNET_ROOT, pub: env?.CORE_PRIVATE, bare: !Object.entries(env ?? { GH_TOKEN: 1 }).some(([n, v]) => BARE.test(n) && guard[n] !== v) });
       const v = args.indexOf("--verdicts");
       if (v >= 0) { const after = args[v + 1].endsWith("after.json"), runs = after ? p.after : p.before; if (runs) fs.writeFileSync(args[v + 1], JSON.stringify(runs)); return !!runs; }
       if (args.some(a => a.endsWith("sync.mjs"))) return p.sync !== false;
@@ -131,6 +134,10 @@ for (const name of ["game-one", "tool-two"]) {
   const held = ran.filter(r => r.k === "held"), runs = held.filter(r => !("tools" in r));
   ok(!ran.some(r => r.k === "atPin") && held[0]?.tools === true && runs.length >= 6 && runs.every(r => r.root === "/sdk-held" && r.bare) && runs.every(r => path.dirname(r.log) === path.dirname(r.cwd) && path.basename(r.log) === "project.log"),
     "a project already at the commit is not run; the toolchain it pins is fetched first, and every run before, of the sync and after is given what it sets, with no sign-in, its output to the log beside the clone", JSON.stringify(held).slice(0, 400));
+  // the sync's commit is read by the personal-terms check as any pull request's commits are (#1824): its address is a no-reply one, as that check's own form says
+  const form = /^([0-9]+[+])?[a-z0-9][a-z0-9-]{0,38}(\[bot\])?@users[.]noreply[.]github[.]com$/iu;
+  const commits = ran.filter(r => / commit /u.test(` ${r.args} `)).map(r => /user\.email=(\S+)/u.exec(r.args)?.[1]);
+  ok(commits.length > 0 && commits.every(e => form.test(e ?? "")), "the commit the daily try makes of a project's sync has a no-reply address, which the personal-terms check passes (#1824)", JSON.stringify(commits));
   const passing = ran.filter(r => r.k === "passing" && !("tools" in r));
   ok(runs.every(r => r.pub === "true") && passing.length > 0 && passing.every(r => r.pub === "false"), "every run of a project is told what the listing read of it, private or public, so the sync asks no host that may refuse a reader with no sign-in (#1561)", JSON.stringify([runs, passing].map(a => a.map(r => r.pub))));
   {

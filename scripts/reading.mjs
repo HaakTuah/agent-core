@@ -333,7 +333,10 @@ function toolParts(lib, tools) {
 // What a session reads: { start: [file], task: [{ file, why }] }, or { error } where the role has no file. `tools`,
 // `kinds` ([{ kind, why }] or names), `paths` and `named` (files an issue names) are the task; `within`, the budget its
 // paths' tries spend, a fresh one where none is given.
-export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within }) {
+// (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
+const lone = tools => tools.length === 1 && tools[0] === "claude";
+// `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
+export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
   if (!file) return { error: `"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
@@ -346,8 +349,51 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   for (const f of named) call({ file: f, why: "the issue names it" });
   calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
   calledByPaths(lib, paths, own, within).forEach(call);
-  return { start, task: [...task].map(([f, why]) => ({ file: f, why })) };
+  const held = lone(tools) ? loaded : [];
+  const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
+  return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
 }
+
+// The `@path` lines of a text that Claude Code follows, read plainly so that no decoy marks a file loaded that Claude
+// does not load: an import counts only in a paragraph made up of import lines alone (so no code span, link definition
+// or sentence holds it), the text is read up to its first line that starts a fence, an HTML block or holds "<!--", and
+// a file that opens with front matter ("---") gives none. A file read less so stays listed to read.
+function liveImports(text) {
+  const found = []; let para = [];
+  const flush = () => { if (para.length && para.every(l => IMPORT.test(l))) found.push(...para.map(l => IMPORT.exec(l)[1])); para = []; };
+  const lines = text.split(/\r\n|\r|\n/u);
+  if (/^\uFEFF?---/u.test(lines[0])) return found;
+  for (const line of lines) {
+    if (/^\s*(`{3}|~{3})|^ {0,3}<|<!--/u.test(line)) break;
+    if (/^\s*$/u.test(line)) flush(); else para.push(line);
+  }
+  flush();
+  return found;
+}
+const IMPORT = /^@([^\s`]+)\s*$/u;
+
+// The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
+// through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
+export function importedBy(read, entry, base = "") {
+  // (breadth first, so a file counts at its fewest hops; past Claude Code's four hops an import is not followed, and an
+  // absolute or home path names no file of the checkout)
+  const seen = new Set(); let level = [entry];
+  for (let hop = 0; hop < IMPORT_HOPS && level.length; hop++) {
+    const next = [];
+    for (const f of level) {
+      const text = read(f); if (text === null) continue;
+      for (const m of liveImports(text)) {
+        if (/^[/~]/u.test(m)) continue;
+        const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m));
+        if (g.startsWith("..") || seen.has(g) || read(g) === null) continue; // (a file not there is loaded by no one)
+        seen.add(g); next.push(g);
+      }
+    }
+    level = next;
+  }
+  return [...seen].filter(f => f.startsWith(base)).map(f => f.slice(base.length));
+}
+const IMPORT_HOPS = 4;
 
 // What is wrong, one line each with its mend, with how the core's roles and modules say when they are read.
 const FORM = "the kind `<a word>`, the path `<a path>` or the tool `<its name>`";
@@ -404,7 +450,7 @@ let until = Infinity; // (the hook's line has eight seconds for all its calls to
 const git = (dir, ...args) => {
   const left = until - Date.now();
   if (left <= 0) return null;
-  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...gitEnv, ...QUIET } });
+  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...gitEnv, ...QUIET } });
   return r.status === 0 ? r.stdout : null;
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
@@ -542,7 +588,8 @@ function main(argv) {
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own });
+  const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths: task.paths, named: task.named, own, loaded });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const notes = [...task.notes];
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
@@ -553,6 +600,7 @@ function main(argv) {
 function print(role, got, at, tool, notes) {
   console.log(`Read at the start, in the role ${role} (each whole):`);
   for (const f of got.start) console.log(`  ${at(f)}`);
+  if (got.loaded?.length) console.log(`Already in your context, imported by CLAUDE.md (if your context holds them, do not read them again): ${got.loaded.map(at).join(", ")}`);
   if (!tool) console.log("  and your tool's part: give --tool <its name> (a module names its tool in its opening line)");
   console.log(got.task.length ? "Read for this task:" : "Nothing more is called for by this task as given.");
   for (const t of got.task) console.log(`  ${at(t.file).padEnd(34)} ${t.why}`);

@@ -11,7 +11,6 @@
 // imports `tooYoung` and holds it on answers made there.
 //
 //   node scripts/week-wait.mjs
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { noSignInWhole, parseBounded } from "./guards.mjs";
 import { registryName, registryVersion } from "./licences.mjs";
@@ -22,6 +21,7 @@ import { ENTRY_FIELDS } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -121,7 +121,7 @@ if (guard(import.meta.url)) {
     process.exit(1);
   }
   const base = Object.create(null);
-  for (const f of locks) try { for (const [k, e] of Object.entries(JSON.parse(execFileSync("git", ["show", `${process.env.PACKAGES_BASE || "HEAD^1"}:${f}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })).packages ?? {})) (base[k] ??= []).push(e); } catch { /* (no such lock file at the base: its entries are new) */ }
+  for (const f of locks) try { for (const [k, e] of Object.entries(JSON.parse(gitExec(["show", `${process.env.PACKAGES_BASE || "HEAD^1"}:${f}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })).packages ?? {})) (base[k] ??= []).push(e); } catch { /* (no such lock file at the base: its entries are new) */ }
   // (the day the week is counted to, handed in: the run's own date, or PACKAGES_TODAY's; nothing else reads the clock)
   const today = Date.parse(process.env.PACKAGES_TODAY || new Date().toISOString());
   const young = [];

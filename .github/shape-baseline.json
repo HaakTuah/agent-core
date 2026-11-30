@@ -41,6 +41,7 @@
     "process: tests/hostile-pr-changes-read-total-test.mjs -> scripts/check-runs.mjs": "What it guards is the core's scripts as a merger or a workflow runs them (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): each case starts the script on a branch made for it and reads its exit code and what it prints, which only a process of its own gives.",
     "process: tests/hostile-pr-changes-reading-test.mjs -> scripts/check-runs.mjs": "What it guards is the core's scripts as a merger or a workflow runs them (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): each case starts the script on a branch made for it and reads its exit code and what it prints, which only a process of its own gives.",
     "process: tests/hostile-pr-changes-select-test.mjs -> scripts/check-runs.mjs": "What it guards is the core's scripts as a merger or a workflow runs them (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): each case starts the script on a branch made for it and reads its exit code and what it prints, which only a process of its own gives.",
+    "timed: tests/git-objects-test.mjs -> Date.now": "What it guards is that a repository whose settings the entry refuses is answered at once rather than after the worker's two-minute wait (#1827): the case times the call itself, which no fake clock stands in for, the worker's own wait being on the real clock.",
     "timed: tests/hostile-pr-changes-copy-tree-test.mjs -> Date.now": "What it guards is that a hostile input is read within the seconds SECURITY.md allows (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): the case times the read itself, which no fake clock stands in for.",
     "timed: tests/hostile-pr-changes-read-total-test.mjs -> Date.now": "What it guards is that a hostile input is read within the seconds SECURITY.md allows (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): the case times the read itself, which no fake clock stands in for.",
     "timed: tests/hostile-pr-changes-reading-test.mjs -> Date.now": "What it guards is that a hostile input is read within the seconds SECURITY.md allows (#852: moved from tests/hostile-pr-changes-test.mjs, whose entry stood here): the case times the read itself, which no fake clock stands in for.",
@@ -70,6 +71,8 @@
     "process: tests/power-test.mjs -> node:child_process": "The script is run as security-review.yml runs it (#1134): in a scratch git repository, whose commits it reads through git ls-tree and git cat-file, never checked out; its exit code, what it prints and its failures with their mend are what the cases guard.",
     "process: tests/copies-values-test.mjs -> node:child_process": "The part reads a pull request's files from git against its base (#1139): what a scratch project commits and what its work tree holds are git's, and the check is run as its job runs it, its exit code and what it prints with its mend being what the cases guard.",
     "process: tests/copies-values-list-test.mjs -> node:child_process": "Split from tests/copies-values-test.mjs, which starts the check too (#1139): the copies check is run as its job runs it, with --first and --write, against a base git reads in a scratch repository, and its exit code, what it prints with its mend and the list it writes are what the cases guard.",
+    "process: tests/history-addresses-test.mjs -> node:child_process": "What it guards is git's own answers in a scratch project (#460, point 2): the author and committer lines of commits made under chosen addresses, and the commit a bare scratch core holds a note at, which only git writes; the script is run as the sync runs it, from the project's root, for what it prints.",
+    "process: tests/copies-tests-test.mjs -> node:child_process": "The part reads a pull request's files from git against its base (#460, point 3): what a scratch project commits and what its work tree holds are git's, and the check is run as its job runs it, its exit code and what it prints with its mend being what the cases guard.",
     "process: tests/host-test.mjs -> node:child_process": "The steps read a project through git's list of its files (own-files.mjs; #1092), so each case's scratch project is a git repository, which only git writes; nothing else is started, the host being a stand-in called in the test itself.",
     "process: tests/twice-test.mjs -> node:child_process": "What it guards is read from git (#1087): an earlier copy's files and the paths the core renamed between two commits come from a scratch core's history, which only git writes; one case runs the script as the sync runs it, for what it prints from a project's root.",
     "process: tests/converge-test.mjs -> node:child_process": "The one process is run as a project runs it (#1083): from a scratch project's root, which the starter kit writes and git commits, its exit code, what it prints with its mend and what it wrote are what the cases guard, and the check reads the paths a pull request changed from git against its base.",
@@ -132,7 +135,8 @@
     "process: tests/owner-settings-test.mjs -> node:child_process": "The checklist is run as a session runs it (#1085): from a scratch project's root, its exit code and what it prints, the one line where no setting is new and the mend of a wrong call, are what the cases guard, and the list at an older commit is read from a bare repository git writes.",
     "process: tests/mutation-tools-test.mjs -> node:child_process": "The mutation tool's writer (#1107) is run as a session runs it, from a scratch project's root that git lists the code and tests of, and its exit code, what it prints and what it wrote there are what the cases guard.",
     "timed: tests/queue-form-test.mjs -> Date.now": "The clock is what it guards (#552): a hostile queue as large as the reader takes is read in a pass, under 2 s, so the queue's check that own-description.yml runs cannot hang on a row or a line of dashes built to backtrack (SECURITY.md, rule 5).",
-    "process: tests/daily-try-test.mjs -> node:child_process": "What it guards is git's own clone and the command's line (#1413, point 5): that a clone made with the owner's sign-in keeps none of it in its config, which only real git cloning a scratch repository shows, and that --file refuses what --list found in no form from its environment, before anything is read or written, with its exit code and its mend."
+    "process: tests/daily-try-test.mjs -> node:child_process": "What it guards is git's own clone and the command's line (#1413, point 5): that a clone made with the owner's sign-in keeps none of it in its config, which only real git cloning a scratch repository shows, and that --file refuses what --list found in no form from its environment, before anything is read or written, with its exit code and its mend.",
+    "process: tests/pure-revert-test.mjs -> node:child_process": "What it guards is the proof of a pure revert as the security-review workflow meets it (#309): git itself, run on a scratch repository whose commits make each case, and the script run by itself outside a clone, its exit code and what it prints."
   },
   "listed": {
     "function: scripts/licence-commands.mjs#atCommand": {
@@ -166,6 +170,7 @@
     "process: tests/comment-only-run-test.mjs -> node:child_process": true,
     "process: tests/comment-only-test.mjs -> node:child_process": true,
     "process: tests/converge-test.mjs -> node:child_process": true,
+    "process: tests/copies-tests-test.mjs -> node:child_process": true,
     "process: tests/copies-tools-test.mjs -> node:child_process": true,
     "process: tests/copies-values-list-test.mjs -> node:child_process": true,
     "process: tests/copies-values-test.mjs -> node:child_process": true,
@@ -187,6 +192,7 @@
     "process: tests/merge-report-test.mjs -> node:child_process": true,
     "process: tests/holders-test.mjs -> node:child_process": true,
     "process: tests/holders-own-test.mjs -> node:child_process": true,
+    "process: tests/history-addresses-test.mjs -> node:child_process": true,
     "process: tests/host-test.mjs -> node:child_process": true,
     "process: tests/hostile-build-files-test.mjs -> scripts/check-runs.mjs": true,
     "process: tests/hostile-configs-size-test.mjs -> scripts/check-runs.mjs": true,
@@ -296,6 +302,7 @@
     "timed: tests/code-scan-logic-test.mjs -> Date.now": true,
     "timed: tests/done-when-test.mjs -> Date.now": true,
     "timed: tests/dose-test.mjs -> new Date()": true,
+    "timed: tests/git-objects-test.mjs -> Date.now": true,
     "timed: tests/hostile-configs-shape-test.mjs -> Date.now": true,
     "timed: tests/hostile-github-test.mjs -> Date.now": true,
     "timed: tests/hostile-issues-test.mjs -> Date.now": true,
@@ -334,6 +341,7 @@
     "timed: tests/strength-test.mjs -> Date.now": true,
     "timed: tests/stryker-test.mjs -> Date.now": true,
     "timed: tests/work-saved-test.mjs -> Date.now": true,
-    "timed: tests/workflows-test.mjs -> Date.now": true
+    "timed: tests/workflows-test.mjs -> Date.now": true,
+    "process: tests/pure-revert-test.mjs -> node:child_process": true
   }
 }

@@ -9,12 +9,12 @@
 // variables set, a checkout another user owns, an object that is no file, a worker or a process that fails) the single call
 // is made. A batch answer differs from `git show`'s only where git read a name as something else than a file's: a
 // revision range ("b..main", "..") or a path filter ("*"), which the batch answers as the file or as nothing.
-import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MessageChannel, SHARE_ENV, Worker, isMainThread, receiveMessageOnPort, workerData } from "node:worker_threads";
 import { textAt as showAt } from "./licences.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec, gitSpawn } from "./git-entry.mjs";
 guardProcess();
 
 const OLDEST_KEPT = 4; // (the processes kept at once; the one asked least recently is closed)
@@ -25,7 +25,7 @@ const textMax = () => (Number(process.env.GIT_OBJECTS_TEXT_MAX) > 0 ? Number(pro
 function serve({ port, flag }) {
   const live = new Map();
   const start = (key, args, cwd, ignore) => {
-    const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "ignore"] }), p = { child, ignore, chunks: [], have: 0, head: null, wait: null };
+    const child = gitSpawn(args, { cwd, stdio: ["pipe", "pipe", "ignore"] }), p = { child, ignore, chunks: [], have: 0, head: null, wait: null };
     const done = reply => { const w = p.wait; p.wait = null; p.chunks = []; p.have = 0; p.head = null; if (w) w(reply); };
     // (a process that exits leaves the table, if it is still the one the key names: the key may be started again)
     const gone = () => { if (live.get(key) === p) live.delete(key); done({ failed: true }); };
@@ -54,7 +54,9 @@ function serve({ port, flag }) {
       return void child.stdin.end();
     }
     let p = live.get(key);
-    if (!p) { p = start(key, args, cwd, ignore); live.set(key, p); } else { live.delete(key); live.set(key, p); }
+    // (a process the entry would not start, its repository's settings refused, is answered as failed at once: the single
+    // call is then made, which says the refusal, and the caller waits for nothing)
+    if (!p) { try { p = start(key, args, cwd, ignore); } catch { return answer({ failed: true }); } live.set(key, p); } else { live.delete(key); live.set(key, p); }
     // (a process of what git ignores is never closed so: its reader ends it, and waits for it, once it has read)
     for (const [k, other] of live) { if (live.size <= OLDEST_KEPT) break; if (other.ignore || k === key) continue; live.delete(k); other.child.stdin.end(); }
     p.batch = batch;
@@ -178,7 +180,8 @@ export function ignoredAt(root, file) {
     const cwd = path.resolve(root), reply = ask(ignoreKey(root), ["check-ignore", "--stdin", "-z", "-v", "-n"], file, false, { cwd, ignore: true });
     if (!reply.failed) return reply.ignored;
   }
-  try { execFileSync("git", ["check-ignore", "-q", "--", file], { cwd: root, stdio: "ignore" }); return true; } catch { return false; }
+  // (a repository the entry refuses is no answer, so its refusal is thrown on)
+  try { gitExec(["check-ignore", "-q", "--", file], { cwd: root, stdio: "ignore" }); return true; } catch (e) { if (e.refused) throw e; return false; }
 }
 
 // Stop the process ignoredAt() runs in the working tree at `root`, and wait until it has: the next reader there reads the

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/keeps-working.md: Saved data outlives every version",
+  "behind": ["#309"],
+  "number": "correction: does not work; outcome: robust; rare harm"
+}

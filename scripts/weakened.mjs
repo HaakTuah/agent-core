@@ -13,12 +13,12 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { spawnSync } from "node:child_process";
 import { parseConfig, where } from "./shape.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const LINE = "Tests changed:";
@@ -79,7 +79,7 @@ export function changedMend(body, found, list = "node core/scripts/weakened.mjs"
 
 // (git's output, or null where git ends saying it holds no such thing; a read that did not finish throws, with its mend:
 // whole(), reading.mjs)
-const gitIn = dir => (...args) => whole(spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
+const gitIn = dir => (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
 
 // The commit the checkout at `dir` is read against: where HEAD left `ref`, origin/main where none is given, so that a
 // branch head, one that merged its base in among them, is read whole and its base's lines are not; where that cannot
@@ -92,9 +92,10 @@ export function baseOf(dir = ".", ref = null) {
   return git("rev-parse", "-q", "--verify", "HEAD^2^{commit}") !== null ? git("rev-parse", "HEAD^1")?.trim() || null : null;
 }
 
-// What the pull request in the checkout at `dir` does to its tests against the commit `base`, as weakened() gives it;
-// null where it cannot be read (no base, no config at the base, or one that names no tests).
-export function testsChanged(dir = ".", base = "HEAD^1") {
+// The test files, as the *shape check*'s config at the commit `base` names them, that the pull request in the checkout
+// at `dir` changes against `base`, by their names; with `kept`, only those still there, a deleted one left out; null where
+// it cannot be read (no base, no config at the base, or one that names no tests).
+export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
   if (typeof base !== "string" || !base || base.startsWith("-")) return null;
   const git = gitIn(dir);
   const manifest = git("show", `${base}:core-manifest.md`) ?? git("show", `${base}:AGENTS.md`);
@@ -106,10 +107,17 @@ export function testsChanged(dir = ".", base = "HEAD^1") {
   if (!tests.length) return null;
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
   // quote, and no attribute a pull request sets, keeps a line from its own file)
-  const names = git("diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--", ...tests);
+  const names = git("diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
+  return names === null ? null : names.split("\0").filter(Boolean);
+}
+
+// What the pull request in the checkout at `dir` does to its tests against the commit `base`, as weakened() gives it;
+// null where it cannot be read, as testFiles() says.
+export function testsChanged(dir = ".", base = "HEAD^1") {
+  const names = testFiles(dir, base);
   if (names === null) return null;
-  const found = [];
-  for (const file of names.split("\0").filter(Boolean)) {
+  const git = gitIn(dir), found = [];
+  for (const file of names) {
     const diff = git("diff", "-U0", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", base, "HEAD", "--", `:(literal)${file}`);
     if (diff === null) return null;
     found.push(...weakened(diff).map(f => ({ ...f, file })));

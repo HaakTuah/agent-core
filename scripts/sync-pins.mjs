@@ -3,7 +3,6 @@
 // those alone is let through to the writers (step-writers.mjs, `held`; #1094 for the manifest, #1248, point 4 for a
 // workflow), and its pins, read before the writers' writes are set aside (steps.mjs, `setAside`), are put back after,
 // so the sync's own move stays in its pull request. Node's own modules and git only.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE_SOURCE as A } from "./core-address.mjs";
@@ -11,6 +10,7 @@ import { readCore } from "./core-path.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const MANIFEST = "core-manifest.md";
@@ -27,7 +27,7 @@ const lf = t => t.replace(/\r\n/gu, "\n"), all = (t, re) => re.global ? [...t.ma
 export function pinsOnly(root, f) {
   const re = pinsIn(f);
   if (!re) return false;
-  const at = rev => { try { return execFileSync("git", ["show", `${rev}:${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+  const at = rev => { try { return gitExec(["show", `${rev}:${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
   const tree = ownText(path.join(root, f), { root }); // (gone or no file of the project's: not its pins alone)
   const head = at("HEAD"), but = t => lf(t).replace(re, (m, call) => f === MANIFEST ? "" : call);
   return head !== null && [at(""), tree].every(t => t !== null && but(t) === but(head));
@@ -68,4 +68,4 @@ export const asideName = (root, at = new Date()) => {
   try { pin = readCore(readOwn(path.join(root, MANIFEST), { root })).pin ?? null; } catch { /* (no manifest to read: the time alone) */ }
   return `${ASIDE}${pin ? ` at ${pin.slice(0, 7)}` : ""}, ${at.toISOString()}`;
 };
-export const stashed = (root, files, name) => () => execFileSync("git", ["--literal-pathspecs", "stash", "push", "--include-untracked", "--quiet", "-m", name, "--", ...files], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+export const stashed = (root, files, name) => () => gitExec(["--literal-pathspecs", "stash", "push", "--include-untracked", "--quiet", "-m", name, "--", ...files], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });

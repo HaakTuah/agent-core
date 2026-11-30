@@ -29,23 +29,23 @@
 // path is read from that directory.
 //
 //   node core/scripts/reading-size.mjs <config> [--write-reports]
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { corePath, floorCopy, projectAt } from "./core-path.mjs";
+import { coreItself, floorCopy, copyOf, projectAt } from "./core-path.mjs";
 import { sizeOf as size } from "./file-size.mjs";
 import { asText, firstLink, leadsOut, linkedOut, logged, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
 // (a listing of the tracked paths grows with the project: 256 MB, not Node's default 1 MB; #1204)
-const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const MARKS = process.argv[2];
 if (!MARKS) { console.error("FAIL: no config was named. Mend: name it: node <the core's path, core/ as a rule>scripts/reading-size.mjs <config>"); process.exit(1); }
 let marks;
@@ -75,7 +75,8 @@ catch (e) { console.error(`FAIL: ${logged(`git could not list the tracked paths 
 const kb = n => (n / 1024).toFixed(1);
 // (the core's copy at the manifest's path, and the floor's own copy a repository whose core a library carries keeps:
 // tasks/repositories.md; core-path.mjs)
-const at = corePath(".") || "core/", ofCore = [at, ...[floorCopy(".")].filter(Boolean)];
+// (none in the core's own repository, whatever manifest stands at its root: core-path.mjs's coreItself)
+const ofCore = coreItself(".") ? [] : [copyOf("."), ...[floorCopy(".")].filter(Boolean)];
 const skip = [...ofCore, ...(marks.skip ?? [])];
 const fail = [], notes = [], asked = [];
 

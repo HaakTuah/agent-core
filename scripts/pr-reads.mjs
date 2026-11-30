@@ -1,12 +1,12 @@
 // What the paths a pull request changes call for, for the line "Read for it:" (split from pr-description.mjs, #888; "One
 // script says what to read" in tasks/tools.md). pr-description.mjs, beside this file, runs it and exports it.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
 import { OWN, calledByPaths, coreAt, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // What the paths a pull request changes call for, [{ file, why }], in the checkout at `dir`, the merge commit against
@@ -16,7 +16,7 @@ guardProcess();
 // modules' own lines are the copy's, which core.yml holds to the core's. Null where the change cannot be read; a git
 // read that did not finish throws, with its mend (whole(), reading.mjs).
 export function calledFor(dir) {
-  const git = (...args) => whole(spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
+  const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
   const prefix = coreAt(dir), diff = prefix === null ? null : git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
   if (diff === null) return null;
   const own = prefix ? ownPaths(OWN.map(f => git("show", `HEAD^1:${f}`)).find(text => text !== null)) : [];
@@ -51,7 +51,7 @@ export function coreHere(dir) {
 // Whether the base is the core's own repository: one that holds its rules at the root, no manifest, and the core's
 // own script (CORE_OWN), as coreItself in core-path.mjs knows it, so that a project's first sync is not read as the core's.
 function ownAt(dir, base) {
-  const tracked = f => whole(spawnSync("git", ["ls-tree", "--name-only", "HEAD^1", "--", f], { cwd: dir, encoding: "utf8" }))?.trim() ?? "";
+  const tracked = f => whole(gitSync(["ls-tree", "--name-only", "HEAD^1", "--", f], { cwd: dir, encoding: "utf8" }))?.trim() ?? "";
   return base === "" && tracked(MANIFEST) === "" && tracked(CORE_OWN) !== "";
 }
 // The mend where the manifest's text, as coreAt reads it whole (so that no reader's bound makes the two agree on

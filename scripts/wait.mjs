@@ -15,6 +15,7 @@ import path from "node:path";
 import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { readOwn } from "./own-read.mjs";
+import { rulesFile } from "./core-path.mjs";
 import { ghApi } from "./labels.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -100,7 +101,7 @@ function main(argv) {
   const opt = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : undefined; };
   const repo = opt("--repo"), count = Number(opt("--count") ?? COUNT);
   if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", `run node ${asNamed(import.meta.url)} [<config>] --repo <owner>/<name> [--count <n>]`);
-  const rules = ["core-manifest.md", "AGENTS.md"].find(f => fs.existsSync(f)), at = named ?? where(rules ? readOwn(rules) : "");
+  const rules = rulesFile(), at = named ?? where(rules ? readOwn(rules) : "");
   let mark;
   try { mark = fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined; } catch { mark = undefined; }
   const m = measure({ repo, count, mark });

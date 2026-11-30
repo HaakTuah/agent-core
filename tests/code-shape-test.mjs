@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedTogether, cycles, globals, imports, isModule, jsxIn, measure, tokens } from "../scripts/code-shape.mjs";
 import { CORE } from "../scripts/core-address.mjs";
+import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { javascriptFunctions } from "../scripts/javascript-functions.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -134,7 +135,7 @@ try {
   git("config", "commit.gpgsign", "false"); // the machine's own git settings sign and hook nothing here
   git("config", "core.hooksPath", path.join(dir, ".no-hooks"));
   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "javascript-functions.mjs", "tree-walk.mjs", "parser.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+  for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "javascript-functions.mjs", "tree-walk.mjs", "parser.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
   // (the copy's packages, as the sync installs them: the core's own, copied, since the core's reader reads nothing through a
   // link out of the copy; all but Python's, which no reader here runs)
   fs.cpSync(path.join(here, "../.packages"), path.join(dir, "core/.packages"), { recursive: true, filter: src => path.resolve(src) !== path.resolve(here, "../.packages/pypi") });
@@ -177,6 +178,20 @@ try {
   const bad = spawnSync(process.execPath, ["core/scripts/code-shape.mjs", "--depth", "two"], { cwd: dir, encoding: "utf8" });
   ok(bad.status === 1 && /FAIL: --depth takes a whole number/.test(bad.stderr), "an option of the wrong shape fails, saying which");
 } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
+
+// ---- the core's own repository read as the core, whatever core-manifest.md stands at its root (#1475; core-itself-test.mjs) ----
+{
+  const files = { "core-manifest.md": copied("lib/"), "lib/a.mjs": "export const a = 1;\n", "src/b.mjs": "export const b = 2;\n" };
+  let said = "";
+  const counted = (name, own) => {
+    const d = checkout(tmp, `${name}`, own ? { ...OWN_SCRIPT, ...files } : files, { commit: true }), json = path.join(tmp, `${name}.json`);
+    const r = spawnSync(process.execPath, [path.join(here, "code-shape.mjs"), "--repo", d, "--json", json], { cwd: d, encoding: "utf8", maxBuffer: 1 << 28 });
+    said += `${r.stdout}${r.stderr}`;
+    return fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, "utf8")).files.code : null;
+  };
+  const a = counted("shape-own", true), b = counted("shape-copy", false);
+  ok(a === 3 && b === 1, `the files in the folder a manifest at the core's own root names are counted as its own (the script, lib/a.mjs and src/b.mjs), and a project's copy is left aside (src/b.mjs alone): ${JSON.stringify([a, b])} ${said.slice(0, 600)}`);
+}
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all passed");

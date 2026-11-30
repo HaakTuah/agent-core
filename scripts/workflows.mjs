@@ -49,7 +49,6 @@
 //
 //   node core/scripts/workflows.mjs           from a project's root, as the copies workflow runs it
 //   node scripts/workflows.mjs --core         in the core's own repository
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -57,13 +56,14 @@ import { fileURLToPath } from "node:url";
 import { logged, opener } from "./guards.mjs";
 import { DEEPEST, LONGEST, pruned, twice } from "./yaml-keys.mjs";
 import { didNotRun, installed, loadSync, unreached } from "./packages.mjs";
-import { copyAside, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt, underCopy } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { compared, run } from "./workflow-tools.mjs";
 import { guard, saysMend } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const WORD = "pull_request_target";
@@ -226,7 +226,7 @@ export function foreignBroken(files, before) {
 
 // The files the check reads, of those git tracks: the project's own, the copy of the core aside, where its manifest names
 // it (`copy`, core-path.mjs's copyAside; core/ where it names none, null in the core's own repository).
-export const reads = (files, copy = "core/") => files.filter(f => !(copy && f.startsWith(copy)) && !f.split("/").includes("node_modules") &&
+export const reads = (files, copy = "core/") => files.filter(f => !underCopy(f, copy) && !f.split("/").includes("node_modules") &&
   (/^\.github\/(workflows\/[^/]+|actions\/.+)\.ya?ml$/iu.test(f) || /(^|\/)action\.ya?ml$/iu.test(f)));
 // What may be no link, of those git tracks: what the check reads, and .github itself with everything in it.
 export const unlinked = (files, copy) => { const read = new Set(reads(files, copy)); return files.filter(f => read.has(f) || /^\.github(\/|$)/iu.test(f)); };
@@ -376,12 +376,12 @@ export function twiceUnfetched(files) {
 // findings the head has, and a defect that stood would read as new.
 export function baseFolder(under) {
   const dir = fs.mkdtempSync(path.join(under, "workflows-base-"));
-  try { execFileSync("git", ["init", "-q", dir], { stdio: "ignore" }); } catch { /* (no git: the base is read as it can be, and the head's run says what fails) */ }
+  try { gitExec(["init", "-q", dir], { stdio: "ignore" }); } catch { /* (no git: the base is read as it can be, and the head's run says what fails) */ }
   return dir;
 }
 
 if (guard(import.meta.url)) {
-  const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+  const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
   process.chdir(fileURLToPath(new URL(".", import.meta.url)));
   process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
   const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean), copy = copyAside("."), files = reads(tracked, copy);

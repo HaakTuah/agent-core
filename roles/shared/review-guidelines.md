@@ -51,6 +51,9 @@ project's own guidelines, its `SECURITY.md` and the floor.
 - a test weakened, skipped or deleted beyond what the task forces, or one the PR does not name with a reason that
   holds, each line `core/scripts/weakened.mjs` lists ruled on (`tasks/code-shape.md`, #253);
 - against "One fact, one place" in `roles/shared/how-to-work.md`, a second copy of a fact, rule or piece of logic;
+- a bug fix whose line `Cause:` does not say what caused the bug and why the change removes it, or that mends the
+  symptom in one of the five shapes `tasks/bugs.md` names ("A bug is mended at its cause") without saying why nothing
+  better exists;
 - a new job a maintained package does written by hand, a reader of a format someone else defines above all, with no
   line naming its exception or, past about 50 lines, `Looked for:` (`tasks/code-shape.md`, #486).
 

@@ -6,7 +6,6 @@
 // project's rule text but a pointer's path and the manifest's module lines, nor a file with changes not yet committed
 // (`held`), nor through a link. The writers that run a check's own writer run the project's copy of it, as the steps
 // read them. Git and Node's own modules only.
-import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
@@ -26,6 +25,7 @@ import { installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 guardProcess();
 
 /** A writer that could not run: it wrote nothing, and its message says why; a check that reads with a writer's pieces
@@ -39,7 +39,7 @@ export class Busy extends Unwritten { constructor(message, file) { super(message
 // a file the sync changed in its pins alone, in the index and the tree, the manifest's `Core:` line (#1094) or a call
 // to one of the core's workflows (#1248, point 4), which the writers write around and setAside puts back (sync-pins.mjs).
 export function held(root) {
-  const out = execFileSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const out = gitExec(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   const busy = new Set(out.split("\0").filter(Boolean).map(l => l.slice(3)));
   for (const f of busy) if (pinsOnly(root, f)) busy.delete(f);
   return busy;
@@ -55,7 +55,7 @@ export function writable(p, f, busy) {
   if (st && !st.isFile()) throw new Unwritten(`\`${shown(f)}\` is no regular file`);
   // (the manifest's, beyond its `Core:` line, which a sync's move alone `held` lets through: #1248, point 2)
   if (busy.has(f)) throw new Busy(`\`${shown(f)}\` has changes not yet committed${f === MANIFEST ? " beyond its `Core:` line, whose move by the sync alone is let through" : ""}: commit them or set them aside, then run it again`, f);
-  if (spawnSync("git", ["check-ignore", "-q", "--", f], { cwd: p.root }).status === 0) throw new Unwritten(`git ignores \`${shown(f)}\`: take it out of the ignore list and commit it, then run it again`);
+  if (gitSync(["check-ignore", "-q", "--", f], { cwd: p.root }).status === 0) throw new Unwritten(`git ignores \`${shown(f)}\`: take it out of the ignore list and commit it, then run it again`);
 }
 
 // A file's own line ends (#1238), from its raw text (`p.read` turns CRLF into LF): CRLF where every line ends so, else

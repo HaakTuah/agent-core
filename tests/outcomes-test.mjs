@@ -96,7 +96,7 @@ ok(text.indexOf("the task was misread") < text.indexOf("a rule was missing") && 
   "each outcome's direct measure stands first under it");
 ok(/the task was misread[^\n]*At the first reading: 0 \(± 0\) of 207/.test(text) && /a rule was missing[^\n]*At the last report: 9 \(± 6\) of 50 merged, 1\.8 for every ten\./.test(text),
   "each line carries the first reading and the last report beside it");
-ok(/- the code's size: 500 KB in 100 files, 3 of them over 20 KB\./.test(text) && /2 over 60 lines, 0 over 4 depth, 5 over 15 branches/.test(text) && /dropped errors: not measured yet \(#309\)/.test(text),
+ok(/- the code's size: 500 KB in 100 files, 3 of them over 20 KB\./.test(text) && /2 over 60 lines, 0 over 4 depth, 5 over 15 branches/.test(text) && /dropped errors: not measured yet \(#1815\)/.test(text),
   "how the code grows, and dropped errors said not measured yet");
 ok(lines({ rows, grown: null }).join("\n").includes("the code's size: not read"), "a code that cannot be read is said so, never a zero");
 ok(text.includes(FIRST) && fs.existsSync(path.join(root, FIRST)), "the first reading stands in the core where the report says");

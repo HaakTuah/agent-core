@@ -35,7 +35,7 @@
 // In the core's own repository, `node scripts/pointers.mjs --core` checks its floor, its roles' files, its modules and
 // the files that point from the paths they left the same way (its tests workflow runs it): there a path under `core/` is the core's own, read without that folder, and what only a
 // project has (`.claude/`, the cloud proxy's `ccr/` routes, its manifest `core-manifest.md`) is not looked for. Its agent tools' files are read too.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +49,7 @@ import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -56,7 +57,7 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 // (a listing of the project's tracked paths grows with it, so git's output is read into a buffer of 256 MB, the bound the
 // core's other checks of a project's listing keep, and not Node's default 1 MB, which a project of about 20,000 files
 // passes: #1204)
-const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
 // (in a project, the package is installed first where it is not (packages.mjs; #1093, point 1); where it cannot be, the

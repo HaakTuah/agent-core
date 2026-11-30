@@ -26,7 +26,6 @@
 // Node's own modules; run by the licence workflow (npm and PyPI) and the NuGet workflow (--nuget).
 //
 //   node core/scripts/lookup.mjs <the licence check's config> [--nuget]
-import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,10 +34,11 @@ import { baseOf, configAt, loadConfig, lockBundled, lockInstalled, lockName, reg
 import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
-import { copyOf, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const YOUNG = 90;
@@ -373,7 +373,7 @@ export async function pool(items, size, work) {
  *  by taking it out of the config. `held` pairs each of the base's lock files with its list. */
 export function packagesOf(config, root, base, kind, baseConfig = null) {
   const pypi = kind === "pypi", nuget = !pypi && Boolean(kind), list = (v) => (Array.isArray(v) ? v : []);
-  const named = (c) => { try { return pypi ? list(c?.pypi) : nuget ? [...nugetConfig(c, copyOf(root)).ships, ...nugetConfig(c, copyOf(root)).tools] : list(c?.lockfiles); } catch { return []; } };
+  const named = (c) => { try { return pypi ? list(c?.pypi) : nuget ? [...nugetConfig(c, copyAside(root)).ships, ...nugetConfig(c, copyAside(root)).tools] : list(c?.lockfiles); } catch { return []; } };
   const read = pypi ? pypiPackages : nuget ? nugetPackages : npmPackages;
   const kept = named(baseConfig).filter((f) => typeof f === "string" && !named(config).some((g) => typeof g === "string" && posix.normalize(g) === posix.normalize(f)) && existsSync(posix.join(root, f)));
   const head = [...named(config), ...kept].map((f) => {
@@ -412,7 +412,7 @@ export async function run(configPath, { root, base, nuget = false, get = fetched
     const config = loadConfig(configPath);
     ({ head, base: held } = packagesOf(config, root, base, nuget, configAt(root, base, configPath)));
     found = newPackages(head, held, nuget);
-    if (nuget) sources = nugetConfig(config, copyOf(root)).sources.length;
+    if (nuget) sources = nugetConfig(config, copyAside(root)).sources.length;
     else lists = pypiLists(config, root, base, configAt(root, base, configPath));
   } catch (e) { return { lines: [`FAIL: ${logged(mended(e.message, "write the config as JSON, and each lock file it names anew with its package manager, never by hand"))}`], code: 1 }; }
   const { failures, reports } = await lookUp(found, { get, now, nuget, sources });
@@ -515,7 +515,7 @@ export const NAMED_BASE = /^(?:[0-9a-f]{40}|HEAD\^1)$/u;
 export function namedBase(root) {
   const name = process.env.LOOKUP_BASE;
   if (typeof name !== "string" || !NAMED_BASE.test(name)) return null;
-  const commit = (rev) => execFileSync("git", ["rev-parse", "--verify", "-q", `${rev}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const commit = (rev) => gitExec(["rev-parse", "--verify", "-q", `${rev}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try { if (name === "HEAD^1") commit("HEAD^2"); return commit(name) || null; } catch { return null; }
 }
 
@@ -523,7 +523,7 @@ if (guard(import.meta.url)) {
   const configPath = process.argv.slice(2).find((a) => !a.startsWith("--"));
   if (!configPath) { console.error("FAIL: no config was named. Mend: name it: node core/scripts/lookup.mjs <the licence check's config> [--nuget]"); process.exit(1); }
   let root;
-  try { root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim(); }
+  try { root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim(); }
   catch (e) { console.error(`FAIL: ${loggedCause(e.message)}. Mend: run it from the project's root, a git repository`); process.exit(1); }
   const nuget = process.argv.includes("--nuget");
   const { lines, code } = await run(configPath, { root, base: namedBase(root) ?? baseOf(root), nuget });

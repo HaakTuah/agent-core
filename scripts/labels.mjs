@@ -50,6 +50,7 @@ import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
 import { coreText, ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const LIST = parseBounded(coreText("scripts/labels.json"));
@@ -302,7 +303,7 @@ export const report = (found, repo) => found.length
 // path, or a project's copy), never before SINCE. A shallow clone shows its oldest commits adding every file: an add
 // found on one of them is not read, so there the rule's own day holds.
 export function sinceHere() {
-  const out = (...a) => String(spawnSync("git", a, { encoding: "utf8" }).stdout ?? "").trim();
+  const out = (...a) => String(gitSync(a, { encoding: "utf8" }).stdout ?? "").trim();
   const shallow = out("rev-parse", "--git-path", "shallow");
   const bounds = ownText(shallow, { root: path.dirname(shallow) }) ?? ""; // (none: not shallow)
   return cameOn(out("log", "--diff-filter=A", "--format=%H %cI", "--", "core/scripts/labels.mjs", "scripts/labels.mjs").split("\n")
@@ -378,9 +379,9 @@ function main(args) {
   const since = at >= 0 ? args[at + 1] : sinceHere();
   const bad = optionError(args, at, by, since);
   if (bad) return fail(bad);
-  const below = spawnSync("git", ["rev-parse", "--show-prefix"], { encoding: "utf8" });
+  const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
   if (below.status !== 0 || below.stdout.trim() !== "") return fail("run it from the root of the project's git repository. Mend: change to the folder git rev-parse --show-toplevel prints, and run it there");
-  const origin = spawnSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout, repo = repoOf(origin);
+  const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout, repo = repoOf(origin);
   // (an origin that is none or a folder names no host, so nothing is said of its labels; #1361, point 17)
   if (namesNoHost(origin)) { console.log("The labels and openers were not read: the repository's origin names no host, being none or a folder on this machine, so no host is named to read them from. Read them with this session's own GitHub tools as core/scripts/labels.json says, or run `node core/scripts/labels.mjs` where the origin is set."); return 0; }
   if (!repo) { console.log("The labels and openers were not read: the repository's origin is not on github.com, so it has no labels; the inbox's files carry state and sender as two lines (core/scripts/inbox.mjs)."); return 0; }

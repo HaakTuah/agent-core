@@ -19,10 +19,10 @@
 // AGENTS.md, where tracked (the README's table of slots); in the core's own repository, its README.md, where a path
 // under core/ is the core's own, read without that folder, and one under a folder the core does not hold is a
 // project's, left alone. Git and Node's own modules only.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { posix } from "node:path";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // A name of a file: an optional run of "./" or "../", then path parts of letters, digits and ". _ - @ +", the last
@@ -78,10 +78,10 @@ function elsewhere(paths, { tree, copy }) {
   // (git stops at a path that lies past a link, or out of the work tree, so that none after it is read: such a path is
   // not asked, and is searched for as any other)
   const asked = paths.filter(p => !p.startsWith("/") && !p.split("/").includes("..") && !pastLink(p));
-  const ignored = asked.length ? spawnSync("git", ["check-ignore", "--stdin"], { input: asked.join("\n"), encoding: "utf8" }).stdout ?? "" : "";
+  const ignored = asked.length ? gitSync(["check-ignore", "--stdin"], { input: asked.join("\n"), encoding: "utf8" }).stdout ?? "" : "";
   const off = new Set(ignored.split("\n").filter(Boolean)), rest = paths.filter(x => !off.has(x));
   const spec = ["--", ".", ":(exclude,glob)**/*.md", `:(exclude)${LIST}`, ...(copy ? [`:(exclude)${copy}`] : [])];
-  const r = rest.length ? spawnSync("git", ["grep", "-h", "-F", "-I", "-f", "-", ...(tree ? [tree] : []), ...spec],
+  const r = rest.length ? gitSync(["grep", "-h", "-F", "-I", "-f", "-", ...(tree ? [tree] : []), ...spec],
     { input: rest.slice(0, SEARCHED).join("\n"), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }) : { stdout: "" };
   const lines = r.error || r.status > 1 ? null : r.stdout;
   for (const [i, p] of rest.entries()) if (i >= SEARCHED || lines === null || lines.includes(p)) off.add(p);

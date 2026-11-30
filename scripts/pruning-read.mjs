@@ -1,7 +1,6 @@
 // What a pruning reads from the host (split from pruning.mjs, #888; core-changes/holders.md, "Rules are pruned by their numbers";
 // #303): git, the workflows' steps, the entries of scripts/holders/, and through gh the findings, outcomes, failed steps
 // and citations of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
@@ -11,9 +10,10 @@ import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
-export const git = (args, cwd = ROOT) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
+export const git = (args, cwd = ROOT) => gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
 
 // How many merged pull requests came under the rule `r` since it joined, read from git at `root`; null where the
 // commit that first wrote its lead in bold cannot be found. It throws, with the mend, where the clone is shallow and

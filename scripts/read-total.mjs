@@ -13,7 +13,6 @@
 //   node scripts/read-total.mjs --compare <base>        the base's sum beside this tree's, and the three conditions
 //   node scripts/read-total.mjs --candidates            the files several kinds of task open, by what is read of each
 //   node scripts/read-total.mjs --line                  one line for the state report
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +22,7 @@ import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -40,7 +40,7 @@ const READERS = ["builder", "reviewer"];
 export const CUT = { lines: 3, share: 0.25, long: 40, rename: 0.9 };
 
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
-const git = (args, encoding = "utf8") => execFileSync("git", ["--no-optional-locks", ...SAFE, "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args],
+const git = (args, encoding = "utf8") => gitExec(["--no-optional-locks", ...SAFE, "-c", "core.quotePath=false", ...args],
   { cwd: ROOT, encoding, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...QUIET } });
 // Each line printed, its control characters written out, so that no name a pull request gives starts a line of its own.
 const safe = s => asText(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)); // (as text alone; #1348)

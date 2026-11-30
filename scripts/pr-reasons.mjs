@@ -1,9 +1,9 @@
 // The line "Reasons read:" a pull request that adds a difference carries (split from pr-description.mjs, #888; tasks/updates.md, "A question or difference about a rule of the core starts from its reasons"; #756). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
-import { spawnSync } from "node:child_process";
 import { differencesOf } from "./manifest-reads.mjs";
 import { textOf } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const REASONS = "Reasons read:";
@@ -16,7 +16,7 @@ export const REASONS = "Reasons read:";
 export const UNREADABLE = "unreadable";
 export const MANIFEST_MAX = 1 << 24;
 export function differencesAdded(dir) {
-  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", maxBuffer: MANIFEST_MAX });
+  const git = (...a) => gitSync(a, { cwd: dir, encoding: "utf8", maxBuffer: MANIFEST_MAX });
   if (git("rev-parse", "--verify", "--quiet", "HEAD^1").status !== 0) return null;
   // (absent: ""; there, but no plain file git can give whole, or git failed: null)
   const read = at => {
