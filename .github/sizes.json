@@ -11,7 +11,7 @@
     "tests/mutation/package-lock.json"
   ],
   "past": {
-    "core-changes/holders.md": { "mark": 22132, "why": "One reader's: whoever writes or changes a rule names in one step its holder, its archive item and, once #692's reading moves, its moment and how it is given. The archive's rules apart would spare only the taker of a state report or a pruning, while every writer of a rule would open both, and the reading script calls both for the same kinds and paths." },
+    "core-changes/holders.md": { "mark": 22131, "why": "One reader's: whoever writes or changes a rule names in one step its holder, its archive item and, once #692's reading moves, its moment and how it is given. The archive's rules apart would spare only the taker of a state report or a pruning, while every writer of a rule would open both, and the reading script calls both for the same kinds and paths." },
     "scripts/fresh.mjs": { "mark": 24437, "why": "One reader's: what the starter kit writes against what a project holds, its kind, its units and each difference's mend read by their headings; no part of it stands alone for a reader of the rest, the mends being said once here for attached.mjs too." },
     "scripts/attached.mjs": { "mark": 21147, "why": "One verdict, each part read by its heading and run through the script that already reads it; none stands alone for a reader of the rest." },
     "tests/steps-fresh-test.mjs": { "mark": 28238, "why": "One suite of fresh.mjs, its cases in order of what each reads; a reader of one difference reads that case by its comment, and a split would copy the scratch projects they share." },

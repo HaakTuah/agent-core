@@ -54,7 +54,13 @@ export function uncited(line, titles) {
   const back = s => s.replace(/\u0000(\d+)\u0000/gu, (_, i) => spans[Number(i)]);
   for (let before = null; before !== text;) {
     before = text;
-    text = text.replace(/ ?\(([^()]*)\)/gu, (whole, inner) => (citation(back(inner), titles) ? "" : whole.replace(/\(/u, "\u0001").replace(/\)$/u, "\u0002")));
+    text = text.replace(/ ?\(([^()]*)\)/gu, (whole, inner) => {
+      if (citation(back(inner), titles)) return "";
+      // (a bracket that says something keeps it, and loses each part set off by a semicolon that holds only an issue,
+      // a point or a number, which names no file a reader would need)
+      const parts = inner.split("; "), kept = parts.filter(p => !(citation(back(p), titles) && !new RegExp(FILE_REF, "u").test(back(p))));
+      return `${whole.startsWith(" ") ? " " : ""}\u0001${kept.length ? kept.join("; ") : inner}\u0002`;
+    });
   }
   return tidy(back(text.replace(/\u0001/gu, "(").replace(/\u0002/gu, ")")));
 }
@@ -65,10 +71,11 @@ const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + lin
 
 // ---- what holds it, left out ----
 
-// (the forms of a holder the rules use, as pattern.mjs reads them)
-const HELD = /(^|\s)Held(?: here| in part|, in part,|, (?:for|in) [^,.]+,)? by\b/u;
-/** A line with each sentence that names what holds the rule taken out: from "Held by" to the stop that ends its
- *  sentence, outside a code span and a bracket. */
+// (a sentence that opens with "Held", in any of the forms the rules use: "Held by", "Held, in part, by", "Held, in the
+// core, in part, by", "Held, in part, where …")
+const HELD = /(^|[.!?]\s+)Held(?=[ ,])/u;
+/** A line with each sentence that names what holds the rule taken out: from the "Held" that opens it to the stop that
+ *  ends it, outside a code span and a bracket. */
 export function unheld(line) {
   let text = String(line);
   for (let m = HELD.exec(text); m; m = HELD.exec(text)) {
@@ -171,9 +178,10 @@ export function joined(text) {
 
 // (a rule its text names by a file of the core's and a quoted lead, or a rule of the floor by its number)
 const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
-/** The rules among `all` that the running text `text` of the rule `rule` names, in their order, each once and never the
- *  rule itself: by a file's path and a quoted lead, by a quoted lead of its own file, or a rule of the floor by its
- *  number ("floor rule 8"; in the floor's own file, "rule 8"). A pointer to a file or a heading alone names none. */
+/** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
+ *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
+ *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"). A
+ *  pointer to a file or a heading alone names none. */
 export function pointed(rule, text, all) {
   const out = [];
   const add = r => { if (r && r.key !== rule.key && !out.includes(r)) out.push(r); };
@@ -183,7 +191,11 @@ export function pointed(rule, text, all) {
     else add(all.find(r => r.file === file && key(r.lead) === key(a ?? b)));
     return " ";
   });
-  for (const m of rest.matchAll(QUOTE)) add(all.find(r => r.file === rule.file && key(r.lead) === key(m[1] ?? m[2])));
+  for (const m of rest.matchAll(QUOTE)) {
+    const asked = key(m[1] ?? m[2]), mine = all.find(r => r.file === rule.file && key(r.lead) === asked);
+    const anywhere = all.filter(r => key(r.lead) === asked);
+    add(mine ?? (anywhere.length === 1 ? anywhere[0] : null));
+  }
   if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
   return out;
 }
@@ -191,9 +203,10 @@ export function pointed(rule, text, all) {
 const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
 /** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
  *  or null), the manifest's `names` (namesOf), in a project the `copy` its manifest names (else ""), and, where `all`
- *  (the rules of rules.mjs) is given, each rule its running text names given whole after it, one level deep. */
+ *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
+ *  it, one level deep. */
 export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
-  const bare = joined(rule.text).map(l => unheld(uncited(l, titles)));
+  const raw = joined(rule.text).map(unheld), bare = raw.map(l => uncited(l, titles));
   const give = l => {
     let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
@@ -202,7 +215,7 @@ export function whole(rule, { titles, values = new Map(), names = [], copy = "",
     return t;
   };
   const parts = [bare.map(give).join("\n")];
-  for (const r of all ? pointed(rule, bare.join("\n"), all) : []) {
+  for (const r of all ? pointed(rule, raw.join("\n"), all) : []) {
     parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`);
   }
   const text = parts.join("\n\n");
@@ -248,6 +261,7 @@ export function context(cwd = process.cwd(), root = ROOT) {
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
 export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in ${cwd}, and it is not the core's own folder, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands` };
   const ctx = context(cwd);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {

@@ -31,6 +31,9 @@ ok(uncited("A rule (#692, point 9). It holds (one builder ran to 553,000) as `x 
   "a line keeps its brackets that say something and its code spans, and loses each bracket of citations with the space before it");
 ok(uncited("A step (the check, `scripts/a.mjs` (#3))", titles) === "A step (the check, `scripts/a.mjs`)",
   "a bracket inside a bracket is read first, and the outer one kept where it says something");
+ok(uncited("Clear them (`node q.mjs --clear`; #750, point 1) and run (`a.mjs --write`; #1091), (`b.mjs`, #767; #1052's once read).", titles) ===
+  "Clear them (`node q.mjs --clear`) and run (`a.mjs --write`), (`b.mjs`, #767; #1052's once read).",
+  "a bracket that says something loses each part after a semicolon that holds only an issue or a point, and keeps one that names a file or says something");
 
 // ---- what holds it ----
 ok(unheld("It does. Reason: a reason. Held by `scripts/a.mjs` (the step. here), which fails it.") === "It does. Reason: a reason.",
@@ -38,6 +41,9 @@ ok(unheld("It does. Reason: a reason. Held by `scripts/a.mjs` (the step. here), 
 ok(unheld("Reason: r. Held, in part, by a check; the rest, by nothing yet. Then more.") === "Reason: r. Then more." &&
   unheld("Reason: r. Held by nothing yet.") === "Reason: r." && unheld("Held here by x.") === "",
   "each form of a holder goes, and what follows its sentence stays");
+ok(unheld("Reason: r. Held, in the core, in part, by its `t.yml`, which `w.mjs` reads: the part runs. Next.") === "Reason: r. Next." &&
+  unheld("Reason: r. Held, in part, where a check reads that the line is there, and by nothing else.") === "Reason: r.",
+  "a holder named in the core's own words or by where a check reads goes too");
 ok(unheld("It is held by the owner.") === "It is held by the owner.", "\"held by\" inside a sentence of the rule's own stays");
 
 // ---- the slots and the names ----
@@ -84,14 +90,22 @@ ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "It
 // ---- the core's own, every rule ----
 const ctx = context(root, root);
 const given = ctx.all.map(r => ({ key: r.key, text: whole(r, ctx) }));
-const held = given.filter(g => /(?:^|\s)Held(?: here| in part|, in part,|, (?:for|in) [^,.]+,)? by\b/u.test(g.text));
-ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with what holds it`, held.map(g => g.key).join("; "));
+const held = given.filter(g => /(?:^|[.!?]\s)Held\b/mu.test(g.text));
+ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with a sentence that opens "Held"`, held.map(g => g.key).join("; "));
 const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
 ok(!cited.length, "no rule of the core is given with a bracket of citations alone", cited.map(g => g.key).join("; "));
-const leadOf = new Set(ctx.all.map(r => `${r.file}|${r.lead.replace(/\*/gu, "").trim().replace(/[.:,;]+$/u, "").toLowerCase()}`));
-const unresolved = given.filter(g => [...g.text.split("\n\nIt names ")[0].matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)]
-  .some(m => leadOf.has(`${m[1]}|${m[2].replace(/\*/gu, "").trim().replace(/[.:,;]+$/u, "").toLowerCase()}`) && !g.text.includes(`It names \`${m[1]}\`, "`) && m[1] + m[2] !== g.key.replace(": ", "")));
-ok(!unresolved.length && given.some(g => g.text.includes("\n\nIt names ")), "no rule of the core is given naming another rule by its file and lead without that rule beside it", unresolved.map(g => g.key).join("; "));
+// (read from each rule's own text, as written, so a citation taken out is read too)
+const norm = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+const byFileLead = new Map(ctx.all.map(r => [`${r.file}|${norm(r.lead)}`, r]));
+const floorRule = n => ctx.all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+const unresolved = ctx.all.flatMap(r => {
+  const text = r.text.replace(/\s+/gu, " "), out = whole(r, ctx), named = [];
+  for (const m of text.matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)) named.push(byFileLead.get(`${m[1]}|${norm(m[2])}`));
+  for (const m of text.matchAll(/\bfloor rule (\d+)\b/gu)) named.push(floorRule(m[1]));
+  return named.filter(n => n && n.key !== r.key && !out.includes(`It names \`${n.file}\`, "${n.lead}":`)).map(n => `${r.key} -> ${n.key}`);
+});
+ok(!unresolved.length && given.filter(g => g.text.includes("\n\nIt names ")).length > 100,
+  "each rule a rule of the core names by its file and lead or by the floor's number, in its text or a citation, is given beside it", unresolved.slice(0, 10).join("; "));
 const fillable = [...ctx.values].filter(([, v]) => v).map(([n]) => n);
 const open = given.filter(g => fillable.some(n => new RegExp(`(?<!\\*)\\*${n.split(/\s+/u).join("\\s+")}\\*(?!\\*)`, "u").test(g.text)));
 ok(!open.length, "no rule of the core is given with a slot left in italics that the core fills", open.map(g => g.key).join("; "));
@@ -109,6 +123,9 @@ const dir = scratchDir("rule-");
   const checked = run(["--check", "core/tests/rule-test.mjs"], dir);
   ok(checked.code === 0 && checked.out.startsWith("**A rule is given whole, never the check**"), "a check's path gives the rules it holds", checked.out);
   const none = run(["no such rule"], dir), bare = run([], dir);
+  fs.mkdirSync(path.join(dir, "docs"));
+  const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
+  ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
 }
 
