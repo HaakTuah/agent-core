@@ -1,4 +1,4 @@
 {
   "rule": "tasks/keeps-working.md",
-  "behind": ["#309"]
+  "behind": ["#309", "#318"]
 }
