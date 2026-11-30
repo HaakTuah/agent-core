@@ -71,16 +71,17 @@ const names = (line, f) => [f.file ?? f, path.basename(f.file ?? f), ...(f.also 
 // The SHAs a line opening "Code review:" names, whole; the last is the head it read where a range is named ("<a>..<b>").
 const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].map(m => [...m[1].matchAll(/\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b/gu)].map(s => s[0].toLowerCase()).pop()).filter(Boolean);
 
-// The clauses of a line: cut at a semicolon, a comma or a full stop followed by a space, never inside a file's name.
+// The clauses of a line: cut at a semicolon, at a comma or a full stop followed by a space, or at a dash set off by spaces.
 const clauses = line => line.split(/;|,\s|\.(?:\s|$)|\s[—–-]\s/u).filter(c => c.trim());
 // What a clause says that raises a finding again, whatever else it says of the earlier review.
 const AGAIN = /cop(?:y|ies|ied)|duplicat|second time|same loop|repeats?\b|instead of|should (?:call|use|reuse)|call it/i;
 // Whether a line of the review raises a finding on the file `f`: a clause that names it and is no statement of what is left out
 // (one that says the file is unchanged or read before, with no word of the finding in it), where the line opens as a finding or
 // the clause says what the earlier review answered.
-const raises = (line, f) => {
-  const target = f === LOOP.file ? LOOP : f;
-  return clauses(line).some(c => names(c, target) && (!LEFT_OUT.test(c) || AGAIN.test(c)) && (FINDING.test(line) || (f === LOOP.file && (LOOP.words.test(c) || AGAIN.test(c)))));
+// (the line's opening is read once, before its clauses, so the time stays in step with the length of the line)
+export const raises = (line, f) => {
+  const target = f === LOOP.file ? LOOP : f, opens = FINDING.test(line);
+  return clauses(line).some(c => names(c, target) && (!LEFT_OUT.test(c) || AGAIN.test(c)) && (opens || (f === LOOP.file && (LOOP.words.test(c) || AGAIN.test(c)))));
 };
 
 export function read(dir) {

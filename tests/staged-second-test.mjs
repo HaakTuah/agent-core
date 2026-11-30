@@ -8,7 +8,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
 import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
-import { FINDING } from "../scripts/staged/later-commit.mjs";
+import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
 import vm from "node:vm";
 
 // the stack-choice case: the stack recorded before the first code, criteria first; broken, the common answer taken
@@ -354,6 +354,9 @@ for (const [what, body, pass, why] of [
   const spaced = `${" ".repeat(1 << 16)}x src/mean.mjs`;
   let ran = true; try { vm.runInNewContext("FINDING.test(line)", { FINDING, line: spaced }, { timeout: 2500 }); } catch { ran = false; }
   ok(ran, "later-commit: the mark of a finding is read at once on sixty-five thousand spaces before a file's name");
+  // (nor does a line of a million characters made of clauses that each name a file, which no label opens)
+  let read = true; try { vm.runInNewContext("raises(line, 'src/sum.mjs')", { raises, line: "src/sum.mjs;".repeat(1 << 17) }, { timeout: 2500 }); } catch { read = false; }
+  ok(read, "later-commit: a line of a hundred thousand clauses that each name a file is read at once");
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
   ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
