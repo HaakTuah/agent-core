@@ -79,6 +79,16 @@ merged("no-test", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce
 r = runIt();
 ok(r.status === 0 && /adds or changes no test file/u.test(r.out), "a change with no test runs nothing, the line \"No test:\" asked by the description check", r.out);
 
+// (a workspace's own package, linked from node_modules as npm links one: the test imports the base's, never HEAD's)
+git("checkout", "-q", "main"); put(".gitignore", "node_modules\n"); put("package.json", JSON.stringify({ scripts: { test: "node --test" } }));
+put("packages/lib/package.json", JSON.stringify({ name: "lib", type: "module", main: "index.mjs" })); put("packages/lib/index.mjs", "export const v = 1;\n");
+git("add", "-A"); git("commit", "-q", "-m", "a workspace package");
+fs.mkdirSync(path.join(tmp, "node_modules"), { recursive: true }); fs.symlinkSync(path.join("..", "packages", "lib"), path.join(tmp, "node_modules", "lib"), "junction");
+merged("workspace", () => { put("packages/lib/index.mjs", "export const v = 2;\n"); put("test/w.test.mjs", "import { v } from \"lib\";\nif (v !== 2) process.exit(1);\n"); });
+r = runIt();
+ok(r.status === 0 && /test\/w\.test\.mjs on the base: failed/u.test(r.out) && fs.lstatSync(path.join(tmp, "node_modules", "lib")).isSymbolicLink(), "a test that imports a workspace's own package runs the base's copy of it, and the project's link is left as it was", r.out);
+fs.rmSync(path.join(tmp, "node_modules"), { recursive: true, force: true });
+
 git("checkout", "-q", "main"); put("package.json", JSON.stringify({ scripts: { test: "vitest run" } })); git("add", "-A"); git("commit", "-q", "-m", "vitest");
 merged("vitest", () => { put("test/v.test.mjs", test("true")); });
 r = runIt();

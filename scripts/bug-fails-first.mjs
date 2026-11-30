@@ -13,8 +13,8 @@
 //            bugs.md out, nothing is asked. With --output <file>, it adds the line bugs=<the bugs it closes> to it, as
 //            GitHub reads a step's outputs.
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
-//            what the project installed beside each package.json linked in, as mutate.mjs's copyOf does), each file a
-//            run of its own with `node <file>` from the copy's root, at most LIMIT seconds each; a test stopped at its
+//            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
+//            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its own with `node <file>` from the copy's root, at most LIMIT seconds each; a test stopped at its
 //            limit counts as no failure. BUGS, the line --bugs wrote, names the bugs in what it says.
 // How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
@@ -36,7 +36,7 @@ import { closes, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.
 import { KIND, MOST } from "./pr-bugs.mjs";
 import { baseOf, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
-import { run } from "./mutate.mjs";
+import { linkInstalled, run } from "./mutate.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
@@ -106,8 +106,7 @@ export function copyAt(root, base, files, scratch) {
   for (const manifest of tracked.split("\0").filter(f => f === "package.json" || f.endsWith("/package.json"))) {
     const installed = path.join(root, path.dirname(manifest), "node_modules"), to = path.join(dir, path.dirname(manifest), "node_modules");
     if (!fs.existsSync(installed) || fs.existsSync(to) || linkOnTheWay(dir, path.dirname(manifest))) continue;
-    fs.symlinkSync(fs.realpathSync(installed), to, "junction");
-    links.push(to);
+    linkInstalled(installed, to, dir, links, root);
   }
   return { dir, links, skipped };
 }

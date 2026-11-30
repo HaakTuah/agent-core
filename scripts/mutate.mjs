@@ -208,9 +208,10 @@ export function copyOf(dir) {
 // Otherwise a folder of its own whose every entry (and every entry of a @scope folder) reaches the project's: a folder by
 // a link and a file by a copy, which needs no right to make. A link that leads into the project's own files, a workspace's
 // package, leads to the same place in the copy, so that its faults are the copy's; one that leads into a node_modules
-// (pnpm's store) or outside, to where it led; a dangling one is left out.
-function linkInstalled(installed, to, dir) {
-  const root = fs.realpathSync.native("."), inCopy = from => {
+// (pnpm's store) or outside, to where it led; a dangling one is left out. `links` gathers each link it makes, to be
+// taken away before the copy; `project`, the project's folder the copy is of (bug-fails-first.mjs's copy of a base too).
+export function linkInstalled(installed, to, dir, links = linked, project = ".") {
+  const root = fs.realpathSync.native(project), inCopy = from => {
     try {
       const inside = path.relative(root, fs.realpathSync.native(from));
       return inside && inside !== ".." && !inside.startsWith(".." + path.sep) && !path.isAbsolute(inside) && !inside.split(path.sep).includes("node_modules") ? path.join(path.resolve(dir), inside) : null;
@@ -223,7 +224,7 @@ function linkInstalled(installed, to, dir) {
   }
   if (!entries.some(([from]) => fs.lstatSync(from).isSymbolicLink() && inCopy(from))) {
     fs.symlinkSync(path.resolve(installed), to, "junction");
-    linked.push(to);
+    links.push(to);
     return;
   }
   for (const [from, at] of entries) {
@@ -235,7 +236,7 @@ function linkInstalled(installed, to, dir) {
     fs.mkdirSync(path.dirname(at), { recursive: true });
     if (!fs.statSync(path.resolve(from)).isDirectory()) { fs.copyFileSync(from, at); continue; }
     fs.symlinkSync(target, at, "junction");
-    linked.push(at);
+    links.push(at);
   }
 }
 
