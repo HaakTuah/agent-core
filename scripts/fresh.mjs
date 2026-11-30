@@ -46,6 +46,7 @@ import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
 import { BLOCKS, partIn, partOf, whole } from "./core-owned.mjs";
 import { readOwn } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (a call that cannot be read, a workflow in a form the core's reader does not know, counts as none here: steps.mjs
@@ -285,7 +286,7 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
 }
 
 export function report(found) {
-  const line = d => `- ${d}${mendOf(d) ? `. Mend: ${mendOf(d)}` : ""}`;
+  const line = d => `- ${d}${mendOf(d) ? ownMend`. Mend: ${mendOf(d)}` : ""}`;
   return found.length
     ? [`Beside a fresh start (\`core/scripts/fresh.mjs\`): ${found.length} differences from what the starter kit writes today. Each is mended as its line says where it gives a mend, and otherwise made as the starter kit writes it or declared in the manifest's "Differences", on the owner's word, by a line that quotes the file's path, or is a task the project's agents take.`, ...found.map(line)].join("\n")
     : "Beside a fresh start (`core/scripts/fresh.mjs`): no difference from what the starter kit writes today.";

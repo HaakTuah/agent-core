@@ -24,6 +24,7 @@ import { read } from "./path-only.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const LINE = "Meaning unchanged:", ABSENT = "absent";
@@ -143,7 +144,7 @@ export function main(args, say = console.log) {
   const at = name => { const i = args.indexOf(name); return i === -1 ? null : args[i + 1] ?? null; };
   const month = at("--month"), repo = at("--repo") ?? CORE;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/u.test(month ?? "") || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) {
-    say("FAIL: the month or the repository is not given in its form. Mend: run node scripts/meaning-kept.mjs --month <YYYY-MM> [--repo <owner>/<name>]");
+    say(own`FAIL: the month or the repository is not given in its form. Mend: run node scripts/meaning-kept.mjs --month <YYYY-MM> [--repo <owner>/<name>]`);
     return 1;
   }
   const lines = floorChanges(mergedFiles({ repo, from: `${month}-01T00:00:00Z`, to: `${after(month)}-01T00:00:00Z` }));

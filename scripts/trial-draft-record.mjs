@@ -3,6 +3,7 @@
 // record's counts, their form, what they say and why they hold the cut. Node's own modules and own-read.mjs beside it.
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 export const LINE = "draft answer: ";
 
@@ -64,9 +65,9 @@ export function draftReadingsOf(drafts, sha, pairs) {
 // Why the readings of a trial with pairs fall short of the owner's own projects, `own` as state-report.mjs --projects
 // found them (null where it could not), or null: each needs a draft's reading or a stop switch that stood.
 export function draftsShort(own, readings) {
-  if (own === null) return "which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), so the drafts cannot be told one for each. Mend: run it where gh answers for the owner's account, then --trial again";
+  if (own === null) return ownMend`which of the owner's projects take the core could not be read (scripts/state-report.mjs --projects), so the drafts cannot be told one for each. Mend: run it where gh answers for the owner's account, then --trial again`;
   const opened = readings.filter(r => !r.none || r.none === "stop-switch").length;
-  return opened < own ? `${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give its pair` : null;
+  return opened < own ? ownMend`${own} of the owner's projects take the core, as scripts/state-report.mjs --projects finds them, and ${opened} ${opened === 1 ? "was" : "were"} given a draft's reading or a stop switch. Mend: try each of them, its sync opened as a draft pull request and read with trial-draft.mjs, and give its pair` : null;
 }
 
 // The record's counts of the drafts, from each pair's reading.
@@ -96,8 +97,8 @@ export const draftSaid = r => (r.projects === 0 ? "" : `On the drafts of the syn
 export function draftHeld(r, again) {
   const failed = r.draftFailedAfter + r.draftFailedAlone, missing = r.ownProjects - r.drafts - r.draftsStopped, skipped = r.draftSkippedAfter;
   return [
-    failed && `${failed} check${failed === 1 ? "" : "s"} failed on the draft of the sync in the owner's own projects, ${r.draftFailedAfter} of them passing on main and ${r.draftFailedAlone} run on the draft alone. Mend: find the release's fault from the draft's failed checks, mend it in the core in a pull request of its own, move the draft forward to the commit that mends it, and ${again}`,
-    skipped && `${skipped} check${skipped === 1 ? "" : "s"} passed on main and ${skipped === 1 ? "was" : "were"} skipped on the draft of the sync in the owner's own projects, not run after. Mend: find why each skips on the draft from its workflow's condition; where the release made it skip, or brought or changed its condition, mend it in the core in a pull request of its own and move the draft forward to the commit that mends it; where it skips only for being a draft, or for its own event or path condition, which a pure sync's pull request never meets (a job that runs on a push alone, or where paths a pure sync does not change changed), and that condition stood the same on main before the sync, in the project's own workflow or in a core workflow at the pin it already had, read the draft again with \`--gate <its name>\` and name it in the record's pull request with where its condition stands; then ${again}`,
-    missing > 0 && `${missing} of the owner's own projects that take the core ${missing === 1 ? "was" : "were"} tried with no draft of the sync read. Mend: open each one's sync as a draft pull request pinned to the commit tried, read it with \`node scripts/trial-draft.mjs\`, and ${again}`,
+    failed && ownMend`${failed} check${failed === 1 ? "" : "s"} failed on the draft of the sync in the owner's own projects, ${r.draftFailedAfter} of them passing on main and ${r.draftFailedAlone} run on the draft alone. Mend: find the release's fault from the draft's failed checks, mend it in the core in a pull request of its own, move the draft forward to the commit that mends it, and ${again}`,
+    skipped && ownMend`${skipped} check${skipped === 1 ? "" : "s"} passed on main and ${skipped === 1 ? "was" : "were"} skipped on the draft of the sync in the owner's own projects, not run after. Mend: find why each skips on the draft from its workflow's condition; where the release made it skip, or brought or changed its condition, mend it in the core in a pull request of its own and move the draft forward to the commit that mends it; where it skips only for being a draft, or for its own event or path condition, which a pure sync's pull request never meets (a job that runs on a push alone, or where paths a pure sync does not change changed), and that condition stood the same on main before the sync, in the project's own workflow or in a core workflow at the pin it already had, read the draft again with \`--gate <its name>\` and name it in the record's pull request with where its condition stands; then ${again}`,
+    missing > 0 && ownMend`${missing} of the owner's own projects that take the core ${missing === 1 ? "was" : "were"} tried with no draft of the sync read. Mend: open each one's sync as a draft pull request pinned to the commit tried, read it with \`node scripts/trial-draft.mjs\`, and ${again}`,
   ].filter(Boolean).join("; and ") || null;
 }

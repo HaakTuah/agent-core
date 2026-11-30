@@ -3,6 +3,7 @@
 // beside the other commit's, a rename's skip, a check with no run on the draft at all, a name two workflows meet on and
 // the checks still waiting. Node alone.
 import { asText, unmarked } from "./guards.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // What each check said, from GitHub's check runs and statuses: skipped, passed, failed or waiting, a name twice its worse.
 const RANK = { skipped: 0, passed: 1, failed: 2, waiting: 3 };
@@ -66,7 +67,7 @@ function openFlows(flows, runs) {
 
 // Why two checks meeting on one name, `name`, give no answer, with its mend: a session of the trial writes nothing in
 // the project but the sync, so the project's own pull request renames one.
-const clashWhy = (name, where) => `two checks ${where} meet on the name "${unmarked(asText(name))}" from two workflows or jobs, so neither can be told apart. Mend: tell the owner; in a pull request of the project's own, never the sync's draft, give one of them another name, and read again once it has merged`;
+const clashWhy = (name, where) => ownMend`two checks ${where} meet on the name "${unmarked(asText(name))}" from two workflows or jobs, so neither can be told apart. Mend: tell the owner; in a pull request of the project's own, never the sync's draft, give one of them another name, and read again once it has merged`;
 
 // Each check run named by its workflow and job, `<workflow>: <job>`, where GitHub ties its check suite to a workflow
 // run, so a job of one workflow is never read against another's of the same name; by its job alone where none is tied,

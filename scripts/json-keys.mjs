@@ -14,6 +14,7 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const SKIP = ["archive/", "words/"];
@@ -72,20 +73,20 @@ export function trackedJson(root = process.cwd()) {
 // What a file's duplicates say, one failure each, in the form of scripts/mend.mjs.
 export function failuresOf(file, text) {
   const name = clip(file);
-  return duplicateKeys(text).map(d => `FAIL ${name} holds the key "${clip(d.key)}" twice in one object, at lines ${d.first} and ${d.again}, and JSON.parse keeps only the last. Mend: keep the key once in ${name}, with the value meant, and take the other out; where the two differ, keep the one the readers use now (the last)`);
+  return duplicateKeys(text).map(d => own`FAIL ${name} holds the key "${clip(d.key)}" twice in one object, at lines ${d.first} and ${d.again}, and JSON.parse keeps only the last. Mend: keep the key once in ${name}, with the value meant, and take the other out; where the two differ, keep the one the readers use now (the last)`);
 }
 
 // The top folder of the git repository `cwd` is in, or null where it is in none.
 export function repoRoot(cwd = process.cwd()) {
   try { return gitExec(["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
 }
-export const outside = dir => `FAIL ${clip(path.basename(dir) || dir)} is in no git repository, so no tracked JSON file could be read. Mend: run the check from inside the repository, or name the files to read`;
+export const outside = dir => own`FAIL ${clip(path.basename(dir) || dir)} is in no git repository, so no tracked JSON file could be read. Mend: run the check from inside the repository, or name the files to read`;
 
 // The files of `files` that stand, read from `root` (a path that is absolute stays itself) and named from it, or by
 // their own name where they lie outside it, so that no failure prints a folder above it (floor rule 1), and what their
 // duplicates say; a folder named, or a file that cannot be read, is told with its mend.
-export const folder = name => `FAIL ${clip(name)} is a folder, not a JSON file. Mend: name the JSON files in it, or run the check with no names to read every tracked one`;
-export const unreadable = (name, e) => `FAIL ${clip(name)} could not be read (${clip(String(e?.code ?? "error"))}). Mend: make the file readable, or leave it out of the names given`;
+export const folder = name => own`FAIL ${clip(name)} is a folder, not a JSON file. Mend: name the JSON files in it, or run the check with no names to read every tracked one`;
+export const unreadable = (name, e) => own`FAIL ${clip(name)} could not be read (${clip(String(e?.code ?? "error"))}). Mend: make the file readable, or leave it out of the names given`;
 // (a project's own data may be a large JSON file: read up to 64 MB, past which it is said unreadable)
 const JSON_MAX = 64 * MIB;
 export function check(root, files) {

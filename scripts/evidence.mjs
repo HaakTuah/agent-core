@@ -18,6 +18,7 @@ import { guardProcess } from "./revision.mjs";
 import { ROOT } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { before } from "./state-report.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const PAGE = "EVIDENCE.md";
@@ -103,7 +104,7 @@ function sectionAt(lines, i, m, exists) {
 // `exists(script)`: whether scripts/<script> stands.
 export function check(text, exists = s => fs.existsSync(path.join(ROOT, "scripts", s))) {
   const lines = String(text).replace(/\r\n/gu, "\n").split("\n");
-  const at = (i, why) => `${PAGE}, line ${i + 1}: ${why}. Mend: write the page again with \`node scripts/evidence.mjs --write\`, never by hand`;
+  const at = (i, why) => own`${PAGE}, line ${i + 1}: ${why}. Mend: write the page again with \`node scripts/evidence.mjs --write\`, never by hand`;
   const opening = INTRO.findIndex((line, n) => lines[n] !== line);
   if (opening >= 0) return at(opening, "the page's opening is not its fixed text");
   let i = INTRO.length;
@@ -128,7 +129,7 @@ function main(argv) {
   const get = flag => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] ?? "" : null; };
   if (argv.includes("--write")) {
     const month = get("--month") ?? new Date().toISOString().slice(0, 7);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/u.test(month)) { console.error("FAIL: --month takes a month, YYYY-MM. Mend: give one"); process.exitCode = 1; return; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/u.test(month)) { console.error(own`FAIL: --month takes a month, YYYY-MM. Mend: give one`); process.exitCode = 1; return; }
     const sections = MEASURES.map(m => { const args = m.args(month), out = run(m, args); return section(m, args, out, new Date().toISOString().slice(0, 10)); });
     fs.writeFileSync(path.join(ROOT, PAGE), page(sections));
     console.log(`${PAGE} written: ${MEASURES.length} sections, from the scripts' output of today`);
@@ -137,13 +138,13 @@ function main(argv) {
   if (argv.includes("--check")) {
     const file = argv[argv.indexOf("--check") + 1] ?? path.join(ROOT, PAGE);
     let text;
-    try { text = readOwn(file, { root: path.dirname(file) }); } catch { console.error(`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
+    try { text = readOwn(file, { root: path.dirname(file) }); } catch { console.error(own`FAIL: ${file} cannot be read. Mend: write it with \`node scripts/evidence.mjs --write\``); process.exitCode = 1; return; }
     const wrong = check(text);
     if (wrong) { console.error(`FAIL: ${wrong}`); process.exitCode = 1; return; }
     console.log(`ok   ${PAGE}: each number on it stands in the output of the script its section names, with the day it ran`);
     return;
   }
-  console.error("FAIL: no command given. Mend: run it with --write or --check");
+  console.error(own`FAIL: no command given. Mend: run it with --write or --check`);
   process.exitCode = 1;
 }
 

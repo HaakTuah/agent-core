@@ -145,6 +145,7 @@ import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const PROJECT = /\.(?:cs|fs|vb)proj$/iu;
@@ -603,7 +604,7 @@ const key = (id, version) => `${id}@${version}`.toLowerCase();
 /** A JSON file's text without the byte-order mark dotnet reads past. */
 export const unmarked = (text) => (text.startsWith("\uFEFF") ? text.slice(1) : text);
 // what a lock entry that names a second content hash for a version is told: a restore keeps one file of each version
-export const twoHashes = "a restore keeps one file of each version, so one entry would fail its hash and the check would read the other's licence. Mend: restore again so that each names the one file (floor rule 15)";
+export const twoHashes = ownMend`a restore keeps one file of each version, so one entry would fail its hash and the check would read the other's licence. Mend: restore again so that each names the one file (floor rule 15)`;
 // what is said of something the check came to read only lately (a second content hash, a .user file, a tool a lock
 // file also names) where the project held it as it stands before: reported, and passes (the owner's word, core archive
 // 207: what a project held before a check read more is reported, not failed)
@@ -624,30 +625,30 @@ const shown = asText;
 /** The config's "nuget", checked: { ships, tools, accepted, sources }. A key or a shape it does not know would check less. */
 export function nugetConfig(config, copy = "core/") {
   const nuget = config?.nuget;
-  if (!nuget || typeof nuget !== "object" || Array.isArray(nuget)) throw new Error('the config has no "nuget". Mend: add "nuget": { "ships": [...], "tools": [...] }, each list naming lock files');
+  if (!nuget || typeof nuget !== "object" || Array.isArray(nuget)) throw new Error(ownMend`the config has no "nuget". Mend: add "nuget": { "ships": [...], "tools": [...] }, each list naming lock files`);
   const odd = Object.keys(nuget).filter((k) => !["ships", "tools", "accepted", "sources", "unread"].includes(k));
-  if (odd.length) throw new Error(`the config's "nuget" holds keys it does not know: ${odd.join(", ")}. Mend: take them out, or correct their spelling`);
+  if (odd.length) throw new Error(ownMend`the config's "nuget" holds keys it does not know: ${odd.join(", ")}. Mend: take them out, or correct their spelling`);
   const paths = (name) => {
     const v = nuget[name] ?? [];
     const ok = (p) => typeof p === "string" && posix.normalize(p) === p && posix.basename(p) === LOCK && !p.startsWith("/") && !p.startsWith("../");
-    if (!Array.isArray(v) || !v.every(ok)) throw new Error(`the config's "nuget.${name}" is not a list of ${LOCK} files in the project. Mend: write each as git lists it, from the project's root`);
+    if (!Array.isArray(v) || !v.every(ok)) throw new Error(ownMend`the config's "nuget.${name}" is not a list of ${LOCK} files in the project. Mend: write each as git lists it, from the project's root`);
     return v;
   };
   const ships = paths("ships"), tools = paths("tools");
   const twice = ships.filter((p) => tools.includes(p)).concat(ships.filter((p, i) => ships.indexOf(p) !== i), tools.filter((p, i) => tools.indexOf(p) !== i));
-  if (twice.length) throw new Error(`the config's "nuget" names a lock file twice: ${[...new Set(twice)].join(", ")}. Mend: name each once, in "ships" or in "tools"`);
+  if (twice.length) throw new Error(ownMend`the config's "nuget" names a lock file twice: ${[...new Set(twice)].join(", ")}. Mend: name each once, in "ships" or in "tools"`);
   const accepted = acceptedList(nuget.accepted, "nuget.accepted", /^[^@\s]+@[^@\s]+$/u, "<Id>@<version>", { same: (name) => name.toLowerCase() });
   const sources = nuget.sources ?? [];
   const source = (s) => typeof s === "string" && s.length <= 300 && (SOURCE_ADDRESS.test(s) || (SOURCE_FOLDER.test(s) && !(copy !== null && s.toLowerCase().startsWith(copy.toLowerCase()))));
-  if (!Array.isArray(sources) || !sources.every(source)) throw new Error('the config\'s "nuget.sources" is not a list of sources: each an https address of a named host, with no sign-in or question in it, or a folder of the project\'s own, as git lists it, ending in "/". Mend: write each so, or take it out');
+  if (!Array.isArray(sources) || !sources.every(source)) throw new Error(ownMend`the config\'s "nuget.sources" is not a list of sources: each an https address of a named host, with no sign-in or question in it, or a folder of the project\'s own, as git lists it, ending in "/". Mend: write each so, or take it out`);
   const same = sources.map((s) => s.toLowerCase().replace(/\/$/u, ""));
-  if (same.some((s, i) => same.indexOf(s) !== i || s === REGISTRY.toLowerCase())) throw new Error(`the config's "nuget.sources" names a source twice, or NuGet's own registry, which every restore takes from already. Mend: name each source once, and NuGet's registry not at all`);
+  if (same.some((s, i) => same.indexOf(s) !== i || s === REGISTRY.toLowerCase())) throw new Error(ownMend`the config's "nuget.sources" names a source twice, or NuGet's own registry, which every restore takes from already. Mend: name each source once, and NuGet's registry not at all`);
   return { ships, tools, accepted, sources, unread: unreadOf(nuget.unread) };
 }
 // (the config's "nuget.unread", checked: a map from a file to the lines of the forms declared there)
 function unreadOf(given) {
   const unread = given ?? {}, line = (l) => typeof l === "string" && l.trim() !== "";
-  if (!unread || typeof unread !== "object" || Array.isArray(unread) || !Object.entries(unread).every(([f, lines]) => f && Array.isArray(lines) && lines.length && lines.every(line))) throw new Error('the config\'s "nuget.unread" is not a map from a file, as git lists it, to the forms declared there, each a line as this check prints it. Mend: write it so, or take it out');
+  if (!unread || typeof unread !== "object" || Array.isArray(unread) || !Object.entries(unread).every(([f, lines]) => f && Array.isArray(lines) && lines.length && lines.every(line))) throw new Error(ownMend`the config\'s "nuget.unread" is not a map from a file, as git lists it, to the forms declared there, each a line as this check prints it. Mend: write it so, or take it out`);
   return unread;
 }
 
@@ -694,12 +695,12 @@ export function sdkPacks(env = process.env, root = null) {
 export function lockPackages(text, lockPath) {
   const failures = [], split = [], packages = new Map();
   let lock;
-  try { lock = parseBounded(unmarked(text)); } catch { return { packages: [], failures: [`${lockPath} is not JSON. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`], split }; }
+  try { lock = parseBounded(unmarked(text)); } catch { return { packages: [], failures: [ownMend`${lockPath} is not JSON. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`], split }; }
   if (![1, 2].includes(lock?.version) || !lock.dependencies || typeof lock.dependencies !== "object" || Array.isArray(lock.dependencies)) {
-    return { packages: [], failures: [`${lockPath} is no lock file this check knows (NuGet's version 1 or 2, with "dependencies"). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`], split };
+    return { packages: [], failures: [ownMend`${lockPath} is no lock file this check knows (NuGet's version 1 or 2, with "dependencies"). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`], split };
   }
   for (const [framework, entries] of Object.entries(lock.dependencies)) {
-    if (!entries || typeof entries !== "object" || Array.isArray(entries)) { failures.push(`${lockPath}, ${framework}: not a list of packages. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); continue; }
+    if (!entries || typeof entries !== "object" || Array.isArray(entries)) { failures.push(ownMend`${lockPath}, ${framework}: not a list of packages. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); continue; }
     for (const [id, entry] of Object.entries(entries)) lockEntry({ failures, split, packages }, `${lockPath}, ${framework}: ${id}`, id, entry);
   }
   return { packages: [...packages.values()], failures: failures.map(shown), split: split.map(shown) };
@@ -707,12 +708,12 @@ export function lockPackages(text, lockPath) {
 // (one entry of a lock file, `at` where it stands: the package it installs, and what is wrong with it)
 function lockEntry({ failures, split, packages }, at, id, entry) {
   if (entry?.type === "Project") return;
-  if (!["Direct", "Transitive", "CentralTransitive"].includes(entry?.type)) { failures.push(`${at}: a kind of entry this check does not know (${JSON.stringify(entry?.type)}). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); return; }
+  if (!["Direct", "Transitive", "CentralTransitive"].includes(entry?.type)) { failures.push(ownMend`${at}: a kind of entry this check does not know (${JSON.stringify(entry?.type)}). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); return; }
   const { resolved, requested, contentHash } = entry;
-  if (!ID.test(id) || typeof resolved !== "string" || !VERSION.test(resolved)) { failures.push(`${at}: no package id and installed version it can read. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); return; }
-  if (typeof contentHash !== "string" || !contentHash) failures.push(`${at}: no content hash, so a restore cannot hold it to the package it was (floor rule 15). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`);
+  if (!ID.test(id) || typeof resolved !== "string" || !VERSION.test(resolved)) { failures.push(ownMend`${at}: no package id and installed version it can read. Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`); return; }
+  if (typeof contentHash !== "string" || !contentHash) failures.push(ownMend`${at}: no content hash, so a restore cannot hold it to the package it was (floor rule 15). Mend: restore again to write the lock file anew (dotnet restore --force-evaluate), and commit it`);
   if (entry.type !== "Transitive" && ![`[${resolved}, )`, `[${resolved}]`, `[${resolved}, ${resolved}]`].includes(requested)) {
-    failures.push(`${at}: the project asks for ${typeof requested === "string" ? requested : "no version it can read"} and the lock installs ${resolved}. Mend: in the project file, ask for one exact version, the one installed, ${resolved} (floor rule 7), and restore again`);
+    failures.push(ownMend`${at}: the project asks for ${typeof requested === "string" ? requested : "no version it can read"} and the lock installs ${resolved}. Mend: in the project file, ask for one exact version, the one installed, ${resolved} (floor rule 7), and restore again`);
   }
   const was = packages.get(key(id, resolved));
   // (the last entry is kept, as before this was said, so the file read is the one read then)
@@ -902,7 +903,7 @@ export function check(config, root, packagesDir, tracked, env = process.env, { b
   for (const k of toolsRead) { c.used.add(k); c.read.add(k); }
   // (read for one project's restore, an accepted version another project installs is no stale one here)
   if (lock === null) unusedFaults(c, accepted);
-  else if (!listed.includes(lock)) failures.push(`${lock}, the lock file this read is for, is none the config names. Mend: name the lock file beside the project restored, as git lists it`);
+  else if (!listed.includes(lock)) failures.push(ownMend`${lock}, the lock file this read is for, is none the config names. Mend: name the lock file beside the project restored, as git lists it`);
   const summary = summaryOf(c, packages, listed, unnamed);
   return { failures: failures.map(shown), reports: reports.map(shown), summary };
 }
@@ -937,23 +938,23 @@ function treeFaults(c, tracked, own, locks, sources) {
   const { failures } = c, listed = [...c.ships, ...c.tools];
   layoutFaults(c, tracked, own, locks);
   buildFileFaults(c, own);
-  for (const f of own.filter((f) => RESPONSE_FILE.test(posix.basename(f)))) failures.push(`${f}: a response file gives every build of its folder options this check cannot read. Mend: give them in the project files, and delete it`);
+  for (const f of own.filter((f) => RESPONSE_FILE.test(posix.basename(f)))) failures.push(ownMend`${f}: a response file gives every build of its folder options this check cannot read. Mend: give them in the project files, and delete it`);
   // (a folder named as a source is the project's own, in the pull request for the reviews to read: every file in it is
   // one git knows, and none is a link that leads elsewhere)
   for (const s of sources.filter((x) => !x.startsWith("https://"))) {
-    if (!own.some((f) => f.startsWith(s))) failures.push(`the config's "nuget.sources" names ${s}, a folder that holds no file git knows. Mend: correct the folder's path, or take it out of "nuget.sources"`);
+    if (!own.some((f) => f.startsWith(s))) failures.push(ownMend`the config's "nuget.sources" names ${s}, a folder that holds no file git knows. Mend: correct the folder's path, or take it out of "nuget.sources"`);
     sourceFolderFaults(c, s, tracked);
   }
-  for (const f of locks) if (!listed.includes(f)) failures.push(`${f} is named in neither "nuget.ships" nor "nuget.tools" of the config. Mend: name it in "nuget.ships" where its packages reach users, else in "nuget.tools"`);
-  for (const f of listed) if (!locks.has(f)) failures.push(`the config's "nuget" names ${f}, which is no lock file git knows. Mend: correct the path, or take it out`);
+  for (const f of locks) if (!listed.includes(f)) failures.push(ownMend`${f} is named in neither "nuget.ships" nor "nuget.tools" of the config. Mend: name it in "nuget.ships" where its packages reach users, else in "nuget.tools"`);
+  for (const f of listed) if (!locks.has(f)) failures.push(ownMend`the config's "nuget" names ${f}, which is no lock file git knows. Mend: correct the path, or take it out`);
 }
 // (a project file with no lock file beside it, and a lock file this check does not read)
 function layoutFaults({ root, copy, failures }, tracked, own, locks) {
   for (const f of projectFiles(tracked, copy)) {
-    if (!locks.has(posix.join(posix.dirname(f), LOCK))) failures.push(`${f} has no ${LOCK} beside it that git knows. Mend: set RestorePackagesWithLockFile to true in it, restore, and commit the lock file (floor rule 15)`);
+    if (!locks.has(posix.join(posix.dirname(f), LOCK))) failures.push(ownMend`${f} has no ${LOCK} beside it that git knows. Mend: set RestorePackagesWithLockFile to true in it, restore, and commit the lock file (floor rule 15)`);
   }
-  for (const f of own.filter((f) => posix.basename(f).toLowerCase() === "packages.config")) failures.push(`${f}: packages.config has no lock file this check can read. Mend: move the project to PackageReference`);
-  for (const f of own.filter((f) => OTHER_LOCK.test(posix.basename(f)))) failures.push(`${f}: a lock file under another name, which NuGet takes before ${LOCK} and this check does not read. Mend: name it ${LOCK}, the one name`);
+  for (const f of own.filter((f) => posix.basename(f).toLowerCase() === "packages.config")) failures.push(ownMend`${f}: packages.config has no lock file this check can read. Mend: move the project to PackageReference`);
+  for (const f of own.filter((f) => OTHER_LOCK.test(posix.basename(f)))) failures.push(ownMend`${f}: a lock file under another name, which NuGet takes before ${LOCK} and this check does not read. Mend: name it ${LOCK}, the one name`);
 }
 
 // (each build file, and each file an Import brings in under another name, which the check reads only lately: what such
@@ -966,7 +967,7 @@ function buildFileFaults(c, own) {
   for (const f of past) {
     const what = `${f} begins as XML and is past ${BOUND} bytes, so this check does not read whether its root element is a Project: what it names, where MSBuild imports it by a property, goes unseen`;
     if (!c.base || heldPast(c, f)) c.reports.push(`${what} ${heldBefore}`);
-    else c.failures.push(`${what}. Mend: keep it within that bound, or split it`);
+    else c.failures.push(ownMend`${what}. Mend: keep it within that bound, or split it`);
   }
   c.now = importsOf(own, (f) => readNow(c, f), [...c.byContent]);
   for (const [f, text] of c.now.files) {
@@ -980,7 +981,7 @@ function buildFileFaults(c, own) {
     const what = `${f} has a document type, so this check does not read its Imports`;
     if (!c.base) c.reports.push(`${what} (reported, and passes)`);
     else if (sameAsBase(c, f)) c.reports.push(`${what} ${heldBefore}`);
-    else c.failures.push(`${what}, nor what they bring in. Mend: take the document type out`);
+    else c.failures.push(ownMend`${what}, nor what they bring in. Mend: take the document type out`);
   }
   formFaults(c, own);
 }
@@ -993,7 +994,7 @@ function formFaults(c, own) {
   const now = formsOf(c.now, own, (f) => readNow(c, f));
   for (const f of new Set([...now.keys(), ...Object.keys(c.unread)])) {
     const forms = now.get(f) ?? [], { left, stale } = takeEach(forms.map((x) => x.line), Object.hasOwn(c.unread, f) ? c.unread[f].map(collapsed) : []);
-    for (const line of stale) c.failures.push(`the config's "nuget.unread" declares, for ${f}, ${line}, which is no form this check finds there. Mend: write it as this check prints the form, or take it out where the form is gone`);
+    for (const line of stale) c.failures.push(ownMend`the config's "nuget.unread" declares, for ${f}, ${line}, which is no form this check finds there. Mend: write it as this check prints the form, or take it out where the form is gone`);
     const unheld = c.base && left.length ? takeEach(left, (formsThen(c).get(f) ?? []).map((x) => x.line)).left : [];
     const rest = [...left];
     for (const { line, what } of forms) {
@@ -1010,7 +1011,7 @@ function formFaults(c, own) {
 // (a form's failure, worded for a session with no rule file open: the file, the exact line to declare and where)
 function formFailure(c, f, what, line) {
   const where = c.configPath ? `${c.configPath}, the licence check's config` : "the licence check's config";
-  return `${f} ${what}. Mend: take it out; or, where it stays, add to ${where}, in "nuget.unread" (its "nuget": { "unread": { "<file>": [<lines>] } }), under "${f}", this exact line: ${JSON.stringify(line)}. The line stands for the form as it is written, so any change to it needs a line of its own, which the reviews read`;
+  return ownMend`${f} ${what}. Mend: take it out; or, where it stays, add to ${where}, in "nuget.unread" (its "nuget": { "unread": { "<file>": [<lines>] } }), under "${f}", this exact line: ${JSON.stringify(line)}. The line stands for the form as it is written, so any change to it needs a line of its own, which the reviews read`;
 }
 // (the forms of each file, as its lines and what is said of each: of a build file read, and of a global.json)
 function formsOf(reading, own, read) {
@@ -1032,11 +1033,11 @@ function readNow(c, f) {
 }
 // (what is wrong with a build file, or a file one brings in, as it reads now)
 function buildFileFindings(now, f, text) {
-  return now.unreadable.get(f) === "not a file" ? [`is ${NOT_A_FILE_IS}: this check reads none, so what MSBuild would make of it is unseen. Mend: make it a file of the project's own, within that bound, or remove it`]
-    : now.unreadable.has(f) ? ["is not plain UTF-8 (a UTF-16 or UTF-32 byte-order mark, another encoding its XML declaration names, a NUL or bytes UTF-8 does not allow): MSBuild reads it by its own encoding, so this check cannot read what it names or imports. Mend: save it as UTF-8"] : [
-    /NuGetLockFilePath/iu.test(text) && "names NuGetLockFilePath, and a lock file kept elsewhere is one this check does not read. Mend: take it out, keeping each lock file beside its project",
-    /RestorePackagesPath|FallbackFolders/iu.test(text) && "names RestorePackagesPath or a fallback folder: packages restored to, or taken from, another folder are ones this check does not read. Mend: take it out",
-    /TreatAsLocalProperty/iu.test(text) && "names TreatAsLocalProperty: with it a project sets for itself what the restore sets for every project, the folder and the lock file among them. Mend: take it out",
+  return now.unreadable.get(f) === "not a file" ? [ownMend`is ${NOT_A_FILE_IS}: this check reads none, so what MSBuild would make of it is unseen. Mend: make it a file of the project's own, within that bound, or remove it`]
+    : now.unreadable.has(f) ? [ownMend`is not plain UTF-8 (a UTF-16 or UTF-32 byte-order mark, another encoding its XML declaration names, a NUL or bytes UTF-8 does not allow): MSBuild reads it by its own encoding, so this check cannot read what it names or imports. Mend: save it as UTF-8`] : [
+    /NuGetLockFilePath/iu.test(text) && ownMend`names NuGetLockFilePath, and a lock file kept elsewhere is one this check does not read. Mend: take it out, keeping each lock file beside its project`,
+    /RestorePackagesPath|FallbackFolders/iu.test(text) && ownMend`names RestorePackagesPath or a fallback folder: packages restored to, or taken from, another folder are ones this check does not read. Mend: take it out`,
+    /TreatAsLocalProperty/iu.test(text) && ownMend`names TreatAsLocalProperty: with it a project sets for itself what the restore sets for every project, the folder and the lock file among them. Mend: take it out`,
   ].filter(Boolean);
 }
 // (a .user file, read only lately, as the base held it beside a project file the base held too, which imports it:
@@ -1111,9 +1112,9 @@ function sourceFolderFaults(c, dir, tracked) {
   try { entries = readdirSync(join(c.root, dir), { withFileTypes: true }); } catch { /* (a folder that is not there holds nothing) */ }
   for (const e of entries) {
     const at = `${dir}${e.name}`;
-    if (e.isSymbolicLink()) c.failures.push(`${at}: a link, in a folder the config names as a source: what it leads to is not what the pull request shows. Mend: put the file itself there`);
+    if (e.isSymbolicLink()) c.failures.push(ownMend`${at}: a link, in a folder the config names as a source: what it leads to is not what the pull request shows. Mend: put the file itself there`);
     else if (e.isDirectory()) sourceFolderFaults(c, `${at}/`, tracked);
-    else if (!tracked.includes(at)) c.failures.push(`${at}: a file git does not know, in a folder the config names as a source: a restore would take packages the pull request does not show. Mend: add it to git, or delete it`);
+    else if (!tracked.includes(at)) c.failures.push(ownMend`${at}: a file git does not know, in a folder the config names as a source: a restore would take packages the pull request does not show. Mend: add it to git, or delete it`);
   }
 }
 // (whether a source NuGet recorded is one the restore was given: an address, or a folder, as the system spells it)
@@ -1150,7 +1151,7 @@ const lockAsBase = (c, f, text) => !c.base || (c.listedThen.includes(f) && textA
 function lockText(c, f, failures = c.failures) {
   if (!c.lockTexts.has(f)) {
     const bytes = readProject(c.root, f);
-    if (bytes === NOT_A_FILE) failures.push(`${f} is ${NOT_A_FILE_IS}, and this check reads none. Mend: make it a file of the project's own, within that bound`);
+    if (bytes === NOT_A_FILE) failures.push(ownMend`${f} is ${NOT_A_FILE_IS}, and this check reads none. Mend: make it a file of the project's own, within that bound`);
     c.lockTexts.set(f, bytes === NOT_A_FILE ? null : bytes?.toString("utf8") ?? "");
   }
   return c.lockTexts.get(f);
@@ -1199,9 +1200,9 @@ function auditEntries(config, root) {
   let entries = [];
   if (config.audit) {
     const bytes = readProject(root, config.audit);
-    if (bytes === NOT_A_FILE) throw new Error(`${config.audit} is ${NOT_A_FILE_IS}. Mend: make it a file of the project's own, within that bound`);
-    try { entries = parseBounded(bytes === null ? "" : bytes.toString("utf8")).entries; } catch { throw new Error(`${config.audit} cannot be read as JSON. Mend: write the audit there as JSON, { "entries": [...] }, or correct the config's "audit"`); }
-    if (!Array.isArray(entries)) throw new Error(`${config.audit} has no "entries" list. Mend: write it as { "entries": [...] }`);
+    if (bytes === NOT_A_FILE) throw new Error(ownMend`${config.audit} is ${NOT_A_FILE_IS}. Mend: make it a file of the project's own, within that bound`);
+    try { entries = parseBounded(bytes === null ? "" : bytes.toString("utf8")).entries; } catch { throw new Error(ownMend`${config.audit} cannot be read as JSON. Mend: write the audit there as JSON, { "entries": [...] }, or correct the config's "audit"`); }
+    if (!Array.isArray(entries)) throw new Error(ownMend`${config.audit} has no "entries" list. Mend: write it as { "entries": [...] }`);
   }
   return entries;
 }
@@ -1217,10 +1218,10 @@ function judge(c, k, p) {
   const where = p.lock ?? "brought by the restore, and named in no lock file read here";
   const manifest = join(packagesDir ?? "", p.id.toLowerCase(), p.version.toLowerCase(), `${p.id.toLowerCase()}.nuspec`);
   if (readElsewhere(c, p, manifest)) { c.used.add(k); c.read.add(k); return; }
-  if (!packagesDir || !existsSync(manifest)) { failures.push(`${name} (${where}): its manifest is not in the restore's folder, so its licence cannot be read. Mend: restore from the lock files first (dotnet restore --locked-mode), then run the check`); return; }
+  if (!packagesDir || !existsSync(manifest)) { failures.push(ownMend`${name} (${where}): its manifest is not in the restore's folder, so its licence cannot be read. Mend: restore from the lock files first (dotnet restore --locked-mode), then run the check`); return; }
   takenFaults(c, name, where, manifest);
   const text = ownText(manifest, { root: packagesDir, bound: BOUND });
-  if (text === null) { failures.push(`${name} (${where}): its manifest in the restore's folder is no file of bytes, or is past ${BOUND} bytes, so its licence cannot be read. Mend: restore from the lock files again (dotnet restore --locked-mode) into an empty folder`); return; }
+  if (text === null) { failures.push(ownMend`${name} (${where}): its manifest in the restore's folder is no file of bytes, or is past ${BOUND} bytes, so its licence cannot be read. Mend: restore from the lock files again (dotnet restore --locked-mode) into an empty folder`); return; }
   const licence = manifestLicence(text);
   const entry = c.audited.get(k), a = c.yes.get(k);
   // (the lists hold a package as a package: a name the config gives data or a font, for npm's, widens nothing here)
@@ -1230,7 +1231,7 @@ function judge(c, k, p) {
   if (a) {
     c.used.add(k);
     failures.push(...yesFaults(name, a, p.shipped, [licence.expression, entry?.licence], c.lists, '"nuget.accepted"'));
-    if (entry) failures.push(`${name}: named in "nuget.accepted" and in ${config.audit} both, and an accepted package stands in "nuget.accepted" alone, since the licence check holds every audit entry to its list. Mend: take its entry out of ${config.audit}`);
+    if (entry) failures.push(ownMend`${name}: named in "nuget.accepted" and in ${config.audit} both, and an accepted package stands in "nuget.accepted" alone, since the licence check holds every audit entry to its list. Mend: take its entry out of ${config.audit}`);
     return;
   }
   failures.push(`${name} (${where}): ${why}`);
@@ -1239,40 +1240,40 @@ function judge(c, k, p) {
 function takenFaults(c, name, where, manifest) {
   let taken;
   try { taken = JSON.parse(ownText(join(dirname(manifest), TAKEN), { root: c.packagesDir }) ?? "")?.source; } catch { /* (no record) */ }
-  if (typeof taken !== "string" || !taken) c.failures.push(`${name} (${where}): the restore left no record of where it took it from (${TAKEN}), so its source cannot be read. Mend: restore again from the lock files (dotnet restore --locked-mode) into an empty folder`);
-  else if (!takenFromGiven(c, taken)) c.failures.push(`${name} (${where}): the restore took it from ${taken}, which is neither NuGet's own registry nor a source the config's "nuget.sources" names (floor rule 7). Mend: take the package from NuGet's registry, or name its source in "nuget.sources" where the project keeps it`);
+  if (typeof taken !== "string" || !taken) c.failures.push(ownMend`${name} (${where}): the restore left no record of where it took it from (${TAKEN}), so its source cannot be read. Mend: restore again from the lock files (dotnet restore --locked-mode) into an empty folder`);
+  else if (!takenFromGiven(c, taken)) c.failures.push(ownMend`${name} (${where}): the restore took it from ${taken}, which is neither NuGet's own registry nor a source the config's "nuget.sources" names (floor rule 7). Mend: take the package from NuGet's registry, or name its source in "nuget.sources" where the project keeps it`);
 }
 // (why a package whose manifest names an SPDX expression fails, or null where it passes or is reported)
 function expressionWhy(c, { k, p, name, where, list, licence, entry, a, allowed }) {
   const { config, failures } = c;
-  if (entry) { c.read.add(k); failures.push(`${name}: ${config.audit} holds an entry for it, and its manifest names its licence itself (${licence.expression}). Mend: take that entry out of ${config.audit}`); }
-  if (licenceOk(licence.expression, allowed)) { if (a) { c.used.add(k); failures.push(`"nuget.accepted" names ${a.package}, which is on its list and needs no yes. Mend: take that yes out of "nuget.accepted"`); } return null; }
+  if (entry) { c.read.add(k); failures.push(ownMend`${name}: ${config.audit} holds an entry for it, and its manifest names its licence itself (${licence.expression}). Mend: take that entry out of ${config.audit}`); }
+  if (licenceOk(licence.expression, allowed)) { if (a) { c.used.add(k); failures.push(ownMend`"nuget.accepted" names ${a.package}, which is on its list and needs no yes. Mend: take that yes out of "nuget.accepted"`); } return null; }
   if (!a && p.shipped && p.lock && movedOff(licence.expression, allowed) && shippedAtBase(c, p.lock, k)) {
     c.reports.push(`${name} (${where}) ships under ${licence.expression}, which since ${[...MOVED_OFF].filter(([id]) => licence.expression.includes(id)).map(([id, day]) => `${day} (${id})`).join(", ")} waits for the owner's yes (floor rule 10): ${c.base ? "shipped at the pull request's base" : c.restored ? "with no base read after the restore" : "with no base to read it against"}, it passes; file an issue for the owner, who gives the yes in "nuget.accepted" or has it replaced`);
     return null;
   }
-  return `${licence.expression} is off ${list}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner\'s yes, which goes in the config\'s "nuget.accepted" with the owner\'s words (floor rule 10)`;
+  return ownMend`${licence.expression} is off ${list}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner\'s yes, which goes in the config\'s "nuget.accepted" with the owner\'s words (floor rule 10)`;
 }
 // (why a package whose manifest names no licence a machine can read fails, or null where its audit entry passes it)
 function byHandWhy(c, { k, p, name, list, licence, entry, a, allowed }) {
   const { config, failures } = c;
   if (p.shipped) {
     // (what ships under a licence only a reading by hand gives waits for the owner's yes, whatever was read)
-    if (entry) { c.read.add(k); if (!a) failures.push(`${name}: it ships, so ${config.audit} holds no entry for it, its licence read by hand standing in "nuget.accepted" with the owner's yes. Mend: take the entry out, and file an issue asking the owner's yes`); }
-    return `it ships, and its manifest names ${licence.other}, no licence a machine can read, and what ships under a licence read by hand waits for the owner's yes (floor rule 10). Mend: read the licence by hand, and file an issue asking the owner's yes, which goes in the config's "nuget.accepted" with the licence as it was read`;
+    if (entry) { c.read.add(k); if (!a) failures.push(ownMend`${name}: it ships, so ${config.audit} holds no entry for it, its licence read by hand standing in "nuget.accepted" with the owner's yes. Mend: take the entry out, and file an issue asking the owner's yes`); }
+    return ownMend`it ships, and its manifest names ${licence.other}, no licence a machine can read, and what ships under a licence read by hand waits for the owner's yes (floor rule 10). Mend: read the licence by hand, and file an issue asking the owner's yes, which goes in the config's "nuget.accepted" with the licence as it was read`;
   }
-  if (!entry) return `its manifest names ${licence.other}, no licence a machine can read. Mend: read it by hand and record it in ${config.audit ?? "the audit"} as "${name}", of "kind": "nuget"`;
+  if (!entry) return ownMend`its manifest names ${licence.other}, no licence a machine can read. Mend: read it by hand and record it in ${config.audit ?? "the audit"} as "${name}", of "kind": "nuget"`;
   c.read.add(k);
-  if (typeof entry.licence !== "string") return `its entry in ${config.audit} names no licence. Mend: give the entry the licence read by hand`;
-  if (licenceOk(entry.licence, allowed)) { if (a) { c.used.add(k); failures.push(`${name}: named in "nuget.accepted" and in ${config.audit} both, and the entry is on its list. Mend: take the yes out of "nuget.accepted"`); } return null; }
-  return `${entry.licence}, as ${config.audit} records it, is off ${list}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner\'s yes, which goes in the config\'s "nuget.accepted" with the owner\'s words (floor rule 10)`;
+  if (typeof entry.licence !== "string") return ownMend`its entry in ${config.audit} names no licence. Mend: give the entry the licence read by hand`;
+  if (licenceOk(entry.licence, allowed)) { if (a) { c.used.add(k); failures.push(ownMend`${name}: named in "nuget.accepted" and in ${config.audit} both, and the entry is on its list. Mend: take the yes out of "nuget.accepted"`); } return null; }
+  return ownMend`${entry.licence}, as ${config.audit} records it, is off ${list}. Mend: replace it with a package under a licence on that list; or, where the owner wants it anyway, file an issue asking the owner\'s yes, which goes in the config\'s "nuget.accepted" with the owner\'s words (floor rule 10)`;
 }
 
 // (before the restore, a yes or an entry may be for what only the restore brings: the check after it holds those)
 function unusedFaults(c, accepted) {
   if (c.fetched) return;
-  for (const a of accepted) if (!c.used.has(a.package.toLowerCase())) c.failures.push(`"nuget.accepted" names ${a.package}, which nothing installs. Mend: take that yes out of "nuget.accepted"`);
-  for (const [k, e] of c.audited) if (!c.read.has(k)) c.failures.push(`${c.config.audit}: the entry ${e.name}, of "kind": "nuget", is for no package whose licence had to be read by hand. Mend: take the entry out of ${c.config.audit}`);
+  for (const a of accepted) if (!c.used.has(a.package.toLowerCase())) c.failures.push(ownMend`"nuget.accepted" names ${a.package}, which nothing installs. Mend: take that yes out of "nuget.accepted"`);
+  for (const [k, e] of c.audited) if (!c.read.has(k)) c.failures.push(ownMend`${c.config.audit}: the entry ${e.name}, of "kind": "nuget", is for no package whose licence had to be read by hand. Mend: take the entry out of ${c.config.audit}`);
 }
 function summaryOf(c, packages, listed, unnamed) {
   const all = [...packages.values()], named = all.filter((p) => p.lock), shipped = named.filter((p) => p.shipped).length;
@@ -1293,7 +1294,7 @@ if (guard(import.meta.url)) {
     try { const p = project(); files = projectFiles(p.tracked, copyAside(p.root)); } catch (e) { fail(e.message); }
     // (a line each, for a shell to read: a name that would be more than one line is refused, never cut)
     const odd = files.filter((f) => oneLine(f) !== f);
-    if (odd.length) fail(`a project file whose name holds a line break or a control character: ${odd.join(", ")}. Mend: rename it`);
+    if (odd.length) fail(ownMend`a project file whose name holds a line break or a control character: ${odd.join(", ")}. Mend: rename it`);
     for (const f of files) console.log(f);
     process.exit(0);
   }
@@ -1305,7 +1306,7 @@ if (guard(import.meta.url)) {
       files = [...new Set([...byContent, ...past, ...importsOf(own, (f) => readProject(root, f), byContent).brought.keys()])];
     } catch (e) { fail(e.message); }
     const odd = files.filter((f) => oneLine(f) !== f);
-    if (odd.length) fail(`a file an Import brings in whose name holds a line break or a control character: ${odd.join(", ")}. Mend: rename it`);
+    if (odd.length) fail(ownMend`a file an Import brings in whose name holds a line break or a control character: ${odd.join(", ")}. Mend: rename it`);
     for (const f of files) console.log(f);
     process.exit(0);
   }
@@ -1313,17 +1314,17 @@ if (guard(import.meta.url)) {
   const lockAt = args.indexOf("--lock"), lock = lockAt >= 0 ? args[lockAt + 1] ?? "" : null;
   const configPath = args.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1) && (lockAt < 0 || i !== lockAt + 1));
   if (args.includes("--sources")) {
-    if (!configPath) fail("no config was named. Mend: name it: node core/scripts/nuget.mjs <config> --sources");
+    if (!configPath) fail(ownMend`no config was named. Mend: name it: node core/scripts/nuget.mjs <config> --sources`);
     let from;
     try { const { root } = project(); from = sourcesOf(loadConfig(configPath, root), root); } catch (e) { fail(e.message); }
     for (const s of from) console.log(s);
     process.exit(0);
   }
-  if (!configPath || !packagesDir) fail("the config or the restore's folder was not named. Mend: name both: node core/scripts/nuget.mjs <config> --packages <folder> [--restored] [--advisory]");
+  if (!configPath || !packagesDir) fail(ownMend`the config or the restore's folder was not named. Mend: name both: node core/scripts/nuget.mjs <config> --packages <folder> [--restored] [--advisory]`);
   // (the config is read only where it is a file of bytes: a device would never end)
-  try { if (!statSync(configPath).isFile()) fail(`${configPath} is no file of bytes (a link to a device, a folder or a pipe). Mend: make it a file`); } catch { /* (one that is not there fails as it is loaded) */ }
-  if (args.includes("--restored") && args.includes("--fetched")) fail("--restored and --fetched were both given: --restored is for the run after a restore, which the read with --fetched comes before. Mend: run the read with --fetched before the restore and the one with --restored after it, each on its own");
-  if (lock !== null && !args.includes("--restored")) fail("--lock was given without --restored: it names the lock file of the one project a restore just restored. Mend: give it beside --restored alone, after that project's restore");
+  try { if (!statSync(configPath).isFile()) fail(ownMend`${configPath} is no file of bytes (a link to a device, a folder or a pipe). Mend: make it a file`); } catch { /* (one that is not there fails as it is loaded) */ }
+  if (args.includes("--restored") && args.includes("--fetched")) fail(ownMend`--restored and --fetched were both given: --restored is for the run after a restore, which the read with --fetched comes before. Mend: run the read with --fetched before the restore and the one with --restored after it, each on its own`);
+  if (lock !== null && !args.includes("--restored")) fail(ownMend`--lock was given without --restored: it names the lock file of the one project a restore just restored. Mend: give it beside --restored alone, after that project's restore`);
   let result;
   try {
     const { root, tracked } = project(), config = loadConfig(configPath, root);

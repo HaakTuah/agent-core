@@ -5,6 +5,7 @@ import { NUMBER } from "./outcomes.mjs";
 import { isPart } from "./milestones.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // a rule's number in its form at the start of a line, whatever follows it, in any case (#750, point 4)
@@ -31,7 +32,7 @@ export function numberMend(body) {
   if (part === null || part.every(l => /^None\b/u.test(l))) return null;
   const named = namedIn(part);
   if (named.some(n => NUMBER_FIRST.test(n))) return null;
-  return `the part "${HOLDS}" names no rule's number${named.length ? ` in its form (it reads "${named[0]}")` : ""}. Mend: under it, for each rule this pull request adds or widens, add a line "Number: <findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm, as the rule's entry in scripts/holders/ keeps it under "number"; or write "None" alone under the heading where it adds no rule`;
+  return own`the part "${HOLDS}" names no rule's number${named.length ? ` in its form (it reads "${named[0]}")` : ""}. Mend: under it, for each rule this pull request adds or widens, add a line "Number: <findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm, as the rule's entry in scripts/holders/ keeps it under "number"; or write "None" alone under the heading where it adds no rule`;
 }
 
 // (the mend of an entry that is no regular file: holders.mjs reads the folder's files, git keeps a link's target)
@@ -46,7 +47,7 @@ const ODD_MEND = "make each entry of scripts/holders/ a regular JSON file, its t
 // null where they are in step or the part is not there (missing() names that).
 export function entriesMend(body, changed, standing, odd = []) {
   const part = partOf(body), links = odd.map(f => `${f} is a link or a submodule, so the number it gives cannot be read`);
-  if (part === null) return links.length ? `${links.join("; ")}. Mend: ${ODD_MEND}` : null;
+  if (part === null) return links.length ? own`${links.join("; ")}. Mend: ${ODD_MEND}` : null;
   const said = namedIn(part).map(n => NUMBER_FIRST.exec(n)?.[0].toLowerCase()).filter(Boolean), left = [...said], lacking = [];
   for (const c of changed) { const i = left.indexOf(c.number.toLowerCase()); if (i < 0) lacking.push(c); else left.splice(i, 1); }
   const known = new Set([...standing].map(n => n.toLowerCase())), stray = said.filter(n => !known.has(n));
@@ -55,7 +56,7 @@ export function entriesMend(body, changed, standing, odd = []) {
     ...lacking.map(c => `the entry of "${c.rule}" gets the number "${c.number}", which no line "Number:" under "${HOLDS}" gives (${said.length} line${said.length === 1 ? "" : "s"} for ${changed.length} entr${changed.length === 1 ? "y" : "ies"} whose number this pull request adds or changes)`),
     ...[...new Set(stray)].map(n => `the line "Number: ${n}" under "${HOLDS}" names a number no entry of scripts/holders/ holds`),
   ];
-  return faults.length ? `${faults.join("; ")}. Mend: ${links.length ? `${ODD_MEND}; and ` : ""}under "${HOLDS}", give each rule whose entry's "number" this pull request adds or changes a line "Number: <its number>" of its own, the number word for word as its entry in scripts/holders/ holds it, and make each other line "Number:" the number of the rule it stands for as its entry holds it` : null;
+  return faults.length ? own`${faults.join("; ")}. Mend: ${links.length ? `${ODD_MEND}; and ` : ""}under "${HOLDS}", give each rule whose entry's "number" this pull request adds or changes a line "Number: <its number>" of its own, the number word for word as its entry in scripts/holders/ holds it, and make each other line "Number:" the number of the rule it stands for as its entry holds it` : null;
 }
 
 // The most of git's answer the entries are read from (SECURITY.md, rule 5): a tree's list, or all its entries' text

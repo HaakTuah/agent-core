@@ -31,6 +31,7 @@ import { fields } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (the openers the core's scripts write on purpose, each with no parameters: size.mjs, install.mjs and others
@@ -105,7 +106,7 @@ function main(argv) {
   while (["--report", "--outside"].includes(argv[0])) flags.add(argv.shift());
   const report = flags.has("--report"), outside = flags.has("--outside");
   const [cmd, ...args] = argv;
-  if (!cmd) { console.error("FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]"); process.exit(2); }
+  if (!cmd) { console.error(ownMend`FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]`); process.exit(2); }
   lookOnlyOnPath();
   // (a stream that is a file is the program's own; fd 3, the report's, is never the program's)
   const out = isFile(1) ? "inherit" : "pipe", err = isFile(2) ? "inherit" : "pipe";

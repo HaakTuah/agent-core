@@ -9,6 +9,7 @@ import { shapeFaults } from "./schemas.mjs";
 import { cycles } from "./code-shape.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { CHANGE_MARKS } from "./shape-readers.mjs";
+import { own } from "./own-mend.mjs";
 
 export const KIT = "checks/shape.json";
 export const TEMPLATE = fileURLToPath(new URL("../setup/template/shape.json.tmpl", import.meta.url));
@@ -24,7 +25,7 @@ export const LONG = 3600;
 export const BUILTIN = new Set(builtinModules.flatMap(m => [m, `node:${m}`]));
 
 export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
 const strings = v => Array.isArray(v) && v.every(s => typeof s === "string" && s.length > 0);
 export const optional = (v, test) => v === undefined || test(v);

@@ -23,6 +23,7 @@ import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
 import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 /** A licence as npm writes one into a lock file from a package.json's "license": the type of one written the old way,
  *  as an object; nothing for none or an empty one; else the value as it stands. */
@@ -114,10 +115,10 @@ const shown = (value) => (value === undefined ? "none" : (quotedAlone(value) ?? 
 /** A package's own package.json at `file`, read as npm reads one (a byte-order mark before it is no part of it), and
  *  only inside the project `dir`: the object, or, where it is not read, the failure's words. */
 function ownAt(dir, file) {
-  if (leadsOut(dir, file)) return "its package.json is reached through a link that leads out of the project, so it is not read. Mend: install from the lock file again (npm ci), which puts each package inside the project; where a link stays, replace the package that makes it";
+  if (leadsOut(dir, file)) return ownMend`its package.json is reached through a link that leads out of the project, so it is not read. Mend: install from the lock file again (npm ci), which puts each package inside the project; where a link stays, replace the package that makes it`;
   let own;
   try { const text = readOwn(file, { root: dir }); own = parseBounded(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch { own = null; }
-  if (!own || typeof own !== "object" || Array.isArray(own)) return `its package.json cannot be read as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: install from the lock file again (npm ci); where it still cannot be read, replace the package`;
+  if (!own || typeof own !== "object" || Array.isArray(own)) return ownMend`its package.json cannot be read as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: install from the lock file again (npm ci); where it still cannot be read, replace the package`;
   return own;
 }
 
@@ -129,7 +130,7 @@ export function check(dir, system = thisSystem()) {
   // (every entry is written as npm writes one, or the lock file fails before anything is left out or read: lockPathOk,
   // in licences.mjs)
   const odd = Object.entries(lock.packages).filter(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
-  if (odd.length) return { failures: odd.map(([path]) => `${name}: an entry at ${shown(path)} that is not written as npm writes one. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`), summary: `${name} not read; ${odd.length} failing (floor rule 10)` };
+  if (odd.length) return { failures: odd.map(([path]) => ownMend`${name}: an entry at ${shown(path)} that is not written as npm writes one. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`), summary: `${name} not read; ${odd.length} failing (floor rule 10)` };
   let pkg = {};
   try { pkg = JSON.parse(readOwn(join(dir, "package.json"), { root: dir })); } catch { /* (none: the install read none, and no workspace stands) */ }
   const context = { dir, name, lock, failures };
@@ -143,13 +144,13 @@ export function check(dir, system = thisSystem()) {
 /** The lock file in the folder `dir`, read: { name, lock }, or an error that says its mend. */
 function lockIn(dir) {
   const [name, second] = ["npm-shrinkwrap.json", "package-lock.json"].filter((f) => existsSync(join(dir, f)));
-  if (!name) throw new Error("no npm-shrinkwrap.json or package-lock.json in the folder. Mend: name the folder that holds the lock file, as the signatures workflow's \"directory\"");
+  if (!name) throw new Error(ownMend`no npm-shrinkwrap.json or package-lock.json in the folder. Mend: name the folder that holds the lock file, as the signatures workflow's \"directory\"`);
   // (an install reads the shrinkwrap file of the two, and the licence check the one its config names: only one may stand)
-  if (second) throw new Error("both npm-shrinkwrap.json and package-lock.json stand in the folder. Mend: delete one, keeping the file the project installs from");
+  if (second) throw new Error(ownMend`both npm-shrinkwrap.json and package-lock.json stand in the folder. Mend: delete one, keeping the file the project installs from`);
   let lock;
   // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
-  try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
-  if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
+  try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
+  if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(ownMend`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
   return { name, lock };
 }
 
@@ -160,19 +161,19 @@ function readBack({ dir, name, lock, failures }, mayLack, pkg) {
   // (the entries the licence check reads, by its own reading: every installed package, a link's folder among them,
   // but a workspace, the project's own)
   for (const { path, at, entry } of lockRead(lock.packages, workspacesIn(pkg, "package.json"))) {
-    if (at === null) { failures.push(`${shown(path)}: a link to a folder ${name} holds no entry for, so what it says of itself cannot be read. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); continue; }
+    if (at === null) { failures.push(ownMend`${shown(path)}: a link to a folder ${name} holds no entry for, so what it says of itself cannot be read. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); continue; }
     const file = join(dir, at, "package.json");
     if (!existsSync(file)) {
       // (only what an install leaves out for the system's sake: leftOut, above)
       if (mayLack.has(path)) absent++;
-      else failures.push(`${shown(path)}: not installed, and no optional package of another system or of one alone, so what it says of itself cannot be read. Mend: install from the lock file first (npm ci), then run the check`);
+      else failures.push(ownMend`${shown(path)}: not installed, and no optional package of another system or of one alone, so what it says of itself cannot be read. Mend: install from the lock file first (npm ci), then run the check`);
       continue;
     }
     const own = ownAt(dir, file);
     if (typeof own === "string") { failures.push(`${shown(path)}: ${own}`); continue; }
     read++;
-    if (JSON.stringify(lockForm(own.license)) !== JSON.stringify(lockForm(entry.license))) failures.push(`${shown(path)}: ${name} says its licence is ${shown(entry.license)}, and its own package.json says ${shown(own.license)}. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, which takes each licence from the package itself`);
-    if (plainVersion(own.version) !== plainVersion(entry.version)) failures.push(`${shown(path)}: ${name} says its version is ${shown(entry.version)}, and its own package.json says ${shown(own.version)}. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`);
+    if (JSON.stringify(lockForm(own.license)) !== JSON.stringify(lockForm(entry.license))) failures.push(ownMend`${shown(path)}: ${name} says its licence is ${shown(entry.license)}, and its own package.json says ${shown(own.license)}. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, which takes each licence from the package itself`);
+    if (plainVersion(own.version) !== plainVersion(entry.version)) failures.push(ownMend`${shown(path)}: ${name} says its version is ${shown(entry.version)}, and its own package.json says ${shown(own.version)}. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`);
   }
   return { read, absent };
 }
@@ -190,7 +191,7 @@ function unnamed(context, folder) {
     for (const [named, d] of found) {
       if (!d.isDirectory() && !d.isSymbolicLink()) continue;
       const at = `${folder}/${named}`;
-      if (!Object.hasOwn(lock.packages, at)) { failures.push(`${shown(at)}: installed, and ${name} holds no entry for it, so no check reads its licence: a package bundled in another's and left out of the lock file. Mend: replace the package that bundles it, or ask its makers to name what it bundles`); continue; }
+      if (!Object.hasOwn(lock.packages, at)) { failures.push(ownMend`${shown(at)}: installed, and ${name} holds no entry for it, so no check reads its licence: a package bundled in another's and left out of the lock file. Mend: replace the package that bundles it, or ask its makers to name what it bundles`); continue; }
       if (d.isDirectory()) unnamed(context, `${at}/node_modules`);
     }
   }

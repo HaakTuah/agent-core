@@ -3,6 +3,7 @@
 // the commit status GitHub is given. A part of the check that one who changes it reads alone (#931);
 // code-review-wait.mjs and step-checks-host.mjs read it too. It reads; it writes nothing. Node's own modules.
 import { RUNNING } from "./review-codex.mjs";
+import { own } from "./own-mend.mjs";
 
 // who posts the review a waiting status asks for, and when, the actor first, since a commit status shows only a short
 // description (#395; tasks/reviews.md, point 3). Where Codex's app starts the review by itself (its summary holds
@@ -18,7 +19,7 @@ export const NEW_LINE = "⏎";
 export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
 const FORM = form("Security");
 export const CHECKS = `fallback reviews, posts ${FORM}`;
-export const HIDDEN = `Codex open finding hidden. Mend: ${CHECKS}`;
+export const HIDDEN = own`Codex open finding hidden. Mend: ${CHECKS}`;
 export function mendsFor(read) {
   const app = read.unread === true || (read.review !== null && typeof read.review === "object");
   // (one begun gets about 30 minutes, one not begun about 5: point 3)
@@ -39,9 +40,9 @@ export const CONTEXT = "security-review";
 // (its why carried whole where it fits, with room for "Advisory: " and "; summary unreadable" in GitHub's 140
 // characters; else what it waits for with a mend that points to that status's own, which GitHub shows beside this
 // one; else that pointer alone)
-export const CODE_UNREAD = "code-review not worked out. Mend: run this job again; failing again, mend scripts/code-review-wait.mjs";
-export const CODE_WAITS = "code-review waits. Mend: do what the code-review status's own mend says; this status then follows it";
-const POINTS = "Mend: do what the code-review status's own mend says";
+export const CODE_UNREAD = own`code-review not worked out. Mend: run this job again; failing again, mend scripts/code-review-wait.mjs`;
+export const CODE_WAITS = own`code-review waits. Mend: do what the code-review status's own mend says; this status then follows it`;
+const POINTS = own`Mend: do what the code-review status's own mend says`;
 export function withCode(verdict, code, pure = false) {
   if (verdict === undefined || code === undefined || !verdict.done || pure) return verdict;
   const read = code !== null && typeof code === "object" && code.sha === verdict.sha && typeof code.done === "boolean" && typeof code.why === "string";

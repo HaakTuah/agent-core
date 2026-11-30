@@ -31,6 +31,7 @@ import { logged, noSignInWhole } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const PATTERN_LEAST = 30;
@@ -167,7 +168,7 @@ export function valuesTwice(run) {
   try { return values(run); }
   catch (e) {
     if (!/^fatal:/mu.test(String(e.stderr ?? ""))) throw e;
-    console.error(`FAIL: git could not read the values ${logged(run.configPath)} names: ${logged(String(e.stderr || e.message).trim().split("\n")[0])}. Mend: write each pathspec of its "code", "prose" and "tests" as git reads it (a path, or one of git's magic words), and run the check again`);
+    console.error(ownMend`FAIL: git could not read the values ${logged(run.configPath)} names: ${logged(String(e.stderr || e.message).trim().split("\n")[0])}. Mend: write each pathspec of its "code", "prose" and "tests" as git reads it (a path, or one of git's magic words), and run the check again`);
     return true;
   }
 }
@@ -234,7 +235,7 @@ function report({ asked, fresh, kept, stale, base, configPath, listed, raised = 
   for (const v of stale) console.log(`note ${logged(configPath)}'s "twice" names ${logged(shown(v))}, which no longer stands in two files: take it out of "twice"`);
   for (const [v, places, was] of fresh) {
     const first = was[0] ?? [...places.keys()][0];
-    console.error(`FAIL: ${logged(`a value written twice: ${shown(v)} stands in ${where(places)}`)}. Mend: read the value from ${logged(first)} (import it, or read the file), or say in ${logged(configPath)}'s "twice" why both must hold it`);
+    console.error(ownMend`FAIL: ${logged(`a value written twice: ${shown(v)} stands in ${where(places)}`)}. Mend: read the value from ${logged(first)} (import it, or read the file), or say in ${logged(configPath)}'s "twice" why both must hold it`);
   }
   listFailed({ raised, shrunk, base, baseline, self, configPath });
   if (!fresh.length && !raised && !shrunk) console.log(`ok   no value newly written twice (a pin or a pattern${kept.length ? `; ${kept.length} said in ${logged(configPath)}'s "twice"` : ""})`);
@@ -244,6 +245,6 @@ function report({ asked, fresh, kept, stale, base, configPath, listed, raised = 
 // fewer files now, each with its mend.
 function listFailed({ raised, shrunk, base, baseline, self, configPath }) {
   const values = n => (n === 1 ? "value" : "values");
-  if (raised) console.error(`FAIL: ${logged(baseline)}'s "values" adds or raises ${raised} ${values(raised)} against ${logged(base)}, and the list only shrinks. Mend: take it back as ${logged(base)} holds it (git checkout ${logged(base)} -- ${logged(baseline)}), read each value the change wrote again from one file, and run ${logged(self)} ${logged(configPath)} --write`);
-  if (shrunk) console.error(`FAIL: ${logged(baseline)}'s "values" lists ${shrunk} ${values(shrunk)} gone or in fewer files now. Mend: run ${logged(self)} ${logged(configPath)} --write and commit the baseline it lowers`);
+  if (raised) console.error(ownMend`FAIL: ${logged(baseline)}'s "values" adds or raises ${raised} ${values(raised)} against ${logged(base)}, and the list only shrinks. Mend: take it back as ${logged(base)} holds it (git checkout ${logged(base)} -- ${logged(baseline)}), read each value the change wrote again from one file, and run ${logged(self)} ${logged(configPath)} --write`);
+  if (shrunk) console.error(ownMend`FAIL: ${logged(baseline)}'s "values" lists ${shrunk} ${values(shrunk)} gone or in fewer files now. Mend: run ${logged(self)} ${logged(configPath)} --write and commit the baseline it lowers`);
 }

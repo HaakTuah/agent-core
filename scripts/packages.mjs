@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
@@ -244,7 +245,7 @@ function selfInstall(install, done) {
   if (own || !isMainThread || Object.hasOwn(tried, install) || process.env.CORE_PACKAGES_UNREACHED === "1") return;
   const r = fs.existsSync(INSTALLER) ? spawnSync(process.execPath, [INSTALLER, ...(install === FIRST ? [] : [install])], { cwd: root, encoding: "utf8", timeout: 900000 }) : null;
   for (const cache of [records, current, needs]) delete cache[install];
-  tried[install] = done() ? null : r ? lastWords(r) : `the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
+  tried[install] = done() ? null : r ? lastWords(r) : ownMend`the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
   if (tried[install] === null) console.error(`note the core's packages of ${lockOf(install)} were not installed beside its copy, so this check installed them first`);
 }
 // What the installer said last, where it did not install: its failure, or its warning that the registry did not answer,
@@ -280,9 +281,9 @@ export function unreached(name) {
 // not run (in the core), the install step, guarded (installStep()).
 export function notInstalled(name, rel) {
   const install = installOf(name) ?? FIRST, at = shownPath(path.join(dirOf(install), "node_modules"));
-  if (process.env.CORE_PACKAGES_UNREACHED === "1") return `the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
-  if (tried[install]) return `the package ${name} could not be installed in ${at}: ${tried[install]}${/ Mend: /u.test(tried[install]) ? "" : ". Mend: run this again; if it fails again, file it as a fault"}`;
-  return `the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
+  if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
+  if (tried[install]) return `the package ${name} could not be installed in ${at}: ${tried[install]}${/ Mend: /u.test(tried[install]) ? "" : ownMend`. Mend: run this again; if it fails again, file it as a fault`}`;
+  return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
 }
 
 /** The warning that `what` did not run for want of the package `name`, with why and the mend (notInstalled()). A
@@ -295,7 +296,7 @@ export function didNotRun(what, name) {
 // copy taken back as the core holds it, or, in the core, the package added to a list and its lock (#254, #719).
 function unlisted(name) {
   const lists = Object.values(INSTALLS).map(f => `${f}/package.json`).join(", ");
-  console.error(`FAIL: the check did not run: the package ${name} is not installed: no package list of the core's names it (${lists}). Mend: in a project, take the core's copy back as the core holds it (node core/scripts/sync.mjs); in the core, add the package to the package list and lock file the script's install reads (${lists}), as npm's own install there writes them, then run \`${installStep()}\` and the check again`);
+  console.error(ownMend`FAIL: the check did not run: the package ${name} is not installed: no package list of the core's names it (${lists}). Mend: in a project, take the core's copy back as the core holds it (node core/scripts/sync.mjs); in the core, add the package to the package list and lock file the script's install reads (${lists}), as npm's own install there writes them, then run \`${installStep()}\` and the check again`);
   process.exit(1);
 }
 
@@ -321,9 +322,9 @@ export function pypiFile(rel) {
 /** Why that file is not there, and the mend, as notInstalled() says of a package. */
 export function pypiNotInstalled(rel) {
   const at = shownPath(path.join(root, ".packages", "pypi"));
-  if (process.env.CORE_PACKAGES_UNREACHED === "1") return `${rel} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
-  if (tried.pypi) return `${rel} could not be installed in ${at}: ${tried.pypi}${/ Mend: /u.test(tried.pypi) ? "" : ". Mend: run this again; if it fails again, file it as a fault"}`;
-  return `${rel} is not installed in ${at}. Mend: run \`${installStep("pypi")}\`, which installs it from the core's .packages/requirements.txt with Python's pip, then run the check again`;
+  if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`${rel} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
+  if (tried.pypi) return `${rel} could not be installed in ${at}: ${tried.pypi}${/ Mend: /u.test(tried.pypi) ? "" : ownMend`. Mend: run this again; if it fails again, file it as a fault`}`;
+  return ownMend`${rel} is not installed in ${at}. Mend: run \`${installStep("pypi")}\`, which installs it from the core's .packages/requirements.txt with Python's pip, then run the check again`;
 }
 
 // Whether that file could not be installed here, as unreached() says of a package.

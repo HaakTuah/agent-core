@@ -42,7 +42,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
-import { MEND, UNRUN_WORDS, guard } from "./mend.mjs";
+import { UNRUN_WORDS, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText, withoutMark } from "./guards.mjs";
@@ -52,6 +52,7 @@ import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitCall, gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
@@ -71,7 +72,7 @@ export const COPIES = [
   ["Each file and part the core marks that a change touches is as the core writes it", "converge.mjs", null, "CONVERGE_BASE"],
 ];
 
-function fail(what, mend) { console.log(`FAIL ${what} ${MEND}${mend}`); process.exit(1); }
+function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
 
 function main() {
   // (no program is looked for in the folder a check runs in, which the change under check fills: neither by Node when it
@@ -98,7 +99,7 @@ function main() {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   const failed = results.filter(([, passed, unrun]) => !passed && !unrun).map(([name]) => name);
   const unrun = results.filter(([, , u]) => u).map(([name]) => name), wants = [...lacking].join(", ");
-  if (unrun.length) console.log(`FAIL ${unrun.length} of ${results.length} ${UNRUN_WORDS} ${wants}: ${unrun.join("; ")}. ${MEND}${unrunMend(wants)}`);
+  if (unrun.length) console.log(ownMend`FAIL ${unrun.length} of ${results.length} ${UNRUN_WORDS} ${wants}: ${unrun.join("; ")}. Mend: ${unrunMend(wants)}`);
   console.log(failed.length ? `${failed.length} of ${results.length} checks failed, each saying its mend above: ${failed.join("; ")}` : `ok   ${results.length - unrun.length} checks passed`);
   process.exitCode = failed.length ? 1 : unrun.length ? 127 : 0;
 }
@@ -202,7 +203,7 @@ function baseCommit(base, exits = true) {
   if (base === "HEAD^1" && !gitOk(["rev-parse", "--verify", "-q", "HEAD^2^{commit}"])) {
     const what = "--base HEAD^1 is given, and HEAD is no merge: HEAD^1 would be the change's own earlier commit, not its base.", mend = "check out the merge a pull request's run makes with `fetch-depth: 2`, or give the commit the change merges into, such as origin/main after a fetch.";
     if (exits) fail(what, mend);
-    throw new Error(`FAIL ${what} ${MEND}${mend}`);
+    throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
   }
   const at = () => gitExec(["rev-parse", "--verify", "-q", `${base}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try { return at(); } catch { /* (not here yet) */ }
@@ -212,7 +213,7 @@ function baseCommit(base, exits = true) {
   }
   const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
   if (exits) fail(what, mend);
-  throw new Error(`FAIL ${what} ${MEND}${mend}`);
+  throw new Error(ownMend`FAIL ${what} Mend: ${mend}`);
 }
 
 // The programs a check could not start, since they are not on this machine, and how many times one was not found and
@@ -240,7 +241,7 @@ export const unrunMend = (wants, env = process.env) => {
 const noFolder = (r, cwd) => r.error?.code === "ENOENT" && Boolean(cwd) && !fs.existsSync(cwd);
 function begun(r, what, cwd, mend = "") {
   if (!r.error) { if (r.status !== 0) starts.broke++; return r.status === 0; }
-  console.log(`${what} could not be started (${r.error.message}).${mend && ` ${MEND}${mend}`}`);
+  console.log(`${what} could not be started (${r.error.message}).${mend && ownMend` Mend: ${mend}`}`);
   if (r.error.code === "ENOENT" && !noFolder(r, cwd)) { lacking.add(String(r.error.path)); starts.lacked++; }
   return false;
 }
@@ -273,7 +274,7 @@ function unread(cwd) {
   if (!ignored.length) return false;
   // (the mend's command names the least npm written out, so the licence scan reads it; checks-test.mjs holds it to `least`)
   const least = npmReadsAll(ALLOWS);
-  console.log(`FAIL ${npmRefusal(version, ignored, least)} ${MEND}from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
+  console.log(ownMend`FAIL ${npmRefusal(version, ignored, least)} Mend: from a folder outside the repository, install the version the refusal names into a folder of its own, also outside the repository, running no install script: ${"`npm install --global --prefix=<its-folder> --ignore-scripts npm@11.15.0`"}; then put that folder's bin (on Windows, the folder itself) first on the PATH and run this check again`);
   return true;
 }
 const install = cwd => !unread(cwd) && passed(process.platform === "win32"
@@ -373,7 +374,7 @@ const RUN = {
         const from = sources.stdout.split(/\r?\n/).filter(Boolean).flatMap(s => ["--source", s]);
         if (!restoreEach(named, from, { temp, dotnet, readAfter, each })) passed = restored = false;
       }
-      if ((sources.status !== 0 || !restored) && !lacking.has("dotnet")) console.log(`FAIL A restore from a lock file failed (dotnet's errors above): the lock file is not what the project file asks for, a package is not what its lock file names or comes from no source named here (floor rules 7 and 15), or the config names its sources wrongly. ${MEND}where the project file changed, write its lock file anew (dotnet restore --force-evaluate) and commit it, never to take in a package whose content differs from what its lock file names; take out a package no source named in the config serves; or correct the config's sources.`);
+      if ((sources.status !== 0 || !restored) && !lacking.has("dotnet")) console.log(ownMend`FAIL A restore from a lock file failed (dotnet's errors above): the lock file is not what the project file asks for, a package is not what its lock file names or comes from no source named here (floor rules 7 and 15), or the config names its sources wrongly. Mend: where the project file changed, write its lock file anew (dotnet restore --force-evaluate) and commit it, never to take in a package whose content differs from what its lock file names; take out a package no source named in the config serves; or correct the config's sources.`);
       return verdict(passed);
     })) return;
     // (after the restore, nothing of git's is read for the base, which the restore could have rewritten: each comparison
@@ -411,7 +412,7 @@ export function ownCode(o, env = process.env) {
   const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;
   return typeof head === "string" && head === env.GITHUB_REPOSITORY;
 }
-export const NOT_OWN = `this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran. ${MEND}the owner brings the change into a branch of the repository, whose pull request runs the check whole (by hand, give --own-repository only on a clone of a branch of the owner's own project, never on another repository's change; on another host's pipeline, give it on runs of the repository's own branches, never on a merge request from a fork).`;
+export const NOT_OWN = ownMend`this pull request comes from another repository, or nothing proves the code checked out is this repository's own, and it changes what NuGet reads; a restore runs its build files, so none ran. Mend: the owner brings the change into a branch of the repository, whose pull request runs the check whole (by hand, give --own-repository only on a clone of a branch of the owner's own project, never on another repository's change; on another host's pipeline, give it on runs of the repository's own branches, never on a merge request from a fork).`;
 
 // Each project file restored from its lock file alone into a folder of its own and read at once (readAfter, with
 // --restored and its lock file), before the next project's restore; the folder, with NuGet's caches of downloads and

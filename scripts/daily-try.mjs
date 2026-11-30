@@ -46,6 +46,7 @@ import { pinned } from "./toolchain.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitCall, gitSync } from "./git-entry.mjs";
 import { STAND_IN } from "./check.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -229,11 +230,11 @@ const whole = v => (/^\d+$/u.test(String(v)) ? Number(v) : NaN);
 export function green(root, ask) {
   let g;
   try { g = ask ? greenMain(root, ask) : greenMain(root); }
-  catch { return fail("main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again."); }
+  catch { return fail(ownMend`main's history could not be read from the core's checkout, so no commit to try was found (not none green). Mend: check out the core with its branch main and its history (actions/checkout with fetch-depth: 0, as own-look.yml's try-list does), then start the look again.`); }
   if (g.sha) console.log(g.sha); else console.error(`${g.said}: nothing to try today; the next day's run tries again.`);
   return 0;
 }
-const UNREAD = "GitHub gave no answer, or none that could be read, for the owner's repositories or a manifest, so no project was found (not none found). Mend: start the job again; where it fails each day, see whether the owner's sign-in has expired.";
+const UNREAD = ownMend`GitHub gave no answer, or none that could be read, for the owner's repositories or a manifest, so no project was found (not none found). Mend: start the job again; where it fails each day, see whether the owner's sign-in has expired.`;
 
 // --file: what --list found (FOUND, PRIVATE, SIGNED_IN), the commit (SHA), and the runners' lines of this run (RUN_ID,
 // RUN_ATTEMPT), each held to its form before anything is written.
@@ -268,17 +269,17 @@ const COMMANDS = {
   },
   "--clone": ([leg, dir]) => {
     const signedIn = process.env.SIGNED_IN === "true", n = whole(leg), expected = whole(process.env.FOUND);
-    if (!(n >= 1 && n <= LEGS_MAX) || Number.isNaN(expected)) return fail("it takes the runner's number, 1 to 256, and FOUND, how many --list found. Mend: give them, as the script's head says.");
+    if (!(n >= 1 && n <= LEGS_MAX) || Number.isNaN(expected)) return fail(ownMend`it takes the runner's number, 1 to 256, and FOUND, how many --list found. Mend: give them, as the script's head says.`);
     try { cloneLeg(n, path.resolve(dir), { signedIn, token: signedIn ? process.env.GH_TOKEN : undefined, expected }); return 0; } catch { return fail(UNREAD); }
   },
   "--run": ([dir, core]) => {
     const leg = whole(process.env.LEG);
-    if (!(leg >= 1 && leg <= LEGS_MAX)) return fail("it takes LEG, the runner's number, 1 to 256. Mend: set it from the job's matrix, as own-look.yml does.");
+    if (!(leg >= 1 && leg <= LEGS_MAX)) return fail(ownMend`it takes LEG, the runner's number, 1 to 256. Mend: set it from the job's matrix, as own-look.yml does.`);
     console.log(`${LINE}${JSON.stringify(runLeg(path.resolve(dir), path.resolve(core), leg))}`);
     return 0;
   },
   "--file": () => {
-    try { fileFromEnv(); return 0; } catch (e) { return fail(`${e.message}. Mend: read the try's jobs' logs for their counts; start the look again once they give them.`); }
+    try { fileFromEnv(); return 0; } catch (e) { return fail(ownMend`${e.message}. Mend: read the try's jobs' logs for their counts; start the look again once they give them.`); }
   },
   "--local": () => { try { local(); return 0; } catch { return fail(UNREAD); } },
 };
@@ -287,7 +288,7 @@ const ARITY = { "--green": [0, 0], "--list": [0, 0], "--clone": [2, 2], "--run":
 
 function main([what, ...args]) {
   const [least, most] = Object.hasOwn(ARITY, what) ? ARITY[what] : [1, 0];
-  if (args.length < least || args.length > most) return fail("it takes --green, --list, --clone <n> <dir>, --run <dir> <core>, --file or --local. Mend: give one of them, as the script's head says.");
+  if (args.length < least || args.length > most) return fail(ownMend`it takes --green, --list, --clone <n> <dir>, --run <dir> <core>, --file or --local. Mend: give one of them, as the script's head says.`);
   return COMMANDS[what](args);
 }
 

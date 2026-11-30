@@ -23,6 +23,7 @@ import { gitExec } from "./git-entry.mjs";
 import { inputText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -68,7 +69,7 @@ if (started(import.meta.url) && process.argv[2] === "--stale") {
   let list = null;
   try { list = JSON.parse(inputText()); } catch { list = null; }
   if (!Array.isArray(list)) {
-    console.log(`FAIL the standard input holds no list of statuses, so a pass as a pure revert there stands. Mend: read the head's statuses again.`);
+    console.log(ownMend`FAIL the standard input holds no list of statuses, so a pass as a pure revert there stands. Mend: read the head's statuses again.`);
     process.exitCode = 1;
   } else {
     const set = staleRevert(list);

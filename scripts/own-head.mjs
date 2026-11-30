@@ -13,6 +13,7 @@ import { repoOf } from "./inbox.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // (git and gh, run here and by pure-sync.mjs and attached.mjs in a clone whose head may be another's, are looked for
@@ -20,7 +21,7 @@ guardProcess();
 lookOnlyOnPath();
 
 const gh = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60000, maxBuffer: 1 << 26 });
-const MEND = "Mend: a sync is opened from a branch of the repository: open its pull request so, and run this on its head";
+const MEND = own`Mend: a sync is opened from a branch of the repository: open its pull request so, and run this on its head`;
 const id = repo => (Number.isSafeInteger(repo?.id) && repo.id > 0 ? repo.id : null);
 
 // { own: true, repo }, the repository it was read of, or { own: false, foreign, why } with the mend, for the commit `sha` of the clone at `cwd`; `ask` is
@@ -48,7 +49,7 @@ const whole = p => "repo" in p.head && (p.head.repo === null || id(p.head.repo) 
 function openPulls(repo, ask) {
   let pages;
   try { pages = parseBounded(ask(["api", "--hostname=github.com", "--paginate", "--slurp", `repos/${repo}/pulls?state=open&per_page=100`])); }
-  catch (e) { return { why: `gh gave no answer for ${repo}'s open pull requests (${String(e.stderr || e.message).trim().split("\n")[0].slice(0, 120)})`, mend: "Mend: run it again where gh is signed in for an account that can read them" }; }
+  catch (e) { return { why: `gh gave no answer for ${repo}'s open pull requests (${String(e.stderr || e.message).trim().split("\n")[0].slice(0, 120)})`, mend: own`Mend: run it again where gh is signed in for an account that can read them` }; }
   const pulls = Array.isArray(pages) && pages.every(Array.isArray) ? pages.flat() : null;
   return pulls?.every(p => typeof p?.head?.sha === "string") ? { pulls } : { why: `GitHub's list of ${repo}'s open pull requests lacks a field it always gives` };
 }
