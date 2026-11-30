@@ -18,6 +18,8 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | --- | --- | --- |
 | #1858, points 4, 1, 2 and 3 | rule builder on Opus at high; one PR a point, in that order | |
 | #1825 | builder on Opus at high; two security reviews (floor rule 3) | |
+| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews (floor rule 3), a code review, the design check | after #692 |
+| #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
 | #1837 | rule builder; a bug of `tasks/keeps-working.md`, the one clause its design check proposed | |
 | #1807 | builder; two security reviews (floor rule 3) | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
