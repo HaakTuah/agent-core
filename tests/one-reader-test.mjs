@@ -50,6 +50,19 @@ const { ok, done } = tally();
     "ac.cjs": `require("fs").open("x", () => {});`,
     "ad.mjs": `import fs from "node:fs";\nfs["open"]("x", () => {}); fs['readv'](3, []);`,
     "ae.mjs": `const m = await import("node:fs");\nm.open("x", () => {});`,
+    "af.cjs": `const o = require("fs").open;`,
+    "ag.mjs": `const r = process.getBuiltinModule("node:fs").read;`,
+    "ah.cjs": `const o = require("fs")["open"];`,
+    "ai.mjs": `import fs from "node:fs";\nfs?.open("x", () => {}); fs?.["readv"](3, []);`,
+    "aj.mjs": `const { default: f } = await import("node:fs");`,
+    "ak.mjs": `import fs from "node:fs";\nconst { ["open"]: o } = fs;`,
+    "al.mjs": `import fs from "node:fs";\nconst { ...r } = fs;`,
+    "am.mjs": `import fs from "node:fs";\nuse(fs); const m = { m: fs }, c = x ? fs : null, l = [fs];`,
+    "an.mjs": `import fs from "node:fs";\nReflect.get(fs, "open");`,
+    "ao.mjs": `const n = "node:fs";\nconst f = await import(n);`,
+    "ap.mjs": `import data from "./data.json" with { type: "json" };`,
+    "aq.cjs": `const data = require("./data.json");`,
+    "ar.mjs": `import fs from "node:fs";\nconst g = fs ?? null;`,
   };
   const passes = {
     "own-read.mjs": `import fs from "node:fs";\nfs.readFileSync("x");`,
@@ -57,6 +70,7 @@ const { ok, done } = tally();
     "notes.md": "fs.readFileSync(\"x\")",
     "r.mjs": `import fs from "node:fs";\nfs["writeFileSync"]("x", "y"); const open = () => 1; open();`,
     "pa.mjs": `const fs = await import("node:fs"), g = fs;\ng.writeFileSync("x", "y");`,
+    "pb.mjs": `const w = require("fs").writeFileSync, { statSync } = require("fs");\nimport fs from "node:fs";\nfs?.existsSync("x"); const names = ["fs", "path"];\nconst list = fs2 => fs2.map(String);`,
   };
   const dir = scratchDir("one-reader-test-");
   for (const [f, text] of Object.entries({ ...reads, ...passes })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
@@ -69,8 +83,8 @@ const { ok, done } = tally();
   ok(report(dir, settings).err.every(l => !l.includes("scripts/hook.mjs:")) && [ "", elsewhere].every(t => report(dir, t).err.some(l => l.includes("scripts/hook.mjs:"))),
     "a script a hook of Claude Code's settings runs as text, which can import nothing, passes, and only that one, named nowhere else in the settings");
   const got = report(dir, ""), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
-  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name or reached through the module, the module reached by what a name or template holds, loaded by import() or getBuiltinModule, taken by default as or under another name, or loaded and not bound, a name as a string, an open to read, and a link where a script stands that leads out of the folder", got.err.join("\n"));
-  ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a write through the module loaded by import() under another name, a write named as a plain string, a function of the script's own named open, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
+  ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name or reached through the module, the module reached by what a name or template holds, loaded by import() or getBuiltinModule, taken by default as or under another name, or loaded and not bound or with a member taken, by `?.`, a computed, rest or default key, passed on, chosen between or reached by Reflect, its name held in a string, a JSON module loaded, a name as a string, an open to read, and a link where a script stands that leads out of the folder", got.err.join("\n"));
+  ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a write through the module loaded by import() under another name, a write or a look taken from a load, by `?.`, a list of modules' names, a write named as a plain string, a function of the script's own named open, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
   ok(mended(got.err.join("\n")) && got.err.every(l => /own-read\.mjs/u.test(l)), "each failure names the line and says its mend, the reader to read through");
 }
 

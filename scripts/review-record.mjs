@@ -129,7 +129,7 @@ export function bugs(list, comments, merged, owner) {
 function twiceLines(pulls, since, twice, known) {
   const naming = pulls.filter(p => p.rules?.length).length;
   const stands = twice.filter(f => known?.has(f.rule)), not = twice.filter(f => !known?.has(f.rule));
-  const listed = fs => fs.map(f => `- ${f.rule}: ${f.pulls.map(n => `#${n}`).join(", ")}`);
+  const listed = found => found.map(f => `- ${f.rule}: ${f.pulls.map(n => `#${n}`).join(", ")}`);
   return [`Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
     ...listed(stands),
     ...(not.length ? [`Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`, ...listed(not)] : []),

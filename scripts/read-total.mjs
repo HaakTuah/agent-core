@@ -184,7 +184,7 @@ export function neverNeeded(body) {
 export function conditions(base, head, body = "") {
   const { added, gone } = cuts(base, head);
   if (!added.length && !gone.length) return { cut: false, failures: [] };
-  const never = neverNeeded(body), list = fs => fs.map(shown).join(", ");
+  const never = neverNeeded(body), list = names => names.map(shown).join(", ");
   const failures = [];
   const how = `${added.length ? `adds ${list(added)}, holding text the base's files held` : ""}${added.length && gone.length ? ", and " : ""}${gone.length ? `takes out ${list(gone)}, its text standing in another` : ""}`;
   if (head.sum >= base.sum) failures.push(`this pull request ${how}, a cut or a join, and the total read does not go down: ${kb(base.sum)} before, ${kb(head.sum)} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
