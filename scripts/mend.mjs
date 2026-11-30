@@ -41,8 +41,8 @@ export function mendOf(line) {
  *  own to a message it caught. */
 export const saysMend = text => SAID.test(mendOf(text) ?? "");
 /** A project's text, or a pull request's, as a failure's line shows it: on one line, as logged() prints it to a log,
- *  and holding no marker, nor a "mend" at its end that the check's own colon would make one (guards.mjs, unmarkedEnd),
- *  so the line's one mend is the check's. */
+ *  and holding no marker, nor a "mend" at its end, or one written right to left at its start, that the check's own
+ *  colon beside it would make one (guards.mjs, unmarkedEnd), so the line's one mend is the check's. */
 export const asShown = text => unmarkedEnd(logged(text));
 /** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
  *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the

@@ -45,6 +45,7 @@ import { started } from "./started.mjs";
 import { pinned } from "./toolchain.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitCall, gitSync } from "./git-entry.mjs";
+import { STAND_IN } from "./check.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -198,7 +199,7 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
     ["branchRefused", ...git(["switch", "--quiet", "-c", "daily-try"])],
     ["syncRefused", process.execPath, [scripts.sync, sha], env],
     ["stageRefused", ...git(["add", "-A"])],
-    ["commitRefused", ...git(["-c", "user.name=daily-try", "-c", "user.email=daily-try@example.invalid", "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"])],
+    ["commitRefused", ...git(["-c", `user.name=${STAND_IN.name}`, "-c", `user.email=${STAND_IN.email}`, "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"])],
   ];
   const stopped = steps.find(([, cmd, args, e]) => !run(cmd, args, at, log, e));
   if (stopped) return { came: "syncFailed", why: stopped[0] };

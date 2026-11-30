@@ -134,6 +134,10 @@ for (const name of ["game-one", "tool-two"]) {
   const held = ran.filter(r => r.k === "held"), runs = held.filter(r => !("tools" in r));
   ok(!ran.some(r => r.k === "atPin") && held[0]?.tools === true && runs.length >= 6 && runs.every(r => r.root === "/sdk-held" && r.bare) && runs.every(r => path.dirname(r.log) === path.dirname(r.cwd) && path.basename(r.log) === "project.log"),
     "a project already at the commit is not run; the toolchain it pins is fetched first, and every run before, of the sync and after is given what it sets, with no sign-in, its output to the log beside the clone", JSON.stringify(held).slice(0, 400));
+  // the sync's commit is read by the personal-terms check as any pull request's commits are (#1824): its address is a no-reply one, as that check's own form says
+  const form = /^([0-9]+[+])?[a-z0-9][a-z0-9-]{0,38}(\[bot\])?@users[.]noreply[.]github[.]com$/iu;
+  const commits = ran.filter(r => / commit /u.test(` ${r.args} `)).map(r => /user\.email=(\S+)/u.exec(r.args)?.[1]);
+  ok(commits.length > 0 && commits.every(e => form.test(e ?? "")), "the commit the daily try makes of a project's sync has a no-reply address, which the personal-terms check passes (#1824)", JSON.stringify(commits));
   const passing = ran.filter(r => r.k === "passing" && !("tools" in r));
   ok(runs.every(r => r.pub === "true") && passing.length > 0 && passing.every(r => r.pub === "false"), "every run of a project is told what the listing read of it, private or public, so the sync asks no host that may refuse a reader with no sign-in (#1561)", JSON.stringify([runs, passing].map(a => a.map(r => r.pub))));
   {
