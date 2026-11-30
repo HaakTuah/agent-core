@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { parseBounded, unfolded } from "./guards.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 
 const gh = route => { const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error(`${r.stderr || r.error || "no answer"}`.trim()); return r.stdout; };
 // (GitHub's API with no sign-in, through the machine's proxy where it names one, in a Node process of its own, since
@@ -69,7 +70,7 @@ function gitDirOf(at) {
   let dir = at;
   try {
     if (fs.lstatSync(dotGit).isSymbolicLink() && linksAfar(dotGit)) return null;
-    if (fs.statSync(dotGit).isFile()) { const to = gitFile(fs.readFileSync(dotGit, "utf8")); if (!to || linksAfar(at, to)) return null; dir = under(at, to); }
+    if (fs.statSync(dotGit).isFile()) { const to = gitFile(readOwn(dotGit, { root: at })); if (!to || linksAfar(at, to)) return null; dir = under(at, to); }
     else dir = dotGit;
   } catch { /* (no .git: a bare clone, or none, which git answers itself) */ }
   if (GIT_READS.some(name => linksAfar(dir, name)) || !folder(dir)) return null;
@@ -80,7 +81,7 @@ function gitDirOf(at) {
 // its last line ends dropped, never a space or a tab; a .git file in another form names nothing)
 const gitFile = text => text.startsWith("gitdir: ") ? text.slice(8).replace(/[\r\n]+$/, "") : "";
 const folder = at => { try { return fs.statSync(unfolded(at)).isDirectory(); } catch { return false; } };
-const commonOf = dir => { try { return fs.readFileSync(under(dir, "commondir"), "utf8").replace(/[\r\n]+$/, ""); } catch { return ""; } };
+const commonOf = dir => (ownText(under(dir, "commondir"), { root: dir }) ?? "").replace(/[\r\n]+$/, "");
 // (what git opens in a git folder, or its common folder, to find the clone and read its config)
 const GIT_READS = ["HEAD", "commondir", "config", "config.worktree", "objects", "refs", "packed-refs"];
 // The origin that names the repository: where a clone was made from a folder (check.mjs's scratch clone, a clone of
@@ -151,7 +152,7 @@ function answered(env, root, origin) {
   if (!env.CORE_HOST_ANSWERS) return null;
   const real = at => { try { return linksAfar(at) ? path.resolve(at) : fs.realpathSync(at); } catch { return path.resolve(at); } };
   let answers = {};
-  try { answers = JSON.parse(fs.readFileSync(env.CORE_HOST_ANSWERS, "utf8")); } catch { /* (none: as no answer) */ }
+  try { answers = JSON.parse(readOwn(env.CORE_HOST_ANSWERS, { root: path.dirname(env.CORE_HOST_ANSWERS) })); } catch { /* (none: as no answer) */ }
   const found = Object.entries(answers).find(([at]) => real(at) === real(root) || (origin && !afar(origin) && real(at) === real(origin)))?.[1];
   return typeof found?.private === "boolean" ? { private: found.private } : null;
 }
@@ -159,7 +160,8 @@ function answered(env, root, origin) {
 // What the event GitHub's job runs on says of `repo`; null where there is none, or it is another repository's.
 function fromEvent(env, repo) {
   try {
-    const { repository: r } = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    // (the event's file given by GitHub, read from its own folder, up to 64 MB: a push's event lists its commits)
+    const { repository: r } = JSON.parse(readOwn(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH), bound: 64 * MIB }));
     return String(r?.full_name).toLowerCase() === repo.toLowerCase() && typeof r.private === "boolean" ? { private: r.private } : null;
   } catch { return null; }
 }

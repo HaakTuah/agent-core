@@ -49,6 +49,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
@@ -82,7 +83,7 @@ async function setCmd(argv) {
     // (with no origin, the kit holds the pin to no main: the commit that takes the rules out stands on none)
     execFileSync("git", ["clone", "--quiet", "--", ".", core], { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] });
     git(["remote", "remove", "origin"], core);
-    const all = rules(core, { agents: true }), cut = without(got.c.holds, all, f => fs.readFileSync(path.join(core, f), "utf8"));
+    const all = rules(core, { agents: true }), cut = without(got.c.holds, all, f => readOwn(path.join(core, f), { root: core }));
     if (cut.missing.length) return fail(`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
     git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);

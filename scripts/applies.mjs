@@ -21,13 +21,13 @@
 //   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project, with the modules its manifest takes
 //   node scripts/applies.mjs --blocks <file>...                      each block of the files: key, bytes, first words
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
 import { parseBounded } from "./guards.mjs";
 import { markdownReader } from "./markdown.mjs";
 import { guard } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -91,7 +91,7 @@ export function line(name, s) {
 // file, then every file.
 export function report({ tags, profile, md, manifest = null, tool = "claude", root = ROOT }) {
   const lib0 = library(root, ""), lib = manifest === null ? lib0 : taken(lib0, leftOut(manifest), "core/");
-  const read = f => fs.readFileSync(path.join(root, f), "utf8"), names = slots(read("README.md")), out = [], untagged = new Map();
+  const read = f => readOwn(path.join(root, f), { root }), names = slots(read("README.md")), out = [], untagged = new Map();
   const add = (name, files) => { const s = measure(files, read, tags, profile, names, md); out.push(line(name, s)); for (const [f, k] of s.untagged) untagged.set(`${f} ${k}`, true); };
   for (const r of Object.values(lib.roles).map(x => x.name).sort()) add(`start, ${r}`, reading(lib, { role: r, tools: [tool] }).start);
   for (const [k, files] of kindsOf(lib)) add(`kind ${k}`, files.filter(f => f in lib.modules || f in FLOOR_WHEN));
@@ -107,7 +107,7 @@ const USAGE = "as the usage at the top of scripts/applies.mjs shows";
 
 function listBlocks(files, md, say) {
   if (!files.length) fail("--blocks is given no file.", "name each rule file to list, by its path from the core's root.");
-  for (const f of files) for (const b of blocks(fs.readFileSync(path.resolve(ROOT, f), "utf8"), md)) say.log(`${f} ${b.key} ${b.bytes} ${b.text.replace(/\s+/gu, " ").trim().slice(0, 100)}`);
+  for (const f of files) for (const b of blocks(readOwn(path.resolve(ROOT, f), { root: ROOT }), md)) say.log(`${f} ${b.key} ${b.bytes} ${b.text.replace(/\s+/gu, " ").trim().slice(0, 100)}`);
   return 0;
 }
 
@@ -115,7 +115,7 @@ function readTags(file) {
   const mend = "give the tags file the record names, as it stands on main.";
   if (!file || file.startsWith("--")) fail("no tags file is given.", "give the tags file first: node scripts/applies.mjs <tags> (the record of #692's point 1 names it).");
   let text;
-  try { text = fs.readFileSync(file, "utf8"); } catch (e) { fail(`the tags file ${JSON.stringify(file)} could not be read (${e.code ?? "unreadable"}).`, mend); }
+  try { text = readOwn(file, { root: path.dirname(file) }); } catch (e) { fail(`the tags file ${JSON.stringify(file)} could not be read (${e.code ?? "unreadable"}).`, mend); }
   try { return parseBounded(text); } catch (e) { return fail(`the tags file ${JSON.stringify(file)} is no JSON (${e.message}).`, mend); }
 }
 
@@ -126,7 +126,7 @@ function profileOf(args, data) {
   if (Boolean(manifestFile) !== Boolean(is)) fail("--manifest and --is are given apart.", "give both for a project (its manifest, and the tags it meets, comma-separated), or neither for the core.");
   const profile = is ? ["project", ...is.split(",").map(t => t.trim()).filter(Boolean)] : data.core ?? [];
   for (const t of profile) if (!TAG.test(t)) fail(`"${t}" is no tag.`, "give tags as always, core, project, kind:<word> or fact:<word>.");
-  return { profile, manifest: manifestFile ? fs.readFileSync(manifestFile, "utf8") : null };
+  return { profile, manifest: manifestFile ? readOwn(manifestFile, { root: path.dirname(manifestFile) }) : null };
 }
 
 function printMeasure(file, data, { profile, manifest }, md, say) {

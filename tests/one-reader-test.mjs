@@ -37,7 +37,11 @@ const { ok, done } = tally();
   };
   const dir = scratchDir("one-reader-test-");
   for (const [f, text] of Object.entries({ ...reads, ...passes })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
-  const got = report(dir), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
+  fs.writeFileSync(path.join(dir, "hook.mjs"), `import fs from "node:fs";\nfs.readFileSync(0, "utf8");`);
+  const settings = `"command": "bash -c 'f=$(git show refs/remotes/origin/main:scripts/hook.mjs) || exit 0; node --input-type=module -e \\"$f\\"'"`;
+  ok(report(dir, settings).err.every(l => !l.includes("scripts/hook.mjs:")) && report(dir, "").err.some(l => l.includes("scripts/hook.mjs:")),
+    "a script Claude Code's settings run as text, which can import nothing, passes, and only that one");
+  const got = report(dir, ""), failed = new Set(got.err.map(l => /^FAIL: scripts\/([^:]+):/u.exec(l)?.[1]));
   ok(got.status === 1 && Object.keys(reads).every(f => failed.has(f)), "each way of reading past the reader fails: readFileSync, the promises by name or path, open, read and createReadStream taken by name, a name as a string, an open to read", got.err.join("\n"));
   ok(Object.keys(passes).every(f => !failed.has(f)), "a write, a listing, an open to append, a comment, a file of no script and the reader itself pass", got.err.join("\n"));
   ok(mended(got.err.join("\n")) && got.err.every(l => /own-read\.mjs/u.test(l)), "each failure names the line and says its mend, the reader to read through");

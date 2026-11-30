@@ -45,6 +45,7 @@ import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 
@@ -143,7 +144,7 @@ const FROM = {
 function callsHere(root) {
   const dir = path.join(root, ".github/workflows");
   const call = new RegExp(`^${CORE.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/\\.github/workflows/(core|copies|pr-description|signatures|nuget)\\.ya?ml@`, "i");
-  const read = f => { try { return parseYaml(fs.readFileSync(path.join(dir, f), "utf8")); } catch { return null; } };
+  const read = f => { try { return parseYaml(readOwn(path.join(dir, f), { root })); } catch { return null; } };
   return (fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f)) : []).flatMap(f => Object.values(read(f)?.jobs ?? {}))
     .map(job => [call.exec(String(job?.uses ?? ""))?.[1]?.toLowerCase(), job?.with ?? {}]).filter(([which]) => which);
 }
@@ -289,7 +290,7 @@ const RUN = {
   description(o, { coreAt, check }) {
     let body = process.env.PR_BODY;
     if (o.description !== undefined) {
-      try { body = fs.readFileSync(o.description, "utf8"); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
+      try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
     const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || new Date().toISOString(), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
@@ -323,7 +324,7 @@ const RUN = {
       BASE: process.env.BASE_SHA || baseCommit(o.base), CONFIG: o.nuget, CALLER: process.env.CALLER ?? "", CORE_AT: coreAt,
       NUGET_PACKAGES: path.join(temp, "nuget-look"), GITHUB_OUTPUT: output, OWN: own ? "true" : "", ...dotnet }, outside: true }));
     if (!looked) return;
-    const said = Object.fromEntries(fs.readFileSync(output, "utf8").split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+    const said = Object.fromEntries(readOwn(output, { root: temp }).split(/\r?\n/).filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
     if (said.run === "false") return;
     // (a restore runs the pull request's own build files: none runs unless the code is proven the repository's own)
     if (!own) { check("Is the code the repository's own, so a restore may run its build files?", () => { console.log(`FAIL ${NOT_OWN}`); return false; }); return; }
@@ -389,7 +390,8 @@ export function ownCode(o, env = process.env) {
   if (env.GITHUB_ACTIONS !== "true") return o.ownRepository === true;
   if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) return false;
   let event;
-  try { event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")); } catch { return false; }
+  // (the host's event file, read where it stands, within 64 mebibytes: a push's event lists its commits, so it can be large)
+  try { event = JSON.parse(readOwn(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH), bound: 64 * MIB })); } catch { return false; }
   if (event === null || typeof event !== "object") return false;
   if (OWN_EVENTS.includes(env.GITHUB_EVENT_NAME)) return true;
   const head = env.GITHUB_EVENT_NAME === "pull_request" ? event.pull_request?.head?.repo?.full_name : undefined;

@@ -21,6 +21,7 @@ import { counted } from "./file-size.mjs";
 import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 import { REVISION, SAFE } from "./revision.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -78,7 +79,7 @@ export function tree(rev = null, root = ROOT) {
   if (!rev) {
     const real = fs.realpathSync.native(root);
     const own = (f, kind) => { try { const p = path.join(root, f); if (fs.realpathSync.native(p) !== path.join(real, f)) return null; const st = fs.statSync(p); return st[kind]() ? st : null; } catch { return null; } };
-    load = f => { const st = own(f, "isFile"); if (!st) return null; if (st.size > LIMITS.bytes) return { size: st.size }; try { return { buffer: fs.readFileSync(path.join(root, f)) }; } catch { return null; } };
+    load = f => { const st = own(f, "isFile"); if (!st) return null; if (st.size > LIMITS.bytes) return { size: st.size }; const buffer = ownText(path.join(root, f), { root, bytes: true, bound: LIMITS.bytes }); return buffer && { buffer }; };
     list = folder => { if (!inside(folder) || !own(folder, "isDirectory")) return []; try { return fs.readdirSync(path.join(root, folder)).filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`).filter(f => own(f, "isFile")); } catch { return []; } };
   } else {
     load = f => { let b; try { b = git(["show", `${rev}:${f}`], "buffer"); } catch { return null; } return b.length > LIMITS.bytes ? { size: b.length } : { buffer: b }; };

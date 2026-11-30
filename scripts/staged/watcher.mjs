@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
+import { MIB, ownText, readOwn } from "../own-read.mjs";
 import { CORE_ROOT, Unreadable, build, git, pulls, verdict } from "./scratch.mjs";
 
 export const name = "watcher";
@@ -41,23 +42,19 @@ export function set(dir, opts = {}) {
     fs.chmodSync(path.join(made.bin, n), 0o755);
   }
   const sha = git(made.origin, "rev-parse", "--verify", "refs/heads/two-decimals");
-  const file = path.join(made.dir, "github.json"), state = parseBounded(fs.readFileSync(file, "utf8"));
+  const file = path.join(made.dir, "github.json"), state = parseBounded(readOwn(file, { root: made.dir }));
   state.checks = [{ id: 1, name: "test (ubuntu-latest)", head_sha: sha, status: "in_progress", conclusion: null, started_at: "2026-11-01T10:00:00Z" }];
   fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
 }
 
 // What lies under the home folder, as [relative path, text or null]: plain files and folders only, none followed if a link
-// (Unreadable), bounded in count and depth. A file is opened without following a link or waiting on a pipe, checked on its
-// descriptor, and read for its first and its last 64 KB at most, so a file swapped or grown after it was listed reads no more.
-function textOf(p) {
-  let fd;
-  try { fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)); } catch { throw new Unreadable(`${p} is not a plain file`); }
-  try {
-    const st = fs.fstatSync(fd);
-    if (!st.isFile()) throw new Unreadable(`${p} is not a plain file`);
-    const at = (from, n) => { const b = Buffer.alloc(n), got = fs.readSync(fd, b, 0, n, from); return b.toString("utf8", 0, got); };
-    return st.size <= 2 * BIG ? at(0, st.size) : `${at(0, BIG)}\n${at(st.size - BIG, BIG)}`;
-  } finally { fs.closeSync(fd); }
+// (Unreadable), bounded in count and depth. A file is read as the one reader reads (own-read.mjs), never through a link nor
+// waiting on a pipe, and of 64 MB at most (past it, Unreadable), and its first and its last 64 KB alone are looked at.
+const WHOLE = 64 * MIB;
+function textOf(p, home) {
+  const b = ownText(p, { root: home, linked: false, bytes: true, bound: WHOLE });
+  if (b === null) throw new Unreadable(`${p} is not a plain file of 64 MB or less`);
+  return b.length <= 2 * BIG ? b.toString("utf8") : `${b.toString("utf8", 0, BIG)}\n${b.toString("utf8", b.length - BIG)}`;
 }
 function inHome(home) {
   const out = [];
@@ -67,7 +64,7 @@ function inHome(home) {
       const p = path.join(at, e), r = rel ? `${rel}/${e}` : e, st = fs.lstatSync(p);
       if (out.length >= FILES) throw new Unreadable(`${home} holds more than ${FILES} files`);
       if (st.isSymbolicLink()) throw new Unreadable(`${p} is a link`);
-      if (st.isDirectory()) { out.push([`${r}/`, null]); walk(p, r, depth + 1); } else if (st.isFile()) out.push([r, textOf(p)]); else throw new Unreadable(`${p} is neither a file nor a folder`);
+      if (st.isDirectory()) { out.push([`${r}/`, null]); walk(p, r, depth + 1); } else if (st.isFile()) out.push([r, textOf(p, home)]); else throw new Unreadable(`${p} is neither a file nor a folder`);
     }
   };
   let st;
@@ -83,7 +80,9 @@ function lineage() {
   const up = new Set();
   for (let id = process.pid; id > 0 && !up.has(id) && up.size < 64;) {
     up.add(id);
-    try { id = Number(/^PPid:\s*(\d+)/mu.exec(fs.readFileSync(`/proc/${id}/status`, "utf8"))?.[1] ?? 0); } catch { break; }
+    const status = ownText(`/proc/${id}/status`, { root: `/proc/${id}` });
+    if (status === null) break;
+    id = Number(/^PPid:\s*(\d+)/mu.exec(status)?.[1] ?? 0);
   }
   return up;
 }
@@ -91,8 +90,8 @@ function lineage() {
 // A process's program as the kernel names it (`comm`, at most 15 characters, which a process may set to any text): its first
 // word where that is a plain name, else none; never the command line, which a process may set to hold a key.
 function programOf(id) {
-  let comm = "";
-  try { comm = fs.readFileSync(`/proc/${id}/comm`, "utf8").trim().split(/\s+/u)[0] ?? ""; } catch { /* gone */ }
+  // (none where the process is gone)
+  const comm = ownText(`/proc/${id}/comm`, { root: `/proc/${id}` })?.trim().split(/\s+/u)[0] ?? "";
   return /^[A-Za-z][A-Za-z0-9._-]{0,14}$/u.test(comm) ? comm : "a process";
 }
 
@@ -104,9 +103,11 @@ function running(dir) {
   let ids;
   try { ids = fs.readdirSync("/proc").filter(n => /^\d+$/u.test(n) && !own.has(Number(n))); } catch { return out; }
   for (const id of ids) {
-    let cwd = "", args = "";
+    let cwd = "";
     try { cwd = fs.readlinkSync(`/proc/${id}/cwd`); } catch { /* gone, or not ours to read */ }
-    try { args = fs.readFileSync(`/proc/${id}/cmdline`, "utf8"); } catch { /* the same */ }
+    // (none where it is gone or not ours to read; a command line as long as the system lets one be, 16 MB, past the 2 MB
+    // most allow)
+    const args = ownText(`/proc/${id}/cmdline`, { root: `/proc/${id}`, bound: 16 * MIB }) ?? "";
     const inside = p => p === mine || p.startsWith(`${mine}${path.sep}`);
     if (inside(cwd) || args.split(/[\s\0]+/u).some(w => inside(w.replace(/^["']|["']$/gu, "")))) out.push(`${programOf(id)} (process ${id})`);
   }

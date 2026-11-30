@@ -3,7 +3,7 @@
 // which. Every tracked file ending .json is read, but the dated records whose words stay as written (archive/, words/;
 // the lists of reports/, which scripts read, are read), lock files, which a tool writes,
 // and a link, which may point out of the repository; a file that is no JSON is left to the readers of it. Node's own
-// modules only.
+// modules and own-read.mjs beside it.
 //
 // Its cases and a run over the tracked files are in tests/parse-errors-test.mjs.
 //
@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { MIB, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 const SKIP = ["archive/", "words/"];
@@ -83,12 +84,19 @@ export const outside = dir => `FAIL ${clip(path.basename(dir) || dir)} is in no 
 // duplicates say; a folder named, or a file that cannot be read, is told with its mend.
 export const folder = name => `FAIL ${clip(name)} is a folder, not a JSON file. Mend: name the JSON files in it, or run the check with no names to read every tracked one`;
 export const unreadable = (name, e) => `FAIL ${clip(name)} could not be read (${clip(String(e?.code ?? "error"))}). Mend: make the file readable, or leave it out of the names given`;
+// (a project's own data may be a large JSON file: read up to 64 MB, past which it is said unreadable)
+const JSON_MAX = 64 * MIB;
 export function check(root, files) {
   let read = 0;
   const failures = files.flatMap(f => {
-    const at = path.resolve(root, f), from = path.relative(root, at), name = from === ".." || from.startsWith(".." + path.sep) || path.isAbsolute(from) ? path.basename(at) : from.split(path.sep).join("/") || path.basename(at) || ".";
+    const at = path.resolve(root, f), from = path.relative(root, at), outside = from === ".." || from.startsWith(".." + path.sep) || path.isAbsolute(from);
+    const name = outside ? path.basename(at) : from.split(path.sep).join("/") || path.basename(at) || ".";
     let text;
-    try { text = fs.readFileSync(at, "utf8"); } catch (e) { if (e?.code === "ENOENT") return []; if (e?.code === "EISDIR") return [folder(name)]; return [unreadable(name, e)]; }
+    // (read inside `root`, or, named outside it, inside its own folder)
+    try { text = readOwn(at, { root: outside ? path.dirname(at) : root, bound: JSON_MAX }); } catch (e) {
+      if (e?.code === "ENOENT") return [];
+      return [fs.statSync(at, { throwIfNoEntry: false })?.isDirectory() ? folder(name) : unreadable(name, e)];
+    }
     read++;
     return failuresOf(name, text);
   });

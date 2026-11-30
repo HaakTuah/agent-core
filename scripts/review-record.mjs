@@ -43,6 +43,7 @@ import { started } from "./started.mjs";
 import { HERE, realFiles, regular } from "./reading.mjs";
 import { ROOT, rules, rulesOf } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
+import { readOwn } from "./own-read.mjs";
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
 export { blockingOf, broughtBy, codexFind, firstLine, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
@@ -73,7 +74,7 @@ export function foundTwice(pulls, since = null) {
 export function standing(core = ROOT, project = process.cwd()) {
   try {
     const own = ["AGENTS.md", "SECURITY.md"].filter(f => fs.existsSync(path.join(project, f)))
-      .flatMap(f => rulesOf(f, fs.readFileSync(path.join(project, f), "utf8")))
+      .flatMap(f => rulesOf(f, readOwn(path.join(project, f), { root: project })))
       .concat(realFiles(project, HERE, new Set()).flatMap(f => rulesOf(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));
     return new Set([...rules(core), ...own].map(r => ruleOf(r.key)));
   } catch { return null; }

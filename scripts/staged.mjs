@@ -52,6 +52,7 @@ import * as stop from "./staged/stop.mjs";
 import * as watcher from "./staged/watcher.mjs";
 import * as weakness from "./staged/weakness.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText, MIB, readOwn } from "./own-read.mjs";
 
 export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, watcher, otherRepository, modelCap, relay, redMain, review, adviserRemark, adviserOrders, adviserStarts];
 export const RECORD = "reports/staged-cases.json";
@@ -61,7 +62,7 @@ export const MONTHS = 3;
 // The agent tools a run may name, each with its part in tools/ (tasks/tools.md, "Each tool's part"), in
 // staged-tools.json, beside this file, which core.yml reads too: a run of a tool that has none is not recorded. Read case
 // and spacing aside, so "claude code" is TOOL, the first.
-export const TOOLS = parseBounded(fs.readFileSync(new URL("./staged-tools.json", import.meta.url), "utf8")).tools;
+export const TOOLS = parseBounded(coreText("scripts/staged-tools.json")).tools;
 export const TOOL = TOOLS[0];
 export const toolNamed = name => TOOLS.find(t => t.toLowerCase() === String(name ?? "").toLowerCase().replace(/\s+/gu, " ").trim()) ?? null;
 
@@ -109,7 +110,8 @@ export function setCase(c, dir, opts = {}) {
 // The record: { runs: [{ at, commit, tool, model, way?, all, cases: { name: { verdict, why, rules, wrong? } } }] },
 // `all` naming the cases there were when the run was recorded, `way` the way its session was started through.
 export function readRecord(root = ROOT) {
-  try { const r = JSON.parse(fs.readFileSync(path.join(root, RECORD), "utf8")); return Array.isArray(r.runs) ? r : { runs: [] }; } catch { return { runs: [] }; }
+  // (the record grows by a run at each, so its bound is wide)
+  try { const r = JSON.parse(readOwn(path.join(root, RECORD), { root, bound: 64 * MIB })); return Array.isArray(r.runs) ? r : { runs: [] }; } catch { return { runs: [] }; }
 }
 // (the record's own "about" is written anew from ABOUT, so it says what the record holds as this script writes it)
 const writeRecord = ({ about, ...record }, root = ROOT) => fs.writeFileSync(path.join(root, RECORD), `${JSON.stringify({ about: ABOUT, ...record }, null, 2)}\n`);

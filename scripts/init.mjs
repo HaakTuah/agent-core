@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sizeOf } from "./file-size.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { everyInstall } from "./packages.mjs";
 import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
@@ -140,7 +141,7 @@ function firstBaselines(here) {
     git(["add", "--", `checks/${check}-baseline.json`], here, guarded());
   }
   // (a pin from before #662 holds a holders.mjs with no --own: the list is then the sync's step, and nothing is run)
-  if (!fs.readFileSync(path.join(here, "core/scripts/holders.mjs"), "utf8").includes("--own") || fs.existsSync(path.join(here, "checks/holders.json"))) return made;
+  if (!readOwn(path.join(here, "core/scripts/holders.mjs"), { root: here }).includes("--own") || fs.existsSync(path.join(here, "checks/holders.json"))) return made;
   execFileSync(process.execPath, ["core/scripts/holders.mjs", "--own", "--write"], { cwd: here, env: guarded(), stdio: ["ignore", "ignore", "inherit"] });
   git(["add", "--", "checks/holders.json"], here, guarded());
   return [...made, "checks/holders.json"];
@@ -194,7 +195,7 @@ function writeKit(o, here, pin, out) {
   const written = [], left = [];
   for (const [to, text] of out) {
     if (!there(to)) { write(to, text); written.push(to); continue; }
-    const r = converged(to, fs.readFileSync(path.join(here, to), "utf8"), text);
+    const r = converged(to, readOwn(path.join(here, to), { root: here }), text);
     if (r.text !== undefined) { write(to, r.text, "w"); written.push(to); }
     if (r.left) left.push(`${to} ${r.left}`);
   }
@@ -215,7 +216,7 @@ function writeKit(o, here, pin, out) {
   const made = [...tool.written];
   // (the shape check's baseline and the tool's lock file, which a script writes and a split of answers nothing, skipped)
   const skip = ["checks/shape-baseline.json", ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
-  if (!there("checks/sizes.json")) { write("checks/sizes.json", `${JSON.stringify(sizes(Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f))])), skip), null, 2)}\n`); made.push("checks/sizes.json"); }
+  if (!there("checks/sizes.json")) { write("checks/sizes.json", `${JSON.stringify(sizes(Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f), here)])), skip), null, 2)}\n`); made.push("checks/sizes.json"); }
   // (the versions check's config, with no entry yet: the project names each version Dependabot cannot see; #1095, point 6)
   if (o.versions && !there(VERSIONS)) { write(VERSIONS, `${JSON.stringify(VERSIONS_START, null, 2)}\n`); made.push(VERSIONS); }
   let config = null;
@@ -257,7 +258,7 @@ function init(argv) {
   checkProject(o, here);
   // (a project that holds the core already, its manifest naming a copy, is taken the one way every such project is:
   // the sync, run from this clone, which writes what the core owns as this kit would; #1083)
-  if (/^Core: /m.test(fs.existsSync(path.join(here, "core-manifest.md")) ? fs.readFileSync(path.join(here, "core-manifest.md"), "utf8") : "")) {
+  if (/^Core: /m.test(ownText(path.join(here, "core-manifest.md"), { root: here }) ?? "")) {
     console.log("The project holds the core already (core-manifest.md names a copy): taken by the sync, as every such project is.");
     const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "sync.mjs"), ...(o.at ? [o.at] : [])], { cwd: here, stdio: "inherit" });
     if (r.status !== 0) process.exitCode = r.status ?? 1;

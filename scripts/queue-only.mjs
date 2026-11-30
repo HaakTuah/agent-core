@@ -38,7 +38,7 @@
 //         REPO (or GITHUB_REPOSITORY) the repository; GH_TOKEN for gh. Prints the head's SHA and exits 0 where it
 //         proves it; otherwise prints why not and exits 1 (no check: a pull request it does not prove is reviewed).
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { asText } from "./guards.mjs";
 import { MOST, ownerAt, progressOf, readItem } from "./done-when.mjs";
@@ -47,6 +47,7 @@ import { LARGEST, linesOf } from "./queue.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 
 // (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
 // the PATH alone: workflow-run.mjs)
@@ -235,11 +236,13 @@ if (started(import.meta.url)) {
     console.error("usage: node scripts/queue-only.mjs <the pull request, as JSON> <its files, as JSON>");
     process.exit(2);
   }
-  const read = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
+  // (each a file the workflow wrote from GitHub's answer, read in its own folder, at most 64 mebibytes, past any answer
+  // for one pull request and its one file)
+  const read = (file) => { try { return JSON.parse(ownText(file, { root: path.dirname(file), bound: 64 * MIB })); } catch { return null; } };
   const repo = String(process.env.REPO ?? process.env.GITHUB_REPOSITORY ?? "");
   // (the default branch's manifest, checked out here: AGENTS.md in the core, core-manifest.md in a project; core-path.mjs)
   const prefix = copyHeld(".") ?? "";
-  const manifest = existsSync(prefix ? "core-manifest.md" : "AGENTS.md") ? readFileSync(prefix ? "core-manifest.md" : "AGENTS.md", "utf8") : "";
+  const manifest = ownText(prefix ? "core-manifest.md" : "AGENTS.md") ?? "";
   const owner = ownerAt(manifest, prefix, repo), progress = progressOf(manifest);
   // (the progress file as the default branch's commit holds it, from git, so that a link is never followed)
   const shown = spawnSync("git", ["show", `HEAD:${progress}`], { encoding: "utf8", maxBuffer: LARGEST + 1 });

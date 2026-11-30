@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject } from "./guards.mjs";
 import { readAt } from "./rule-files.mjs";
+import { readOwn } from "./own-read.mjs";
 
 export const TIMEOUT = 120000; // (ms lychee may take on the rule files: the core's take well under one second)
 
@@ -138,15 +139,15 @@ export function baseTree(sha, under, paths) {
 // commit's SHA) held are noted, read the same way from its files in a folder of this run's own; with no base (null),
 // or one whose links could not be read, each is noted.
 export function checkRules({ program, rules, tracked, folders, text, base }) {
-  const read = rules.filter(f => lycheeReads(f) && readable(fs.readFileSync(f)));
+  const read = rules.filter(f => lycheeReads(f) && readable(readOwn(f, { bytes: true })));
   const head = run({ program, root: fs.realpathSync("."), files: read, tracked, folders, text });
   if (head.unread || !head.found.length || !base) return { read, ...head, ...(head.unread ? {} : compared(head.found, base === "" ? [] : null)) };
   let was = null;
   try {
     was = baseTree(base, process.env.RUNNER_TEMP || os.tmpdir(), [...read, ...head.found.filter(f => f.kind !== "outside").map(f => f.path ?? f.to)]);
     const file = f => fs.lstatSync(path.join(was.dir, f), { throwIfNoEntry: false });
-    const there = was ? read.filter(f => file(f)?.isFile() && readable(fs.readFileSync(path.join(was.dir, f)))) : [];
-    const r = was && run({ program, root: was.dir, files: there, tracked: was.tracked, folders: was.folders, text: f => fs.readFileSync(path.join(was.dir, f), "utf8") });
+    const there = was ? read.filter(f => file(f)?.isFile() && readable(readOwn(path.join(was.dir, f), { root: was.dir, bytes: true }))) : [];
+    const r = was && run({ program, root: was.dir, files: there, tracked: was.tracked, folders: was.folders, text: f => readOwn(path.join(was.dir, f), { root: was.dir }) });
     if (r && !r.unread) return { read, count: head.count, ...compared(head.found, r.found) };
     // (a base whose links could not be read decides nothing: each finding is noted, so that nothing locks a project)
     const notes = compared(head.found, null).notes.map(n => n.replace("with no base to read against", "the base unread"));

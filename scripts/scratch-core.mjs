@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText, ownText, readOwn } from "./own-read.mjs";
 
 /** The core's root, where these scripts stand. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,9 +60,10 @@ function sweep() {
     try {
       const st = fs.lstatSync(dir);
       if (!st.isDirectory() || (me !== undefined && st.uid !== me)) continue;
-      const mark = fs.lstatSync(path.join(dir, OWNER));
-      if (!mark.isFile() || mark.size > 300 || (me !== undefined && mark.uid !== me)) continue;
-      const [, from, pid] = /^(.*):(\d+)$/.exec(fs.readFileSync(path.join(dir, OWNER), "utf8")) ?? [];
+      const mark = path.join(dir, OWNER);
+      if (me !== undefined && fs.lstatSync(mark).uid !== me) continue;
+      // (the mark itself, no link, of at most 300 bytes)
+      const [, from, pid] = /^(.*):(\d+)$/.exec(ownText(mark, { root: dir, bound: 300, linked: false }) ?? "") ?? [];
       if (from !== host || !(Number(pid) > 0) || alive(Number(pid))) continue;
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch { /* (not one of ours, already gone, or held a moment longer: left to the next start) */ }
@@ -105,7 +107,7 @@ export function loadedBy(file) {
   const walk = f => {
     if (seen.has(f)) return;
     seen.add(f);
-    const code = fs.readFileSync(path.join(root, "scripts", f), "utf8").split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
+    const code = coreText(`scripts/${f}`).split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
     for (const m of code.matchAll(/(?:\bfrom|\bimport\s*\(?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
   };
   walk(file);
@@ -141,7 +143,7 @@ export function projectOf({ own = false } = {}) {
 let answers = null;
 export function hostSays(dir, isPrivate) {
   if (!answers) { answers = path.join(scratchDir("host-answers-"), "answers.json"); fs.writeFileSync(answers, "{}"); process.env.CORE_HOST_ANSWERS = answers; }
-  if (dir) fs.writeFileSync(answers, JSON.stringify({ ...parseBounded(fs.readFileSync(answers, "utf8")), [dir]: { private: !!isPrivate } }));
+  if (dir) fs.writeFileSync(answers, JSON.stringify({ ...parseBounded(readOwn(answers, { root: path.dirname(answers) })), [dir]: { private: !!isPrivate } }));
   return answers;
 }
 

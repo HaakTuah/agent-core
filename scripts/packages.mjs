@@ -22,6 +22,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { coreText } from "./own-read.mjs";
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
 const MARK_FORM = "[0-9a-f]{32}";
@@ -51,7 +52,7 @@ export function everyInstall(copy) {
 // The install whose package list names `name`, or null where none does: a package no list names is loaded from no
 // install, whatever a folder holds (#719); and, of each, its folder and how a package is found from there.
 const lists = {};
-const listOf = install => (lists[install] ??= (() => { try { return JSON.parse(fs.readFileSync(path.join(root, INSTALLS[install], "package.json"), "utf8")); } catch { return {}; } })());
+const listOf = install => (lists[install] ??= (() => { try { return JSON.parse(coreText(`${INSTALLS[install]}/package.json`)); } catch { return {}; } })());
 function installOf(name) {
   for (const install of Object.keys(INSTALLS)) {
     const list = listOf(install);
@@ -86,7 +87,7 @@ export function installed(name) {
 // An install's lock file and npm's record of what it installed: { wanted, had }, each its entries, or null.
 const records = {};
 function recordOf(install) {
-  const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dirOf(install), f), "utf8")).packages ?? {}; } catch { return null; } };
+  const read = f => { try { return JSON.parse(coreText(`${INSTALLS[install]}/${f}`)).packages ?? {}; } catch { return null; } };
   return (records[install] ??= { wanted: read("package-lock.json"), had: read("node_modules/.package-lock.json") });
 }
 // Whether the entry `k` stands in npm's record as the lock file names it: the same version, address and integrity.

@@ -50,9 +50,10 @@
 //         those who posted a review (a JSON list), as security-review.mjs reads them; QUEUE for the head the
 //         caller's queue-only.mjs proved; FINDINGS, the pull request's review comments (a JSON list), for whether
 //         Codex's code review found anything blocking.
-import { readFileSync } from "node:fs";
+import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { blockingOf, codexFind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
@@ -214,9 +215,10 @@ if (guard(import.meta.url)) {
     console.error("usage: node scripts/code-review-wait.mjs <the pull request, as JSON> <its comments, as JSON> [<its commits, as JSON> <its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]");
     process.exit(2);
   }
-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api)
+  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+  // and each is read where it stands, within 64 mebibytes, since the comments, commits and files are every page of them)
   const read = (file) => {
-    try { return JSON.parse(readFileSync(file, "utf8")); }
+    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: 64 * MIB })); }
     catch (e) { console.error(`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,

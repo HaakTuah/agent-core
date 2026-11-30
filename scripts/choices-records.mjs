@@ -11,6 +11,7 @@
 // modules.
 import fs from "node:fs";
 import path from "node:path";
+import { ownText, readOwn } from "./own-read.mjs";
 
 export const KIT = "docs/choices.md";
 
@@ -122,9 +123,9 @@ export function records(rules, root = ".") {
     if (i === parts.length && !stat.isFile()) return { file, unread: `${file} is no regular file (a folder)` };
     if (i === parts.length && stat.size > MOST) return { file, unread: `${file} is past ${MOST} bytes` };
   }
-  let text, unread = null, total = 0;
-  try { text = fs.readFileSync(path.join(root, file), "utf8"); } catch { return { file, unread: `${file} could not be read` }; }
-  total = Buffer.byteLength(text);
+  let text = ownText(path.join(root, file), { root, bound: MOST, linked: false }), unread = null;
+  if (text === null) return { file, unread: `${file} could not be read` };
+  let total = Buffer.byteLength(text);
   text = wholeOf(text, folder => {
     const at = folder.split("/");
     try {
@@ -135,7 +136,7 @@ export function records(rules, root = ".") {
       const names = fs.readdirSync(path.join(root, folder), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name);
       return inFolder(names, name => {
         if ((total += fs.statSync(path.join(root, folder, name)).size) > MOST) throw new RangeError("past");
-        return fs.readFileSync(path.join(root, folder, name), "utf8");
+        return readOwn(path.join(root, folder, name), { root, bound: MOST });
       });
     } catch (e) {
       unread ??= e instanceof RangeError ? `${file} with ${folder}/ is past ${MOST} bytes` : `${folder}/ is no plain folder, or could not be read (a link, or none, stands on its way)`;

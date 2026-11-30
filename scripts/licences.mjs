@@ -39,15 +39,16 @@
 // beside this file) with this file's lists, the same audit and an "accepted" of its own. "pypi" names requirements
 // files in PyPI's lock form, which the lookup alone reads (lookup.mjs, beside this file; #716).
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, posix, relative, resolve, sep } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
 import { blobAt, scan } from "./licence-scan.mjs";
 import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { shapeFaults } from "./schemas.mjs";
-import { projectAt, regularText } from "./core-path.mjs";
+import { projectAt } from "./core-path.mjs";
+import { coreText, ownText as ownFile, readOwn } from "./own-read.mjs";
 import { guard } from "./mend.mjs";
 
 // Every licence the Open Source Initiative approves, as the SPDX licence list marks them (isOsiApproved, deprecated ids
@@ -114,8 +115,8 @@ export function baseOf(root) {
 }
 
 /** Floor rule 10's list for what ships, read from its own words: { any, data, fonts, publicDomain }. */
-export function floorList(file = new URL("../floor/topics/licences.md", import.meta.url)) {
-  const text = readFileSync(file, "utf8").replace(/\s+/gu, " ");
+export function floorList() {
+  const text = coreText("floor/topics/licences.md").replace(/\s+/gu, " ");
   const found = /\*\*10\. Licences.*? is under (.+?); never copyleft/u.exec(text);
   if (!found) throw new Error("floor/topics/licences.md: rule 10's list for what ships (\"is under ...; never copyleft\") is not there. Mend: take the floor's topics/licences.md back as the core holds it (in a project, node core/scripts/sync.mjs <the pin>, which writes core/ whole)");
   const lists = { any: [], data: [], fonts: [], publicDomain: false };
@@ -325,13 +326,13 @@ function waitFaults(root, base, files) {
 // The most a file of the project is read to here: a lock file, an audit or a notices file, which holds licence texts
 // whole, may lawfully run past a config's mebibyte.
 const BOUND = 1 << 24;
-/** The project's own file at `f`, from its root `root`, read to at most BOUND bytes (core-path.mjs's regularText):
+/** The project's own file at `f`, from its root `root`, read to at most BOUND bytes (own-read.mjs):
  *  { text }, its text, or null where nothing stands there; or { unread }, the failure with its mend, where a link on its
  *  way leads out of the project, or it is no regular file or is past the bound, none of which is read. */
 function ownRead(root, f) {
   const at = join(root, f);
   if (leadsOut(root, at)) return { unread: `${f} is reached through a link that leads out of the project, so it is not read. Mend: make it a file of the project's own, in place of the link` };
-  const text = regularText(at, { bound: BOUND });
+  const text = ownFile(at, { root, bound: BOUND });
   if (text !== null) return { text };
   let st;
   try { st = statSync(at); } catch { return { text: null }; }
@@ -398,7 +399,8 @@ export function loadConfig(path, root = null) {
 /** The config at `path`, read as JSON: a JSON object, or refused. */
 function configRead(path, root) {
   if (root !== null && leadsOut(root, resolve(path))) throw new Error(`the config ${path} is reached through a link that leads out of the project, so it is not read. Mend: make it a file of the project's own, in place of the link`);
-  const text = regularText(path, { bound: BOUND });
+  // (where no root is given, the config is read from its own folder)
+  const text = ownFile(path, { root: root ?? dirname(resolve(path)), bound: BOUND });
   if (text === null && isFile(path)) throw new Error(statSync(path).size > BOUND ? `the config ${path} is past ${BOUND} bytes, the most this check reads, so it is not read. Mend: keep it within ${BOUND} bytes`
     : `the config ${path} cannot be read. Mend: make it a file the check's user may read, then run the check again`);
   let config;
@@ -794,7 +796,7 @@ export function coreConfig(at = fileURLToPath(new URL("../.github/licences.json"
   if (!existsSync(at)) return {};
   const mend = "Mend: take the core's .github/licences.json back as the core holds it (in a project, node core/scripts/sync.mjs <the pin>, which writes core/ whole)";
   let core;
-  try { core = JSON.parse(readFileSync(at, "utf8")); } catch { throw new Error(`the core's own licence config, ${at}, cannot be read as JSON. ${mend}`); }
+  try { core = JSON.parse(readOwn(at, { root: dirname(at) })); } catch { throw new Error(`the core's own licence config, ${at}, cannot be read as JSON. ${mend}`); }
   // (each list's form first, then the names in it, so a list of another form fails with its mend, never by a spread)
   if (!coreForm(core)) throw new Error(`the core's own licence config, ${at}, is not an object whose "data", "fonts" and "accepted" are each a list, each entry of "accepted" an object. ${mend}`);
   const npmName = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/u;

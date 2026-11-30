@@ -62,6 +62,7 @@ import { CORE } from "./core-address.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { compared, run } from "./workflow-tools.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 
 const WORD = "pull_request_target";
 const BREAK = "\\r\\n|[\\r\\n\\u0085\\u2028\\u2029]"; // every line break YAML 1.1 or 1.2 knows
@@ -395,7 +396,8 @@ if (guard(import.meta.url)) {
   for (const [file, s] of kinds) console.log(`FAIL ${logged(file)}: ${s.isSymbolicLink() ? "a link" : "a folder or submodule"}, not a file, and the check reads the project's own text only. Mend: put the file itself there in its place`);
   for (const file of files) {
     if (links.has(file)) continue;
-    const raw = fs.readFileSync(file, "utf8"), found = lines(raw);
+    // (a file past what its YAML's readers take is still read whole, up to 64 mebibytes, so that what it holds is said)
+    const raw = readOwn(file, { bound: 64 * MIB }), found = lines(raw);
     const text = plain(raw);
     texts.push({ file, text });
     if (!readable(text)) { failed++; console.log(`FAIL ${logged(file)}: not UTF-8 text, so it cannot be searched. Mend: save it as UTF-8`); }

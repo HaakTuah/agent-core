@@ -29,6 +29,8 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
   ok(Buffer.isBuffer(bytes) && bytes.toString("utf8") === "inside\n", "given bytes, its bytes are read, as a Buffer");
   ok(own("a.md", { bound: 7 }) === "inside\n" && own("a.md", { bound: 6 }) === null && code(() => readOwn(at("a.md"), { root: top, bound: 6 })) === "ENOTOWN",
     "too long: a file of its bound exactly is read, and one a byte past it is not, readOwn throwing");
+  ok(own("a.md", { head: 3 }) === "ins" && own("a.md", { head: 3, bound: 1 }) === "ins" && own("a.md", { head: 99 }) === "inside\n" && own("dir", { head: 3 }) === null,
+    "given head, a file's first bytes alone are read, whatever its size, and still only of a regular file");
   ok(own("dir") === null && code(() => readOwn(at("dir"), { root: top })) === "ENOTOWN", "the wrong type: a folder is not read");
   ok(own("none.md") === null && code(() => readOwn(at("none.md"), { root: top })) === "ENOENT" && code(() => readOwn(null)) === "ENOTOWN" && ownText(42) === null,
     "nothing at all: a file not there throws ENOENT, as fs.readFileSync does, and what is no path is not read");

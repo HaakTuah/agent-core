@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const NOTES = "setup/sync-notes.md", FOLDER = "setup/sync-notes";
@@ -27,7 +28,7 @@ export function notesFrom(read, list) {
 
 // The notes whole in the core, or a copy of it, at `root`.
 export const notes = (root = ".") => notesFrom(
-  f => { try { return fs.readFileSync(path.join(root, f), "utf8"); } catch { return null; } },
+  f => ownText(path.join(root, f), { root }),
   dir => { try { return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name); } catch { return []; } });
 
 // The notes whole at commit `rev`, through `run`, which runs git with the arguments it is given in the repository

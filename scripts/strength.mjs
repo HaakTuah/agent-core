@@ -37,6 +37,7 @@ import os from "node:os";
 import path from "node:path";
 import { CODE, OTHER } from "./code-shape.mjs";
 import { asText, logged, loggedAlone, parseBounded } from "./guards.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
@@ -55,7 +56,7 @@ export const unlinked = file => { try { return notLinked(file); } catch (e) { co
 // The project's rules: its manifest, else (the core) its AGENTS.md; and where the core's scripts lie from its root.
 export function rulesHere(root = ".") {
   for (const [file, home] of [["core-manifest.md", null], ["AGENTS.md", ""]]) {
-    const text = tolerant(() => fs.readFileSync(path.join(root, file), "utf8"));
+    const text = ownText(path.join(root, file), { root });
     if (text !== null) return { text, home: home ?? pathIn(text) };
   }
   return { text: "", home: "core/" };
@@ -122,7 +123,7 @@ export function runTool(command, lines, cwd = ".") {
     const r = spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", stdio: ["ignore", "inherit", "inherit"], shell: false });
     if (r.error || r.status !== 0) refuse(`the mutation tool (${command.join(" ")}) ${r.error ? `could not start (${r.error.code ?? "no code given"})` : `ended with ${r.status ?? r.signal}`}`, `run the row's command by hand, mend what it says, and see that it writes its report to {report}`);
     if (!fs.existsSync(report)) refuse(`the mutation tool (${command.join(" ")}) wrote no report`, "put {report} in the row's command where the tool takes the path of its report in the mutation-testing-elements schema");
-    return fs.readFileSync(report, "utf8");
+    return readOwn(report, { root: dir, bound: 64 * MIB }); // (a whole run's report of every fault can pass a mebibyte)
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -148,7 +149,7 @@ function project() {
   const { text, home } = rulesHere(), tool = toolOf(text);
   const configAt = where(text);
   if (!fs.existsSync(unlinked(configAt))) return { tool, home, config: null };
-  const config = parseConfig(fs.readFileSync(configAt, "utf8"), configAt);
+  const config = parseConfig(readOwn(configAt), configAt);
   return { tool, home, config, code: measuredCode(config), at: baselineOf(config) };
 }
 
@@ -157,9 +158,9 @@ function project() {
 // those of them whose faults it left unrun (again()).
 function onPullRequest(p, base) {
   const changed = changedLines(base, p.code), deleted = deletedTests(base, p.config.tests), touched = touches(p, base);
-  const baseline = baselineFrom(tolerant(() => fs.readFileSync(unlinked(p.at), "utf8")), p.at);
+  const baseline = baselineFrom(tolerant(() => ownText(unlinked(p.at))), p.at);
   const was = baselineFrom(tolerant(() => git(["show", `${base}:${p.at}`])), `${base}:${p.at}`);
-  const read = f => (p.code.includes(f) ? tolerant(() => fs.readFileSync(unlinked(f), "utf8")) : null);
+  const read = f => (p.code.includes(f) ? tolerant(() => ownText(unlinked(f))) : null);
   const faults = measured(p, changed, baseline);
   const ids = baseline ? needed(faults, baseline, was, recordsWhole(baseline, was, touched)) : [];
   const kinds = new Set(ids.map(kindOf)), ofKinds = all => all.filter(f => kinds.has(kindOf(f.id)));
@@ -194,7 +195,7 @@ function touches(p, base) {
 function whole(p) {
   const faults = faultsOf(runTool(p.tool.command, p.code.join(",")), null), unrun = faults.filter(f => f.status === "Pending").length;
   if (unrun) refuse(`the mutation tool left ${unrun} faults not run, so the whole run is not whole`, "run it again with no budget (MUTATE_BUDGET unset for the core's tool)");
-  const old = baselineFrom(tolerant(() => fs.readFileSync(unlinked(p.at), "utf8")), p.at);
+  const old = baselineFrom(tolerant(() => ownText(unlinked(p.at))), p.at);
   const listed = {};
   for (const f of faults.filter(f => SURVIVED.includes(f.status))) listed[f.id] = { count: (listed[f.id]?.count ?? 0) + 1 };
   const grown = Object.fromEntries(Object.entries(old?.grown ?? {}).filter(([id]) => id in listed));
@@ -212,7 +213,7 @@ function lower(p, named) {
   const files = named.split(",").filter(Boolean);
   const outside = files.find(f => !p.code.includes(f));
   if (outside !== undefined) refuse(`${outside} is no file of the code the shape check's config reads`, "name files of its \"code\" that are no tests, joined by commas");
-  const old = baselineFrom(tolerant(() => fs.readFileSync(unlinked(p.at), "utf8")), p.at);
+  const old = baselineFrom(tolerant(() => ownText(unlinked(p.at))), p.at);
   if (!old) refuse(`there is no baseline at ${p.at} to lower`, "write it first with the audit's whole run (--whole)");
   const now = new Map(), found = faultsOf(runTool(p.tool.command, files.join(",")), null);
   const unrun = found.filter(f => f.status === "Pending").length;

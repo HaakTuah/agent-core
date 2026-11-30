@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "./code-shape-lexer.mjs";
-import { asText } from "./guards.mjs";
+import { asText as printed } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { CORE_ROOT, ownText } from "./own-read.mjs";
 
@@ -79,11 +79,17 @@ export function scriptsOf(folder) {
     .sort();
 }
 
-/** The report on `folder`: { status, out, err }. */
-export function report(folder = path.join(CORE_ROOT, "scripts")) {
-  const err = [], files = scriptsOf(folder);
+/** The scripts Claude Code's settings (`settings`, their text) run as text, `git show <rev>:scripts/<file>` given to
+ *  `node --input-type=module -e`: having no file of their own, they import nothing, so read past the reader; each reads
+ *  only what Claude Code gives its hook. */
+export const asText = settings => new Set([...String(settings ?? "").matchAll(/ show \S+:scripts\/([\w./-]+\.mjs)\b[^"]*?node --input-type=module /gu)].map(m => m[1]));
+
+/** The report on `folder`: { status, out, err }; `settings`, the text of Claude Code's settings, the core's own where
+ *  none is given. */
+export function report(folder = path.join(CORE_ROOT, "scripts"), settings = ownText(path.join(CORE_ROOT, ".claude/settings.json"), { root: CORE_ROOT })) {
+  const err = [], files = scriptsOf(folder), hooks = asText(settings);
   for (const f of files) {
-    if (PASSED.has(f)) continue;
+    if (PASSED.has(f) || hooks.has(f)) continue;
     // (a script of 8 MB or more is no script of the core's, and is failed as unread rather than passed)
     const text = ownText(path.join(folder, f), { root: folder, bound: 8 * (1 << 20) });
     const found = text === null ? [{ line: 1, how: "a file that could not be read as its own folder's regular file, so its reads cannot be told" }] : readsIn(text);
@@ -95,8 +101,8 @@ export function report(folder = path.join(CORE_ROOT, "scripts")) {
 
 function main(args) {
   const { status, out, err } = report(args[0] ? path.resolve(args[0]) : undefined);
-  for (const line of err) console.error(asText(line));
-  for (const line of out) console.log(asText(line));
+  for (const line of err) console.error(printed(line));
+  for (const line of out) console.log(printed(line));
   return status;
 }
 

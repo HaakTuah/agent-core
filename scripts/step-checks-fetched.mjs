@@ -14,6 +14,8 @@ import { keysTwice, reads } from "./workflows.mjs";
 import { run as toolsOn } from "./workflow-tools.mjs";
 import { copyAt, readable as yamlRead } from "./workflow-calls.mjs";
 import { shown } from "./step-checks.mjs";
+import { READ_MOST } from "./own-files.mjs";
+import { readOwn } from "./own-read.mjs";
 
 // The most findings a mend names, the rest counted, so that a project with many keeps a report a session reads whole.
 export const NAMED = 20;
@@ -49,7 +51,7 @@ export function linkFindings(p, env = process.env) {
   const read = Object.assign(f => p.read(f), linksIn(p.root)), under = dir => p.files.filter(f => dir === "." || f.startsWith(`${dir}/`));
   const own = ruleFiles(read, under), rules = [...new Set([...own, ...toolFiles(read, under)])];
   const folders = new Set(p.files.flatMap(f => f.split("/").slice(0, -1).map((_, i, s) => `${s.slice(0, i + 1).join("/")}/`)));
-  const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(fs.readFileSync(path.join(p.root, f))));
+  const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })));
   const r = linksOn({ program: env.LYCHEE, root: fs.realpathSync(p.root), files, tracked: new Set(p.files), folders, text: read });
   if (r.unread) throw new Error(`lychee could not run on the rule files: ${r.unread}`);
   return r.found.length ? listed(r.found, f => `\`${shown(f.file)}\`:${f.line} to ${shown(f.to)}`) : null;

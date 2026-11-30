@@ -77,11 +77,12 @@ import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener } from "./guards.mjs";
 import fs from "node:fs";
-import { git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
+import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
 import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { manifestRead, manifestText } from "./core-path.mjs";
+import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
 import { REVISION } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
@@ -138,7 +139,7 @@ function first(config, at, self, numbers) {
 // earlier pull request left listed lists nothing in its place, and a baseline written twice is the same (#750, point 5).
 // What a reader the old baseline did not list finds joins it too: what stood when the check came to read it.
 function write(config, at, self, numbers, base, found, named) {
-  const text = fs.readFileSync(notLinked(config.baseline), "utf8");
+  const text = readOwn(notLinked(config.baseline), { bound: BOUND });
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
@@ -182,7 +183,7 @@ const aFile = at => {
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
 function unwritten(self, base) {
-  const config = parseConfig(fs.readFileSync(TEMPLATE, "utf8"), "the starter kit's config");
+  const config = parseConfig(readOwn(TEMPLATE, { root: CORE_ROOT }), "the starter kit's config");
   const yet = `the project has not written its config of the shape check yet (${KIT}; core/setup/sync-notes/, "how code is put together")`;
   if (!base) { console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
   const now = standing(config), found = survey(now.texts, config, now.tests);
@@ -211,7 +212,7 @@ const toldOf = (base, named, config) => base && { name: base.name, ...baseFiles(
 
 function check(config, at, self, found, base, named) {
   if (!fs.existsSync(notLinked(config.baseline))) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
-  const v = verdict({ config, at, self, found, baselineText: fs.readFileSync(config.baseline, "utf8"), base: toldOf(base, named, config) });
+  const v = verdict({ config, at, self, found, baselineText: readOwn(config.baseline, { bound: BOUND }), base: toldOf(base, named, config) });
   for (const note of v.notes) console.log(`note ${logged(note)}`);
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
   // (why, with its mend, as packages.mjs words it: the registry not answering, or what the copy's installer said where it
@@ -267,7 +268,7 @@ function main(argv) {
   if (isOff(named, rest, base)) return 0;
   const at = configAt(named, self, base);
   if (at === null) return unwritten(self, base);
-  const config = parseConfig(fs.readFileSync(at, "utf8"), at);
+  const config = parseConfig(readOwn(at, { bound: BOUND }), at);
   unchecked();
   if (rest[0] === "--suite") return suite(config, at, self, rest.slice(1));
   const command = { "--first": first, "--write": write }[rest[0] ?? ""];
