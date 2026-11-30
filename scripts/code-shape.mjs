@@ -45,7 +45,7 @@ import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { copyOf, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt } from "./core-path.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { javascriptFunctions } from "./javascript-functions.mjs";
 import { jsxIn, tokens } from "./code-shape-lexer.mjs";
@@ -222,7 +222,7 @@ const rootOf = (repo, here) => (repo ? "" : projectAt(here).root) || gitExec([..
 // as a short name of Windows' does from the long one git gives; core-path.mjs), and another repository's, at the path its
 // manifest names (core/ where it has none, or its line cannot be read).
 const specsOf = (repo, here, root) => {
-  const copy = repo ? copyOf(root) : projectAt(here).prefix.replace(/scripts\/$/u, "");
+  const copy = repo ? copyAside(root) : projectAt(here).prefix.replace(/scripts\/$/u, "");
   return copy ? [".", `:!${copy}`] : ["."];
 };
 

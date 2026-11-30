@@ -142,7 +142,8 @@ function openTarget(m, attrs, depth) {
 // written to the log, so a target of nothing else brings in no C#. Any other task may write a file the SDK's default
 // "**/*.cs" takes or put an item into Compile, and an <Output> may name any item: each is unknown. The target's own
 // attributes only name it, order it by Before and After, or say when it runs; DependsOnTargets runs other targets, and
-// Inputs, Outputs and Returns hand items on, so they are unknown. A property or item group inside it is no task.
+// Outputs and Returns hand items on, so they are unknown; Inputs is left out because it is read with them (it only says
+// when a target is up to date). A property or item group inside it is no task.
 const TASKS = new Set(["message", "warning", "error"]);
 const TARGET_ATTRIBUTES = new Set(["name", "condition", "beforetargets", "aftertargets", "label"]);
 const TASK_ATTRIBUTES = new Set(["text", "importance", "condition", "code", "file", "helpkeyword", "subcategory", "continueonerror", "linenumber", "columnnumber", "endlinenumber", "endcolumnnumber"]);

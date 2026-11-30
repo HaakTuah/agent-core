@@ -56,7 +56,7 @@ import { fileURLToPath } from "node:url";
 import { logged, opener } from "./guards.mjs";
 import { DEEPEST, LONGEST, pruned, twice } from "./yaml-keys.mjs";
 import { didNotRun, installed, loadSync, unreached } from "./packages.mjs";
-import { copyAside, projectAt } from "./core-path.mjs";
+import { copyAside, projectAt, underCopy } from "./core-path.mjs";
 import { CORE } from "./core-address.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { compared, run } from "./workflow-tools.mjs";
@@ -226,7 +226,7 @@ export function foreignBroken(files, before) {
 
 // The files the check reads, of those git tracks: the project's own, the copy of the core aside, where its manifest names
 // it (`copy`, core-path.mjs's copyAside; core/ where it names none, null in the core's own repository).
-export const reads = (files, copy = "core/") => files.filter(f => !(copy && f.startsWith(copy)) && !f.split("/").includes("node_modules") &&
+export const reads = (files, copy = "core/") => files.filter(f => !underCopy(f, copy) && !f.split("/").includes("node_modules") &&
   (/^\.github\/(workflows\/[^/]+|actions\/.+)\.ya?ml$/iu.test(f) || /(^|\/)action\.ya?ml$/iu.test(f)));
 // What may be no link, of those git tracks: what the check reads, and .github itself with everything in it.
 export const unlinked = (files, copy) => { const read = new Set(reads(files, copy)); return files.filter(f => read.has(f) || /^\.github(\/|$)/iu.test(f)); };

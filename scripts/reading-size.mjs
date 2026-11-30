@@ -32,7 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { corePath, floorCopy, projectAt } from "./core-path.mjs";
+import { coreItself, floorCopy, copyOf, projectAt } from "./core-path.mjs";
 import { sizeOf as size } from "./file-size.mjs";
 import { asText, firstLink, leadsOut, linkedOut, logged, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -75,7 +75,8 @@ catch (e) { console.error(`FAIL: ${logged(`git could not list the tracked paths 
 const kb = n => (n / 1024).toFixed(1);
 // (the core's copy at the manifest's path, and the floor's own copy a repository whose core a library carries keeps:
 // tasks/repositories.md; core-path.mjs)
-const at = corePath(".") || "core/", ofCore = [at, ...[floorCopy(".")].filter(Boolean)];
+// (none in the core's own repository, whatever manifest stands at its root: core-path.mjs's coreItself)
+const ofCore = coreItself(".") ? [] : [copyOf("."), ...[floorCopy(".")].filter(Boolean)];
 const skip = [...ofCore, ...(marks.skip ?? [])];
 const fail = [], notes = [], asked = [];
 

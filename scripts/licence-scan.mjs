@@ -48,7 +48,7 @@ import { fetched } from "./licence-npm.mjs";
 import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { executable } from "./licence-pages.mjs";
-import { copyAmong } from "./core-path.mjs";
+import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -102,7 +102,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
   const git = (...args) => gitExec(args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
   const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
   const copy = copyAmong(tracked, root); // (a project's copy of the core, which the core audits; none in the core itself)
-  const files = tracked.filter((f) => !(copy !== null && f.startsWith(copy)) && !under(f, settings.skip));
+  const files = tracked.filter((f) => !underCopy(f, copy) && !under(f, settings.skip));
   const binary = new Set(git("ls-files", "--eol", "-z").split("\0").filter((l) => /^i\/-text\s/u.test(l)).map((l) => l.slice(l.indexOf("\t") + 1)));
   // (what the scan's parts share: scanned, below)
   const c = { settings, root, entries, auditPath, lockfiles, tracked, files, binary, fail, reports, base, baseAudit, baseLockfiles };
