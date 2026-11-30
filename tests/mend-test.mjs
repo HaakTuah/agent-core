@@ -66,11 +66,14 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a shown value that ends in the word \"mend\" is quoted, so the check's own colon after it makes no marker", asShown("tools/mend"));
   const disguised = ["Ｍｅｎｄ：", "Me​nd:", "Mend⁠:", "Me­nd:", "Mendː", "Mendꓽ", "\u{1D40C}end:", "ㅤMend:",
     "Me͏nd:", "Mend️:", "Me\u{E0100}nd:", "Mend᠋:", "Me឴nd:", "Mend⠀:", "Mend܃", "Mend܄", "Mendः", "Mendઃ", "Mend᠃", "Mend᠉", "Mend፡",
-    "Меnԁ:", "ΜΕΝᎠ:", "ꓟꓰꓠꓓ:", "ᎷᎬոᑯ:"].map(m => `x ${m} ${planted}`);
+    "Меnԁ:", "ΜΕΝᎠ:", "ꓟꓰꓠꓓ:", "ᎷᎬոᑯ:",
+    "ᴍᴇɴᴅ:", "ⲘеⲚd:", "Ϻend:", "ᗰeᥒᗪ:", "Mⴹnᗞ:", "ꮇҽnᏧ:", "M℮nꓒ:", "M\u1971nd:", "mᥱnd:"].map(m => `x ${m} ${planted}`);
   ok(disguised.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
     "a marker with a character that shows as nothing in or after it, a colon that reads as one, or letters of another script that read as its own, is shown as no marker", disguised.map(asShown).join(" | "));
   ok(disguised.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "such a marker in a failure's line is counted, so the check's own mend cannot be told from it", disguised.filter(t => mendOf(`FAIL: ${t}. Mend: ${own}`) !== null).join(" | "));
+  ok(["Ошибка: x", "ａｂｃｄ: x", "étudier: x", "domᴇnd: x"].every(t => asShown(t) === t && mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
+    "a word of other letters before a colon is no marker, nor a lookalike word inside a longer one: shown as written, and not counted");
   ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
   const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);

@@ -269,38 +269,49 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
- *  the check's own (mend.mjs). The word is read as it shows (markers()): a letter written fullwidth, styled or in
- *  another script that reads as one of its own, and a character that shows as nothing, read so, the text itself shown
- *  as written. A word of its own where no ASCII letter, digit or "_" stands before it as written ("amend:" is none),
- *  nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other character beyond
- *  ASCII before it counts as none, a styled letter or digit too, and some show as blank (a Hangul filler); and so does
- *  the last of an escape logged() writes (%0A, %0D, %25, in either case), since the log reads it as a line's break or
- *  a "%". */
+ *  the check's own (mend.mjs). The word is read as it shows (markers()), the text itself shown as written: a letter in
+ *  its compatibility form (fullwidth or styled), what shows as nothing left out, and in each letter's place a letter
+ *  or symbol beyond ASCII, which may show as it in some script or style. A word of its own: one in its own letters
+ *  where no ASCII letter, digit or "_" stands before it as written ("amend:" is none), nor the two letters that case
+ *  folding reads as ASCII ones, "ſ" and the Kelvin sign, while any other character beyond ASCII there counts as none,
+ *  a styled letter or digit too, and so does the last of an escape logged() writes (%0A, %0D, %25, in either case),
+ *  since the log reads it as a line's break or a "%"; one with a letter beyond ASCII, where no letter, mark or digit of
+ *  any script stands before it either, so the tail of a longer word is none. */
 const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃ፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
-const MARKER_LIKE = new RegExp(`mend[\\s\\u2800]*[${COLONS}]`, "giu");
+// (each letter of the word: its own in ASCII, in any case, or a letter or symbol beyond ASCII, which may show as it)
+const LETTERS = [..."mend"].map(c => `(?:${c}|(?![\\u0000-\\u007f])[\\p{L}\\p{Nl}\\p{So}])`).join("");
+const MARKER_LIKE = new RegExp(`${LETTERS}[\\s\\u2800]*[${COLONS}]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
-const MARKER_AT_END = new RegExp(`mend[\\s\\u2800]*$`, "iu");
-const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu;
-const wordStarts = (text, at) => {
+const MARKER_AT_END = new RegExp(`${LETTERS}[\\s\\u2800]*$`, "iu");
+const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu, OWN = /^mend/iu, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
+// (whether a word starts at `at` of the text as written: for the word in its own letters, where no ASCII letter, digit
+// or "_" stands before it, save as the last of an escape; for one with a letter beyond ASCII, where no letter, mark or
+// digit of any script does either, what shows as nothing passed over, so the tail of a longer word is none)
+const wordStarts = (text, at, own) => {
   const before = text.slice(Math.max(0, at - 3), at);
-  return !ENDS_WORD.test(before) || ESCAPE_ENDS.test(before);
+  if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
+  if (own) return true;
+  let i = at;
+  while (i > 0) {
+    const pair = i > 1 && /[\uDC00-\uDFFF]/u.test(text[i - 1]) && /[\uD800-\uDBFF]/u.test(text[i - 2]);
+    const c = text.slice(i - (pair ? 2 : 1), i);
+    if (!SHOWS_AS_NOTHING.test(c)) return !/^[\p{L}\p{M}\p{N}]$/u.test(c);
+    i -= c.length;
+  }
+  return true;
 };
-// (letters of other scripts that show as one of the word's own; the compatibility form reads fullwidth and styled ones)
-const LOOKALIKE = new Map([..."МΜᎷꓟ"].map(c => [c, "M"]).concat([..."ЕΕᎬꓰ"].map(c => [c, "E"]),
-  [..."е"].map(c => [c, "e"]), [..."Νꓠ"].map(c => [c, "N"]), [..."ո"].map(c => [c, "n"]),
-  [..."Ꭰꓓ"].map(c => [c, "D"]), [..."ԁᑯ"].map(c => [c, "d"])));
-const OWN_FORM = /^[mendMEND:]$/u, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
-// (the text as the word reads when shown: each character whose compatibility form, or look, is a letter of "mend" or a
-// colon read as that one, each that shows as nothing left out, and where each unit of that reading stands in the
-// text, `at`, one longer than the reading, its last the text's length)
+const ASCII_FORM = /^[A-Za-z0-9_:]$/u;
+// (the text as the word reads when shown: each character whose compatibility form is one ASCII letter, digit, "_" or
+// colon read as that one (a fullwidth or styled letter), each that shows as nothing left out, and where each unit of
+// that reading stands in the text, `at`, one longer than the reading, its last the text's length)
 function shadow(text) {
   if (!/[^\u0000-\u007f]/u.test(text)) return { read: text, at: null };
   let read = "", i = 0;
   const at = [];
   for (const c of text) {
-    const form = LOOKALIKE.get(c) ?? c.normalize("NFKC");
+    const form = c.normalize("NFKC");
     if (SHOWS_AS_NOTHING.test(c)) { /* shows as nothing: read as no character */ }
-    else if (OWN_FORM.test(form)) { read += form; at.push(i); }
+    else if (ASCII_FORM.test(form)) { read += form; at.push(i); }
     else for (let k = 0; k < c.length; k++) { read += c[k]; at.push(i + k); }
     i += c.length;
   }
@@ -312,8 +323,8 @@ function shadow(text) {
 export function markers(text, pattern = MARKER_LIKE, from = 0) {
   const said = String(text), { read, at } = shadow(said.slice(from)), where = n => from + (at ? at[n] : n);
   return [...read.matchAll(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`))]
-    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4)])
-    .filter(([start]) => wordStarts(said, start));
+    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4), OWN.test(m[0])])
+    .filter(([start, , , own]) => wordStarts(said, start, own));
 }
 const quoteAt = (text, found) => {
   let out = "", from = 0;
