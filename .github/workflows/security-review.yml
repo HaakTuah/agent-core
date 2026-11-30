@@ -308,8 +308,8 @@ jobs:
             then pure=$head reverted=$(sed -n 's/^reverted=\([0-9a-f]\{40\}\)$/\1/p' "$d/revert.txt" | head -n 1)
               echo "A pure revert of ${reverted:0:7}, as pure-revert.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure revert: it gets its security review as any pull request."; fi
-            # the default branch read again just before the status is worked out: a push since the proof leaves it
-            # unproved, so a set-back that ran meanwhile is not undone by this run's late pass
+            # the default branch read again once the proof is done, seconds before the status is posted: a push since
+            # the proof leaves it unproved, so a set-back that ran meanwhile is not undone by this run's late pass
             if [ -n "$reverted" ] && [ "$(cd "$d/pr" && env "${auth[@]}" timeout 20 git ls-remote origin "refs/heads/$DEFAULT" | cut -f1)" != "$reverted" ]; then
               pure= reverted=; echo "The default branch moved since the proof: it gets its security review as any pull request."
             fi

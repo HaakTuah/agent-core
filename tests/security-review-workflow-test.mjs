@@ -69,14 +69,15 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // `files` and `commits` are the pull request's, as GitHub lists them; `comments` follow Codex's summary of `reviewed`;
 // `data` adds routes; `inputs` the call's; `missing` the scripts the default branch's core lacks, `broken` those that
 // fail as they run; `action` the event's;
-// `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918).
+// `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
+// `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
 function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
-  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null } = {}) {
+  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project" };
   const pull = { number: 7, state: "open", draft: false, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
-    head: { sha: HEAD, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
+    head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
     body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify(state)} -->\n<details>the table</details>` };
@@ -85,11 +86,12 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   // (a copy, its history with it, where a script is taken out of the working tree; otherwise the one repository, which
   // the shell writes nothing into)
   const workspace = () => {
-    if (!missing.length && !broken.length && copyAt === null) return fx.repo;
+    if (!missing.length && !broken.length && !Object.keys(stand).length && copyAt === null) return fx.repo;
     const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
     fs.cpSync(fx.repo, ws, { recursive: true });
     for (const p of missing) fs.rmSync(path.join(ws, p));
     for (const p of broken) fs.writeFileSync(path.join(ws, p), "process.exit(1);\n");
+    for (const [p, text] of Object.entries(stand)) fs.writeFileSync(path.join(ws, p), text);
     if (copyAt !== null) {
       // (the manifest tracked, and the core's own scripts/core-path.mjs not, as in a project's checkout: the scripts at
       // the root stay on disk for the workflow to run, but git tracks them as a project would not, so the core's own
@@ -198,6 +200,27 @@ const mergeOne = run({ commits: [{ sha: HEAD, parents: [{ sha: BASE }, { sha: SE
 ok(reverting(oneOnBase) && [onOther, twoOnBase, mergeOne].every((r) => r.passed && !/pure revert/u.test(r.out) && r.security),
   "the revert-shape filter: one commit on the base takes the proof; one on another commit, two, or a merge does not", [oneOnBase, onOther, twoOnBase, mergeOne].map(show).join("\n"));
 ok(oneOnBase.security?.state !== "success" || !/pure revert/u.test(oneOnBase.security.description), "  and a head the proof does not prove (no such commit to fetch) is no pure revert", show(oneOnBase));
+
+// ---- a proved revert's pass stands only where the default branch has not moved since its proof (#309): its re-read ----
+// (a head the clone can fetch, the proof's verdict given by a stand-in that keeps the real script's exports, and a
+// `git` ahead of the real one that answers ls-remote with the default branch's newest commit the case sets)
+const realGit = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { env, encoding: "utf8" }).split(/\r?\n/)[0];
+const fxGit = (...args) => execFileSync("git", args, { cwd: fx.repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const proved = fxGit("rev-parse", "HEAD"), reverter = fxGit("commit-tree", "HEAD^{tree}", "-p", proved, "-m", "a revert");
+fxGit("update-ref", "refs/heads/a-revert", reverter);
+const shims = path.join(tmp, "shims");
+fs.mkdirSync(shims);
+fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-remote ] && { printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; }; done\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });
+fs.copyFileSync(path.join(fx.repo, "scripts/pure-revert.mjs"), path.join(fx.repo, "scripts/pure-revert-real.mjs"));
+const provedRevert = (main) => run({ head: reverter, commits: [{ sha: reverter, parents: [{ sha: BASE }] }], data: { "issues/7/comments": [] },
+  stand: { "scripts/pure-revert.mjs": `export * from "./pure-revert-real.mjs";\nimport { started } from "./started.mjs";\nif (started(import.meta.url)) console.log("reverted=${proved}");\n` },
+  base: { PATH: `${shims}${path.delimiter}${fx.bin}${path.delimiter}${env.PATH}`, LS_REMOTE: main } });
+const unmoved = provedRevert(proved), moved = provedRevert(MAIN);
+ok(unmoved.passed && /A pure revert of/u.test(unmoved.out) && unmoved.security?.state === "success" && unmoved.security.description.startsWith(`a pure revert of the newest merge, ${proved.slice(0, 7)}`),
+  "a proved revert passes where the default branch still stands on the merge it undoes", show(unmoved));
+ok(moved.passed && /The default branch moved since the proof/u.test(moved.out) && unmoved.code?.state === "success" && /pure revert/u.test(unmoved.code.description)
+  && moved.security && moved.code && ![moved.security, moved.code].some((s) => /pure revert/u.test(s.description)),
+  "  and not where the default branch moved since the proof: it gets its review as any pull request", show(moved));
 
 // ---- at a push to main, a pure revert's pass is set back to waiting (#309): that alone, not where it advises ----
 const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false) => {
