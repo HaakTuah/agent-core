@@ -1,5 +1,5 @@
 {
   "rule": "tools/claude.md: Pass both model and effort",
   "mark": "check",
-  "why": "the hook scripts/helper-call.mjs, which every Claude session runs, refuses a helper call that names no model or no effort, or asks for max: the rule as worded, in part, so it needs no form (an effort above high outside escalation and the adviser stays unread); holders.mjs counts it as no holder, since \"Hooks save time; checks are the guarantee\" (tasks/tools.md) lets no hook hold a rule alone, though this one binds Claude alone; counting a hook as the holder of a rule of its own tool's part would change that rule, which is the owner's to say"
+  "why": "the hook scripts/helper-call.mjs, which every Claude session runs, refuses, once, a helper call that names no model or no effort, or asks for max: the rule as worded, in part, so it needs no form (an effort above high outside escalation and the adviser, a refused call made again and a session started other than as a helper stay unread); holders.mjs counts it as no holder, since \"Hooks save time; checks are the guarantee\" (tasks/tools.md) lets no hook hold a rule alone, though this one binds Claude alone; counting a hook as the holder of a rule of its own tool's part would change that rule, which is the owner's to say"
 }
