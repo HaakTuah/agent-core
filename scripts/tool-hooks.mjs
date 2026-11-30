@@ -310,11 +310,11 @@ const LONGEST = 64 * 1024;
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
-// (git's own settings that would run code are off: fsmonitor and hooks here, an external diff and text conversion where
-// a diff is read. A clean filter the repository's config names still runs on a diff of the working tree, as the
-// session's own `git status` and `git add` run it: the hooks guard the session's own project, never a `.git` another
-// handed over.)
-const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
+// (git's own settings that would run code are off: fsmonitor, hooks and submodules' recursion here, an external diff
+// and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
+// working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
+// never a `.git` another handed over.)
+const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
