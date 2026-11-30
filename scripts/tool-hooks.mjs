@@ -12,8 +12,8 @@
 //   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
 //   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three. A commit whose command
 //   points git at another repository, index or folder in its own words (git's variables that point it elsewhere, set
-//   there; `--git-dir`, `--work-tree`; a `-C` out of the project's repository) is refused, since the hook reads the
-//   project's own.
+//   there; `--git-dir`, `--work-tree`), or that runs in a folder outside the project's repository (the shell's own,
+//   or one a `cd`, a `pushd` or a `-C` moves to), is refused, since the hook reads the project's own.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -59,50 +59,60 @@ export const SECRETS = [
   ["a Stripe key", /\b[rs]k_live_[A-Za-z0-9]{20,}/u],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/u],
 ];
-// The words after `commit` where a shell command commits: in any of its parts, git (by any path to it), perhaps with
-// options before its command, those that take the next word as their value skipping it too, then commit; null where
-// none does. Read word by word, never by one pattern, so no command can make the reading slow. An alias, or a command
-// the shell builds (a quote inside a word, a $(...)), is not read: the pull request's checks hold those.
+// The commit a shell command makes, or null where it makes none: in any of its parts, git (by any path to it), perhaps
+// with options before its command, those that take the next word as their value skipping it too, then commit. Said
+// with it, what points git elsewhere in the command's own words, which the hook does not follow: git's variables that
+// point it elsewhere, set anywhere in it (`GIT_DIR=…`, `export`, `env`), as reading.mjs names them, or `--git-dir`
+// or `--work-tree` before the commit (`named`); and the folders it moves to on the way, each `cd` or `pushd` before
+// it, then each `-C` (`dirs`), which the hook lets be only where they lead into the project's own repository. Read
+// word by word, each word as the shell splits it, never by one pattern, so no command can make the reading slow. An
+// alias, or a command the shell builds (a `$(...)`, a variable), is not read: the pull request's checks hold those.
+// The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
+// read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
-function commitWords(command) {
-  for (const part of command.split(/[;&|()`\n]/u)) {
-    const words = part.split(/\s+/u).map(w => w.replace(/^['"]+/u, "").replace(/['"]+$/u, "")).filter(Boolean);
+const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))=/iu;
+const PARTS = /[;&|()`\n]/u;
+// (a part's words: split at white space outside quotes, a quoted run kept whole with its quotes taken off; read
+// character by character)
+function wordsOf(part) {
+  const words = [];
+  let word = "", quote = null, quoted = false;
+  for (const ch of part) {
+    if (quote) { if (ch === quote) quote = null; else word += ch; }
+    else if (ch === "'" || ch === '"') { quote = ch; quoted = true; }
+    else if (/\s/u.test(ch)) { if (word || quoted) words.push(word); word = ""; quoted = false; }
+    else word += ch;
+  }
+  if (word || quoted) words.push(word);
+  return words;
+}
+// (git's options before its command, from words[i]: the word after them, the folders `-C` names, and `--git-dir` or
+// `--work-tree`)
+function optionsOf(words, i) {
+  const dirs = [];
+  let j = i, named = null;
+  for (; j < words.length && words[j].startsWith("-"); j += VALUED.has(words[j]) ? 2 : 1) {
+    const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(words[j]);
+    if (opt) named ??= opt[0];
+    else if (words[j] === "-C" && j + 1 < words.length) dirs.push(words[j + 1]);
+  }
+  return { next: words[j], named, dirs };
+}
+export function commitOf(command) {
+  const parts = command.split(PARTS).map(wordsOf), moves = [];
+  const set = parts.flat().find(w => ELSEWHERE.test(w));
+  for (const words of parts) {
     for (let i = 0; i < words.length; i++) {
-      if (words[i] !== "git" && !words[i].endsWith("/git")) continue;
-      let j = i + 1;
-      while (j < words.length && words[j].startsWith("-")) j += VALUED.has(words[j]) ? 2 : 1;
-      if (words[j] === "commit") return words.slice(j + 1);
+      if (words[i] === "cd" || words[i] === "pushd") moves.push(words[i + 1] ?? "~");
+      else if (words[i] === "git" || words[i].endsWith("/git")) {
+        const opts = optionsOf(words, i + 1);
+        if (opts.next === "commit") return { named: set ? set.slice(0, set.indexOf("=")) : opts.named, dirs: [...moves, ...opts.dirs] };
+      }
     }
   }
   return null;
 }
-export const commits = command => commitWords(command) !== null;
-// Where a command points git at another repository, index or folder in its own words, which the hook does not follow:
-// git's variables that point it elsewhere set anywhere in it (`GIT_DIR=…`, `export`, `env`), as reading.mjs names
-// them, or `--git-dir` or `--work-tree` before a commit, said as `named`; and each `-C` before a commit, in order, as
-// `dirs`, which the hook lets be only where they lead into the project's own repository. The variables a session's
-// environment already holds are kept: the session's own git takes them too, so the commit read is the one made.
-const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))=/iu;
-export function awayOf(command) {
-  const words = command.split(/[;&|()`\n\s]+/u).map(w => w.replace(/^['"]+/u, "").replace(/['"]+$/u, ""));
-  const set = words.find(w => ELSEWHERE.test(w));
-  if (set) return { named: set.slice(0, set.indexOf("=")), dirs: [] };
-  for (const part of command.split(/[;&|()`\n]/u)) {
-    const w = part.split(/\s+/u).map(x => x.replace(/^['"]+/u, "").replace(/['"]+$/u, "")).filter(Boolean);
-    for (let i = 0; i < w.length; i++) {
-      if (w[i] !== "git" && !w[i].endsWith("/git")) continue;
-      const dirs = [];
-      let j = i + 1, named = null;
-      for (; j < w.length && w[j].startsWith("-"); j += VALUED.has(w[j]) ? 2 : 1) {
-        const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(w[j]);
-        if (opt) named ??= opt[0];
-        else if (w[j] === "-C" && j + 1 < w.length) dirs.push(w[j + 1]);
-      }
-      if (w[j] === "commit") return { named, dirs };
-    }
-  }
-  return { named: null, dirs: [] };
-}
+export const commits = command => commitOf(command) !== null;
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
@@ -296,8 +306,8 @@ function untrackedLines(root) {
   }
   return out;
 }
-// Whether a command does more than commit: a part of it, split as commitWords splits one, that runs anything else.
-const moreThanCommit = command => command.split(/[;&|()`\n]/u).filter(p => p.trim()).length > 1;
+// Whether a command does more than commit: a part of it, split as commitOf splits one, that runs anything else.
+const moreThanCommit = command => command.split(PARTS).filter(p => p.trim()).length > 1;
 
 // The terms file's place as a refusal names it, the home folder not spelt out (floor rule 1: no personal path).
 const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-core/personal-terms" : "~/.config/agent-core/personal-terms";
@@ -371,12 +381,14 @@ function faultsOf(root, command, lines, terms) {
 
 function commit(input) {
   const command = input.tool_input?.command;
-  if (typeof command !== "string" || !commits(command)) return;
+  const made = typeof command === "string" ? commitOf(command) : null;
+  if (made === null) return;
   const root = rootOf(input);
   if (root === null) return;
-  const away = awayOf(command), from = (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  const at = away.dirs.length ? git(away.dirs.reduce((dir, d) => path.resolve(dir, d), from), ["rev-parse", "--show-toplevel"]) : null;
-  const off = away.named ?? (at && (at.status !== 0 || real(at.stdout.trim()) !== real(root)) ? "-C to another repository" : null);
+  // (the folder git runs in: the shell's own, then each folder the command moves to; one that is not there, or names
+  // a home or a variable the hook does not read, is in no repository)
+  const at = git(made.dirs.reduce((dir, d) => path.resolve(dir, d), (typeof input.cwd === "string" && input.cwd) || process.cwd()), ["rev-parse", "--show-toplevel"]);
+  const off = made.named ?? (at.status !== 0 || real(at.stdout.trim()) !== real(root) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to)" : null);
   if (off) return say(2, `Not committed: the command names ${off}, so git would take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option or variable.`);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");
