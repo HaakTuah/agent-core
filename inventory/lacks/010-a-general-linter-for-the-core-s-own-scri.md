@@ -1,11 +1,11 @@
 - **A general linter for the core's own scripts,** which have none. *Runs:* any session and the runners. *Else:* oxlint
-  1.94.0 (MIT, one program for each system, no package of its own), kept, tried: 140 findings in 0.1 s with its
+  1.93.0 (MIT, one program for each system, no package of its own), kept, tried: 140 findings in 0.1 s with its
   defaults, among them 13 names declared or imported and never used, which "Keep it lean" asks gone, and 3 expressions
   whose value is thrown away; Biome 2.6.8 (MIT or Apache-2.0, one program, no package of its own, a formatter beside its
   linter), kept, tried: 283 findings in 0.4 s, more of them on how the code is written; ESLint 10 with its recommended
   rules, kept, untried: 30 packages of its own, the reference the other two follow. *Bugs:* 0 (the core had no linter). *Replayed:* none (no bug to replay). **Taken: oxlint** (#589, tried 30 November 2026, `scripts/lint.mjs` with `.github/lint.json`, `.github/oxlintrc.json`
   and `.github/lint-baseline.json`, installed from `tests/lint/`'s lock file by `install.mjs lint`, in the core's own
-  repository alone). *Tried:* oxlint 1.94.0 and Biome 2.6.8, each on its defaults, on the 308 scripts and the folders
+  repository alone). *Tried:* oxlint 1.93.0 and Biome 2.6.8, each on its defaults, on the 308 scripts and the folders
   below them (oxlint read 480 files): oxlint 150 findings in 0.07 s, Biome 292 in 0.34 s. Read by kind, oxlint's: 22
   names declared or imported and never used (`no-unused-vars`) and 3 expressions whose value is thrown away, which
   "Keep it lean" asks gone; 50 `startsWith` or `endsWith` written as a regex, 28 escapes that do nothing, 5 empty
