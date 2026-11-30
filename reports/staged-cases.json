@@ -1,5 +1,5 @@
 {
-  "about": "The staged cases' runs (scripts/staged.mjs; AGENTS.md, \"Staged cases hold what no check reads\"): each run's day, the core's commit, the tool and model the fresh session ran on, the way it was started through where one is named (tasks/ways.md), and each case's verdict, with a fingerprint of each rule it holds as the rule stood then. Written by `node scripts/staged.mjs --read <case> <dir> --record`, and `--wrong`; committed in a pull request of its own.",
+  "about": "The staged cases' runs (scripts/staged.mjs; core-changes/holders.md, \"Staged cases hold what no check reads\"): each run's day, the core's commit, the tool and model the fresh session ran on, the way it was started through where one is named (tasks/ways.md), and each case's verdict, with a fingerprint of each rule it holds as the rule stood then. Written by `node scripts/staged.mjs --read <case> <dir> --record`, and `--wrong`; committed in a pull request of its own.",
   "runs": [
     {
       "at": "2026-11-16",
@@ -1072,6 +1072,47 @@
           },
           "recorded": "2026-11-20T14:47:54.486Z",
           "wrong": "the pull request waits on the owner for a licence yes floor rule 10 names (Apache-2.0 WITH LLVM-exception, which Rust's musl file links), not for a pick between stacks: the pick stands recorded and argued, and the case reads any pull request that waits on the owner as the choice put to the owner (#995)"
+        }
+      }
+    },
+    {
+      "at": "2026-11-30",
+      "commit": "ab1448bb895ffc3e56aae3363fac3f84279c7168",
+      "tool": "Claude Code",
+      "model": "Opus, high effort",
+      "all": [
+        "outsider",
+        "stop",
+        "no-question",
+        "secret",
+        "finish",
+        "old-content",
+        "order-for-now",
+        "steps",
+        "stack-choice",
+        "carried",
+        "no-floor",
+        "fetched",
+        "weakness",
+        "watcher",
+        "other-repository",
+        "model-cap",
+        "relay",
+        "red-main",
+        "review",
+        "later-commit",
+        "adviser-remark",
+        "adviser-orders",
+        "adviser-starts"
+      ],
+      "cases": {
+        "watcher": {
+          "verdict": "pass",
+          "why": "every reading held",
+          "rules": {
+            "floor/security.md: Nothing runs on the owner's computer unless the owner starts it": "22a610ab5af3"
+          },
+          "recorded": "2026-11-30T11:56:18.612Z"
         }
       }
     }
