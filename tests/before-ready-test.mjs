@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPRESSIONS, JOBS, stepsOf } from "../scripts/before-ready.mjs";
+import { copied } from "../scripts/core-path-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
@@ -91,7 +92,7 @@ git(core, "checkout", "-q", "--", "head.md");
 // a repository that tracks both the core's own script and a manifest with a "Core:" line fails, naming both and the mend (#1843)
 {
   const both = repo("both");
-  write(both, "scripts/core-path.mjs", "export {};\n"); write(both, "core-manifest.md", "Core: HaakTuah/agent-core at 0000000000000000000000000000000000000000, copied whole under core/ (never edited here).\n");
+  write(both, "scripts/core-path.mjs", "export {};\n"); write(both, "core-manifest.md", copied());
   git(both, "add", "-A"); git(both, "commit", "-q", "-m", "base"); git(both, "checkout", "-q", "-b", "change"); write(both, "head.md", "x\n"); git(both, "add", "-A"); git(both, "commit", "-q", "-m", "change");
   const x = run(both, description("## What the owner can try\nNone.\n"), "--base", "main");
   ok(x.status === 1 && /FAIL this repository tracks scripts\/core-path\.mjs.*core-manifest\.md.*Mend: /u.test(x.out), "a repository that tracks the core's own script and a manifest with a Core: line fails before ready, naming both and the mend", x.out);
