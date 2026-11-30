@@ -210,10 +210,11 @@ export function hookCommands(core) {
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
     stop: `bash -c 'f=$(${read("work-saved.sh")}) || exit 0; bash -c "$f" work-saved stop'`,
     report: `bash -c 'f=$(${read("merge-report.mjs")}) || exit 0; node --input-type=module -e "$f"'`,
+    ...Object.fromEntries(["edit", "commit", "stop"].map(w => [`tool-${w}`, `bash -c 'f=$(${read("tool-hooks.mjs")}) || exit 0; node --input-type=module -e "$f" ${w}'`])),
   };
 }
 
-/** The text of Claude Code's settings as the starter kit writes it (core/), with its four hooks' commands those for the
+/** The text of Claude Code's settings as the starter kit writes it (core/), with its hooks' commands those for the
  *  copy at `core.path` (hookCommands), as a project whose manifest names another path holds them; unchanged where the
  *  path is core/, where `core` is null, or where the text has no such hook (an older kit's keeps its own). */
 export function hooksAt(text, core) {
@@ -225,6 +226,10 @@ export function hooksAt(text, core) {
   }
   const report = settings.hooks?.Stop?.[0]?.hooks?.[1]; // (the merge-report hook, beside the work-saved one)
   if (report) report.command = commands.report;
+  // (the hooks of tool-hooks.mjs: before an edit and a commit, each in an entry of its own after the helper's, and at a
+  // stop after the merge-report one; an older kit's settings hold none, and keep their own)
+  for (const [hook, command] of [[settings.hooks?.PreToolUse?.[1]?.hooks?.[0], commands["tool-edit"]], [settings.hooks?.PreToolUse?.[2]?.hooks?.[0], commands["tool-commit"]], [settings.hooks?.Stop?.[0]?.hooks?.[2], commands["tool-stop"]]])
+    if (hook) hook.command = command;
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
 

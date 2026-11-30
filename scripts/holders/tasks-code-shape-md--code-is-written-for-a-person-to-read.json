@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/code-shape.md: Code is written for a person to read",
+  "holder": "audit",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: readable"
+}

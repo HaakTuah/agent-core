@@ -4,7 +4,8 @@ Read before a session makes a choice that is hard to undo or advises the owner o
 over the recorded choices: the kind `choice`. A move off what a project stands on: `tasks/moves.md`.
 
 A choice is hard to undo where one pull request cannot reverse it: a language, an engine or framework, where data is
-kept, how the code is put together, a large dependency, a tool the work will lean on, and the platforms the code builds
+kept, how the code is put together, a system run as a process or a service of its own (`tasks/code-shape.md`, "One
+program by default"), a large dependency, a tool the work will lean on, and the platforms the code builds
 and tests on, apart from those the product ships for. Its record stands once, in the *choice records*, under a heading
 `## Choice: ` and what was chosen (they may stand a file each in a folder, as the core's do, the file naming it on the
 line "Its records stand in `<folder>/`, a file each, read in the order of their names."); `core/scripts/choices.mjs`
@@ -20,8 +21,11 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
   - **a long list before the options** (#515): once the criteria stand, its writer searches, on the web too, and lists
     every candidate it finds, each kept or dropped in one line against a criterion it names; the options are those
     kept, three at the least, one of them the plain or the less common one, each with what would make it the wrong
-    pick. It does not mean a number of candidates, nor a trial for each: the trial is the costly part, the list cheap.
-    Reason: "at least three" was read as three, and the three were those the issue had named;
+    pick. One option at least is one the search found and its writer had not named before it, marked `(found)` in
+    the list (#310, point 5). It does not mean a number of candidates, nor a trial for each: the trial is the costly
+    part, the list cheap. Reason: "at least three" was read as three, and the three were those the issue had named;
+    and asked to start a project, models chose the commonest language even where it did not suit, so options a
+    session only recalls compare the common with the common;
   - **a drop says whether it rests on a fact** (#515): each line that drops a candidate says whether its reason is a
     fact, what follows from a fixed constraint ("a binary for each system that no one reads"), or an assumption that
     could be measured ("slower to write"); an assumption that drops a candidate the criteria would otherwise keep gets

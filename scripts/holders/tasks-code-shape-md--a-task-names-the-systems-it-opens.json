@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/code-shape.md: A task names the systems it opens",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: robust"
+}
