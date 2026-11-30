@@ -586,6 +586,18 @@ git(fdir, "config", "--local", "filter.kit.clean", `${JSON.stringify(process.exe
 fs.writeFileSync(path.join(fdir, ".gitattributes"), "* filter=kit\n");
 const rf = run(fdir, script, "--owner", "x");
 ok(rf.status === 1 && rf.out.includes("filter.kit.clean") && !fs.existsSync(ran) && !fs.existsSync(path.join(fdir, "core-manifest.md")), "a project whose own git settings hold a filter is refused before anything is written or added, and the filter never runs", rf.out.slice(0, 300));
+// a command the project's own git settings name for git to run by itself: neither the kit nor the copy's installer,
+// which runs git in the project, runs any of it
+const mdir = fresh("with-a-monitor"), mran = path.join(tmp, "the-monitor-ran");
+fs.writeFileSync(path.join(mdir, "README.md"), "# a\n");
+git(mdir, "add", "README.md");
+git(mdir, "commit", "-q", "-m", "a");
+git(mdir, "config", "--local", "core.fsmonitor", `${JSON.stringify(process.execPath)} -e "require('fs').appendFileSync(process.argv[1], '')" ${JSON.stringify(mran)}`);
+const rm = run(mdir, script, "--owner", "x");
+ok(rm.status === 0 && fs.existsSync(path.join(mdir, "core-manifest.md")) && !fs.existsSync(mran), "a project whose own git settings name a command for git to run gets the kit, and the command never runs", rm.out.slice(0, 300));
+fs.rmSync(mran, { force: true });
+const im = run(mdir, "core/scripts/install.mjs");
+ok(!fs.existsSync(mran), "nor does the copy's installer, run in the project by itself, run it", im.out.slice(0, 300));
 const r = project("no-owner");
 ok(r.status === 1 && fs.readdirSync(r.dir).join() === ".git", "without an owner it writes nothing");
 fs.mkdirSync(path.join(p.dir, "sub"));

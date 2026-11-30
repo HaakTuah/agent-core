@@ -1,12 +1,14 @@
 // Checks scripts/revision.mjs: a revision's name is taken only in a form no option, path or space can have, git runs
-// with core.fsmonitor off, and no other script of the core writes the form's text or that setting out again. Run by the
-// core's tests workflow (.github/workflows/tests.yml).
+// with core.fsmonitor off, given through git's environment after the caller's own settings, and no other script of the
+// core writes the form's text or that setting out again. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/revision-test.mjs
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE } from "../scripts/revision.mjs";
+import { REVISION, SAFE, guardedEnv } from "../scripts/revision.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
@@ -18,6 +20,36 @@ ok(!not.some(n => REVISION.test(n)), "an option, a path given after a colon, a l
 
 ok(JSON.stringify(SAFE) === JSON.stringify(["-c", "core.fsmonitor=false"]), "git runs with core.fsmonitor off", SAFE);
 ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes them");
+
+// the settings given through git's environment, after the caller's own, which still hold
+const plain = guardedEnv({ HOME: "h" });
+ok(plain.HOME === "h" && plain.GIT_CONFIG_COUNT === "1" && plain.GIT_CONFIG_KEY_0 === "core.fsmonitor" && plain.GIT_CONFIG_VALUE_0 === "false", "with no setting of the caller's, the settings are git's first", JSON.stringify(plain));
+const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
+const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
+ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was", JSON.stringify(added));
+ok(guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" }).GIT_CONFIG_KEY_0 === "core.fsmonitor" && guardedEnv({ GIT_CONFIG_COUNT: "-1" }).GIT_CONFIG_COUNT === "1", "a count out of its form, which git would refuse, is replaced");
+const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
+ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
+// (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
+// setting still holds)
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "revision-test-")), repo = path.join(tmp, "repo"), ran = path.join(tmp, "ran");
+const git = (env, ...args) => spawnSync("git", args, { cwd: repo, env, encoding: "utf8" });
+fs.mkdirSync(repo);
+fs.writeFileSync(path.join(repo, "a"), "a\n");
+const base = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+for (const name of Object.keys(base)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS)/u.test(name)) delete base[name];
+git(base, "init", "-q");
+git(base, "add", "a");
+git(base, "commit", "-q", "-m", "a");
+git(base, "config", "core.fsmonitor", `${JSON.stringify(process.execPath)} -e "require('fs').appendFileSync(process.argv[1], '')" ${JSON.stringify(ran)}`);
+git(base, "ls-files");
+const runs = fs.existsSync(ran);
+fs.rmSync(ran, { force: true });
+const env = guardedEnv({ ...base, ...caller });
+const listed = git(env, "ls-files");
+ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `${runs} ${listed.status} ${listed.stderr}`);
+ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller.GIT_CONFIG_VALUE_0, "and an address rewrite the caller set still holds");
+fs.rmSync(tmp, { recursive: true, force: true });
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 const form = String.raw`/^\w[\w./^~-]*$/`, own = [];
