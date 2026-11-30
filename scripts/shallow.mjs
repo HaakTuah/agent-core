@@ -3,14 +3,14 @@
 // start the boundary hides. The readers that count merges or commits from git (core-cost.mjs, review-record.mjs,
 // pruning-read.mjs, dose.mjs, fixes.mjs) ask this one place, say it could not count, and give its mend. A reader
 // changes nothing, so the clone is never deepened here. git and Node's own modules.
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
-const git = (args, root) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const git = (args, root) => gitExec(args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 
 // A moment's day, UTC's whatever offset it was written with.
 export const dayOf = iso => new Date(iso).toISOString().slice(0, 10);

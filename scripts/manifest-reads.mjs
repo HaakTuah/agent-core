@@ -16,7 +16,6 @@
 //
 //   node core/scripts/manifest-reads.mjs    from a project: the notes, or that none is needed; exits 0
 //   node scripts/manifest-reads.mjs --core  in the core's own repository: fails a slot's mark short of its part
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +26,7 @@ import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const plain = s => s.toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
@@ -249,7 +249,7 @@ function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   let root = path.resolve(here, core ? ".." : "../..");
   try {
-    root = projectAt(here).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    root = projectAt(here).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const home = core ? root : path.join(root, copyOf(root));
     if (core) {
       // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)

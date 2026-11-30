@@ -15,6 +15,7 @@ import { inProject } from "./guards.mjs";
 import { readAt } from "./rule-files.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const TIMEOUT = 120000; // (ms lychee may take on the rule files: the core's take well under one second)
@@ -112,7 +113,7 @@ export function run({ program, root, files, ...at }) {
 // be written.
 const PAGE = /\.html?$/iu, safe = f => inProject(f) && !f.includes("\\") && f.split("/").every(p => p && p !== "." && p !== "..");
 export function baseTree(sha, under, paths) {
-  const git = (args, input) => spawnSync("git", args, { input, maxBuffer: 1 << 30 });
+  const git = (args, input) => gitSync(args, { input, maxBuffer: 1 << 30 });
   const ls = git(["ls-tree", "-r", "-z", sha]);
   if (ls.status !== 0) return null;
   const entries = String(ls.stdout).split("\0").map(e => /^(\d+) \S+ (\S+)\t([\s\S]+)$/u.exec(e)).filter(Boolean);

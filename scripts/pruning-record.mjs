@@ -2,13 +2,13 @@
 // their numbers"; #303): the file RECORD and the proposals' folder UNHELD, a pruning in progress (open()), whether one is
 // due (due(), said()) and the constants the parts share. pruning.mjs, beside this file, says what a pruning is and exports the names it
 // exported before the split, those of this file and of the two beside it (pruning-list.mjs, pruning-read.mjs).
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MEASURES } from "./outcomes.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { ROOT, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const RECORD = "reports/pruning.json", UNHELD = "reports/unheld";
@@ -75,7 +75,7 @@ export function effect(record, standing = standingOn) {
 // history, the newest commit of HEAD's first parents by then; null where none is there to read.
 export function standingOn(at, root = ROOT) {
   let sha = "";
-  try { sha = execFileSync("git", ["-C", root, "rev-list", "-1", "--first-parent", `--before=${at}T23:59:59Z`, "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no history) */ }
+  try { sha = gitExec(["-C", root, "rev-list", "-1", "--first-parent", `--before=${at}T23:59:59Z`, "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no history) */ }
   return sha ? [...new Set(rulesAt(root, sha).map(r => r.key))] : null;
 }
 

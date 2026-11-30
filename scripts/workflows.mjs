@@ -49,7 +49,6 @@
 //
 //   node core/scripts/workflows.mjs           from a project's root, as the copies workflow runs it
 //   node scripts/workflows.mjs --core         in the core's own repository
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -64,6 +63,7 @@ import { compared, run } from "./workflow-tools.mjs";
 import { guard, saysMend } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const WORD = "pull_request_target";
@@ -376,12 +376,12 @@ export function twiceUnfetched(files) {
 // findings the head has, and a defect that stood would read as new.
 export function baseFolder(under) {
   const dir = fs.mkdtempSync(path.join(under, "workflows-base-"));
-  try { execFileSync("git", ["init", "-q", dir], { stdio: "ignore" }); } catch { /* (no git: the base is read as it can be, and the head's run says what fails) */ }
+  try { gitExec(["init", "-q", dir], { stdio: "ignore" }); } catch { /* (no git: the base is read as it can be, and the head's run says what fails) */ }
   return dir;
 }
 
 if (guard(import.meta.url)) {
-  const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+  const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
   process.chdir(fileURLToPath(new URL(".", import.meta.url)));
   process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
   const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean), copy = copyAside("."), files = reads(tracked, copy);

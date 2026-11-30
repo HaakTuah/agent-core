@@ -12,6 +12,7 @@ import { parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (git and gh, run here and by pure-sync.mjs and attached.mjs in a clone whose head may be another's, are looked for
@@ -26,7 +27,7 @@ const id = repo => (Number.isSafeInteger(repo?.id) && repo.id > 0 ? repo.id : nu
 // gh, which a test replaces.
 export function headFrom(sha, cwd, ask = gh) {
   let origin = "";
-  try { origin = execFileSync("git", ["config", "--get", "remote.origin.url"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no origin) */ }
+  try { origin = gitExec(["config", "--get", "remote.origin.url"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no origin) */ }
   const repo = repoOf(origin), unread = (why, mend = MEND) => ({ own: false, foreign: false, why: `whether this head comes from a branch of the repository could not be read: ${why}, so nothing was run. ${mend}` });
   if (!repo) return unread("the clone's origin names no repository on github.com", `${MEND}, in a clone whose origin is the repository's address there`);
   const { pulls, why, mend } = openPulls(repo, ask);

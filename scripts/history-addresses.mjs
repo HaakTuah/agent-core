@@ -14,7 +14,7 @@
 //   node core/scripts/history-addresses.mjs --since <SHA> --fetched <dir>     the count where the check is new since that commit of
 //                                                                             the core, read from the bare repository <dir>
 //                                                                             (the sync's report), else nothing
-import { execFileSync } from "node:child_process";
+import { gitExec } from "./git-entry.mjs";
 import { coreText } from "./own-read.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
 import { shallowGap } from "./shallow.mjs";
@@ -49,7 +49,7 @@ export function rules(text = workflowText()) {
 // line is the profile address GitHub writes, which rule 11 excepts.
 export function count(rev = "HEAD", cwd = process.cwd(), { noReply } = rules() ?? {}) {
   if (!noReply) return 0;
-  const log = execFileSync("git", ["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, env: plainEnv(), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const log = gitExec(["log", "--format=%ae%x09%ce%x09%cn", rev, "--"], { cwd, env: plainEnv(), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
   let n = 0;
   for (const line of log.split("\n")) {
     if (!line) continue;
@@ -72,7 +72,7 @@ export function isNew(since, fetched) {
 // counted as what already stands; null where neither holds a commit, as in a project with no main yet.
 export function landed(cwd = process.cwd()) {
   for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) {
-    try { execFileSync("git", ["rev-parse", "--verify", "-q", `${ref}^{commit}`], { cwd, stdio: "ignore" }); return ref; } catch { /* the next */ }
+    try { gitExec(["rev-parse", "--verify", "-q", `${ref}^{commit}`], { cwd, stdio: "ignore" }); return ref; } catch { /* the next */ }
   }
   return null;
 }

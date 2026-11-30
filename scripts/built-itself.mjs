@@ -11,13 +11,13 @@
 // message, up to MESSAGE characters, and its changed paths, NUL-separated; each git call stopped at 60 s. A commit
 // dated past the look's own time, as a skewed clock or a forged date leaves it, is not read. It prints a commit's short
 // hash, the session and a count, never a message or a path. Node's own modules, git and gh.
-import { spawnSync } from "node:child_process";
 import { progressOf } from "./done-when.mjs";
 import { aRepository, oneLine } from "./guards.mjs";
 import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const TITLE = "The orchestrator's session committed more than the queue";
@@ -29,7 +29,7 @@ const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
 
 // git in the folder `dir`: its output, or null where it failed, printed past its buffer or ran past its time.
 export const gitIn = dir => (...args) => {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24, timeout: 60000 });
+  const r = gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24, timeout: 60000 });
   return r.status === 0 && !r.error ? r.stdout : null;
 };
 

@@ -1,7 +1,6 @@
 // The staged project the licence check's tests run on (tests/licence-scan-test.mjs, licence-yes-test.mjs, licence-scan-limits-test.mjs, licence-scan-pins-test.mjs, licence-distribution-test.mjs and licence-fetch-*-test.mjs, beside this
 // file): a small project, written into a fresh temporary git repository for each case, with the changes a case makes to
 // it, and the check's failures on it (every name invented).
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "./core-address.mjs";
@@ -10,6 +9,7 @@ import { check, loadConfig } from "./licences.mjs";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 let failed = 0;
@@ -50,14 +50,14 @@ export function run(change = () => {}, before = null) {
   fs.mkdirSync(dir);
   try {
     for (const [f, text] of Object.entries(PROJECT)) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
-    execFileSync("git", ["init", "-q"], { cwd: dir });
+    gitExec(["init", "-q"], { cwd: dir });
     if (before) {
       before(dir);
-      execFileSync("git", ["add", "-A"], { cwd: dir });
-      execFileSync("git", ["-c", "user.name=Moss", "-c", "user.email=moss@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "base"], { cwd: dir });
+      gitExec(["add", "-A"], { cwd: dir });
+      gitExec(["-c", "user.name=Moss", "-c", "user.email=moss@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "base"], { cwd: dir });
     }
     change(dir);
-    execFileSync("git", ["add", "-A"], { cwd: dir });
+    gitExec(["add", "-A"], { cwd: dir });
     const { failures, reports } = check(loadConfig(path.join(dir, "licences.json")), dir, before ? "HEAD" : null);
     return Object.assign(failures, { reports }); // (the reports ride on the list, for a test that reads them)
   } catch (e) {

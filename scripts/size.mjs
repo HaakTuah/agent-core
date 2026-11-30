@@ -39,7 +39,6 @@
 //                                                          as text, its caps those the text sets (left out, this
 //                                                          file itself, its caps those it runs with); OWNER, the
 //                                                          repository's owner's login
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { counted as bytesOf, sizeOf } from "./file-size.mjs";
@@ -49,6 +48,7 @@ import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { guardProcess, REVISION as BASE_FORM, SAFE } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
@@ -98,9 +98,9 @@ function startIn(lib, role, agents = false) {
 // the caller fails.
 export function sizesAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return null;
-  const show = f => { try { return execFileSync("git", [...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
-  try { execFileSync("git", [...SAFE, "rev-parse", "--verify", "--quiet", `${revision}^{commit}`], { stdio: "ignore" }); } catch { return null; }
-  const list = folder => { try { return execFileSync("git", [...SAFE, "ls-tree", "--name-only", `${revision}:${folder}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`); } catch { return []; } };
+  const show = f => { try { return gitExec([...SAFE, "show", `${revision}:${f}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
+  try { gitExec([...SAFE, "rev-parse", "--verify", "--quiet", `${revision}^{commit}`], { stdio: "ignore" }); } catch { return null; }
+  const list = folder => { try { return gitExec([...SAFE, "ls-tree", "--name-only", `${revision}:${folder}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`); } catch { return []; } };
   const lib = gather(f => show(f)?.toString("utf8") ?? null, list), size = f => { const b = show(f); return b === null ? 0 : bytesOf(b); };
   const sizes = { [QUEUE.file]: size(QUEUE.file) }, agents = show(AGENTS.file) !== null;
   for (const role of Object.values(lib.roles).map(r => r.name)) sizes[role] = (startIn(lib, role, agents) ?? []).reduce((sum, f) => sum + size(f), 0);
@@ -113,9 +113,9 @@ const QUEUE_MARK = /^export const QUEUE = \{ file: "QUEUE\.md", mark: ([1-9][0-9
 export function capsAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return {};
   let text;
-  try { text = execFileSync("git", [...SAFE, "show", `${revision}:scripts/size.mjs`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return {}; }
+  try { text = gitExec([...SAFE, "show", `${revision}:scripts/size.mjs`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return {}; }
   let held = true;
-  try { execFileSync("git", [...SAFE, "cat-file", "-e", `${revision}:${AGENTS.file}`], { stdio: "ignore" }); } catch { held = false; }
+  try { gitExec([...SAFE, "cat-file", "-e", `${revision}:${AGENTS.file}`], { stdio: "ignore" }); } catch { held = false; }
   const mark = QUEUE_MARK.exec(text), { [AGENTS.file]: set = 0, ...caps } = capsOf(text) ?? {}, share = held ? set : 0;
   return { ...Object.fromEntries(Object.entries(caps).map(([role, cap]) => [role, cap + share])), ...(mark ? { [QUEUE.file]: Number(mark[1]) * 1024 } : {}) };
 }

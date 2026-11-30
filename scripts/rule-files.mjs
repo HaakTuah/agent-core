@@ -18,13 +18,13 @@
 // among the rule files is listed by that name alone, so where it is a link, or a link stands on its way, neither the
 // link nor what it leads to is listed with it, and the same holds of a link on the way to .github/, .claude/ or the
 // copy of the core; and a link inside a tool's folder that leads to a folder lists the files there as no tool's file.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
@@ -33,7 +33,7 @@ export const FOLDERS = Object.freeze([".kiro/steering", ".kiro/agents", ".agents
 // (a file of the work tree is read only where, every link on its way followed, it lies inside the project and is a
 // file: one that leads out, or to a folder, reads as not there)
 const inside = f => !leadsOut(process.cwd(), f);
-const tracked = dir => { try { return execFileSync("git", ["ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(f => f && inside(f)); } catch { return []; } };
+const tracked = dir => { try { return gitExec(["ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(f => f && inside(f)); } catch { return []; } };
 // (the work tree's links, as followLinks reads them, from the folder it is run from)
 export const isLinkHere = p => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
 export const linkTextHere = p => { try { return fs.readlinkSync(p); } catch { return null; } };
@@ -104,7 +104,7 @@ export function inSubmodule(f, isLink, text, isFolder, gitlinks) {
 // one that leads to nothing in the tree, and what it does not read (a folder, a submodule) included.
 // `run`, where given, runs git with its arguments and gives what it prints, throwing where it fails: for a tree another
 // repository than the one it is run from holds.
-export function placeAt(commit, run = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })) {
+export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })) {
   let modes = null;
   const sizes = new Map();
   const mode = f => {

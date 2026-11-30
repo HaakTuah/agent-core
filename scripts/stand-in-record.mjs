@@ -17,6 +17,7 @@ import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (no two runs that can take the same spaces or stars, so a line of any shape is read in time in step with its length)
@@ -122,7 +123,7 @@ function main(args) {
   if (by >= 0 && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(args[by + 1] ?? "")) fail("--owner needs the owner's account after it. Mend: give the account's login after --owner, letters, digits and hyphens alone, or leave --owner out");
   let repo = at >= 0 ? args[at + 1] : process.env.GITHUB_REPOSITORY;
   if (!repo) try {
-    repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
+    repo = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(gitExec(["remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1];
   } catch { /* (no origin) */ }
   if (!REPO.test(repo ?? "")) fail("the repository is not known. Mend: give --repo <owner>/<name>, or run it in a clone of the repository");
   const account = by >= 0 ? args[by + 1] : repo.split("/")[0];

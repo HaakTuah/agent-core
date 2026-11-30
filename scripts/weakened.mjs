@@ -13,12 +13,12 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { spawnSync } from "node:child_process";
 import { parseConfig, where } from "./shape.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const LINE = "Tests changed:";
@@ -79,7 +79,7 @@ export function changedMend(body, found, list = "node core/scripts/weakened.mjs"
 
 // (git's output, or null where git ends saying it holds no such thing; a read that did not finish throws, with its mend:
 // whole(), reading.mjs)
-const gitIn = dir => (...args) => whole(spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
+const gitIn = dir => (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
 
 // The commit the checkout at `dir` is read against: where HEAD left `ref`, origin/main where none is given, so that a
 // branch head, one that merged its base in among them, is read whole and its base's lines are not; where that cannot

@@ -36,7 +36,6 @@
 //                                     each pair, with --draft, the file with what trial-draft.mjs printed of the draft
 //                                     of its sync, or of why none was opened (its `none` form), the
 //                                     owner's own projects each given one (#1334)
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -52,9 +51,10 @@ import { FULL, NARROWED } from "./tests-parts.mjs";
 import { started } from "./started.mjs";
 import { STEPS } from "./steps.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
-const git = (args, cwd) => execFileSync("git", args, { cwd, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (args, cwd) => gitExec(args, { cwd, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 // The next release in a repository that holds the core's main and its tags: its name, the commit it would stand on,
 // the release before it (null: the first), and what a sync from that one to it asks of a project. It stands on the

@@ -4,7 +4,6 @@
 // pointers in the project's own text. It reads and writes nothing itself but what git's object ids ask, and git's hash of
 // each file it compares. Node's own
 // modules and git.
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +13,7 @@ import { readOwn } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { ownText } from "./twice-text.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const SKIP = /^(?:reports|archive|words)\//u;
@@ -32,7 +32,7 @@ export const blobId = buf => crypto.createHash("sha1").update(`blob ${buf.length
 function storedIds(p, files) {
   const lined = files.filter(f => !/[\n\r]/u.test(f) && !f.startsWith('"'));
   let ids = [];
-  try { ids = lined.length ? execFileSync("git", ["hash-object", "--stdin-paths"], { cwd: p.root, input: `${lined.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 28, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] }).trim().split("\n") : []; } catch { ids = []; }
+  try { ids = lined.length ? gitExec(["hash-object", "--stdin-paths"], { cwd: p.root, input: `${lined.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 28, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] }).trim().split("\n") : []; } catch { ids = []; }
   if (ids.length !== lined.length) console.error(`The twice reading hashed ${lined.length} files from the disk's bytes: git hash-object failed in the project, so a file that differs from the core's in line ends alone is not found equal.`);
   const byFile = new Map(ids.length === lined.length ? lined.map((f, i) => [f, ids[i]]) : []);
   for (const f of files) if (!byFile.has(f)) { try { byFile.set(f, blobId(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST }))); } catch { /* (unread: no id) */ } }

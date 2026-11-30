@@ -26,12 +26,12 @@
 // and, through comment-only-yaml.mjs, the lexer of the YAML package the core installs from its lock file (packages.mjs;
 // #654); it changes nothing.
 import "./whole-output.mjs";
-import { execFileSync } from "node:child_process";
 import { readYaml } from "./comment-only-yaml.mjs";
 import { RUNS, RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
@@ -100,7 +100,7 @@ function uses(key) {
 }
 
 if (started(import.meta.url)) {
-  const git = (args, encoding = "utf8") => execFileSync("git", args, { encoding, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+  const git = (args, encoding = "utf8") => gitExec(args, { encoding, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
   const clean = s => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, "?");
   const head = git(["rev-parse", "HEAD"]).trim();
   git(["fetch", "-q", "--no-tags", "origin", "refs/heads/main"]);

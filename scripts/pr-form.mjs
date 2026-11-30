@@ -7,7 +7,6 @@
 // says what the check asks as a whole, runs this one and exports what it holds. Here too, ownLines: the two lines of the
 // core's own repository read from the base, this one and pr-number.mjs's "Number:" in step with the entries, which fail
 // where the base is not in the checkout (fromBase; #1708, point 2).
-import { spawnSync } from "node:child_process";
 import { MANIFEST, OWN } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { CHECKS, SETTINGS, hook } from "./holder-form.mjs";
@@ -16,6 +15,7 @@ import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
 import { FLOOR } from "./reading.mjs";
 import { fingerprint, rules, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const READING = "Reading only:";
@@ -73,7 +73,7 @@ export function formMend(body, asked) {
 // manifest (owner-yes.mjs's coreAtBase), else null; `mend` where that parent is not in the checkout and the head is the
 // core's own (its rules at the root, no manifest, and core-path.mjs's OWN tracked), so that a line asked there fails
 // rather than pass as not asked, the reader not run (#1708, point 2); else null. `what`: the line, as the mend names it.
-export function fromBase(dir, reader, what, git = args => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
+export function fromBase(dir, reader, what, git = args => gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 })) {
   const base = coreAtBase(dir, git);
   if (base !== null) return { read: base === "" ? reader() : null, mend: null };
   if (git(["rev-parse", "--verify", "-q", "HEAD^1^{commit}"]).status === 0) return { read: null, mend: null };

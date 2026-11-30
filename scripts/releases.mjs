@@ -17,6 +17,7 @@ import { modulesOf } from "./manifest-reads.mjs";
 import { ownText } from "./own-read.mjs";
 import { MODULES } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
 guardProcess();
 
@@ -33,7 +34,7 @@ export const plainEnv = () => Object.fromEntries(Object.entries(process.env).fil
 // runs in: git refuses that where its safe.bareRepository is `explicit`, as Git 3.0 makes it by default. Each script
 // that makes such a repository (fetchCore, sync.mjs, pure-sync.mjs, release.mjs) reaches it through this alone.
 export const inBare = (dir, args, options = {}) =>
-  execFileSync("git", [`--git-dir=${dir}`, ...args], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
+  gitExec([`--git-dir=${dir}`, ...args], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
 // An archive git wrote (`input`), unpacked into the folder `dir`, which the caller has just made and which holds nothing yet, never a project's checkout. Tar is run in that folder and
 // never given its path: GNU tar, as Git for Windows carries it, unquotes a backslash's escape in the path -C names
 // (`kits\now`, a line's end), and Windows' own tar, which the PATH may find first, knows no --force-local (#1212).
@@ -45,7 +46,7 @@ const git = (args, dir) => inBare(dir, args).trim();
 // folder or a linked work tree's file) as git itself gives it, found from that folder alone; else `dir`, the bare
 // repository. Without it a work tree, such as a runner's checkout, is refused as no repository (#1544).
 export const gitDirOf = dir => fs.existsSync(`${dir}/.git`)
-  ? execFileSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
+  ? gitExec(["rev-parse", "--absolute-git-dir"], { cwd: dir, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
   : dir;
 const holds = (args, dir) => { try { git(args, dir); return true; } catch { return false; } };
 
@@ -65,7 +66,7 @@ export function hostAccount(env = process.env, ask = args => execFileSync("gh", 
     if (o && (!env.GITHUB_REPOSITORY || String(r?.full_name ?? "").toLowerCase() === env.GITHUB_REPOSITORY.toLowerCase())) return o;
   } catch { /* (no event to read) */ }
   let repo = env.GITHUB_REPOSITORY;
-  if (!repo) try { repo = repoOf(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
+  if (!repo) try { repo = repoOf(gitExec(["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
   if (!aRepository(repo)) return null;
   try { return said(JSON.parse(ask(["api", `repos/${repo}`, "--jq", ".owner | {login, type}"]))); } catch { return null; }
 }
@@ -125,7 +126,7 @@ export const past = (older, newer, dir) => SHA.test(older) && holds(["merge-base
 // of it named, the first the pin before. Their kits are how the one process, and the proof that renders it, know a file
 // an earlier kit wrote and no sync since wrote again, as one before the process came (#1246, point 5).
 export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
-  const run = args => { try { return execFileSync("git", args, { encoding: "utf8", env: plainEnv(), stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
+  const run = args => { try { return gitExec(args, { encoding: "utf8", env: plainEnv(), stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
   const commits = (run(["log", "--format=%H", "-n", "200", rev, "--", manifest]) ?? "").split("\n").filter(Boolean), pins = [];
   for (const c of [rev, ...commits]) {
     const text = run(["show", `${c}:${manifest}`]);

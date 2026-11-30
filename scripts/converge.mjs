@@ -33,7 +33,6 @@
 //                                                           core.yml's job and copies.yml's, the base in CONVERGE_BASE):
 //                                                           fails where the pull request changed a file or part the
 //                                                           core marks and it is not as the core writes it
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +49,7 @@ import { asText } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { requiredOf } from "./schemas.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -203,7 +203,7 @@ function applied(root, write, remove) {
 // did not change is never read, so nothing that stood fails here (core-changes/projects.md, "Nothing locks a project").
 function check(p, base) {
   if (!base) { console.log("the core's files and parts are read on a pull request alone: nothing to read"); return; }
-  const changed = execFileSync("git", ["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+  const changed = gitExec(["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
   const k = kind(p), bad = unformed(p, k);
   if (bad.length) { console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`); return; }
   const { kit } = kits(p, null, k);
@@ -230,7 +230,7 @@ function judged(p, base, to, want) {
 
 // The file `to` as the base holds it, or null where it holds none.
 function atBase(p, base, to) {
-  try { return execFileSync("git", ["show", `${base}:${to}`], { cwd: p.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; }
+  try { return gitExec(["show", `${base}:${to}`], { cwd: p.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; }
 }
 
 if (started(import.meta.url)) {

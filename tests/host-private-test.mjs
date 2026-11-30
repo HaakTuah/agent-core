@@ -92,6 +92,11 @@ clone(included, path.join(tmp, "not-there"));
 fs.writeFileSync(path.join(tmp, "origin.inc"), `[remote "origin"]\n\turl = https://github.com/${repo}.git\n`);
 fs.writeFileSync(path.join(included, ".git", "config"), `[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = ${path.join(tmp, "origin.inc").replaceAll("\\", "\\\\")}\n`);
 fs.mkdirSync(pointed); fs.writeFileSync(path.join(pointed, ".git"), `gitdir: ${elsewhere}\n`);
+// (an include git could not read, which a look that followed it would fail on: the reading opens it no more than git does)
+const unreadInclude = path.join(tmp, "unread-include");
+clone(unreadInclude, path.join(tmp, "not-there"));
+fs.writeFileSync(path.join(tmp, "broken.inc"), "[broken\n");
+fs.writeFileSync(path.join(unreadInclude, ".git", "config"), `[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = ${path.join(tmp, "broken.inc").replaceAll("\\", "\\\\")}\n`);
 const worktree = path.join(tmp, "worktree-git");
 fs.mkdirSync(path.join(worktree), { recursive: true }); fs.writeFileSync(path.join(worktree, "HEAD"), "ref: refs/heads/main\n"); fs.writeFileSync(path.join(worktree, "commondir"), `${elsewhere}\n`);
 fs.mkdirSync(common); fs.writeFileSync(path.join(common, ".git"), `gitdir: ${worktree}\n`);
@@ -144,7 +149,7 @@ fs.mkdirSync(path.join(up, "inner", ".git"), { recursive: true }); fs.writeFileS
 clone(viaUp, path.join(up, "inner"));
 const twice = path.join(tmp, "twice");
 fs.writeFileSync(path.join(tmp, "gitfile-twice"), `gitdir: ${elsewhere}\n`); fs.mkdirSync(twice); fs.writeFileSync(path.join(twice, ".git"), `gitdir: ${path.join(tmp, "gitfile-twice")}\n`);
-const gitDirs = [included, pointed, common, viaUp, twice, ...(links ? [linked, viaFar, chained, named, passed, commonLinked, commonOut, configLinked, toFile, spaced, ending, commonSpaced] : [])];
+const gitDirs = [included, unreadInclude, pointed, common, viaUp, twice, ...(links ? [linked, viaFar, chained, named, passed, commonLinked, commonOut, configLinked, toFile, spaced, ending, commonSpaced] : [])];
 ok(gitDirs.every(at => /names no repository on github\.com/.test(privateOf(at, { env: {}, ask: notAsked, bare: notAsked }).unread ?? "")),
   `git follows no include of the clone's config, searches no folder above a folder origin, and reads no origin where the clone's .git file, its common folder${links ? ", a link of .git, or a link reached by way of an origin's folder, another link or a file git reads, each read as git reads it," : ""} names a folder on another machine`,
   gitDirs.map(at => `${path.basename(at)}: ${JSON.stringify(privateOf(at, { env: {}, ask: () => "{}", bare: () => ({}) }))}`).join("; "));

@@ -220,6 +220,18 @@ const fedIgnored = chunks => {
 ok(fedIgnored([".gitignore\0", "1\0out/\0out/a", "\0"]).map(r => r.ignored).join() === "true" && fedIgnored([".gitignore\x003\x00!keep.log\x00keep.log\x00"])[0].ignored === false && fedIgnored(["\0\0\0in/x\0"])[0].ignored === false, "a pattern answers ignored, a negation or none not, once its four fields are there");
 ok(fedIgnored([".gitignore\x001\x00out/\x00out/a"]).length === 0, "and nothing before the last field's end");
 
+// (a repository whose own settings the entry refuses: the worker, which may not start git there, answers at once, the
+// caller left to the single call, which says the refusal, never waiting for an answer that does not come)
+const refusedRepo = path.join(base, "refused");
+fs.mkdirSync(refusedRepo);
+git(refusedRepo, "init", "-q", "-b", "main");
+fs.writeFileSync(path.join(refusedRepo, "a"), "a\n");
+git(refusedRepo, "add", "a");
+git(refusedRepo, "commit", "-q", "-m", "a");
+git(refusedRepo, "config", "alias.x", "!y");
+const askedAt = Date.now(), unasked = objectAt(refusedRepo, "HEAD", "a"), tookMs = Date.now() - askedAt;
+ok(unasked === undefined && tookMs < 30_000, `a repository whose settings the entry refuses is answered at once, left to the single call (${tookMs} ms)`);
+
 // The paths the listing may answer for: written as git reads them.
 ok(["a", "d/f", ".claude/settings.json", "a b", "a\\b", "..a", "a..", ".x/y."].every(exactPath), "a path of plain steps is exact");
 ok(["", ":a", "a//b", "/a", "a/", "./a", "a/./b", "../a", "a/../b", "a/..", "a\nb", "a\rb"].every(p => !exactPath(p)), "a path with an empty step, a . or .. step, magic or a line's end is not");

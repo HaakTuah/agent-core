@@ -22,13 +22,13 @@
 // It reads; it writes nothing. Git, gh and Node's own modules.
 //
 //   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--owner login]
-import { execFileSync } from "node:child_process";
 import { DAY, grid, priced, readings } from "./core-cost.mjs";
 import { REVIEWS, bugs, gather, perPull, reviewEvents } from "./review-record.mjs";
 import { roundsOf } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const SINCE = "2026-11-18", WANTED = 20;
@@ -136,7 +136,7 @@ function options(args, fail) {
 // for all of them (gather's answer, the descriptions, the costs, the bugs labelled and those tied to each).
 function trialRow(m, mode, read) {
   const body = read.bodies.get(m.number) ?? "";
-  const kind = kindOf(body, read.bugSet, changedOf(execFileSync("git", ["diff", "--numstat", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" })));
+  const kind = kindOf(body, read.bugSet, changedOf(gitExec(["diff", "--numstat", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" })));
   if (!kind) return null;
   const reviews = perPull(...read.of(m)), commits = read.commitsOf(m.number), cost = read.took.get(m.number) ?? null;
   return { number: m.number, kind, group: groupOf({ model: builderOf(body), effort: effortOf(body) }, mode),
