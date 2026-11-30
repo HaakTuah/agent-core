@@ -67,7 +67,7 @@ fi
 # actionlint's are; #590. A system with no pin here gets none, and the check then runs actionlint without it)
 sc=0.11.0
 case $(uname -s)/$(uname -m) in
-  Linux/x86_64) file=linux.x86_64.tar.xz archive=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 sum=PENDING ;;
+  Linux/x86_64) file=linux.x86_64.tar.xz archive=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 sum=4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b ;;
   *) echo "ShellCheck $sc is not fetched: no pin stands here for $(uname -s)/$(uname -m)." >&2; exit 0 ;;
 esac
 s=$(mktemp -d "$temp/shellcheck.XXXXXX" 2> /dev/null) || { echo "ShellCheck $sc is not fetched: no temporary folder could be made." >&2; exit 0; }
