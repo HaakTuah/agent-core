@@ -68,9 +68,15 @@ export function above(now, then) {
   return rises.filter(r => r.was > 0 || moved[r.rule] > (falls[r.rule] ?? 0));
 }
 
-/** How many findings `then` holds that `now` does not: the baseline's debt already paid. */
-export const paid = (now, then) => Object.entries(then).reduce((sum, [file, rules]) =>
-  sum + Object.entries(rules).reduce((s, [rule, was]) => s + Math.max(0, was - (now[file]?.[rule] ?? 0)), 0), 0);
+/** The counts of `by`'s files summed by rule: { rule: n }. */
+const totals = by => Object.values(by).reduce((t, rules) => { for (const [rule, n] of Object.entries(rules)) t[rule] = (t[rule] ?? 0) + n; return t; }, {});
+
+/** How many findings `then` holds that `now` does not: the baseline's debt already paid, counted by each rule's total, so
+ *  that findings that moved with a file are no debt (#1772). */
+export const paid = (now, then) => {
+  const left = totals(now);
+  return Object.entries(totals(then)).reduce((sum, [rule, was]) => sum + Math.max(0, was - (left[rule] ?? 0)), 0);
+};
 
 const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Object.values(b).every(rules =>
   rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));

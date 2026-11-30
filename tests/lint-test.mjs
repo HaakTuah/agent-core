@@ -34,6 +34,8 @@ ok(above(split, then).length === 0 && above({ "scripts/a.mjs": { r: 1 }, "script
   && above({ "scripts/a.mjs": { r: 3 }, "scripts/b.mjs": { r: 0 } }, then).map(w => w.file).join() === "scripts/a.mjs"
   && above({ "scripts/a.mjs": { r: 2 }, "scripts/b.mjs": { r: 1 }, "scripts/c.mjs": { r: 1 } }, then).map(w => w.file).join() === "scripts/c.mjs",
   "findings that moved to a new path pass where the rule's total does not rise; one more than fell, another rule, a rise in a file that held the rule, or a rise with no fall do not");
+ok(paid(split, then) === 0 && paid({ "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { r: 1 } }, then) === 1 && paid({ "scripts/a.mjs": { r: 1 }, "scripts/a-more.mjs": { q: 1 } }, then) === 2,
+  "a split's debt is none where the rule's total is the same, and what falls short of it is counted by rule", `${paid(split, then)}`);
 ok(paid({ "scripts/a.mjs": { r: 1 } }, then) === 2 && paid(then, then) === 0, "what the baseline holds beyond what is found is counted, never below none");
 
 // The script, in a scratch project from a stand-in oxlint.
@@ -85,7 +87,7 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   fs.writeFileSync(path.join(dir, ".github/lint-baseline.json"), JSON.stringify(before));
   give(dir, [finding("scripts/a.mjs", rule, 4), finding("scripts/a-more.mjs", rule, 9)]);
   let r = run(dir);
-  ok(r.code === 0 && /none above the baseline/u.test(r.text), "a split's findings, one now at a new path, pass the baseline", r.text);
+  ok(r.code === 0 && /none above the baseline/u.test(r.text) && !/stands/u.test(r.text), "a split's findings, one now at a new path, pass the baseline, saying no debt stands above what is left", r.text);
   r = run(dir, [".github/lint.json", "--write"]);
   ok(r.code === 0 && baseline(dir)["scripts/a-more.mjs"][rule] === 1 && baseline(dir)["scripts/a.mjs"][rule] === 1, "--write takes the moved counts in", r.text);
   const at = () => before, said = () => { try { return { out: check(dir, config, { from: "main", at }) }; } catch (e) { return { failed: `FAIL: ${e.message}` }; } };
