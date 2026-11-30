@@ -31,7 +31,7 @@ export const READER = "own-read.mjs";
 // (the reader itself, and this check, which names the reads as strings and reads through the reader alone)
 const PASSED = new Set([READER, "one-reader.mjs"]);
 // (Node's names that read a file's content, whatever module object they are reached through)
-export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "readSync", "readvSync", "openAsBlob"]);
+export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "FileReadStream", "readSync", "readvSync", "openAsBlob"]);
 // (the bindings of Node's file module that read where taken by name, and its promises)
 const TAKEN = new Set(["open", "read", "readv", "promises"]);
 // (the names the file modules hold as their own, as this Node gives them: any other member, one every object inherits
