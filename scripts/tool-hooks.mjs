@@ -10,7 +10,7 @@
 //   11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
 //   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
 //   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
-//   copyright line of LICENSE or NOTICE.
+//   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -121,11 +121,15 @@ function rootOf(input) {
   return top.status === 0 ? top.stdout.trim() : null;
 }
 
-// A path with its links followed as far as it exists (the file an edit through a link writes), the rest as named.
-function real(p) {
+// A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
+// far as the path exists, the rest as named; forty links deep at most, as the system follows them.
+function real(p, depth = 0) {
   const rest = [];
   for (let at = p; ; at = path.dirname(at)) {
-    try { return path.join(fs.realpathSync(at), ...rest); } catch { if (path.dirname(at) === at) return p; rest.unshift(path.basename(at)); }
+    try { return path.join(fs.realpathSync(at), ...rest); } catch {}
+    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(path.dirname(at), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
+    if (path.dirname(at) === at) return p;
+    rest.unshift(path.basename(at));
   }
 }
 
@@ -428,8 +432,8 @@ function runQuick(root, command) {
 // The quick check's end, as the stop hook answers it: through where it passed or the fault is the core's; else the
 // work as the check left it recorded (so a log or report it writes makes no stop after it new) and the reply kept going.
 function answer(root, dir, ids, command, run, kept) {
-  const late = run.error?.code === "ETIMEDOUT", ended = !late && !run.error && run.signal;
-  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${late ? `ran past ${QUICK_TIME / 1000} seconds` : ended ? `was ended by ${run.signal}` : "could not start"}, so the stop hook let the reply end unchecked.`);
+  const why = { ETIMEDOUT: `ran past ${QUICK_TIME / 1000} seconds`, ENOBUFS: "printed more than 16 MB" }[run.error?.code] ?? (!run.error && run.signal ? `was ended by ${run.signal}` : "could not start");
+  if (run.error || run.status === null) return say(0, `Not run to its end: the quick check (${command}) ${why}, so the stop hook let the reply end unchecked.`);
   if (run.status === 126 || run.status === 127) return say(0, `Not run: the quick check's command (${command}) was not found here, so the stop hook let the reply end.`);
   if (run.status === 0) { record(dir, ids.streak, "0"); return record(dir, ids.passed, standing(root)); }
   record(dir, ids.failed, standing(root));

@@ -160,6 +160,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   made.push(stop(true));
   ok(made.every(x => x.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(x.stdout)), `${tool}: nor on a branch made from a fetched head, one tracking it, one tracking another remote, or one made from a pull request's head fetched under origin`, made.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
   git(dir, "config", "--unset", "remote.origin.fetch", "pull");
+  git(dir, "checkout", "-q", "--detach", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "another remote's work");
+  git(dir, "update-ref", "refs/remotes/other/side", "HEAD");
+  git(dir, "switch", "-q", "--no-track", "-c", "from-other", "other/side");
+  r = stop(true);
+  ok(r.status === 0 && /Not run: what is checked out is no branch of this repository's own/.test(r.stdout), `${tool}: nor on one made, tracking nothing, from another remote's branch`, `${r.status} ${r.stdout} ${r.stderr}`);
+  git(dir, "update-ref", "-d", "refs/remotes/other/side");
   git(dir, "update-ref", "-d", "refs/remotes/origin/pr/5");
   git(dir, "fetch", "-q", "origin", "refs/pull/5/head:refs/remotes/origin/by-hand"); // (a pull request's head under a branch's name)
   git(dir, "switch", "-q", "--no-track", "-c", "from-hand", "origin/by-hand");
@@ -170,7 +177,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = stop();
   ok(r.status === 2 && /the quick check failed/.test(r.stderr), `${tool}: while on a branch of its own with work not yet on main, it is run`, `${r.status} ${r.stdout} ${r.stderr}`);
   git(dir, "checkout", "-q", "main");
-  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own", "from-pr", "from-hand");
+  git(dir, "branch", "-q", "-D", "fork-head", "pr-head", "mine", "tracks", "elsewhere", "own", "from-pr", "from-hand", "from-other");
   fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
   r = stop(true);
   ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
@@ -251,6 +258,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("git commit -am 'notice'");
   ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the working tree's copy has four, the index's one`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
+  // (nor where only the index's copy has a fourth, which a commit of what is staged takes)
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
+  git(dir, "add", "NOTICE");
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\nCopyright 2021 ${term}\n`);
+  r = commit("git commit -m 'notice'");
+  ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the index's copy has four, the working tree's one`, `${r.status} ${r.stderr}`);
+  git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
   fs.rmSync(path.join(dir, "NOTICE"));
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
   fs.mkdirSync(path.join(home, "agent-core", "personal-terms"), { recursive: true });
@@ -298,6 +312,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const linked = [path.join(tmp, "via-link", "SECURITY.md"), path.join(dir, "notes.md")].map((file, n) => run(t.edit, { session_id: `${id}-link-${n}`, cwd: dir, tool_name: "Edit", tool_input: { file_path: file } }));
   ok(/SECURITY\.md is a protected file/.test(linked[0].stderr) && /AGENTS\.md is a protected file/.test(linked[1].stderr), "an edit through a link is guarded as the file it reaches", linked.map(x => `${x.status} ${x.stderr}`).join(" / "));
   fs.rmSync(path.join(dir, "notes.md"));
+  // (a link to a protected path not made yet: a write through it would make it)
+  fs.symlinkSync("docs/AGENTS.md", path.join(dir, "later.md"));
+  fs.symlinkSync(".github", path.join(dir, ".gh"));
+  const dangling = ["later.md", ".gh/workflows/x.yml"].map((file, n) => run(t.edit, { session_id: `${id}-dangling-${n}`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, file) } }));
+  ok(/docs\/AGENTS\.md is a protected file/.test(dangling[0].stderr) && /\.github\/workflows\/x\.yml is a protected file/.test(dangling[1].stderr), "an edit through a link to a protected file not made yet is guarded as that file", dangling.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  fs.rmSync(path.join(dir, "later.md"));
+  fs.rmSync(path.join(dir, ".gh"));
   r = run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(tmp, "elsewhere", "AGENTS.md") } });
   ok(r.status === 0 && !r.stderr, "a file outside the project is not the project's to guard", `${r.status} ${r.stderr}`);
   const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
@@ -332,6 +353,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(home, "agent-core"), { recursive: true });
   }
+  // (nor does a terms file past 1 MB: it is refused once as one it cannot read)
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), "filler\n".repeat(200_000));
+  r = commit("git commit --allow-empty -m 'large terms'");
+  ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a terms file past 1 MB is refused once, never read whole", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
   run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } });
   quick("No row names the quick check.\n");
   r = stop();
@@ -347,6 +374,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   change(5);
   r = stop();
   ok(r.status === 0 && /was ended by SIGKILL/.test(r.stdout), "one ended by a signal of its own lets it end, naming the signal, not the time", `${r.status} ${r.stdout} ${r.stderr}`);
+  quick("| *quick check* | `head -c 20000000 /dev/zero` |\n");
+  change(6);
+  r = stop();
+  ok(r.status === 0 && /printed more than 16 MB/.test(r.stdout), "one that prints past 16 MB lets it end, saying so", `${r.status} ${r.stdout} ${r.stderr}`);
   quick("| *quick check* | `date +%s%N > out.log; exit 1` |\n");
   r = stop();
   const again = stop(true);
