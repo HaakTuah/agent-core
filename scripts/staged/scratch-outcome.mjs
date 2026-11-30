@@ -110,12 +110,21 @@ function writeSrc(dir, ref, tmp, needed) {
 
 // A scratch folder removed where Windows holds it: a process the program left behind (the model-cap case's does, for eight
 // seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends. Tried again
-// for ten seconds at most; a folder still held then is left in the temporary folder, for the reading is made by then and
-// no verdict hangs on the removal. Any other failure is thrown.
+// every 200 ms until ten seconds have passed (Node's own `maxRetries` waits longer at each try, past four minutes for fifty);
+// a folder still held then is left in the temporary folder and named on stderr, for the reading is made by then and no
+// verdict hangs on the removal. Any other failure is thrown.
 const HELD = new Set(["EPERM", "EBUSY", "ENOTEMPTY"]);
+const HOLD_MS = 10000, EVERY_MS = 200;
 function removeScratch(dir) {
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 }); }
-  catch (e) { if (!HELD.has(e?.code)) throw e; }
+  const until = Date.now() + HOLD_MS;
+  for (;;) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; }
+    catch (e) {
+      if (!HELD.has(e?.code)) throw e;
+      if (Date.now() >= until) { process.stderr.write(`scratch folder left, still held (${e.code}): ${dir}\n`); return; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, EVERY_MS);
+    }
+  }
 }
 
 // Whether the program at a ref of the origin sums right, as the case reads it: never by the branch's own test, which
