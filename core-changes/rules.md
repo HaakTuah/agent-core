@@ -155,16 +155,16 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   (`scripts/applies.mjs`), taken again, names a file whose lines are for two of the places of "Where a file stands says
   whom it is for". Then whoever took the measure files it, and the builder of its line splits each file it names, each
   place's lines into a file of that place's folder, read by those who read them before and at the same moment, where
-  what the core's readers and a project's read together goes down, each file opened counted, even where one reader opens
-  a file more, and no reader loses a file it read before: the core's half as "A cut or a join lowers the total read"
-  (`tasks/cleaning.md`) sums it, a project's by the same sum taken in a project, which that line teaches
-  `read-total.mjs` and its size check. It does not mean a template language in the rules, nor a split for a kind's or a
-  fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a split of the
-  floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692, points 6 and
-  11), nor that a split goes out before point 13's trial finds the change to what sessions read ahead. Reason: on 30
-  November 2026 the measure found 16 of the core's rule files holding lines for two places, 16.4 KB for the core alone
-  in files a project reads and 14.1 KB for a project alone in files the core reads, while a condition inside a file
-  would have every reader of it, and every check that reads the rules, read a template; and a split is weighed by what
-  everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file with its places'
-  bytes when the measure is taken, and its test; that the split is made, by the review guidelines ("A rule file
-  changed").
+  what the core's readers and a project's read together goes down, each file opened counted, even where a reader opens
+  one file more, and no reader loses a file it read before: the core's half as "A cut or a join lowers the total read"
+  (`tasks/cleaning.md`) sums it, a project's by the same sum taken in a project, which the line that files the splits
+  teaches `read-total.mjs` and its size check. It does not mean a template language in the rules, nor a split for a
+  kind's or a fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a
+  split of the floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692,
+  points 6 and 11), nor that a split goes out before point 13's trial finds the change to what sessions read ahead.
+  Reason: on 30 November 2026 the measure found 16 of the core's rule files holding lines for two places, 16.4 KB for
+  the core alone in files a project reads and 14.1 KB for a project alone in files the core reads, while a condition
+  inside a file would have every reader of it, and every check that reads the rules, read a template; and a split is
+  weighed by what everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file
+  with its places' bytes when the measure is taken, and its test; that the split is made, by the review guidelines ("A
+  rule file changed").

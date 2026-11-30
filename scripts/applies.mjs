@@ -18,7 +18,8 @@
 // #692's point 2, to be split (point 5); and, in a project, whether a builder's start passes the mark past which its
 // rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
-// It reads files and writes none. It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
+// It reads files and writes none of its own; in a copy, loading `marked` may run the copy's installer once
+// (packages.mjs). It imports Node's own modules, `marked` through markdown.mjs, and the scripts beside it:
 // file-size.mjs, guards.mjs, markdown.mjs, mend.mjs, owner-yes.mjs (for `asks` alone) and reading.mjs. Through those
 // two last it loads code that calls `git` and `gh`, which runs nothing on import and none of which it calls.
 //
