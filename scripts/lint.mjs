@@ -131,7 +131,8 @@ export function directives(root, c) {
       // (read as bytes: a name not in UTF-8 read as text could name another file that stands beside it, read twice)
       const names = fs.readdirSync(at, { encoding: "buffer" }).map(raw => {
         const name = raw.toString("utf8");
-        if (!Buffer.from(name, "utf8").equals(raw)) unreadable(path.posix.join(rel, name), "a name not in UTF-8");
+        // (named by its bytes, each outside printable ASCII as \xNN: read as text it could be the name of the file beside it)
+        if (!Buffer.from(name, "utf8").equals(raw)) unreadable(path.posix.join(rel, [...raw].map(b => b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${b.toString(16)}`).join("")), "a name not in UTF-8");
         return name;
       });
       for (const name of names.sort()) walk(path.posix.join(rel, name));
@@ -195,8 +196,9 @@ export function writeInside(root, file, name, now) {
   fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
 }
 
-// (oxlint's message names a file by its whole path, which on a person's machine names their home: shown from the root)
-const relative = (root, text) => [fs.realpathSync(root), path.resolve(root)].reduce((t, r) => t.replaceAll(r + path.sep, ""), text);
+// (oxlint's message names a file by its whole path, which on a person's machine names their home: shown from the root,
+// by its real path, since oxlint runs in it and names files from there)
+const relative = (root, text) => text.replaceAll(fs.realpathSync(root) + path.sep, "");
 const counts = (k, one) => `${k} ${k === 1 ? one : `${one}s`}`;
 
 function readNothing(own, ran) {
