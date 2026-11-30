@@ -27,20 +27,29 @@ export function asIdentifiers(text, root) {
   return out + text.slice(from);
 }
 
-// Whether a parameter list opens in the text at `from`, past white space: a ( there, or after type arguments that close
-// within ARGUMENTS characters (so that a text of many that never close is read in time linear in its length). Read in
-// the text, since the grammar's recovery may leave a word it passed over out of the tree.
+// Whether a parameter list opens in the text at `from`, past white space and comments: a ( there, or after type
+// arguments that close within ARGUMENTS characters (so that a text of many that never close is read in time linear in
+// its length). Read in the text, since the grammar's recovery may leave a word it passed over out of the tree.
 const ARGUMENTS = 2000;
 function parametersAfter(text, from) {
   const end = Math.min(text.length, from + ARGUMENTS);
-  let k = from, depth = 0;
-  while (k < end && /\s/u.test(text[k])) k++;
+  let k = past(text, from, end), depth = 0;
   if (text[k] === "<") {
     for (; k < end && (depth += text[k] === "<" ? 1 : text[k] === ">" ? -1 : 0) > 0; k++);
     if (depth > 0) return false;
-    for (k++; k < end && /\s/u.test(text[k]); k++);
+    k = past(text, k + 1, end);
   }
-  return text[k] === "(";
+  return k < end && text[k] === "(";
+}
+// Where the text from `k` holds something other than white space and comments; `end` where nothing does before it.
+function past(text, k, end) {
+  for (;;) {
+    while (k < end && /\s/u.test(text[k])) k++;
+    if (k >= end) return end;
+    if (text.startsWith("//", k)) for (k += 2; k < end && text[k] !== "\n"; k++);
+    else if (text.startsWith("/*", k)) { for (k += 2; k < end && !text.startsWith("*/", k); k++); k += 2; }
+    else return k;
+  }
 }
 
 // Spans [start, end) as a word strictly inside one of them reads them, in the text's order and none inside another: a

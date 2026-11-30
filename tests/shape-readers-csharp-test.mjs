@@ -417,6 +417,10 @@ ok(csNodes(MOST_NODES / 3 + 100).length <= LARGEST.csharp && readCsharp(csNodes(
 let failedAs = null;
 try { inParser(new URL("../scripts/csharp-tree.mjs", import.meta.url).href, "no such reader", "class A { }"); } catch (e) { failedAs = e instanceof ParserFailed ? e.kind : String(e); }
 ok(failedAs === "read" && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, and the next call gets its own answer", failedAs);
+// A file that aborts the parser's WebAssembly (grammar 0.24.0 on many `extension<`) is lost, and the thread that can no
+// longer read goes, so that the files read after it are read (the fallback reviewer's finding on #1753).
+const aborting = readCsharp("extension<".repeat(17000));
+ok(aborting.functions === null && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions ?? []), ["M:1:1:1:1"]), "C#: a file that aborts the parser is lost, and the next file is read with a parser started again", JSON.stringify(aborting.functions));
 // A type named extension: its constructor `extension() { }` is read as a constructor, never as an extension block's
 // header (Codex's finding on #605).
 ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions), ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions));
@@ -427,7 +431,8 @@ const attributed = "static class P\n{\n    [A] extension(int x) { public int D()
 // (and an extension block with an error in it is lost, never read as a constructor and its members as local functions:
 // #1753's reviews)
 const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        public int D() { if (x > 0) { return 1; } return x; };\n        public int E() { return 2; }\n    }\n}\n",
-  "static class P { extension(int x = 1) { public void D() { } } }\n", "static class E { extension(int x) { System.Console.WriteLine(); } }\n", "static class P { extension<T>(T x) where T : { public void D() { } } }\n"];
+  "static class P { extension(int x = 1) { public void D() { } } }\n", "static class E { extension(int x) { System.Console.WriteLine(); } }\n", "static class P { extension<T>(T x) where T : { public void D() { } } }\n",
+  "static class P { extension /* c */ (int x = 1) { public void D() { } } }\n", "static class P { extension // c\n<T> /**/ (T x = 1) { public void D() { } } }\n"];
 ok(same(shown(readCsharp(members).functions).map(f => f.split(":").slice(0, 2).join(":")), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
   && blockErrors.every(src => readCsharp(src).functions === null),
   "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(readCsharp(members).functions), ...blockErrors.map(src => readCsharp(src).functions)]));
@@ -453,12 +458,14 @@ readCsharp(`${"using A = B<".repeat(40000)}\n`);
 csharpPackages({ "x.csproj": "<PackageReference Include=\"a\" ".repeat(100000) });
 ok(Date.now() - started < 5000, `a line of #, aliases that never close and references that never close are read in time linear in their length (${Date.now() - started} ms)`);
 // (the parser's walk: blocks and ifs nested twenty thousand deep, a text of keywords of C# 14's extension blocks that
-// never end, each written anew where the grammar misread it (csharp-text.mjs), and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
+// never end or that comments follow, each written anew where the grammar misread it (csharp-text.mjs), and a word or a lambda at the left end of a chain forty thousand long, each read in time linear in its
 // length; #605's fallback review)
 const walked = Date.now();
 const deepIfs = readCsharp(`class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`).functions?.[0];
 readCsharp(`class A { void M() {${"{".repeat(40000)}${"}".repeat(40000)}} }`);
 readCsharp(`class A {${"x; extension(".repeat(5000)}}`);
+readCsharp(`class A {${"x; extension /*".repeat(12000)}}`);
+readCsharp(`class A {${"x; extension //".repeat(12000)}}`);
 readCsharp(`class A { int x = extension ${"+ a ".repeat(40000)}; }`);
 readCsharp(`class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`);
 ok(deepIfs?.depth === 20000 && deepIfs.branches === 20000 && Date.now() - walked < 5000, `C#: code nested twenty thousand deep, headers that never end and the left ends of long chains are read on the parser in time linear in their length (${Date.now() - walked} ms)`, JSON.stringify(deepIfs));
