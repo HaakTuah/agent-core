@@ -168,19 +168,43 @@ export function joined(text) {
   return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
 }
 
+// (a rule its text names by a file of the core's and a quoted lead, or a rule of the floor by its number)
+const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
+/** The rules among `all` that the running text `text` of the rule `rule` names, in their order, each once and never the
+ *  rule itself: by a file's path and a quoted lead, by a quoted lead of its own file, or a rule of the floor by its
+ *  number ("floor rule 8"; in the floor's own file, "rule 8"). A pointer to a file or a heading alone names none. */
+export function pointed(rule, text, all) {
+  const out = [];
+  const add = r => { if (r && r.key !== rule.key && !out.includes(r)) out.push(r); };
+  const byNumber = n => all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+  const rest = String(text).replace(POINTER, (_, file, a, b, n) => {
+    if (n) add(byNumber(n));
+    else add(all.find(r => r.file === file && key(r.lead) === key(a ?? b)));
+    return " ";
+  });
+  for (const m of rest.matchAll(QUOTE)) add(all.find(r => r.file === rule.file && key(r.lead) === key(m[1] ?? m[2])));
+  if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
+  return out;
+}
+
 const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
 /** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
- *  or null), the manifest's `names` (namesOf) and, in a project, the `copy` its manifest names (else ""). */
-export function whole(rule, { titles, values = new Map(), names = [], copy = "" }) {
-  const lines = joined(rule.text).map(l => {
-    let t = unheld(uncited(l, titles));
-    if (copy) t = t.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``);
+ *  or null), the manifest's `names` (namesOf), in a project the `copy` its manifest names (else ""), and, where `all`
+ *  (the rules of rules.mjs) is given, each rule its running text names given whole after it, one level deep. */
+export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
+  const bare = joined(rule.text).map(l => unheld(uncited(l, titles)));
+  const give = l => {
+    let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
     // that a value naming its own slot ends)
     for (let i = 0, before = null; i < 3 && before !== t; i++) { before = t; t = filled(t, values); }
     return t;
-  });
-  const text = lines.join("\n");
+  };
+  const parts = [bare.map(give).join("\n")];
+  for (const r of all ? pointed(rule, bare.join("\n"), all) : []) {
+    parts.push(`It names ${give(`\`${r.file}\``)}, "${r.lead}":\n${whole(r, { titles, values, copy })}`);
+  }
+  const text = parts.join("\n\n");
   const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
   return [text, ...said].join("\n");
 }

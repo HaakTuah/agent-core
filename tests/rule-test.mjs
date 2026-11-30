@@ -1,8 +1,8 @@
 // Tests that a rule is given whole (core-changes/holders.md, "A rule is given whole, never the check"; #692, point 9):
 // scripts/rule.mjs gives a rule's text with its items, each bracket that holds only citations and the sentence naming
 // what holds it taken out, a bracket that says something kept, its slots filled from the manifest, else the core's
-// default, and the manifest's names beside it; and that, over every rule of the core, it leaves no holder, no bracket of
-// citations alone and no slot it could fill. Run by the core's tests workflow (.github/workflows/tests.yml).
+// default, the manifest's names beside it and each rule its running text names given whole after it; and that, over every
+// rule of the core, it leaves no holder, no bracket of citations alone, no slot it could fill and no rule named and not given. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/rule-test.mjs
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { citation, context, coreSlots, filled, find, joined, manifestSlots, namesOf, ofCheck, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { citation, context, coreSlots, filled, find, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -68,6 +68,17 @@ const holders = { "tasks/x.md: A rule": ["check: scripts/z.mjs, in part", "audit
 ok(ofCheck(all, holders, "scripts/z.mjs").map(r => r.key).join() === "tasks/x.md: A rule" && ofCheck(all, holders, "./scripts/z.mjs").length === 1 && !ofCheck(all, holders, "scripts/q.mjs").length,
   "the rules a check holds are those whose entries name its path");
 
+// ---- the rules it points to ----
+const near = [rule, { file: "tasks/x.md", lead: "Its own", key: "tasks/x.md: Its own", text: "**Its own.** Mine (#4). Held by x." },
+  { file: "floor/security.md", lead: "8. Reviews look", key: "floor/security.md: 8. Reviews look", text: "**8. Reviews look.** Here." },
+  { file: "roles/b.md", lead: "Another", key: "roles/b.md: Another", text: "**Another.** Text." }];
+ok(pointed(rule, 'As `roles/b.md`, "Another", says, and "Its own", floor rule 8, `roles/b.md`\'s "Another" again, "A rule", `roles/b.md`, "No such" and "Its own".', near).map(r => r.key).join("|") ===
+  "roles/b.md: Another|floor/security.md: 8. Reviews look|tasks/x.md: Its own",
+  "the rules a text names are those by a file and a quoted lead, by a rule of the floor's number or by a lead of its own file, each once, never itself nor a title that is no rule");
+ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "Its own".' }, { titles, all: near, copy: "core/" }) ===
+  '**A rule.** As `core/roles/b.md`, "Another", says, and "Its own".\n\nIt names `core/roles/b.md`, "Another":\n**Another.** Text.\n\nIt names `core/tasks/x.md`, "Its own":\n**Its own.** Mine.',
+  "each rule a rule names is given whole after it, one level deep, its citations and holder out and its path the copy's");
+
 // ---- the core's own, every rule ----
 const ctx = context(root, root);
 const given = ctx.all.map(r => ({ key: r.key, text: whole(r, ctx) }));
@@ -75,6 +86,10 @@ const held = given.filter(g => /(?:^|\s)Held(?: here| in part|, in part,|, (?:fo
 ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with what holds it`, held.map(g => g.key).join("; "));
 const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
 ok(!cited.length, "no rule of the core is given with a bracket of citations alone", cited.map(g => g.key).join("; "));
+const leadOf = new Set(ctx.all.map(r => `${r.file}|${r.lead.replace(/\*/gu, "").trim().replace(/[.:,;]+$/u, "").toLowerCase()}`));
+const unresolved = given.filter(g => [...g.text.split("\n\nIt names ")[0].matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)]
+  .some(m => leadOf.has(`${m[1]}|${m[2].replace(/\*/gu, "").trim().replace(/[.:,;]+$/u, "").toLowerCase()}`) && !g.text.includes(`It names \`${m[1]}\`, "`) && m[1] + m[2] !== g.key.replace(": ", "")));
+ok(!unresolved.length && given.some(g => g.text.includes("\n\nIt names ")), "no rule of the core is given naming another rule by its file and lead without that rule beside it", unresolved.map(g => g.key).join("; "));
 const fillable = [...ctx.values].filter(([, v]) => v).map(([n]) => n);
 const open = given.filter(g => fillable.some(n => new RegExp(`(?<!\\*)\\*${n.split(/\s+/u).join("\\s+")}\\*(?!\\*)`, "u").test(g.text)));
 ok(!open.length, "no rule of the core is given with a slot left in italics that the core fills", open.map(g => g.key).join("; "));
