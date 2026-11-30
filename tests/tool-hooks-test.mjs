@@ -326,6 +326,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(/docs\/AGENTS\.md is a protected file/.test(dangling[0].stderr) && /\.github\/workflows\/x\.yml is a protected file/.test(dangling[1].stderr), "an edit through a link to a protected file not made yet is guarded as that file", dangling.map(x => `${x.status} ${x.stderr}`).join(" / "));
   fs.rmSync(path.join(dir, "later.md"));
   fs.rmSync(path.join(dir, ".gh"));
+  // (and its target read from where its folder really lies, never from the folder's name: d -> x/y, x/y/L -> ../../...)
+  fs.mkdirSync(path.join(dir, "x", "y"), { recursive: true });
+  fs.symlinkSync(path.join("..", "..", ".github", "workflows", "w.yml"), path.join(dir, "x", "y", "L"));
+  fs.symlinkSync(path.join("x", "y"), path.join(dir, "d"));
+  r = run(t.edit, { session_id: `${id}-through`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "d", "L") } });
+  ok(r.status === 2 && /\.github\/workflows\/w\.yml is a protected file/.test(r.stderr), "a dangling link reached through a linked folder is guarded as the file a write would make", `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "d"));
+  fs.rmSync(path.join(dir, "x"), { recursive: true });
   r = run(t.edit, { session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(tmp, "elsewhere", "AGENTS.md") } });
   ok(r.status === 0 && !r.stderr, "a file outside the project is not the project's to guard", `${r.status} ${r.stderr}`);
   const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
