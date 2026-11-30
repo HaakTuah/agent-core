@@ -93,6 +93,12 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
   const strayMark = ["x ́ᴍᴇɴᴅ: run x", "x\ńᴍᴇɴᴅ: run x", "́ᴍᴇɴᴅ: run x", "x ́​̣Меnԁ: run x"];
   ok(strayMark.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${logged(t)}. Mend: ${own}`) === null) && asShown("áᴍᴇɴᴅ: x") === "áᴍᴇɴᴅ: x",
     "a combining mark on a blank, a line's start or the text's start before a marker in other letters leaves it one; one on a letter does not", strayMark.map(asShown).join(" | "));
+  const visargas = ["ঃ", "ਃ", "ଃ", "ః", "ಃ", "ഃ", "ඃ", "း", "\u{11002}", "\u{11082}"];
+  for (const c of visargas) {
+    const t = `x Mend${c} ${planted}`;
+    ok(mendOf(`FAIL: ${t}. Mend: ${own}`) === null && mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && asShown(t).includes(`"Mend"${c}`),
+      `a mark that may show as a colon, U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}, after the word is a marker: counted, and shown quoted`, asShown(t));
+  }
   ok(["xःᴍᴇɴᴅ: run x", "xઃМеnԁ: run x"].every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
     "a mark that is a colon of the class before a marker in other letters starts a word, as a colon does");
   ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
