@@ -371,17 +371,25 @@ function liveImports(text) {
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
 // through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
 export function importedBy(read, entry, base = "") {
-  const seen = new Set(), walkFrom = f => {
-    const text = read(f); if (text === null) return;
-    for (const m of liveImports(text)) {
-      const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m));
-      if (g.startsWith("..") || seen.has(g)) continue;
-      seen.add(g); walkFrom(g);
+  // (breadth first, so a file counts at its fewest hops; past Claude Code's four hops an import is not followed, and an
+  // absolute or home path names no file of the checkout)
+  const seen = new Set(); let level = [entry];
+  for (let hop = 0; hop < IMPORT_HOPS && level.length; hop++) {
+    const next = [];
+    for (const f of level) {
+      const text = read(f); if (text === null) continue;
+      for (const m of liveImports(text)) {
+        if (/^[/~]/u.test(m)) continue;
+        const g = path.posix.normalize(path.posix.join(path.posix.dirname(f), m));
+        if (g.startsWith("..") || seen.has(g)) continue;
+        seen.add(g); next.push(g);
+      }
     }
-  };
-  walkFrom(entry);
+    level = next;
+  }
   return [...seen].filter(f => f.startsWith(base)).map(f => f.slice(base.length));
 }
+const IMPORT_HOPS = 4;
 
 // What is wrong, one line each with its mend, with how the core's roles and modules say when they are read.
 const FORM = "the kind `<a word>`, the path `<a path>` or the tool `<its name>`";
