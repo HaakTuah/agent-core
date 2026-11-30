@@ -284,7 +284,8 @@ export function scriptsOf(folder) {
 
 /** The scripts Claude Code's settings (`settings`, their text) run as text from their hooks' commands, `git show
  *  <rev>:scripts/<file>` given to `node --input-type=module -e`: having no file of their own, they import nothing, so
- *  read past the reader; each reads only what Claude Code gives its hook. Only a hook's command counts, read as JSON. */
+ *  read past the reader; each reads what Claude Code gives its hook, and tool-hooks.mjs too the owner's terms file and
+ *  the files a commit may add (#1115). Only a hook's command counts, read as JSON. */
 export function asText(settings) {
   let parsed;
   try { parsed = JSON.parse(String(settings ?? "")); } catch { return new Set(); }
