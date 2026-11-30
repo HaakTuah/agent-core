@@ -1,14 +1,14 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
 // blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
 // and fact's lines outside a file of its own against the mark of #692's point 3, each file whose lines are for two
-// places, to be split (point 5), a builder's start in a project against the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
+// places, and which move out (point 5), a builder's start in a project against the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/applies-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, homeOf, line, main, measure, MODULE_MARK, MOVE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -70,19 +70,26 @@ ok(/^case fact:private: 4\.0 KB outside a file of its own, in 2 files; none of i
   "a case with no file of its own whose lines reach the mark is named as earning a module; one under it, or with a file of its own, is not", found.map(caseLine).join("\n"));
 
 // ---- each file whose lines are for two places, to be split (#692, point 5) ----
-const placed = { "floor/x.md": "# F\n\n- a core line\n", "tasks/one.md": "# One\n\n- a game line\n- a team line\n", "tasks/two.md": "# Two\n\n- a project line\n- a core line, longer\n", "core-changes/c.md": "# C\n\n- a line a project reads\n" };
+const long = (c, n) => `- ${c.repeat(n - 3)}\n`; // a list item of n bytes
+const placed = { "floor/x.md": "# F\n\n- a core line\n", "tasks/one.md": "# One\n\n- a game line\n- a team line\n", "tasks/two.md": `# Two\n\n${long("p", MOVE_MARK - 1)}${long("c", MOVE_MARK)}`, "core-changes/c.md": `# C\n\n${long("a", 1100)}` };
 const pk = f => blocks(placed[f]).map(x => x.key), [fk, ok1, tk, ck] = ["floor/x.md", "tasks/one.md", "tasks/two.md", "core-changes/c.md"].map(pk);
 const placedTags = { "floor/x.md": { [fk[0]]: "always", [fk[1]]: "core" }, "tasks/one.md": { [ok1[0]]: "always", [ok1[1]]: "kind:game", [ok1[2]]: "kind:team" },
   "tasks/two.md": { [tk[0]]: "always", [tk[1]]: "project", [tk[2]]: "core" }, "core-changes/c.md": { [ck[0]]: "core", [ck[1]]: "always" } };
-const split = splits(Object.keys(placed), f => placed[f], placedTags, md), bytesOf = t => Buffer.byteLength(t);
+const split = splits(Object.keys(placed), f => placed[f], placedTags, md);
 ok(same(split.map(x => x.file), ["floor/x.md", "tasks/two.md", "core-changes/c.md"]) && placeOf("always") === placeOf("kind:game") && placeOf("fact:private") === placeOf("always") &&
-  same(split[1].places, [["the core alone", bytesOf("- a core line, longer\n")], ["a project alone", bytesOf("- a project line\n")], ["every project and the core", bytesOf("# Two\n\n")]]),
+  same(split[1].places, [["the core alone", MOVE_MARK], ["a project alone", MOVE_MARK - 1], ["every project and the core", 7]]),
   "a file is named where its lines are for two places or more, each place's bytes given, the most first; a kind's or a fact's lines stand with every project's, so a file of them alone is not", JSON.stringify(split));
-ok(splitLine(split[2]) === "split core-changes/c.md: lines for every project and the core 0.0 KB, the core alone 0.0 KB; split, each place's lines into a file of its folder (#692, point 5)" &&
-  splitLine(split[0]).endsWith("split only on the owner's yes, as a change to it (#692, points 6 and 11)") && splitLine({ file: "roles/shared/review-guidelines.md", places: [] }).includes("on the owner's yes"),
-  "a split is said with its places, and one of the floor or the review guidelines waits for the owner's yes", split.map(splitLine).join("\n"));
-const untaggedSplit = splits(["tasks/two.md"], f => placed[f], { "tasks/two.md": { [tk[0]]: "always", [tk[1]]: "Project" } }, md);
-ok(untaggedSplit.length === 0, "a block with no tag, or one of no form, puts its file in no place", JSON.stringify(untaggedSplit));
+ok(MOVE_MARK === 1024 && homeOf("tasks/x.md") === "every project and the core" && homeOf("roles/x.md") === homeOf("tasks/x.md") && homeOf("core-changes/x.md") === "the core alone" && homeOf("setup/x.md") === "a project alone" &&
+  splitLine(split[1]) === "split tasks/two.md: lines for the core alone 1.0 KB, a project alone 1.0 KB, every project and the core 0.0 KB; to move, each into a file of its place's folder: the core alone 1.0 KB; to stay, under the mark, 1.0 KB: a project alone 1.0 KB (#692, point 5)" &&
+  splitLine(split[2]) === "split core-changes/c.md: lines for every project and the core 1.1 KB, the core alone 0.0 KB; to move, each into a file of its place's folder: every project and the core 1.1 KB (#692, point 5)",
+  "a place's lines move out of a file whose folder is another place's where they come to an open's cost or more, and stay under it", split.map(splitLine).join("\n"));
+ok(splitLine(split[0]).endsWith("split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)") && splitLine({ file: "roles/shared/review-guidelines.md", home: homeOf("roles/x.md"), places: [] }).includes("on the owner's yes"),
+  "a split of the floor or the review guidelines waits for the owner's yes", splitLine(split[0]));
+const untaggedSplit = splits(["tasks/two.md"], f => placed[f], { "tasks/two.md": { [tk[0]]: "core", [tk[1]]: "Project" } }, md);
+ok(untaggedSplit.length === 0, "a block with no tag, or one of no form, puts its file in no place, so beside one place it names no split", JSON.stringify(untaggedSplit));
+const even = { "tasks/even.md": "- ab\n- cd\n" }, ek = blocks(even["tasks/even.md"]).map(x => x.key);
+const evenSplit = splits(Object.keys(even), f => even[f], { "tasks/even.md": { [ek[0]]: "core", [ek[1]]: "project" } }, md);
+ok(same(evenSplit[0]?.places, [["a project alone", 5], ["the core alone", 5]]), "places of equal bytes are given in the order of their names", JSON.stringify(evenSplit));
 
 // ---- the core's reading measured whole, and a project's ----
 const library = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["core"], md });
@@ -93,6 +100,14 @@ const project = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: (
 ok(kb(project.lines, "every file") < kb(library.lines, "every file") && library.lines.some(l => l.startsWith("file tasks/screens.md: ")) && library.lines.some(l => l.startsWith("file core-changes/")) &&
   !project.lines.some(l => l.startsWith("file tasks/screens.md: ") || l.startsWith("file core-changes/")),
   "a project's reading leaves out the modules its manifest does not take, and the core's own rules for a kind of change", project.lines.filter(l => l.startsWith("file ")).join("\n").slice(0, 600));
+
+const firstKey = f => blocks(fs.readFileSync(path.join(root, f), "utf8"))[0].key;
+const twoPlaces = { "floor/security.md": firstKey("floor/security.md"), "tasks/tools.md": firstKey("tasks/tools.md") };
+const withSplits = report({ tags: new Proxy({}, { get: (_, f) => new Proxy({}, { get: (__, k) => (twoPlaces[f] === k ? "core" : "always") }) }), profile: ["core"], md });
+const splitLines = withSplits.lines.filter(l => l.startsWith("split "));
+ok(splitLines.length === 2 && splitLines[0].startsWith("split floor/security.md: lines for every project and the core ") && splitLines[0].endsWith("on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)") &&
+  splitLines[1].startsWith("split tasks/tools.md: ") && splitLines[1].endsWith("(#692, point 5)") && withSplits.lines.at(-1) === splitLines[1] && library.lines.every(l => !l.startsWith("split ")),
+  "the measure names, after the cases, each file whose tags put its lines in two places, and none where every line is for one", splitLines.join("\n"));
 
 const screenKeys = blocks(fs.readFileSync(path.join(root, "tasks/screens.md"), "utf8")).map(x => x.key);
 const screenTags = new Proxy({}, { get: (_, f) => (f === "tasks/screens.md" ? Object.fromEntries(screenKeys.map(k => [k, "kind:screen"])) : new Proxy({}, { get: () => "always" })) });

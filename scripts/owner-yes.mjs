@@ -14,12 +14,11 @@
 // copy, which a sync alone changes (floor rule 8), so a sync is never asked. gh, git and Node's own modules.
 import { spawnSync } from "node:child_process";
 import { under } from "./milestones.mjs";
-import { FLOOR, pathIn } from "./reading.mjs";
+import { asks, FLOOR, pathIn } from "./reading.mjs";
+export { asks };
 import { parseBounded } from "./guards.mjs";
 
 export const WORD = "The owner's word";
-// The paths that ask for the yes, relative to the core's root.
-export const asks = p => p.startsWith("floor/") || p === "roles/shared/review-guidelines.md";
 // The roles the host gives that count as the higher right.
 export const HIGHER = new Set(["admin", "maintain"]);
 // The most issues and comment pages read for one pull request, so a description cannot make a run long.

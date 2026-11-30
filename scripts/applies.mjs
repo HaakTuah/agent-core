@@ -15,10 +15,12 @@
 // prints the bytes under each tag, the bytes that apply, behind a placeholder and not about the repository, and both
 // counts: the blocks the files hold beside those the tags file tags; then, for each kind and fact, its lines outside a
 // file of its own and whether they earn a module (#692, point 3); each file whose lines are for two of the places of
-// #692's point 2, to be split (point 5); and, in a project, whether a builder's start passes the mark past which its
+// #692's point 2, and which of them move out of it (point 5); and, in a project, whether a builder's start passes the mark past which its
 // rules are rendered (#692, point 4). A block no tag covers fails, with its key, so the
 // record cannot skip one. The tags file stands for the commit it read ("read"): run there, it gives the record's sums.
-// It reads only: Node's own modules, reading.mjs and owner-yes.mjs beside it, and `marked` through markdown.mjs.
+// It reads only, and calls neither git nor gh: Node's own modules and, beside it, file-size.mjs, guards.mjs, mend.mjs,
+// reading.mjs (whose own git and gh calls it never makes) and markdown.mjs, which loads `marked` through packages.mjs, in
+// a copy of the core first running the copy's installer where the package is missing.
 //
 //   node scripts/applies.mjs <tags>                                  the core as it reads itself
 //   node scripts/applies.mjs <tags> --manifest <file> --is <t>,...   a project, with the modules its manifest takes
@@ -31,8 +33,7 @@ import { counted } from "./file-size.mjs";
 import { parseBounded } from "./guards.mjs";
 import { markdownReader } from "./markdown.mjs";
 import { guard } from "./mend.mjs";
-import { asks } from "./owner-yes.mjs";
-import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
+import { asks, FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, OPEN, reading, taken } from "./reading.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const TAG = /^(?:always|core|project|(?:kind|fact):[a-z][a-z0-9-]*)$/u;
@@ -110,22 +111,31 @@ export const caseLine = c => `case ${c.tag}: ${kb(c.bytes)} outside a file of it
 
 // The place a tag's lines stand in, by the core's `core-changes/rules.md`, "Where a file stands says whom it is for"
 // (#692, point 2): the core alone, a project alone, or every project and the core, a kind's or a fact's lines among
-// them, which point 3's mark moves.
+// them, which point 3's mark moves; and the place a file's folder gives it.
 const PLACES = { core: "the core alone", project: "a project alone" };
 export const placeOf = tag => PLACES[tag] ?? "every project and the core";
-// Each file whose lines are for two places or more, with the bytes for each place, the most first (#692, point 5; the
-// core's `core-changes/rules.md`, "A file is taken or left whole").
+export const homeOf = f => (f.startsWith("core-changes/") ? PLACES.core : f.startsWith("setup/") ? PLACES.project : placeOf("always"));
+// Each file whose lines are for two places or more, with the bytes for each place, the most first, and its folder's
+// place (#692, point 5; the core's `core-changes/rules.md`, "A file is taken or left whole").
 export function splits(files, read, tags, md) {
   const out = [];
   for (const f of files) {
     const by = new Map();
     for (const b of blocks(read(f), md)) { const t = tags[f]?.[b.key]; if (TAG.test(t ?? "")) by.set(placeOf(t), (by.get(placeOf(t)) ?? 0) + b.bytes); }
-    if (by.size > 1) out.push({ file: f, places: [...by].sort(([a, m], [b, n]) => n - m || a.localeCompare(b)) });
+    if (by.size > 1) out.push({ file: f, home: homeOf(f), places: [...by].sort(([a, m], [b, n]) => n - m || a.localeCompare(b)) });
   }
   return out;
 }
-export const splitLine = s => `split ${s.file}: lines for ${s.places.map(([p, n]) => `${p} ${kb(n)}`).join(", ")}; ` +
-  (asks(s.file) ? "split only on the owner's yes, as a change to it (#692, points 6 and 11)" : "split, each place's lines into a file of its folder (#692, point 5)");
+// A place's lines move out of a file only where they come to an open's cost or more: each reader who no longer reads
+// them then saves at least what each who still does pays for the file they move to.
+export const MOVE_MARK = OPEN;
+export const splitLine = s => {
+  const head = `split ${s.file}: lines for ${s.places.map(([p, n]) => `${p} ${kb(n)}`).join(", ")}; `;
+  if (asks(s.file)) return `${head}split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)`;
+  const away = s.places.filter(([p]) => p !== s.home), named = list => list.map(([p, n]) => `${p} ${kb(n)}`).join(", ");
+  const moved = away.filter(([, n]) => n >= MOVE_MARK), kept = away.filter(([, n]) => n < MOVE_MARK);
+  return head + [moved.length && `to move, each into a file of its place's folder: ${named(moved)}`, kept.length && `to stay, under the mark, ${kb(MOVE_MARK)}: ${named(kept)}`].filter(Boolean).join("; ") + " (#692, point 5)";
+};
 
 // In a project, the rules are rendered for it only where more than this share of a builder's start is not about it or
 // behind a placeholder (#692, point 4; the core's `core-changes/rules.md`, "Rules are rendered for a project only where

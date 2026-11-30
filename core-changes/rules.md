@@ -123,9 +123,10 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   up); and what the core alone reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
   the place of those who read it, and a file of `core-changes/` opens "Read in the core by", as no file of the first
   place does. The one condition that changes it: a file that holds lines for two of the places stands where it does
-  until #692's point 5 splits it, and until no file of `core-changes/` holds a line a project reads, the copy carries
-  the folder as the core's text; once none does, `.gitattributes` keeps it out of the copy as it keeps `reports/`,
-  `words/` and `tests/`. It does not mean that a file of the first place names no file of `core-changes/`: it names
+  until it is split ("A file is taken or left whole"), and until no file of `core-changes/` holds a line a project
+  reads, the copy carries the folder as the core's text; once none does, `.gitattributes` keeps it out of the copy as
+  it keeps `reports/`, `words/` and `tests/`. It does not mean that a file of the first place names no file of
+  `core-changes/`: it names
   it as the core's, read in the core's own repository; nor that a record, a script or a template moves. Reason: on 28
   November 2026 #692's measure found lines for the core alone inside modules every project takes (`tasks/tools.md`,
   `tasks/ways.md`, `tasks/cleaning.md` among them), and where a file stood told no reader whether it was for them.
@@ -141,8 +142,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   for each role from the exact copy and the manifest, the placeholders filled with the project's own paths and names
   and only the modules of the kinds the project is, and a check fails a rendered file that differs from what the
   script gives, while the copy under `core/` stays the source and the proof that it is the core's. It does not mean a
-  copy cut by hand for a project, a template language in the rules (#692, point 5) or a setting an owner gives for
-  what is read, nor that a rendering goes out before point 13's trial finds the change to what sessions read ahead.
+  copy cut by hand for a project or a setting an owner gives for what is read (a template in a file: "A file is taken
+  or left whole"), nor that a rendering goes out before point 13's trial finds the change to what sessions read ahead.
   Reason: on 28 November 2026 the measure found a builder's start in each of the owner's projects 19% not about it or
   behind a placeholder (0.5 KB and 5.4 KB of 30.9 KB), while a rendering is a part written by hand, with a check of its
   own and a second move of paths in every project. Held, in part, by `scripts/applies.mjs`, which says in a project's
@@ -151,17 +152,19 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
 - **A file is taken or left whole** (#692, point 5). By default the reading script and a project's manifest take or
   leave each rule file of the core whole, and no rule file holds a condition, a mark or a template that a script reads
   to keep or leave a part of it. The one condition that changes it: the measure of what a session reads
-  (`scripts/applies.mjs`), taken again, names a file whose lines are for two of the places of "Where a file stands says
-  whom it is for". Then whoever took the measure files it, and the builder of its line splits each file it names, each
-  place's lines into a file of that place's folder, read by those who read them before and at the same moment, where
-  the split passes "A cut or a join lowers the total read" (`tasks/cleaning.md`) and a project, its extra opens
-  counted, reads no more. It does not mean a template language in the rules, nor a split for a kind's or a fact's lines,
-  which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a split of the floor or the
-  review guidelines but on the owner's yes to the list the measure gives (#692, points 6 and 11), nor that a split goes
-  out before point 13's trial finds the change to what sessions read ahead. Reason: on 30 November 2026 the measure
-  found 16 of the core's rule files holding lines for two places: 16.4 KB for the core alone in files a project reads,
-  mostly `tasks/tools.md`, `tasks/ways.md` and `tasks/cleaning.md`, 14.1 KB for a project alone in files the core reads,
-  and 8.2 KB a project reads in `core-changes/`, while a condition inside a file would have every reader of it, and
-  every check that reads the rules, read a template. Held, in part, by `scripts/applies.mjs`, which names each such
-  file with its places' bytes when the measure is taken, and its test; that the split is made, by the review
-  guidelines ("A rule file changed").
+  (`scripts/applies.mjs`), taken again, names lines to move: the lines of one of the places of "Where a file stands says
+  whom it is for" in a file whose folder is another's, where they come to what an open costs or more (`OPEN` in
+  `scripts/reading.mjs`, 1 KB). Then whoever took the measure files it, and the builder of its line moves them into a
+  file of their place's folder, read by those who read them before and at the same moment. Such a move is weighed by
+  that mark, not by "A cut or a join lowers the total read" (`tasks/cleaning.md`), which counts the core's reading
+  alone, and the builder of the first makes the size workflow's check of a cut weigh it so. It does not mean a split for
+  a kind's or a fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a
+  split of the floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692,
+  points 6 and 11), nor that a split goes out before point 13's trial finds the change to what sessions read ahead.
+  Reason: on 30 November 2026 the measure found 16 of the core's rule files holding lines for two places: 16.4 KB for
+  the core alone in files a project reads, mostly `tasks/tools.md`, `tasks/ways.md` and `tasks/cleaning.md`, 14.1 KB for
+  a project alone in files the core reads, and 8.2 KB a project reads in `core-changes/`; a condition inside a file
+  would have every reader of it, and every check that reads the rules, read a template; and lines under an open's cost,
+  moved, cost each reader who still reads them more than they save each who does not. Held, in part, by
+  `scripts/applies.mjs`, which names each such file with its places' bytes and the lines to move when the measure is
+  taken, and its test; that they are moved, by the review guidelines ("A rule file changed").

@@ -18,16 +18,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
-import { FLOOR, FLOOR_WHEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
+import { FLOOR, FLOOR_WHEN, OPEN, STEPS, budget, gather, kindsOf, reading, shown, textOf } from "./reading.mjs";
+export { OPEN };
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { REVISION, SAFE } from "./revision.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-// A file opened costs this many bytes beside its own: the call that opens it and the frame its answer comes in, about
-// what a tool's call and answer add to a session's context. A reading, not a measure; it only weighs an open against
-// its bytes, so that a split into many small files does not read as free.
-export const OPEN = 1024;
 export const TASKS = 30;
 // The roles a merged pull request is read by: its builder, and its reviewer.
 const READERS = ["builder", "reviewer"];

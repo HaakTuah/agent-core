@@ -37,6 +37,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const FLOOR = "floor/security.md";
+// The paths whose change asks the owner's yes, relative to the core's root (floor rule 3): the floor and the review
+// guidelines. Here so that a script that only reads the rules tells them without loading owner-yes.mjs's calls.
+export const asks = p => p.startsWith("floor/") || p === "roles/shared/review-guidelines.md";
+// A file opened costs this many bytes beside its own: the call that opens it and the frame its answer comes in, about
+// what a tool's call and answer add to a session's context. A reading, not a measure; it only weighs an open against
+// its bytes, so that a split into many small files does not read as free (read-total.mjs, applies.mjs).
+export const OPEN = 1024;
 export const START = "Reads at its start:";
 // The line of a pull request's description that lists what its changed paths called for (pr-description.mjs asks it).
 export const READ_LINE = "Read for it:";
