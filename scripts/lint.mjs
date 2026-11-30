@@ -23,7 +23,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atCommit } from "./choices-check.mjs";
 import { guard } from "./mend.mjs";
-import { inProject, logged, parseBounded } from "./guards.mjs";
+import { inProject, leadsOut, logged, parseBounded } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
 
@@ -82,14 +83,14 @@ const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Ob
   rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));
 
 /** A failure: its first line, which says its mend, and the details read with it. */
-class Failed extends Error {
+export class Failed extends Error {
   constructor(first, details) { super(first); this.details = details; }
 }
-const fail = (first, ...details) => { throw new Failed(first, details); };
+export const fail = (first, ...details) => { throw new Failed(first, details); };
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch { fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
   const paths = c?.paths;
   const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(paths) && paths.length > 0 && paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
   if (!ok) fail(`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/lint.json stands`);
@@ -117,17 +118,27 @@ export function baselineAt(root, c, from) {
   try { return parseBounded(text); } catch { return null; }
 }
 
-// The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
-function baselineOf(file) {
-  if (!fs.existsSync(file)) return null;
-  try { const b = parseBounded(fs.readFileSync(file, "utf8")); return form(b) ? b : undefined; } catch { return undefined; }
+// The baseline as the project holds it, a file of its own inside `root`: null where there is none, undefined where it
+// is no object of the form; where it stands but is no file the reader reads (own-read.mjs), a Failed with its mend, so
+// that nothing is written through it either.
+export function baselineOf(root, file) {
+  let text;
+  try { text = readOwn(file, { root }); } catch (e) { if (e.code === "ENOENT") return null; fail(e.message); }
+  try { const b = parseBounded(text); return form(b) ? b : undefined; } catch { return undefined; }
 }
 
-function written(c, file, now, report) {
-  const then = baselineOf(file), worse = then ? above(now, then) : [];
+function written(root, c, file, now, report) {
+  const then = baselineOf(root, file), worse = then ? above(now, then) : [];
   if (worse.length) fail(`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
-  fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+  writeInside(root, file, c.baseline, now);
   return [`${c.baseline} written: ${Object.values(now).reduce((s, r) => s + Object.keys(r).length, 0)} counts, ${report.diagnostics.length} findings`];
+}
+
+/** Writes the counts `now` as the baseline `file`, named `name`, inside `root`; a Failed where its path leads out of the
+ *  project: where none stands yet, a folder on its way may still be a link out of it, which nothing is written through. */
+export function writeInside(root, file, name, now) {
+  if (leadsOut(root, file)) fail(`${name} is not written: its path leads out of the project. Mend: make each folder on its way a folder of the project's own, not a link`);
+  fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
 }
 
 function readNothing(own, ran) {
@@ -142,8 +153,8 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const ran = run(root, c);
   if (ran.none) return readNothing(own, ran);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
-  if (write) return written(c, file, now, ran.report);
-  const then = baselineOf(file);
+  if (write) return written(root, c, file, now, ran.report);
+  const then = baselineOf(root, file);
   if (!then) fail(`${c.baseline} ${then === null ? "is not there" : "is no object of files to rules to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/lint.mjs ${config} --write`);
   const worse = above(now, then);
   if (worse.length) {

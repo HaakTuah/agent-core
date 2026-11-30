@@ -82,9 +82,10 @@
 // Its parts stand beside it, each read on its own (#931): how Codex's summary and findings are read
 // (review-codex.mjs), whose posted review counts (review-writers.mjs), what a review of one commit stands for
 // (review-stands.mjs), floor rule 3's count and the pins (review-two.mjs), and the status posted (review-status.mjs).
-import { readFileSync } from "node:fs";
+import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { FINDING, RUNNING, UNREAD, codex, codexs, flat, newest, noneOpen } from "./review-codex.mjs";
 import { postedBy, reviewersOf } from "./review-writers.mjs";
 import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
@@ -244,10 +245,13 @@ if (guard(import.meta.url)) {
     console.error("usage: node scripts/security-review.mjs <the pull request, as JSON> <its comments, as JSON> [<its review comments, as JSON> [<its commits, as JSON> [<its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]]]");
     process.exit(2);
   }
-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api)
+  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
+  // each read in its own folder, at most the 256 MB of an answer)
+  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+  const ANSWER = 256 * MIB;
   const read = (file) => {
-    try { return JSON.parse(readFileSync(file, "utf8")); }
-    catch (e) { console.error(`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
+    catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : `FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (PURE: the head's whole SHA, where pure-sync.mjs, run by the workflow from the default branch's copy, proved it)
   const pull = read(pullFile);
@@ -261,7 +265,7 @@ if (guard(import.meta.url)) {
   // read as not worked out, which waits)
   const code = (() => {
     if (!process.env.CODE) return undefined;
-    try { return JSON.parse(readFileSync(process.env.CODE, "utf8")); } catch { return null; }
+    try { return JSON.parse(readOwn(process.env.CODE, { root: path.dirname(process.env.CODE) })); } catch { return null; }
   })();
   const folded = withCode(verdict, code, typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha);
   console.log(JSON.stringify(folded === undefined ? {} : { sha: folded.sha, status: status(folded, process.env.ADVISORY !== "false", process.env.RUN_URL), ...(folded.warning ? { warning: folded.warning } : {}) }));

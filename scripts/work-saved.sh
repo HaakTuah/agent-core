@@ -39,8 +39,9 @@ fi
 if [ "$mode" = start ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 \
   && g cat-file -e "refs/remotes/origin/main:${at}.packages/package-lock.json" 2>/dev/null; then
   w=$(mktemp -d 2>/dev/null) || w=""
-  # (main's three npm files at the folder's top, where npm runs, and its scripts/packages.mjs beside them)
-  if [ -n "$w" ] && (for f in .packages/package.json .packages/package-lock.json .packages/.npmrc scripts/packages.mjs; do t="$w/${f#.packages/}"; mkdir -p "$(dirname "$t")" && g --no-replace-objects show "refs/remotes/origin/main:${at}$f" >"$t" 2>/dev/null || exit 1; done); then
+  # (main's three npm files at the folder's top, where npm runs, and its scripts/packages.mjs beside them, with the
+  # reader it reads through, own-read.mjs, and the guards that reader takes, guards.mjs)
+  if [ -n "$w" ] && (for f in .packages/package.json .packages/package-lock.json .packages/.npmrc scripts/packages.mjs scripts/own-read.mjs scripts/guards.mjs; do t="$w/${f#.packages/}"; mkdir -p "$(dirname "$t")" && g --no-replace-objects show "refs/remotes/origin/main:${at}$f" >"$t" 2>/dev/null || exit 1; done); then
     # (whether the folder holds what main's lock file names, by each entry's version, address and integrity: node reads
     # the two files as data, and runs nothing of either)
     if ! node -e 'const fs=require("fs");const read=f=>{try{return JSON.parse(fs.readFileSync(f,"utf8")).packages||{}}catch{return null}};const [w,h]=process.argv.slice(1).map(read);process.exit(w&&h&&Object.keys(w).filter(k=>k&&!w[k].dev).every(k=>h[k]&&["version","resolved","integrity"].every(f=>w[k][f]===h[k][f]))?0:1)' "$w/package-lock.json" "${at}.packages/node_modules/.package-lock.json" 2>/dev/null; then

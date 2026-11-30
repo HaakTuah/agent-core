@@ -24,9 +24,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreItself, manifestRead, regularText } from "./core-path.mjs";
+import { coreItself, manifestRead } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { selection } from "./select-reach.mjs";
 import { copyOf, pinsOnly } from "./select-copy.mjs";
@@ -53,7 +54,7 @@ const changedSince = base => git(["diff", "-z", "--name-only", "--no-renames", b
 
 function readFailed(file) {
   if (!file) return [];
-  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : refuse(`there is no file at ${file}`, "name with --failed a file of the tests that failed last time, one path a line, or leave --failed out");
+  const text = fs.existsSync(file) ? readOwn(file, { root: path.dirname(file) }) : refuse(`there is no file at ${file}`, "name with --failed a file of the tests that failed last time, one path a line, or leave --failed out");
   return text.split(/\r?\n/u).map(l => l.trim()).filter(Boolean);
 }
 
@@ -91,7 +92,7 @@ function baseOf() {
 // mebibyte or cannot be read (the whole suite then runs; SECURITY.md, rule 5).
 function configOf(at) {
   try {
-    const text = regularText(notLinked(at), { linked: false });
+    const text = ownText(notLinked(at), { linked: false });
     return text === null ? null : parseConfig(text, at);
   } catch { return null; }
 }

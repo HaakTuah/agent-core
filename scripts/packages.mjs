@@ -22,6 +22,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { coreText, readOwn } from "./own-read.mjs";
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
 const MARK_FORM = "[0-9a-f]{32}";
@@ -51,7 +52,7 @@ export function everyInstall(copy) {
 // The install whose package list names `name`, or null where none does: a package no list names is loaded from no
 // install, whatever a folder holds (#719); and, of each, its folder and how a package is found from there.
 const lists = {};
-const listOf = install => (lists[install] ??= (() => { try { return JSON.parse(fs.readFileSync(path.join(root, INSTALLS[install], "package.json"), "utf8")); } catch { return {}; } })());
+const listOf = install => (lists[install] ??= (() => { try { return JSON.parse(coreText(`${INSTALLS[install]}/package.json`)); } catch { return {}; } })());
 function installOf(name) {
   for (const install of Object.keys(INSTALLS)) {
     const list = listOf(install);
@@ -85,9 +86,12 @@ export function installed(name) {
 
 // An install's lock file and npm's record of what it installed: { wanted, had }, each its entries, or null.
 const records = {};
+// (the lock file is the core's own; npm's record is read inside the install's node_modules/, wherever a link there leads,
+// as installedFile takes a package from it)
 function recordOf(install) {
-  const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dirOf(install), f), "utf8")).packages ?? {}; } catch { return null; } };
-  return (records[install] ??= { wanted: read("package-lock.json"), had: read("node_modules/.package-lock.json") });
+  const read = text => { try { return JSON.parse(text()).packages ?? {}; } catch { return null; } };
+  const modules = path.join(dirOf(install), "node_modules");
+  return (records[install] ??= { wanted: read(() => coreText(`${INSTALLS[install]}/package-lock.json`)), had: read(() => readOwn(path.join(modules, ".package-lock.json"), { root: modules })) });
 }
 // Whether the entry `k` stands in npm's record as the lock file names it: the same version, address and integrity.
 const same = ({ wanted, had }, k) => Boolean(wanted?.[k] && had?.[k]) && ["version", "resolved", "integrity"].every(f => wanted[k][f] === had[k][f]);
@@ -135,7 +139,7 @@ export function npmrcOthers(text) {
 // the package list its own fields alone; each lock entry a folder of node_modules/ named in npm's name characters,
 // fetched from npm's registry at an address in its one plain form and held to its sha512, with no field but those a
 // package fetched from the registry carries, and none of those that make npm skip an entry or install it only on
-// some platforms, which the core's lock writes for its linter alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
+// some platforms, which the core's locks write for its linter and its reader of code nothing uses alone (`platforms`, below; ACTED); and every dependency spec a version, range or tag of
 // npm's registry, never one that names git, a web address, a file, a folder or a tarball, which the npm that comes with the least Node
 // would fetch, and run its prepare script, whatever setting says otherwise (#654). Each fault as a line; none, [].
 export const ENTRY_FIELDS = new Set(["version", "resolved", "integrity", "license", "dev", "peer", "engines", "bin", "funding",
@@ -156,7 +160,7 @@ const plainAddress = r => { try { return /^https:\/\/registry\.npmjs\.org\//u.te
 // for the core's own mutation tool's install alone (install.mjs, #581), never for an install a copy carries, since npm
 // acts on it in place of what the packages ask. `platforms` lets an entry hold the fields that name the systems a package
 // is for (optional, os, cpu, libc), which a program built for each system has in its lock, one entry for each: given for
-// the core's own installs of such programs (its linter's, #589), where npm acts on them only to leave a package named
+// the core's own installs of such programs (its linter's, #589, and its reader of code nothing uses', knip's, #591), where npm acts on them only to leave a package named
 // in the lock, with its address and integrity, out of one machine's install; the program then not found says so.
 export function lockFaults(list, lock, { overrides = false, platforms = false } = {}) {
   const out = [], specs = (where, o) => { for (const [n, v] of Object.entries(o ?? {})) if (!registrySpec(v)) out.push(`${where}: the spec of ${JSON.stringify(n)} is not of npm's registry: it names no version, range or tag there`); };

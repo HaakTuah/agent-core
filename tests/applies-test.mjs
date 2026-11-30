@@ -1,14 +1,14 @@
 // Tests the measure of when each line of what a session reads applies (scripts/applies.mjs; #692, point 1): a file's
 // blocks, their keys, the slots read from the README, what a block counts as for a repository, the sums, each kind's
-// and fact's lines outside a file of its own against the mark of #692's point 3, a builder's start in a project against
-// the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
+// and fact's lines outside a file of its own against the mark of #692's point 3, each file whose lines are for two
+// places, to be split (point 5), a builder's start in a project against the mark of point 4, the core's reading measured whole, a project's that leaves a module out, and its command line in this process, its failures
 // each with its mend. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/applies-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, RENDER_MARK, renderLine, report, slots, TAG, verdict } from "../scripts/applies.mjs";
+import { blocks as blocksOf, caseLine, cases, line, main, measure, MODULE_MARK, placeOf, RENDER_MARK, renderLine, report, slots, splitLine, splits, TAG, verdict } from "../scripts/applies.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -69,8 +69,31 @@ ok(/^case fact:private: 4\.0 KB outside a file of its own, in 2 files; none of i
   caseLine(byCase["kind:team"]) === "case kind:team: 0.0 KB outside a file of its own, in 0 files; its own: own.md",
   "a case with no file of its own whose lines reach the mark is named as earning a module; one under it, or with a file of its own, is not", found.map(caseLine).join("\n"));
 
+// ---- each file whose lines are for two places, to be split (#692, point 5) ----
+const placed = { "floor/x.md": "# F\n\n- a core line\n", "tasks/one.md": "# One\n\n- a game line\n- a team line\n", "tasks/two.md": "# Two\n\n- a project line\n- a core line, longer\n", "core-changes/c.md": "# C\n\n- a line a project reads\n" };
+const pk = f => blocks(placed[f]).map(x => x.key), [fk, ok1, tk, ck] = ["floor/x.md", "tasks/one.md", "tasks/two.md", "core-changes/c.md"].map(pk);
+const placedTags = { "floor/x.md": { [fk[0]]: "always", [fk[1]]: "core" }, "tasks/one.md": { [ok1[0]]: "always", [ok1[1]]: "kind:game", [ok1[2]]: "kind:team" },
+  "tasks/two.md": { [tk[0]]: "always", [tk[1]]: "project", [tk[2]]: "core" }, "core-changes/c.md": { [ck[0]]: "core", [ck[1]]: "always" } };
+const split = splits(Object.keys(placed), f => placed[f], placedTags, md), bytesOf = t => Buffer.byteLength(t);
+ok(same(split.map(x => x.file), ["floor/x.md", "tasks/two.md", "core-changes/c.md"]) && placeOf("always") === placeOf("kind:game") && placeOf("fact:private") === placeOf("always") &&
+  same(split[1].places, [["the core alone", bytesOf("- a core line, longer\n")], ["a project alone", bytesOf("- a project line\n")], ["every project and the core", bytesOf("# Two\n\n")]]),
+  "a file is named where its lines are for two places or more, each place's bytes given, the most first; a kind's or a fact's lines stand with every project's, so a file of them alone is not", JSON.stringify(split));
+ok(splitLine(split[2]) === "split core-changes/c.md: lines for every project and the core 0.0 KB, the core alone 0.0 KB; split, each place's lines into a file of its folder (#692, point 5)" &&
+  splitLine(split[0]).endsWith("split only on the owner's yes, as a change to it (floor rule 3; #692, points 6 and 11)") && splitLine({ file: "roles/shared/review-guidelines.md", places: [] }).includes("on the owner's yes"),
+  "a split is said with its places, and one of the floor or the review guidelines waits for the owner's yes", split.map(splitLine).join("\n"));
+const untaggedSplit = splits(["tasks/two.md"], f => placed[f], { "tasks/two.md": { [tk[0]]: "core", [tk[1]]: "Project" } }, md);
+ok(untaggedSplit.length === 0, "a block with no tag, or one of no form, puts its file in no place", JSON.stringify(untaggedSplit));
+const tied = { "tasks/tie.md": "# T\n\n- core one\n- proj one\n" }, tieKeys = blocks(tied["tasks/tie.md"]).map(x => x.key);
+const tie = splits(Object.keys(tied), f => tied[f], { "tasks/tie.md": { [tieKeys[0]]: "always", [tieKeys[1]]: "core", [tieKeys[2]]: "project" } }, md);
+ok(same(tie[0]?.places.map(([p]) => p), ["a project alone", "the core alone", "every project and the core"]),
+  "two places of equal bytes are given in the order of their names", JSON.stringify(tie));
+
 // ---- the core's reading measured whole, and a project's ----
 const library = report({ tags: new Proxy({}, { get: () => new Proxy({}, { get: () => "always" }) }), profile: ["core"], md });
+const toolsKeys = blocks(fs.readFileSync(path.join(root, "tasks/tools.md"), "utf8")).map(x => x.key);
+const oneSplit = report({ tags: new Proxy({}, { get: (_, f) => new Proxy({}, { get: (__, k) => (f === "tasks/tools.md" && k !== toolsKeys[0] ? "core" : "always") }) }), profile: ["core"], md });
+ok(library.lines.every(l => !l.startsWith("split ")) && same(oneSplit.lines.filter(l => l.startsWith("split ")).map(l => l.split(":")[0]), ["split tasks/tools.md"]),
+  "the report names a file whose lines are for two places, and none where every line is for every project and the core", oneSplit.lines.filter(l => l.startsWith("split ")).join("\n"));
 ok(library.untagged.length === 0 && library.lines.some(l => l.startsWith("start, builder: ")) && library.lines.some(l => l.startsWith("kind screen: ")) && library.lines.at(-1).startsWith("every file: "),
   "the core's own reading is measured for each role's start, each kind of task and every file", library.lines.slice(0, 3).join("\n"));
 const kb = (lines, name) => Number(/: ([\d.]+) KB/u.exec(lines.find(l => l.startsWith(`${name}: `)) ?? "")?.[1] ?? NaN);
@@ -100,6 +123,7 @@ const startOf = (placeholder, notAbout, bytes) => ({ bytes, byVerdict: { applies
 ok(RENDER_MARK === 0.2 && renderLine(startOf(1024, 1024, 10240)) === "rendering: a builder's start is 20.0% not about this project or behind a placeholder (2.0 KB of 10.0 KB); under the mark, a fifth: its copy is read as it stands (#692, point 4)" &&
   renderLine(startOf(1024, 1025, 10240)).includes("20.0% not about") && renderLine(startOf(1024, 1025, 10240)).includes("under the mark") &&
   renderLine(startOf(1024, 1035, 10240)).includes("20.1% not about") && renderLine(startOf(1024, 1035, 10240)).endsWith("past the mark, a fifth: the rules are rendered for it (#692, point 4)") &&
+  renderLine(startOf(1024, 1030, 10240)).includes("20.1% not about") && renderLine(startOf(1024, 1030, 10240)).includes("past the mark") &&
   renderLine(startOf(2059, 0, 10240)).includes("past the mark") && renderLine(startOf(0, 2059, 10240)).includes("past the mark") && renderLine(startOf(0, 0, 0)).includes("0.0% not about this project") && renderLine(startOf(0, 0, 0)).includes("under the mark"),
   "a builder's start is past the mark only where more than a fifth of it, as printed to a tenth, is not about the project or behind a placeholder, either counting, and an empty one is under it",
   [renderLine(startOf(1024, 1024, 10240)), renderLine(startOf(1024, 1025, 10240)), renderLine(startOf(1024, 1035, 10240))].join("\n"));

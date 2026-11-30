@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 export const WORKFLOW = ".github/workflows/tests.yml";
 // (the name a narrowed run is given; a run started by hand is read as full only where it bears the workflow's own name,
@@ -98,7 +99,5 @@ export function run(argv, text, { log = console.log, err = console.error } = {})
 
 if (started(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  let text;
-  try { text = fs.readFileSync(path.join(root, WORKFLOW), "utf8"); } catch { text = ""; }
-  process.exitCode = run(process.argv.slice(2), text);
+  process.exitCode = run(process.argv.slice(2), ownText(path.join(root, WORKFLOW), { root }) ?? "");
 }

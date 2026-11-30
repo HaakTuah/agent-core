@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { MODULES } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 
 export const SECTION = "## The core this repository takes";
 const NOT_TAKEN = /^Not taken\b/u;
@@ -85,7 +86,7 @@ export function faults(agents, modules) {
 export function report(root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) {
   let agents, modules;
   try {
-    agents = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
+    agents = readOwn(path.join(root, "AGENTS.md"), { root });
     modules = MODULES.flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith(".md")).map(f => `${d}/${f}`));
   } catch (e) {
     return { status: 1, out: [], err: [`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };

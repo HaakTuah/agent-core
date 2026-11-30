@@ -36,11 +36,16 @@ import { CHECKS, MENDS } from "./screens-checks.mjs";
 import { notLinked, parseBaseline, unclaimed } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { REVISION, SAFE } from "./revision.mjs";
 import { saysMend } from "./mend.mjs";
 
 export const KIT = "checks/screens.json";
 const MODES = ["reports", "binds"];
+
+// (the most bytes of the config, the baseline and the file of findings the tool writes, which may run to megabytes on a
+// project of many screens: the 64 MB of a file of a project's checks, as the shape check reads its own)
+const BOUND = 64 * MIB;
 
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
@@ -213,7 +218,7 @@ function run(config, at, self, found, command) {
   if (command === "--first") return first(config, at, self, found);
   if (!fs.existsSync(inside(config.baseline, "the baseline"))) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} <found> ${at} --first, and commit it`);
   const restore = `take it back as the base holds it, or write it again with node ${self} <found> ${at} --first, in a pull request the reviews read`;
-  const read = readBaseline(fs.readFileSync(config.baseline, "utf8"), config.baseline, restore);
+  const read = readBaseline(readOwn(config.baseline, { bound: BOUND }), config.baseline, restore);
   const baseline = { ...read, checks: read.checks ?? new Set() }; // (one with no "checks" has listed none from a whole run)
   if (command === "--write") {
     const { listed, checks } = rewritten(baseline, config, found, self);
@@ -246,11 +251,11 @@ function main(argv) {
   const command = ["--first", "--write"].includes(argv.at(-1)) ? argv.at(-1) : null;
   const args = command ? argv.slice(0, -1) : argv;
   if (args.length < 1 || args.length > 2 || args.some(a => a.startsWith("--"))) refuse(`the check does not know ${argv.join(" ") || "a run with no file of findings"}`, `run node ${self} <found> [<config>] [--first | --write]`);
-  const at = args[1] ?? where(tolerant(() => fs.readFileSync("core-manifest.md", "utf8")));
+  const at = args[1] ?? where(ownText("core-manifest.md"));
   if (!fs.existsSync(inside(at, "the config"))) return off(at, args[1]);
-  const config = parseConfig(fs.readFileSync(at, "utf8"), at);
+  const config = parseConfig(readOwn(at, { bound: BOUND }), at);
   if (!fs.existsSync(inside(args[0], "the file of findings"))) refuse(`there is no file of findings at ${args[0]}`, "run the project's tool first, which writes it inside the project");
-  return run(config, at, self, parseFound(fs.readFileSync(args[0], "utf8"), args[0], config), command);
+  return run(config, at, self, parseFound(readOwn(args[0], { bound: BOUND }), args[0], config), command);
 }
 
 if (started(import.meta.url)) {

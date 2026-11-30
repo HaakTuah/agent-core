@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { copyOf } from "./core-path.mjs";
 import { READ_MOST } from "./own-files.mjs";
+import { readOwn } from "./own-read.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { saysMend } from "./mend.mjs";
@@ -78,7 +79,7 @@ function plain(file, cwd) {
 
 // What the command prints, run in `cwd` with `args`; it writes the record with --recorded.
 export function main(args, cwd = process.cwd()) {
-  const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? fs.readFileSync(at, "utf8") : null; };
+  const read = f => { const at = plain(f, cwd); return fs.existsSync(at) ? readOwn(at, { root: cwd, bound: READ_MOST, linked: false }) : null; };
   const manifest = read("core-manifest.md");
   if (manifest === null) return "No core-manifest.md here: the core's own repository takes no copy, so it is read against nothing (#259 is its reading); run this from a project's root.";
   if (args[0] === "--recorded") {

@@ -26,17 +26,16 @@
 // git and Node's own modules.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { copyOf } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
+import { coreText } from "./own-read.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
 import { parseBounded } from "./guards.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const LIST = parseBounded(fs.readFileSync(path.join(HERE, "mutation-tools.json"), "utf8"));
+export const LIST = parseBounded(coreText("scripts/mutation-tools.json"));
 const ROW = "*mutation tool*";
 const MANIFEST = "core-manifest.md";
 // (the reasons the kit and this script give where there are no tests or no code yet: a row that says one is filled again)
@@ -219,7 +218,7 @@ export function written(manifest, row) {
 // own-files.mjs's reader by default, which reads only a regular file of the project's own of a bounded size, so that
 // no pipe, device or link out of the project that a project holds stops the steps or the sync (floor topic 5).
 export function readProject(root, manifest, read = ownReader(root)) {
-  const at = where(manifest), text = read(at) ?? fs.readFileSync(path.join(HERE, "..", "setup/template/shape.json.tmpl"), "utf8");
+  const at = where(manifest), text = read(at) ?? coreText("setup/template/shape.json.tmpl");
   let config;
   try { config = parseConfig(text, at); } catch { return null; }
   const copy = copyOf(root), own = f => !f.startsWith(copy);

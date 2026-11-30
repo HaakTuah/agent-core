@@ -13,6 +13,7 @@ import { Unread, copyAt } from "./workflow-calls.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
+import { ownText } from "./own-read.mjs";
 
 // Whether what the copies and pointer checks hold against in an agent tool's files is listed (#405; core-changes/projects.md of the
 // core, "Nothing locks a project": no old breach goes unlisted): each copy there in the copies check's baseline, which
@@ -54,9 +55,7 @@ export function toolFilesState(p) {
 // they would, a regular file of at most READ_MOST bytes inside the project; anything else, a device, a pipe, a folder or
 // a file outside, is never opened, and counts as nothing.
 function leadsTo(p, f) {
-  const to = path.join(p.root, f);
-  try { if (!leadsOut(p.root, to)) { const stat = fs.statSync(to); if (stat.isFile() && stat.size <= READ_MOST) return fs.readFileSync(to, "utf8"); } } catch { /* (a link to nothing) */ }
-  return "";
+  return ownText(path.join(p.root, f), { root: p.root, bound: READ_MOST }) ?? "";
 }
 
 // The tracked files the two checks can read, as a set of paths; null where that cannot be told, which counts every file as read.
@@ -74,7 +73,8 @@ function filesRead(p, config, tracked, git) {
     const rules = ruleFiles(Object.assign(f => p.read(f), linksIn(p.root)), dir => tracked.filter(f => (f === dir || f.startsWith(`${dir}/`)) && !leadsOut(p.root, path.join(p.root, f))), { tools: true });
     const tools = tracked.filter(f => TOOL_FILES.includes(f) || FOLDERS.some(dir => f === dir || f.startsWith(`${dir}/`)));
     const named = new Set([config, parsed.baseline, ...rules, ...tools, ...ls(names(parsed.code)), ...ls([...names(parsed.prose), ...(parsed.proseFromSecurity === true ? rules : [])])]);
-    return new Set(tracked.filter(f => named.has(f) || f.startsWith(copyAt(p)) || /\.md$/iu.test(f) || /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f)));
+    const at = copyAt(p);
+    return new Set(tracked.filter(f => named.has(f) || f.startsWith(at) || /\.md$/iu.test(f) || /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f)));
   } catch { return null; }
 }
 

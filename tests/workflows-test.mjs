@@ -222,7 +222,7 @@ ok(noYaml.fails.length === 4 && /^FAIL a\.yml:4:\d+: the core's reader cannot re
 ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: fs.readFileSync(`${core}.github/workflows/${f}`, "utf8") }]).fails.length === 0), "the core's own workflows each parse");
 
 // the workflow check's own files, which a scratch project's copy of the core holds
-const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "core-address.mjs"];
+const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "core-address.mjs", "own-read.mjs"];
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -488,6 +488,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "node scripts/install.mjs lint": "installs oxlint from npm's registry",
     "npm audit signatures --prefix=.": "reads the registry's signatures on Stryker's packages",
     "npm audit signatures --prefix=tests/lint": "reads the registry's signatures on oxlint's packages",
+    "node scripts/install.mjs unused": "installs knip from npm's registry",
+    "npm audit signatures --prefix=tests/unused": "reads the registry's signatures on knip's packages",
   };
   const shells = tests.jobs.suites.steps.filter(s => "shell" in s);
   // (each listed by the script it runs, the printer in front of it read past: scripts/printer.mjs)

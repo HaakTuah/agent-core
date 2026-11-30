@@ -2,15 +2,15 @@
 // their checks, and the work standing still (stalled.mjs; #471). Split from look.mjs along what each part reads, so that
 // whoever changes the one reads not the others.
 
-import fs from "node:fs";
 import { goesOn, handedOff, HOURS, NOTICE, openPulls, stalled, standingStill } from "./stalled.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { WAITS, waitsOn } from "./pr-description.mjs";
 import { copyOf, readCore } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
-import { fileAt, statesOf, unplaced } from "./queue.mjs";
+import { LARGEST, fileAt, statesOf, unplaced } from "./queue.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { plain, TITLES } from "./look-kinds.mjs";
+import { readOwn } from "./own-read.mjs";
 
 // A pull request's checks, from its head commit's check runs and its combined commit status (the reviews' statuses,
 // security-review and code-review among them) as GitHub gives them: green where every one ended well, red where one
@@ -61,7 +61,7 @@ export function noticesOf(opened, owner, right) {
 // The progress file the manifest's slot names (the core's QUEUE.md here), placed and read as queue.mjs's own reader
 // takes it, a plain Markdown file inside the project, no larger than it reads (SECURITY.md, rule 5): { file, text }, or
 // { file, unread }, why it was not read; `read` the text of the file placed. It throws where the manifest cannot be read.
-export const fromDisk = f => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+export const fromDisk = f => { try { return readOwn(f, { bound: LARGEST }); } catch (e) { if (e.code === "ENOENT") return ""; throw e; } };
 export function progressRead(manifest, read = fromDisk) {
   const copy = manifest === null ? "" : copyOf(), file = fileAt(manifest, [], manifest === null ? "core/" : readCore(manifest).library ?? copy), wrong = unplaced(copy, file);
   return wrong ? { file, unread: `the progress file was not read: ${wrong.replace(/^FAIL: /u, "")}` } : { file, text: read(file) };
