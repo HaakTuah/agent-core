@@ -20,7 +20,7 @@ import { aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { Refused, json, line, measure, refuse } from "./merge-line-measure.mjs";
 import { ownText } from "./own-read.mjs";
-import { coreItself } from "./core-path.mjs";
+import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { held } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
@@ -177,7 +177,7 @@ export function main(argv, { gh = ghApi, say = console.log, warn = console.error
   const repo = opt("--repo"), count = Number(opt("--count") ?? COUNT), keep = opt("--cancel");
   const usage = "run node core/scripts/merge-line.mjs --repo <owner>/<name>, with --measure [--count <n>] or --cancel <front>[,<next>]";
   if (!aRepository(repo) || !(Number.isInteger(count) && count > 0)) refuse("no repository was named, or the count is no whole number", usage);
-  const manifest = coreItself(".") ? coreOwn() : ownText("core-manifest.md") ?? coreOwn(); // (the core's own repository reads its AGENTS.md, whatever manifest stands at its root)
+  const manifest = rulesFile() === MANIFEST ? ownText(MANIFEST) ?? coreOwn() : coreOwn(); // (the core's own repository reads its AGENTS.md, whatever manifest stands at its root)
   if (argv.includes("--cancel")) {
     const nums = String(keep ?? "").split(",").map(Number);
     if (nums.length > 2 || !nums.every(n => Number.isSafeInteger(n) && n > 0)) refuse("--cancel names no front, or more than the front and the next", usage);

@@ -48,6 +48,14 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
   }
 }
 
+// test-record.mjs counts a test as guarding a stated rule by the rule files, the manifest at the core's own root not among them
+{
+  const files = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`.github/shape.json\` |\nThe rule that tests/a-test.mjs guards.\n`, "AGENTS.md": "the *shape check*: `scripts/shape.mjs` with `.github/shape.json`\n",
+    ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
+  const guards = dir => /it guards a stated rule/u.test(node(dir, "test-record.mjs"));
+  ok(!guards(core("guarding", files)) && guards(project("guarding", files)), "test-record.mjs does not read a manifest at the core's own root among the rule files a test is said to guard, and reads a project's");
+}
+
 // the rules a project's own rule files hold leave its copy aside, and the core's own repository has none
 {
   const files = { "core-manifest.md": copied("tasks/"), "AGENTS.md": "# P\n\n@tasks/x.md\n", "tasks/x.md": "# X\n\n- **A rule of its own.** It holds.\n" };
@@ -67,9 +75,10 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
 // the code measure counts a file in that folder, as the core's own, where it is given the repository
 {
   const files = { "core-manifest.md": copied("lib/"), "lib/a.mjs": "export const a = 1;\n", "src/b.mjs": "export const b = 2;\n" };
-  const counted = dir => { const json = path.join(tmp, `shape-${path.basename(dir)}.json`); node(dir, "code-shape.mjs", "--repo", dir, "--json", json); return fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, "utf8")).files.code : null; };
+  let said = "";
+  const counted = dir => { const json = path.join(tmp, `shape-${path.basename(dir)}.json`); said += node(dir, "code-shape.mjs", "--repo", dir, "--json", json); return fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, "utf8")).files.code : null; };
   const own = counted(core("shape", files)), copy = counted(project("shape", files));
-  ok(own === 3 && copy === 1, "code-shape.mjs counts the files in the folder a manifest at the core's own root names (the script, lib/a.mjs and src/b.mjs), and leaves a project's copy aside (src/b.mjs alone)", JSON.stringify([own, copy]));
+  ok(own === 3 && copy === 1, "code-shape.mjs counts the files in the folder a manifest at the core's own root names (the script, lib/a.mjs and src/b.mjs), and leaves a project's copy aside (src/b.mjs alone)", JSON.stringify([own, copy]) + said);
 }
 
 // a source folder in that folder is the core's own, for the held packages and for the lookup of new ones

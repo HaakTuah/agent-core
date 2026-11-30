@@ -26,7 +26,7 @@ import { aRepository, leadsOut, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { coreOwn, override } from "./merge-line.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { coreItself } from "./core-path.mjs";
+import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { loadSync } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
@@ -241,7 +241,7 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const i = argv.indexOf("--repo"), repo = i >= 0 ? argv[i + 1] : undefined;
   if (!aRepository(repo)) { console.error("FAIL: no repository was named. Mend: run node core/scripts/runners.mjs --repo <owner>/<name> from the project's root"); return 1; }
   // (the core's own repository holds no manifest: its slots stand in its AGENTS.md, read as merge-line.mjs reads them)
-  const manifest = !coreItself(".") && fs.existsSync("core-manifest.md") ? readOwn("core-manifest.md") : coreOwn();
+  const manifest = rulesFile() === MANIFEST ? readOwn(MANIFEST) : coreOwn();
   const r = read({ repo, manifest, gh });
   say([`Where ${repo}'s tests run and who pays:`, ...r.said.map(s => `- ${s}`),
     r.cadence === "merge" ? `The slow and platform suites run ${r.when}, and in full before each release (the core's tasks/tests.md).`
