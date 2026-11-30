@@ -4,6 +4,7 @@
 // (code-shape-readers.mjs) and the measures, history and command (code-shape.mjs) are beside it.
 import path from "node:path";
 
+const MAYBE_NAMES = new Set(["of", "yield", "await"]);
 const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
 
 
@@ -13,8 +14,8 @@ const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new"
 // "str" token for each run of its text, with the code of each ${ } between them. With
 // `jsx` (jsxIn, below), an element of JSX is a "jsx" token at its <, with the code of each { } in it between ( and );
 // where one never closes, the list's `lost` is true, and the file is read again without JSX.
-export function tokens(src, jsx = false) {
-  const lex = new Lexer(src, jsx);
+export function tokens(src, jsx = false, { division = false } = {}) {
+  const lex = new Lexer(src, jsx, division);
   lex.code(false);
   lex.out.lost = lex.lost;
   lex.out.comments = lex.comments;
@@ -45,8 +46,8 @@ const TAG = /^<\s*(?:>|[A-Za-z_$])/u; // (a fragment, or a tag's name)
 const TYPE_PARAMETER = /^<\s*(?:const\s+)?[A-Za-z_$][\w$]*\s*(?:,|=|extends\b)/u; // (<T,> or <T extends U> in .tsx)
 
 class Lexer {
-  constructor(src, jsx) {
-    Object.assign(this, { src, jsx, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [], opened: false });
+  constructor(src, jsx, division) {
+    Object.assign(this, { src, jsx, division, n: src.length, out: [], parens: [], prev: null, line: 1, lost: false, nest: 0, comments: [], opened: false });
     // (parens: for each open (, whether it opens an if, for, while or with's condition)
     this.i = src.startsWith("#!") ? src.indexOf("\n") : 0;
     if (this.i < 0) this.i = this.n;
@@ -145,10 +146,28 @@ class Lexer {
   }
 
   // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${
-  // (`opened`), after an operator, a keyword, or the ) that closes a condition (`if (x) /a/.test(y)`).
+  // (`opened`), after an operator but a postfix ++ or -- (`n++ / 2`), a keyword, or the ) that closes a condition
+  // (`if (x) /a/.test(y)`). Given `division`, a / where a value may stand before it is read as division: after a },
+  // which ends a block or an object, a condition's ), or of, yield or await, which may be names; so that a reader
+  // that must miss nothing reads a file both ways.
   regexHere() {
     const prev = this.prev;
+    if (this.postfix() || (this.division && this.unsure())) return false;
     return !prev || this.opened || (prev.t === "punct" && (prev.v !== ")" || prev.condition) && prev.v !== "]") || (prev.t === "id" && REGEX_AFTER.has(prev.v));
+  }
+
+  // Whether the signs before the / end in ++ or --, which JavaScript reads two at a time from the first: a run of
+  // the same sign, + or -, with nothing between, of an even length.
+  postfix() {
+    const v = this.prev?.v;
+    if (this.prev?.t !== "punct" || (v !== "+" && v !== "-")) return false;
+    let run = 1;
+    for (let k = this.out.length - 2; k >= 0 && this.out[k].t === "punct" && this.out[k].v === v && this.out[k].at === this.out[k + 1].at - 1; k--) run++;
+    return run % 2 === 0;
+  }
+  unsure() {
+    const prev = this.prev;
+    return !this.opened && ((prev?.t === "punct" && (prev.v === "}" || (prev.v === ")" && prev.condition))) || (prev?.t === "id" && MAYBE_NAMES.has(prev.v)));
   }
 
   // Where a scan from each place ends, out of a class and in one ([0] and [1]): at the / that closes it, or -1; made

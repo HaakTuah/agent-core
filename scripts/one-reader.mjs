@@ -11,7 +11,9 @@
 // (passed on, set on another object, chosen between, taken apart by a computed, rest or `default` key, reached by its
 // `default` member, loaded by an import() not awaited or left unbound) it fails, as
 // its reads cannot be told, and so does its name as a string anywhere but where it is loaded or listed. A string is
-// read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Comments
+// read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Where a /
+// may be division or start a regular expression (after a }, a condition's ), of, yield or await), each script is read
+// both ways, so that code taken for a regular expression is read too. Comments
 // are passed over, as is the reader itself. A module loaded by a name built as it runs (a template, a name held, a require
 // that `createRequire` made) cannot be told, as the core's own modules are loaded so, and is left to review, as the
 // core's own scripts are reviewed. Node's own modules and the lexer of the measures (code-shape-lexer.mjs). This
@@ -37,14 +39,23 @@ const CODE = /\.(?:mjs|cjs|js|mts|cts|ts)$/u;
 export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, naming the folder the file is to lie in as root, or by coreText where it is a file of the core's own, or inputText for the standard input`;
 
 /** The reads past the reader in one script's text: { line, how } each. */
+// (read both ways where a / may be division or start a regular expression, so that code one reading takes for a
+// regular expression the other reads as code: the findings of both, each once)
 export function readsIn(text) {
-  const toks = tokens(text, false);
+  const found = new Map();
+  for (const division of [false, true]) for (const f of readOnce(tokens(text, false, { division }), division)) found.set(`${f.line} ${f.how}`, f);
+  return [...found.values()];
+}
+// (a backslash read as code where a / may divide may be a regular expression's: one there is put in parentheses)
+const ESCAPED = "a name written with an escape, so what it names cannot be told";
+const ESCAPED_OR = `${ESCAPED} (or a regular expression after a }, a condition's ), of, yield or await, which may be division: put it in parentheses)`;
+function readOnce(toks, division) {
   for (const t of toks) if (t.t === "str" && t.v !== "`") t.v = unescaped(t.v);
   const held = bindings(toks);
   // (a script the lexer stopped reading, nested past its limit, is failed as unread: what follows could read anything)
   const found = toks.lost ? [{ line: 1, how: "a script nested past what the lexer reads, so its reads cannot be told" }] : [];
   // (outside a string, a regular expression and a comment, a backslash stands only in a name written with an escape)
-  for (const t of toks) if (isP(t, "\\")) found.push({ line: t.line, how: "a name written with an escape, so what it names cannot be told" });
+  for (const t of toks) if (isP(t, "\\")) found.push({ line: t.line, how: division ? ESCAPED_OR : ESCAPED });
   for (let i = 0; i < toks.length; i++) found.push(...(toks[i].t === "id" && held.has(toks[i].v) ? through(toks, i) : []), ...at(toks, i));
   return found;
 }
