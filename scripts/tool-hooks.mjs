@@ -10,7 +10,10 @@
 //   11): one is refused, naming the file and line and never the term. The terms are the owner's own file, outside every
 //   repository, one a line, as the PERSONAL_TERMS secret holds them for personal-terms.yml: TERMS below; with none,
 //   only the secrets are read. As that check does, it reads for no term a session's id in a link to it, nor a
-//   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three.
+//   copyright line of LICENSE or NOTICE where each copy a commit may take holds one to three. A commit whose command
+//   points git at another repository, index or folder in its own words (git's variables that point it elsewhere, set
+//   there; `--git-dir`, `--work-tree`; a `-C` out of the project's repository) is refused, since the hook reads the
+//   project's own.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -74,6 +77,32 @@ function commitWords(command) {
   return null;
 }
 export const commits = command => commitWords(command) !== null;
+// Where a command points git at another repository, index or folder in its own words, which the hook does not follow:
+// git's variables that point it elsewhere set anywhere in it (`GIT_DIR=…`, `export`, `env`), as reading.mjs names
+// them, or `--git-dir` or `--work-tree` before a commit, said as `named`; and each `-C` before a commit, in order, as
+// `dirs`, which the hook lets be only where they lead into the project's own repository. The variables a session's
+// environment already holds are kept: the session's own git takes them too, so the commit read is the one made.
+const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))=/iu;
+export function awayOf(command) {
+  const words = command.split(/[;&|()`\n\s]+/u).map(w => w.replace(/^['"]+/u, "").replace(/['"]+$/u, ""));
+  const set = words.find(w => ELSEWHERE.test(w));
+  if (set) return { named: set.slice(0, set.indexOf("=")), dirs: [] };
+  for (const part of command.split(/[;&|()`\n]/u)) {
+    const w = part.split(/\s+/u).map(x => x.replace(/^['"]+/u, "").replace(/['"]+$/u, "")).filter(Boolean);
+    for (let i = 0; i < w.length; i++) {
+      if (w[i] !== "git" && !w[i].endsWith("/git")) continue;
+      const dirs = [];
+      let j = i + 1, named = null;
+      for (; j < w.length && w[j].startsWith("-"); j += VALUED.has(w[j]) ? 2 : 1) {
+        const opt = /^--(?:git-dir|work-tree)(?==|$)/u.exec(w[j]);
+        if (opt) named ??= opt[0];
+        else if (w[j] === "-C" && j + 1 < w.length) dirs.push(w[j + 1]);
+      }
+      if (w[j] === "commit") return { named, dirs };
+    }
+  }
+  return { named: null, dirs: [] };
+}
 // The quick check's time, inside the hook's 300 seconds; AGENT_CORE_QUICK_SECONDS may shorten it (a test), never lengthen it.
 const QUICK_TIME = Math.max(1, Math.min(240, Number(process.env.AGENT_CORE_QUICK_SECONDS) || 240)) * 1000;
 
@@ -345,6 +374,10 @@ function commit(input) {
   if (typeof command !== "string" || !commits(command)) return;
   const root = rootOf(input);
   if (root === null) return;
+  const away = awayOf(command), from = (typeof input.cwd === "string" && input.cwd) || process.cwd();
+  const at = away.dirs.length ? git(away.dirs.reduce((dir, d) => path.resolve(dir, d), from), ["rev-parse", "--show-toplevel"]) : null;
+  const off = away.named ?? (at && (at.status !== 0 || real(at.stdout.trim()) !== real(root)) ? "-C to another repository" : null);
+  if (off) return say(2, `Not committed: the command names ${off}, so git would take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option or variable.`);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)

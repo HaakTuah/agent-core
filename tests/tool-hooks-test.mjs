@@ -218,6 +218,21 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "add", "config.js");
   r = commit("git -c core.quotepath=off commit -m 'the config'");
   ok(r.status === 0, `${tool}: the same commit without it goes through`, `${r.status} ${r.stderr}`);
+  const away = [["GIT_INDEX_FILE=.git/other git commit -m x", /names GIT_INDEX_FILE/], ["export GIT_DIR=elsewhere/.git; git commit -m x", /names GIT_DIR/],
+    ["git --git-dir=elsewhere/.git commit -m x", /names --git-dir/], ["git --work-tree ../elsewhere commit -m x", /names --work-tree/], [`git -C ${home} commit -m x`, /names -C to another repository/]];
+  const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
+  fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+  r = commit(`git -C sub commit -m x && git -C ${dir} -C sub commit -m x`);
+  const up = run(t.commit, { session_id: id, cwd: path.join(dir, "sub"), hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: "git -C .. commit -m x" } });
+  ok(!refused.length && r.status === 0 && up.status === 0, `${tool}: a commit whose command points git at another repository, index or folder in its own words is refused, saying its mend; a -C into the project's own repository is not`, `${refused.map(x => `${x.status} ${x.stderr}`).join(" / ")} ${r.status} ${r.stderr} ${up.status} ${up.stderr}`);
+  const other = path.join(dir, ".git", "other-index");
+  fs.writeFileSync(path.join(dir, "held.js"), `export const k = "${key}";\n`);
+  execFileSync("git", ["read-tree", "HEAD"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
+  execFileSync("git", ["add", "held.js"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
+  r = commit("git commit -m x", { GIT_INDEX_FILE: other });
+  ok(r.status === 2 && /held\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: an index the session's environment already names is the one read, as the session's own commit takes it`, `${r.status} ${r.stderr}`);
+  fs.rmSync(path.join(dir, "held.js"));
+  fs.rmSync(other);
   const term = ["Zeb", "ulon"].join("");
   fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
   const wide = ["Z", "\u00f8", "rbel"].join(""); // (a term git would write as octal escapes, quoting the path)
