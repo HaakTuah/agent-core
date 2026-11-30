@@ -5,6 +5,7 @@ import { NUMBER } from "./outcomes.mjs";
 import { DIRECT, UNHELD, ordered } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { entryFile, readEntries } from "./holder-form.mjs";
+import { costLines } from "./check-cost.mjs";
 
 export const MARKS = ["check", "case", "move", "goes", "describes"];
 export const EARLY = 20;
@@ -168,6 +169,7 @@ export function list({ all, named, numbers, record, cases, steps, starts, toolSt
     ...first,
     `- Read: the pruning of ${now.at}, against ${p.at(-2)?.at ?? "none before it"}; ${Object.keys(now.without ?? {}).length} staged cases run with their rules taken out; counts from ${now.from ?? "the start"} (\`scripts/pruning.mjs\`).`,
     ...(listed.length ? listed : ["- Nothing listed: no rule shows a sign that it may go."]),
+    ...costLines(p),
     ...closing({ all, numbers, now, early, unread }),
   ];
 }

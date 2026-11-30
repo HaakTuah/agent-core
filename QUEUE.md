@@ -16,17 +16,18 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
+| #1858, points 4, 1, 2 and 3 | rule builder on Opus at high; one PR a point, in that order | |
+| #1825 | builder on Opus at high; two security reviews (floor rule 3) | |
+| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews (floor rule 3), a code review, the design check | after #692 |
+| #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
+| #1837 | rule builder; a bug of `tasks/keeps-working.md`, the one clause its design check proposed | |
+| #1807 | builder; two security reviews (floor rule 3) | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
 | #1118, #1113 to #1116, #1119 to #1121, #1109 to #1111 | rule builder; one PR each | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built; #1051 |
-| #1472 | builder; release 9 | after #1579 |
-| #1475, #1476 | builder; release 9, one PR each | after #1472 |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
-| #1763 | builder; on Opus at high; two security reviews (floor rule 3) | |
-| #1756 | builder; two security reviews (floor rule 3) | after #1772 |
-| #1760 | builder; two security reviews (floor rule 3) | |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #309, #318, #310, #325, #314, #457 | rule builder; one PR each | |
 | #484, points 8 to 10 | rule builder | |
@@ -35,7 +36,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #542, point 5 | rule builder | #457 |
 | #485 | rule builder; it changes the floor (rules 7 and 10) | |
 | #486, point 5 | builder | the types record reopening |
-| #460, points 2 to 5, one PR each | builder | |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
@@ -68,6 +68,8 @@ They read and change no rule.
 | #558 | builder | #557 |
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
+| #1792 | builder; on Sonnet (#767) | #1787 |
+| #1820 | builder; on Sonnet (#767) | #1787 |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
 
 ## Not taken up
