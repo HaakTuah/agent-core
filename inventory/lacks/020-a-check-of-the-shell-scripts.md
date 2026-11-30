@@ -2,7 +2,7 @@
   runners (ShellCheck is fetched at set-up, never in a session). *Else:* ShellCheck 0.11.0 (GPL-3.0, allowed for a tool
   that only runs, one program for each system), which actionlint runs over the steps' scripts where it is given the
   program: **taken through actionlint, at error severity only** (#590); the `.sh` files not taken, tried. *Tried:*
-  30 November 2026 (#590), the same files with it off and on. Over the core's 22 workflows, actionlint with ShellCheck off
+  30 November 2026 (#590), the same files with it off and on. Over the core's workflows, actionlint with ShellCheck off
   found 0, on 22, all ShellCheck's and all below error (SC2086 x9 and SC2016 x3 and SC1003 x2, info; SC1007 x7 and SC2034
   x1, warning), each read by hand and none a defect (an empty assignment, text single-quoted on purpose, a split on
   purpose, a name read and not used), so below an error they are left out by actionlint's `-ignore` rather than carried in a

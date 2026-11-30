@@ -14,7 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TIMEOUT = 60000; // (ms a tool may take on one file: a project's take well under one)
 const ZIZMOR_DOCS = "https://docs.zizmor.sh/audits/", ACTIONLINT_DOCS = "https://github.com/rhysd/actionlint/blob/v1.7.12/docs/checks.md";
 // ShellCheck's findings reach the check through actionlint, which words each "shellcheck reported issue in this script:
-// SC2086:info:2:8: ..." (its code, severity, line and column in the script). Only its errors are taken: over the core's 22
+// SC2086:info:2:8: ..." (its code, severity, line and column in the script). Only its errors are taken: over the core's
 // workflows it found 22 below error, none a defect (INVENTORY.md, #590), so the others are left out by actionlint's own
 // `-ignore`, and an error is a finding like any other. The page of ShellCheck's wiki for a code:
 const SHELLCHECK_BELOW_ERROR = "^shellcheck reported issue in this script: SC[0-9]+:(info|style|warning):", SHELLCHECK_WIKI = "https://www.shellcheck.net/wiki/";

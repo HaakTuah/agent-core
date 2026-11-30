@@ -42,6 +42,11 @@ if (process.platform !== "win32") {
   const found = ran(env, WORKFLOWS);
   ok(found && !found.unread && found.mend.includes("`.github/workflows/own.yml`:3 zizmor's template-injection") && found.mend.includes("`.github/workflows/own.yml`:4 actionlint's expression") && found.mend.startsWith("File one task, an issue,"),
     "a finding the tools hold in the project's own workflow is listed by file, line and audit, with the task to file", found?.mend);
+  // (ShellCheck, which actionlint runs over the steps' scripts where it is given the program (#590): its errors are listed
+  // where it was fetched, and where it was not, actionlint is not told of it)
+  const SHELLCHECK = tool("shellcheck", "exit 0"), WITH = tool("actionlint-shellcheck", `case " $* " in *" -shellcheck=/"*) echo '[{"kind":"shellcheck","message":"shellcheck reported issue in this script: SC1073:error:2:3: parse","line":4}]'; exit 1;; esac; echo '[]'`);
+  ok(ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend.includes("actionlint's shellcheck") && !ran({ ZIZMOR, ACTIONLINT: WITH }, WORKFLOWS)?.mend.includes("actionlint's shellcheck"),
+    "where ShellCheck was fetched its error in a step's script is listed, and where it was not, none is", ran({ ZIZMOR, ACTIONLINT: WITH, SHELLCHECK }, WORKFLOWS)?.mend);
   const many = Array.from({ length: NAMED + 3 }, (_, i) => path.join(d, `.github/workflows/w${i}.yml`));
   for (const f of many) fs.writeFileSync(f, "on: push\njobs: {}\n# FINDME\n");
   const counted = ran(env, WORKFLOWS);

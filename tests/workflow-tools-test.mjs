@@ -50,7 +50,7 @@ if (process.platform !== "win32") {
     // (ShellCheck, which actionlint runs over each step's script where it is given the program (#590): given the program it
     // is passed on with the pattern that leaves out all below an error, so that an error is a finding and a warning is not;
     // given none, actionlint is told so, and the run says that it had no ShellCheck)
-    const argv = tool("argv", `printf '[{"kind":"shellcheck","message":"%s","line":3}]' "$*" | sed 's/"/\\"/g;s/\\"\\([^\\"]*\\)\\"/"\\1"/'; exit 1`);
+    const argv = tool("argv", `printf '[{"kind":"shellcheck","message":"%s","line":3}]' "$*"; exit 1`);
     const asked = run(fake, [".github/workflows/w.yml"], { zizmor: "", actionlint: argv, shellcheck: "/s/shellcheck" }), unasked = run(fake, [".github/workflows/w.yml"], { zizmor: "", actionlint: argv, shellcheck: "" });
     const said = asked.found[0]?.said ?? "", pattern = said.match(/-ignore (.+?) -pyflakes=/u)?.[1];
     const below = ["SC2086:info:2:8: Double quote", "SC1007:warning:1:5: Remove space", "SC1091:style:1:1: Not following"].map(t => `shellcheck reported issue in this script: ${t}`), error = "shellcheck reported issue in this script: SC1073:error:2:3: Couldn't parse this";
