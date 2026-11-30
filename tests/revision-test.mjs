@@ -23,10 +23,10 @@ ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes
 
 // the settings given through git's environment, after the caller's own, which still hold
 const plain = guardedEnv({ HOME: "h" });
-ok(plain.HOME === "h" && plain.GIT_CONFIG_COUNT === "1" && plain.GIT_CONFIG_KEY_0 === "core.fsmonitor" && plain.GIT_CONFIG_VALUE_0 === "false", "with no setting of the caller's, the settings are git's first", JSON.stringify(plain));
+ok(plain.HOME === "h" && plain.GIT_CONFIG_COUNT === "1" && plain.GIT_CONFIG_KEY_0 === "core.fsmonitor" && plain.GIT_CONFIG_VALUE_0 === "false", "with no setting of the caller's, the settings are git's first");
 const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
 const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
-ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was", JSON.stringify(added));
+ok(added.GIT_CONFIG_COUNT === "3" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_KEY_1 === "core.fsmonitor" && added.GIT_CONFIG_KEY_2 === "core.hooksPath" && added.GIT_CONFIG_VALUE_2 === "/dev/null" && caller.GIT_CONFIG_COUNT === "1", "the caller's own settings are kept, the settings added after them, and the caller's environment is left as it was");
 ok(guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" }).GIT_CONFIG_KEY_0 === "core.fsmonitor" && guardedEnv({ GIT_CONFIG_COUNT: "-1" }).GIT_CONFIG_COUNT === "1", "a count out of its form, which git would refuse, is replaced");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
@@ -47,7 +47,7 @@ const runs = fs.existsSync(ran);
 fs.rmSync(ran, { force: true });
 const env = guardedEnv({ ...base, ...caller });
 const listed = git(env, "ls-files");
-ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `${runs} ${listed.status} ${listed.stderr}`);
+ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `ran without them: ${runs}; exit code with them: ${listed.status}`);
 ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller.GIT_CONFIG_VALUE_0, "and an address rewrite the caller set still holds");
 fs.rmSync(tmp, { recursive: true, force: true });
 

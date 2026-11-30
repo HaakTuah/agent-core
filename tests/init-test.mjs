@@ -598,6 +598,11 @@ ok(rm.status === 0 && fs.existsSync(path.join(mdir, "core-manifest.md")) && !fs.
 fs.rmSync(mran, { force: true });
 const im = run(mdir, "core/scripts/install.mjs");
 ok(!fs.existsSync(mran), "nor does the copy's installer, run in the project by itself, run it", im.out.slice(0, 300));
+// (and the verdict whether the core is attached, read there with git's own variables pointing at another project's
+// repository: it reads the project it is run in, and runs none of the command)
+const verdict = extra => { const v = spawnSync(process.execPath, ["core/scripts/attached.mjs", "--fetched", core], { cwd: mdir, env: { ...env, ...extra }, encoding: "utf8" }); return `${v.status}\n${v.stdout}${v.stderr}`; };
+const own = verdict({}), pointedAt = verdict({ GIT_DIR: path.join(p.dir, ".git"), GIT_WORK_TREE: p.dir });
+ok(own === pointedAt && !fs.existsSync(mran), "nor does the verdict whether the core is attached, which reads the project it is run in with git pointed elsewhere as without", `the command ran: ${fs.existsSync(mran)}; ${own.split("\n").filter(l => !pointedAt.split("\n").includes(l)).join(" | ").slice(0, 300)} / ${pointedAt.split("\n").filter(l => !own.split("\n").includes(l)).join(" | ").slice(0, 300)}`);
 const r = project("no-owner");
 ok(r.status === 1 && fs.readdirSync(r.dir).join() === ".git", "without an owner it writes nothing");
 fs.mkdirSync(path.join(p.dir, "sub"));
