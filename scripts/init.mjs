@@ -43,7 +43,7 @@ import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
-import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";

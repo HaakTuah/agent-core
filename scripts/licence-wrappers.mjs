@@ -12,7 +12,7 @@ const esc = (s) => s.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
 const DEFINE = new RegExp(String.raw`(?<![\w$.#])(export\s+)?(?:(?:const|let|var)\s+(${NAME})\s*=\s*(?:async\s+)?(?:(?:function\b\s*\*?\s*(?:${NAME})?\s*)?(\()|(${NAME})\s*=>)|(?:async\s+)?function\s*\*?\s*(${NAME})\s*(\())`, "gu");
 // A call of one of Node's that run a program, of "git" by that name or a path ending in it, up to its second argument;
 // or one of the core's entry for git (git-entry.mjs), up to its first, git's arguments.
-const GIT_CALL = new RegExp(String.raw`(?<![\w$#])(?:execFileSync|execFile|spawnSync|spawn)\s*\(\s*(["'\x60])(?:[^"'\x60\s]*[/\\])?git\1\s*,\s*|(?<![\w$#.])(?:gitExec|gitSync|gitSpawn|gitFile)\s*\(\s*`, "gu");
+const GIT_CALL = new RegExp(String.raw`(?<![\w$#])(?:execFileSync|execFile|spawnSync|spawn)\s*\(\s*(["'\x60])(?:[^"'\x60\s]*[/\\])?git\1\s*,\s*|(?<![\w$#.])(?:gitExec|gitSync|gitSpawn)\s*\(\s*`, "gu");
 // What changes a parameter's arguments before they reach git.
 const changes = (p, body) => new RegExp(String.raw`(?<![\w$.])${esc(p)}\s*(?:(?:[-+*]|\?\?|\|\||&&)?=(?!=)|\+\+|--|\[[^\]]*\]\s*=(?!=)|\.\s*(?:unshift|splice|shift|reverse|sort|fill|copyWithin)\b)`, "u").test(body);
 

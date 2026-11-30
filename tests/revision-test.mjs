@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings } from "../scripts/revision.mjs";
+import { REVISION, SAFE, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -74,6 +74,12 @@ ok(sorted(gitEnv(gitEnv({}))) === sorted(gitEnv({})), "given twice, git's enviro
 const listing = ["local", "file:.git/config", "core.bare\nfalse", "local", "file:.git/config", "filter.a.smudge\nx", "worktree", "file:.git/config.worktree", "core.pager\nless", "local", "file:/x/inc", "includeIf.gitdir:/x/.path\n/x/inc", "command", "command line:", "alias.x\n!y", "local", "file:.git/config", "core.hooksPath\n.husky", ""].join("\0");
 ok(JSON.stringify(refusedSettings(listing)) === JSON.stringify([{ key: "filter.a.smudge", origin: ".git/config" }, { key: "core.pager", origin: ".git/config.worktree" }]),
   "a repository's own settings outside the list are refused, an include and the hooks setting allowed, and those of the command line not read", JSON.stringify(refusedSettings(listing)));
+// (a listing that could not be read whole, its output past the buffer or cut by a signal, is no listing of nothing: it
+// stops git; only git that could not be started at all is left to fail as it would)
+const err = code => Object.assign(new Error(code), { code });
+const [past, cut, unstarted] = [stopped({ error: err("ENOBUFS"), status: null, signal: "SIGTERM", stdout: "" }, "here"), stopped({ error: null, status: null, signal: "SIGKILL", stdout: "" }, "here"), stopped({ error: err("ENOENT"), status: null, stdout: "" }, "here")];
+ok(/could not read .*ENOBUFS.*Mend: /u.test(past) && /could not read .*SIGKILL.*Mend: /u.test(cut) && unstarted === "",
+  "a listing of the settings past the buffer or cut by a signal stops git, saying the mend; git that cannot start at all is left to fail as it would", JSON.stringify([past, cut, unstarted]));
 const kinds = ["filter.a.clean", "diff.a.command", "diff.a.textconv", "diff.external", "merge.a.driver", "credential.helper", "core.sshCommand", "core.askPass", "core.editor", "core.pager", "alias.st", "protocol.ext.allow", "protocol.allow", "remote.origin.uploadpack", "remote.origin.receivepack", "submodule.a.update", "branch.main.mergeoptions", "gpg.program", "sequence.editor", "lfs.customtransfer.a.path", "http.sslVerify", "includeIf.onbranch:main.path", "includeIf.hasconfig:remote.*.url:https://x/**.path"];
 const kept = ["core.repositoryformatversion", "core.bare", "core.worktree", "remote.origin.url", "remote.origin.fetch", "branch.main.remote", "branch.main.vscode-merge-base", "user.email", "http.https://github.com/.extraheader", "includeIf.gitdir:/a/.git.path", "include.path", "includeIf.gitdir/i:C:/a/.path", "extensions.worktreeConfig", "gc.auto", "submodule.a.url", "lfs.repositoryformatversion"];
 ok(kinds.every(k => !allowed(k)) && kept.every(allowed), "each setting that can name a program is outside the list, and those a checkout commonly holds are in it", [...kinds.filter(allowed), ...kept.filter(k => !allowed(k))].join(", "));

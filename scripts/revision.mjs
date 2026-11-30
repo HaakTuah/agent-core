@@ -146,6 +146,16 @@ export function refusedSettings(listing) {
   return out;
 }
 
+// What stops git in a folder, from the listing of its repository's own settings: each outside the list; a listing that
+// failed or could not be read whole (git's failure, a signal, its output past the buffer), since then none is known;
+// and nothing where git could not be started there at all (no such folder, no git), the call left to fail as it would.
+export function stopped(r, where) {
+  if (r.error?.code === "ENOENT") return "";
+  if (r.error || r.status !== 0) return `git was not started in ${where}: git could not read its repository's own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run there, then run this again`;
+  const refused = refusedSettings(r.stdout);
+  return refused.length ? `git was not started in ${where}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+}
+
 // The guard of a script's whole process, at its start: none of git's variables that point it elsewhere, and its
 // environment as gitEnv gives it, so every git it runs, its own, that of each module it reads through and that of each
 // program it starts, which inherits the environment, lands in the folder it names, with no program of the caller's

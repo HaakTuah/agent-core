@@ -7,12 +7,12 @@
 // a filter's program can be named nowhere git reads under the entry, so git's own conversions (line ends) still apply.
 // tests/git-guard-test.mjs holds that every script held there starts git through here alone.
 //
-//   import { gitExec, gitSync, gitSpawn, gitFile, gitCall } from "./git-entry.mjs";
+//   import { gitExec, gitSync, gitSpawn, gitCall } from "./git-entry.mjs";
 //   gitExec(["rev-parse", "HEAD"], { cwd, encoding: "utf8" })     (as execFileSync("git", ...))
 //   printedSync(...gitCall(args, { cwd }))                        (["git", args, options], for a runner of its own)
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import path from "node:path";
-import { gitEnv, guardProcess, refusedSettings } from "./revision.mjs";
+import { gitEnv, guardProcess, stopped } from "./revision.mjs";
 
 guardProcess();
 
@@ -22,16 +22,6 @@ const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "
 const OFF = { diff: ["--no-ext-diff", "--no-textconv"], log: ["--no-ext-diff", "--no-textconv"], show: ["--no-ext-diff", "--no-textconv"], whatchanged: ["--no-ext-diff", "--no-textconv"], blame: ["--no-textconv"] };
 
 const looked = new Map();
-// What stops git in a folder, from the listing of its repository's own settings: each outside the list; a listing that
-// failed or could not be read whole (git's failure, a signal, its output past the buffer), since then none is known;
-// and nothing where git could not be started there at all (no such folder, no git), the call left to fail as it would.
-export function stopped(r, where) {
-  if (r.error?.code === "ENOENT") return "";
-  if (r.error || r.status !== 0) return `git was not started in ${where}: git could not read its repository's own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run there, then run this again`;
-  const refused = refusedSettings(r.stdout);
-  return refused.length ? `git was not started in ${where}: its repository's own settings hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each there (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
-}
-
 // (the repository's own settings, looked at with the same options and environment the call runs with)
 function look(leading, cwd, env) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, env.GIT_DIR ?? "", env.GIT_WORK_TREE ?? ""]);
@@ -62,4 +52,3 @@ export function gitCall(args = [], options = {}) {
 export const gitExec = (args, options) => execFileSync(...gitCall(args, options));
 export const gitSync = (args, options) => spawnSync(...gitCall(args, options));
 export const gitSpawn = (args, options) => spawn(...gitCall(args, options));
-export const gitFile = (args, options, callback) => typeof options === "function" ? execFile(...gitCall(args), options) : execFile(...gitCall(args, options), callback);

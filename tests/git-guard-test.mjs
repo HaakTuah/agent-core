@@ -93,7 +93,7 @@ ok(["execFileSync(\"git\", [\"status\"]);", "const r = spawnSync('git', args, o)
   && !["gitExec([\"status\"]);", "// spawnSync(\"git\", a) in a comment's words", "fetcher(\"git\", \"clone\")", "printedSync(...gitCall([\"fetch\"]))"].some(bare),
   "starting git by its name is told from starting it through the entry");
 const bareStarts = starting.filter(n => n !== "git-entry.mjs" && bare(text[n]));
-ok(bareStarts.length === 0, "no such script starts git but through scripts/git-entry.mjs. Mend: call gitExec, gitSync, gitSpawn or gitFile from git-entry.mjs, as execFileSync, spawnSync, spawn or execFile with \"git\" left out, or hand a runner of its own gitCall's [program, arguments, options]", bareStarts.join(", "));
+ok(bareStarts.length === 0, "no such script starts git but through scripts/git-entry.mjs. Mend: call gitExec, gitSync or gitSpawn from git-entry.mjs, as execFileSync, spawnSync or spawn with \"git\" left out, or hand a runner of its own gitCall's [program, arguments, options]", bareStarts.join(", "));
 
 // the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given once, in
 // the form every git reads, after the caller's own, and a second call changing nothing
@@ -154,12 +154,6 @@ git(clean, "config", "filter.x.clean", "x");
 const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
 ok(/^true .*filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout) && refused.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
   "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend, once on the error output too", refused.stdout + refused.stderr);
-// (a listing that could not be read whole, its output past the buffer or cut by a signal, is no listing of nothing: it
-// stops git; only git that could not be started at all is left to fail as it would)
-const unread = viaEntry(`const err = code => Object.assign(new Error(code), { code }); console.log(JSON.stringify([e.stopped({ error: err("ENOBUFS"), status: null, signal: "SIGTERM", stdout: "" }, "here"), e.stopped({ error: null, status: null, signal: "SIGKILL", stdout: "" }, "here"), e.stopped({ error: err("ENOENT"), status: null, stdout: "" }, "here")]))`);
-const [past, cut, unstarted] = JSON.parse(unread.stdout || "[]");
-ok(/could not read .*ENOBUFS.*Mend: /u.test(past) && /could not read .*SIGKILL.*Mend: /u.test(cut) && unstarted === "",
-  "a listing of the settings past the buffer or cut by a signal stops git, saying the mend; git that cannot start at all is left to fail as it would", unread.stdout + unread.stderr);
 fs.writeFileSync(path.join(tmp, "inc"), "[alias]\n\tx = !y\n");
 git(clean, "config", "--unset", "filter.x.clean");
 git(clean, "config", "include.path", path.join(tmp, "inc"));
