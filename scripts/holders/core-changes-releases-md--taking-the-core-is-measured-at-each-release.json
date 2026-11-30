@@ -1,6 +1,6 @@
 {
   "rule": "core-changes/releases.md: Taking the core is measured at each release",
-  "holder": ["check: tests/init-test.mjs, in part"],
+  "holder": ["check: tests/upgrade-test.mjs, in part"],
   "behind": ["#1113"],
   "number": "check fires; outcome: usable"
 }

@@ -149,8 +149,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   builder reads at its start is held by more than its cap (`scripts/size.mjs`); only a verdict other than
   `attached: yes`, or a run past ten minutes, fails the script. Reason: the owner set release 7's goal as a core a
   project takes in ten minutes with one command, its sessions reading little at their start, and no one measured
-  either. Held by `tests/init-test.mjs`, which runs the script on a scratch core and reads its verdict, seconds and
-  bytes, and the kit's verdict in an empty repository; that the trial runs it, by nothing yet.
+  either. Held by `tests/upgrade-test.mjs`, which runs the script on the commit under test beside the release
+  before it and reads its verdict, seconds and bytes, and `tests/init-test.mjs`, the kit's verdict in an empty
+  repository and in one that holds a file or a commit; that the trial runs it, by nothing yet.
 - **The core's state report reads the projects that take it:** each month the session that takes
   the core's state report, where gh answers for the owner's account, adds to it what `node scripts/state-report.mjs --projects` prints:
   the counts of each project whose manifest names this core and that is the owner's, or whose owner gave the core's

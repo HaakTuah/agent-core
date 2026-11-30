@@ -288,13 +288,21 @@ function init(argv) {
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
   const out = files(o, pin, moduleNames, read);
   refuseTaken(here, out);
-  const empty = fs.readdirSync(here).every(name => name === ".git");
+  const empty = unheld(here);
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
   if (!o.noVerdict) verdict(here, empty);
 }
 
+// Whether the repository at `here` holds nothing of its own: no file but git's own folder, none in its index and no
+// commit under any name, so a clone made without its files checked out (`git clone --no-checkout`), whose files stand
+// in its history, is not taken for empty. Where git cannot say, it is not, and its reading stays due.
+function unheld(here) {
+  if (!fs.readdirSync(here).every(name => name === ".git")) return false;
+  try { return !git(["ls-files"], here, guarded()) && !git(["rev-list", "-n", "1", "--all"], here, guarded()); } catch { return false; }
+}
+
 // One command takes the core in, ending with the copy's one verdict (attached.mjs; #1113). A repository that held
-// nothing but git's own folder has nothing of its own to read against the core, so its reading is recorded as made
+// nothing of its own (`unheld`, above) has nothing to read against the core, so its reading is recorded as made
 // today (core-reading.mjs; tasks/cleaning.md, "A project is read against the core once, then for what each release
 // changes"), and staged with the rest. Each runs with the project's own git settings that run a command turned off, as
 // every call the kit makes in the project does (guarded(), above).
