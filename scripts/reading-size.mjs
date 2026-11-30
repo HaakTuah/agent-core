@@ -113,7 +113,7 @@ const BASELINE = up(path.relative(real(process.cwd()), path.join(path.dirname(MA
 const WRITER = `node ${up(path.relative(process.cwd(), fileURLToPath(import.meta.url)))} ${MARKS} --write-reports`;
 const formed = b => obj(b) && nums(b.listed), sizes = Object.create(null); // (report to size, past the mark)
 const own = (o, k) => Object.hasOwn(o, k);
-let reportNotes = 0, listed = null, there = false; // (the baseline's list, null where none stands; whether its file does)
+let reportNotes = null, listed = null, there = false; // (the notes' count before the report notes, null where the report notes' block did not run (a baseline stands, or a failure came first); the baseline's list, null where none stands; whether its file does)
 if (!marks.reports) {
   if (WRITE) { console.error(`FAIL: --write-reports needs "reports" in ${MARKS}. Mend: list the paths of the project's reports there, or leave the flag out`); process.exit(1); }
 } else {
@@ -164,7 +164,7 @@ if (base) {
   if (marks.reports && (listed || !there)) {
     let was = null;
     try { const b = JSON.parse(git(["show", `${base}:${BASELINE}`])); if (formed(b)) was = b.listed; } catch { /* (none on the base: this PR's first) */ }
-    if (was && !listed) { fail.push(`${BASELINE} is not there, and the base's lists ${Object.keys(was).length} report(s). Mend: take it back (git checkout ${base} -- ${BASELINE}); it is never deleted`); notes.splice(reportNotes); }
+    if (was && !listed) { fail.push(`${BASELINE} is not there, and the base's lists ${Object.keys(was).length} report(s). Mend: take it back (git checkout ${base} -- ${BASELINE}); it is never deleted`); if (reportNotes !== null) notes.splice(reportNotes); }
     else if (was) for (const [f, n] of Object.entries(listed)) {
       if (!Object.hasOwn(was, f)) fail.push(`${BASELINE} lists ${f}, which the base's baseline does not. Mend: take it out, and make the report smaller`);
       else if (n > was[f]) fail.push(`${BASELINE} lists ${f} at ${n} bytes, past the ${was[f]} the base's baseline holds. Mend: put it back at ${was[f]} or lower`);
