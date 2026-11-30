@@ -81,7 +81,7 @@ import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt,
 import path from "node:path";
 import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
-import { manifestRead, manifestText } from "./core-path.mjs";
+import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
@@ -90,6 +90,8 @@ import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
 guardProcess();
+// (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
+const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
 export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
@@ -167,7 +169,7 @@ function baseOf() {
 // Where the config is: the one named, else the one the project's rules name (its manifest; in the core, its
 // AGENTS.md), else the kit's; null where the project has none yet.
 function configAt(named, self, base) {
-  const at = named ?? where(manifestText("core-manifest.md") ?? manifestText("AGENTS.md"));
+  const at = named ?? where(rulesManifest() ?? manifestText("AGENTS.md"));
   if (fs.existsSync(notLinked(at))) return aFile(at);
   if (named) refuse(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
   const was = base ? baseFiles(base, named) : null; // (where the base's own manifest places it, if this one moved it)
@@ -201,7 +203,7 @@ function unwritten(self, base) {
 // compared with the old one: the config one named on the command line (the workflow's), else the one the base's
 // manifest (in the core, its AGENTS.md) names; the baseline where that config names it.
 function baseFiles(base, named) {
-  const own = where(base.show("core-manifest.md") ?? base.show("AGENTS.md"));
+  const own = where((coreItself() ? null : base.show("core-manifest.md")) ?? base.show("AGENTS.md"));
   const at = named !== null && base.show(named) !== null ? named : own; // (a config newly named is compared with the old)
   const config = base.show(at), baseline = config === null ? null : tolerant(() => parseConfig(config, base.name).baseline);
   return { at, config, baseline: baseline === null ? null : base.show(baseline) };
@@ -232,10 +234,10 @@ function check(config, at, self, found, base, named) {
 // nothing off, and it says so.
 function isOff(named, rest, base) {
   if (named !== null || rest.length) return false; // (a config named, or a write or a suite asked, reads the config)
-  const said = offBy(manifestText("core-manifest.md"));
+  const said = offBy(rulesManifest());
   if (said === "") console.log("note the manifest's *shape check* row says `none` with no reason, which turns nothing off: the check runs. Mend: where the owner turns it off, give the owner's reason after `none`; else name the config there, or take the `none` out");
   if (!said) return false;
-  if (base && !offBy(base.show("core-manifest.md"))) {
+  if (base && !offBy(coreItself() ? null : base.show("core-manifest.md"))) {
     console.log(`${opener("warning")}this pull request turns the shape check off (the manifest's *shape check* row says \`none\`: ${logged(said)}), which only the owner does; ${base.name} did not, so it runs here and is off from the next pull request on (core/tasks/code-shape.md, "Only the owner turns the shape check off")`);
     return false;
   }
@@ -247,7 +249,7 @@ function isOff(named, rest, base) {
 // readers (the selection, the strength, the mutation) read too: a pull request whose row says `none` and drops the path
 // its base names fails, whether or not the check is off by then.
 function pathKept(named, base) {
-  const manifest = manifestText("core-manifest.md");
+  const manifest = rulesManifest();
   if (named || !base || offBy(manifest) === null || rowNames(manifest) !== null) return;
   const was = baseFiles(base, null).at;
   if (was !== KIT) refuse(`the manifest's *shape check* row says \`none\` and no longer names the config at ${was}, which ${base.name}'s names, so the config's other readers (the selection, the strength, the mutation) would read the starter kit's at ${KIT}`, `keep the path in the row after the reason: | *shape check* | \`none\`: <the owner's reason>; config \`${was}\` |`);
@@ -256,7 +258,7 @@ function pathKept(named, base) {
 // Where no config is named, the manifest places it and may turn the check off: one that stands but was not read is
 // refused, never read as none, which would read the starter kit's config in the project's place.
 function manifestRefused(named) {
-  const { unread } = named ? { unread: null } : manifestRead("core-manifest.md");
+  const { unread } = named || coreItself() ? { unread: null } : manifestRead("core-manifest.md");
   if (unread) throw new Refused(unread);
 }
 

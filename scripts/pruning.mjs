@@ -12,6 +12,7 @@
 //     read from GitHub's record of each failed run's jobs and their steps, and from the workflows' steps as the core's
 //     own reader of YAML gives them (parse-yaml.mjs, beside this file); a check no step names is not judged so;
 //   - is held by a staged case that passed without it.
+// After them, each check (a workflow's step) watched for what it costs (check-cost.mjs, beside this file; #692, point 10).
 // Ahead of those, the rules holders.mjs (beside this file) counts as having no holder, worst first, a rule read at a
 // role's start before one read on need, each with its proposal from UNHELD (#545): "check" or "case" (a check or a
 // staged case could hold it, "by" the issue queued to build it), "move" (to a module read on need), "goes", or
@@ -125,7 +126,7 @@ async function recordCmd(get) {
   const to = new Date().toISOString().replace(/\.\d{3}Z$/u, "Z"), from = last ? `${last.at}T00:00:00Z` : new Date(Date.now() - EVERY * 31 * 864e5).toISOString().replace(/\.\d{3}Z$/u, "Z");
   let c;
   const h = await holdersAt(ROOT), steps = await stepsAt(ROOT), stepsOfRule = key => checksOf(key, h.holders ?? {}).flatMap(by => stepsOf(by, steps));
-  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all: rules(ROOT, { agents: true }), numbers: h.numbers ?? {}, stepsOfRule, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
+  try { c = await counts({ repo, from, to, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all: rules(ROOT, { agents: true }), numbers: h.numbers ?? {}, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
   catch (e) { return fail(`GitHub did not answer for ${repo}: ${String(e.message).split("\n")[0]}. Mend: run it where gh answers for the owner's account, or try again once GitHub does`); }
   Object.assign(open(record, get("--model")), { from, ...c, recorded: true });
   writeRecord(record);

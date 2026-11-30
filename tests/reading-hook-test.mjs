@@ -32,6 +32,13 @@ ok(hook().stdout === "What this branch has changed calls for `core/tasks/screens
   "where the branch's changed paths call for a file, it names that file, by main's modules and config: a module, a line or a config the branch itself holds changes nothing of it", hook().stdout + hook().stderr);
 git("add", "-A"); git("commit", "-q", "-m", "more"); git("tag", "origin/main", "HEAD"); git("branch", "origin/main", "HEAD");
 ok(/calls for `core\/tasks\/screens\.md`/.test(hook().stdout), "a tag and a branch named origin/main move nothing: the changed paths are still read against the remote's main", hook().stdout + hook().stderr);
+// (a main that tracks the core's own script is the core's own repository, whatever manifest stands at its root, #1842:
+// it holds no copy, so the manifest's path is not read and no line of a copy's files is said)
+fs.mkdirSync(path.join(project, "scripts"), { recursive: true });
+fs.writeFileSync(path.join(project, "scripts", "core-path.mjs"), "export {};\n");
+git("add", "-A"); git("commit", "-q", "-m", "own"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.writeFileSync(path.join(project, "src", "screens", "again.js"), "z\n");
+ok(hook().status === 0 && hook().stdout === "", "a main that tracks the core's own script is read as the core, not by the manifest at its root", hook().stdout + hook().stderr);
 // (a git that never answers holds the hook's line no longer than its eight seconds, and then nothing is said)
 if (process.platform !== "win32") {
   const bin = path.join(tmp, "slow-bin");

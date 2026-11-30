@@ -531,7 +531,8 @@ function treeOf(dir, manifest, prefix) {
 export function hookLine(dir, ms = 8000) {
   until = Date.now() + ms;
   const read = f => git(dir, "--no-replace-objects", "show", `${MAIN}:${f}`);
-  const manifest = read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
+  // (the core's own repository is told by the script it tracks, as core-path.mjs's coreItself tells it, whatever manifest stands at its root, #1842; this file imports none)
+  const manifest = read("scripts/core-path.mjs") !== null ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
   // (the core's files from main's tree, or, where a library's submodule carries the core, from the library's commit main
   // pins, in the submodule's own repository: tasks/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
