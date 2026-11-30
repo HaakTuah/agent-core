@@ -9,8 +9,8 @@
 // CLAUDE.md, or a whole file the core marks or the kit writes, and names each it leaves as the project's; a project
 // that holds the core already is taken by the sync (sync.mjs), run from the same clone; it writes through no link,
 // which could lead outside the project (floor rule 13), and refuses a folder core/ that no manifest names. It ends by
-// listing what is left: the lines the project fills in itself, and the owner's settings. It commits and pushes
-// nothing. Git, tar and Node's own modules only.
+// listing what is left: the lines the project fills in itself, and the owner's settings, and then, last, with the copy's
+// one verdict, `attached: yes` or what stands in the way (attached.mjs; #1113). It commits and pushes nothing. Git, tar and Node's own modules only.
 //
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
@@ -30,6 +30,7 @@
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
 //   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
+//   --no-verdict  ends without the copy's verdict (attached.mjs), for a test that reads the kit alone
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -96,7 +97,7 @@ export function linked(root, to) {
 export function options(argv) {
   const o = {};
   const VALUE = { "--owner": "owner", "--name": "name", "--npm": "packages", "--nuget": "nuget", "--at": "at", "--pages": "pages" };
-  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions" };
+  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--no-verdict": "noVerdict" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a in FLAG) o[FLAG[a]] = true;
@@ -282,7 +283,23 @@ function init(argv) {
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
   const out = files(o, pin, moduleNames, read);
   refuseTaken(here, out);
+  const empty = fs.readdirSync(here).every(name => name === ".git");
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
+  if (!o.noVerdict) verdict(empty);
+}
+
+// One command takes the core in, ending with the copy's one verdict (attached.mjs; #1113). A repository that held
+// nothing but git's own folder has nothing of its own to read against the core, so its reading is recorded as made
+// today (core-reading.mjs; tasks/cleaning.md, "A project is read against the core once, then for what each release
+// changes").
+function verdict(empty) {
+  const run = (script, args = []) => {
+    const at = path.join("core", "scripts", script);
+    return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { encoding: "utf8", timeout: 600000 }) : null;
+  };
+  if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) console.log("\nNothing of the project's own stood to be read against the core: its reading is recorded as made today (checks/core-reading.json).");
+  const a = run("attached.mjs");
+  console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : "\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs");
 }
 
 if (started(import.meta.url)) {
