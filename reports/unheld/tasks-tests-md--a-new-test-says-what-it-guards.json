@@ -2,5 +2,6 @@
   "rule": "tasks/tests.md: A new test says what it guards",
   "mark": "check",
   "by": "#557",
-  "why": "a test file a PR adds whose first line is no comment naming a rule's file, an issue or a bug is read exactly"
+  "why": "a test file a pull request adds whose first line names nothing is read exactly once the line has a fixed form; as worded, a rule may be named by its words alone, and whether such words name a rule is a guess, as the rule itself says",
+  "form": "\"a test file a pull request adds opens with a comment naming a rule file by its path and the rule's bold lead, an issue as `#<n>`, or both\", which a check on the pull request reads exactly, failing a first line with neither a rule file's path that stands nor `#<n>`, in part: whether the rule or issue named is the one the test guards, and whether its setup is the smallest, stay a reading; it changes what the rule asks (a path or a number, where today any words that name a rule do), so it goes to the owner (#1118, point 2)"
 }
