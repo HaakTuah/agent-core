@@ -12,6 +12,6 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   the web" and "Projects"), read on 20 November 2026.
 - *At the first level* (`tasks/ways.md`, "An orchestrator's successor is started at the first level"): a one-shot
   scheduled task that starts a new session when it fires (the cloud's `create_trigger`, with `run_once_at` and
-  `create_new_session_on_fire`), its prompt the brief, which disables itself once fired. A session started with
-  `create_session` stands one level below its starter, up to 8, as `get_session`'s `lineage` shows; one such a task
-  starts stands at the first level: read on 30 November 2026 (#1858).
+  `create_new_session_on_fire`), its prompt the brief, which disables itself once fired. `get_session`'s `lineage`
+  gives a session's depth against a limit of 8: one started with `create_session` stands one below its starter, and
+  one such a task started read depth 0 and no parent, as one the owner starts: read on 30 November 2026 (#1858).
