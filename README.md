@@ -45,6 +45,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
   module by its file's name, which stands once across the three folders. Until the second release after 16 November 2026
   a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+- **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
+  every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
+  core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
+  core's `core-changes/rules.md`, "Where a file stands says whom it is for").
 - **The roles** (`roles/`; core archive 234): one file for each role (the builder, the orchestrator, a reviewer, the
   stand-in, the auditor, the design session), read at that role's start with the shared files it names: `tasks/roles.md`, "A file
   for each role".

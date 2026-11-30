@@ -12,10 +12,13 @@ const { ok, done } = tally();
 // how a file says when it is read
 const w = text => whenOf(`# A title\n\n${text}\n\nMore, with the kind \`later\`.\n`);
 ok(opening("# T\n\n\nRead when a\nthing is done.\n\nNext.") === "Read when a thing is done." && opening("Read at once.\nMore.") === "Read at once. More." && opening("# T\n") === "", "the opening paragraph is the first after the title, its lines joined");
-ok(eq(w("Read when a screen changes (core archive 1): the kinds `screen` and `polish`. A screen is `x`."), { start: false, kinds: ["screen", "polish"], paths: [], tools: [], others: [], roles: [] }), "kinds are read after \"the kinds\", joined by commas, and, or; nothing after the paragraph, and no other word in backticks");
+ok(eq(w("Read when a screen changes (core archive 1): the kinds `screen` and `polish`. A screen is `x`."), { start: false, kinds: ["screen", "polish"], paths: [], tools: [], others: [], roles: [], core: false }), "kinds are read after \"the kinds\", joined by commas, and, or; nothing after the paragraph, and no other word in backticks");
 ok(eq(w("Read when an update is taken: the kind `update`; the paths `.github/dependabot.yml`, `.node-version` or\n`package*lock.json`.").paths, [".github/dependabot.yml", ".node-version", "package*lock.json"]) && eq(w("Read for the path `a/`.").paths, ["a/"]), "paths after \"the paths\" or \"the path\", over a line's end too");
-ok(eq(w("Read by the tool `claude` at the start of every task."), { start: true, kinds: [], paths: [], tools: ["claude"], others: [], roles: [] }) && eq(w("Read at its start by a session of every tool but `claude` and `codex`.").others, ["claude", "codex"]) && w("Read at its start by x.").start,
+ok(eq(w("Read by the tool `claude` at the start of every task."), { start: true, kinds: [], paths: [], tools: ["claude"], others: [], roles: [], core: false }) && eq(w("Read at its start by a session of every tool but `claude` and `codex`.").others, ["claude", "codex"]) && w("Read at its start by x.").start,
   "a tool, every tool but some, and \"at the start\" or \"at its start\"");
+ok(w("Read in the core by whoever builds a release: the kind `trial`.").core && !w("Read by whoever reads the core's text: the kind `trial`.").core && !w("Read when a task is in the core: the kind `trial`.").core
+  && !w("Read in the core and in every project by whoever builds a release: the kind `trial`.").core,
+  "a file read in the core alone opens \"Read in the core\", and one that names the core later in its opening is not (#692, point 2)");
 ok(eq(w("Read at its start by the role `stand-in`: a fresh session.").roles, ["stand-in"]) && w("What every reviewer judges by, read whole.") === null && whenOf("") === null && whenOf(null) === null, "a role's file names its role; a paragraph that does not begin \"Read\" says nothing");
 
 // the files a role's file names
