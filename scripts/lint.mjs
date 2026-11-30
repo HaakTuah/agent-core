@@ -5,8 +5,8 @@
 // (#534, point 10):
 // - never worse: a count above the baseline's, or a rule in a file the baseline does not list, fails, naming each
 //   finding and the mend, unless it moved with a file: a rule's counts in files the baseline does not hold it in pass
-//   where its counts fall by as much in others (a move or a split, #1755); a count below it passes, saying that the baseline stands above what is left, and `--write`
-//   lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
+//   where its counts fall by as much in others (a move or a split, #1755); a rule's total below the baseline's passes, saying that the baseline stands above what is left
+//   (#1772), and `--write` lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
 //   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
 // - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
 //   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
@@ -69,9 +69,15 @@ export function above(now, then) {
   return rises.filter(r => r.was > 0 || moved[r.rule] > (falls[r.rule] ?? 0));
 }
 
-/** How many findings `then` holds that `now` does not: the baseline's debt already paid. */
-export const paid = (now, then) => Object.entries(then).reduce((sum, [file, rules]) =>
-  sum + Object.entries(rules).reduce((s, [rule, was]) => s + Math.max(0, was - (now[file]?.[rule] ?? 0)), 0), 0);
+/** The counts of `by`'s files summed by rule: { rule: n }. */
+const totals = by => Object.values(by).reduce((t, rules) => { for (const [rule, n] of Object.entries(rules)) t[rule] = (t[rule] ?? 0) + n; return t; }, {});
+
+/** How many findings `then` holds that `now` does not: the baseline's debt already paid, counted by each rule's total, so
+ *  that findings that moved with a file are no debt (#1772). */
+export const paid = (now, then) => {
+  const left = totals(now);
+  return Object.entries(totals(then)).reduce((sum, [rule, was]) => sum + Math.max(0, was - (left[rule] ?? 0)), 0);
+};
 
 const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Object.values(b).every(rules =>
   rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));

@@ -284,7 +284,7 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
  *  a styled letter or digit too, and so does the last of an escape logged() writes (%0A, %0D, %25, in either case),
  *  since the log reads it as a line's break or a "%"; one with a letter beyond ASCII, where no letter, mark or digit of
  *  any script stands before it either, so the tail of a longer word is none. */
-const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃ፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
+const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃঃਃଃఃಃഃඃးះཿꫵ\u{11002}\u{11082}\u{11182}\u{11303}\u{114C1}\u{115BE}\u{1163E}\u{116AC}፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
 // (each letter of the word: its own in ASCII, in any case, or any character beyond ASCII but a blank or a colon, which
 // may show as it in some script, style or font)
 const LETTERS = [..."mend"].map(c => `(?:${c}|[^\\u0000-\\u007f\\s\\u2800${COLONS}])`).join("");

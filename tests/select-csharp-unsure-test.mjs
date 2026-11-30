@@ -4,7 +4,7 @@
 // formatting character may split a name, which every file reaches, every file where a global alias names a hook's
 // attribute; a namespace an SDK imports by ImplicitUsings, which every file sees; and the whole suite where a changed
 // file is C# of no project or no longer declares what it declared at the base, a change to a helper among the tests,
-// and the budget. Where MSBuild's files decide it: select-csharp-msbuild-test.mjs. The cases: select-csharp-test.mjs.
+// and the budget. Where MSBuild's files decide it: select-csharp-msbuild-test.mjs; what git holds beside the texts: select-csharp-held-test.mjs. The cases: select-csharp-test.mjs.
 // Needs the parser (node scripts/install.mjs parser). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/select-csharp-unsure-test.mjs
