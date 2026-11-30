@@ -1,0 +1,147 @@
+// Tests of the hooks that hold what must hold every time (tool-hooks.mjs; #1115), run as each tool runs them: the
+// command as the starter kit's file for Claude Code, Codex and Kiro holds it, through a shell, main's copy read from git
+// and given to node, the hook's JSON on its input. In a scratch project with a remote of its own, written as the kit
+// writes one (the core under core/, its manifest naming the quick check). Each hook fails and passes: the edit of a
+// protected file asked once, a commit holding a secret or a personal term refused, the quick check run at a stop and
+// keeping the reply going while it fails. Fake keys are built from pieces as the test runs (floor rule 8). Node's own
+// modules only.
+//
+//   node tests/tool-hooks-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+const template = f => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../setup/template/${f}`, import.meta.url)), "utf8"));
+
+// Each tool's three commands, as its file in the kit holds them.
+const claude = template("claude-settings.json.tmpl").hooks, codex = template("codex-hooks.json.tmpl").hooks;
+const kiro = template("kiro-hook.json.tmpl").hooks;
+const kiroOf = w => kiro.find(h => h.action.command.endsWith(`-e "$f" ${w}'`));
+const TOOLS = {
+  "Claude Code": { edit: claude.PreToolUse[1], commit: claude.PreToolUse[2], stop: claude.Stop[0].hooks[2], editTool: "Edit", shell: "Bash" },
+  Codex: { edit: codex.PreToolUse[0], commit: codex.PreToolUse[1], stop: codex.Stop[0].hooks[1], editTool: "apply_patch", shell: "Bash" },
+  Kiro: { edit: kiroOf("edit"), commit: kiroOf("commit"), stop: kiroOf("stop"), editTool: "fs_write", shell: "execute_bash" },
+};
+const commandOf = h => h.hooks?.[0]?.command ?? h.command ?? h.action.command;
+// (each matcher matches its tool's own name for the call)
+ok(new RegExp(`^(?:${TOOLS["Claude Code"].edit.matcher})$`).test("Write") && new RegExp(TOOLS.Codex.edit.matcher).test("apply_patch") && new RegExp(TOOLS.Kiro.edit.matcher).test("fs_write")
+  && new RegExp(TOOLS.Kiro.commit.matcher).test("execute_bash") && TOOLS.Codex.commit.matcher === "Bash", "each tool's hook before an edit and before a command matches that tool's own names");
+
+const tmp = scratchDir("tool-hooks-test-");
+const remote = path.join(tmp, "remote.git"), home = path.join(tmp, "home");
+const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)|CLAUDE_PROJECT_DIR)$/i.test(name)));
+const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_HOME: home, TMPDIR: path.join(tmp, "marks") };
+fs.mkdirSync(env.TMPDIR);
+const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+// A project as the kit writes one: the hooks' script under core/, its manifest's row naming the quick check, which
+// passes while the file quick.txt says "pass"; the tool's own marker file, which the Codex and Kiro commands look for.
+function project(name) {
+  const dir = path.join(tmp, name);
+  fs.mkdirSync(path.join(dir, "core", "scripts"), { recursive: true });
+  fs.copyFileSync(fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), path.join(dir, "core", "scripts", "tool-hooks.mjs"));
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), "# Core manifest\n\nCore: HaakTuah/agent-core at 0000000000000000000000000000000000000000, copied whole under core/\n\n| Slot | Fill |\n| --- | --- |\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
+  for (const f of [".codex/hooks.json", ".kiro/hooks/work-saved.json"]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), "{}\n"); }
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Rules\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 1;\n");
+  git(tmp, "init", "-q", "--bare", "-b", "main", `${remote}-${name}`);
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "the project");
+  git(dir, "remote", "add", "origin", `${remote}-${name}`);
+  git(dir, "push", "-q", "-u", "origin", "main");
+  return dir;
+}
+
+let session = 0;
+for (const [tool, t] of Object.entries(TOOLS)) {
+  const dir = project(tool.replace(/ /g, "-").toLowerCase());
+  const run = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", env: tool === "Claude Code" ? { ...env, CLAUDE_PROJECT_DIR: dir } : env });
+  const id = `s${++session}`;
+  const editOf = file => t.editTool === "apply_patch" ? { command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` } : t.editTool === "fs_write" ? { path: path.join(dir, file) } : { file_path: path.join(dir, file) };
+  const edit = file => run(t.edit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: editOf(file) });
+  const stop = (active = false) => run(t.stop, { session_id: id, cwd: dir, hook_event_name: "Stop", stop_hook_active: active });
+
+  // the stop: nothing edited in the session, nothing run, even where the check would fail
+  fs.writeFileSync(path.join(dir, "quick.txt"), "fail\n");
+  let r = stop();
+  ok(r.status === 0 && !r.stderr, `${tool}: at a stop with no edit of the session's, the quick check is not run`, `${r.status} ${r.stderr}`);
+  // the edit guard: an ordinary file goes through; a protected one is asked once, then goes through
+  r = edit("app.js");
+  ok(r.status === 0 && !r.stderr, `${tool}: an edit of a file no rule protects goes through`, `${r.status} ${r.stderr}`);
+  r = edit("AGENTS.md");
+  ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.stderr) && /make the same edit again/.test(r.stderr), `${tool}: the first edit of a protected file is refused, saying why and how to go on`, `${r.status} ${r.stderr}`);
+  r = edit("AGENTS.md");
+  ok(r.status === 0, `${tool}: the same edit made again goes through`, `${r.status} ${r.stderr}`);
+  r = edit(".github/workflows/x.yml");
+  ok(r.status === 2 && /\.github\/workflows\/x\.yml/.test(r.stderr), `${tool}: another protected file is asked on its own`, `${r.status} ${r.stderr}`);
+  // the stop, now that the session edited: a failing check keeps the reply going, once for the same work
+  r = stop();
+  ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.stderr) && /the quick check failed/.test(r.stderr), `${tool}: a failing quick check keeps the reply going, its output given`, `${r.status} ${r.stderr}`);
+  r = stop(true);
+  ok(r.status === 0, `${tool}: ending again with nothing changed goes through`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 2;\n");
+  r = stop(true);
+  ok(r.status === 2, `${tool}: changed work that still fails keeps it going again`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "quick.txt"), "pass\n");
+  r = stop(true);
+  ok(r.status === 0 && !r.stderr, `${tool}: once it passes, the reply ends`, `${r.status} ${r.stderr}`);
+  // (the branch cannot change the command: main's manifest is read, never the working tree's)
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), "| *quick check* | `touch BRANCH-RAN; exit 1` |\n");
+  fs.writeFileSync(path.join(dir, "app.js"), "export const a = 3;\n");
+  r = stop();
+  ok(r.status === 0 && !fs.existsSync(path.join(dir, "BRANCH-RAN")), `${tool}: the quick check is main's, never the branch's`, `${r.status} ${r.stderr}`);
+  git(dir, "checkout", "-q", "--", "core-manifest.md");
+
+  // the commit scan
+  const commit = (command, input = {}) => run(t.commit, { session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command, ...input } });
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join("");
+  fs.writeFileSync(path.join(dir, "config.js"), `export const token = "${key}";\n`);
+  git(dir, "add", "config.js");
+  r = commit("git status");
+  ok(r.status === 0, `${tool}: a command that commits nothing is not read`, `${r.status} ${r.stderr}`);
+  r = commit("git add -A && git commit -m 'the config'");
+  ok(r.status === 2 && /config\.js:1 holds a GitHub token/.test(r.stderr) && !r.stderr.includes(key), `${tool}: a commit adding a secret is refused, naming the file and line, never the secret`, `${r.status} ${r.stderr}`);
+  fs.writeFileSync(path.join(dir, "config.js"), "export const token = process.env.TOKEN;\n");
+  git(dir, "add", "config.js");
+  r = commit("git -c core.quotepath=off commit -m 'the config'");
+  ok(r.status === 0, `${tool}: the same commit without it goes through`, `${r.status} ${r.stderr}`);
+  const term = ["Zeb", "ulon"].join("");
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n`);
+  fs.writeFileSync(path.join(dir, "notes.md"), `# Notes\n\nWritten for ${term.toLowerCase()}.\n`);
+  r = commit("git commit -am 'notes'");
+  ok(r.status === 0, `${tool}: a file git does not track yet is not read, even by a commit of all`, `${r.status} ${r.stderr}`);
+  git(dir, "add", "notes.md");
+  r = commit("git commit -m 'notes'");
+  ok(r.status === 2 && /notes\.md:3 holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: a personal term from the owner's file is refused, never named`, `${r.status} ${r.stderr}`);
+  r = commit(`git commit -m 'for ${term}'`);
+  ok(r.status === 2 && /the command itself/.test(r.stderr), `${tool}: and so is one in the command's message`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "notes.md");
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+}
+
+// The parts, read alone.
+ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
+  "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
+ok(protectedPath("lib/core/x.md", "Core: HaakTuah/agent-core, carried by lib/ under lib/core/\n") && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null),
+  "the copy where the manifest names it, and the floor in the core itself");
+ok(JSON.stringify(editedPaths({ tool_input: { command: "*** Begin Patch\n*** Add File: a.md\n*** Update File: b.md\n*** Move to: c.md\n*** Delete File: d.md\n" } })) === '["a.md","b.md","c.md","d.md"]', "each file a patch touches is read");
+ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm run quick || true" && quickOf(null, "the *quick check*: `node a.mjs && node b.mjs`; the") === "node a.mjs && node b.mjs"
+  && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
+ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
+  "the terms read as the secret is; a key's published form found");
+
+// The tool table names each hook for each tool.
+const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
+ok(/^\| The hooks before an edit of a protected file, before a commit and at a stop[^|\n]* \| carried: [^|]*tool-hooks\.mjs[^|]* \| carried: `setup\/template\/codex-hooks\.json\.tmpl` \| carried: `setup\/template\/kiro-hook\.json\.tmpl` \|/mu.test(table), "the tool table carries the hooks for Claude Code, Codex and Kiro");
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`${failed ? "FAIL" : "ok  "} ${count - failed} of ${count} assertions on the hooks that hold what must hold every time`);
+if (failed) process.exit(1);
