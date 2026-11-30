@@ -93,9 +93,9 @@ export const firstLink = at => {
   return null;
 };
 
-/** Text with every control character, line separator, format character and Hangul filler shown as "?": on one line,
- *  holding no character that shows as nothing, and, where it changes nothing, text that held none. */
-export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029\p{Cf}\u115F\u1160\u3164\uFFA0]/gu, "?");
+/** Text with every control character and line separator shown as "?": on one line, and, where it changes nothing,
+ *  text that held none. */
+export const oneLine = text => String(text).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/gu, "?");
 
 /** Text for a line of a step's log, read there as text alone (#1348): on one line (oneLine), each "::" and "##[" a
  *  workflow command opens broken as ": :" and "# #[", also with only characters beyond ASCII between their marks. */
@@ -269,50 +269,74 @@ check's script, found by its words before the address: ${CUT_SAID}` : cut);
 };
 /** Text that holds no mend's marker: each word "mend" in any case that a colon follows, spaced or not (":", or one
  *  that reads as it), written with the word in quotes ('"Mend": '), so a failure's line that shows it holds one mend,
- *  the check's own (mend.mjs). Each letter, digit, "_" or colon is read as the ASCII one its compatibility form is
- *  (a fullwidth or styled "Ｍ" as "M"), the text itself shown as written (markers()). A word of its own where no ASCII letter, digit or "_" stands before it ("amend:" is
- *  none), nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other letter beyond
- *  ASCII before it counts as none, since some show as blank (a Hangul filler), and so does the last of an escape
- *  logged() writes (%0A, %0D, %25, in either case), since the log reads it as a line's break or a "%". */
-const WORD_START = "(?<![A-Za-z0-9_](?<!%0[AD]|%25))";
-const MARKER_LIKE = new RegExp(`${WORD_START}mend\\s*[:\\uFF1A\\uFE13\\uFE55\\u2236\\uA789\\u02D0\\u02F8\\u0589\\u05C3\\u16EC\\u1804\\u205A\\u2982\\u2D42\\uA4FD\\uFE30]`, "giu");
+ *  the check's own (mend.mjs). The word is read as it shows (markers()): a letter written fullwidth, styled or in
+ *  another script that reads as one of its own, and a character that shows as nothing, read so, the text itself shown
+ *  as written. A word of its own where no ASCII letter, digit or "_" stands before it as written ("amend:" is none),
+ *  nor the two letters that case folding reads as ASCII ones, "ſ" and the Kelvin sign: any other character beyond
+ *  ASCII before it counts as none, a styled letter or digit too, and some show as blank (a Hangul filler); and so does
+ *  the last of an escape logged() writes (%0A, %0D, %25, in either case), since the log reads it as a line's break or
+ *  a "%". */
+const COLONS = ":：︓﹕∶꞉ː˸։׃܃܄ःઃ፡᛬᠃᠄᠉⁚⦂ⵂꓽ︰";
+const MARKER_LIKE = new RegExp(`mend[\\s\\u2800]*[${COLONS}]`, "giu");
 /** The word "mend" ending a text, which a colon the check writes after it would make a marker (asShown, mend.mjs). */
-const MARKER_AT_END = new RegExp(`${WORD_START}mend\\s*$`, "iu");
-// (the text read a code point at a time, each whose compatibility form is one ASCII letter, digit, "_" or colon read as
-// that one, and where each unit of that reading stands in the text: `at`, one longer than the reading, its last the
-// text's length)
-const ASCII_FORM = /^[A-Za-z0-9_:]$/u;
+const MARKER_AT_END = new RegExp(`mend[\\s\\u2800]*$`, "iu");
+const ENDS_WORD = /[A-Za-z0-9_]$/iu, ESCAPE_ENDS = /(?:%0[AD]|%25)$/iu;
+const wordStarts = (text, at) => {
+  const before = text.slice(Math.max(0, at - 3), at);
+  return !ENDS_WORD.test(before) || ESCAPE_ENDS.test(before);
+};
+// (letters of other scripts that show as one of the word's own; the compatibility form reads fullwidth and styled ones)
+const LOOKALIKE = new Map([..."МΜᎷꓟ"].map(c => [c, "M"]).concat([..."ЕΕᎬꓰ"].map(c => [c, "E"]),
+  [..."е"].map(c => [c, "e"]), [..."Νꓠ"].map(c => [c, "N"]), [..."ո"].map(c => [c, "n"]),
+  [..."Ꭰꓓ"].map(c => [c, "D"]), [..."ԁᑯ"].map(c => [c, "d"])));
+const OWN_FORM = /^[mendMEND:]$/u, SHOWS_AS_NOTHING = /^\p{Default_Ignorable_Code_Point}$/u;
+// (the text as the word reads when shown: each character whose compatibility form, or look, is a letter of "mend" or a
+// colon read as that one, each that shows as nothing left out, and where each unit of that reading stands in the
+// text, `at`, one longer than the reading, its last the text's length)
 function shadow(text) {
   if (!/[^\u0000-\u007f]/u.test(text)) return { read: text, at: null };
   let read = "", i = 0;
   const at = [];
   for (const c of text) {
-    const form = c.normalize("NFKC");
-    if (ASCII_FORM.test(form)) { read += form; at.push(i); }
+    const form = LOOKALIKE.get(c) ?? c.normalize("NFKC");
+    if (SHOWS_AS_NOTHING.test(c)) { /* shows as nothing: read as no character */ }
+    else if (OWN_FORM.test(form)) { read += form; at.push(i); }
     else for (let k = 0; k < c.length; k++) { read += c[k]; at.push(i + k); }
     i += c.length;
   }
   at.push(i);
   return { read, at };
 }
-/** Where the text holds a mend's marker as MARKER_LIKE reads it, each a [start, end, word's end] of the text as
- *  written, its letters read as the ASCII ones their compatibility forms are (a fullwidth or styled "Mend:" counts). */
-export function markers(text, pattern = MARKER_LIKE) {
-  const said = String(text), { read, at } = shadow(said), where = n => (at ? at[n] : n);
+/** Where the text, read from `from`, holds a mend's marker as it reads when shown, each a [start, end, word's end] of
+ *  the text as written, whose start begins a word there. */
+export function markers(text, pattern = MARKER_LIKE, from = 0) {
+  const said = String(text), { read, at } = shadow(said.slice(from)), where = n => from + (at ? at[n] : n);
   return [...read.matchAll(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`))]
-    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4)]);
+    .map(m => [where(m.index), where(m.index + m[0].length), where(m.index + 4)])
+    .filter(([start]) => wordStarts(said, start));
 }
-const quoteAt = (text, pattern) => {
+const quoteAt = (text, found) => {
   let out = "", from = 0;
-  for (const [start, end, word] of markers(text, pattern)) {
+  for (const [start, end, word] of found) {
     out += `${text.slice(from, start)}"${text.slice(start, word)}"${text.slice(word, end)}`;
     from = end;
   }
   return out + text.slice(from);
 };
-export const unmarked = text => quoteAt(String(text), MARKER_LIKE);
-/** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next. */
-export const unmarkedEnd = text => quoteAt(unmarked(text), MARKER_AT_END);
+export const unmarked = text => quoteAt(String(text), markers(text));
+/** unmarked(), with a "mend" that ends the text quoted too, for a text shown where the check may write a colon next:
+ *  read from its last four characters that show, before the blanks that end it. */
+export const unmarkedEnd = text => {
+  const said = unmarked(text);
+  let from = said.length, seen = 0;
+  while (from > 0 && seen < 4) {
+    const pair = from > 1 && /[\uDC00-\uDFFF]/u.test(said[from - 1]) && /[\uD800-\uDBFF]/u.test(said[from - 2]);
+    const c = said.slice(from - (pair ? 2 : 1), from);
+    if (!SHOWS_AS_NOTHING.test(c) && (seen > 0 || !/^[\s⠀]$/u.test(c))) seen += 1;
+    from -= c.length;
+  }
+  return quoteAt(said, markers(said, MARKER_AT_END, from));
+};
 /** A message printed inside a failure's line of the caller's, as its cause ("<what failed> (<the cause>). Mend: <the
  *  caller's mend>"): cut as loggedAlone cuts it, saying in words, never in a mend, where the cut took the message's own
  *  mend, and each marker in it written as unmarked() writes it, so the line holds one mend, the caller's. */

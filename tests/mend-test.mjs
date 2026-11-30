@@ -64,18 +64,24 @@ ok(failures("FAILED to read\n  FAIL indented\nFAIL: a. Mend: do it now.\r\nFAIL\
     "a marker after a line's break or a \"%\", which the log writes as %0A, %0D or %25, is still one: shown quoted, and counted", broken.map(asShown).join(" | "));
   ok(mendOf(`FAIL: ${asShown("tools/mend")}: is not listed. Mend: ${own}`) === own && mendOf(`FAIL: ${asShown("/work/Mend ")}: x. Mend: ${own}`) === own && asShown("tools/amend") === "tools/amend",
     "a shown value that ends in the word \"mend\" is quoted, so the check's own colon after it makes no marker", asShown("tools/mend"));
-  const disguised = ["\uFF2D\uFF45\uFF4E\uFF44\uFF1A", "Me\u200Bnd:", "Mend\u2060:", "Me\u00ADnd:", "Mend\u02D0", "Mend\uA4FD", "\u{1D40C}end:", "\u3164Mend:"].map(m => `x ${m} ${planted}`);
-  ok(disguised.slice(1).filter(t => !t.includes("\u{1D40C}")).every(t => !/mend\s*[:\u02D0\uA4FD]/iu.test(asShown(t)) && !/[\u200B\u2060\u00AD\u3164]/u.test(asShown(t))),
-    "a marker with a character that shows as nothing in or after it, or a colon that reads as one, is shown as no marker", disguised.map(asShown).join(" | "));
-  ok(disguised.slice(0, 1).concat(disguised.slice(4, 7)).every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
-    "such a marker in a failure's line is counted, so the check's own mend cannot be told from it");
-  ok(["%0Bmend: x", "%20mend: x", "\u017Fmend: x", "\u212Amend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
+  const disguised = ["Ｍｅｎｄ：", "Me​nd:", "Mend⁠:", "Me­nd:", "Mendː", "Mendꓽ", "\u{1D40C}end:", "ㅤMend:",
+    "Me͏nd:", "Mend️:", "Me\u{E0100}nd:", "Mend᠋:", "Me឴nd:", "Mend⠀:", "Mend܃", "Mend܄", "Mendः", "Mendઃ", "Mend᠃", "Mend᠉", "Mend፡",
+    "Меnԁ:", "ΜΕΝᎠ:", "ꓟꓰꓠꓓ:", "ᎷᎬոᑯ:"].map(m => `x ${m} ${planted}`);
+  ok(disguised.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own),
+    "a marker with a character that shows as nothing in or after it, a colon that reads as one, or letters of another script that read as its own, is shown as no marker", disguised.map(asShown).join(" | "));
+  ok(disguised.every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === null),
+    "such a marker in a failure's line is counted, so the check's own mend cannot be told from it", disguised.filter(t => mendOf(`FAIL: ${t}. Mend: ${own}`) !== null).join(" | "));
+  ok(["%0Bmend: x", "%20mend: x", "ſmend: x", "Kmend: x"].every(t => mendOf(`FAIL: ${t}. Mend: ${own}`) === own),
     "only the last of an escape logged() writes starts a word: after another escape, or a letter that case folding reads as ASCII, \"mend:\" is none");
   const styled = ["Ｍｅｎｄ：", "\u{1D40C}end:", "M\u{1D41E}\u{1D427}d︓", "ⓜend:"].map(m => `ﬁ ① x ${m} ${planted} Ⅷ`);
   ok(styled.every(t => mendOf(`FAIL: ${asShown(t)}. Mend: ${own}`) === own && /^ﬁ ① x "/u.test(asShown(t)) && asShown(t).endsWith(` ${planted} Ⅷ`)),
     "a marker written in fullwidth or styled letters is quoted where it is shown, the rest of the text shown as written", styled.map(asShown).join(" | "));
-  ok(mendOf(`FAIL: ａmend: x. Mend: ${own}`) === own && asShown("ａmend: x") === "ａmend: x" && asShown("tools/ｍｅｎｄ") === 'tools/"ｍｅｎｄ"',
-    "a fullwidth letter before the word reads as the letter it stands for, and one that ends a shown value is quoted", asShown("tools/ｍｅｎｄ"));
+  const styledBefore = ["①", "²", "ⓐ", "ᵃ", "ª", "Ⅰ", "\u{1D41A}", "ａ", "ⓜ"].map(c => `${c}Mend: ${planted}`);
+  ok(styledBefore.every(t => !asShown(t).includes("Mend:") && mendOf(`FAIL: ${t}. Mend: ${own}`) === null) && asShown("tools/ｍｅｎｄ") === 'tools/"ｍｅｎｄ"',
+    "a word starts after any character beyond ASCII as it is written, a styled letter or digit too, so a marker after one is shown quoted and counted; one that ends a shown value is quoted", styledBefore.map(asShown).join(" | "));
+  const hidden = `tools/M${"​".repeat(100)}e${"⁠".repeat(100)}nd${"️".repeat(100)} ⠀`;
+  ok(mendOf(`FAIL: ${asShown(hidden)}: is not listed. Mend: ${own}`) === own && asShown(hidden).startsWith('tools/"M'),
+    "a shown value that ends in the word, with characters that show as nothing in it and blanks after it, is quoted however many there are");
   const shownOwn = `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. Mend: ${own}`;
   ok(asNote(shownOwn) === `the hook ${asShown(`x. Mend: ${planted}`)} is not listed. To mend: ${own}` && asNote("no mend at all") === "no mend at all",
     "asNote() says a failure as a note by its own marker alone, the last, the project's text it shows kept as asShown wrote it", asNote(shownOwn));

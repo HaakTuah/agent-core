@@ -93,7 +93,7 @@ ok(!/[\r\n\u2028\u0007]/u.test(logged(name)) && logged(name).startsWith("a%25b%0
 }
 
 ok(oneLine("100%Coverage/App.csproj") === "100%Coverage/App.csproj" && oneLine("a\nb\u2028c") === "a?b?c", "a name with no control character is shown as it stands, \"%\" and all; one with them, on one line");
-ok(oneLine("a\u200Bb\u2060c\u00ADd\uFEFFe\u3164f\u115Fg") === "a?b?c?d?e?f?g", "a character that shows as nothing, a format character or a Hangul filler, is shown as \"?\"", oneLine("a\u200Bb\u3164c"));
+ok(oneLine("می‌شود.csproj") === "می‌شود.csproj" && oneLine("a‍b﻿c") === "a‍b﻿c", "a format character, a zero-width non-joiner of Persian spelling among them, breaks no line, so it is kept as written");
 
 let deep = 1;
 for (let i = 0; i < 20000; i++) deep = [deep];
