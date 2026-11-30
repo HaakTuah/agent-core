@@ -11,6 +11,7 @@
 //   node scripts/evidence.mjs --check [<page>]            fails, with its mend, a line PAGE (or <page>) may not hold
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { ROOT } from "./rules.mjs";
 import { started } from "./started.mjs";
@@ -36,20 +37,29 @@ export const INTRO = [
 export const MEASURES = [
   { title: "The staged cases, by agent tool", script: "staged-rates.mjs", args: () => [] },
   { title: "What the reviews found, the rounds they took and the bugs that reached main", script: "review-record.mjs", args: month => ["--since", `${before(month)}-01`],
-    pick: lines => { let named = false; return lines.filter(l => { if (!l.startsWith("- ")) named = /^Found twice\b/u.test(l); return !(named && l.startsWith("- ")); }); },
-    note: "The rules the findings named twice, each with its pull requests, are left out here; the script lists them." },
+    pick: lines => { let named = false; return lines.filter(l => { if (!l.startsWith("- ")) named = /^(Found|Named) twice\b/u.test(l); return !(named && l.startsWith("- ")); }); },
+    note: "The rules the findings named twice, and the names they gave that no rule stands under, each with its pull requests, are left out here; the script lists them." },
   { title: "What a merged pull request cost", script: "core-cost.mjs", args: month => ["--since", `${before(month)}-01`, "--cost"] },
   { title: "The effect of each rule pruned", script: "pruning.mjs", args: () => ["--effect"] },
-  { title: "The trials of how the builders are run", script: "builder-trial.mjs", args: () => [],
+  { title: "The first trial of how the builders are run: Sonnet beside Opus", script: "builder-trial.mjs", args: () => [] },
+  { title: "The second trial: Sonnet at medium effort beside high", script: "builder-trial.mjs", args: () => ["--effort", "--since", "2026-11-20"],
     note: "The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them." },
 ];
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u;
 const from = (m, args) => `From \`node scripts/${m.script}${args.length ? ` ${args.join(" ")}` : ""}\`, run on `;
 
+// A line of a script's output as the public page may hold it (floor rules 1 and 11): a path on the machine that ran it
+// (this clone's, the home folder's, the system's temporary folder, or any other absolute one) given as "<a path>",
+// so a failure's message names no folder of whoever ran it; a stack's frame is left out whole by `section`.
+const HIDDEN = [ROOT, os.homedir(), os.tmpdir()].filter(p => p && p.length > 1).sort((a, b) => b.length - a.length);
+export const scrub = line => HIDDEN.reduce((l, p) => l.split(p).join("<a path>"),
+  line.replace(/(^|[\s("'`=:])(?:[A-Za-z]:[\\/]|\/(?:home|Users|root|tmp|var|private|opt|mnt|workspace|github)\b)[^\s)"'`]*/gu, "$1<a path>"));
+const FRAME = /^\s+at\s/u;
+
 // One section's lines: `out` what its script printed (its failure's lines where it failed), `day` the day it ran.
 export function section(m, args, out, day) {
-  const all = String(out).replace(/\r\n/gu, "\n").split("\n").map(l => l.replace(/\s+$/u, "").replaceAll("````", "'''"));
+  const all = String(out).replace(/\r\n/gu, "\n").split("\n").filter(l => !FRAME.test(l)).map(l => scrub(l.replace(/\s+$/u, "")).replaceAll("````", "'''"));
   const kept = (m.pick ? m.pick(all) : all).map(l => (l.length > WIDE ? `${l.slice(0, WIDE)}… (cut: run the command to read it whole)` : l));
   while (kept.length && !kept.at(-1)) kept.pop();
   while (kept.length && !kept[0]) kept.shift();
