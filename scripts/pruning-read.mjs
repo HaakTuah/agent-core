@@ -125,7 +125,7 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
   const { findings, inline } = await findingsOf(span), { direct, corrections } = await outcomesOf(span), { fired, ran } = runsRead({ ...span, known }), cited = await citedOf({ ...span, all });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${from}`, gh);
-  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, span), weak: cost.weakOf(inline, { from, to, steps, known }) });
+  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known }), weak: cost.weakOf(inline, { from, to, steps, known }) });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
     "check fires": key => stepsOfRule(key).reduce((sum, x) => sum + (fired[x] ?? 0), 0),

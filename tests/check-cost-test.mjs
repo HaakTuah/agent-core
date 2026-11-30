@@ -17,7 +17,9 @@ ok(same(wronglyIn(`It stopped me.\nFired wrongly: ${A}\nFired wrongly: ${A}  \nf
 const bug = (login, at, body, pr) => ({ user: { login }, created_at: at, body, ...(pr ? { pull_request: {} } : {}) });
 const issues = [bug("own", "2026-11-02T00:00:00Z", `Fired wrongly: ${A}`), bug("own", "2026-11-03T00:00:00Z", `Fired wrongly: ${A}\nFired wrongly: ${B}`),
   bug("someone", "2026-11-03T00:00:00Z", `Fired wrongly: ${A}`), bug("own", "2026-09-30T00:00:00Z", `Fired wrongly: ${B}`), bug("own", "2026-11-04T00:00:00Z", `Fired wrongly: ${B}`, true)];
-ok(same(wronglyOf(issues, span), { [A]: 2, [B]: 1 }), "only the owner's account's bugs filed in the span count; another account's, an older one and a pull request do not", JSON.stringify(wronglyOf(issues, span)));
+issues.push(bug("Own", "2026-11-05T00:00:00Z", `Fired wrongly: ${B}\nFired wrongly: ${W}#Not a step`));
+const wrong = wronglyOf(issues, { ...span, known: new Set([A, B]) });
+ok(same(wrong, { [A]: 2, [B]: 2 }), "only the owner's account's bugs filed in the span count, its login in any case; another account's, an older one, a pull request and a step not known do not", JSON.stringify(wrong));
 
 // ---- the security finds on a check's files ----
 const steps = { [W]: [{ name: "A", run: "node scripts/a.mjs && node tests/a-test.mjs" }, { name: "B", run: "echo hi" }] };

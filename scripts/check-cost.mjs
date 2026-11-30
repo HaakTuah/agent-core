@@ -18,13 +18,14 @@ const FIRED_WRONGLY = /^Fired wrongly: (.+?)\s*$/gmu;
 export const wronglyIn = body => [...new Set([...String(body ?? "").matchAll(FIRED_WRONGLY)].map(m => m[1]))];
 
 // The bugs that say a check fired wrongly, from `issues` (GitHub's, labelled `bug`): those the owner's account filed
-// from `from` to `to`, counted by step: { step: count }.
-export function wronglyOf(issues, { from, to, owner }) {
-  const out = {}, a = Date.parse(from), b = Date.parse(to);
+// from `from` to `to`, counted by step: { step: count }, only the steps of `known` (the core's own), so that no name a
+// bug's text gives reaches the record.
+export function wronglyOf(issues, { from, to, owner, known }) {
+  const out = {}, a = Date.parse(from), b = Date.parse(to), own = String(owner ?? "").toLowerCase();
   for (const i of issues) {
     const at = Date.parse(i.created_at);
-    if (i.pull_request || i.user?.login !== owner || !(at >= a && at < b)) continue;
-    for (const step of wronglyIn(i.body)) out[step] = (out[step] ?? 0) + 1;
+    if (i.pull_request || !own || String(i.user?.login ?? "").toLowerCase() !== own || !(at >= a && at < b)) continue;
+    for (const step of wronglyIn(i.body).filter(x => known.has(x))) out[step] = (out[step] ?? 0) + 1;
   }
   return out;
 }
