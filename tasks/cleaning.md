@@ -55,7 +55,7 @@ code is held to: `tasks/code-shape.md`.
   starts that reader, writes its answers as a report in the *audits*, named by its day, beside the
   last one's, and records the audit in the baseline (`core/scripts/dose.mjs --audited`), in one pull request.
   - **The brief:** it answers for the project's owner and for the cleaning lane: where the code resists change, what to clean up first, and what no check sees.
-  - **Ten questions, the same at every audit,** on this scale: 0, nothing found; 1, found, and it costs no work
+  - **Thirteen questions, the same at every audit,** on this scale: 0, nothing found; 1, found, and it costs no work
     yet; 2, it costs work today; 3, it stops a lane or makes work merge one change after another.
     1. Can what each system offers be said in a sentence, and do the others use only that?
     2. How many systems would each of the next three entries of the queue touch?
@@ -74,6 +74,13 @@ code is held to: `tasks/code-shape.md`.
        the dose, and a move among them is built in steps or capped and passes the same gates, as `tasks/moves.md`
        says of any move (#534). In the core's own repository the inventory (`INVENTORY.md`) is that answer, and the
        reader names only what it lacks.
+    11. Which systems run as a process or a service of their own, and does each one's choice record name the need
+       that forced it (`tasks/code-shape.md`, "One program by default"; #310)?
+    12. Can someone who knows the language and not the project follow a sample of files, one from each system, without
+       the session that wrote them? Each place the reader, reading as a newcomer, loses the thread is a finding, by its
+       file and line ("Code is written for a person to read").
+    13. Which interfaces, layers or generics have a single use outside a declared boundary, and which behaviours are
+       spread over a chain of classes ("No layer without a second use", "Calls go one way through a hierarchy")?
   - **In the core's own repository** the reader is also given what `scripts/read-total.mjs --candidates` prints: the
     files several kinds of task open, most read first. It says of each whether a part is all most of its readers need,
     as "A cut or a join lowers the total read" asks.

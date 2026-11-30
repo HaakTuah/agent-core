@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/code-shape.md: One program by default",
+  "holder": "audit",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: robust"
+}

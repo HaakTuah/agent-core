@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/code-shape.md: A boundary that crosses a repository or a process has a contract",
+  "behind": [
+    "#310"
+  ],
+  "number": "correction: does not work; outcome: robust"
+}
