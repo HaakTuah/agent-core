@@ -8,8 +8,9 @@
 //     as they stand, each with the values the host would give it (EXPRESSIONS) and the description read from the file;
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
 //     said so;
-//   - in a project, its copy's checks.mjs, with the parts copies (the reading-size check among them) and description,
-//     as its own job runs them.
+//   - in a project, its copy's checks.mjs, the parts copies (the reading-size check among them) and description, each
+//     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
+//     checks, which install or restore the change's packages.
 // It runs the branch's own steps with the session's environment, so it is for the builder's own branch, never another's.
 // Only committed work is read: what is not committed is said, never read. The worktree and its merge go once it ends;
 // the merge's author is a name of this script's, no one's. Git and Node's own modules, and the YAML reader.
@@ -22,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { MANIFEST, corePath } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -53,7 +55,7 @@ export function stepsOf(top, values) {
   const out = [];
   for (const [file, job] of JOBS) {
     let steps;
-    try { steps = parseYaml(fs.readFileSync(path.join(top, file), "utf8")).jobs[job].steps; } catch (e) { throw new Error(`${file}'s job ${job} could not be read (${e.message}). ${MEND}run this from the core's own repository, its workflows as the default branch holds them.`); }
+    try { steps = parseYaml(readOwn(path.join(top, file), { root: top })).jobs[job].steps; } catch (e) { throw new Error(`${file}'s job ${job} could not be read (${e.message}). ${MEND}run this from the core's own repository, its workflows as the default branch holds them.`); }
     for (const s of steps) {
       if (typeof s.run !== "string") continue;
       const name = `${file.slice(file.lastIndexOf("/") + 1)}: ${s.name ?? s.run.split("\n")[0]}`;
@@ -87,7 +89,7 @@ function given(args) {
   const file = args.find((a, i) => !a.startsWith("--") && !FLAGS.includes(args[i - 1]));
   if (!file || args.some(a => a.startsWith("--") && !FLAGS.includes(a)) || FLAGS.some(f => args.includes(f) && !at(f))) fail("this script takes a file that holds the description, and at most --base <rev> and --created <time>.", "run node core/scripts/before-ready.mjs <a file that holds the description> [--base <rev>] [--created <the pull request's opening, ISO>].");
   let body;
-  try { body = fs.readFileSync(file, "utf8"); } catch { fail(`${file} cannot be read.`, "write the description you are about to give the pull request into a file, and give its path."); }
+  try { body = readOwn(file, { root: path.dirname(file) }); } catch { fail(`${file} cannot be read.`, "write the description you are about to give the pull request into a file, and give its path."); }
   const created = at("--created") ?? new Date().toISOString();
   if (Number.isNaN(Date.parse(created))) fail(`--created ${created} is no time.`, "give the pull request's opening as GitHub gives it, such as 2026-11-28T09:00:00Z, or leave it out for now.");
   return { body, created, baseName: at("--base") };
@@ -112,7 +114,7 @@ function checks({ tree, scratch, project, body, env }) {
   if (project) {
     const text = path.join(scratch, "description.md");
     fs.writeFileSync(text, body);
-    run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--description", text, "--base", "HEAD^1"]);
+    run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
     return failed;
   }
   let steps;

@@ -32,6 +32,7 @@ import { DEPENDABOT } from "./security-review.mjs";
 import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
 import { started } from "./started.mjs";
 import { parseBounded, unmarked } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -150,7 +151,7 @@ function fetchRights(call) {
 export function writeRights(call, folder, say) {
   const file = path.join(folder, "rights.json");
   const got = fetchRights(call);
-  const stands = fs.existsSync(file) && !parseBounded(fs.readFileSync(file, "utf8")).unread;
+  const stands = fs.existsSync(file) && !parseBounded(readOwn(file, { root: folder })).unread;
   if (got.unread && stands) return say(`The host's rights could not be read (${got.unread}): the recording that stands is kept.`);
   const as = standIns();
   const rights = got.unread ? { unread: got.unread } : { pushList: got.pushList.map((entry) => ({ ...entry, login: as(entry.login) })), answers: got.answers.map((answer) => rightOf(answer, as)) };

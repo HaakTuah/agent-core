@@ -4,8 +4,9 @@
 // pruning-read.mjs, dose.mjs, fixes.mjs) ask this one place, say it could not count, and give its mend. A reader
 // changes nothing, so the clone is never deepened here. git and Node's own modules.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -23,7 +24,7 @@ export const isShallow = (root = ".") => git(["rev-parse", "--is-shallow-reposit
 export function shallowGap(since = null, root = ".", reaches = `--since ${since}`) {
   if (!isShallow(root)) return null;
   const file = path.resolve(root, git(["rev-parse", "--git-path", "shallow"], root).trim());
-  const days = (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [])
+  const days = (existsSync(file) ? readOwn(file, { root: path.dirname(file) }).split("\n").filter(Boolean) : [])
     .map(sha => dayOf(git(["log", "-1", "--format=%cI", sha], root).trim()));
   const newest = days.sort().at(-1);
   if (since && newest && since > newest) return null;

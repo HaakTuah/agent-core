@@ -36,8 +36,9 @@
 //                                                   default), a path a line with what brought it in (a seed's power,
 //                                                   place, calls or unread; runs, a file that may run beside a seed)
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -136,9 +137,7 @@ export function diskTree(root) {
     }
   };
   walk("");
-  const read = (name) => {
-    try { const file = path.join(root, name); return statSync(file).size > LARGEST ? null : readFileSync(file, "utf8"); } catch { return null; }
-  };
+  const read = (name) => ownText(path.join(root, name), { root, bound: LARGEST });
   return { paths, read };
 }
 
@@ -211,7 +210,9 @@ if (started(import.meta.url)) {
     process.exit(2);
   }
   const read = (file) => {
-    try { return JSON.parse(readFileSync(file, "utf8")); }
+    // (a file the workflow wrote from GitHub's answer, read in its own folder, at most 256 mebibytes, since the pull
+    // request's files with their patches can be large)
+    try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: 256 * MIB })); }
     catch (e) { return fail(`could not read ${file} as JSON (${e.code ?? e.name})`, "write it again from the GitHub API, as the security-review workflow does, and run the check again"); }
   };
   const pull = read(pullFile), commits = read(commitsFile), files = read(filesFile);

@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { ownText } from "./own-read.mjs";
 import { INSTALLS } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -16,7 +17,7 @@ const FOLDERS = Object.values(INSTALLS).map(f => path.relative(".packages", f));
 export function installKey(rt, text, cwd, env) {
   if (!rt.installed || !/\bscripts\/install\.mjs\b(?!"?\s+mutation)/u.test(text)) return null;
   const core = path.join(cwd, env.CORE_AT ?? ""), packages = path.join(core, ".packages");
-  const read = f => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
+  const read = f => ownText(f, { root: core });
   const locks = FOLDERS.map(d => [d, read(path.join(packages, d, "package-lock.json")), read(path.join(packages, d, "package.json")), read(path.join(packages, d, ".npmrc"))]);
   return { key: JSON.stringify([text, env, read(path.join(core, "scripts/install.mjs")), read(path.join(core, "scripts/packages.mjs")), read(path.join(packages, "requirements.txt")), fs.existsSync(path.join(core, "tests")), locks]), packages };
 }

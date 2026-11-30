@@ -27,7 +27,7 @@
 //
 //   node core/scripts/lookup.mjs <the licence check's config> [--nuget]
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadsOut, logged, loggedCause, noSignInWhole, parseBounded } from "./guards.mjs";
@@ -36,6 +36,7 @@ import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { pypiGraphed, pypiHashes, pypiPackages, pypiRegistry, pypiRequires } from "./lookup-pypi.mjs";
 import { reach } from "./reach.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -378,7 +379,8 @@ export function packagesOf(config, root, base, kind, baseConfig = null) {
   const head = [...named(config), ...kept].map((f) => {
     // (a lock file the pull request makes a link out of the project is never read: floor rule 5)
     if (leadsOut(root, posix.join(root, f))) throw new Error(`${logged(f)} leads out of the project, through a link. Mend: make it a file of the project's own, written by its package manager`);
-    return [f, read(readFileSync(posix.join(root, f), "utf8"), f)];
+    // (at most 64 mebibytes, since a lock file of a large project is larger than the reader's default)
+    return [f, read(readOwn(posix.join(root, f), { root, bound: 64 * MIB }), f)];
   });
   const baseFiles = [...new Set(named(baseConfig).map((f) => posix.normalize(f)))];
   const baseLists = baseFiles.map((f) => { try { return read(textAt(root, base, f) ?? "", f); } catch { return []; } });

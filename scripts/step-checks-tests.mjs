@@ -3,17 +3,16 @@
 // Each piece takes the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done;
 // a step names the ones it needs, none runs by itself. It reads only. Node's own modules and git only.
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { inCopy } from "./core-path.mjs";
 import { parseConfig } from "./shape.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
 import { copyAt, readable } from "./workflow-calls.mjs";
-import { HERE, onPullRequests } from "./step-checks.mjs";
+import { onPullRequests } from "./step-checks.mjs";
 import { where as shapeAt } from "./shape.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -63,7 +62,7 @@ export function strengthNamed(p) {
 // config taken out leaves the tests counted; the copy of the core aside.
 function testFiles(p) {
   let specs;
-  try { specs = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).tests; } catch { specs = parseBounded(fs.readFileSync(path.join(HERE, "setup/template/shape.json.tmpl"), "utf8")).tests; }
+  try { specs = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).tests; } catch { specs = parseBounded(coreText("setup/template/shape.json.tmpl")).tests; }
   if (!specs.length) return [];
   const copy = copyAt(p); // (once, as in testsStand)
   return execFileSync("git", ["ls-files", "-z", "--", ...specs], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f && !f.startsWith(copy));

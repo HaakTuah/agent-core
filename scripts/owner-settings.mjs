@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { READ_MOST } from "./own-files.mjs";
+import { coreText } from "./own-read.mjs";
 import { callsPosting } from "./review-caller.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
 import { CONTEXT } from "./review-status.mjs";
@@ -27,8 +28,7 @@ import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const SETTINGS = parseBounded(fs.readFileSync(path.join(HERE, "owner-settings.json"), "utf8"));
+export const SETTINGS = parseBounded(coreText("scripts/owner-settings.json"));
 const LIST = "scripts/owner-settings.json";
 // The most of an answer of GitHub's read (each of at most five reads, 30 s each; SECURITY.md, rule 5).
 const ANSWER_MOST = 16 << 20;

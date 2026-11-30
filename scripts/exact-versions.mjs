@@ -13,11 +13,13 @@
 // hold: a lock file out of step with its lists, which `npm ci` refuses.
 //
 // Usage, from the project's root:  node core/scripts/exact-versions.mjs <the licence check's config>
-import { readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 
+// (a lock file, and a package list it names, read up to the 64 MB the licence check reads of a file: SECURITY.md)
+const LOCK_MAX = 64 * MIB;
 const KINDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const own = (key) => key === "" || !`/${key}/`.includes("/node_modules/");
 // One version as SemVer 2.0.0 writes it (the pattern semver.org gives), and nothing that npm reads otherwise though it
@@ -138,11 +140,11 @@ export function report(configPath, root = ".", textAt = null, noBase = false) {
   const failed = (message, status = 1) => ({ status, out: [], err: [message] });
   if (!configPath) return failed("usage: node core/scripts/exact-versions.mjs <the licence check's config>", 2);
   let lockfiles;
-  try { lockfiles = parseBounded(readFileSync(resolve(root, configPath), "utf8")).lockfiles ?? []; } catch (e) { return failed(`FAIL: ${configPath} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`); }
+  try { lockfiles = parseBounded(readOwn(resolve(root, configPath), { root })).lockfiles ?? []; } catch (e) { return failed(`FAIL: ${configPath} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`); }
   if (!Array.isArray(lockfiles) || lockfiles.some((f) => typeof f !== "string")) return failed(`FAIL: "lockfiles" in ${configPath} is no list of paths. Mend: write it as a list of the lock files' paths`);
   const outside = lockfiles.filter((f) => !inProject(f));
   if (outside.length) return failed(`FAIL: ${logged(`"lockfiles" in ${configPath} names a path outside the project: ${outside.join(", ")}`)}. Mend: name each lock file by its path from the project's root, with no ".." that leads above it`);
-  const found = lockfiles.flatMap((f) => check(posix.normalize(f), (p) => readFileSync(join(root, p), "utf8")));
+  const found = lockfiles.flatMap((f) => check(posix.normalize(f), (p) => readOwn(join(root, p), { root, bound: LOCK_MAX })));
   const held = new Set(textAt ? lockfiles.flatMap((f) => check(posix.normalize(f), (p) => { const t = textAt(p); if (t === null) throw new Error("none at the base"); return t; })) : []);
   const problems = noBase ? [] : found.filter((p) => !held.has(p)), stood = noBase ? found : found.filter((p) => held.has(p));
   return {

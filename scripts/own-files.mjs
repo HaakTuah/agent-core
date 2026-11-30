@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MANIFEST, manifestText, readCore } from "./core-path.mjs";
-import { SAFE, guardProcess } from "./revision.mjs";
+import { ownText } from "./own-read.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
 guardProcess();
 
 // The most a file read so may hold: past any rule file, config, workflow, audit or baseline a project writes.
@@ -52,7 +53,8 @@ export function ownFiles(root) {
     const at = file(f);
     if (!at) return null;
     if (at.size > READ_MOST) { if (!unread.includes(f)) unread.push(f); return null; }
-    try { const text = fs.readFileSync(at.real, "utf8"); return ends ? text : text.replace(/\r\n/g, "\n"); } catch { return null; }
+    const text = ownText(at.real, { root: home, bound: READ_MOST });
+    return text === null || ends ? text : text.replace(/\r\n/g, "\n");
   };
   // (whether another script may be given the path to read as this reader would: nothing there, or what it reads)
   const safe = f => {

@@ -32,6 +32,7 @@ import { CORE } from "./core-address.mjs";
 import { whole } from "./core-owned.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
 import { ownFiles } from "./own-files.mjs";
+import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { fetchCore, inBare, releasesIn } from "./releases.mjs";
 import { started } from "./started.mjs";
@@ -114,7 +115,7 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   const outside = own.listed.filter(f => !f.startsWith(copy) && !(library && f.startsWith(library)));
   const markdown = outside.filter(f => /\.md$/iu.test(f) && !whole(f) && !SKIP.test(f) && !linked({ root }, f));
   const coreMarkdown = copyFiles.filter(f => /\.md$/iu.test(f) && !/^(?:setup\/template|archive|reports|words|inventory|choices)\//u.test(f));
-  const readCopy = f => { try { return fs.readFileSync(path.join(copyDir, f), "utf8"); } catch { return null; } };
+  const readCopy = f => ownText(path.join(copyDir, f), { root: copyDir });
   const p = { root, own, copy, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own) };
   if (fetched && line.pin) history(p, line.pin, since);
   return p;

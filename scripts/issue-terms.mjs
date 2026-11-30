@@ -39,6 +39,7 @@ import { aLogin } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { EDITED } from "./owner-yes.mjs";
+import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -231,7 +232,7 @@ function termsFrom(file, env, top) {
   // (where the file system is blind to case, as on macOS and Windows, so is the comparison)
   const fold = p => (process.platform === "win32" || process.platform === "darwin" ? p.toLowerCase() : p);
   if (top && (fold(real) === fold(top) || fold(real).startsWith(fold(`${top}${path.sep}`)))) return { refused: "FAIL issue-terms.mjs was given a terms file inside the repository's work tree, where a commit could take it in. Mend: move the file outside the repository, and give its new path." };
-  try { return { terms: termsOf(fs.readFileSync(real, "utf8")) }; } catch { return { refused: "FAIL issue-terms.mjs could not read the file --terms-file names. Mend: give the path of a file of the terms, one a line, kept outside the repository." }; }
+  try { return { terms: termsOf(readOwn(real, { root: path.dirname(real) })) }; } catch { return { refused: "FAIL issue-terms.mjs could not read the file --terms-file names. Mend: give the path of a file of the terms, one a line, kept outside the repository." }; }
 }
 const workTree = () => { const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }); try { return r.status === 0 ? fs.realpathSync.native(r.stdout.trim()) : null; } catch { return null; } };
 

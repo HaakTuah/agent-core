@@ -113,6 +113,16 @@ const two = [issue("scripts/a.mjs", [["one", 1], ["two", 2]])];
   ok(/is no object of files to kinds to whole counts/u.test(r.failed) && mended(r.failed, { from: root }), "a baseline that has not the form fails, saying how to take it back", r.failed);
 }
 
+if (process.platform !== "win32") {
+  const far = scratchDir("unused-far-"), linked = project();
+  give(linked, two);
+  fs.writeFileSync(path.join(linked, ".github/unused.json"), JSON.stringify({ tool: "tests/unused", knip: ".github/knip.jsonc", baseline: "out/unused-baseline.json", reads: ["scripts", "tests"], paths: ["scripts"] }));
+  fs.symlinkSync(far, path.join(linked, "out"));
+  const through = run(linked, [".github/unused.json", "--write"]);
+  ok(through.code === 1 && /leads out of the project/u.test(through.text) && mended(through.text, { from: root }) && !fs.existsSync(path.join(far, "unused-baseline.json")),
+    "--write writes no new baseline under a folder that is a link out of the project", through.text);
+}
+
 {
   const none = project({ installed: false });
   let r = run(none);

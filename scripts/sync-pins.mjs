@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -27,8 +28,7 @@ export function pinsOnly(root, f) {
   const re = pinsIn(f);
   if (!re) return false;
   const at = rev => { try { return execFileSync("git", ["show", `${rev}:${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
-  let tree = null;
-  try { tree = fs.readFileSync(path.join(root, f), "utf8"); } catch { /* gone or no file: not its pins alone */ }
+  const tree = ownText(path.join(root, f), { root }); // (gone or no file of the project's: not its pins alone)
   const head = at("HEAD"), but = t => lf(t).replace(re, (m, call) => f === MANIFEST ? "" : call);
   return head !== null && [at(""), tree].every(t => t !== null && but(t) === but(head));
 }
@@ -38,7 +38,7 @@ export function pinsOf(root, files) {
   const out = {};
   for (const f of files) {
     const re = pinsIn(f), at = path.join(root, f);
-    if (re && fs.existsSync(at)) out[f] = all(fs.readFileSync(at, "utf8"), re).map(m => m[0]);
+    if (re && fs.existsSync(at)) out[f] = all(readOwn(at, { root }), re).map(m => m[0]);
   }
   return out;
 }
@@ -50,7 +50,7 @@ export function pinsBack(root, pins) {
   for (const [f, list] of Object.entries(pins)) {
     const at = path.join(root, f);
     if (!fs.existsSync(at)) continue;
-    const text = fs.readFileSync(at, "utf8");
+    const text = readOwn(at, { root });
     if (all(text, pinsIn(f)).length !== list.length) { left.push(f); continue; }
     let i = 0;
     const next = text.replace(pinsIn(f), () => list[i++]);
@@ -65,7 +65,7 @@ export function pinsBack(root, pins) {
 export const ASIDE = "the steps' writes (#1091)";
 export const asideName = (root, at = new Date()) => {
   let pin = null;
-  try { pin = readCore(fs.readFileSync(path.join(root, MANIFEST), "utf8")).pin ?? null; } catch { /* (no manifest to read: the time alone) */ }
+  try { pin = readCore(readOwn(path.join(root, MANIFEST), { root })).pin ?? null; } catch { /* (no manifest to read: the time alone) */ }
   return `${ASIDE}${pin ? ` at ${pin.slice(0, 7)}` : ""}, ${at.toISOString()}`;
 };
 export const stashed = (root, files, name) => () => execFileSync("git", ["--literal-pathspecs", "stash", "push", "--include-untracked", "--quiet", "-m", name, "--", ...files], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });

@@ -17,6 +17,7 @@ import path from "node:path";
 import { aRepository } from "./guards.mjs";
 import { CORE } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
+import { readOwn } from "./own-read.mjs";
 import { fetchCore, followsOf, greenMain, hostSaid, newestRelease, ownerOf, past, staysAt } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -142,7 +143,7 @@ function settle(what, { pin, manifest, repo, open, found }) {
 
 function main(dry) {
   let manifest;
-  try { manifest = fs.readFileSync("core-manifest.md", "utf8"); } catch { fail("run it from a project's root, beside core-manifest.md"); }
+  try { manifest = readOwn("core-manifest.md"); } catch { fail("run it from a project's root, beside core-manifest.md"); }
   const pin = pinHere(manifest, fail);
   if (!pin) return;
   const follows = followsOf(manifest, host);

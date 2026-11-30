@@ -17,11 +17,12 @@
 // read as JSON. Node's own modules only.
 //
 //   node core/scripts/licence-installed.mjs [the folder that holds the lock file, the current one if left out]
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DEEPEST, leadsOut, parseBounded, quotedAlone } from "./guards.mjs";
 import { lockInstalled, lockPathOk, lockRead, workspacesIn } from "./licences.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 
 /** A licence as npm writes one into a lock file from a package.json's "license": the type of one written the old way,
  *  as an object; nothing for none or an empty one; else the value as it stands. */
@@ -115,7 +116,7 @@ const shown = (value) => (value === undefined ? "none" : (quotedAlone(value) ?? 
 function ownAt(dir, file) {
   if (leadsOut(dir, file)) return "its package.json is reached through a link that leads out of the project, so it is not read. Mend: install from the lock file again (npm ci), which puts each package inside the project; where a link stays, replace the package that makes it";
   let own;
-  try { const text = readFileSync(file, "utf8"); own = parseBounded(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch { own = null; }
+  try { const text = readOwn(file, { root: dir }); own = parseBounded(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch { own = null; }
   if (!own || typeof own !== "object" || Array.isArray(own)) return `its package.json cannot be read as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: install from the lock file again (npm ci); where it still cannot be read, replace the package`;
   return own;
 }
@@ -130,7 +131,7 @@ export function check(dir, system = thisSystem()) {
   const odd = Object.entries(lock.packages).filter(([path, entry]) => !lockPathOk(path) || !entry || typeof entry !== "object" || Array.isArray(entry));
   if (odd.length) return { failures: odd.map(([path]) => `${name}: an entry at ${shown(path)} that is not written as npm writes one. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`), summary: `${name} not read; ${odd.length} failing (floor rule 10)` };
   let pkg = {};
-  try { pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")); } catch { /* (none: the install read none, and no workspace stands) */ }
+  try { pkg = JSON.parse(readOwn(join(dir, "package.json"), { root: dir })); } catch { /* (none: the install read none, and no workspace stands) */ }
   const context = { dir, name, lock, failures };
   const { read, absent } = readBack(context, leftOut(lock.packages, system), pkg);
   for (const folder of Object.keys(lock.packages).filter((path) => !lockInstalled(path))) unnamed(context, folder === "" ? "node_modules" : `${folder}/node_modules`);
@@ -146,7 +147,8 @@ function lockIn(dir) {
   // (an install reads the shrinkwrap file of the two, and the licence check the one its config names: only one may stand)
   if (second) throw new Error("both npm-shrinkwrap.json and package-lock.json stand in the folder. Mend: delete one, keeping the file the project installs from");
   let lock;
-  try { lock = parseBounded(readFileSync(join(dir, name), "utf8")); } catch { throw new Error(`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
+  // (a lock file read up to the 64 MB the licence check reads of one: SECURITY.md)
+  try { lock = parseBounded(readOwn(join(dir, name), { root: dir, bound: 64 * MIB })); } catch { throw new Error(`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`); }
   if (!lock || typeof lock.packages !== "object" || !lock.packages || Array.isArray(lock.packages)) throw new Error(`${name} has no "packages" (npm's lockfile version 2 or 3). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only, with npm 7 or later`);
   return { name, lock };
 }

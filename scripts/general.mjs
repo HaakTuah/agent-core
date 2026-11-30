@@ -26,10 +26,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./core-address.mjs";
-import { regularText } from "./core-path.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { real, regular } from "./reading.mjs";
+import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -41,7 +41,7 @@ const baseRev = at >= 0 ? args[at + 1] : null;
 // (a commit, never an option: git is asked whether it is one, and it stands after --end-of-options)
 if (at >= 0 && (!/^[\w^~./][\w^~./-]*$/.test(baseRev ?? "") || (() => { try { execFileSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${baseRev}^{commit}`], { stdio: "ignore" }); return false; } catch { return true; } })())) { console.log(`FAIL --base needs a commit of this repository, and "${baseRev ?? ""}" is none. Mend: fetch the base (git fetch origin main) and name its commit after --base`); process.exit(1); }
 const configFile = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--base") ?? "scripts/general.json";
-const configText = regularText(configFile, { linked: false });
+const configText = ownText(configFile, { linked: false });
 if (configText === null) { console.log(asText(`FAIL the config ${configFile} is not here as a regular file. Mend: name the config's own file, scripts/general.json in the core`)); process.exit(1); }
 const config = parseBounded(configText);
 // (each file and folder read only where it is a real one of the checkout's own, no link on its way, and each link met

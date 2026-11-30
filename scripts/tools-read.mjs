@@ -16,9 +16,9 @@
 //
 //   node core/scripts/tools-read.mjs [--last <n, 10 where none is given>] [--repo <owner/name>]
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import { aRepository, logged, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
+import { coreText, readOwn } from "./own-read.mjs";
 import { hostAccount, hostSaid, ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { toolOf } from "./stand-in-record.mjs";
@@ -28,7 +28,7 @@ guardProcess();
 export const NONE = "no tool named";
 const LED = /^\s*(?:Security|Code) review:/u;
 // (each agent tool the core knows, with the logins of its own bot accounts, its documentation's; beside this file)
-const BOTS = parseBounded(fs.readFileSync(new URL("./tool-bots.json", import.meta.url), "utf8")).bots;
+const BOTS = parseBounded(coreText("scripts/tool-bots.json")).bots;
 
 /** The tool whose own bot account `login` is (tool-bots.json's list, any case), or null: a login alone, never a body. */
 export const botTool = login => Object.keys(BOTS).find(t => BOTS[t].some(l => l.toLowerCase() === String(login ?? "").toLowerCase())) ?? null;
@@ -101,7 +101,7 @@ export function said(repo, pulls, { builders, reviewers, others = 0 }, owner = n
 // asked of that repository, never of this checkout where it is another (`local` false), each through `ask` (gh).
 export function ownerFor(repo, local, ask, say = console.log, env = process.env) {
   let manifest = "";
-  try { manifest = local ? fs.readFileSync("core-manifest.md", "utf8") : ask(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/core-manifest.md`]); } catch { /* (the core's own repository holds none) */ }
+  try { manifest = local ? readOwn("core-manifest.md") : ask(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/core-manifest.md`]); } catch { /* (the core's own repository holds none) */ }
   return ownerOf(manifest, hostSaid(say, () => hostAccount(local ? env : { GITHUB_REPOSITORY: repo }, ask)));
 }
 

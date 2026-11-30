@@ -17,6 +17,7 @@ import { inProject, leadsOut, oneLine, parseBounded } from "./guards.mjs";
 import { counts, holderOf } from "./holder-form.mjs";
 import { FLOOR, linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { rulesOf } from "./rules.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -35,7 +36,7 @@ const ABOUT_FORMS = '"this project", "its kind: <the kind>" or "every project"';
 function ownRuleFiles(root) {
   // (carrying where a path leads and the links on its way, as the checks' readers do, so that a tool's folder that is a
   // link is listed where it leads: rule-files.mjs, linksIn)
-  const read = Object.assign(f => { try { const at = path.join(root, f); return inProject(f) && !leadsOut(root, at) && fs.statSync(at).isFile() ? fs.readFileSync(at, "utf8") : null; } catch { return null; } }, linksIn(root));
+  const read = Object.assign(f => (inProject(f) ? ownText(path.join(root, f), { root }) : null), linksIn(root));
   // (the core's copy where the manifest places it, core/ by default: its rules are the core's, never the project's)
   const copy = copyOf(root), mine = f => !`${path.posix.normalize(f)}/`.startsWith(copy) && read(f) !== null;
   const list = dir => { try { return execFileSync("git", ["-C", root, "ls-files", "-z", "--", `:(literal)${dir}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean); } catch { return []; } };
@@ -109,7 +110,7 @@ export function writeOwn(root = process.cwd()) {
   const h = ownHolders(root), at = path.join(root, OWN);
   if (leadsOut(root, at)) throw new Error(`${OWN} leads out of the project. Mend: take out the link on its way, then run it again`);
   let j = {};
-  if (fs.existsSync(at)) { try { j = parseBounded(fs.readFileSync(at, "utf8")); } catch (e) { throw new Error(`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, or take it out and run this again`); } }
+  if (fs.existsSync(at)) { try { j = parseBounded(readOwn(at, { root })); } catch (e) { throw new Error(`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, or take it out and run this again`); } }
   const named = j.holders && typeof j.holders === "object" && !Array.isArray(j.holders) ? j.holders : {};
   for (const r of h.rules) named[r.key] ??= "none";
   fs.mkdirSync(path.dirname(at), { recursive: true });

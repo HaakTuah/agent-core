@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aRepository, liesOutside } from "./guards.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { answersOf, syncCounts, syncFormed, syncSaid, syncsIn } from "./trial-sync.mjs";
 import { draftFormed, draftHeld, draftRecord, draftSaid, draftReadingsOf, draftsIn, draftsShort } from "./trial-draft-record.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -167,7 +168,8 @@ function pairsOf(files) {
   const pairs = [];
   for (let i = 0; i < files.length; i += 2) {
     const verdict = ([job, x]) => (job === RUN_FROM ? typeof x === "string" : ["passed", "failed", "stopped", "unrun", "unread"].includes(x));
-    const read = f => { try { const v = JSON.parse(fs.readFileSync(f, "utf8")); return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(verdict) ? v : null; } catch { return null; } };
+    // (a file given from outside every repository, read in its own folder, at most the 16 MB of verdicts the daily try writes)
+    const read = f => { try { const v = JSON.parse(ownText(f, { root: path.dirname(f), bound: 16 * MIB })); return v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(verdict) ? v : null; } catch { return null; } };
     const pair = [read(files[i]), read(files[i + 1])];
     if (pair.includes(null)) return { why: `${pair[0] === null ? files[i] : files[i + 1]} is no run's verdicts: give the files check.mjs --verdicts wrote` };
     if (Object.keys(pair[0]).some(j => j !== RUN_FROM) && !Object.keys(pair[1]).some(j => j !== RUN_FROM)) return { why: `${files[i + 1]} holds no job, where the run before the update held some: check.mjs ran nothing after it, so run it again and give what it writes` };

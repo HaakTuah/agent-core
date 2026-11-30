@@ -21,6 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ghApi } from "./labels.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -158,7 +159,7 @@ export const saysWhatItGuards = text => {
 // list, or whose opening line names a rule file or an issue.
 function guarding(tests, texts) {
   const entries = fs.existsSync("scripts/holders") ? fs.readdirSync("scripts/holders").map(f => `scripts/holders/${f}`) : [];
-  const rules = ["AGENTS.md", "SECURITY.md", "core-manifest.md", ...entries].filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, "utf8")).join("\n");
+  const rules = ["AGENTS.md", "SECURITY.md", "core-manifest.md", ...entries].map(f => ownText(f)).filter(t => t !== null).join("\n");
   return new Set([...tests].filter(t => rules.includes(t) || saysWhatItGuards(texts[t] ?? "")));
 }
 
@@ -167,14 +168,15 @@ function runsOf(opts, tests) {
   if (opts["--repo"]) {
     const wf = opts["--workflow"];
     if (!/^[\w.-]+\/[\w.-]+$/u.test(opts["--repo"]) || !/^[\w.-]+\.ya?ml$/u.test(wf ?? "")) refuse("--repo needs <owner>/<name> and --workflow the file of the workflow that runs the tests", "run it with --repo <owner>/<name> --workflow <file>.yml");
-    const at = `.github/workflows/${wf}`, steps = stepsOf(fs.existsSync(at) ? fs.readFileSync(at, "utf8") : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/"), tests);
+    const at = `.github/workflows/${wf}`, steps = stepsOf(fs.existsSync(at) ? readOwn(at) : refuse(`there is no workflow at ${at}`, "name the workflow that runs the tests, as it stands under .github/workflows/"), tests);
     const count = Number(opts["--count"] ?? COUNT);
     const ids = parseBounded(ghApi(`repos/${opts["--repo"]}/actions/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, count);
     for (const run of ids) runs.push(...fromJobs(parseBounded(ghApi(`repos/${opts["--repo"]}/actions/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs.map(j => ({ ...j, created_at: run.created_at })), steps));
   }
   if (opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
-    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(dir, f), "utf8")]))));
+    // (a run's report can pass a mebibyte where it holds many tests)
+    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB })]))));
   }
   return runs;
 }
@@ -185,11 +187,11 @@ function main(argv) {
     if (!["--repo", "--workflow", "--count", "--junit", "--mutation"].includes(rest[i]) || rest[i + 1] === undefined) refuse(`the record does not know ${rest.slice(i).join(" ")}`, "run node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file>] [--count <n>] [--junit <folder>] [--mutation <report>]");
     opts[rest[i]] = rest[i + 1];
   }
-  const rules = ["core-manifest.md", "AGENTS.md"].find(f => fs.existsSync(f)), at = named ?? where(rules ? fs.readFileSync(rules, "utf8") : "");
+  const rules = ["core-manifest.md", "AGENTS.md"].find(f => fs.existsSync(f)), at = named ?? where(rules ? readOwn(rules) : "");
   if (!fs.existsSync(asOwn(() => notLinked(at)))) refuse(`there is no shape check's config at ${at}`, "write it as the starter kit does, with the project's test files under \"tests\"");
-  const config = asOwn(() => parseConfig(fs.readFileSync(at, "utf8"), at)), now = standing(config);
+  const config = asOwn(() => parseConfig(readOwn(at), at)), now = standing(config);
   let mutation = null;
-  if (opts["--mutation"]) try { mutation = JSON.parse(fs.readFileSync(opts["--mutation"], "utf8")); } catch { refuse(`the mutation report ${opts["--mutation"]} could not be read as JSON`, "name the report of a whole run, in the mutation-testing-elements schema"); }
+  if (opts["--mutation"]) try { mutation = JSON.parse(readOwn(opts["--mutation"], { root: path.dirname(opts["--mutation"]), bound: 64 * MIB })); } catch { refuse(`the mutation report ${opts["--mutation"]} could not be read as JSON`, "name the report of a whole run, in the mutation-testing-elements schema"); }
   const ids = [...survey(now.texts, config, now.tests).entries.keys()];
   const of = kind => new Set(ids.filter(id => id.startsWith(`${kind}: `)).map(id => id.slice(kind.length + 2, id.indexOf(" -> "))));
   const proof = matcher(config.select.proof);

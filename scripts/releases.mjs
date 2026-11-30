@@ -8,11 +8,13 @@
 // Node's own modules, and gh where no workflow's event says whose account holds the repository (hostAccount).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { CORE, OWNER } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { modulesOf } from "./manifest-reads.mjs";
+import { ownText } from "./own-read.mjs";
 import { MODULES } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
@@ -56,9 +58,10 @@ const LOGIN = /^[A-Za-z0-9-]+$/;
 // guesses (core-changes/rules.md, "What can be read is never asked or declared"; #481).
 export function hostAccount(env = process.env, ask = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 })) {
   const said = o => (typeof o?.login === "string" && LOGIN.test(o.login) && typeof o?.type === "string" ? { login: o.login, type: o.type } : null);
-  // (the event's own account, where the event is of the repository asked about: GITHUB_REPOSITORY, where it is set)
+  // (the event's own account, where the event is of the repository asked about: GITHUB_REPOSITORY, where it is set; the
+  // runner's file read in its own folder, at most the mebibyte of an answer)
   try {
-    const r = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8"))?.repository, o = said(r?.owner);
+    const r = JSON.parse(ownText(env.GITHUB_EVENT_PATH, { root: path.dirname(env.GITHUB_EVENT_PATH) }))?.repository, o = said(r?.owner);
     if (o && (!env.GITHUB_REPOSITORY || String(r?.full_name ?? "").toLowerCase() === env.GITHUB_REPOSITORY.toLowerCase())) return o;
   } catch { /* (no event to read) */ }
   let repo = env.GITHUB_REPOSITORY;

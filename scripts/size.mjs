@@ -41,13 +41,14 @@
 //                                                          repository's owner's login
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { counted as bytesOf, sizeOf } from "./file-size.mjs";
 import { gather, library, real, reading } from "./reading.mjs";
 import { counted as countedBy, writersOf } from "./review-writers.mjs";
 import { asText, logged, opener } from "./guards.mjs";
 import { guard, named } from "./mend.mjs";
-import { REVISION as BASE_FORM, SAFE, guardProcess } from "./revision.mjs";
+import { MIB, coreText, readOwn } from "./own-read.mjs";
+import { guardProcess, REVISION as BASE_FORM, SAFE } from "./revision.mjs";
 guardProcess();
 
 // Each role's cap, a whole number of KB: one line a role, spelled exactly so. The record of each cap's raises, with its
@@ -181,12 +182,14 @@ export function raised(base, head, comments, running = capsOf(head), whose = () 
   return null;
 }
 
+// (a file the workflow names, read in its own folder: the comments and the rights, answers of the host's, to its 64 MB)
+const given = (file, bound = MIB) => readOwn(file, { root: path.dirname(file), bound });
 function raise(baseFile, commentsFile, rightsFile, headFile) {
   let base = null, comments = null, rights = [], head = null;
-  try { base = fs.readFileSync(baseFile, "utf8"); comments = JSON.parse(fs.readFileSync(commentsFile, "utf8")); } catch { /* (said below) */ }
+  try { base = given(baseFile); comments = JSON.parse(given(commentsFile, 64 * MIB)); } catch { /* (said below) */ }
   // (rights that cannot be read let no one write: the owner's answer still counts)
-  try { if (rightsFile) rights = JSON.parse(fs.readFileSync(rightsFile, "utf8")); } catch { rights = []; }
-  try { head = fs.readFileSync(headFile ?? fileURLToPath(import.meta.url), "utf8"); } catch { /* (said below) */ }
+  try { if (rightsFile) rights = JSON.parse(given(rightsFile, 64 * MIB)); } catch { rights = []; }
+  try { head = headFile === undefined ? coreText("scripts/size.mjs") : given(headFile); } catch { /* (said below) */ }
   if (comments === null || head === null) { console.error(`FAIL: the base's size.mjs, the pull request's comments or the head's size.mjs could not be read. Mend: name them, readable: node ${named(import.meta.url)} --raise <base> <comments, as JSON> [<rights> [<head>]]`); return 1; }
   const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : capsOf(head);
   const wrong = raised(base, head, comments, running, whoseOf(process.env.OWNER, rights));

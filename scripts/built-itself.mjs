@@ -12,11 +12,11 @@
 // dated past the look's own time, as a skewed clock or a forged date leaves it, is not read. It prints a commit's short
 // hash, the session and a count, never a message or a path. Node's own modules, git and gh.
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import { progressOf } from "./done-when.mjs";
 import { aRepository, oneLine } from "./guards.mjs";
 import { LOOK_HOURS, TERM_HOURS, chosenIssue, entriesOf, hostOf } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
+import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -40,8 +40,7 @@ export const sessionsOf = message => String(message ?? "").split(/\r?\n/u)
 // The progress file's path: the manifest's slot, or in the core, where no manifest stands, AGENTS.md's.
 function progressHere(manifest, dir) {
   if (manifest !== null && manifest !== undefined) return progressOf(manifest);
-  const file = `${dir}/AGENTS.md`, st = fs.lstatSync(file, { throwIfNoEntry: false });
-  return progressOf(st?.isFile() && st.size <= MOST ? fs.readFileSync(file, "utf8") : "");
+  return progressOf(ownText(`${dir}/AGENTS.md`, { root: dir, bound: MOST, linked: false }) ?? "");
 }
 
 // The commits from `since` to `until` (times in milliseconds, `until` given a few minutes' slack for a clock's skew) that

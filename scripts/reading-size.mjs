@@ -33,10 +33,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { corePath, floorCopy, projectAt, regularText } from "./core-path.mjs";
+import { corePath, floorCopy, projectAt } from "./core-path.mjs";
 import { sizeOf as size } from "./file-size.mjs";
 import { asText, firstLink, leadsOut, linkedOut, logged, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -49,7 +50,7 @@ const MARKS = process.argv[2];
 if (!MARKS) { console.error("FAIL: no config was named. Mend: name it: node <the core's path, core/ as a rule>scripts/reading-size.mjs <config>"); process.exit(1); }
 let marks;
 if (linkedOut(MARKS)) { console.error(asText(`FAIL: ${MARKS} leads out of the project, or nowhere${firstLink(MARKS) ? `, through the link ${firstLink(MARKS)}` : ""}, so it is not read. Mend: make ${MARKS} a regular file of the project's own, reached through no link that leads out of it`)); process.exit(1); }
-try { marks = parseBounded(regularText(MARKS, { bound: 1 << 26 }) ?? ""); } catch (e) { console.error(`FAIL: ${MARKS} could not be read as JSON (${String(e.message).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/gu, "?")}). Mend: name the config the copies workflow is given, and write it as JSON`); process.exit(1); }
+try { marks = parseBounded(ownText(MARKS, { bound: 1 << 26 }) ?? ""); } catch (e) { console.error(`FAIL: ${MARKS} could not be read as JSON (${String(e.message).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/gu, "?")}). Mend: name the config the copies workflow is given, and write it as JSON`); process.exit(1); }
 if (!marks || typeof marks !== "object" || Array.isArray(marks)) marks = {}; // (JSON's null, a list or a value alone: the form below refuses it)
 const num = v => Number.isInteger(v) && v > 0, obj = o => o && typeof o === "object" && !Array.isArray(o), nums = o => obj(o) && Object.values(o).every(num);
 // (a line of "past": a mark alone, as written before it took a why, or { "mark", "why" })
@@ -102,25 +103,12 @@ if (total > marks.total) fail.push(`the project's own files every session reads 
 
 // Step 0: files past the split mark that the PR changes
 // (a file is read to be counted only where its bytes on disk are past the mark: counted, it is never larger)
-// At most the first `n` bytes of the regular file at `file`, a link not followed, read through one descriptor opened
-// without waiting; null where it is no regular file or cannot be read.
-function startOf(file, n) {
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  if (O_NOFOLLOW === undefined && fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() !== false) return null;
-  let fd;
-  try { fd = fs.openSync(file, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0)); } catch { return null; }
-  try {
-    if (!fs.fstatSync(fd).isFile()) return null;
-    const chunk = Buffer.alloc(n);
-    return chunk.subarray(0, fs.readSync(fd, chunk, 0, n, 0));
-  } catch { return null; } finally { fs.closeSync(fd); }
-}
 // (a link that leads out of the project is none of its own, and is never read: #446; nor is any link, a folder, a device
 // or a pipe, as lstat finds them, a link's file being counted as itself where it is tracked; of a regular file only
 // the first 8,000 bytes are read to tell whether it is binary)
 const regularOwn = f => { try { const st = fs.lstatSync(f); return st.isFile() && !leadsOut(".", f) ? st : null; } catch { return null; } };
 const big = [...tracked].filter(f => !skip.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split
-  && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split);
+  && ownText(f, { head: 8000, bytes: true, linked: false })?.includes(0) === false && size(f) > marks.split);
 // The reports ("reports" in the config): each file of those paths past the split mark, by its size, against the baseline.
 const WRITE = process.argv.slice(3).includes("--write-reports"), up = f => f.split(path.sep).join("/");
 const BASELINE = up(path.relative(real(process.cwd()), path.join(path.dirname(MARKS_AT), "reports-baseline.json")));
@@ -133,13 +121,13 @@ if (!marks.reports) {
 } else {
   const earlier = fail.length, mark = `${marks.split}-byte mark of a report`;
   for (const f of [...tracked].sort()) {
-    if (marks.reports.some(s => f.startsWith(s)) && !ofCore.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split && startOf(f, 8000)?.includes(0) === false && size(f) > marks.split) sizes[f] = size(f);
+    if (marks.reports.some(s => f.startsWith(s)) && !ofCore.some(s => f.startsWith(s)) && regularOwn(f)?.size > marks.split && ownText(f, { head: 8000, bytes: true, linked: false })?.includes(0) === false && size(f) > marks.split) sizes[f] = size(f);
   }
   try { there = fs.lstatSync(BASELINE, { throwIfNoEntry: false }) !== undefined; } catch { there = true; } // (refused below)
   if (BASELINE.startsWith("../") || !there && leadsOut(".", BASELINE)) fail.push(`the baseline of the reports, ${BASELINE}, lies outside the project or behind a link out. Mend: keep ${MARKS} inside the project, where it is written beside it`);
   else if (there) {
     let b;
-    try { b = fs.lstatSync(BASELINE).isFile() && !leadsOut(".", BASELINE) ? parseBounded(regularText(BASELINE, { bound: 1 << 26 }) ?? "") : undefined; } catch { b = undefined; }
+    try { b = fs.lstatSync(BASELINE).isFile() && !leadsOut(".", BASELINE) ? parseBounded(ownText(BASELINE, { bound: 1 << 26 }) ?? "") : undefined; } catch { b = undefined; }
     if (formed(b)) listed = b.listed;
     else fail.push(`${BASELINE} is no plain file of the project's own holding { "listed": { "<a report>": <its bytes> } }. Mend: take it back (git checkout origin/main -- ${BASELINE}), or delete it and write it again with ${WRITER}`);
   }

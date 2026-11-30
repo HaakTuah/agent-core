@@ -38,6 +38,7 @@
 //   node core/scripts/labels.mjs [--make] [--owner login] [--since 2026-11-16T00:00:00Z]
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { parseBounded, seen } from "./guards.mjs";
 import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
@@ -47,10 +48,11 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
+import { coreText, ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
-export const LIST = parseBounded(fs.readFileSync(new URL("./labels.json", import.meta.url), "utf8"));
+export const LIST = parseBounded(coreText("scripts/labels.json"));
 export const STATES = Object.keys(LIST.state), SENDERS = Object.keys(LIST.sender);
 const OWN_VOICE = ["by:owner", "by:chat", "by:design"];
 // Items and comments before the rule came stand as they were written: those before the day the project's copy gained
@@ -112,11 +114,8 @@ const UNINSTALLED = "the check did not run, no YAML read: ";
 function templateOf(dir, d) {
   // (a folder, a link or a device by the name is not read: only a plain file the repository holds)
   if (!d.isFile()) return { why: "no plain file" };
-  let text;
-  try {
-    if (fs.statSync(`${dir}/${d.name}`).size > TEMPLATE_MOST) return { why: `longer than ${TEMPLATE_MOST} bytes` };
-    text = fs.readFileSync(`${dir}/${d.name}`, "utf8");
-  } catch { return { why: "it could not be read" }; }
+  const at = `${dir}/${d.name}`, text = ownText(at, { root: dir, bound: TEMPLATE_MOST, linked: false });
+  if (text === null) return { why: (fs.statSync(at, { throwIfNoEntry: false })?.size ?? 0) > TEMPLATE_MOST ? `longer than ${TEMPLATE_MOST} bytes` : "it could not be read" };
   const all = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (all[0]?.trimEnd() !== "---") return { labels: [], headings: headings(seen(all.join("\n"))).map(norm) };
   const close = all.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
@@ -304,8 +303,8 @@ export const report = (found, repo) => found.length
 // found on one of them is not read, so there the rule's own day holds.
 export function sinceHere() {
   const out = (...a) => String(spawnSync("git", a, { encoding: "utf8" }).stdout ?? "").trim();
-  let bounds = "";
-  try { bounds = fs.readFileSync(out("rev-parse", "--git-path", "shallow"), "utf8"); } catch { /* (not shallow) */ }
+  const shallow = out("rev-parse", "--git-path", "shallow");
+  const bounds = ownText(shallow, { root: path.dirname(shallow) }) ?? ""; // (none: not shallow)
   return cameOn(out("log", "--diff-filter=A", "--format=%H %cI", "--", "core/scripts/labels.mjs", "scripts/labels.mjs").split("\n")
     .filter(l => l && !bounds.includes(l.split(" ")[0])).map(l => l.split(" ")[1]).join("\n"));
 }
@@ -385,8 +384,7 @@ function main(args) {
   // (an origin that is none or a folder names no host, so nothing is said of its labels; #1361, point 17)
   if (namesNoHost(origin)) { console.log("The labels and openers were not read: the repository's origin names no host, being none or a folder on this machine, so no host is named to read them from. Read them with this session's own GitHub tools as core/scripts/labels.json says, or run `node core/scripts/labels.mjs` where the origin is set."); return 0; }
   if (!repo) { console.log("The labels and openers were not read: the repository's origin is not on github.com, so it has no labels; the inbox's files carry state and sender as two lines (core/scripts/inbox.mjs)."); return 0; }
-  let manifest = "";
-  try { manifest = fs.readFileSync("core-manifest.md", "utf8"); } catch { /* (the core itself, or no manifest yet) */ }
+  const manifest = ownText("core-manifest.md") ?? ""; // (none: the core itself, or no manifest yet)
   const owner = by >= 0 ? args[by + 1] : ownerOf(manifest) ?? repo.split("/")[0];
   const core = !manifest && fs.existsSync("scripts/labels.mjs"); // (the core's own repository: its scripts at the root)
   try {

@@ -11,8 +11,8 @@
 //   node <core>/scripts/versions.mjs <config>            one line each: up to date, or behind
 //   node <core>/scripts/versions.mjs <config> --issues   JSON: an issue's key, title and body for each one behind
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
+import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -40,9 +40,11 @@ export function current(entries, root) {
   return entries.map(e => {
     if (!registry(e).name.test(e.name ?? "")) throw new Error(`${e.name}: not a name its registry takes`);
     if (!Number.isInteger(e.days) || e.days < 7 || typeof e.how !== "string" || !e.how.trim()) throw new Error(`${e.name}: needs "days" (7 or more, floor rule 7) and "how"`);
-    const file = fs.realpathSync.native(path.join(root, e.file)), rel = path.relative(fs.realpathSync.native(root), file);
-    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error(`${e.name}: ${e.file} is outside the project`);
-    const found = new Set([...fs.readFileSync(file, "utf8").matchAll(new RegExp(e.pattern, "g"))].map(m => m[1]));
+    let text;
+    try { text = readOwn(path.join(root, e.file), { root }); } catch (err) {
+      throw err.code === "ENOTOWN" ? new Error(`${e.name}: ${e.file} is outside the project, or no regular file of at most a mebibyte`) : err;
+    }
+    const found = new Set([...text.matchAll(new RegExp(e.pattern, "g"))].map(m => m[1]));
     if (found.size !== 1) throw new Error(`${e.name}: ${e.file} holds ${found.size ? [...found].join(", ") : "no version"} by ${e.pattern}, not one`);
     return { ...e, version: [...found][0] };
   });
@@ -108,7 +110,7 @@ export const issue = (e, to, config) => ({
 if (started(import.meta.url)) {
   const config = process.argv[2];
   if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
-  const { entries } = parseBounded(fs.readFileSync(config, "utf8"));
+  const { entries } = parseBounded(readOwn(config, { root: path.dirname(config) }));
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const now = Date.now(), behind = [];
   for (const e of current(entries, root)) {

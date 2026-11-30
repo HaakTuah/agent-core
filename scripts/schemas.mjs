@@ -12,11 +12,11 @@
 //                                                  ...], [] where it holds; null where ajv is not installed, which the
 //                                                  caller says; keysOf("copies") -> the keys its schema gives;
 //                                                  requiredOf("copies") -> the keys it asks, at each depth
-import fs from "node:fs";
 import { installed, loadSync } from "./packages.mjs";
 import { parseBounded } from "./guards.mjs";
+import { coreText } from "./own-read.mjs";
 
-const schemaOf = name => parseBounded(fs.readFileSync(new URL(`./schemas/${name}.json`, import.meta.url), "utf8"));
+const schemaOf = name => parseBounded(coreText(`scripts/schemas/${name}.json`));
 const checkers = new Map();
 function checker(name) {
   if (!checkers.has(name)) {

@@ -25,6 +25,7 @@ import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -91,7 +92,7 @@ function carriedWrong({ root, what, cell, where, read }) {
   const out = [];
   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
     if (!fs.existsSync(path.join(root, m[1]))) out.push(`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
-    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(fs.readFileSync(path.join(root, m[1]), "utf8"))) out.push(`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
+    else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(readOwn(path.join(root, m[1]), { root }))) out.push(`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
     else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
   }
   return out;
@@ -101,7 +102,7 @@ function carriedWrong({ root, what, cell, where, read }) {
 // `isOpen(n)`: whether issue n is open, null where it cannot be read (no --open: never asked).
 // `text`: the table's file as it stands, read from `root` where left out; `read(file)`: a tool's part, read from `root`
 // where left out.
-export function wrong({ root = ROOT, text = fs.readFileSync(path.join(root, TABLE), "utf8"), tools, tracked, isOpen = () => null, read = f => fs.readFileSync(path.join(root, f), "utf8") }) {
+export function wrong({ root = ROOT, text = readOwn(path.join(root, TABLE), { root }), tools, tracked, isOpen = () => null, read = f => readOwn(path.join(root, f), { root }) }) {
   const t = table(text);
   if (!t) return { wrong: [`${TABLE} holds no table whose first heading is "What the core offers". Mend: put back the table of "What the core offers one tool, it offers each", a row for each thing the core offers and a column for each tool of scripts/staged-tools.json`], unread: [] };
   const out = [], unread = [], named = new Set();
@@ -139,7 +140,7 @@ export const openFrom = answer => { const a = typeof answer === "string" && answ
 const ghOpen = n => { try { return openFrom(execFileSync("gh", ["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".state"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 20000 })); } catch { return null; } };
 
 if (guard(import.meta.url)) {
-  const tools = parseBounded(fs.readFileSync(path.join(ROOT, "scripts/staged-tools.json"), "utf8")).tools;
+  const tools = parseBounded(coreText("scripts/staged-tools.json")).tools;
   const r = wrong({ tools, tracked: gitFiles(ROOT), isOpen: process.argv.includes("--open") ? ghOpen : () => null });
   console.log(`The table of what the core offers each tool: ${tools.length} tools, ${r.wrong.length} wrong${r.unread.length && process.argv.includes("--open") ? `; gh could not say whether ${r.unread.map(n => `#${n}`).join(", ")} ${r.unread.length > 1 ? "are" : "is"} open, so nothing fails for ${r.unread.length > 1 ? "them" : "it"}` : ""}.`);
   for (const w of r.wrong) console.log(asText(`FAIL ${w}`)); // (as text alone: a file's name in it is the pull request's; #1348)

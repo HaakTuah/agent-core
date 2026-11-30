@@ -1,7 +1,8 @@
 // The trial's record of the drafts (#1334; core-changes/releases.md, "A release's trial opens its update as a draft in
 // the owner's own projects"): what release.mjs --trial takes of what trial-draft.mjs printed (beside this file), the
-// record's counts, their form, what they say and why they hold the cut. Node's own modules.
-import fs from "node:fs";
+// record's counts, their form, what they say and why they hold the cut. Node's own modules and own-read.mjs beside it.
+import path from "node:path";
+import { ownText } from "./own-read.mjs";
 
 export const LINE = "draft answer: ";
 
@@ -50,8 +51,7 @@ export function draftReadingsOf(drafts, sha, pairs) {
   for (let n = 0; n < pairs; n++) {
     const d = drafts[n];
     if (d === undefined) return { why: `project ${n + 1}'s runs are given with no --draft after them: in a project of the owner's own, open its sync as a draft pull request pinned to ${sha.slice(0, 7)} and give what \`node scripts/trial-draft.mjs <owner>/<name> <its number> ${sha}\` wrote; where no draft was opened, what \`node scripts/trial-draft.mjs <owner>/<name> none ${sha}\` wrote` };
-    let text = null;
-    try { text = fs.readFileSync(d.file, "utf8"); } catch { /* (not read) */ }
+    const text = ownText(d.file, { root: path.dirname(d.file) });
     const got = text === null ? { why: "cannot be read" } : draftAnswerOf(text, sha);
     if (got.why) return { why: `${d.file}, given with --draft for project ${n + 1}, ${got.why}: give the file trial-draft.mjs wrote for the commit tried, ${sha.slice(0, 7)}` };
     if (seen.has(got.repo)) return { why: `${d.file}, given with --draft for project ${n + 1}, reads a project already given a reading: give each project tried its own` };

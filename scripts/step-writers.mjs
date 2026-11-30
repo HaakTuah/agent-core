@@ -20,10 +20,11 @@ import { runCopy } from "./copy-runs.mjs";
 import { MOVED_GLOB, MOVED_GLOBS, moved, namers, partCut, readsOldAlone, sure } from "./step-checks-moved.mjs";
 import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
-import { HERE, plain, shown } from "./step-checks.mjs";
+import { plain, shown } from "./step-checks.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
 import { installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
+import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -153,7 +154,7 @@ export function writeShape(p, busy) {
   let text = p.read(at);
   if (text === null) {
     writable(p, at, busy);
-    text = fs.readFileSync(path.join(HERE, "setup/template/shape.json.tmpl"), "utf8");
+    text = coreText("setup/template/shape.json.tmpl");
   }
   let config;
   try { config = parseConfig(text, at); } catch (e) { throw new Unwritten(`the shape check cannot read \`${shown(at)}\` (${plain(String(e.message).split(". Mend: ")[0], p.root)})`); }
@@ -276,7 +277,7 @@ function marksMoved(text, map) {
 // The manifest's "Paths:" line of releases 1 to 5, word for word, written as the kit writes it now, into `writes`.
 function pathsLine(p, writes) {
   const before = writes.find(([f]) => f === "core-manifest.md"), manifest = before?.[1] ?? p.read("core-manifest.md");
-  const now = /^Paths: .*$/mu.exec(fs.readFileSync(path.join(HERE, "setup/template/core-manifest.md.tmpl"), "utf8"))?.[0];
+  const now = /^Paths: .*$/mu.exec(coreText("setup/template/core-manifest.md.tmpl"))?.[0];
   if (!now || manifest === null || !new RegExp(`^${quoted(OLD_PATHS)}\\r?$`, "mu").test(manifest)) return;
   if (before) before[1] = manifest.replace(OLD_PATHS, now);
   else writes.push(["core-manifest.md", manifest.replace(OLD_PATHS, now)]);

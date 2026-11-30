@@ -36,6 +36,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { LONGEST, Refused, copyOf, limitOf, projectOf, refuse, run, stopAll, takeAway, testsOf, wantedOf } from "./mutate.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -50,8 +51,9 @@ export const word = (p, windows = process.platform === "win32") => {
 };
 
 // The tests to run for one fault, those of the file the plan names for it; none in the run before any fault
-// (Stryker's dry run): from `map`, { files: { file: [tests] }, plan: <its path>, asIs: <a folder> }.
-export function testsFor(map, active, readPlan = p => parseBounded(fs.readFileSync(p, "utf8"))) {
+// (Stryker's dry run): from `map`, { files: { file: [tests] }, plan: <its path>, asIs: <a folder> }. The plan, which
+// names a file for each fault of a whole run, and the run's report and map are read up to 64 mebibytes.
+export function testsFor(map, active, readPlan = p => parseBounded(readOwn(p, { root: path.dirname(p), bound: 64 * MIB }))) {
   if (active === undefined || active === "") return [];
   return map.files[readPlan(map.plan)[active]] ?? [];
 }
@@ -75,7 +77,7 @@ export const argsOf = (prefix, test) => prefix.length ? [...prefix, test] : [...
 export function vitestAt(root) {
   const folder = "node_modules/vitest";
   let bin;
-  try { bin = JSON.parse(fs.readFileSync(path.join(root, folder, "package.json"), "utf8")).bin; } catch { return null; }
+  try { bin = JSON.parse(readOwn(path.join(root, folder, "package.json"), { root })).bin; } catch { return null; }
   const named = typeof bin === "string" ? bin : bin?.vitest;
   if (typeof named !== "string") return null;
   const at = path.posix.join(folder, named.replaceAll("\\", "/"));
@@ -111,7 +113,7 @@ export function stopTests(dir) {
 // it, each writing the same.
 export async function asItStands(test, asIs, run1 = once) {
   const at = path.join(asIs, `${Buffer.from(test).toString("hex")}.json`);
-  try { return JSON.parse(fs.readFileSync(at, "utf8")); } catch { /* (not yet run) */ }
+  try { return JSON.parse(readOwn(at, { root: asIs })); } catch { /* (not yet run) */ }
   const env = { ...process.env };
   delete env[ACTIVE];
   const r = await run1(test, LONGEST, env), part = `${at}.${process.pid}`;
@@ -134,7 +136,7 @@ export async function dispatch(map, active, run1 = once) {
 }
 
 // The tests left out, failing or past LONGEST as they stood, from the folder the faults kept them in.
-const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(fs.readFileSync(path.join(asIs, f), "utf8"))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
+const leftOut = asIs => fs.readdirSync(asIs).filter(f => f.endsWith(".json")).map(f => [Buffer.from(f.slice(0, -5), "hex").toString(), parseBounded(readOwn(path.join(asIs, f), { root: asIs }))]).filter(([, r]) => r.result !== "passed").map(([t]) => t).sort();
 
 // The run's options for Stryker: its command runner starting this script with --tests, in place in the working copy,
 // with the core's reporter and nothing else.
@@ -208,7 +210,7 @@ const EMPTY = `${JSON.stringify({ schemaVersion: "1", thresholds: { high: 80, lo
 // What the run says once it ends: the tests left out, and the counts.
 function said(report, { asIs, ended, files }) {
   if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
-  const c = counted(parseBounded(fs.readFileSync(report, "utf8"))), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
+  const c = counted(parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }))), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
   if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}`);
   if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
   console.log(`stryker: ${all} faults in ${files} files: ${(c.Killed ?? 0) + (c.Timeout ?? 0)} caught, ${(c.Survived ?? 0) + (c.NoCoverage ?? 0)} survived, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}; the report is written`);
@@ -217,7 +219,7 @@ function said(report, { asIs, ended, files }) {
 // Of the files named (`named`, as the command line gives them) and of the code (`code`), those Stryker measures, of the
 // endings the core's list gives it, and `left` the others: { named, code, left }. Where files were named and none is
 // Stryker's, `named` is null: there is nothing to measure.
-const ENDINGS = parseBounded(fs.readFileSync(path.join(HERE, "mutation-tools.json"), "utf8")).languages.filter(l => l.tool === "Stryker").flatMap(l => l.endings);
+const ENDINGS = parseBounded(coreText("scripts/mutation-tools.json")).languages.filter(l => l.tool === "Stryker").flatMap(l => l.endings);
 export function strykers(named, code, endings = ENDINGS) {
   const fileOf = part => /^(.+?)(?::\d+-\d+)?$/u.exec(part)[1], ours = f => endings.includes(path.posix.extname(f));
   const parts = named.flatMap(a => a.split(",")).filter(Boolean), mine = parts.filter(p => ours(fileOf(p)));
@@ -227,7 +229,7 @@ export function strykers(named, code, endings = ENDINGS) {
 
 async function main(argv) {
   const t = argv.indexOf("--tests");
-  if (t >= 0) return dispatch(parseBounded(fs.readFileSync(argv[t + 1], "utf8")), process.env[ACTIVE]);
+  if (t >= 0) return dispatch(parseBounded(readOwn(argv[t + 1], { root: path.dirname(argv[t + 1]), bound: 64 * MIB })), process.env[ACTIVE]);
   const { out, bin, budget, vitest, named: asked } = askedOf(argv), until = Date.now() + budget * 1000;
   const program = vitest ? vitestAt(".") : null;
   if (vitest && !program) refuse("the tests are to be run by vitest, and node_modules/vitest at the project's root names no program", "install the project's packages first (npm ci --ignore-scripts), as its job does before its tests, then run this again");

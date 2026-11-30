@@ -15,6 +15,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { shown } from "./step-checks.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -41,7 +42,8 @@ function held(dir) {
     const at = path.join(dir, f);
     let stat;
     try { stat = fs.lstatSync(at); } catch { continue; } // (a tracked file taken away: not there)
-    try { out.set(f, stat.isSymbolicLink() ? `link ${fs.readlinkSync(at)}` : stat.isFile() ? `file ${crypto.createHash("sha256").update(fs.readFileSync(at)).digest("hex")}` : stat.isDirectory() ? "folder" : "other"); } catch { return null; }
+    // (a file read inside `dir`, within 64 mebibytes, since .packages holds the lock files, which grow)
+    try { out.set(f, stat.isSymbolicLink() ? `link ${fs.readlinkSync(at)}` : stat.isFile() ? `file ${crypto.createHash("sha256").update(readOwn(at, { root: dir, bytes: true, bound: 64 * MIB, linked: false })).digest("hex")}` : stat.isDirectory() ? "folder" : "other"); } catch { return null; }
   }
   return out;
 }

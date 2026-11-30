@@ -13,6 +13,7 @@ import { Unread, copyAt } from "./workflow-calls.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
+import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -56,9 +57,7 @@ export function toolFilesState(p) {
 // they would, a regular file of at most READ_MOST bytes inside the project; anything else, a device, a pipe, a folder or
 // a file outside, is never opened, and counts as nothing.
 function leadsTo(p, f) {
-  const to = path.join(p.root, f);
-  try { if (!leadsOut(p.root, to)) { const stat = fs.statSync(to); if (stat.isFile() && stat.size <= READ_MOST) return fs.readFileSync(to, "utf8"); } } catch { /* (a link to nothing) */ }
-  return "";
+  return ownText(path.join(p.root, f), { root: p.root, bound: READ_MOST }) ?? "";
 }
 
 // The tracked files the two checks can read, as a set of paths; null where that cannot be told, which counts every file as read.

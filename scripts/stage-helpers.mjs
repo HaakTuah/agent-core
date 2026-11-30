@@ -7,11 +7,12 @@ import { CORE } from "./core-address.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { project } from "./steps.mjs";
 import { parseBounded } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 export const at = (dir, f) => path.join(dir, f);
-export const read = (dir, f) => fs.readFileSync(at(dir, f), "utf8");
+export const read = (dir, f) => readOwn(at(dir, f), { root: dir });
 export const readJson = (dir, f) => parseBounded(read(dir, f));
 export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), { recursive: true }); fs.writeFileSync(at(dir, f), text); };
 // The manifest's line "Not taken:" without the module named, the line gone where it names no other.

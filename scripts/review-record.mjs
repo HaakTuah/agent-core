@@ -43,6 +43,7 @@ import { started } from "./started.mjs";
 import { HERE, realFiles, regular } from "./reading.mjs";
 import { ROOT, rules, rulesOf } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
+import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -75,7 +76,7 @@ export function foundTwice(pulls, since = null) {
 export function standing(core = ROOT, project = process.cwd()) {
   try {
     const own = ["AGENTS.md", "SECURITY.md"].filter(f => fs.existsSync(path.join(project, f)))
-      .flatMap(f => rulesOf(f, fs.readFileSync(path.join(project, f), "utf8")))
+      .flatMap(f => rulesOf(f, readOwn(path.join(project, f), { root: project })))
       .concat(realFiles(project, HERE, new Set()).flatMap(f => rulesOf(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));
     return new Set([...rules(core), ...own].map(r => ruleOf(r.key)));
   } catch { return null; }
@@ -130,7 +131,7 @@ export function bugs(list, comments, merged, owner) {
 function twiceLines(pulls, since, twice, known) {
   const naming = pulls.filter(p => p.rules?.length).length;
   const stands = twice.filter(f => known?.has(f.rule)), not = twice.filter(f => !known?.has(f.rule));
-  const listed = fs => fs.map(f => `- ${f.rule}: ${f.pulls.map(n => `#${n}`).join(", ")}`);
+  const listed = found => found.map(f => `- ${f.rule}: ${f.pulls.map(n => `#${n}`).join(", ")}`);
   return [`Found twice, a rule that stands which the findings of two pull requests or more name${since ? `, one of them merged from ${since}` : ""}: ${stands.length}${stands.length ? "" : " (none)"}`,
     ...listed(stands),
     ...(not.length ? [`Named twice but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.length}`, ...listed(not)] : []),

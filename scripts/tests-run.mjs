@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { readOwn } from "./own-read.mjs";
 import { WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -97,9 +98,9 @@ export function plan({ map, files, own, parts, platform = process.platform, run 
 export function read(root, parts, env = process.env) {
   let text, files, mapText;
   try {
-    text = fs.readFileSync(path.join(root, WORKFLOW), "utf8");
+    text = readOwn(path.join(root, WORKFLOW), { root });
     files = fs.readdirSync(path.join(root, TESTS));
-    mapText = fs.readFileSync(path.join(root, MAP), "utf8");
+    mapText = readOwn(path.join(root, MAP), { root });
   } catch (e) {
     return { refused: `${WORKFLOW}, the folder ${TESTS}/ or ${MAP} could not be read (${e.message}). Mend: run it from a clone of the core, where all three stand` };
   }

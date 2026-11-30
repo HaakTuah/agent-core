@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { inProject } from "./guards.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 guardProcess();
@@ -25,11 +26,18 @@ const onDisk = (f, root) => { try { return fs.lstatSync(path.join(root, f)).isFi
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
 export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(f => isCode(f) && onDisk(f, root));
 
+// The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
+// run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
+export const BOUND = 64 * MIB;
+
 // The project's files as they stand in the working folder: { texts, tests }, never through a link.
 export function standing(config, root = ".") {
   const texts = {};
   for (const f of new Set([...lsFiles([...config.code, ...config.tests], root), ...lsFiles(PACKAGE_FILES, root)].filter(readable))) {
-    try { if (onDisk(f, root)) texts[f] = fs.readFileSync(path.join(root, f), "utf8"); } catch { /* listed, not on disk */ }
+    if (!onDisk(f, root)) continue; // (listed, not on disk, or a link)
+    const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
+    if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
+    texts[f] = text;
   }
   return { texts, tests: new Set(lsFiles(config.tests, root)) };
 }

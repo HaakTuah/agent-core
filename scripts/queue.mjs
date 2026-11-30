@@ -32,6 +32,7 @@ import { formFails } from "./queue-form.mjs";
 import { repoOf } from "./inbox.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -265,7 +266,7 @@ export function placed(copy = inCopy()) {
 function main([flag]) {
   const at = placed();
   if (at.fail) { console.error(at.fail); return 1; }
-  const { status, out } = command(flag, { file: at.file, project: at.copy, read: () => (fs.existsSync(at.file) ? fs.readFileSync(at.file, "utf8") : null), write: text => fs.writeFileSync(at.file, text), closed: () => statesOf(at.repo), confirm: n => closedAt(at.repo, n) });
+  const { status, out } = command(flag, { file: at.file, project: at.copy, read: () => ownText(at.file, { bound: LARGEST }), write: text => fs.writeFileSync(at.file, text), closed: () => statesOf(at.repo), confirm: n => closedAt(at.repo, n) });
   (status ? console.error : console.log)(out);
   return status;
 }

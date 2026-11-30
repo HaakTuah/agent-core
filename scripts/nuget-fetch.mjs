@@ -21,7 +21,7 @@
 //   node core/scripts/nuget-fetch.mjs <config> --into <a folder of its own>
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,7 @@ import { NOT_A_FILE, NOT_A_FILE_IS, REGISTRY, heldBefore, lockPackages, nugetCon
 import { asText } from "./guards.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -203,12 +204,15 @@ async function fromSource(source, id, version) {
       const n = e.name.toLowerCase();
       return e.isFile() && n.startsWith(`${lid}.`) && n.endsWith(".nupkg") && !n.endsWith(".symbols.nupkg") && normal(n.slice(lid.length + 1, -6)) === want;
     };
+    // (each read inside the source's folder, at most 256 mebibytes, since NuGet's registry takes a package of up to
+    // 250 MB; one it cannot read throws, as a source that cannot be read)
+    const read = (at) => readOwn(join(source, at), { root: source, bytes: true, bound: 256 * MIB });
     const flat = files(source).find(file);
-    if (flat) return readFileSync(join(source, flat.name));
+    if (flat) return read(flat.name);
     for (const d of files(source).filter((e) => e.isDirectory() && e.name.toLowerCase() === lid)) {
       for (const v of files(join(source, d.name)).filter((e) => e.isDirectory() && normal(e.name.toLowerCase()) === want)) {
         const nested = files(join(source, d.name, v.name)).find(file);
-        if (nested) return readFileSync(join(source, d.name, v.name, nested.name));
+        if (nested) return read(join(d.name, v.name, nested.name));
       }
     }
     return null;
