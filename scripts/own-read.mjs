@@ -39,7 +39,7 @@ export function readOwn(file, options = {}) {
 // a file that lies out of `root` by its name, only by its own name.
 function named(file, root) {
   const text = String(file);
-  if (root === undefined || (typeof file !== "string" && !(file instanceof URL))) return text;
+  if (typeof root !== "string" || (typeof file !== "string" && !(file instanceof URL))) return text;
   const rel = path.relative(path.resolve(root), path.resolve(file instanceof URL ? fileURLToPath(file) : file));
   return rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? path.basename(text) : rel;
 }
