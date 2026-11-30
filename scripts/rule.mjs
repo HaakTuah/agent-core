@@ -11,11 +11,11 @@
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
-import fs from "node:fs";
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
+import { ownText } from "./own-read.mjs";
 import { ROOT, rules } from "./rules.mjs";
 
 // ---- the citations ----
@@ -205,7 +205,8 @@ export function ofCheck(all, holdersOf, check) {
 
 /** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
 export function context(cwd = process.cwd(), root = ROOT) {
-  const read = p => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
+  // (each a file of the core's own, read so that a link out of it is not followed)
+  const read = p => ownText(p, { root });
   const all = rules(root, { agents: true });
   const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => read(path.join(root, f))));
   const defaults = slotDefaults(read(path.join(root, "README.md")));

@@ -6,9 +6,10 @@
 //
 //   node tests/rule-test.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CORE } from "../scripts/core-address.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { citation, context, coreSlots, filled, find, joined, manifestSlots, namesOf, ofCheck, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
 
 let failed = 0, count = 0;
@@ -77,14 +78,14 @@ ok(!cited.length, "no rule of the core is given with a bracket of citations alon
 const fillable = [...ctx.values].filter(([, v]) => v).map(([n]) => n);
 const open = given.filter(g => fillable.some(n => new RegExp(`(?<!\\*)\\*${n.split(/\s+/u).join("\\s+")}\\*(?!\\*)`, "u").test(g.text)));
 ok(!open.length, "no rule of the core is given with a slot left in italics that the core fills", open.map(g => g.key).join("; "));
-ok(ctx.values.get("progress file")?.startsWith("`QUEUE.md`") && ctx.values.get("owner's account") === "`HaakTuah`",
+ok(ctx.values.get("progress file")?.startsWith("`QUEUE.md`") && ctx.values.get("owner's account") === `\`${CORE.split("/")[0]}\``,
   "the core fills its slots from its own AGENTS.md");
 ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), "utf8")]).has("bugs don't wait"), "a rule's lead is a title a quote may cite");
 
 // ---- run as a project's session runs it, from its root ----
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rule-"));
-try {
-  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: HaakTuah/agent-core at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | \`docs/Q.md\` |\n`);
+const dir = scratchDir("rule-");
+{
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | \`docs/Q.md\` |\n`);
   const one = run(["core/roles/shared/inbox.md: The progress file holds order only"], dir);
   ok(one.code === 0 && one.out.startsWith("**The progress file (`docs/Q.md`) holds order only**") && one.out.includes("In this project, a task: an entry of `docs/Q.md`."),
     "from a project's root, a rule asked by its path in the copy is given with the project's own slots and names", one.out);
@@ -92,7 +93,7 @@ try {
   ok(checked.code === 0 && checked.out.startsWith("**A rule is given whole, never the check**"), "a check's path gives the rules it holds", checked.out);
   const none = run(["no such rule"], dir), bare = run([], dir);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 
 console.log(`${count - failed} of ${count} passed`);
 process.exit(failed ? 1 : 0);
