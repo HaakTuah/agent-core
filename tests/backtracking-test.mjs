@@ -12,7 +12,6 @@
 // since tests/ holds the core's tests alone, #614.)
 //
 //   node tests/backtracking-test.mjs
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -114,8 +113,9 @@ function faults(files, left) {
 
 // --- the core's own scripts ---
 {
-  const files = Object.fromEntries(execFileSync("git", ["ls-files", "--", "scripts"], { cwd: root, encoding: "utf8" }).split("\n")
-    .filter(f => /\.[cm]?js$/u.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]));
+  const files = Object.fromEntries(fs.readdirSync(path.join(root, "scripts"), { recursive: true })
+    .map(f => path.posix.join("scripts", f.split(path.sep).join("/"))).filter(f => /\.[cm]?js$/u.test(f))
+    .map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]));
   const left = LEFT;
   ok(left.every(e => typeof e.file === "string" && typeof e.pattern === "string" && typeof e.why === "string" && e.why.trim()), "each entry of LEFT names its file, its pattern and why");
   const r = faults(files, left);
