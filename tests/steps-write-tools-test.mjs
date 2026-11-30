@@ -128,4 +128,15 @@ let r;
   back();
 }
 
+// ---- a hook setting in a shape the check refuses (#1516): the step names it with the check's own mend ----
+{
+  back();
+  const tools = lead("16 November 2026, an agent's own tools");
+  put(".codex/hooks.json", JSON.stringify({ hooks: { Stop: { hooks: [] } } }));
+  commit("a Codex event's hooks that are no list");
+  const mend = missed(tools)[0]?.mend ?? "";
+  ok(mend.includes(".codex/hooks.json: \"hooks.Stop\" is not a list of hook groups") && mend.includes("Mend: write it as one"), "a hook setting in a shape the check refuses leaves the step not done, named with its mend", mend);
+  back();
+}
+
 done("the writer of an agent's own tools");

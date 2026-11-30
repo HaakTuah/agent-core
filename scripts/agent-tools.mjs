@@ -24,7 +24,7 @@
 // fails; with no base, as on a push, what is unlisted is noted and nothing fails. So too a pin that differs from its
 // entry, or a tool fetched at no fixed version: it fails only where the pull request changed that tool's configuration
 // or its entry, and is noted where the base held both as they stand, or where there is no base; and a hook that takes a
-// file from the working tree, unmarked, fails only where the base held no such hook or marked it, and is noted
+// file from the working tree, unmarked, fails only where the base held no such hook in that file or marked it, and is noted
 // otherwise. The sync note of 16 November 2026 has the step that reads the list written, each pin matched and each such
 // hook marked (steps.mjs). In the core's own repository (`--core`) a missing list counts as an empty one, so nothing
 // unlisted stands, and no pin breach or hook from the working tree does, marked or not. Node's own modules and git only.

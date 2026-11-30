@@ -9,9 +9,9 @@
  * `end` is -1 where the tag has none.
  */
 const HTML_SPACE = /[\t\n\f\r ]/u; // (HTML's whitespace, ASCII only: a no-break space is part of a name or value)
-function attributesOf(text, at) {
+export function attributesOf(text, at, limit = text.length) {
   const s = { attributes: [], state: "before", name: "", value: "", quote: "" };
-  for (let k = at; k < text.length; k++) if (readAttributeChar(s, text[k])) return { attributes: s.attributes, end: k };
+  for (let k = at; k < limit; k++) if (readAttributeChar(s, text[k])) return { attributes: s.attributes, end: k };
   return { attributes: s.attributes, end: -1 };
 }
 const doneAttribute = (s) => { if (s.name) s.attributes.push([s.name, s.value]); s.name = s.value = ""; };
@@ -59,14 +59,23 @@ export function executable(text, f) {
   return parts.join("\n");
 }
 
+const ends = (lower, k, length) => !/[^\t\n\f\r />]/u.test(lower[k + length] ?? ">"); // (a tag's name ends there)
+/** Where each script tag of `text` starts, wherever "<script" stands whose name ends there (a comment's or a value's too). */
+export function* scriptStarts(text) {
+  const lower = text.toLowerCase();
+  for (let k = lower.indexOf("<script"); k >= 0; k = lower.indexOf("<script", k + 7)) if (ends(lower, k, 7)) yield k;
+}
+/** A tag's attribute `name` (as `attributesOf` read them), in any case, or undefined. */
+export const attribute = (attributes, name) => attributes.find(([n]) => n.toLowerCase() === name)?.[1];
+
 /** Pushes to `parts` each script element's tag and body (see `executable`). */
 function scriptParts(text, parts) {
   const lower = text.toLowerCase();
-  const ends = (k, length) => !/[^\t\n\f\r />]/u.test(lower[k + length] ?? ">"); // (a tag's name ends there)
   const closes = [];
-  for (let k = lower.indexOf("</script"); k >= 0; k = lower.indexOf("</script", k + 8)) if (ends(k, 8)) closes.push(k);
-  for (let k = lower.indexOf("<script"), covered = 0, c = 0; k >= 0; k = lower.indexOf("<script", k + 7)) {
-    if (k < covered || !ends(k, 7)) continue; // (one inside a body or tag already read is part of it)
+  for (let k = lower.indexOf("</script"); k >= 0; k = lower.indexOf("</script", k + 8)) if (ends(lower, k, 8)) closes.push(k);
+  let covered = 0, c = 0;
+  for (const k of scriptStarts(text)) {
+    if (k < covered) continue; // (one inside a body or tag already read is part of it)
     const tag = attributesOf(text, k + 7);
     if (tag.end < 0) { parts.push(text.slice(k + 7)); break; }
     parts.push(text.slice(k + 7, tag.end)); // (its tag too: one that is only text may span a script that runs)
@@ -74,7 +83,7 @@ function scriptParts(text, parts) {
     let stop = c < closes.length ? closes[c] : text.length;
     // (a script that runs is read, to the file's end where it holds "<!--", and covers what it read; one of data covers
     // only its own tag, since it may be only text, in a comment or a value, before a script that runs)
-    const type = tag.attributes.find(([n]) => n.toLowerCase() === "type")?.[1] ?? "";
+    const type = attribute(tag.attributes, "type") ?? "";
     if (/json|template|importmap|speculationrules|^text\/(html|plain|markdown)$/iu.test(type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/gu, ""))) covered = tag.end + 1;
     else {
       if (text.slice(tag.end + 1, stop).includes("<!--")) stop = text.length;
