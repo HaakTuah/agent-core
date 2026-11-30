@@ -8,10 +8,12 @@ import { isPart } from "./milestones.mjs";
 // a rule's number in its form at the start of a line, whatever follows it, in any case (#750, point 4)
 const NUMBER_FIRST = new RegExp(NUMBER.source.replace(/\$$/u, "(?![\\w-])"), "iu");
 export const HOLDS = "What holds it";
+// a Markdown heading's words: what follows its #, one to six, after at most three spaces
+export const HEADING = /^ {0,3}#{1,6}[ \t]+(?![ \t])(.*)$/u;
 
 // The lines of the part HOLDS, each trimmed, the empty left out; null where the part is not there.
 export function partOf(body) {
-  const lines = String(body ?? "").split(/\r\n|\r|\n/u), heading = l => /^ {0,3}#{1,6}[ \t]+(?![ \t])(.*)$/u.exec(l)?.[1];
+  const lines = String(body ?? "").split(/\r\n|\r|\n/u), heading = l => HEADING.exec(l)?.[1];
   const at = lines.findIndex(l => heading(l) && isPart(heading(l), HOLDS));
   if (at < 0) return null;
   const end = lines.findIndex((l, i) => i > at && heading(l));
