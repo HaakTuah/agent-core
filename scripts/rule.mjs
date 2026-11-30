@@ -1,0 +1,236 @@
+// One rule, whole, for the session that needs it (core-changes/holders.md, "A rule is given whole, never the check";
+// #692, point 9): the rule's text as rules.mjs beside this file reads it, its own items with it, each line joined as one;
+// its citations taken out (a bracket that holds only pointers: an issue, a point, a rule's number, a file's path, a
+// quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
+// the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
+// core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
+// "The slots here:"), else from the default the core's README gives, and each word the manifest's "Names" gives beside
+// it. A check that fires gives it with what in the change breaks the rule and the mend; whoever builds that gives the
+// rule by this script. Reads only. Node's own modules and the scripts beside it.
+//
+//   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
+//   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
+//   (in a project: node core/scripts/rule.mjs ..., from its root)
+import fs from "node:fs";
+import path from "node:path";
+import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { holderOf } from "./holder-form.mjs";
+import { named } from "./holders.mjs";
+import { guard } from "./mend.mjs";
+import { ROOT, rules } from "./rules.mjs";
+
+// ---- the citations ----
+
+// A file of the core or the project, as a citation names it in backticks: a path with an extension a rule file or a
+// check has, or a folder.
+const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmpl)|/)`(?:'s)?";
+// The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
+const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
+  "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
+const QUOTE = /"([^"]+)"|“([^”]+)”/gu;
+// (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
+const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+
+/** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
+export function titlesOf(all, texts = []) {
+  const out = new Set(all.map(r => key(r.lead)));
+  for (const t of texts) for (const m of String(t).matchAll(/^#{1,6} +(.+)$/gmu)) out.add(key(m[1]));
+  return out;
+}
+
+/** Whether a bracket's content `inner` holds only citations: pointers joined by commas, semicolons or "and", and a quoted
+ *  part only where it names a title of `titles` or follows a file's path in the same bracket. */
+export function citation(inner, titles) {
+  const hasFile = new RegExp(FILE_REF, "u").test(inner);
+  let rest = inner.replace(QUOTE, (q, a, b) => (hasFile || titles.has(key(a ?? b)) ? " " : q));
+  rest = rest.replace(new RegExp(`(?:the core's |core )?(?:${FILE_REF}|${OTHER_REF})`, "gu"), " ");
+  return /[^\s]/u.test(inner) && !/[^\s,;]/u.test(rest.replace(/\band\b|\bthe core's\b|\bin\b/gu, " "));
+}
+
+/** A line with each bracket that holds only citations taken out, nested brackets read from the inside out, and the
+ *  spaces and stops around what was taken mended. A bracket in a code span is left as it stands. */
+export function uncited(line, titles) {
+  const spans = [];
+  let text = String(line).replace(/`[^`]*`/gu, s => { spans.push(s); return `\u0000${spans.length - 1}\u0000`; });
+  const back = s => s.replace(/\u0000(\d+)\u0000/gu, (_, i) => spans[Number(i)]);
+  for (let before = null; before !== text;) {
+    before = text;
+    text = text.replace(/ ?\(([^()]*)\)/gu, (whole, inner) => (citation(back(inner), titles) ? "" : whole.replace(/\(/u, "\u0001").replace(/\)$/u, "\u0002")));
+  }
+  return tidy(back(text.replace(/\u0001/gu, "(").replace(/\u0002/gu, ")")));
+}
+
+// (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
+// its indent kept)
+const tidy = line => { const [, indent, rest] = /^(\s*)([\s\S]*)$/u.exec(line); return indent + rest.replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+
+// ---- what holds it, left out ----
+
+// (the forms of a holder the rules use, as pattern.mjs reads them)
+const HELD = /(^|\s)Held(?: here| in part|, in part,|, (?:for|in) [^,.]+,)? by\b/u;
+/** A line with each sentence that names what holds the rule taken out: from "Held by" to the stop that ends its
+ *  sentence, outside a code span and a bracket. */
+export function unheld(line) {
+  let text = String(line);
+  for (let m = HELD.exec(text); m; m = HELD.exec(text)) {
+    const start = m.index + m[1].length;
+    let depth = 0, code = false, end = text.length;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (c === "`") code = !code;
+      else if (!code && c === "(") depth++;
+      else if (!code && c === ")") depth = Math.max(0, depth - 1);
+      else if (!code && !depth && c === "." && (i + 1 === text.length || /\s/u.test(text[i + 1]))) { end = i + 1; break; }
+    }
+    text = tidy(`${text.slice(0, start)}${text.slice(end)}`.replace(/\s+$/u, ""));
+  }
+  return text;
+}
+
+// ---- the slots and the names ----
+
+/** The slots the core's README names (its table under "Slots"), each with the default its mark gives, "left out, …",
+ *  or null where a script reads it and the README gives none. */
+export function slotDefaults(readme) {
+  const part = String(readme ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+  const out = new Map();
+  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
+    const cells = row.split("|").slice(1, -1).map(c => c.trim());
+    const left = /left out, (.+?)\s*$/u.exec(cells[2] ?? "");
+    for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), left ? left[1] : null);
+  }
+  return out;
+}
+
+/** The slots a project's manifest fills: each row of its table under "Slots", its italic names and what is "Here". */
+export function manifestSlots(manifest) {
+  const part = String(manifest ?? "").split(/^## Slots\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+  const out = new Map();
+  for (const row of part.split("\n").filter(l => /^\|\s*\*/u.test(l))) {
+    const cells = row.split("|").slice(1, -1).map(c => c.trim());
+    if (cells[1]) for (const m of cells[0].matchAll(/\*([^*]+)\*/gu)) out.set(m[1].trim(), cells[1]);
+  }
+  return out;
+}
+
+/** The slots the core fills for itself, in its AGENTS.md's paragraph "The slots here:": each part between semicolons
+ *  outside a bracket that opens with slots in italics and a colon, and what follows it. */
+export function coreSlots(agents) {
+  const para = /^The slots here: ([\s\S]*?)(?:\n\s*\n|$)/mu.exec(String(agents ?? ""))?.[1] ?? "";
+  const text = para.replace(/\s+/gu, " ").trim().replace(/\.$/u, ""), parts = [];
+  let depth = 0, from = 0, code = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "`") code = !code;
+    else if (!code && c === "(") depth++;
+    else if (!code && c === ")") depth = Math.max(0, depth - 1);
+    else if (!code && !depth && c === ";") { parts.push(text.slice(from, i)); from = i + 1; }
+  }
+  parts.push(text.slice(from));
+  const out = new Map();
+  for (const p of parts) {
+    const m = /^\s*((?:(?:the )?\*[^*]+\*(?:,? and |, )?)+):\s*(.+)$/u.exec(p);
+    if (m) for (const n of m[1].matchAll(/\*([^*]+)\*/gu)) out.set(n[1].trim(), m[2].trim());
+  }
+  return out;
+}
+
+/** The manifest's "Names": each line, with the word it gives (the text before its colon, an article left out). */
+export function namesOf(manifest) {
+  const part = String(manifest ?? "").split(/^## Names\s*$/mu)[1]?.split(/^## /mu)[0] ?? "";
+  return part.split("\n").map(l => l.replace(/^\s*[-*]\s+/u, "").trim()).filter(l => l.includes(":"))
+    .map(line => ({ word: line.split(":")[0].replace(/^(?:a|an|the)\s+/iu, "").trim(), line }))
+    .filter(n => n.word);
+}
+
+const words = n => n.trim().split(/\s+/u).map(w => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("\\s+");
+/** A line with each slot it names in italics written as its name and, in a bracket, what fills it. */
+export function filled(line, values) {
+  let text = String(line);
+  for (const [name, value] of values) {
+    text = text.replace(new RegExp(`(?<!\\*)\\*${words(name)}\\*(?!\\*)`, "gu"), value ? `${name} (${value})` : name);
+  }
+  return text;
+}
+
+// ---- the rule whole ----
+
+const ITEM = /^\s*(?:[-*]|\d+\.)\s/u;
+/** A rule's text as lines a reader reads whole: each item of a list on its own line, its wrapped lines joined to it,
+ *  the rule's own marker of a list left out and its items' indents taken back by the rule's own. */
+export function joined(text) {
+  const out = [];
+  for (const l of String(text).split("\n")) {
+    if (!l.trim()) continue;
+    if (!out.length || ITEM.test(l)) out.push(l.replace(/\s+$/u, ""));
+    else out[out.length - 1] += ` ${l.trim()}`;
+  }
+  const indent = /^\s*/u.exec(out[0] ?? "")[0].length;
+  return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
+}
+
+const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-changes)\/[^`]*)`/gu;
+/** The rule whole: `rule` of rules.mjs, given `titles` (titlesOf), the slots' `values` (a Map, name to what fills it,
+ *  or null), the manifest's `names` (namesOf) and, in a project, the `copy` its manifest names (else ""). */
+export function whole(rule, { titles, values = new Map(), names = [], copy = "" }) {
+  const lines = joined(rule.text).map(l => {
+    let t = unheld(uncited(l, titles));
+    if (copy) t = t.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``);
+    return filled(t, values);
+  });
+  const text = lines.join("\n");
+  const said = names.filter(n => new RegExp(`\\b${words(n.word)}s?\\b`, "iu").test(text)).map(n => `In this project, ${n.line.replace(/^./u, c => c.toLowerCase())}`);
+  return [text, ...said].join("\n");
+}
+
+/** The rule `ask` names among `all`: its key, or a lead that one rule alone has; else { wrong } with the mend. */
+export function find(all, ask) {
+  const asked = String(ask).replace(/^\.\//u, "").trim();
+  const exact = all.find(r => r.key === asked) ?? all.find(r => key(r.key) === key(asked));
+  if (exact) return exact;
+  const byLead = all.filter(r => key(r.lead) === key(asked));
+  if (byLead.length === 1) return byLead[0];
+  return { wrong: `${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them` };
+}
+
+/** The rules whose entries in `holdersOf` (rule key to its holder or holders) name the check at `check`. */
+export function ofCheck(all, holdersOf, check, root = ROOT) {
+  const asked = String(check).replace(/^\.\//u, "");
+  return all.filter(r => [holdersOf[r.key] ?? []].flat().some(v => {
+    const h = holderOf(r.key, v, root);
+    return h && typeof h === "object" && h.kind === "check" && h.by.split(/[\s,;()]+/u).includes(asked);
+  }));
+}
+
+/** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
+export function context(cwd = process.cwd(), root = ROOT) {
+  const read = p => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
+  const all = rules(root, { agents: true });
+  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => read(path.join(root, f))));
+  const defaults = slotDefaults(read(path.join(root, "README.md")));
+  const manifest = manifestText(path.join(cwd, MANIFEST));
+  const own = manifest === null ? coreSlots(read(path.join(root, "AGENTS.md"))) : manifestSlots(manifest);
+  const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
+  for (const [n, v] of own) if (!values.has(n)) values.set(n, v);
+  const copy = manifest === null ? "" : corePath(cwd);
+  return { all, titles, values, names: namesOf(manifest), copy };
+}
+
+if (guard(import.meta.url)) {
+  const args = process.argv.slice(2), at = args.indexOf("--check");
+  const ctx = context();
+  const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
+  if (at >= 0) {
+    if (!args[at + 1]) { console.error("FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (`node scripts/rule.mjs --check scripts/size.mjs`)"); process.exit(1); }
+    const found = ofCheck(ctx.all, named(ROOT).named, strip(args[at + 1]));
+    if (!found.length) { console.error(`FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"`); process.exit(1); }
+    console.log(found.map(r => whole(r, ctx)).join("\n\n"));
+  } else if (args.length === 1) {
+    const r = find(ctx.all, strip(args[0]));
+    if (r.wrong) { console.error(`FAIL: ${r.wrong}`); process.exit(1); }
+    console.log(whole(r, ctx));
+  } else {
+    console.error('FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run `node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"`');
+    process.exit(1);
+  }
+}
