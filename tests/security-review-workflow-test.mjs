@@ -84,7 +84,7 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   fs.writeFileSync(ghData, JSON.stringify({ "pulls/7$": pull, "issues/7/comments": [summary, ...comments], "pulls/7/comments": [], "pulls/7/commits": commits, "pulls/7/files": files, ...data }));
   fs.writeFileSync(ghLog, "");
   // (a copy, its history with it, where a script is taken out of the working tree; otherwise the one repository, which
-  // the shell writes nothing into)
+  // the shell writes nothing into, and to which a case adds at most a ref its fetch needs)
   const workspace = () => {
     if (!missing.length && !broken.length && !Object.keys(stand).length && copyAt === null) return fx.repo;
     const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
@@ -202,18 +202,20 @@ ok(reverting(oneOnBase) && [onOther, twoOnBase, mergeOne].every((r) => r.passed 
 ok(oneOnBase.security?.state !== "success" || !/pure revert/u.test(oneOnBase.security.description), "  and a head the proof does not prove (no such commit to fetch) is no pure revert", show(oneOnBase));
 
 // ---- a proved revert's pass stands only where the default branch has not moved since its proof (#309): its re-read ----
-// (a head the clone can fetch, the proof's verdict given by a stand-in that keeps the real script's exports, and a
-// `git` ahead of the real one that answers ls-remote with the default branch's newest commit the case sets)
+// (a head the clone can fetch, its ref the one thing added to the shared repository; the proof's verdict given by a
+// stand-in that keeps the real script's exports, the real script beside it in the case's own workspace; and a `git`
+// ahead of the real one that answers ls-remote of `refs/heads/main` alone, with the newest commit the case sets, so a
+// wrong ref reads nothing and drops the pass where the branch has not moved)
 const realGit = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { env, encoding: "utf8" }).split(/\r?\n/)[0];
 const fxGit = (...args) => execFileSync("git", args, { cwd: fx.repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const proved = fxGit("rev-parse", "HEAD"), reverter = fxGit("commit-tree", "HEAD^{tree}", "-p", proved, "-m", "a revert");
 fxGit("update-ref", "refs/heads/a-revert", reverter);
 const shims = path.join(tmp, "shims");
 fs.mkdirSync(shims);
-fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-remote ] && { printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; }; done\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });
-fs.copyFileSync(path.join(fx.repo, "scripts/pure-revert.mjs"), path.join(fx.repo, "scripts/pure-revert-real.mjs"));
+fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nls=; for a in "$@"; do [ "$a" = ls-remote ] && ls=1; last=$a; done\nif [ -n "$ls" ]; then [ "$last" = refs/heads/main ] && printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; fi\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });
+const realRevert = fs.readFileSync(path.join(fx.repo, "scripts/pure-revert.mjs"), "utf8");
 const provedRevert = (main) => run({ head: reverter, commits: [{ sha: reverter, parents: [{ sha: BASE }] }], data: { "issues/7/comments": [] },
-  stand: { "scripts/pure-revert.mjs": `export * from "./pure-revert-real.mjs";\nimport { started } from "./started.mjs";\nif (started(import.meta.url)) console.log("reverted=${proved}");\n` },
+  stand: { "scripts/pure-revert-real.mjs": realRevert, "scripts/pure-revert.mjs": `export * from "./pure-revert-real.mjs";\nimport { started } from "./started.mjs";\nif (started(import.meta.url)) console.log("reverted=${proved}");\n` },
   base: { PATH: `${shims}${path.delimiter}${fx.bin}${path.delimiter}${env.PATH}`, LS_REMOTE: main } });
 const unmoved = provedRevert(proved), moved = provedRevert(MAIN);
 ok(unmoved.passed && /A pure revert of/u.test(unmoved.out) && unmoved.security?.state === "success" && unmoved.security.description.startsWith(`a pure revert of the newest merge, ${proved.slice(0, 7)}`),
