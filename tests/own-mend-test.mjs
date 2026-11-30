@@ -1,8 +1,9 @@
 // Tests a check's own mend as a field of its own (scripts/own-mend.mjs, scripts/printer.mjs, scripts/mend.mjs;
 // core-changes/projects.md, "A check that fails says the mend"; #1825): the tag records the mend from the check's own
 // words alone, under the printer the line carries it between the printer's marks, and the printer gives it apart from
-// the line, so a project's text the line shows, whatever it holds, gives no mend and changes none. The texts that
-// stand in for a project's are built from pieces when the test runs. Node's own modules.
+// the line, so a project's text the line shows, whatever it holds, gives no mend and changes none; and every mend a
+// script of the core writes is tagged. The texts that stand in for a project's are built from pieces when the test
+// runs. Node's own modules, and the core's parser (its packages: node scripts/install.mjs parser).
 //
 //   node tests/own-mend-test.mjs
 import { spawnSync } from "node:child_process";
@@ -92,6 +93,40 @@ process.stdout.write(JSON.stringify([mendOf(\`FAIL: \${planted}\`), mendOf(own\`
   const under = read({ CORE_PRINTER_MARK: randomBytes(16).toString("hex") }), bare = read({ CORE_PRINTER_MARK: "" });
   ok(under[0] === null && under[1] === "the check's own" && under[2] === "the check's own", "under a mark, a line's mend is its field alone: a shown marker gives none", JSON.stringify(under));
   ok(bare[0] === "run the planted step" && bare[1] === null, "with no mark, the words are read as before, and two markers give none", JSON.stringify(bare));
+}
+
+// every mend a script of the core writes is tagged: a string or a template that says "Mend: " and something after it,
+// or the bare marker MEND of mend.mjs put into a template, untagged, gives no field under the printer. Read on the
+// core's own parser (parser.mjs), in its thread; the scripts that hold the tag and the marker themselves, and those a
+// hook hands to node from main with nothing beside them, which import nothing, are left out.
+{
+  const reader = `data:text/javascript,${encodeURIComponent(`
+const W = "Mend: ", TAGS = new Set(["own", "ownMend"]);
+// (whether a marker in the parts, each a literal's text or null for a value put in, has anything after its last one)
+const says = parts => { const at = parts.findLastIndex(p => p !== null && p.includes(W)); return at >= 0
+  && (parts[at].slice(parts[at].lastIndexOf(W) + W.length) !== "" || parts.slice(at + 1).some(p => p !== "")); };
+const textOf = (n, bare) => { const parts = [""]; for (const c of n.children) {
+  if (c.type === "template_substitution") { const e = c.namedChildren[0]; if (bare && e?.type === "identifier" && e.text === "MEND") parts[parts.length - 1] += W; else parts.push(null, ""); }
+  else if (c.type === "string_fragment" || c.type === "escape_sequence") parts[parts.length - 1] += c.text; } return parts; };
+export const untagged = (parse, src) => { const tree = parse("javascript", src); try {
+  const root = tree.rootNode, found = [];
+  const bare = root.children.some(n => n.type === "import_statement" && /mend\\.mjs.$/u.test(n.childForFieldName("source")?.text ?? "")
+    && n.descendantsOfType("import_specifier").some(s => s.text === "MEND"));
+  const stack = [root];
+  while (stack.length) { const n = stack.pop(); stack.push(...n.children); const p = n.parent;
+    if (n.type === "string" && p && !["import_statement", "export_statement", "expression_statement"].includes(p.type)
+      && !(p.type === "pair" && p.childForFieldName("key")?.startIndex === n.startIndex) && says(textOf(n, false))) found.push(n.startPosition.row + 1);
+    if (n.type === "template_string" && !(p?.type === "call_expression" && TAGS.has(p.childForFieldName("function")?.text)) && says(textOf(n, bare))) found.push(n.startPosition.row + 1);
+  }
+  return found.sort((a, b) => a - b); } finally { tree.delete(); } };`)}`;
+  const { inParser } = await import("../scripts/parser.mjs");
+  const scan = src => inParser(reader, "untagged", src);
+  const sample = `import { MEND } from "./mend.mjs";\nimport { own } from "./own-mend.mjs";\nconst a = "x. Mend: do it";\nconst b = \`x \${MEND}\${y}\`;\nconst c = \`x. Mend: \${y}\`;\nconst d = own\`x. Mend: \${y}\`, e = ". Mend: ", f = { "Mend: k": 1 };\n`;
+  ok(scan(sample).join() === "3,4,5", "the scan finds a string, a template and a bare marker that say a mend untagged, and passes a tagged one, a separator and a key", scan(sample));
+  const SKIP = new Set(["own-mend.mjs", "guards.mjs", "mend.mjs", "reading.mjs", "merge-report.mjs", "tool-hooks.mjs", "helper-call.mjs"]);
+  const files = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && !SKIP.has(path.basename(f)));
+  const untagged = files.flatMap(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return src.includes("Mend: ") || /\bMEND\b/u.test(src) ? scan(src).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`) : []; });
+  ok(files.length > 100 && untagged.length === 0, "every mend a script of the core writes is tagged with own (a new one: import { own } from \"./own-mend.mjs\" and write own`... Mend: ...`)", untagged.join("\n"));
 }
 
 console.log(`${count - failed} of ${count} passed`);
