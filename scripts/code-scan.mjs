@@ -29,7 +29,7 @@
 //   node core/scripts/code-scan.mjs --install [--base <commit>]     before the check, in its job: a step of core.yml
 //   node core/scripts/code-scan.mjs [--base <commit>] [--description <file>]
 //        (the description from the file, or else from PR_BODY; the engine from the core's .packages/pypi/semgrep/bin)
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,6 +42,7 @@ import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { MIB, coreText, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
@@ -66,7 +67,7 @@ const CODEQL = new RegExp(`^${CORE.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/\\.g
  *  where one is given, a commit the change cannot edit, else from the work tree; each workflow parsed, and only a
  *  job's `uses:` counted, so no text elsewhere in a workflow counts as a call. */
 export function hostScans(root, base = null) {
-  const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 24, stdio: ["ignore", "pipe", "ignore"] });
+  const git = (...a) => gitExec(a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 24, stdio: ["ignore", "pipe", "ignore"] });
   const dir = path.join(root, ".github", "workflows");
   let texts;
   try {
@@ -85,7 +86,7 @@ export function hostScans(root, base = null) {
  *  tracked one; each of a kind it
  *  reads, a plain file inside the project, and none of the core's copy, which the core's own scan reads. */
 export function targets(root, base) {
-  const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+  const git = (...a) => gitExec(a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const listed = base ? git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT", base, "HEAD") : git("ls-files", "-z");
   const copy = copyAside(root); // (none in the core's own repository: core-path.mjs)
   return listed.filter(f => KINDS.test(f) && !(copy && f.startsWith(copy)) && !leadsOut(root, path.join(root, f)) && fs.lstatSync(path.join(root, f), { throwIfNoEntry: false })?.isFile());
@@ -97,7 +98,7 @@ export function targets(root, base) {
 export function addedLines(root, base, files) {
   const out = new Map();
   for (const file of files) {
-    const diff = execFileSync("git", ["--literal-pathspecs", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", base, "HEAD", "--", file], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+    const diff = gitExec(["--literal-pathspecs", "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", base, "HEAD", "--", file], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
     const lines = new Set();
     for (const hunk of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gmu)) {
       for (let n = Number(hunk[1]), i = 0; i < Number(hunk[2] ?? 1); i++) lines.add(n + i);
@@ -182,7 +183,7 @@ function keyOf(root, f, texts) {
 /** The files the change renames, from git's own reading of renames: Map(new path → its path at the base). */
 export function renamedFrom(root, base) {
   const out = new Map();
-  const parts = execFileSync("git", ["diff", "-z", "--name-status", "-M", "--diff-filter=R", base, "HEAD"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const parts = gitExec(["diff", "-z", "--name-status", "-M", "--diff-filter=R", base, "HEAD"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
   for (let i = 0; i + 2 < parts.length; i += 3) if (/^R\d*$/u.test(parts[i])) out.set(parts[i + 2], parts[i + 1]);
   return out;
 }
@@ -196,7 +197,7 @@ function stoodAt(dir, root, base, files, until) {
   try {
     const held = files.filter(f => {
       let bytes;
-      try { bytes = execFileSync("git", ["cat-file", "blob", `${base}:${was.get(f) ?? f}`], { cwd: root, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); } catch { return false; }
+      try { bytes = gitExec(["cat-file", "blob", `${base}:${was.get(f) ?? f}`], { cwd: root, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); } catch { return false; }
       fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true });
       fs.writeFileSync(path.join(tmp, f), bytes);
       return true;

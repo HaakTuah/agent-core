@@ -2,8 +2,10 @@
 // scripts/revision.mjs's guardProcess() does: called as the first statement after its imports, so no code of its own
 // and no program it starts runs before git's variables that point elsewhere are gone and git's fsmonitor setting is
 // off; that no such script writes git's settings into an environment itself, which revision.mjs's guardedEnv() alone
-// does, after any the caller set, so the guard stays last; and that the guard does so in a process and in each git it
-// starts. Run by the core's tests workflow (.github/workflows/tests.yml).
+// does, after any the caller set, so the guard stays last; that none starts git but through scripts/git-entry.mjs; that
+// the guard does so in a process and in each git it starts; and that the entry refuses a repository whose own settings
+// may name a program, runs none its caller's environment names, and gives a diff no program of git's own. Run by the
+// core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/git-guard-test.mjs
 import { spawnSync } from "node:child_process";
@@ -33,7 +35,7 @@ const held = name => name.endsWith(".mjs") && !ALONE.has(name) && !/scratch/u.te
 // require createRequire makes, by Node's lookup of its own modules or by an import of anything but a name written out,
 // which this reading cannot follow)
 const code = text => text.split("\n").filter(l => !/^\s*(?:\/\/|\*|\/\*)/u.test(l)).join("\n");
-const starts = text => /^\s*(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text)
+const starts = text => /^\s*(?:(?:import|export)\b[^;]*?|\}\s*)from\s*["'](?:node:)?child_process["']/mu.test(text) || /^\s*(?:import|export)\b[^;]*?from\s*["']\.\/git-entry\.mjs["']/mu.test(text) || /\b(?:import|require)\s*\(\s*["'](?:node:)?child_process["']\s*\)/u.test(text)
   || /\b(?:createRequire|getBuiltinModule|process\.binding|process\._linkedBinding)\s*\(|\bimport\s*\(\s*(?!["'`]\s*[\w.:/@-]+["'`]\s*\))/u.test(code(text));
 // (the statement that follows a script's imports, its opening comments, blank lines and its import and re-export
 // declarations, each read to its end, passed over)
@@ -84,6 +86,15 @@ ok(unguarded.length === 0, "every script at the top of scripts/ that starts a pr
 const writing = starting.filter(n => writesSettings(text[n]));
 ok(writing.length === 0, "no such script writes git's variables of settings into an environment itself. Mend: give the settings to revision.mjs's guardedEnv(env, [\"-c\", \"key=value\", ...]), which keeps the guard after them", writing.join(", "));
 
+// (starting git by its name, with no entry between: a call of Node's runners, or git and its arguments handed to a
+// runner of the script's own, in its lines of code)
+const bare = text => code(text).split("\n").some(l => /\b(?:execFileSync|spawnSync|spawn|execFile|fork)\(\s*["'`]git["'`]/u.test(l) || /\b(?:exec|execSync)\(\s*["'`]git\b/u.test(l) || /["'`]git["'`]\s*,\s*\[/u.test(l));
+ok(["execFileSync(\"git\", [\"status\"]);", "const r = spawnSync('git', args, o);", "execSync(\"git status\")", "  [\"stageRefused\", \"git\", [\"add\", \"-A\"]],", "printedSync(\"git\", [\"fetch\"])"].every(bare)
+  && !["gitExec([\"status\"]);", "// spawnSync(\"git\", a) in a comment's words", "fetcher(\"git\", \"clone\")", "printedSync(...gitCall([\"fetch\"]))"].some(bare),
+  "starting git by its name is told from starting it through the entry");
+const bareStarts = starting.filter(n => n !== "git-entry.mjs" && bare(text[n]));
+ok(bareStarts.length === 0, "no such script starts git but through scripts/git-entry.mjs. Mend: call gitExec, gitSync, gitSpawn or gitFile from git-entry.mjs, as execFileSync, spawnSync, spawn or execFile with \"git\" left out, or hand a runner of its own gitCall's [program, arguments, options]", bareStarts.join(", "));
+
 // the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given once, in
 // the form every git reads, after the caller's own, and a second call changing nothing
 const tmp = scratchDir("git-guard-test-"), repo = path.join(tmp, "repo"), other = path.join(tmp, "other"), ran = path.join(tmp, "ran");
@@ -105,8 +116,8 @@ const inGuarded = code => spawnSync(process.execPath, ["--input-type=module", "-
 const seen = inGuarded("console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith(\"GIT_\")))));");
 const env = JSON.parse(seen.stdout || "{}");
 ok(!("GIT_DIR" in env) && !("GIT_WORK_TREE" in env) && !("GIT_INDEX_FILE" in env), "the guard leaves none of git's variables that point it at another repository", seen.stderr || Object.keys(env).join(" "));
-const want = guardedEnv(caller);
-ok(env.GIT_CONFIG_COUNT === "1" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS === `${caller.GIT_CONFIG_PARAMETERS} '${SAFE[1]}'`,
+const want = guardedEnv(caller), given = SAFE.filter((_, i) => i % 2).map(a => `'${a}'`).join(" ");
+ok(env.GIT_CONFIG_COUNT === "1" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS === `${caller.GIT_CONFIG_PARAMETERS} ${given}`,
   "it gives SAFE's settings once, after the caller's own, which it keeps, in the form every git reads", JSON.stringify(env));
 fs.rmSync(ran, { force: true });
 git(repo, "ls-files");
@@ -119,11 +130,37 @@ ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs
   "a git that a guarded process starts lands in the folder it runs in and runs none of a command its settings name, where git started without the guard runs it", `ran unguarded: ${runsBare}; ${JSON.stringify(listed.stdout)} ${listed.stderr}`);
 // (a held script, imported, guards the process that imports it before its own code runs)
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(path.join(scripts, "check-runs.mjs")).href)}); console.log(process.env.GIT_DIR ?? "none", process.env.GIT_CONFIG_PARAMETERS ?? "")`], { cwd: repo, env: pointed, encoding: "utf8" });
-ok(imported.stdout.startsWith("none ") && imported.stdout.trim().endsWith(`'${SAFE[1]}'`), "a script that starts a program guards the process that loads it", imported.stdout + imported.stderr);
+ok(imported.stdout.startsWith("none ") && imported.stdout.trim().endsWith(given), "a script that starts a program guards the process that loads it", imported.stdout + imported.stderr);
 // (a setting git adds to rather than replaces, given beside SAFE's, reaches git once)
 const header = "http.https://example.invalid/.extraheader";
 const once = spawnSync("git", ["config", "--get-all", header], { cwd: repo, env: guardedEnv(base, [...SAFE, "-c", `${header}=X-Test: 1`]), encoding: "utf8" });
 ok(once.status === 0 && once.stdout === "X-Test: 1\n", "a setting given beside SAFE's reaches git once", JSON.stringify([once.stdout, once.stderr]));
+
+// the entry: a repository whose own settings hold one that can name a program is refused, saying the mend, before git
+// starts; one that holds none runs, with no program of the caller's environment, and a diff runs none of git's own
+const entry = pathToFileURL(path.join(scripts, "git-entry.mjs")).href;
+const viaEntry = (code, cwd = repo, env = base) => spawnSync(process.execPath, ["--input-type=module", "-e", `const e = await import(${JSON.stringify(entry)}); ${code}`], { cwd, env, encoding: "utf8" });
+const clean = path.join(tmp, "clean");
+fs.mkdirSync(clean);
+git(clean, "init", "-q");
+fs.writeFileSync(path.join(clean, "a"), "a\n");
+git(clean, "add", "a");
+git(clean, "commit", "-q", "-m", "a");
+fs.writeFileSync(path.join(clean, "a"), "b\n");
+const external = path.join(tmp, "external");
+const diffed = viaEntry(`process.stdout.write(e.gitExec(["diff", "--stat"], { encoding: "utf8", env: { ...process.env, GIT_EXTERNAL_DIFF: ${JSON.stringify(`${process.execPath} -e "require('fs').writeFileSync('${external.replaceAll("\\", "/")}', '')"`)} } }))`, clean);
+ok(diffed.status === 0 && /1 file changed/u.test(diffed.stdout) && !fs.existsSync(external), "git through the entry runs in a repository whose settings name no program, and runs no program the caller's environment names", diffed.stdout + diffed.stderr);
+git(clean, "config", "filter.x.clean", "x");
+const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.message); }`, clean);
+ok(/filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout), "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend", refused.stdout + refused.stderr);
+fs.writeFileSync(path.join(tmp, "inc"), "[alias]\n\tx = !y\n");
+git(clean, "config", "--unset", "filter.x.clean");
+git(clean, "config", "include.path", path.join(tmp, "inc"));
+const included = viaEntry(`try { e.gitExec(["-C", ".", "status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.message); }`, clean);
+ok(/alias\.x/u.test(included.stdout) && !/^ran/mu.test(included.stdout), "and so is one a file its settings include holds, read by git's own parser, wherever -C points git", included.stdout + included.stderr);
+const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1], e.gitCall(["hash-object", "--path", "a", "--stdin"])[1]]))`, tmp);
+ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "x"], ["log", "--no-ext-diff", "--no-textconv", "-1"], ["hash-object", "--no-filters", "--stdin-paths"], ["hash-object", "--path", "a", "--stdin"]]),
+  "a diff or log is given no program for a diff and a hash-object no filters, after git's own options", called.stdout + called.stderr);
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;

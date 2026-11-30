@@ -76,6 +76,7 @@ import { WAITS, heldAt, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // (what each line's check holds, exported from here as before they were split)
@@ -128,7 +129,7 @@ export const planAsked = (created, then) => String(created) >= PLAN_SINCE && Boo
 // core's own scripts/ where the base holds no manifest; never the head's, so that a pull request cannot move the path to
 // skip the lines (#455).
 export function copyAtBase(dir) {
-  const r = spawnSync("git", ["show", "HEAD^1:core-manifest.md"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
+  const r = gitSync(["show", "HEAD^1:core-manifest.md"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
   return `${r.status === 0 ? pathIn(r.stdout) : ""}scripts/pr-description.mjs`;
 }
 
@@ -234,7 +235,7 @@ if (guard(import.meta.url)) {
     else console.log(`ok   the archive keys and placeholders of the description are not asked here: ${why}`);
     let asked = null;
     if (created >= YES_SINCE && then?.includes("export const YES_SINCE")) {
-      const diff = whole(spawnSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 }));
+      const diff = whole(gitSync(["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 }));
       // (where the core lies is read from the base's manifest, never the head's, which the pull request could bring)
       const at = coreAtBase(process.cwd()), paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
       asked = paths;

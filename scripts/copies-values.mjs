@@ -25,12 +25,12 @@
 // that changes what this part reads, once lists stand, fails syncs as a change of the copies' measure would: it brings
 // a sync note whose step writes each project's list anew, the pull request's base counting as the list until then. Node's own modules and git.
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { tokens, jsxIn } from "./code-shape-lexer.mjs";
 import { marked } from "./core-owned.mjs";
 import { logged, noSignInWhole } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const PATTERN_LEAST = 30;
@@ -84,7 +84,7 @@ export function patternsIn(text, file) {
 }
 
 const git = (args, ok = [0]) => {
-  try { return execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }); }
+  try { return gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }); }
   catch (e) { if (ok.includes(e.status)) return e.stdout ?? ""; throw e; }
 };
 const list = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);

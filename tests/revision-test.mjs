@@ -1,5 +1,7 @@
 // Checks scripts/revision.mjs: a revision's name is taken only in a form no option, path or space can have, git runs
-// with core.fsmonitor off, given through git's environment after the caller's own settings, and no other script of the
+// with core.fsmonitor off and no hooks, given through git's environment after the caller's own settings, git's
+// environment names no program for git and keeps only the settings allowed, a repository's own settings outside that
+// list are refused, and no other script of the
 // core writes the form's text or that setting out again. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/revision-test.mjs
@@ -7,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, elsewhere, guardedEnv } from "../scripts/revision.mjs";
+import { REVISION, SAFE, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -18,18 +20,18 @@ ok(names.every(n => REVISION.test(n)), "a branch, a tag, a commit and a parent o
 const not = ["", "-x", "--output=x", "--upload-pack=x", ".hidden", "/main", "~1", "^main", "HEAD:scripts/a.mjs", "a b", "a\nb", "main\n", "a\tb", "a@{1}", "a*", "a?", "a[1]", "a\\b", "a;b", "a$b", "a`b`", "ä"];
 ok(!not.some(n => REVISION.test(n)), "an option, a path given after a colon, a leading dot, slash, ~ or ^, a space, a line break, a reflog or a glob is none", not.filter(n => REVISION.test(n)));
 
-ok(JSON.stringify(SAFE) === JSON.stringify(["-c", "core.fsmonitor=false"]), "git runs with core.fsmonitor off", SAFE);
+ok(JSON.stringify(SAFE) === JSON.stringify(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]), "git runs with core.fsmonitor off and its hooks looked for where there are none", SAFE);
 ok(Object.isFrozen(SAFE), "the settings cannot be changed by a script that takes them");
 
 // the settings given through git's environment, after the caller's own, which still hold
 const plain = guardedEnv({ HOME: "h" });
-ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
+ok(plain.HOME === "h" && plain.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_COUNT" in plain), "with no setting of the caller's, the settings stand alone, in the form every git reads");
 const caller = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_0: "https://github.com/" };
-const added = guardedEnv(caller, [...SAFE, "-c", "core.hooksPath=/dev/null"]);
+const added = guardedEnv(caller);
 ok(added.GIT_CONFIG_COUNT === "1" && added.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && added.GIT_CONFIG_VALUE_0 === caller.GIT_CONFIG_VALUE_0 && added.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'" && !("GIT_CONFIG_PARAMETERS" in caller), "the caller's own settings are kept, the settings added once after them, and the caller's environment is left as it was");
 ok(!("GIT_CONFIG_KEY_0" in guardedEnv({ GIT_CONFIG_COUNT: "x", GIT_CONFIG_KEY_0: "a.b" })) && !("GIT_CONFIG_COUNT" in guardedEnv({ GIT_CONFIG_COUNT: "-1" })), "a count out of its form, which git would refuse, is left out with its keys");
 const handed = guardedEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=x'" }, ["-c", "a.b=it's"]);
-ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
+ok(handed.GIT_CONFIG_PARAMETERS === "'core.fsmonitor=x' 'a.b=it'\\''s'" && guardedEnv(guardedEnv({})).GIT_CONFIG_PARAMETERS === "'core.fsmonitor=false' 'core.hooksPath=/dev/null'", "where the caller hands git settings as `git -c` does, which git reads last, the settings are added at their end, quoted as git reads them, and not again where they stand there alone");
 const refuses = settings => { try { guardedEnv({}, settings); return false; } catch { return true; } };
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
@@ -52,6 +54,29 @@ const listed = git(env, "ls-files");
 ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `ran without them: ${runs}; exit code with them: ${listed.status}`);
 ok(git(guardedEnv({ ...base, GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'" }), "config", "--get", "core.fsmonitor").stdout.trim() === "false", "the settings stand over the same key handed on as `git -c` hands it");
 ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller.GIT_CONFIG_VALUE_0, "and an address rewrite the caller set still holds");
+
+// git's environment for a core script: no variable that names a program for git, the user's and the system's settings
+// files off, the caller's settings kept where allowed, dropped where not, and the settings after them
+const handedOn = { HOME: "h", GIT_SSH_COMMAND: "x", GIT_ASKPASS: "x", SSH_ASKPASS: "x", GIT_EXTERNAL_DIFF: "x", GIT_PAGER: "x", PAGER: "x", EDITOR: "x", VISUAL: "x", GIT_EXEC_PATH: "x", GIT_PROXY_COMMAND: "x", GIT_TEMPLATE_DIR: "x", GIT_CONFIG_GLOBAL: "x", GIT_CONFIG_SYSTEM: "x", GIT_DIR: "d",
+  GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "core.sshCommand", GIT_CONFIG_VALUE_0: "x", GIT_CONFIG_KEY_1: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_1: "https://github.com/", GIT_CONFIG_KEY_2: "Filter.a.clean", GIT_CONFIG_VALUE_2: "x",
+  GIT_CONFIG_PARAMETERS: "'alias.st=!x' 'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'diff.a'='x' 'safe.bareRepository'='explicit'" };
+const given = gitEnv(handedOn);
+ok(["GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXTERNAL_DIFF", "PAGER", "EDITOR", "VISUAL", "GIT_EXEC_PATH", "GIT_PROXY_COMMAND", "GIT_TEMPLATE_DIR", "GIT_CONFIG_SYSTEM"].every(n => !(n in given)) && given.HOME === "h" && given.GIT_DIR === "d"
+  && given.GIT_CONFIG_NOSYSTEM === "1" && given.GIT_CONFIG_GLOBAL === "/dev/null" && given.GIT_EDITOR === ":" && given.GIT_PAGER === "cat" && given.GIT_TERMINAL_PROMPT === "0",
+  "git's environment names no program for git and no settings file but the repository's own, and keeps the rest the caller gives", JSON.stringify(given));
+ok(given.GIT_CONFIG_COUNT === "1" && given.GIT_CONFIG_KEY_0 === handedOn.GIT_CONFIG_KEY_1 && given.GIT_CONFIG_VALUE_0 === handedOn.GIT_CONFIG_VALUE_1 && !("GIT_CONFIG_KEY_1" in given)
+  && given.GIT_CONFIG_PARAMETERS === "'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'safe.bareRepository=explicit' 'core.fsmonitor=false' 'core.hooksPath=/dev/null'",
+  "the caller's settings are kept where allowed, in either form git reads, and dropped where they may name a program, the settings after them", JSON.stringify(given));
+ok(JSON.stringify(parameters("'a.b=c' 'd.e'='f g' 'h.i'")) === JSON.stringify([["a.b", "c"], ["d.e", "f g"], ["h.i", null]]) && parameters("'a.b=c") === null && parameters("a.b=c") === null,
+  "git's settings handed on as `git -c` does are read in both of git's forms, and text out of them is none");
+const sorted = e => JSON.stringify(Object.entries(e).sort());
+ok(sorted(gitEnv(gitEnv({}))) === sorted(gitEnv({})), "given twice, git's environment is the same");
+const listing = ["local", "file:.git/config", "core.bare\nfalse", "local", "file:.git/config", "filter.a.smudge\nx", "worktree", "file:.git/config.worktree", "core.pager\nless", "local", "file:/x/inc", "includeIf.gitdir:/x/.path\n/x/inc", "command", "command line:", "alias.x\n!y", "local", "file:.git/config", "core.hooksPath\n.husky", ""].join("\0");
+ok(JSON.stringify(refusedSettings(listing)) === JSON.stringify([{ key: "filter.a.smudge", origin: ".git/config" }, { key: "core.pager", origin: ".git/config.worktree" }]),
+  "a repository's own settings outside the list are refused, an include and the hooks setting allowed, and those of the command line not read", JSON.stringify(refusedSettings(listing)));
+const kinds = ["filter.a.clean", "diff.a.command", "diff.a.textconv", "diff.external", "merge.a.driver", "credential.helper", "core.sshCommand", "core.askPass", "core.editor", "core.pager", "alias.st", "protocol.ext.allow", "protocol.allow", "remote.origin.uploadpack", "remote.origin.receivepack", "submodule.a.update", "branch.main.mergeoptions", "gpg.program", "sequence.editor", "lfs.customtransfer.a.path", "http.sslVerify"];
+const kept = ["core.repositoryformatversion", "core.bare", "core.worktree", "remote.origin.url", "remote.origin.fetch", "branch.main.remote", "branch.main.vscode-merge-base", "user.email", "http.https://github.com/.extraheader", "includeIf.gitdir:/a/.git.path", "extensions.worktreeConfig", "gc.auto", "submodule.a.url", "lfs.repositoryformatversion"];
+ok(kinds.every(k => !allowed(k)) && kept.every(allowed), "each setting that can name a program is outside the list, and those a checkout commonly holds are in it", [...kinds.filter(allowed), ...kept.filter(k => !allowed(k))].join(", "));
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 const form = String.raw`/^\w[\w./^~-]*$/`, own = [];

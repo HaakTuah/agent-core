@@ -2,7 +2,6 @@
 // listed (steps.mjs, beside this file, holds the steps, and step-checks.mjs the words they share). Each piece takes
 // the project as steps.mjs's `project` reads it and returns the mend, or null where the step is done; a step names the
 // ones it needs, none runs by itself. It reads only. Node's own modules and git only.
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +14,7 @@ import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // Whether what the copies and pointer checks hold against in an agent tool's files is listed (#405; core-changes/projects.md of the
@@ -39,7 +39,7 @@ export function toolFilesListed(p) {
 export function toolFilesState(p) {
   const config = copiesConfig(p);
   if (!p.safe(config)) throw new Unread(`the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`);
-  const git = args => execFileSync("git", args, { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const git = args => gitExec(args, { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 });
   let baseline = null;
   try { baseline = JSON.parse(p.read(config) ?? "")?.baseline; } catch { /* (its own run says what of the config it cannot read) */ }
   const entries = git(["ls-files", "-s", "-z"]).split("\0").filter(Boolean), at = e => e.slice(e.indexOf("\t") + 1);

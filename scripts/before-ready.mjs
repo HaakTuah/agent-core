@@ -17,7 +17,7 @@
 //
 //   node core/scripts/before-ready.mjs <a file that holds the description> [--base <rev>] [--created <the PR's opening, ISO>]
 //        (in the core's own repository: node scripts/before-ready.mjs ...; the base: origin/main, fetched, by default)
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +27,7 @@ import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // The jobs the host runs on the core's own pull requests that this reads: own-description.yml's and size.yml's.
@@ -74,13 +75,13 @@ export function stepsOf(top, values) {
 // The repository's owner and name, as the host names it, from the address of origin, for the checks that read the host.
 function repoOf(top) {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
-  try { return /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(execFileSync("git", ["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
+  try { return /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
 }
 
 // Whether gh can read the repository the description's line checks ask the host about.
 const answers = env => Boolean(env.GITHUB_REPOSITORY) && spawnSync("gh", ["api", `repos/${env.GITHUB_REPOSITORY}`], { env, stdio: "ignore" }).status === 0;
 
-const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd, ...a) => gitExec(["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const FLAGS = ["--base", "--created"];
 
 // What it was given: { file, body, created, baseName }, or it fails saying how it is run.
@@ -137,13 +138,13 @@ export function main(args) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
   try {
     try { git(top, "worktree", "add", "-q", "--detach", tree, base); } catch (e) { console.error(`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). ${MEND}free the disk or the worktree git names (git worktree prune), and run this again.`); return ["the worktree"]; }
-    const merge = spawnSync("git", ["-C", tree, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
+    const merge = gitSync(["-C", tree, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(`FAIL the branch does not merge into ${name} without a conflict. ${MEND}bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); return ["the merge"]; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, GITHUB_REPOSITORY: repoOf(top) };
     return checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)), body, env });
   } finally {
-    spawnSync("git", ["-C", top, "worktree", "remove", "--force", tree], { stdio: "ignore" });
-    spawnSync("git", ["-C", top, "worktree", "prune"], { stdio: "ignore" });
+    gitSync(["-C", top, "worktree", "remove", "--force", tree], { stdio: "ignore" });
+    gitSync(["-C", top, "worktree", "prune"], { stdio: "ignore" });
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }

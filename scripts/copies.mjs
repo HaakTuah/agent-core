@@ -35,7 +35,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { firstLink, inProject, leadsOut, linkedOut, logged, parseBounded, unrooted } from "./guards.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
@@ -49,6 +48,7 @@ import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -64,7 +64,7 @@ const where = projectAt(HERE);
 if (!where.root) fail(`copies.mjs stands in no git work tree, and the check reads the files git lists. Mend: run the script that stands in the repository's clone (core/scripts/copies.mjs in a project)`);
 const ROOT = where.root, CORE = where.prefix.replace(/scripts\/$/u, "");
 const SELF = `node ${CORE}scripts/copies.mjs`, TEMPLATE = `${CORE}setup/template/copies.json.tmpl`;
-const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const configPath = process.argv.slice(2).find(a => !a.startsWith("--"));
 if (!configPath) fail(`no config was named. Mend: name it: ${SELF} <config> [--write | --tools | --first]`);
 // (the config's path from the root, as git names it at the base: git says it, as it says the root, so no spelling of a
@@ -237,7 +237,7 @@ const placeHere = bound => {
 // An empty list checks nothing: git ls-files would list every file. `env` names another index (lsAt, below).
 const ls = (specs, env = process.env) => {
   if (!specs.length) return [];
-  try { return execFileSync("git", ["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
+  try { return gitExec(["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
   catch (e) { return fail(`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code" or "prose", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
 };
 // The files pathspecs read in a commit's tree, as git lists them there: from an index of that tree, written to a
@@ -246,7 +246,7 @@ function lsAt(commit, specs) {
   if (!specs.length) return [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copies-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
   try {
-    execFileSync("git", ["read-tree", commit], { env, stdio: "ignore" });
+    gitExec(["read-tree", commit], { env, stdio: "ignore" });
     return ls(specs, env);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

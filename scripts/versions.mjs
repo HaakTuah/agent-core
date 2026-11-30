@@ -16,6 +16,7 @@ import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const DAY = 864e5;
@@ -111,7 +112,7 @@ if (started(import.meta.url)) {
   const config = process.argv[2];
   if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
   const { entries } = parseBounded(readOwn(config, { root: path.dirname(config) }));
-  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const now = Date.now(), behind = [];
   for (const e of current(entries, root)) {
     const to = newest(await times(e), e, now);

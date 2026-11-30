@@ -44,6 +44,7 @@ import { COUNTS, trialAt, trialRecord } from "./release-trial.mjs";
 import { started } from "./started.mjs";
 import { pinned } from "./toolchain.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+import { gitCall, gitSync } from "./git-entry.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,7 +111,7 @@ export function list({ signedIn, gh = ghApi, say = console.log, out = () => {}, 
 // keeps, so the clone holds none and nothing can be pushed from it.
 function clone(name, into, token, url = n => `https://github.com/${n}.git`) {
   const env = guardedEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0" }, token ? [...SAFE, "-c", `http.https://github.com/.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`] : SAFE);
-  return spawnSync("git", ["clone", "--quiet", "--no-tags", url(name), into], { env, stdio: "ignore", timeout: 10 * 60000 }).status === 0;
+  return gitSync(["clone", "--quiet", "--no-tags", url(name), into], { env, stdio: "ignore", timeout: 10 * 60000 }).status === 0;
 }
 
 const PRIVATE_FILE = "private";
@@ -181,7 +182,7 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
   const copy = readCore(manifest ?? "");
   if (copy.pin === sha) return { came: "atPin" };
   const scripts = scriptsOf(at, copy, core);
-  const main = (spawnSync("git", ["rev-parse", "HEAD"], { cwd: at, encoding: "utf8" }).stdout ?? "").trim();
+  const main = (gitSync(["rev-parse", "HEAD"], { cwd: at, encoding: "utf8" }).stdout ?? "").trim();
   // (CORE_PRIVATE: the sync, given no sign-in, would read it from GitHub's API with none, which a shared runner's limit
   // sometimes refuses; it takes the host's answer the listing read, as its mend says: #1561)
   const env = { ...bare(), ...tools(at, log), CORE_PRIVATE: priv }, go = (cmd, args) => run(cmd, args, at, log, env);
@@ -191,13 +192,15 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
   const before = path.join(out, "before.json"), after = path.join(out, "after.json");
   check(scripts.before, before);
   if (!readJson(before)) return { came: "untried", why: "beforeUnread" };
+  // (git through the one entry, git-entry.mjs, in the environment it gives)
+  const git = args => { const [cmd, a, o] = gitCall(args, { cwd: at, env }); return [cmd, a, o.env]; };
   const steps = [
-    ["branchRefused", "git", ["switch", "--quiet", "-c", "daily-try"]],
-    ["syncRefused", process.execPath, [scripts.sync, sha]],
-    ["stageRefused", "git", ["add", "-A"]],
-    ["commitRefused", "git", ["-c", "user.name=daily-try", "-c", "user.email=daily-try@example.invalid", "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"]],
+    ["branchRefused", ...git(["switch", "--quiet", "-c", "daily-try"])],
+    ["syncRefused", process.execPath, [scripts.sync, sha], env],
+    ["stageRefused", ...git(["add", "-A"])],
+    ["commitRefused", ...git(["-c", "user.name=daily-try", "-c", "user.email=daily-try@example.invalid", "commit", "--quiet", "--no-verify", "-m", "The daily try's sync (never pushed)"])],
   ];
-  const stopped = steps.find(([, cmd, args]) => !go(cmd, args));
+  const stopped = steps.find(([, cmd, args, e]) => !run(cmd, args, at, log, e));
   if (stopped) return { came: "syncFailed", why: stopped[0] };
   check(path.join(core, "scripts", "check.mjs"), after);
   const pair = [readJson(before), readJson(after)];
@@ -207,7 +210,7 @@ export function tryOne(at, core, sha, out, run = runLogged, tools = toolsFor, pr
 
 // --run: the one project its runner cloned to `dir`/project tried at the core `core`, and that runner's counts, numbers
 // and the commit alone: what it came to, and the trial's classes of its pair of runs.
-export function runLeg(dir, core, leg, { run = runLogged, tools, sha = (spawnSync("git", ["rev-parse", "HEAD"], { cwd: core, encoding: "utf8" }).stdout ?? "").trim() } = {}) {
+export function runLeg(dir, core, leg, { run = runLogged, tools, sha = (gitSync(["rev-parse", "HEAD"], { cwd: core, encoding: "utf8" }).stdout ?? "").trim() } = {}) {
   const at = path.join(dir, "project");
   // (read before any of the project's code runs; none readable is none: the project is then not tried)
   const priv = ownText(path.join(dir, PRIVATE_FILE), { root: dir }) ?? undefined;

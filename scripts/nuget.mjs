@@ -132,7 +132,6 @@
 // file, as git lists it, to their lines, each as the check's failure prints it, its blanks collapsed }. With
 // --advisory it says what it would fail and passes, for a project where the check itself is at fault, while that is
 // mended.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
@@ -145,6 +144,7 @@ import { copyAside, projectAt } from "./core-path.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const PROJECT = /\.(?:cs|fs|vb)proj$/iu;
@@ -154,7 +154,7 @@ const PROJECT = /\.(?:cs|fs|vb)proj$/iu;
 function fileAt(root, rev, file) {
   const dir = posix.dirname(file), name = posix.basename(file).toLowerCase();
   let entries = "";
-  try { entries = execFileSync("git", ["--literal-pathspecs", "ls-tree", "-z", rev, ...(dir === "." ? [] : ["--", `${dir}/`])], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return false; }
+  try { entries = gitExec(["--literal-pathspecs", "ls-tree", "-z", rev, ...(dir === "." ? [] : ["--", `${dir}/`])], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return false; }
   return entries.split("\0").some((e) => /^100(?:644|755) blob [0-9a-f]+\t/u.test(e) && posix.basename(e.slice(e.indexOf("\t") + 1)).toLowerCase() === name);
 }
 const LOCK = "packages.lock.json";
@@ -525,7 +525,7 @@ function heldPast(c, f) {
   if (!sameEntryAsBase(c, f)) return false;
   const was = baseTree(c).get(f);
   if (was.mode === "120000") return true;
-  try { return execFileSync("git", [`--attr-source=${c.base}`, "--literal-pathspecs", "hash-object", "--", f], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60000 }).trim() === was.id; } catch { return false; }
+  try { return gitExec([`--attr-source=${c.base}`, "--literal-pathspecs", "hash-object", "--", f], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60000 }).trim() === was.id; } catch { return false; }
 }
 // what a reader gives for a path git knows that leads to no file of bytes of the project's own (NOT_A_FILE_IS), which is
 // never read: a device can be endless, a pipe never ends, and a file outside the project is none of its own (#446)
@@ -1054,13 +1054,13 @@ function heldAsBase(c, f) {
 function baseTree(c) {
   if (!c.tree) {
     let entries = "";
-    try { entries = execFileSync("git", ["ls-tree", "-r", "-z", c.base], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { /* (no base to read: it held nothing) */ }
+    try { entries = gitExec(["ls-tree", "-r", "-z", c.base], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { /* (no base to read: it held nothing) */ }
     c.tree = new Map();
     for (const e of entries.split("\0")) { const m = /^(100644|100755|120000|160000) (?:blob|commit) ([0-9a-f]+)\t(.*)$/su.exec(e); if (m && !under(m[3], c.copy)) c.tree.set(m[3], { mode: m[1], id: m[2] }); }
   }
   return c.tree;
 }
-function bytesAt(c, f) { try { return execFileSync("git", ["show", `${c.base}:${f}`], { cwd: c.root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { return null; } }
+function bytesAt(c, f) { try { return gitExec(["show", `${c.base}:${f}`], { cwd: c.root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { return null; } }
 // (the file a base's path leads to, a link git knows followed where `follow` says so: its path, or null)
 function baseFile(c, file, follow = true) {
   for (let f = file, hops = 0; hops < 40; hops++) {
@@ -1093,7 +1093,7 @@ function sameAsBase(c, f, follow = true) {
   if (was === null || here === null) return false;
   if (was.equals(here) || lf(was).equals(lf(here))) return true;
   let out;
-  try { out = execFileSync("git", [`--attr-source=${c.base}`, "cat-file", "--filters", `${c.base}:${at}`], { cwd: c.root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28, timeout: 60000 }); } catch { return false; }
+  try { out = gitExec([`--attr-source=${c.base}`, "cat-file", "--filters", `${c.base}:${at}`], { cwd: c.root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28, timeout: 60000 }); } catch { return false; }
   return out.equals(here) || lf(out).equals(lf(here));
 }
 // (a path to no file of bytes, a link or a submodule, stands as the base held it where git holds the same entry at
@@ -1102,7 +1102,7 @@ function sameEntryAsBase(c, f) {
   const was = baseTree(c).get(f);
   if (!was) return false;
   let entry = "";
-  try { entry = execFileSync("git", ["--literal-pathspecs", "ls-files", "-s", "-z", "--", f], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return false; }
+  try { entry = gitExec(["--literal-pathspecs", "ls-files", "-s", "-z", "--", f], { cwd: c.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return false; }
   return entry.split("\0").some((e) => e.endsWith(`\t${f}`) && e.startsWith(`${was.mode} ${was.id} `));
 }
 
@@ -1286,8 +1286,8 @@ if (guard(import.meta.url)) {
   const args = process.argv.slice(2), advisory = args.includes("--advisory");
   const here = fileURLToPath(new URL(".", import.meta.url));
   const project = () => {
-    const root = projectAt(here).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8" }).trim();
-    return { root, tracked: execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean) };
+    const root = projectAt(here).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8" }).trim();
+    return { root, tracked: gitExec(["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean) };
   };
   if (args.includes("--projects")) {
     let files;

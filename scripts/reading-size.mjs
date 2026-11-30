@@ -29,7 +29,6 @@
 // path is read from that directory.
 //
 //   node core/scripts/reading-size.mjs <config> [--write-reports]
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,12 +39,13 @@ import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { ASK, entryFor, markOf, unanswered } from "./split-mark.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
 // (a listing of the tracked paths grows with the project: 256 MB, not Node's default 1 MB; #1204)
-const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const MARKS = process.argv[2];
 if (!MARKS) { console.error("FAIL: no config was named. Mend: name it: node <the core's path, core/ as a rule>scripts/reading-size.mjs <config>"); process.exit(1); }
 let marks;

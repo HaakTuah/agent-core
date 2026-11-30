@@ -30,7 +30,6 @@
 //                                                the time, as the sync runs it, so the sync's pull request stays a pure
 //                                                sync (sync.mjs, beside this file)
 //   node core/scripts/steps.mjs --done           the leads of the steps read done, as JSON, for the sync's report
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -46,6 +45,7 @@ import { Busy, held } from "./step-writers.mjs";
 import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // What a step reads a project with, and the words of an error with no path of the machine's in them: step-checks.mjs
@@ -194,9 +194,9 @@ export function setAside(root, files, push = stashed(root, files, ASIDE)) {
     back();
     return true;
   } catch {
-    const tracked = execFileSync("git", ["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...files], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
-    execFileSync("git", ["--literal-pathspecs", "reset", "-q", "--", ...files], { cwd: root, stdio: "ignore" });
-    if (tracked.length) execFileSync("git", ["--literal-pathspecs", "checkout", "-q", "HEAD", "--", ...tracked], { cwd: root, stdio: "ignore" });
+    const tracked = gitExec(["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...files], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+    gitExec(["--literal-pathspecs", "reset", "-q", "--", ...files], { cwd: root, stdio: "ignore" });
+    if (tracked.length) gitExec(["--literal-pathspecs", "checkout", "-q", "HEAD", "--", ...tracked], { cwd: root, stdio: "ignore" });
     for (const f of files.filter(f => !tracked.includes(f))) fs.rmSync(path.join(root, f), { force: true });
     back();
     return false;

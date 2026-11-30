@@ -21,13 +21,13 @@
 //        the tokens of context the session's newest answer was given, against the hand-over mark (`markOf`): given where
 //        the session's tool shows it condenses (in a cloud session of Claude Code, the session tool's record gives it as
 //        `autocompact_state.threshold`), the mark sits MARGIN below that where it is lower than MARK
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { MIB, ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
@@ -142,7 +142,7 @@ export function split(all, kept, made, branch, base = "main") {
 /** The branch git has checked out where the script runs and the default branch as origin names it (else "main"), each
  *  "" where git cannot say. */
 export function branches(cwd = process.cwd()) {
-  const git = (...args) => { try { return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+  const git = (...args) => { try { return gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   return { branch: git("symbolic-ref", "--quiet", "--short", "HEAD"), base: git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//u, "") || "main" };
 }
 

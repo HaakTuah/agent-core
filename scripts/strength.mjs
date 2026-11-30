@@ -31,7 +31,7 @@
 // Run from the project's root, as a step of the job that runs its tests. git and Node's own modules.
 // This file is where the check runs on a project: its rows, config and code, the tool, the command line. What a
 // report holds is strength-report.mjs, and the verdict on a run, with the baseline's kinds, strength-verdict.mjs.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,6 +42,7 @@ import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 guardProcess();
@@ -49,7 +50,7 @@ guardProcess();
 const BASELINE = 64 * MIB;
 
 const SAFE = [...GIT_SAFE, "-c", "core.quotePath=false"];
-const git = (args, cwd) => execFileSync("git", [...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const git = (args, cwd) => gitExec([...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 const tolerant = read => { try { return read(); } catch { return null; } };
 const ROW = "*mutation tool*";
 

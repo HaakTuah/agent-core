@@ -6,12 +6,12 @@
 // names the rules it holds (staged/, staged.mjs). Node's own modules, and reading.mjs beside it for the files.
 //
 //   import { rules, ruleKey } from "./rules.mjs";
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
 import { HERE, leftOut, realFiles, regular } from "./reading.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,7 +83,7 @@ export function takenRules(all, manifest) {
 // from one commit read it once, and a name that moves (a branch, HEAD) is a new id and is read again (#812). `git`
 // runs git in `root` and gives what it printed; a test hands in its own.
 const AT = new Map();
-const gitAt = root => (...a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+const gitAt = root => (...a) => gitExec(["-C", root, ...a], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
 export function rulesAt(root, commit, { agents = false, git = gitAt(root) } = {}) {
   const id = git("rev-parse", "--verify", "--end-of-options", `${commit}^{commit}`).trim();
   const key = JSON.stringify([path.resolve(root), id, agents]);

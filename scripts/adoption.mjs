@@ -11,19 +11,20 @@
 //       --at       the commit measured; left out, this clone's HEAD
 //       --against  the commit it stands beside; left out, the newest release before the commit measured, and none
 //                  where there is none
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { plainEnv, releasesIn } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const LIMIT = 600;
-const git = (args, cwd = ROOT) => execFileSync("git", args, { cwd, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (args, cwd = ROOT) => gitExec(args, { cwd, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 // (a login of the GitHub form that names no one: the kit asks for one)
 const OWNER = "an-owner";
 

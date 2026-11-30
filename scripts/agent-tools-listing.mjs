@@ -1,9 +1,9 @@
 // The files a commit or the working tree holds, as git lists them (listing, whose answers the readers of the project and
 // its links share), and what a path holds in a commit: its entry, its kind, whether it is a file, a link or a library's.
-import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // A commit's files as its one listing holds them, nothing followed: what a path is (reached()), a file's text, the names
@@ -24,7 +24,7 @@ export const notFile = (l, at) => l.linked.has(at) || l.dirs.has(at) || l.others
 // script either way.
 export const shown = new Map();
 // (git asked in a process, in the repository at `gitDir` where it is given, replace objects left unread; "" where it fails)
-const askGit = (root, gitDir, args, input = "") => { try { return execFileSync("git", [...(gitDir ? ["--git-dir", gitDir] : []), "--no-replace-objects", ...args], { cwd: root, encoding: "utf8", input, stdio: ["pipe", "pipe", "ignore"] }); } catch { return ""; } };
+const askGit = (root, gitDir, args, input = "") => { try { return gitExec([...(gitDir ? ["--git-dir", gitDir] : []), "--no-replace-objects", ...args], { cwd: root, encoding: "utf8", input, stdio: ["pipe", "pipe", "ignore"] }); } catch { return ""; } };
 // The entry's mode and object `git ls-tree` names for this path alone: read from the commit's own listing, which git gave
 // once for all, where the path is one git takes as written and that listing is whole; else asked for this path.
 function entryAt(root, rev, at, gitDir) {
@@ -62,8 +62,8 @@ export function libraryHolds(root, rev, library, rest) {
   // (the library's own path committed as a link: the folder it stands in is the branch's to choose)
   if (l.linked.has(library)) return "link";
   if (commit === undefined) return null;
-  const dir = once(`${root}\0${library}`, () => { try { return path.resolve(root, execFileSync("git", ["rev-parse", "--git-path", `modules/${library}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } });
-  if (dir === null || !once(`${dir}\0${commit}`, () => { try { execFileSync("git", ["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore" }); return true; } catch { return false; } })) return "unread";
+  const dir = once(`${root}\0${library}`, () => { try { return path.resolve(root, gitExec(["rev-parse", "--git-path", `modules/${library}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } });
+  if (dir === null || !once(`${dir}\0${commit}`, () => { try { gitExec(["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore" }); return true; } catch { return false; } })) return "unread";
   return shownNotBlob(root, commit, rest, dir) ? "other" : "file";
 }
 // (each library's module repository, and whether it holds a commit, git asked once a run for each hook that reads there)
@@ -85,7 +85,7 @@ export function listing(root, rev) {
   let out = "", failed = false;
   // (a commit git cannot list, an error or names past the bound, is said, never read as one with nothing in it; where
   // there is no such commit, as before a project's first, there is nothing to list)
-  const git = (args, opts = {}) => execFileSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...opts });
+  const git = (args, opts = {}) => gitExec(["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...opts });
   try { out = git(["ls-tree", "-r", "-t", "-z", rev], { maxBuffer: LISTING_MAX }); } catch { try { git(["rev-parse", "-q", "--verify", `${rev}^{commit}`]); failed = true; } catch { /* (no commit) */ } }
   const listed = out.split("\0").filter(Boolean).map(l => { const tab = l.indexOf("\t"), [mode, , id] = l.slice(0, tab).split(" "); return [mode, l.slice(tab + 1), id]; });
   // (each path's first entry, a folder's too, an empty one among them, as `git ls-tree rev -- path` names it first; the

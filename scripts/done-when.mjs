@@ -18,6 +18,7 @@ import { ownerOf } from "./releases.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
@@ -184,7 +185,7 @@ export const progressOf = manifest => /\*progress file\*[ \t]*[|:][ \t]*`([^`\n]
 // parent), the slot read as the base holds it; null where git cannot read them, and a read that did not finish thrown,
 // with its mend (whole(), reading.mjs).
 export function queueAt(dir, prefix) {
-  const git = (...args) => whole(spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
+  const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
   if (git("rev-parse", "--verify", "--quiet", "HEAD^1") === null) return null;
   const manifest = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`) ?? "", file = progressOf(manifest);
   return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest };
@@ -219,7 +220,7 @@ function readNotes(gh, repo, n, got, owner) {
 // GitHub's rate limit refused it; null where it cannot be read; an answer that did not finish thrown, with its mend.
 export function readItem(repo, item, dir = ".", owner = String(repo).split("/")[0]) {
   if (item.startsWith("inbox/")) {
-    const body = whole(spawnSync("git", ["show", `HEAD:${item}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
+    const body = whole(gitSync(["show", `HEAD:${item}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
     return body === null ? null : { labels: [], body, state: "open" };
   }
   // (GitHub's answer, or null where gh is not there or ends saying it cannot give it; an answer that did not finish is

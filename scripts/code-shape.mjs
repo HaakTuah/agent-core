@@ -38,12 +38,13 @@
 //   --history    how many of the newest commits the count of what changes together reads; 500 if left out
 //   --suite      a command that runs one suite, run alone from the repository's root and timed; may be repeated
 //   --json       the file every number is written to, as JSON
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { javascriptFunctions } from "./javascript-functions.mjs";
@@ -214,7 +215,7 @@ export function changedTogether(commits, measured) {
 
 // The project's root: the repository named, or the one this copy stands in, a project's whose library carries its core
 // in a submodule included (core-path.mjs).
-const rootOf = (repo, here) => (repo ? "" : projectAt(here).root) || execFileSync("git", [...SAFE, "rev-parse", "--show-toplevel"], { cwd: repo ?? here, encoding: "utf8" }).trim();
+const rootOf = (repo, here) => (repo ? "" : projectAt(here).root) || gitExec([...SAFE, "rev-parse", "--show-toplevel"], { cwd: repo ?? here, encoding: "utf8" }).trim();
 
 // What is read where none is named: the whole repository, but the core's copy where this script stands in one (the path
 // from the root to it as git itself says it, since a path worked out from two folders' names can differ in spelling,
@@ -229,9 +230,9 @@ function main(argv) {
   const opts = parseArguments(argv);
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = rootOf(opts.repo, here), specs = opts.specs.length ? opts.specs : specsOf(opts.repo, here, root);
-  const listed = execFileSync("git", [...SAFE, "ls-files", "-z", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+  const listed = gitExec([...SAFE, "ls-files", "-z", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const { texts, other } = readFiles(root, listed);
-  const log = execFileSync("git", [...SAFE, "log", "--no-merges", "-n", String(opts.history), "--format=%x00", "--name-only", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const log = gitExec([...SAFE, "log", "--no-merges", "-n", String(opts.history), "--format=%x00", "--name-only", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   const commits = log.split("\0").slice(1).map(c => c.split("\n").map(s => s.trim()).filter(Boolean));
   const suites = opts.suites.map(command => runSuite(root, command));
   const m = measure(texts, { depth: opts.depth, commits, suites, other });

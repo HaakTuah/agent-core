@@ -36,7 +36,7 @@
 // --own-repository, outside a workflow alone, says the code checked out is the repository's own (a clone of a branch
 // of the owner's own project, never another repository's change, as the daily try and a release's trial make): without it, there, the NuGet check runs no
 // restore (ownCode, below).
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -51,6 +51,7 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitCall, gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const PARTS = ["copies", "description", "signatures", "nuget"];
@@ -77,7 +78,7 @@ function main() {
   // starts one nor by a shell it starts, on Windows by default and on any system by a relative entry on the PATH)
   lookOnlyOnPath();
   let root;
-  try { root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  try { root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
   catch { fail("this folder is in no git repository.", "run it from the project's root, in its clone."); }
   process.chdir(root);
   const o = options(process.argv.slice(2));
@@ -194,7 +195,7 @@ function runsOf(o, part) {
 // it; the core's workflows give HEAD^1, the merge's first parent, which their checkout holds, since their fetch has no
 // token to sign in with: #674); "" where none is given or it is given empty. Where it cannot be had, it fails, or, given
 // `exits` false, throws that failure's line.
-const gitOk = (args) => { try { execFileSync("git", args, { stdio: "ignore" }); return true; } catch { return false; } };
+const gitOk = (args) => { try { gitExec(args, { stdio: "ignore" }); return true; } catch { return false; } };
 function baseCommit(base, exits = true) {
   if (!base) return "";
   // (HEAD^1 is the base only as the first parent of a merge: on a head alone it is the change's own earlier commit)
@@ -203,11 +204,11 @@ function baseCommit(base, exits = true) {
     if (exits) fail(what, mend);
     throw new Error(`FAIL ${what} ${MEND}${mend}`);
   }
-  const at = () => execFileSync("git", ["rev-parse", "--verify", "-q", `${base}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const at = () => gitExec(["rev-parse", "--verify", "-q", `${base}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try { return at(); } catch { /* (not here yet) */ }
   const branch = /^origin\/([A-Za-z0-9._/-]+)$/.exec(base)?.[1];
   if (branch) {
-    try { if (printedSync("git", ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).status === 0) return at(); } catch { /* (below) */ }
+    try { if (printedSync(...gitCall(["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`])).status === 0) return at(); } catch { /* (below) */ }
   }
   const what = `--base ${base} is no commit here, and could not be fetched.`, mend = "give the commit the change merges into, such as origin/main after a fetch.";
   if (exits) fail(what, mend);
@@ -446,7 +447,7 @@ function caller() {
 // Whether the change touches a path given, by git's own diff from the base: any doubt (no base, a base that is not here
 // and cannot be fetched, a git command that fails, a listed file that is a link to another) means it does. Says why.
 function changes(base, paths, none) {
-  const git = args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const git = args => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try {
     if (!base) return true;
     try { git(["cat-file", "-e", `${base}^{commit}`]); } catch { git(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]); }

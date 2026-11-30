@@ -26,7 +26,6 @@
 // Node's own modules; run by the licence workflow (npm and PyPI) and the NuGet workflow (--nuget).
 //
 //   node core/scripts/lookup.mjs <the licence check's config> [--nuget]
-import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +38,7 @@ import { copyOf, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const YOUNG = 90;
@@ -515,7 +515,7 @@ export const NAMED_BASE = /^(?:[0-9a-f]{40}|HEAD\^1)$/u;
 export function namedBase(root) {
   const name = process.env.LOOKUP_BASE;
   if (typeof name !== "string" || !NAMED_BASE.test(name)) return null;
-  const commit = (rev) => execFileSync("git", ["rev-parse", "--verify", "-q", `${rev}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const commit = (rev) => gitExec(["rev-parse", "--verify", "-q", `${rev}^{commit}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try { if (name === "HEAD^1") commit("HEAD^2"); return commit(name) || null; } catch { return null; }
 }
 
@@ -523,7 +523,7 @@ if (guard(import.meta.url)) {
   const configPath = process.argv.slice(2).find((a) => !a.startsWith("--"));
   if (!configPath) { console.error("FAIL: no config was named. Mend: name it: node core/scripts/lookup.mjs <the licence check's config> [--nuget]"); process.exit(1); }
   let root;
-  try { root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim(); }
+  try { root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim(); }
   catch (e) { console.error(`FAIL: ${loggedCause(e.message)}. Mend: run it from the project's root, a git repository`); process.exit(1); }
   const nuget = process.argv.includes("--nuget");
   const { lines, code } = await run(configPath, { root, base: namedBase(root) ?? baseOf(root), nuget });

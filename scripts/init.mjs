@@ -44,6 +44,7 @@ import { started } from "./started.mjs";
 import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 guardProcess();
@@ -51,7 +52,7 @@ guardProcess();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (every call without git's own variables that point at another repository, so each lands in the folder it names:
 // releases.mjs)
-const raw = (args, cwd, env = plainEnv()) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+const raw = (args, cwd, env = plainEnv()) => gitExec(args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const git = (args, cwd, env) => raw(args, cwd, env).trim();
 // For every call made in the project itself, whose own git settings are not the kit's to trust (a folder may come
 // whole from someone else), and every script the kit runs there, the copy's installer too: the two settings that run a
@@ -168,7 +169,7 @@ function checkProject(o, here) {
   if (fs.realpathSync.native(here) === fs.realpathSync.native(ROOT)) fail("run it in the project, not in the core itself");
   o.name ??= path.basename(here).normalize("NFC");
   if (!named(o.name)) fail(`the folder's name does not serve as the project's (${NAME}): give --name`);
-  const read = spawnSync("git", ["config", "--includes", "--show-scope", "--name-only", "--null", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
+  const read = gitSync(["config", "--includes", "--show-scope", "--name-only", "--null", "--get-regexp", "^filter\\."], { cwd: here, env: guarded(), encoding: "utf8", maxBuffer: 1 << 28 });
   // (git ends with 1 where there is none; anything else is a read that failed, never taken as none)
   if (read.status !== 0 && read.status !== 1) fail(`git could not read the project's own settings (it ended with ${read.status ?? read.error?.code}): mend what it says, then run the kit again${read.stderr ? `: ${read.stderr.trim()}` : ""}`);
   const filters = filtered(read.status === 0 ? read.stdout : "");
@@ -213,7 +214,7 @@ function writeKit(o, here, pin, out) {
   }
   // the first copy, as the sync makes every copy: the core's tree at the pin, without what it keeps to itself
   fs.mkdirSync(path.join(here, "core"));
-  untar(path.join(here, "core"), execFileSync("git", ["archive", pin], { cwd: ROOT, env: plainEnv(), maxBuffer: 1 << 28 }));
+  untar(path.join(here, "core"), gitExec(["archive", pin], { cwd: ROOT, env: plainEnv(), maxBuffer: 1 << 28 }));
   // (and its packages, installed from its lock file as the sync installs them, into core/.packages/node_modules/, which the copy's
   // own .gitignore keeps out of the commit; a failure leaves the kit written and says the mend: #654)
   const installer = path.join(here, "core", "scripts", "install.mjs");

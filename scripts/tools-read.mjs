@@ -23,6 +23,7 @@ import { hostAccount, hostSaid, ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { toolOf } from "./stand-in-record.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 export const NONE = "no tool named";
@@ -109,7 +110,7 @@ function main(args) {
   const at = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
   const n = Number(at("--last") ?? 10);
   let here = process.env.GITHUB_REPOSITORY;
-  if (!here) try { here = repoOf(execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
+  if (!here) try { here = repoOf(gitExec(["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { /* (no origin) */ }
   const repo = at("--repo") ?? here, local = repo === here;
   // (nothing read is said so, and the core's default stands: it fails nothing)
   if (!aRepository(repo) || !(Number.isInteger(n) && n > 0)) { console.log("note the record could not be read: give --repo <owner/name> and --last a whole number; the core's default stands (core/tasks/roles.md)"); return 0; }

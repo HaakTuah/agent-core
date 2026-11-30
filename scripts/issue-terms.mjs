@@ -43,6 +43,7 @@ import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitSync } from "./git-entry.mjs";
 guardProcess();
 
 export const DAYS = 8;
@@ -193,7 +194,7 @@ export function versions(nodes, terms, gh = ghApi) {
 // The repository read: GITHUB_REPOSITORY in a job, else the clone's origin.
 function repository() {
   if (process.env.GITHUB_ACTIONS === "true") return /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY ?? "") ? process.env.GITHUB_REPOSITORY : null;
-  const origin = spawnSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" });
+  const origin = gitSync(["remote", "get-url", "origin"], { encoding: "utf8" });
   return origin.status === 0 ? repoOf(origin.stdout) : null;
 }
 
@@ -234,7 +235,7 @@ function termsFrom(file, env, top) {
   if (top && (fold(real) === fold(top) || fold(real).startsWith(fold(`${top}${path.sep}`)))) return { refused: "FAIL issue-terms.mjs was given a terms file inside the repository's work tree, where a commit could take it in. Mend: move the file outside the repository, and give its new path." };
   try { return { terms: termsOf(readOwn(real, { root: path.dirname(real) })) }; } catch { return { refused: "FAIL issue-terms.mjs could not read the file --terms-file names. Mend: give the path of a file of the terms, one a line, kept outside the repository." }; }
 }
-const workTree = () => { const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }); try { return r.status === 0 ? fs.realpathSync.native(r.stdout.trim()) : null; } catch { return null; } };
+const workTree = () => { const r = gitSync(["rev-parse", "--show-toplevel"], { encoding: "utf8" }); try { return r.status === 0 ? fs.realpathSync.native(r.stdout.trim()) : null; } catch { return null; } };
 
 // The repository's name as GitHub holds it (its full_name), since the addresses read are held to it exactly: an
 // origin written in another case, or before a rename, would leave every row out and the run read as clean. Null where

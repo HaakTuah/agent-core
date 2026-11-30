@@ -20,7 +20,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { copyTree } from "./copy-tree.mjs";
 import { CORE } from "./core-address.mjs";
@@ -32,6 +32,7 @@ import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
 import { fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
 import { copyRefused, outside } from "./copy-runs.mjs";
 import { plain, shown } from "./step-checks.mjs";
@@ -45,7 +46,7 @@ guardProcess();
 lookOnlyOnPath();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const git = (root, args, env = process.env, input) => execFileSync("git", args, { cwd: root, env, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
+const git = (root, args, env = process.env, input) => gitExec(args, { cwd: root, env, input, encoding: "utf8", stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 const firstLine = text => String(text ?? "").trim().split("\n").filter(Boolean).at(-1) ?? "it said nothing";
 
 // The copy's entries as they stand in the working folder, as a commit of it would hold them, by path from the copy:
