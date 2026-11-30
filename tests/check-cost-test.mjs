@@ -4,7 +4,7 @@
 // runs are read through a mocked gh.
 //
 //   node tests/check-cost-test.mjs
-import { HARDENED, costLines, costs, filesOf, weakOf, wronglyIn, wronglyOf } from "../scripts/check-cost.mjs";
+import { HARDENED, costLines, costs, filesOf, stepLines, weakOf, wronglyIn, wronglyOf } from "../scripts/check-cost.mjs";
 import { runsRead } from "../scripts/pruning-read.mjs";
 
 let failed = 0, count = 0;
@@ -30,7 +30,13 @@ const sec = "<!-- codex-security-review-finding:v1 -->\n**<sub><sub>![P1 Badge](
 const code = "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  A name is wrong**";
 const inline = [codex("scripts/a.mjs", 7, sec), codex("scripts/a.mjs", 7, sec), codex("tests/a-test.mjs", 8, sec), codex("scripts/a.mjs", 9, code), codex("scripts/a.mjs", 10, sec, "2026-09-01T00:00:00Z"), codex(W, 11, sec), codex("core/scripts/b.mjs", 12, sec)];
 const weak = weakOf(inline, { ...span, steps, known: new Set([A, B]) });
-ok(weak[A] === 2 && weak[B] === 1, "a check is weak on each pull request a security find stands on one of its scripts, once each; a find on its workflow, a code find and one out of the span do not count", JSON.stringify(weak));
+ok(weak[A] === 2 && weak[B] === 1, "a check is weak on each pull request a security find stands on one of its scripts, once each; a find on its workflow with no step's lines, a code find and one out of the span do not count", JSON.stringify(weak));
+
+const flow = ["name: t", "jobs:", "  one:", "    name: A", "    steps:", "      - name: A", "        run: |", "          grep -q x y", "", "          # a comment", "      - uses: some/action@v1", "        name: 'B' # the second", "        with:", "          - a", "  two:", "    steps:", "      - run: echo", "      - name: C", "        run: echo"].join("\n");
+ok(JSON.stringify(stepLines(flow, [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }])) === JSON.stringify([[6, 8], [11, 14], [18, 19], null]), "a step spans from its item's dash to its last line before the next item at its indent or less, the blank and comment lines after it left out, a job's own name not taken for it", JSON.stringify(stepLines(flow, [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }])));
+const spanned = { [W]: [{ name: "A", run: "", lines: [6, 8] }, { name: "B", run: "", lines: [11, 14] }] }, findAt = (pr, line) => ({ ...codex(W, pr, sec), line });
+const inLines = weakOf([findAt(20, 8), findAt(21, 8), { ...findAt(22, null), original_line: 7 }, findAt(23, 9), findAt(24, 15)], { ...span, steps: spanned, known: new Set([A, B]) });
+ok(inLines[A] === 3 && !inLines[B], "a find on a workflow counts against the step whose lines hold it, its line or else its original line; one between steps or outside every step against none", JSON.stringify(inLines));
 
 // ---- the runs read once for the fires, the rounds and the time ----
 const runs = [{ id: 1, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h1", pull_requests: [{ number: 5 }] }, { id: 2, path: W, conclusion: "failure", run_attempt: 2, head_sha: "h1", pull_requests: [{ number: 5 }] }, { id: 3, path: W, conclusion: "failure", run_attempt: 1, head_sha: "h2", pull_requests: [{ number: 5 }] }];

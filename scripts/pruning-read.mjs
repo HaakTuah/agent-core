@@ -36,14 +36,16 @@ export function joinedCounter(root = ROOT) {
   return { joined: r => { try { return joinedIn(r, root); } catch (e) { gap ??= e.message; return null; } }, gap: () => gap };
 }
 
-// The workflows' named steps at `root`: { path: [{ name, run }] }, read by the core's reader of YAML (parse-yaml.mjs);
-// a workflow it cannot read has none.
+// The workflows' named steps at `root`: { path: [{ name, run, lines }] }, read by the core's reader of YAML
+// (parse-yaml.mjs), `lines` those each spans (check-cost.mjs's stepLines); a workflow it cannot read has none.
 export async function stepsAt(root = ROOT) {
-  const { parseYaml } = await import("./parse-yaml.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  const { parseYaml } = await import("./parse-yaml.mjs"), { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
-    let yaml = {};
-    try { yaml = parseYaml(readOwn(path.join(dir, f), { root })); } catch { /* (none read) */ }
-    out[`.github/workflows/${f}`] = Object.values(yaml.jobs ?? {}).flatMap(j => (Array.isArray(j?.steps) ? j.steps : [])).filter(st => typeof st?.name === "string").map(st => ({ name: st.name, run: st.run ?? "" }));
+    let yaml = {}, text = "";
+    try { text = readOwn(path.join(dir, f), { root }); yaml = parseYaml(text); } catch { /* (none read) */ }
+    const list = Object.values(yaml.jobs ?? {}).flatMap(j => (Array.isArray(j?.steps) ? j.steps : [])).filter(st => typeof st?.name === "string").map(st => ({ name: st.name, run: st.run ?? "" }));
+    const spans = stepLines(text, list);
+    out[`.github/workflows/${f}`] = list.map((st, i) => ({ ...st, lines: spans[i] }));
   }
   return out;
 }

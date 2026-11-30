@@ -85,7 +85,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   span: how often it fired on a pull request, how often wrongly (the owner's account's bugs, not closed as not planned,
   with a line `Fired wrongly: <workflow>#<step>`, which #692's point 12 has the session a check stopped file), the
   rounds pull requests took for it, the time it adds, and the pull requests on which a security review found a weakness
-  in a script it runs (none where it names none). The list names a check wrong on more of the pull requests it stopped
+  in a script it runs or in its own lines of its workflow. The list names a check wrong on more of the pull requests it stopped
   than right, to be mended or to go, as a rule would, and one found weak on two pull requests or more over its last two
   prunings, to be weighed against a maintained tool or the host's own feature that does its work. Nothing changes it. It
   does not mean a check goes by its count alone: the owner decides, as for a rule. Reason: as rules leave the reading

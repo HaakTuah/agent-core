@@ -32,27 +32,63 @@ export function wronglyOf(issues, { from, to, owner, known }) {
 
 // The files the step `step` runs: each script its `run` names by its path from the repository's root, a leading folder
 // kept (core/scripts/x.mjs in a project) and a leading variable's dropped ($GITHUB_WORKSPACE/, ${{ github.workspace }}/).
-// Not its workflow, whose finds would spread to every step it holds; a step that
-// names no script (`npm test`) has none, and is never counted weak.
+// Not its workflow, whose finds would spread to every step it holds (weakOf reads a find there by the step's lines);
+// a step that names no script (`npm test`) has none.
 export function filesOf(step, steps) {
   const [w, name] = [step.slice(0, step.indexOf("#")), step.slice(step.indexOf("#") + 1)];
   const run = String((steps[w] ?? []).find(x => x.name === name)?.run ?? "").replace(/\$(?:\w+|\{\{[^{}$]*\}\}|\{[^{}$\s]*\})\//gu, "");
   return [...new Set((run.match(/(?<![\w./-])(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|ts|py|sh|ps1|rb)\b/gu) ?? []).map(f => f.replace(/^\.\//u, "")))];
 }
 
-// The pull requests on which a security find of Codex's stands on a file each known step runs, from `inline` (the
-// pull requests' inline comments, as GitHub gives them) made from `from` to `to`: { step: count }.
+// The lines of a workflow's `text` each of its `steps` (in order, as parsed) spans, [first, last] from 1, or null where
+// its name is not found: from its list item's `-` to its last line before the next one at that indent or less, the
+// blank and comment lines after it left to none.
+export function stepLines(text, steps) {
+  const lines = String(text).split("\n"), indent = l => l.length - l.trimStart().length, idle = l => !l.trim() || l.trim().startsWith("#");
+  const unquote = v => v.trim().replace(/\s#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2"), named = new Map(), open = [];
+  for (let i = 0; i < lines.length; i++) { // each `name:` with the list item that holds it, in one pass
+    if (idle(lines[i])) continue;
+    while (open.length && indent(lines[open.at(-1)]) >= indent(lines[i])) open.pop();
+    if (/^\s*-\s/u.test(lines[i])) open.push(i);
+    const m = /^\s*(?:-\s+)?name:(.*)$/u.exec(lines[i]);
+    if (!m || !open.length) continue;
+    if (!named.has(unquote(m[1]))) named.set(unquote(m[1]), []);
+    named.get(unquote(m[1])).push([i, open.at(-1)]);
+  }
+  let at = 0;
+  const next = new Map(); // each name's first item not yet passed
+  return steps.map(({ name }) => {
+    const list = named.get(name) ?? [];
+    let p = next.get(name) ?? 0;
+    while (p < list.length && list[p][0] < at) p++;
+    next.set(name, p + 1);
+    const hit = list[p];
+    if (!hit) return null;
+    const [i, d] = hit;
+    let k = d + 1;
+    while (k < lines.length && (idle(lines[k]) || indent(lines[k]) > indent(lines[d]))) k++;
+    while (k > d + 1 && idle(lines[k - 1])) k--;
+    at = i + 1;
+    return [d + 1, k];
+  });
+}
+
+// The pull requests on which a security find of Codex's stands on a file each known step runs, or on its workflow
+// within the lines the step spans (`lines`, stepLines'), from `inline` (the pull requests' inline comments, as GitHub
+// gives them) made from `from` to `to`: { step: count }.
 export function weakOf(inline, { from, to, steps, known }) {
   const a = Date.parse(from), b = Date.parse(to), on = new Map();
   for (const c of inline) {
     const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
     if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
-    if (!on.has(c.path)) on.set(c.path, new Set());
-    on.get(c.path).add(pr);
+    const line = Number(c.line ?? c.original_line), held = (steps[c.path] ?? []).find(x => x.lines && line >= x.lines[0] && line <= x.lines[1]);
+    const key = held ? `${c.path}#${held.name}` : c.path;
+    if (!on.has(key)) on.set(key, new Set());
+    on.get(key).add(pr);
   }
   const out = {};
   for (const step of known) {
-    const prs = new Set(filesOf(step, steps).flatMap(f => [...(on.get(f) ?? [])]));
+    const prs = new Set([step, ...filesOf(step, steps)].flatMap(f => [...(on.get(f) ?? [])]));
     if (prs.size) out[step] = prs.size;
   }
   return out;
