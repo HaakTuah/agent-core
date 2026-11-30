@@ -1,0 +1,137 @@
+// Tests that a rule is given whole (core-changes/holders.md, "A rule is given whole, never the check"; #692, point 9):
+// scripts/rule.mjs gives a rule's text with its items, each bracket that holds only citations and the sentence naming
+// what holds it taken out, a bracket that says something kept, its slots filled from the manifest, else the core's
+// default, the manifest's names beside it and each rule its running text names given whole after it; and that, over every
+// rule of the core, it leaves no holder, no bracket of citations alone, no slot it could fill and no rule named and not given. Run by the core's tests workflow (.github/workflows/tests.yml).
+//
+//   node tests/rule-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { CORE } from "../scripts/core-address.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { citation, context, coreSlots, filled, find, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const titles = new Set(["bugs don't wait", "the builders"]);
+
+// ---- the citations ----
+ok(citation("#1181", titles) && citation("#750, point 7; #1505, point 2", titles) && citation("floor rule 8", titles),
+  "an issue, its point and a rule of the floor by number are citations");
+ok(citation('`tasks/planning.md`, "One at a time orders the merges, not the building"', titles) && citation("`roles/orchestrator.md`", titles),
+  "a file's path, with or without a quoted title after it, is a citation");
+ok(citation('"Bugs don\'t wait"', titles) && !citation('"From a builder session, on #241:"', titles),
+  "a quoted title alone is a citation where it names a rule or heading of the core, and an example in quotes is not");
+ok(!citation("`git ls-remote origin refs/heads/agents-stop`", titles) && !citation("checks green, a review answered", titles) && !citation("which tool is preferred: `tasks/roles.md`", titles),
+  "a command, words of the rule's own and a pointer with words before it are no citation");
+ok(uncited("A rule (#692, point 9). It holds (one builder ran to 553,000) as `x (#1)` says, such as .kiro (#2).", titles) ===
+  "A rule. It holds (one builder ran to 553,000) as `x (#1)` says, such as .kiro.",
+  "a line keeps its brackets that say something and its code spans, and loses each bracket of citations with the space before it");
+ok(uncited("A step (the check, `scripts/a.mjs` (#3))", titles) === "A step (the check, `scripts/a.mjs`)",
+  "a bracket inside a bracket is read first, and the outer one kept where it says something");
+ok(uncited("Clear them (`node q.mjs --clear`; #750, point 1) and run (`a.mjs --write`; #1091), (`b.mjs`, #767; #1052's once read).", titles) ===
+  "Clear them (`node q.mjs --clear`) and run (`a.mjs --write`), (`b.mjs`, #767; #1052's once read).",
+  "a bracket that says something loses each part after a semicolon that holds only an issue or a point, and keeps one that names a file or says something");
+
+// ---- what holds it ----
+ok(unheld("It does. Reason: a reason. Held by `scripts/a.mjs` (the step. here), which fails it.") === "It does. Reason: a reason.",
+  "the sentence naming what holds a rule goes, to its stop outside a code span and a bracket");
+ok(unheld("Reason: r. Held, in part, by a check; the rest, by nothing yet. Then more.") === "Reason: r. Then more." &&
+  unheld("Reason: r. Held by nothing yet.") === "Reason: r." && unheld("Held here by x.") === "",
+  "each form of a holder goes, and what follows its sentence stays");
+ok(unheld("Reason: r. Held, in the core, in part, by its `t.yml`, which `w.mjs` reads: the part runs. Next.") === "Reason: r. Next." &&
+  unheld("Reason: r. Held, in part, where a check reads that the line is there, and by nothing else.") === "Reason: r.",
+  "a holder named in the core's own words or by where a check reads goes too");
+ok(unheld("- Held by nothing yet: a mark no check reads.") === "" && unheld("  1. Held, in part, by x. Then y.") === "  1. Then y." &&
+  whole({ key: "a: b", file: "a", lead: "b", text: "**B.** Text.\n- Held by nothing yet: x.\n- An item.\n" }, { titles }) === "**B.** Text.\n- An item.",
+  "a holder written as a list item goes, the item with it where nothing else is left");
+ok(unheld("It is held by the owner.") === "It is held by the owner.", "\"held by\" inside a sentence of the rule's own stays");
+
+// ---- the slots and the names ----
+const readme = "## Slots\n\n| Slot | What | Mark |\n| --- | --- | --- |\n| *progress file* | x | choice: left out, `docs/PROGRESS.md`, which the starter kit writes |\n| *dose* | y | read: the state (`scripts/dose.mjs`) |\n| *a*, *b* | z | cannot be read: why; left out, none |\n\n## Next\n";
+const defaults = slotDefaults(readme);
+ok(defaults.get("progress file") === "`docs/PROGRESS.md`, which the starter kit writes" && defaults.get("dose") === null && defaults.get("b") === "none",
+  "the README's defaults are read from each mark's \"left out, …\", and a slot a script reads has none");
+const manifest = "# Core manifest\n\nCore: x\n\n## Names\n- A task: an entry of the queue in `docs/Q.md`.\n- The main lane: that queue.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | `docs/Q.md` |\n";
+ok(manifestSlots(manifest).get("progress file") === "`docs/Q.md`" && namesOf(manifest).map(n => n.word).join() === "task,main lane",
+  "a manifest's rows fill its slots, and its names give each word before its colon");
+const core = coreSlots("x\n\nThe slots here: the *progress file*: `QUEUE.md` (\"The queue\"; #1); the *tools* and the *pace*: the\ncore's defaults; the archive is `a.md`; *one at a time*: the lines.\n\nNext.");
+ok(core.get("progress file") === '`QUEUE.md` ("The queue"; #1)' && core.get("pace") === "the core's defaults" && core.get("one at a time") === "the lines" && core.size === 4,
+  "the core's own slots are read from its AGENTS.md, a semicolon inside a bracket kept and a part with no slot left out");
+ok(filled("the *progress file*, *dose* and **bold *dose***", new Map([["progress file", "`Q.md`"], ["dose", null]])) === "the progress file (`Q.md`), dose and **bold *dose***",
+  "a slot is written as its name and what fills it, a slot with nothing to fill as its name, and bold left alone");
+ok(filled("the *progress file*", new Map([["progress file", "`$& $` $' $1`"]])) === "the progress file (`$& $` $' $1`)",
+  "a value is written as it stands, a \"$\" in it read as no part of a pattern");
+
+// ---- the rule whole ----
+ok(joined("- **A rule.** It\n  runs on.\n  - Its item\n    wraps.\n").join("|") === "**A rule.** It runs on.|  - Its item wraps.",
+  "a rule's wrapped lines join, its own marker goes and its items keep their place under it");
+const rule = { file: "tasks/x.md", lead: "A rule", key: "tasks/x.md: A rule", text: "- **A rule** (#9). Each task reads `tasks/y.md` and the\n  *progress file* (\"Bugs don't wait\"). Reason: r. Held by `scripts/z.mjs`.\n" };
+ok(whole(rule, { titles, values: new Map([["progress file", "`docs/Q.md`"]]), names: namesOf(manifest), copy: "vendor/core/" }) ===
+  "**A rule**. Each task reads `vendor/core/tasks/y.md` and the progress file (`docs/Q.md`). Reason: r.\nIn this project, a task: an entry of the queue in `docs/Q.md`.",
+  "a rule is given whole: citations and holder out, the copy's path on the core's own, its slot filled, the project's name beside it");
+const all = [rule, { ...rule, file: "tasks/w.md", key: "tasks/w.md: A rule" }, { file: "roles/b.md", lead: "Another", key: "roles/b.md: Another", text: "**Another.** Text." }];
+ok(find(all, "tasks/x.md: A rule") === rule && find(all, "another").key === "roles/b.md: Another" && /2 rules have the lead/u.test(find(all, "A rule").wrong) && /Mend: /u.test(find(all, "none").wrong),
+  "a rule is found by its key or by a lead one rule alone has, and else the failure says its mend");
+const holders = { "tasks/x.md: A rule": ["check: scripts/z.mjs, in part", "audit"], "roles/b.md: Another": "check: GitHub's ruleset on the default branch" };
+ok(ofCheck(all, holders, "scripts/z.mjs").map(r => r.key).join() === "tasks/x.md: A rule" && ofCheck(all, holders, "./scripts/z.mjs").length === 1 && !ofCheck(all, holders, "scripts/q.mjs").length,
+  "the rules a check holds are those whose entries name its path");
+
+// ---- the rules it points to ----
+const near = [rule, { file: "tasks/x.md", lead: "Its own", key: "tasks/x.md: Its own", text: "**Its own.** Mine (#4). Held by x." },
+  { file: "floor/security.md", lead: "8. Reviews look", key: "floor/security.md: 8. Reviews look", text: "**8. Reviews look.** Here." },
+  { file: "roles/b.md", lead: "Another", key: "roles/b.md: Another", text: "**Another.** Text." }];
+ok(pointed(rule, 'As `roles/b.md`, "Another", says, and "Its own", floor rule 8, `roles/b.md`\'s "Another" again, "A rule", `roles/b.md`, "No such" and "Its own".', near).map(r => r.key).join("|") ===
+  "roles/b.md: Another|floor/security.md: 8. Reviews look|tasks/x.md: Its own",
+  "the rules a text names are those by a file and a quoted lead, by a rule of the floor's number or by a lead of its own file, each once, never itself nor a title that is no rule");
+ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "Its own".' }, { titles, all: near, copy: "core/" }) ===
+  '**A rule.** As `core/roles/b.md`, "Another", says, and "Its own".\n\nIt names `core/roles/b.md`, "Another":\n**Another.** Text.\n\nIt names `core/tasks/x.md`, "Its own":\n**Its own.** Mine.',
+  "each rule a rule names is given whole after it, one level deep, its citations and holder out and its path the copy's");
+
+// ---- the core's own, every rule ----
+const ctx = context(root, root);
+const given = ctx.all.map(r => ({ key: r.key, text: whole(r, ctx) }));
+const held = given.filter(g => /(?:^\s*(?:[-*]|\d+\.)\s+|^|[.!?]\s)Held\b/mu.test(g.text));
+ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with a sentence that opens "Held"`, held.map(g => g.key).join("; "));
+const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
+ok(!cited.length, "no rule of the core is given with a bracket of citations alone", cited.map(g => g.key).join("; "));
+// (read from each rule's own text, as written, so a citation taken out is read too, its holder's sentence apart)
+const norm = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+const byFileLead = new Map(ctx.all.map(r => [`${r.file}|${norm(r.lead)}`, r]));
+const floorRule = n => ctx.all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+const unresolved = ctx.all.flatMap(r => {
+  // (its holder's sentence apart, which is left out with what it names)
+  const text = joined(r.text).map(unheld).join(" "), out = whole(r, ctx), named = [];
+  for (const m of text.matchAll(/`([\w./-]+\.md)`(?:'s)?,? "([^"]+)"/gu)) named.push(byFileLead.get(`${m[1]}|${norm(m[2])}`));
+  for (const m of text.matchAll(/\bfloor rule (\d+)\b/gu)) named.push(floorRule(m[1]));
+  return named.filter(n => n && n.key !== r.key && !out.includes(`It names \`${n.file}\`, "${n.lead}":`)).map(n => `${r.key} -> ${n.key}`);
+});
+ok(!unresolved.length && given.filter(g => g.text.includes("\n\nIt names ")).length > 100,
+  "each rule a rule of the core names by its file and lead or by the floor's number, in its text or a citation, is given beside it", unresolved.slice(0, 10).join("; "));
+const fillable = [...ctx.values].filter(([, v]) => v).map(([n]) => n);
+const open = given.filter(g => fillable.some(n => new RegExp(`(?<!\\*)\\*${n.split(/\s+/u).join("\\s+")}\\*(?!\\*)`, "u").test(g.text)));
+ok(!open.length, "no rule of the core is given with a slot left in italics that the core fills", open.map(g => g.key).join("; "));
+ok(ctx.values.get("progress file")?.startsWith("`QUEUE.md`") && ctx.values.get("owner's account") === `\`${CORE.split("/")[0]}\``,
+  "the core fills its slots from its own AGENTS.md");
+ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), "utf8")]).has("bugs don't wait"), "a rule's lead is a title a quote may cite");
+
+// ---- run as a project's session runs it, from its root ----
+const dir = scratchDir("rule-");
+{
+  fs.writeFileSync(path.join(dir, "core-manifest.md"), `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under core/ (never edited here).\n\n## Names\n- A task: an entry of \`docs/Q.md\`.\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *progress file* | \`docs/Q.md\` |\n`);
+  const one = run(["core/roles/shared/inbox.md: The progress file holds order only"], dir);
+  ok(one.code === 0 && one.out.startsWith("**The progress file (`docs/Q.md`) holds order only**") && one.out.includes("In this project, a task: an entry of `docs/Q.md`."),
+    "from a project's root, a rule asked by its path in the copy is given with the project's own slots and names", one.out);
+  const checked = run(["--check", "core/tests/rule-test.mjs"], dir);
+  ok(checked.code === 0 && checked.out.startsWith("**A rule is given whole, never the check**"), "a check's path gives the rules it holds", checked.out);
+  const none = run(["no such rule"], dir), bare = run([], dir);
+  fs.mkdirSync(path.join(dir, "docs"));
+  const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
+  ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
+  ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
+}
+
+console.log(`${count - failed} of ${count} passed`);
+process.exit(failed ? 1 : 0);
