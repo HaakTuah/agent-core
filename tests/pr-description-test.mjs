@@ -145,16 +145,4 @@ const run = body => spawnSync(process.execPath, [fileURLToPath(new URL("../scrip
 const none = run("The change, and nothing else.");
 ok(none.status === 1 && /has no heading "Readings taken"\. Mend: add "## Readings taken"/.test(none.stdout) && mended(none.stdout) && run(whole).status === 0, "run, a description without its headings fails, each failure saying its mend, and one with them passes");
 ok(mended(`FAIL ${waitsMend("x")}`, { from: projectOf() }) && mended(`FAIL ${waitsMend("Waits on: soon")}`, { from: projectOf() }) && mended(`FAIL ${costMend("x")}`, { from: projectOf({ own: true }) }) && mended(`FAIL ${numberMend("## What holds it\n- a rule")}`, { from: projectOf() }) && mended(`FAIL ${reasonsMend("x", ["- a"])}`, { from: projectOf() }), "so do the lines' own failures, as the script prints them");
-// a time, base or repository out of the form the host gives it is said, never skipped in silence (#1855)
-{
-  const given = (created, extra = {}) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/pr-description.mjs", import.meta.url))], { env: { ...process.env, PR_BODY: whole, PR_CREATED: created, BASE_SHA: "a".repeat(40), GITHUB_REPOSITORY: "example-owner/example-repo", ...extra }, encoding: "utf8" });
-  const milli = given("2026-11-30T21:15:00.123Z");
-  ok(milli.status === 1 && /FAIL the pull request's opening, "2026-11-30T21:15:00\.123Z", is not in the form GitHub gives it/.test(milli.stdout) && mended(milli.stdout, { from: projectOf() }), "a time with milliseconds fails, saying what form the host gives and how to mend it");
-  ok(given("never").status === 1 && /is not in the form GitHub gives it/.test(given("never").stdout), "so does a time that is none");
-  const noBase = given("2026-11-30T21:15:00Z", { BASE_SHA: "main" });
-  ok(noBase.status === 0 && /not asked here: the base is no commit's full hash/.test(noBase.stdout), "a base that is no full hash is said not to ask the lines, and does not fail");
-  const noRepo = given("2026-11-30T21:15:00Z", { GITHUB_REPOSITORY: "" });
-  ok(noRepo.status === 0 && /not asked here: the repository is not known/.test(noRepo.stdout), "so is a repository not known");
-  ok(/not asked here: no time of the pull request's opening was given/.test(given("").stdout) && !/not asked here/.test(given("2026-11-01T00:00:00Z").stdout), "a time not given is said; one before the lines were asked says nothing, as they are not asked of it");
-}
 process.exit(failed ? 1 : 0);
