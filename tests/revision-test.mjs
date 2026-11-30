@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVISION, SAFE, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
+import { REVISION, SAFE, TRANSPORTS, allowed, elsewhere, gitEnv, guardedEnv, parameters, refusedSettings, stopped } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -57,15 +57,15 @@ ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller
 
 // git's environment for a core script: no variable that names a program for git, the user's and the system's settings
 // files off, the caller's settings kept where allowed, dropped where not, and the settings after them
-const handedOn = { HOME: "h", GIT_SSH_COMMAND: "x", GIT_ASKPASS: "x", SSH_ASKPASS: "x", GIT_EXTERNAL_DIFF: "x", GIT_PAGER: "x", PAGER: "x", EDITOR: "x", VISUAL: "x", GIT_EXEC_PATH: "x", GIT_PROXY_COMMAND: "x", GIT_TEMPLATE_DIR: "x", GIT_CONFIG_GLOBAL: "x", GIT_CONFIG_SYSTEM: "x", GIT_DIR: "d",
+const handedOn = { HOME: "h", GIT_SSH_COMMAND: "x", GIT_ASKPASS: "x", GIT_ASK_YESNO: "x", SSH_ASKPASS: "x", GIT_EXTERNAL_DIFF: "x", GIT_PAGER: "x", PAGER: "x", EDITOR: "x", VISUAL: "x", GIT_EXEC_PATH: "x", GIT_PROXY_COMMAND: "x", GIT_TEMPLATE_DIR: "x", GIT_CONFIG_GLOBAL: "x", GIT_CONFIG_SYSTEM: "x", GIT_DIR: "d",
   GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "core.sshCommand", GIT_CONFIG_VALUE_0: "x", GIT_CONFIG_KEY_1: "url.https://example.invalid/.insteadOf", GIT_CONFIG_VALUE_1: "https://github.com/", GIT_CONFIG_KEY_2: "Filter.a.clean", GIT_CONFIG_VALUE_2: "x",
   GIT_CONFIG_PARAMETERS: "'alias.st=!x' 'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'diff.a'='x' 'safe.bareRepository'='explicit'" };
 const given = gitEnv(handedOn);
-ok(["GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXTERNAL_DIFF", "PAGER", "EDITOR", "VISUAL", "GIT_EXEC_PATH", "GIT_PROXY_COMMAND", "GIT_TEMPLATE_DIR", "GIT_CONFIG_SYSTEM"].every(n => !(n in given)) && given.HOME === "h" && given.GIT_DIR === "d"
+ok(["GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_ASK_YESNO", "SSH_ASKPASS", "GIT_EXTERNAL_DIFF", "PAGER", "EDITOR", "VISUAL", "GIT_EXEC_PATH", "GIT_PROXY_COMMAND", "GIT_TEMPLATE_DIR", "GIT_CONFIG_SYSTEM"].every(n => !(n in given)) && given.HOME === "h" && given.GIT_DIR === "d"
   && given.GIT_CONFIG_NOSYSTEM === "1" && given.GIT_CONFIG_GLOBAL === "/dev/null" && given.GIT_EDITOR === ":" && given.GIT_PAGER === "cat" && given.GIT_TERMINAL_PROMPT === "0",
   "git's environment names no program for git and no settings file but the repository's own, and keeps the rest the caller gives", JSON.stringify(given));
 ok(given.GIT_CONFIG_COUNT === "1" && given.GIT_CONFIG_KEY_0 === handedOn.GIT_CONFIG_KEY_1 && given.GIT_CONFIG_VALUE_0 === handedOn.GIT_CONFIG_VALUE_1 && !("GIT_CONFIG_KEY_1" in given)
-  && given.GIT_CONFIG_PARAMETERS === "'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'safe.bareRepository=explicit' 'core.fsmonitor=false' 'core.hooksPath=/dev/null' 'submodule.recurse=false'",
+  && given.GIT_CONFIG_PARAMETERS === `'http.https://example.invalid/.extraheader=X-A: it'\\''s' 'safe.bareRepository=explicit' ${[...SAFE, ...TRANSPORTS].filter((_, i) => i % 2).map(a => `'${a}'`).join(" ")}`,
   "the caller's settings are kept where allowed, in either form git reads, and dropped where they may name a program, the settings after them", JSON.stringify(given));
 ok(JSON.stringify(parameters("'a.b=c' 'd.e'='f g' 'h.i'")) === JSON.stringify([["a.b", "c"], ["d.e", "f g"], ["h.i", null]]) && parameters("'a.b=c") === null && parameters("a.b=c") === null,
   "git's settings handed on as `git -c` does are read in both of git's forms, and text out of them is none");
@@ -80,8 +80,8 @@ const err = code => Object.assign(new Error(code), { code });
 const [past, cut, unstarted] = [stopped({ error: err("ENOBUFS"), status: null, signal: "SIGTERM", stdout: "" }, "here"), stopped({ error: null, status: null, signal: "SIGKILL", stdout: "" }, "here"), stopped({ error: err("ENOENT"), status: null, stdout: "" }, "here")];
 ok(/could not read .*ENOBUFS.*Mend: /u.test(past) && /could not read .*SIGKILL.*Mend: /u.test(cut) && unstarted === "",
   "a listing of the settings past the buffer or cut by a signal stops git, saying the mend; git that cannot start at all is left to fail as it would", JSON.stringify([past, cut, unstarted]));
-const kinds = ["filter.a.clean", "diff.a.command", "diff.a.textconv", "diff.external", "merge.a.driver", "credential.helper", "core.sshCommand", "core.askPass", "core.editor", "core.pager", "alias.st", "protocol.ext.allow", "protocol.allow", "remote.origin.uploadpack", "remote.origin.receivepack", "submodule.a.update", "branch.main.mergeoptions", "gpg.program", "sequence.editor", "lfs.customtransfer.a.path", "http.sslVerify", "includeIf.onbranch:main.path", "includeIf.hasconfig:remote.*.url:https://x/**.path", "gc.recentObjectsHook"];
-const kept = ["core.repositoryformatversion", "core.bare", "core.worktree", "remote.origin.url", "remote.origin.fetch", "branch.main.remote", "branch.main.vscode-merge-base", "user.email", "http.https://github.com/.extraheader", "includeIf.gitdir:/a/.git.path", "include.path", "includeIf.gitdir/i:C:/a/.path", "extensions.worktreeConfig", "gc.auto", "gc.autoDetach", "gc.refs/stash.reflogExpire", "submodule.a.url", "lfs.repositoryformatversion"];
+const kinds = ["filter.a.clean", "diff.a.command", "diff.a.textconv", "diff.external", "merge.a.driver", "credential.helper", "core.sshCommand", "core.askPass", "core.editor", "core.pager", "alias.st", "protocol.ext.allow", "protocol.allow", "remote.origin.uploadpack", "remote.origin.receivepack", "submodule.a.update", "branch.main.mergeoptions", "gpg.program", "sequence.editor", "lfs.customtransfer.a.path", "http.sslVerify", "includeIf.onbranch:main.path", "includeIf.hasconfig:remote.*.url:https://x/**.path", "gc.recentObjectsHook", "pull.twohead", "pull.octopus"];
+const kept = ["core.repositoryformatversion", "core.bare", "core.worktree", "remote.origin.url", "remote.origin.fetch", "branch.main.remote", "branch.main.vscode-merge-base", "user.email", "http.https://github.com/.extraheader", "includeIf.gitdir:/a/.git.path", "include.path", "includeIf.gitdir/i:C:/a/.path", "extensions.worktreeConfig", "gc.auto", "gc.autoDetach", "gc.refs/stash.reflogExpire", "submodule.a.url", "lfs.repositoryformatversion", "pull.rebase", "pull.ff"];
 ok(kinds.every(k => !allowed(k)) && kept.every(allowed), "each setting that can name a program is outside the list, and those a checkout commonly holds are in it", [...kinds.filter(allowed), ...kept.filter(k => !allowed(k))].join(", "));
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");

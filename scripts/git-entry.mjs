@@ -1,9 +1,10 @@
 // The one way the core's scripts start git (#1798's next step): each call takes Node's own forms, less the program's
 // name, and runs git with revision.mjs's gitEnv, after a look at the repository it runs in. Where that repository's
-// own settings (its .git/config, a worktree's and any file they include, read by git's own parser) hold one outside
+// own settings (its .git/config, a worktree's and any file they include, and those of each filled submodule git may
+// enter by itself, read by git's own parser) hold one outside
 // revision.mjs's ALLOWED, git is not started and the call throws, saying the mend, its error marked `refused`, the
 // mend said on the error output too; the look is made once a process for each folder, set of git's options and of git's
-// variables. A diff, log, show or blame turns off any program of git's for a diff (external diff and textconv) and a
+// variables, and again after a call that may fill a submodule. A diff, log, show or blame turns off any program of git's for a diff (external diff and textconv) and a
 // diff inside a submodule, whatever the caller asked; a filter's program can be named nowhere git reads under the entry,
 // so git's own conversions (line ends) still apply.
 // tests/git-guard-test.mjs holds that every script held there starts git through here alone.
@@ -12,34 +13,83 @@
 //   gitExec(["rev-parse", "HEAD"], { cwd, encoding: "utf8" })     (as execFileSync("git", ...))
 //   printedSync(...gitCall(args, { cwd }))                        (["git", args, options], for a runner of its own)
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
-import { gitEnv, guardProcess, stopped } from "./revision.mjs";
+import { elsewhere, gitEnv, guardProcess, stopped } from "./revision.mjs";
 
 guardProcess();
 
 // git's options before its command that take the next argument as their value.
 const VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source", "--list-cmds"]);
 // What a command is given, after its name, so it runs none of git's programs for a diff and starts no diff inside a
-// submodule, and a fetch or push goes into no submodule, whose settings no look has read (a submodule's own setting stands over SAFE's, the command line's over both).
+// submodule, and a fetch or push goes into no submodule, which may not be filled yet (a submodule's own setting stands
+// over SAFE's, the command line's over both).
 const DIFF = ["--no-ext-diff", "--no-textconv", "--submodule=short"];
 const OFF = { diff: DIFF, log: DIFF, show: DIFF, whatchanged: DIFF, blame: ["--no-textconv"], fetch: ["--no-recurse-submodules"], pull: ["--no-recurse-submodules"], push: ["--recurse-submodules=no"] };
 
 const looked = new Map();
+let filling = false;
 // (the repository's own settings, looked at with the same options and environment the call runs with, again where a
 // variable of git's differs (the settings the caller gives, an include among them, or where git is pointed), and within the
 // caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
-// later call looks again; the time it took is taken from the call's)
+// later call looks again; the time it took is taken from the call's. A call that may fill a submodule makes every
+// folder be looked at again.)
 function look(leading, cwd, env, { timeout, killSignal } = {}) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, Object.entries(env).filter(([name]) => /^GIT_/iu.test(name)).sort()]);
-  let said = looked.get(key);
+  let said = looked.get(key), timedOut = false;
   if (said === undefined) {
-    const r = spawnSync("git", [...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], { cwd, env, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], timeout, killSignal });
-    said = stopped(r, path.resolve(cwd ?? "."));
+    const end = timeout > 0 ? Date.now() + timeout : 0;
+    const run = (args, at, withEnv) => {
+      const r = spawnSync("git", args, { cwd: at, env: withEnv, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], ...end ? { timeout: Math.max(1, end - Date.now()), killSignal } : {} });
+      if (r.error?.code === "ETIMEDOUT") timedOut = true;
+      return r;
+    };
+    said = settingsSaid(leading, path.resolve(cwd ?? "."), env, run, new Set());
     // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen)
     if (said) console.error(`FAIL ${said}`);
-    if (r.error?.code !== "ETIMEDOUT") looked.set(key, said);
+    if (!timedOut) looked.set(key, said);
   }
   if (said) throw Object.assign(new Error(said), { refused: true });
+}
+
+// (what stops git in a folder: its repository's own settings, then those of each submodule there that is filled, and
+// of each filled one inside those, which git enters by itself to tell whether one has changed (a status, a diff, an
+// add, a stash, a checkout), whatever git's own settings say, since a submodule's .gitmodules entry stands over them,
+// and where its command line cannot say otherwise (an add); each read by git's own parser, as git started there would read it,
+// with only the settings the call gives on the command line and none of git's variables that point elsewhere, which
+// git drops as it enters one. A folder with no work tree has none; a list of the index that fails refuses, as a failed
+// look does.)
+function settingsSaid(leading, at, env, run, seen, within) {
+  const said = stopped(run([...leading, "config", "--list", "--null", "--show-scope", "--show-origin"], at, env), at, within);
+  if (said) return said;
+  const { refused, dirs } = filled(leading, at, env, run, within);
+  if (refused) return refused;
+  const settings = leading.flatMap((a, j) => (a === "-c" || a === "--config-env") ? [a, leading[j + 1]] : []);
+  const inner = Object.fromEntries(Object.entries(env).filter(([name]) => !elsewhere.test(name)));
+  for (const dir of dirs) {
+    const real = fs.realpathSync(dir);
+    if (seen.has(real)) continue;
+    seen.add(real);
+    const found = settingsSaid(settings, dir, inner, run, seen, within ?? at);
+    if (found) return found;
+  }
+  return "";
+}
+
+// (the filled submodules of the work tree a folder is in: each the index holds whose folder holds a .git)
+function filled(leading, at, env, run, within) {
+  const top = run([...leading, "rev-parse", "--show-toplevel"], at, env);
+  if (top.error?.code === "ENOENT" || (!top.error && top.status !== 0)) return { dirs: [] };
+  const index = top.error ? top : run([...leading, "ls-files", "--stage", "-z", "--full-name", "--", ":/"], at, env);
+  if (index.error || index.status !== 0) return { refused: `git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.status ?? index.signal}`}). Mend: mend what git says when run there, then run this again` };
+  const root = path.resolve(at, top.stdout.trim());
+  return { dirs: index.stdout.split("\0").map(entry => /^160000 \S+ \d\t(.+)$/su.exec(entry)?.[1]).filter(Boolean).map(sub => path.join(root, sub)).filter(dir => fs.existsSync(path.join(dir, ".git"))) };
+}
+
+// (a call that may fill a submodule makes the next call look at every folder again)
+function refill(command, args) {
+  if (filling) looked.clear();
+  filling = command === "submodule" || args.some(a => /^--recurse-submodules(?:=(?!no$).*)?$/u.test(a));
 }
 
 // ["git", args, options]: the arguments with any of OFF's added after the command's name, and the options with the
@@ -54,6 +104,7 @@ export function gitCall(args = [], options = {}) {
   // (git's version reads no repository; git's settings read following no include run no program of theirs, the editor
   // gitEnv gives running nothing, and a look, which follows each include, would open a file that reading does not)
   const at = Date.now(), timed = options.timeout > 0;
+  refill(command, args);
   if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env, timed ? options : {});
   return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...options, env, ...timed ? { timeout: Math.max(1, options.timeout - (Date.now() - at)) } : {} }];
 }

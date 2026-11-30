@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SAFE, guardedEnv } from "../scripts/revision.mjs";
+import { SAFE, TRANSPORTS, guardedEnv } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -116,9 +116,9 @@ const inGuarded = code => spawnSync(process.execPath, ["--input-type=module", "-
 const seen = inGuarded("console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith(\"GIT_\")))));");
 const env = JSON.parse(seen.stdout || "{}");
 ok(!("GIT_DIR" in env) && !("GIT_WORK_TREE" in env) && !("GIT_INDEX_FILE" in env), "the guard leaves none of git's variables that point it at another repository", seen.stderr || Object.keys(env).join(" "));
-const want = guardedEnv(caller), given = SAFE.filter((_, i) => i % 2).map(a => `'${a}'`).join(" ");
-ok(env.GIT_CONFIG_COUNT === "1" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_PARAMETERS === want.GIT_CONFIG_PARAMETERS && want.GIT_CONFIG_PARAMETERS === `${caller.GIT_CONFIG_PARAMETERS} ${given}`,
-  "it gives SAFE's settings once, after the caller's own, which it keeps, in the form every git reads", JSON.stringify(env));
+const given = [...SAFE, ...TRANSPORTS].filter((_, i) => i % 2).map(a => `'${a}'`).join(" ");
+ok(env.GIT_CONFIG_COUNT === "1" && env.GIT_CONFIG_KEY_0 === caller.GIT_CONFIG_KEY_0 && env.GIT_CONFIG_PARAMETERS === `${caller.GIT_CONFIG_PARAMETERS} ${given}`,
+  "it gives SAFE's and TRANSPORTS' settings once, after the caller's own, which it keeps, in the form every git reads", JSON.stringify(env));
 fs.rmSync(ran, { force: true });
 git(repo, "ls-files");
 const runsBare = fs.existsSync(ran);
@@ -180,24 +180,49 @@ const laterInclude = viaEntry(`for (const env of [process.env, { ...process.env,
 ok(/^ran\ntrue .*filter\.x\.clean/mu.test(laterInclude.stdout), "a call whose environment gives other settings than an earlier one's in the same folder is looked at again", laterInclude.stdout + laterInclude.stderr);
 const recursing = viaEntry(`console.log(JSON.stringify([e.gitCall(["fetch", "origin"])[1], e.gitCall(["push", "origin", "main"])[1], e.gitCall(["pull"])[1]]))`, tmp);
 ok(recursing.stdout.trim() === JSON.stringify([["fetch", "--no-recurse-submodules", "origin"], ["push", "--recurse-submodules=no", "origin", "main"], ["pull", "--no-recurse-submodules"]]),
-  "a fetch, a push and a pull go into no submodule, whose settings no look has read", recursing.stdout + recursing.stderr);
-// (a diff of a populated submodule, shown inline as the repository's own allowed setting asks, would run a program the
-// submodule's settings, which no look reads, name)
-const sub = path.join(tmp, "withsub");
-const inner = path.join(sub, "s");
+  "a fetch, a push and a pull go into no submodule, which may not be filled yet", recursing.stdout + recursing.stderr);
+// (git enters a filled submodule by itself to tell whether it has changed (a status, a diff, an add), at any depth,
+// and runs there what that submodule's own settings name, a filter here, whatever its command line or settings say:
+// the look reads them too, of a submodule whose repository stands in it or under the repository's own .git)
+const sub = path.join(tmp, "withsub"), inner = path.join(sub, "s"), deepest = path.join(inner, "t");
 git(tmp, "init", "-q", "withsub");
 git(sub, "init", "-q", "s");
-fs.writeFileSync(path.join(inner, "a"), "a\n");
-git(inner, "add", "a");
-git(inner, "commit", "-q", "-m", "a");
-git(sub, "add", "s");
+git(inner, "init", "-q", "t");
+for (const at of [deepest, inner]) {
+  fs.writeFileSync(path.join(at, "a"), "a\n");
+  git(at, "add", "-A");
+  git(at, "commit", "-q", "-m", "a");
+}
+fs.writeFileSync(path.join(sub, ".gitmodules"), "[submodule \"s\"]\n\tpath = s\n\turl = ./s\n\tignore = none\n");
+git(sub, "add", "-A");
 git(sub, "commit", "-q", "-m", "s");
-fs.writeFileSync(path.join(inner, "a"), "c\n");
-git(sub, "config", "diff.submodule", "diff");
 const nested = path.join(tmp, "nested");
-git(inner, "config", "diff.external", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
-const inline = viaEntry(`for (const c of [["diff"], ["show"], ["log", "-p", "-1"]]) e.gitExec(c, { stdio: "ignore" }); console.log("ran")`, sub);
-ok(/^ran/mu.test(inline.stdout) && !fs.existsSync(nested), "a diff, show or log in a repository with a populated submodule starts no diff inside it", inline.stdout + inline.stderr);
+const filtered = at => {
+  git(at, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+  fs.writeFileSync(path.join(at, ".gitattributes"), "a filter=f\n");
+  const file = path.join(at, "a"), { atime, mtimeMs } = fs.statSync(file);
+  fs.utimesSync(file, atime, new Date(mtimeMs + 5000));
+  // (git alone runs it, so the case is real)
+  git(sub, "status");
+  const ranBare = fs.existsSync(nested);
+  fs.rmSync(nested, { force: true });
+  const r = viaEntry(`for (const c of [["status"], ["diff", "--quiet"], ["add", "-A"], ["diff-files"]]) try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`, sub);
+  git(at, "config", "--unset", "filter.f.clean");
+  return { ranBare, r };
+};
+const deep = filtered(deepest);
+ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => l.startsWith(`true git was not started in ${sub}: a submodule git may enter there (${deepest})`) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
+  "a repository with a filled submodule, inside a filled submodule, whose own settings name a program is refused before git starts, naming the submodule", deep.r.stdout + deep.r.stderr);
+git(sub, "submodule", "init", "-q");
+git(sub, "submodule", "absorbgitdirs");
+const kept = filtered(inner);
+ok(fs.existsSync(path.join(sub, ".git", "modules", "s", "config")) && kept.ranBare && /^true .*\(in .*modules.s.config\)/mu.test(kept.r.stdout) && !/^ran/mu.test(kept.r.stdout) && !fs.existsSync(nested),
+  "and so is one whose submodule's repository is kept under the repository's own .git", kept.r.stdout + kept.r.stderr);
+const allowedSub = viaEntry(`for (const c of [["status"], ["diff"], ["show"], ["log", "-p", "-1"]]) e.gitExec(c, { stdio: "ignore" }); console.log("ran")`, sub);
+ok(/^ran/mu.test(allowedSub.stdout), "where no submodule's settings name a program, git runs", allowedSub.stdout + allowedSub.stderr);
+// (a remote's address that names a program of git's for it, "<x>::", is refused; git's local transport still works)
+const helper = viaEntry(`for (const remote of ["x::y", ${JSON.stringify(repo)}]) console.log(e.gitSync(["ls-remote", remote], { encoding: "utf8" }).stderr.trim() || "listed")`, tmp);
+ok(/^fatal: transport 'x' not allowed\nlisted$/mu.test(helper.stdout.trim()), "a remote's address that names a program of git's for it is refused, a local one listed", helper.stdout + helper.stderr);
 const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "diff", "x"])[1], e.gitCall(["log", "-1"])[1], e.gitCall(["hash-object", "--stdin-paths"])[1]]))`, tmp);
 ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "x"], ["log", "--no-ext-diff", "--no-textconv", "--submodule=short", "-1"], ["hash-object", "--stdin-paths"]]),
   "a diff or log is given no program for a diff and no diff inside a submodule, after git's own options, and another command nothing", called.stdout + called.stderr);
