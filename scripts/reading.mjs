@@ -362,7 +362,7 @@ function liveImports(text) {
   const found = []; let para = [];
   const flush = () => { if (para.length && para.every(l => IMPORT.test(l))) found.push(...para.map(l => IMPORT.exec(l)[1])); para = []; };
   const lines = text.split(/\r\n|\r|\n/u);
-  if (/^---/u.test(lines[0])) return found;
+  if (/^\uFEFF?---/u.test(lines[0])) return found;
   for (const line of lines) {
     if (/^\s*(`{3}|~{3})|^ {0,3}<|<!--/u.test(line)) break;
     if (/^\s*$/u.test(line)) flush(); else para.push(line);
@@ -600,7 +600,7 @@ function main(argv) {
 function print(role, got, at, tool, notes) {
   console.log(`Read at the start, in the role ${role} (each whole):`);
   for (const f of got.start) console.log(`  ${at(f)}`);
-  if (got.loaded?.length) console.log(`Already in your context, imported by CLAUDE.md (do not read again): ${got.loaded.map(at).join(", ")}`);
+  if (got.loaded?.length) console.log(`Already in your context, imported by CLAUDE.md (if your context holds them, do not read them again): ${got.loaded.map(at).join(", ")}`);
   if (!tool) console.log("  and your tool's part: give --tool <its name> (a module names its tool in its opening line)");
   console.log(got.task.length ? "Read for this task:" : "Nothing more is called for by this task as given.");
   for (const t of got.task) console.log(`  ${at(t.file).padEnd(34)} ${t.why}`);
