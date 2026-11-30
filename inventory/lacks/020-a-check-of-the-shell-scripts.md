@@ -1,5 +1,5 @@
 - **A check of the shell scripts** (the scripts whose names end `.sh`, and each workflow step's script). *Runs:* the
-  runners (ShellCheck is fetched at set-up, never in a session). *Else:* ShellCheck 0.11.0 (GPL-3.0, allowed for a tool
+  runners (ShellCheck is fetched at set-up, in a session only where its set-up ran that fetch). *Else:* ShellCheck 0.11.0 (GPL-3.0, allowed for a tool
   that only runs, one program for each system), which actionlint runs over the steps' scripts where it is given the
   program: **taken through actionlint, at error severity only** (#590); the `.sh` files not taken, tried. *Tried:*
   30 November 2026 (#590), the same files with it off and on. Over the core's workflows, actionlint with ShellCheck off

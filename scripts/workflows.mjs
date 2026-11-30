@@ -44,7 +44,7 @@
 // which reads a workflow as GitHub runs it (README.md, "Setting up"); that workflow_run checks the run's head repository,
 // by the reviews. The copy of the core (core/, or where the manifest names it) is checked in the
 // core, which runs this on itself. Reads only; git, Node's own modules and the YAML package the core installs
-// (packages.mjs), and the two tools. It checks the project it lies in, whatever the directory it is started from. Run by
+// (packages.mjs), and the tools. It checks the project it lies in, whatever the directory it is started from. Run by
 // the copies workflow (.github/workflows/copies.yml), after its step that fetches the tools.
 //
 //   node core/scripts/workflows.mjs           from a project's root, as the copies workflow runs it
