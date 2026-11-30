@@ -29,7 +29,6 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1757 | builder; on Opus at high; two security reviews (floor rule 3) | |
 | #1756 | builder; two security reviews (floor rule 3) | after #1772 |
 | #1760 | builder; two security reviews (floor rule 3) | |
-| #591 | builder | #589 |
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | #530 |
 | #308, #309, #318, #310, #325, #314, #457 | rule builder; one PR each | |
 | #484, points 8 to 10 | rule builder | |
