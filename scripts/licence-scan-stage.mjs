@@ -9,6 +9,8 @@ import { scratchDir } from "./scratch-core.mjs";
 import { check, loadConfig } from "./licences.mjs";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 let failed = 0;
 export const ok = (cond, what, more = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (more) console.log(more); } };

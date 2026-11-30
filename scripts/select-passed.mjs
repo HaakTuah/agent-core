@@ -4,7 +4,8 @@
 // apart from what a change selects (#943). Reads only, but for that one question to the host (GITHUB_API_URL, the
 // repository GITHUB_REPOSITORY names, the token GH_TOKEN holds); git and Node's own modules.
 import { execFileSync } from "node:child_process";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The one git call of the selection's files.
 export const git = args => execFileSync("git", [...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });

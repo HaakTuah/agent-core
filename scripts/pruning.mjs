@@ -57,6 +57,8 @@ import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruni
 import { EVERY, RECORD, due, effect, open, ordered, readRecord, writeRecord } from "./pruning-record.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (what the list, the reader of the host and the record hold, exported from here as before they were split)
 export { EARLY, MARKS, rare, unheldLines } from "./pruning-list.mjs";

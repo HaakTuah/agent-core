@@ -28,6 +28,8 @@ import { REVIEWS, bugs, gather, perPull, reviewEvents } from "./review-record.mj
 import { roundsOf } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const SINCE = "2026-11-18", WANTED = 20;
 export const KINDS = ["bug fix", "tests"], BUILDERS = ["Sonnet", "Opus"];

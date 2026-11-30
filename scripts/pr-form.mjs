@@ -15,6 +15,8 @@ import { coreAtBase } from "./owner-yes.mjs";
 import { HOLDS, entriesChanged, entriesMend, partOf } from "./pr-number.mjs";
 import { FLOOR } from "./reading.mjs";
 import { fingerprint, rules, rulesAt } from "./rules.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const READING = "Reading only:";
 

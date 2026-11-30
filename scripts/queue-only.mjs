@@ -48,6 +48,8 @@ import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (git, started here in the folder this runs in, a head's checkout where a session runs it there, is looked for on
 // the PATH alone: workflow-run.mjs)

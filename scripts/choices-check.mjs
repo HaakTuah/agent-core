@@ -7,6 +7,8 @@ import { execFileSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { MEND } from "./mend.mjs";
 import { MOST, UNREAD, inFolder, parse, wholeOf, where } from "./choices-records.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The records' check (#515): of the records at the head (`head`, a records file's text), those the base (`base`, its
 // text there, null where it held none) did not hold by name and that lack a line of ARGUED fail, save one that records

@@ -10,7 +10,8 @@ import os from "node:os";
 import { inProject } from "./guards.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
+guardProcess();
 
 // ---- the project's files ----
 

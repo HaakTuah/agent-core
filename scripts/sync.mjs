@@ -38,6 +38,8 @@ import { started } from "./started.mjs";
 import { NOTES, asksLeft, fetchCore, followsOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // (git, started here in the project's own clone, on a branch that may hold anything, is looked for on the PATH alone,
 // as are the programs what it imports starts in this process: workflow-run.mjs)

@@ -18,6 +18,8 @@ import { parseConfig, where } from "./shape.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LINE = "Tests changed:";
 // A name or a line as it may be printed: a fork's pull request writes them, so no control, bidirectional or separating
