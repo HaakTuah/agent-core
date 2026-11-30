@@ -2,11 +2,12 @@
 // their numbers"; #303): the file RECORD and the proposals' folder UNHELD, a pruning in progress (open()), whether one is
 // due (due(), said()) and the constants the parts share. pruning.mjs, beside this file, says what a pruning is and exports the names it
 // exported before the split, those of this file and of the two beside it (pruning-list.mjs, pruning-read.mjs).
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MEASURES } from "./outcomes.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { ROOT } from "./rules.mjs";
+import { ROOT, rulesAt } from "./rules.mjs";
 
 export const RECORD = "reports/pruning.json", UNHELD = "reports/unheld";
 export const EVERY = 2;
@@ -48,6 +49,32 @@ export function said({ month, record = readRecord() }) {
   const d = due({ month, record });
   if (d.due) return [`- Due: ${d.why}. The session that takes this report prunes as the core's \`core-changes/holders.md\`, "Rules are pruned by their numbers", says: each staged case set with the rules it holds taken out (\`node scripts/pruning.mjs --set <case> <dir>\`), run in a fresh helper and read (\`--read\`), the counts recorded (\`--record --repo <this repository> --model <its model's id>\`), each rule with no holder given its proposal in \`${UNHELD}/\`, with a form of it a check could hold or why none exists, and its checks queued worst first, and the list \`node scripts/pruning.mjs\` prints added here as a note, \`${RECORD}\` in a pull request of its own.`];
   return [`- Not due: ${d.why}, or sooner where the session that takes a report runs on a newer generation of model than the last pruning's (\`node scripts/pruning.mjs --due --model <its id>\`).`];
+}
+
+// The effect of the rules each pruning took out (#1114): for each recorded pruning after the first, the rules of the
+// floor and the modules that stood on the day of the one before it and no longer stood on its own day, as `standing(at)`
+// gives them (the rules of the newest commit of this clone's history on that day: standingOn), and each outcome's
+// direct measure over its span beside the span before. A rule renamed or moved reads as taken out, and one added and
+// taken out between two prunings is not seen; the counts say what moved while the rules were gone, never that their
+// going moved it.
+export function effect(record, standing = standingOn) {
+  const done = ordered(record).filter(x => x.recorded);
+  if (done.length < 2) return [`- No rule pruned to read the effect of: ${done.length ? `one pruning recorded (${done[0].at}), and the effect is read from the second on` : "no pruning is recorded yet"} (\`${RECORD}\`).`];
+  return done.slice(1).map((b, i) => {
+    const a = done[i], before = standing(a.at), after = standing(b.at);
+    const gone = before && after ? before.filter(k => !after.includes(k)) : null;
+    const moved = DIRECT.map(m => `${m.label}: ${a.direct?.[m.key] ?? "not read"}, then ${b.direct?.[m.key] ?? "not read"}`).join("; ");
+    const out = gone === null ? "the rules that stood on their days not read, since this clone holds no commit of one of them (a shallow clone: fetch its whole history)" : gone.length ? `taken out between them, ${gone.join("; ")}` : "no rule taken out between them";
+    return `- The pruning of ${b.at}, against ${a.at}: ${out}. The outcomes' direct counts, the span before it beside its own: ${moved}.`;
+  });
+}
+
+// The rules of the floor and the modules (rules.mjs, rulesAt) as they stood at the end of the day `at` in this clone's
+// history, the newest commit of HEAD's first parents by then; null where none is there to read.
+export function standingOn(at, root = ROOT) {
+  let sha = "";
+  try { sha = execFileSync("git", ["-C", root, "rev-list", "-1", "--first-parent", `--before=${at}T23:59:59Z`, "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no history) */ }
+  return sha ? [...new Set(rulesAt(root, sha).map(r => r.key))] : null;
 }
 
 // The pruning in progress: the newest whose counts are not yet recorded, made, dated today, where there is none; so a

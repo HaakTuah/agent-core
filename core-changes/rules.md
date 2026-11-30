@@ -168,3 +168,15 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   weighed by what everyone reads as a whole (#469). Held, in part, by `scripts/applies.mjs`, which names each such file
   with its places' bytes when the measure is taken, and its test; that the split is made, by the review guidelines ("A
   rule file changed").
+- **The floor's start file keeps what any task can break and no check catches then** (#692, point 6). By default a line
+  of `floor/security.md` stays where every session reads it at its start. The one condition that changes it: whoever
+  adds or changes a line there, or takes the measure again, asks of each line whether a task in any case could break it
+  and whether a check would catch the breach whole at that moment, before the act, with its mend, in every project, on
+  no setting of the owner's; a line that no task, or only a task in a case it names and knows it is in before it acts,
+  can break, or whose breach such a check catches, is a candidate for the floor's topics, read when a task is in its
+  case, and the answers go in a dated record (`reports/<date>-the-floor-s-start-file-measured.md`). A candidate moves
+  only on the owner's yes to the list of them, quoted in the pull request that moves it (floor rule 3), and goes out
+  with the change to what sessions read once #692's point 13 finds it ahead. It does not mean a rule binds less where it
+  is read later. Reason: on 30 November 2026 the measure found 3.5 KB of the file's 10.3 KB candidates, every one a line
+  no task, or only one case, can break. Held by `tests/floor-start-test.mjs`, which fails a line no record measures;
+  that a line leaves only on the owner's yes, by `scripts/pr-description.mjs`.
