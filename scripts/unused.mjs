@@ -22,9 +22,10 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { above, baselineAt, baselineOf, counted, Failed, fail, isCoreAt, paid } from "./lint.mjs";
+import { above, baselineAt, baselineOf, counted, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
 import { guard } from "./mend.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
+import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
 
@@ -50,7 +51,7 @@ export function found(report, paths, skip = "") {
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch { fail(`${file} is no JSON config of the check. Mend: write it as .github/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(`${file} is no JSON config of the check. Mend: write it as .github/unused.json stands, with ${[...NAMES, ...LISTS].map(f => `"${f}"`).join(", ")}`); }
   // (a folder read is one below the project's root, never the root itself nor git's own, where knip would run git)
   const folder = r => inProject(r) && ![".", ".git"].includes(path.posix.normalize(r.replace(/\\/gu, "/")).split("/")[0]);
   const list = l => Array.isArray(l) && l.length > 0 && l.every(folder);
@@ -103,12 +104,12 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   }
   const by = found(ran.report, c.paths, ran.told), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) {
-    const then = baselineOf(file), worse = then ? above(now, then) : [];
+    const then = baselineOf(root, file), worse = then ? above(now, then) : [];
     if (worse.length) fail(`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
-    fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+    writeInside(root, file, c.baseline, now);
     return [`${c.baseline} written: ${Object.values(now).reduce((s, k) => s + Object.keys(k).length, 0)} counts, ${total(now)} findings`];
   }
-  const then = baselineOf(file);
+  const then = baselineOf(root, file);
   if (!then) fail(`${c.baseline} ${then === null ? "is not there" : "is no object of files to kinds to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/unused.mjs ${config} --write`);
   const worse = above(now, then);
   if (worse.length) {

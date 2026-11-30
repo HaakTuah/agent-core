@@ -7,6 +7,7 @@ import { configured } from "./agent-tools-configured.mjs";
 import { commitProblems } from "./agent-tools-links.mjs";
 import { fold } from "./agent-tools-entries.mjs";
 import { ignoredAt, ignoredDone } from "./git-objects.mjs";
+import { ownText } from "./own-read.mjs";
 
 // The project at `root`, at its working tree or at a commit `rev`: configured()'s answer. Nothing is read through a
 // link, at a commit (where git lists nothing below one) or in the working tree: each link where a tool reads its files
@@ -22,9 +23,8 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const read = rev ? commit.read
     : f => {
       if (viaLink(f)) return null;
-      let text;
-      try { text = fs.readFileSync(path.join(root, f), "utf8"); } catch { return null; }
-      return ignoredAt(root, f) ? null : text;
+      const text = ownText(path.join(root, f), { root });
+      return text === null || ignoredAt(root, f) ? null : text;
     };
   // (the names in a folder of the project, at the commit or in the working tree)
   const names = dir => {

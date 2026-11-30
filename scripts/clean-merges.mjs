@@ -14,10 +14,11 @@
 //
 // Usage (in that clone):  node scripts/clean-merges.mjs <the pull request, as GitHub's API gives it> <its commits, the same>
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import path from "node:path";
 import { standsFrom } from "./review-stands.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
 
 const SHA = /^[0-9a-f]{40}$/u;
 const flat = (pages) => (Array.isArray(pages) ? pages.flat() : []).filter((entry) => entry !== null && typeof entry === "object");
@@ -59,6 +60,8 @@ if (started(import.meta.url)) {
     console.error("usage: node scripts/clean-merges.mjs <the pull request, as JSON> <its commits, as JSON>");
     process.exit(2);
   }
-  const read = (file) => parseBounded(readFileSync(file, "utf8"));
+  // (each file the workflow wrote from the host's answers, read where it stands: within 64 mebibytes, since the commits
+  // are every page of them, up to 250)
+  const read = (file) => parseBounded(readOwn(file, { root: path.dirname(file), bound: 64 * MIB }));
   console.log(JSON.stringify(proved(read(pullFile), read(commitsFile), process.cwd())));
 }

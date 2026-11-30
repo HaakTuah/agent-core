@@ -46,12 +46,13 @@ import { listings, shown, modules, notFile, listing, shownNotBlob } from "./agen
 import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
 import { asNote, guard } from "./mend.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 
 const KITS = { ".claude/settings.json": "claude-settings.json.tmpl", ".kiro/hooks/work-saved.json": "kiro-hook.json.tmpl", ".codex/hooks.json": "codex-hooks.json.tmpl" };
 const KIT_DIR = fileURLToPath(new URL("../setup/template/", import.meta.url));
 // The hooks the starter kit writes, Claude Code's, Kiro's and Codex's, each by what it is (configured()'s ids): the
 // core's, listed by it. `template(name)` gives the text of one of the kit's templates as a copy holds it, or null.
-const kitTemplate = name => { try { return fs.readFileSync(path.join(KIT_DIR, name), "utf8"); } catch { return null; } };
+const kitTemplate = name => ownText(path.join(KIT_DIR, name), { root: KIT_DIR });
 // `core` is the manifest's "Core:" line as core-path.mjs reads it, or null for the usual core/: the kit writes the copy as
 // core/, and a project whose manifest names another path holds the commands `core-path.mjs --hooks` gives for it, never the
 // kit's own with the path written in (#628).
@@ -146,7 +147,7 @@ export function afresh() {
 function run(root, file, { core = false, base = baseOf(root), ways = installedBy() } = {}) {
   afresh();
   let config;
-  try { config = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch (e) {
+  try { config = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) {
     return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
   }
   const head = readProject(root, null, base ? at => notFile(listing(root, base), at) || shownNotBlob(root, base, at) : undefined, undefined, base);

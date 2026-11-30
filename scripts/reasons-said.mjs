@@ -12,12 +12,12 @@
 // labels check, whose issue carries it: a project files no question with itself. It fails nothing. Node's own modules.
 //
 //   import { reasonsUnsaid } from "./reasons-said.mjs";   reasonsUnsaid({ issues, owner, since }) -> [{ what, items }]
-import fs from "node:fs";
 import { headingOf } from "./done-when.mjs";
 import { parseBounded, seen } from "./guards.mjs";
+import { coreText } from "./own-read.mjs";
 import { rules } from "./rules.mjs";
 
-export const HEADING = parseBounded(fs.readFileSync(new URL("./labels.json", import.meta.url), "utf8")).headings.reasons;
+export const HEADING = parseBounded(coreText("scripts/labels.json")).headings.reasons;
 const FORMS = ["question.md", "feature_request.md"];
 
 // The words under a text's heading `name`, outside HTML comments and fenced blocks, to the next of the forms' headings (a
@@ -46,7 +46,7 @@ let formLines = null, formHeadings = null;
 function formRead() {
   if (formLines) return;
   const all = FORMS.flatMap(f => {
-    try { return seen(fs.readFileSync(new URL(`../.github/ISSUE_TEMPLATE/${f}`, import.meta.url), "utf8")).split("\n"); } catch { return []; }
+    try { return seen(coreText(`.github/ISSUE_TEMPLATE/${f}`)).split("\n"); } catch { return []; }
   }).map(l => l.trim()).filter(Boolean);
   formLines = new Set(all.filter(l => headingOf(l) === null));
   formHeadings = new Set(all.map(headingOf).filter(h => h !== null));

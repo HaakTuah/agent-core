@@ -22,7 +22,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, unrooted } from "./guards.mjs";
 import { MODULES, real, realFiles, regular } from "./reading.mjs";
-import { copyOf, manifestRead, projectAt, readCore, regularText } from "./core-path.mjs";
+import { copyOf, manifestRead, projectAt, readCore } from "./core-path.mjs";
+import { ownText } from "./own-read.mjs";
 import { movedModules } from "./step-checks-moved.mjs";
 import { guard } from "./mend.mjs";
 
@@ -250,7 +251,7 @@ function main() {
     const home = core ? root : path.join(root, copyOf(root));
     if (core) {
       // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)
-      const readme = regularText(path.join(home, "README.md"), { linked: false, bound: README_MOST });
+      const readme = ownText(path.join(home, "README.md"), { root: home, linked: false, bound: README_MOST });
       if (readme === null) { console.error(`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
       const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
       for (const f of found) console.error(`FAIL: ${logged(f)}`);

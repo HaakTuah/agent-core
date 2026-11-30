@@ -21,6 +21,7 @@ import fs from "node:fs";
 import { CORE_SOURCE } from "./core-address.mjs";
 import { aRepository, parseBounded } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { coreText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 export const FOLDER = "inbox";
@@ -28,7 +29,7 @@ export const FOLDER = "inbox";
 // list (labels.json, beside this file; core archive 217), a sender without its "by:". The state marked `lease` there
 // marks the lease's issue (lease.mjs, LABEL), no item: the lease is read from issues alone, so no item of the folder
 // takes it.
-const LIST = parseBounded(fs.readFileSync(new URL("./labels.json", import.meta.url), "utf8"));
+const LIST = parseBounded(coreText("scripts/labels.json"));
 export const STATES = Object.keys(LIST.state).filter(s => LIST.state[s].lease !== true);
 export const SENDERS = Object.keys(LIST.sender).map(s => s.replace(/^by:/, ""));
 

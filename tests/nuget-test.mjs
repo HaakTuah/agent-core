@@ -164,7 +164,7 @@ const bad = project(direct(["Copy.Left", "4.0.0"], ["Test.Tool", "9.0.0"], ["By.
 ok(bad.failures.length === 3 && /Copy\.Left@4\.0\.0 .*GPL-3\.0-only is off the list for what ships.*nuget\.accepted/.test(said(bad)) && /Test\.Tool@9\.0\.0 .*EPL-2\.0 is off the list for what ships/.test(said(bad)) && /By\.File@1\.0\.0 .*it ships, and its manifest names a licence file.*waits for the owner's yes \(floor rule 10\)\. Mend: .*the config's "nuget\.accepted"/.test(said(bad)),
   "copyleft in what ships fails, a licence good enough for a tool is not good enough for what ships, and what ships under a licence in a file waits for the owner's yes", said(bad));
 
-// (a package's manifest the restore left is read to a bound, core-path.mjs's regularText: past it, unread)
+// (a package's manifest the restore left is read to a bound, own-read.mjs's ownText: past it, unread)
 {
   const dir = restore("Newtonsoft.Json@13.0.3");
   fs.appendFileSync(path.join(dir, "newtonsoft.json/13.0.3/newtonsoft.json.nuspec"), " ".repeat(1 << 24));

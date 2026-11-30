@@ -77,7 +77,7 @@ ok(report(root).length >= 1 && /^- Of \d+ rules/.test(report(root)[0]), "the sta
   ok([...seen.values()].every(k => k.length === 1), "no two rules of the core share the file name their entry would stand in", [...seen.values()].filter(k => k.length > 1).join("\n"));
 }
 
-// ---- an entry and a rule file are read only as regular files of the checkout's own, to a bound (core-path.mjs's regularText) ----
+// ---- an entry and a rule file are read only as regular files of the checkout's own, to a bound (own-read.mjs's ownText) ----
 {
   const dir = project({ "tasks/x.md: Numbered": "describes" }, { "tasks/y.md": `# Y\n\n- **A rule** (core archive 1).\n${" ".repeat(1 << 20)}\n` }), at = f => path.join(dir, "scripts", "holders", f);
   fs.writeFileSync(at("big.json"), `${JSON.stringify({ rule: "tasks/x.md: Its own item", holder: "audit" })}${" ".repeat(1 << 20)}`);
@@ -117,7 +117,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ 
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });

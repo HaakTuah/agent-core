@@ -38,7 +38,7 @@
 // reach users ([] if none); "tools", the folders within them whose files do not; and "skip", the folders or files
 // left out. Node's own modules only.
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { OWNER } from "./core-address.mjs";
 import { DEEPEST, leadsOut, parseBounded, tooDeep } from "./guards.mjs";
@@ -50,6 +50,7 @@ import { wrapperFetches } from "./licence-wrappers.mjs";
 import { cdnScripts, has, named } from "./licence-cdn.mjs";
 import { executable } from "./licence-pages.mjs";
 import { copyAmong } from "./core-path.mjs";
+import { MIB, ownText, readOwn } from "./own-read.mjs";
 
 const OWN = `${OWNER}/`;
 const SHELL = /\.(ya?ml|sh|bash|zsh|fish|mk|toml|envrc)$|(^|\/)(Dockerfile[^/]*|Makefile|GNUmakefile|\.envrc)$/iu;
@@ -68,15 +69,20 @@ const NOTICE = /\/\*!|@license|SPDX-License-Identifier|Copyright\s+(\(c\)|©|\d{
 const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+)$/iu;
 export const LOCKFILE = /(^|\/)(package-lock|npm-shrinkwrap)\.json$/iu;
 const EXACT_CASE = new RegExp(LOCKFILE.source, "u");
+// (a file, a lock file among them, read up to the 64 MB the licence check reads of one: SECURITY.md)
+const FILE_MAX = 64 * MIB;
 /** A tracked file's text, a link's that of the file it leads to, read as the link's own, where that lies inside the
- *  project; a link that leads out of it, or nowhere, is not read and fails, since what it holds cannot be audited. */
+ *  project; a link that leads out of it, or nowhere, or a file past FILE_MAX, is not read and fails, since what it holds
+ *  cannot be audited. */
 function trackedText(root, f, fail) {
   const at = join(root, f);
   if (leadsOut(root, at)) { fail(`${f} is a link that leads out of the project, so what it holds cannot be read. Mend: put the file itself there, in place of the link`); return ""; }
   // (a link to a folder, a device or a pipe is never read: a folder's files are read in their own place, a device can be
   // endless and a pipe never ends; #447)
   if (!statSync(at, { throwIfNoEntry: false })?.isFile()) { fail(`${f} is a link to no file of bytes (a folder, a device or a pipe), so the scan reads nothing through it; a folder's files are read in their own place. Mend: put the file itself there, in place of the link, or, for a folder, take the link out of git or link each of its files`); return ""; }
-  return readFileSync(at, "utf8");
+  const text = ownText(at, { root, bound: FILE_MAX });
+  if (text === null) { fail(`${f} is past the ${FILE_MAX} bytes the scan reads of a file, or could not be read, so what it holds cannot be audited. Mend: keep the file smaller, or out of git`); return ""; }
+  return text;
 }
 
 /** The command lines a JSON file `f` holds (licence-commands.mjs); none where it nests past the bound, which fails
@@ -101,7 +107,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
 
   for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
   for (const e of entries) entryFaults(c, e);
-  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readFileSync(join(root, l), "utf8")).packages ?? {} }));
+  c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })).packages ?? {} }));
   for (const f of files) scanned(c, f);
   return { failures, reports, scanned: files.length };
 }

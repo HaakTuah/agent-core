@@ -653,6 +653,7 @@ try {
   refuses("a file stands in .packages/ beside the core's own", () => { fs.mkdirSync(path.join(pk, "etc")); fs.writeFileSync(path.join(pk, "etc", "npmrc"), "\n"); }, () => fs.rmSync(path.join(pk, "etc"), { recursive: true }), /holds "etc" beside the package list/u);
   const copyNpmrc = fs.readFileSync(path.join(pk, ".npmrc"), "utf8");
   refuses("the .npmrc holds a line beside the core's own two settings", () => fs.appendFileSync(path.join(pk, ".npmrc"), `"${["regi", "stry"].join("")}" = https://example.invalid/\n`), () => fs.writeFileSync(path.join(pk, ".npmrc"), copyNpmrc), /holds a line beside the core's own two settings/u);
+  refuses("the .npmrc stands past its bound, so it is not read, though npm would read it", () => fs.appendFileSync(path.join(pk, ".npmrc"), `# ${"x".repeat(1 << 20)}\n`), () => fs.writeFileSync(path.join(pk, ".npmrc"), copyNpmrc), /\.npmrc is no plain file of the folder's own/u);
   const copyList = fs.readFileSync(path.join(pk, "package.json"), "utf8");
   refuses("the package list names a dependency of git, before npm runs", () => fs.writeFileSync(path.join(pk, "package.json"), JSON.stringify({ ...JSON.parse(copyList), devDependencies: { x: "git+https://example.invalid/x.git" } })), () => fs.writeFileSync(path.join(pk, "package.json"), copyList), /the spec of "x" is not of npm's registry/u);
   // (a lock key that is an address with a sign-in in it: the refusal prints it with the sign-in cut out (floor rule 1),
