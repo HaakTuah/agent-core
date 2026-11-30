@@ -208,6 +208,7 @@
     "tests/copies-values-list-test.mjs": "third",
     "tests/twice-test.mjs": "third",
     "tests/twice-kept-test.mjs": "third",
+    "tests/history-addresses-test.mjs": "third",
     "tests/steps-test.mjs": "steps",
     "tests/steps-slots-test.mjs": "steps",
     "tests/steps-fresh-test.mjs": "fresh",

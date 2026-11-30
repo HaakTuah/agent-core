@@ -1,5 +1,6 @@
-- `.github/workflows/personal-terms.yml`, `tests/personal-terms-test.mjs`: fails a pull request whose files, commits,
-  title, description or branch hold a term of the secret `PERSONAL_TERMS`. *Runs:* the runners, where the secret is.
+- `.github/workflows/personal-terms.yml`, `tests/personal-terms-test.mjs`, `scripts/history-addresses.mjs`,
+  `tests/history-addresses-test.mjs`: fails a pull request whose files, commits,
+  title, description or branch hold a term of the secret `PERSONAL_TERMS`, or a commit of its own whose address is no no-reply one; the sync's report counts, once, those the default branch already holds (#460, point 2). *Runs:* the runners, where the secret is.
   *Else:* gitleaks (MIT, Go), kept: its rules may be written when the job runs, from the secret, and it reads text given
   on its input too; its maker now issues only security fixes for it and builds Betterleaks, which reads the same rules
   (fact, as reported in March 2026), so the lookup of #488 picks between them; TruffleHog (AGPL-3.0, allowed for a tool
