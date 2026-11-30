@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { ALLOWED, FORM, NOTE, count, isNew } from "../scripts/history-addresses.mjs";
+import { ALLOWED, FEATURE, FORM, count, isNew, landed } from "../scripts/history-addresses.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) { failed++; if (detail) console.log(`     ${detail.replaceAll("\n", "\n     ")}`); } };
@@ -32,11 +32,12 @@ try {
     execFileSync("git", ["commit", "-q", "-m", file], { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: committer } });
     return git(cwd, "rev-parse", "HEAD");
   };
-  git(project, "init", "-q");
+  git(project, "init", "-q", "-b", "main");
   git(core, "init", "-q");
-  // (the core before the check: no note; after it: the note)
+  // (the core before the check: no note; with its note but not yet the report; with the report's script)
   const before = commit(core, "README.md", "a@users.noreply.github.com");
-  const after = commit(core, NOTE, "a@users.noreply.github.com");
+  const noted = commit(core, "setup/sync-notes/820-a-commit-s-address-a-no-reply-one.md", "a@users.noreply.github.com");
+  const after = commit(core, FEATURE, "a@users.noreply.github.com");
   execFileSync("git", ["clone", "-q", "--bare", "--", `file://${core}`, bare], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: "utf8" });
@@ -53,7 +54,7 @@ try {
 
   let r = run();
   ok(r.status === 0 && /^3 commits already on this branch carry an address in the author or committer line that is no no-reply one/.test(r.stdout) && !/example\.invalid|someone/.test(r.stdout), "it says the number alone, never an address", r.stdout);
-  ok(isNew(null, bare) === true && isNew(before, bare) === true && isNew(after, bare) === false && isNew("zz", bare) === null && isNew(before, null) === null, "the check is new where the copy at the old pin lacks its note, and not read where the core is not at hand");
+  ok(isNew(null, bare) === true && isNew(before, bare) === true && isNew(noted, bare) === true && isNew(after, bare) === false && isNew("zz", bare) === null && isNew(before, null) === null, "the check is new where the copy at the old pin lacks the report's script (the check's note older than it does not hold the count back), and not read where the core is not at hand");
   r = run("--since", before, "--fetched", bare);
   ok(/^3 commits/.test(r.stdout), "a sync that brings the check reports the count", r.stdout);
   r = run("--since", after, "--fetched", bare);
@@ -64,6 +65,15 @@ try {
   commit(project, "h", "someone@example.invalid");
   r = run("--since", before, "--fetched", bare);
   ok(/^1 commit already on this branch carries an address/.test(r.stdout), "one commit is said in the singular", r.stdout);
+  // (what a sync branch adds is not what already stands)
+  git(project, "checkout", "-q", "-b", "sync");
+  commit(project, "i", "someone@example.invalid");
+  ok(landed(project) === "refs/heads/main" && count("HEAD", project) === 2, "the branch holds one more such commit than main");
+  r = run("--since", before, "--fetched", bare);
+  ok(/^1 commit already on this branch carries an address/.test(r.stdout), "on a sync branch it counts main's commits alone, never the branch's own", r.stdout);
+  git(project, "checkout", "-q", "--orphan", "bare-start");
+  git(project, "branch", "-q", "-D", "main");
+  ok(landed(project) === null && run("--since", before, "--fetched", bare).stdout === "", "a project with no main says nothing");
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

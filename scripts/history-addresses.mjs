@@ -6,7 +6,7 @@
 // project"). The form of an address is the workflow's, held equal to it by tests/history-addresses-test.mjs. Git and Node's
 // own modules.
 //
-//   node core/scripts/history-addresses.mjs                                   from a project's root: the count, of the commits HEAD holds
+//   node core/scripts/history-addresses.mjs                                   from a project's root: the count, of the commits its main holds
 //   node core/scripts/history-addresses.mjs --since <SHA> --fetched <dir>     the count where the check is new since that commit of
 //                                                                             the core, read from the bare repository <dir>
 //                                                                             (the sync's report), else nothing
@@ -19,8 +19,9 @@ import { started } from "./started.mjs";
 export const FORM = "^([0-9]+[+])?[a-z0-9][a-z0-9-]{0,38}(\\[bot\\])?@users[.]noreply[.]github[.]com$";
 export const ALLOWED = ["noreply@github.com", "noreply@anthropic.com"];
 export const GITHUB = "noreply@github.com";
-// The note that brought the check; where the core's copy at the old pin holds it, the check is not new.
-export const NOTE = "setup/sync-notes/820-a-commit-s-address-a-no-reply-one.md";
+// This report's own script; where the core's copy at the old pin holds it, the count has been said already (the check's
+// note is older than the report, and a project that took the check has not had its count).
+export const FEATURE = "scripts/history-addresses.mjs";
 
 const noReply = address => new RegExp(FORM, "i").test(address) || ALLOWED.includes(address.toLowerCase());
 
@@ -38,19 +39,29 @@ export function count(rev = "HEAD", cwd = process.cwd()) {
   return n;
 }
 
-// Whether the check is new since `since`: its note is not in the core's copy at that commit. Said not read (null) where
+// Whether the report is new since `since`: its script is not in the core's copy at that commit. Said not read (null) where
 // the core is not at hand to read it from.
 export function isNew(since, fetched) {
   if (!since) return true;
   if (!fetched || !/^[0-9a-f]{40}$/u.test(since)) return null;
-  try { inBare(fetched, ["cat-file", "-e", `${since}:${NOTE}`]); return false; } catch (e) { return /Not a valid object name|does not exist|exists on disk, but not in/u.test(String(e.stderr)) ? true : null; }
+  try { inBare(fetched, ["cat-file", "-e", `${since}:${FEATURE}`]); return false; } catch (e) { return /Not a valid object name|does not exist|exists on disk, but not in/u.test(String(e.stderr)) ? true : null; }
+}
+
+// The ref of the project's main, as the sync reads it (origin's, else the local one), so that what a sync branch adds is not
+// counted as what already stands; null where neither holds a commit, as in a project with no main yet.
+export function landed(cwd = process.cwd()) {
+  for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) {
+    try { execFileSync("git", ["rev-parse", "--verify", "-q", `${ref}^{commit}`], { cwd, stdio: "ignore" }); return ref; } catch { /* the next */ }
+  }
+  return null;
 }
 
 export function main(args) {
   const at = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
   if (args.includes("--since") && isNew(at("--since"), at("--fetched")) !== true) return 0;
+  const main = landed();
   let n;
-  try { n = count(); } catch { return 0; }
+  try { n = main ? count(main) : 0; } catch { return 0; }
   if (n) console.log(`${n} ${n === 1 ? "commit" : "commits"} already on this branch ${n === 1 ? "carries" : "carry"} an address in the author or committer line that is no no-reply one (floor rule 11): ${n === 1 ? "it is" : "they are"} left as ${n === 1 ? "it stands" : "they stand"}, since history is not rewritten, and the personal-terms check fails the new commits of a pull request only.`);
   return 0;
 }
