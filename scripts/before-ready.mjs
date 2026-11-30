@@ -9,7 +9,8 @@
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
 //     said so;
 //   - in a project, its copy's checks.mjs with no part named, so that it runs the parts the project's own calls to the
-//     core's workflows run (copies, the reading-size check among them, and description), each with its inputs.
+//     core's workflows run, each with its inputs: copies (the reading-size check among them) and description, and where
+//     the project calls signatures.yml or nuget.yml, the package checks, which install or restore its packages.
 // It runs the branch's own steps with the session's environment, so it is for the builder's own branch, never another's.
 // Only committed work is read: what is not committed is said, never read. The worktree and its merge go once it ends;
 // the merge's author is a name of this script's, no one's. Git and Node's own modules, and the YAML reader.
