@@ -220,9 +220,9 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   give(dir, two, 1);
   r = run(dir);
   ok(r.code === 1 && /oxlint read 4 files of the 3 files/u.test(r.text), "oxlint reading more files than it was given fails too", r.text);
-  give(dir, [{ message: "stream did not contain valid UTF-8" }]);
+  give(dir, [{ message: `Failed to open file ${fs.realpathSync(dir)}${path.sep}scripts${path.sep}a.mjs with error "stream did not contain valid UTF-8"` }]);
   r = run(dir);
-  ok(r.code === 1 && /oxlint could not read 1 file it was given, so its findings are not counted: stream did not contain valid UTF-8/u.test(r.text) && mended(r.text, { from: root }), "a file oxlint cannot read fails, quoting oxlint", r.text);
+  ok(r.code === 1 && /oxlint could not read 1 file it was given, so its findings are not counted: Failed to open file scripts[\\/]a\.mjs with error/u.test(r.text) && !r.text.includes(fs.realpathSync(dir)) && mended(r.text, { from: root }), "a file oxlint cannot read fails, quoting oxlint with the file's path from the root", r.text);
   fs.symlinkSync("gone.mjs", path.join(dir, "scripts/broken.mjs"));
   give(dir, two);
   r = run(dir);
@@ -241,6 +241,11 @@ const two = [finding("scripts/a.mjs", "eslint(no-unused-vars)", 4), finding("scr
   fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts", "gone"] }));
   r = run(dir);
   ok(r.code === 0, "a path the config names that does not stand passes", r.text);
+  fs.symlinkSync("loop", path.join(dir, "loop"));
+  fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts", "loop"] }));
+  r = run(dir);
+  ok(r.code === 1 && /loop under scripts, loop cannot be read \(ELOOP\)/u.test(r.text) && mended(r.text, { from: root }), "a path the config names that cannot be read, a link to itself, fails", r.text);
+  fs.rmSync(path.join(dir, "loop"));
   fs.writeFileSync(path.join(dir, ".github/lint.json"), JSON.stringify({ tool: "tests/lint", oxlintrc: ".github/oxlintrc.json", baseline: ".github/lint-baseline.json", paths: ["scripts"] }));
   give(dir, two);
   fs.symlinkSync("..", path.join(dir, "scripts/deep/back"));

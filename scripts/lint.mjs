@@ -116,7 +116,7 @@ function configOf(root, file) {
  *  of the project, past the bound), since a comment there could hide a finding unseen. */
 export function directives(root, c) {
   const files = [], hits = [], seenDirs = new Set();
-  const unreadable = (rel, why) => fail(`${rel} under ${c.paths.join(", ")} cannot be read (${why}), so a finding in it could go uncounted. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
+  const unreadable = (rel, why) => fail(`${rel} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
   const walk = (rel, top) => {
     const at = path.resolve(root, rel);
     let stat;
@@ -195,6 +195,8 @@ export function writeInside(root, file, name, now) {
   fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
 }
 
+// (oxlint's message names a file by its whole path, which on a person's machine names their home: shown from the root)
+const relative = (root, text) => [fs.realpathSync(root), path.resolve(root)].reduce((t, r) => t.replaceAll(r + path.sep, ""), text);
 const counts = (k, one) => `${k} ${k === 1 ? one : `${one}s`}`;
 
 function readNothing(own, ran) {
@@ -212,7 +214,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const { files, hits: hidden } = walked, read = ran.report.number_of_files;
   if (read !== files.length) fail(`oxlint read ${counts(read, "file")} of the ${counts(files.length, "file")} under ${c.paths.join(", ")} it was given by name, so its count is not the walk's: the config's ignorePatterns, or an ending oxlint does not read, makes the difference. Mend: take that pattern out of ${c.oxlintrc}, or, where a file is rightly left out, narrow the paths of ${config} so that it lies outside them, with its reason, in a pull request of its own; where it is an ending oxlint does not read, take it out of CODE in scripts/lint.mjs`);
   const unread = ran.report.diagnostics.filter(d => typeof d.filename !== "string");
-  if (unread.length) fail(`oxlint could not read ${counts(unread.length, "file")} it was given, so its findings are not counted: ${unread.map(d => d.message).join("; ")}. Mend: write each as UTF-8 text, in a pull request of its own`);
+  if (unread.length) fail(`oxlint could not read ${counts(unread.length, "file")} it was given, so its findings are not counted: ${unread.map(d => relative(root, String(d.message))).join("; ")}. Mend: write each as UTF-8 text, in a pull request of its own`);
   if (hidden.length) fail(`${hidden.length} ${hidden.length === 1 ? "comment turns" : "comments turn"} a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) return written(root, c, file, now, ran.report);
