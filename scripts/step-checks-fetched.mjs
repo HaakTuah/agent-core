@@ -26,6 +26,8 @@ const listed = (all, each) => `${all.slice(0, NAMED).map(each).join("; ")}${all.
 // A file the project's reader would not read (own-files.mjs, `safe`) is given to neither tool, and where a tool
 // cannot start, the step throws, never read done or not done.
 export function workflowFindings(p, env = process.env) {
+  // (ShellCheck, which actionlint runs over each step's script, is given where it was fetched, which a system with no pin
+  // for it never does: it is no tool the step needs to start, #590)
   const tools = { zizmor: env.ZIZMOR || "", actionlint: env.ACTIONLINT || "" };
   for (const [name, program] of Object.entries(tools)) {
     const r = spawnSync(program, ["--version"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
@@ -35,7 +37,7 @@ export function workflowFindings(p, env = process.env) {
   yamlRead(p, text => !twiceIn(text).length);
   const files = reads(p.files, copyAt(p)).filter(f => p.safe(f));
   const twice = new Set(files.flatMap(f => twiceIn(p.read(f) ?? "").map(k => `${f}:${k.line}`)));
-  const found = toolsOn(p.root, files, tools).found.filter(f => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)));
+  const found = toolsOn(p.root, files, { ...tools, shellcheck: env.SHELLCHECK || "" }).found.filter(f => !(f.rule === "syntax-check" && twice.has(`${f.file}:${f.line}`)));
   return found.length ? listed(found, f => `\`${shown(f.file)}\`:${f.line} ${f.tool}'s ${shown(f.rule)}`) : null;
 }
 
