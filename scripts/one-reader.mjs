@@ -150,11 +150,13 @@ function taken(toks, at) {
   return found;
 }
 // (a key of a destructuring that can take anything from what it takes apart: computed, `[…]`, a rest, `...`, or
-// `default:`, the module itself)
-const untold = (toks, i) => isP(toks[i], "[") || (isP(toks[i], ".") && isP(toks[i - 1], ".")) || (isId(toks[i], "default") && isP(toks[i + 1], ":"));
+// `default:`, plain or quoted, the module itself)
+const untold = (toks, i) => isP(toks[i], "[") || (isP(toks[i], ".") && isP(toks[i - 1], ".")) || (isDefault(toks[i]) && isP(toks[i + 1], ":"));
+// (whether a token is the key `default`, plain or quoted: `default` and `"default"` name the same member)
+const isDefault = t => isId(t, "default") || (t?.t === "str" && t.v === "default");
 // (the names a script binds to Node's file module itself: `import fs from`, `import * as fs from`, `import fs, { … } from`,
-// `import { default as fs } from` and `const fs = require(…)`, `import(…)` or `process.getBuiltinModule(…)`, the module
-// named as MODULE reads it)
+// `import { default as fs } from` (its key plain or quoted) and `const fs = require(…)`, `import(…)` or
+// `process.getBuiltinModule(…)`, the module named as MODULE reads it)
 function bindings(toks) {
   const held = new Set();
   for (let i = 0; i < toks.length; i++) {
@@ -170,7 +172,7 @@ function imported(toks, i) {
   let j = i - 1;
   while (j > 0 && !isId(toks[j], "import")) j--;
   const names = toks[j + 1]?.t === "id" ? [toks[j + 1].v] : [];
-  for (let k = j; k < i; k++) if ((isP(toks[k], "*") || isId(toks[k], "default")) && isId(toks[k + 1], "as") && toks[k + 2]?.t === "id") names.push(toks[k + 2].v);
+  for (let k = j; k < i; k++) if ((isP(toks[k], "*") || isDefault(toks[k])) && isId(toks[k + 1], "as") && toks[k + 2]?.t === "id") names.push(toks[k + 2].v);
   return names;
 }
 // (`held` with each name given one of its names plainly, `const g = fs`, the module under another name, until no new
