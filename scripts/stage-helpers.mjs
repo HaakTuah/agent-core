@@ -8,6 +8,8 @@ import { copiesConfig } from "./check-configs.mjs";
 import { project } from "./steps.mjs";
 import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const at = (dir, f) => path.join(dir, f);
 export const read = (dir, f) => readOwn(at(dir, f), { root: dir });

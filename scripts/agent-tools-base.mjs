@@ -10,6 +10,8 @@ import { whereToolsRead, TOOL_FILES, READS } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The config as the base held it, parsed, or null where it held none as a JSON object.
 export function configAtBase(root, base, file) {

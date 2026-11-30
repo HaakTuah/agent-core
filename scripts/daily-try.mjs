@@ -43,6 +43,8 @@ import { greenMain } from "./releases.mjs";
 import { COUNTS, trialAt, trialRecord } from "./release-trial.mjs";
 import { started } from "./started.mjs";
 import { pinned } from "./toolchain.mjs";
+import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
+guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MINUTES = 25;
@@ -107,8 +109,7 @@ export function list({ signedIn, gh = ghApi, say = console.log, out = () => {}, 
 // git with the sign-in passed through git's environment for that one call, never in its arguments or a file the clone
 // keeps, so the clone holds none and nothing can be pushed from it.
 function clone(name, into, token, url = n => `https://github.com/${n}.git`) {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-  if (token) Object.assign(env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` });
+  const env = guardedEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0" }, token ? [...SAFE, "-c", `http.https://github.com/.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`] : SAFE);
   return spawnSync("git", ["clone", "--quiet", "--no-tags", url(name), into], { env, stdio: "ignore", timeout: 10 * 60000 }).status === 0;
 }
 

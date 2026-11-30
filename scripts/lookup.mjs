@@ -38,6 +38,8 @@ import { reach } from "./reach.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const YOUNG = 90;
 export const GITHUB_MOST = 20;

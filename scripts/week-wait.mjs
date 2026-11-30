@@ -21,6 +21,8 @@ import { fetched } from "./lookup.mjs";
 import { ENTRY_FIELDS } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, coreText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const WEEK = 7 * 86400000;

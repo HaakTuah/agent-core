@@ -18,6 +18,8 @@ import { pathToFileURL } from "node:url";
 import { MessageChannel, Worker, receiveMessageOnPort } from "node:worker_threads";
 import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // Each language read, by the name a reader asks for, and its grammar's package and file.
 const GRAMMARS = {

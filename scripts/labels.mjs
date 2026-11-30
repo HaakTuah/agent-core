@@ -49,6 +49,8 @@ import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
 import { coreText, ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const LIST = parseBounded(coreText("scripts/labels.json"));
 export const STATES = Object.keys(LIST.state), SENDERS = Object.keys(LIST.sender);

@@ -11,6 +11,8 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { HERE, leftOut, realFiles, regular } from "./reading.mjs";
 import { fileURLToPath } from "node:url";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const FOLDERS = ["floor", "floor/topics", "roles", "roles/shared", "tasks", "tools"];

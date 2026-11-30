@@ -43,12 +43,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
-import { SAFE } from "./revision.mjs";
+import { SAFE, guardProcess } from "./revision.mjs";
 import { copyOf, projectAt } from "./core-path.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { javascriptFunctions } from "./javascript-functions.mjs";
 import { jsxIn, tokens } from "./code-shape-lexer.mjs";
 import { CODE, append, cycles, globals, imports, isModule, packageName, resolve } from "./code-shape-readers.mjs";
+guardProcess();
 
 // The lexer and the readers stand in files of their own (#973); this file stays the one entrance of the measures.
 export { COMMENT_READ, NEST, commentLines, isId, isP, jsxIn, tokens } from "./code-shape-lexer.mjs";

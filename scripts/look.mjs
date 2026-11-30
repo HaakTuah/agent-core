@@ -92,6 +92,8 @@ import { orderFinding } from "./look-order.mjs";
 import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
 import { parseBounded } from "./guards.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // What the look is made of stands in the files beside this one, each read for one thing: look-kinds.mjs (the title of
 // each kind of issue), look-pulls.mjs (the pull requests: idle, and the work standing still), look-checks.mjs (the

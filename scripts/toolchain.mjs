@@ -33,6 +33,8 @@ import { liesOutside, parseBounded } from "./guards.mjs";
 import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
 import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const HOST = "builds.dotnet.microsoft.com";
 // (an SDK's exact version, 80 characters at most; global.json read at 64 KB at most)
