@@ -13,9 +13,10 @@ here to act on.
   releases a tagged build, the last good release is published again, or the merges after it reverted, reviewed as any
   pull request. The one condition that changes it: where the break came with an older merge, that revert is reviewed
   as any pull request.
-  It does not mean the cause goes unmended: the diagnosis follows, as a bug ("Bugs don't wait"). Reason: a fix found
-  under pressure costs users more than the last good version back. Held, for the merge, by `scripts/pure-revert.mjs`
-  in `security-review.yml`; the opening of the revert, by nothing yet (#1815).
+  It does not mean the cause goes unmended: the diagnosis follows, as a bug ("Bugs don't wait"), and the revert closes
+  no issue: the bug stays open for its mend (`tasks/bugs.md`). Reason: a fix found under pressure costs users more than
+  the last good version back. Held, for the merge, by `scripts/pure-revert.mjs` in `security-review.yml`; the opening
+  of the revert, by nothing yet (#1815).
 - **The released product is checked where it runs.** By default, straight after every release, a script the project
   runs checks that the product starts, is the new version, shows no error, works along one main path end to end and
   opens saved data from before; a failure files a bug and opens the revert above. Nothing changes it. For a product on the web this is
