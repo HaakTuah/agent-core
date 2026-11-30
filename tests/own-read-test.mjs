@@ -47,6 +47,12 @@ const LINKS = process.platform !== "win32"; // (a link, a device and a pipe need
     "a file path out of the folder, named outright or by `..`, is not read");
   ok(/is no regular file inside the folder .* Mend: /u.test((() => { try { readOwn(at("dir"), { root: top }); } catch (e) { return e.message; } })()),
     "readOwn's error names the file, why it was not read and its mend");
+  {
+    const said = (f, o) => { try { readOwn(f, o); } catch (e) { return e.message; } return ""; };
+    const inRoot = said(at("dir"), { root: top }), outRoot = said(path.join(top, "..", "x.md"), { root: top });
+    ok(inRoot.startsWith('"dir" ') && !inRoot.includes(top) && !outRoot.includes(path.dirname(top)) && outRoot.startsWith('"x.md" '),
+      "readOwn, given a root, names the file from it, and one out of it by its own name, never by its whole path");
+  }
 
   if (LINKS) {
     for (const [to, f] of [["a.md", "in.md"], [path.join(away, "b.md"), "out.md"], ["dir", "folder.md"], ["/dev/zero", "zero.md"], ["gone.md", "gone.md"]]) fs.symlinkSync(to, at(f));

@@ -32,7 +32,16 @@ export const ownText = (file, options = {}) => attempt(file, options).value;
 export function readOwn(file, options = {}) {
   const got = attempt(file, options);
   if (got.value !== null) return got.value;
-  throw Object.assign(new Error(`${JSON.stringify(String(file))} ${got.why}`), { code: got.code });
+  throw Object.assign(new Error(`${JSON.stringify(named(file, options.root))} ${got.why}`), { code: got.code });
+}
+
+// How a refusal names the file: from `root` where one is given (so a person's home folder is never in it), else as given;
+// a file that lies out of `root` by its name, only by its own name.
+function named(file, root) {
+  const text = String(file);
+  if (root === undefined || (typeof file !== "string" && !(file instanceof URL))) return text;
+  const rel = path.relative(path.resolve(root), path.resolve(file instanceof URL ? fileURLToPath(file) : file));
+  return rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? path.basename(text) : rel;
 }
 
 /** The core's own folder, which holds `scripts/` (the copy's, in a project), and a file of it, from that folder, as
