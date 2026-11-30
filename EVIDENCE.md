@@ -70,37 +70,29 @@ sync         -       -        -         -                -             -        
 update       1       0        0         0                0             0               0
 
 Second security review blocked where Codex's read no blocking point: 105 (#1730, #1726, #1728, #1725, #1713, #1703, #1694, #1676, #1653, #1643, #1631, #1601, #1609, #1614, #1607, #1597, #1594, #1586, #1585, #1576, #1572, #1573, #1570, #1571, #1557, #1567, #1558, #1542, #1541, #1509, #1497, #1461, #1… (cut: run the command to read it whole)
-Bugs filed by the owner's account: 294; tied to a pull request that merged before: 23 (upkeep 23); not read: 271 (no line 253, a line naming no pull request read that merged before it 18); filed by other accounts, left out: 1
+Bugs filed by the owner's account: 299; tied to a pull request that merged before: 23 (upkeep 23); not read: 276 (no line 257, a line naming no pull request read that merged before it 19); filed by other accounts, left out: 1
 A bug is tied by a line "Brought in by: #N", alone on its line, in its body or in a comment of the owner's account; one without it is not read, never none.
 
 Found twice, a rule that stands which the findings of two pull requests or more name, one of them merged from 2026-10-01: 58
 Named twice but no rule that stands, so no issue is filed for it: 39
-- agents.md: a check that fails says the mend: #605, #620, #643, #651, #695, #757, #788, #793, #842, #869, #883, #890, #1001, #1071, #1214, #1230, #1251, #1395, #1407, #1486, #1497, #1502
-- agents.md: a rule is written to one pattern: #512, #624, #667, #669, #677, #684, #751, #753, #754, #757, #758, #771, #774, #781, #793, #842, #850, #1089, #1097, #1179, #1184, #1526
-- agents.md: every rule says what holds it: #512, #669, #677, #684, #689, #753, #754, #757, #758, #759, #771, #774, #781, #850, #893, #1089, #1105, #1184, #1485
-- agents.md: nothing locks a project: #478, #503, #532, #642, #647, #683, #695, #720, #1089, #1135, #1179, #1509
-- roles/shared/how-to-work.md, no description left untrue: #673, #688, #758, #763, #769, #879, #960, #1390, #1460, #1533
-- roles/shared/review-guidelines.md: what blocks (a departure from the pr's description): #624, #758, #1155, #1230, #1572, #1585, #1691, #1701, #1710, #1726
-- security.md: 5. untrusted input, and its checks: #673, #835, #846, #1148, #1429, #1434, #1486, #1586, #1705
-- floor/security.md: 8. reviews look for breaks of any floor rule (a weakened check): #826, #1089, #1105, #1266, #1284, #1558, #1586, #1717
-- roles/shared/review-guidelines.md: what blocks (a departure from the design or from the pr's description): #846, #1061, #1072, #1153, #1459, #1563, #1572
-- agents.md: a release says what it asks, step by step: #532, #741, #1089, #1387, #1432, #1500
-- agents.md: the size caps keep the rules lean and decide nothing else: #428, #754, #757, #759, #1089
-- roles/shared/review-guidelines.md: a rule file changed (a rule that departs from the owner's word behind it): #771, #781, #878, #890, #893
-- agents.md, every rule says what holds it: #688, #769, #799, #961
-- agents.md: a rule is written in the form a check can hold: #684, #894, #1135, #1389
-- agents.md: rules are written for any project: #677, #759, #781, #1097
-- agents.md: the archive is pointed to from the list: #644, #793, #1184, #1464
-- none: #689, #757, #803, #1166
-- agents.md, a rule is written to one pattern: #495, #763, #961
-- agents.md: a rule is for what an agent can do: #684, #781, #1097
-- agents.md: a rule is written to one pattern (a trigger someone can observe): #677, #771, #878
-- agents.md: what can be read is never asked or declared: #1089, #1105, #1365
-- floor rule 5: #495, #612, #673
-(57 more lines: run the command to read them)
+A finding names its rule on a line "Rule: <file>: <bold lead>" (the core's tasks/reviews.md, point 8); one without it names none. Of the 907 pull requests read, 284 have a finding that names one.
+
+Rounds of review: each head a review was asked or posted on is one, the first among them, an update from the default branch counted with the commit before it; "blocking", the rounds in which a review found something blocking. A count: nothing fails or waits for it.
+- of the 907 pull requests counted: median 2 over the 904 on which a review was read; 363 with a round that found something blocking.
+- no review asked or posted that the count reads: #4, #3, #1
+- the last 30 merged: median 2.5 over the 30 on which a review was read; none merged before 2026-10-01 was read.
+- the most rounds among them: #1728 11 rounds, 6 blocking; #1726 4 rounds, 3 blocking; #1724 4 rounds, 2 blocking; #1713 4 rounds, 1 blocking; #1710 4 rounds, 1 blocking.
+
+The host's checks: of the commits of the 30 merged pull requests counted that a check ran on and that were then changed, how many ended with a check that failed (failed, timed out or did not start; the newest run of each check), read from each commit's check runs. A pull request whose commits or che… (cut: run the command to read it whole)
+        merged  read  not read  heads checked  heads failed  sent back
+own          -     -         -              -             -          -
+upkeep      30    30         0             80            76         27
+sync         -     -         -              -             -          -
+update       -     -         -              -             -          -
+Sent back by the host's checks: 27 of the 30 pull requests read (76 heads failed of 80 checked).
 ````
 
-The rules the findings named twice, each with its pull requests, are left out here; the script lists them.
+The rules the findings named twice, the names they gave that no rule stands under, and the pull requests listed by their rounds, each with its pull requests, are left out here; the script lists them.
 
 ## What a merged pull request cost
 
@@ -124,7 +116,7 @@ From `node scripts/pruning.mjs --effect`, run on 2026-11-30.
 - No rule pruned to read the effect of: no pruning is recorded yet (`reports/pruning.json`).
 ````
 
-## The trials of how the builders are run
+## The first trial of how the builders are run: Sonnet beside Opus
 
 From `node scripts/builder-trial.mjs`, run on 2026-11-30.
 
@@ -143,6 +135,27 @@ Sonnet against Opus, kind by kind, on what decides the trial: a measure is worse
 - tests: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
 
 In neither group (no first line naming Sonnet or Opus, nor a cost line naming one alone): #1160
+````
+
+## The second trial: Sonnet at medium effort beside high
+
+From `node scripts/builder-trial.mjs --effort --since 2026-11-20`, run on 2026-11-30.
+
+````text
+The second trial of #767, of effort alone in HaakTuah/agent-core, from 2026-11-20: bug fixes and reworks of tests, by who built them. Sonnet at medium and at high built 95 of the 20 the trial waits for, 62 of them bug fixes.
+Each a mean per pull request, over those it was read for (how many: in brackets).
+
+                           pull requests  findings  of them blocking    rounds  bugs that reached main     answers  output tokens  tokens carried in
+bug fix, Sonnet at medium             19  5.9 (17)          1.1 (18)  2.6 (19)                0.1 (19)      24 (6)     8895.5 (6)      2646845.8 (6)
+bug fix, Sonnet at high               43  4.3 (34)          0.2 (37)  2.0 (43)                0.0 (43)    72.9 (9)      33770 (9)     10766059.3 (9)
+tests, Sonnet at medium               11  4.7 (10)          0.4 (10)  2.3 (11)                  0 (11)    30.9 (9)    14123.3 (9)      3244791.3 (9)
+tests, Sonnet at high                 22  2.3 (15)          0.4 (16)  2.1 (22)                  0 (22)  127.9 (10)   65662.7 (10)    29920277.3 (10)
+
+Sonnet at medium against Sonnet at high, kind by kind, on what decides the trial: a measure is worse where Sonnet at medium's mean is above Sonnet at high's by more than twice the standard error of the difference.
+- bug fix: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
+- tests: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
+
+In neither group (no first line naming Sonnet and one effort): #1726, #1717, #1725, #1720, #1719, #1714, #1706, #1704, #1601, #1607, #1597, #1586, #1578, #1575, #1571, #1552, #1550, #1553, #1545, #1524, #1497, #1498, #1500, #1486, #1453, #1159, #1441, #1447, #1390, #1432, #1395, #1378, #1396, #1169,… (cut: run the command to read it whole)
 ````
 
 The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them.
