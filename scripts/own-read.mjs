@@ -8,6 +8,7 @@
 //   import { ownText, readOwn } from "./own-read.mjs";
 //   ownText(file, { root, bound, bytes, linked, head, tail, single })   the text, or null where it is not read
 //   readOwn(file, { root, bound, bytes, linked })   the text, or it throws, as fs.readFileSync does, saying why
+//   named(file, root)                               a file's name for a refusal, from root
 //   coreText(file, { bound, bytes })                a file of the core's own, from the core's root, or it throws
 //   inputText()                                     what the script was given on its standard input
 import fs from "node:fs";
@@ -35,8 +36,8 @@ export function readOwn(file, options = {}) {
   throw Object.assign(new Error(`${JSON.stringify(named(file, options.root))} ${got.why}`), { code: got.code });
 }
 
-// How a refusal names the file (readOwn's, and a caller's that words its own): from `root` where one is given (so a person's home folder is never in it), else as given;
-// a file that lies out of `root` by its name, only by its own name.
+// How a refusal names the file (readOwn's, and a caller's that words its own): from `root` where one is given (so a
+// person's home folder is never in it), else as given; a file that lies out of `root` by its name, only by its own name.
 export function named(file, root) {
   const text = String(file);
   if (typeof root !== "string" || (typeof file !== "string" && !(file instanceof URL))) return text;
