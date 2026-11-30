@@ -50,8 +50,19 @@ export const SECRETS = [
   ["a Stripe key", /\b[rs]k_live_[A-Za-z0-9]{20,}/u],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b/u],
 ];
-// A shell command that commits: git, perhaps with options before its command, then commit.
-const COMMITS = /(?:^|[\s;&|(`'"])git(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b/u;
+// Whether a shell command commits: in any of its parts, git, perhaps with options before its command, then commit.
+// Read word by word, never by one pattern, so no command can make the reading slow.
+export function commits(command) {
+  for (const part of command.split(/[;&|()`\n]/u)) {
+    const words = part.split(/\s+/u).map(w => w.replace(/^['"]+|['"]+$/gu, "")).filter(Boolean);
+    for (let i = words.indexOf("git"); i !== -1 && i < words.length; i = words.indexOf("git", i + 1)) {
+      let j = i + 1;
+      while (j < words.length && words[j].startsWith("-")) j += /^-[cC]$/u.test(words[j]) ? 2 : 1;
+      if (words[j] === "commit") return true;
+    }
+  }
+  return false;
+}
 const QUICK_TIME = 240_000; // (inside the hook's 300 seconds)
 
 const say = (code, text) => { if (text) (code ? process.stderr : process.stdout).write(`${text}\n`); process.exitCode = code; };
@@ -182,7 +193,7 @@ export function found(text, terms) {
 
 function commit(input) {
   const command = input.tool_input?.command;
-  if (typeof command !== "string" || !COMMITS.test(command)) return;
+  if (typeof command !== "string" || !commits(command)) return;
   const root = rootOf(input);
   if (root === null) return;
   const all = /\bcommit\b[^;&|\n]*?(?:\s--all\b|\s-[A-Za-z]*a[A-Za-z]*\b)/u.test(command);

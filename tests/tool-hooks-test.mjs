@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { commits, editedPaths, found, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -137,6 +137,10 @@ ok(quickOf("| *quick check* | `npm run quick \\|\\| true` |\n", null) === "npm r
   && quickOf("| *quick check* | *the* default |\n", null) === null && quickOf("", "") === null, "the quick check from the manifest's row, else AGENTS.md's slot; none where neither names a command");
 ok(JSON.stringify(termsOf(" A b \r\n\n c\n")) === '["a b","c"]' && found("nothing here", ["a b"]) === null && found(["-----BEGIN ", "RSA PRIVATE KEY-----"].join(""), []) === "a private key",
   "the terms read as the secret is; a key's published form found");
+
+const slow = `git${"\t-C\t--=!".repeat(5000)}`;
+ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
+  && !commits("echo git commit-tree") && !commits(slow), "a commit is read in each part of a command, its options skipped, and a long run of options read word by word");
 
 // The tool table names each hook for each tool.
 const table = fs.readFileSync(fileURLToPath(new URL("../tasks/tools.md", import.meta.url)), "utf8");
