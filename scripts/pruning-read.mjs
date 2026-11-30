@@ -98,17 +98,21 @@ export function runsRead({ repo, from, to, gh, known }) {
   for (const run of pagedOf(`repos/${repo}/actions/runs?event=pull_request&created=${from.slice(0, 10)}..${to.slice(0, 10)}`, "workflow_runs", gh).filter(read)) {
     for (const x of pagedOf(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs", gh).flatMap(j => j.steps ?? [])) {
       const id = `${run.path}#${x.name}`;
-      if (!known.has(id)) continue;
-      const r = ran[id] ??= { heads: [], prs: [], seconds: [] }, took = (Date.parse(x.completed_at) - Date.parse(x.started_at)) / 1000;
-      if (["success", "failure"].includes(x.conclusion) && took >= 0) r.seconds.push(took);
-      if (x.conclusion !== "failure") continue;
-      fired[id] = (fired[id] ?? 0) + 1;
-      const pr = run.pull_requests?.[0]?.number ?? run.head_branch ?? run.head_sha;
-      if (run.head_sha && !r.heads.includes(run.head_sha)) r.heads.push(run.head_sha);
-      if (pr != null && !r.prs.includes(pr)) r.prs.push(pr);
+      if (known.has(id)) tally(ran[id] ??= { heads: [], prs: [], seconds: [] }, fired, id, run, x);
     }
   }
   return { fired, ran };
+}
+
+// One known step `x` of the run `run` added to its counts `r` and to `fired`.
+function tally(r, fired, id, run, x) {
+  const took = (Date.parse(x.completed_at) - Date.parse(x.started_at)) / 1000;
+  if (["success", "failure"].includes(x.conclusion) && took >= 0) r.seconds.push(took);
+  if (x.conclusion !== "failure") return;
+  fired[id] = (fired[id] ?? 0) + 1;
+  const pr = run.pull_requests?.[0]?.number ?? run.head_branch ?? run.head_sha;
+  if (run.head_sha && !r.heads.includes(run.head_sha)) r.heads.push(run.head_sha);
+  if (pr != null && !r.prs.includes(pr)) r.prs.push(pr);
 }
 
 // Each rule's citations from `from`'s month to `to`'s (cited.mjs): { key: count }.
