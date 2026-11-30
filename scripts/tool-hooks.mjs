@@ -15,7 +15,7 @@
 //   there; `--git-dir`, `--work-tree`, `core.worktree`), or of which any commit runs in a folder outside the
 //   project's repository (the shell's own, or one a `cd`, a `pushd` or a `-C` moves to), or that moves the folder in a
 //   way the hook does not follow, is refused, since the hook reads the project's own; so is a commit in a command
-//   longer than the hook reads in its time (64 KB).
+//   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -477,16 +477,36 @@ function faultsOf(root, command, lines, terms) {
   return faults;
 }
 
-// Whether a commit's folders, the shell's own and then each it moves to, taken in turn, all lie in the project's own
-// repository.
-function inProject(root, input, dirs) {
-  let dir = (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  for (const d of [".", ...dirs]) {
-    dir = path.resolve(dir, d);
-    const at = git(dir, ["rev-parse", "--show-toplevel"]);
-    if (at.status !== 0 || real(at.stdout.trim()) !== real(root)) return false;
+// The folders the commits run in on their way, the shell's own and then each it moves to, each named once; null where
+// the commits or the folders are more than the hook checks in its time, each folder costing a git process.
+const FOLDERS = 32;
+function foldersOf(input, places) {
+  if (places.length > FOLDERS) return null;
+  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), seen = new Set([start]);
+  for (const dirs of places) {
+    let dir = start;
+    for (const d of dirs) {
+      dir = path.resolve(dir, d);
+      seen.add(dir);
+      if (seen.size > FOLDERS) return null;
+    }
   }
-  return true;
+  return seen;
+}
+// Whether a folder lies in the project's own repository.
+function inProject(root, dir) {
+  const at = git(dir, ["rev-parse", "--show-toplevel"]);
+  return at.status === 0 && real(at.stdout.trim()) === real(root);
+}
+// Why a commit could go unread, or null: an option, variable or command named, more folders than the hook checks, or a
+// folder outside the project's repository.
+function offOf(root, input, made) {
+  const folders = made.named === null ? foldersOf(input, made.places) : null;
+  if (made.named === null && folders === null) {
+    return `Not committed: the command runs more commits, or moves through more folders, than the ${FOLDERS} the hook checks in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with fewer commits and moves in one command.`;
+  }
+  const off = made.named ?? ([...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
+  return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
 }
 function commit(input) {
   const command = input.tool_input?.command;
@@ -499,8 +519,8 @@ function commit(input) {
   if (root === null) return;
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)
-  const off = made.named ?? (made.places.some(dirs => !inProject(root, input, dirs)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
-  if (off) return say(2, `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command.`);
+  const off = offOf(root, input, made);
+  if (off) return say(2, off);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)

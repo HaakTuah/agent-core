@@ -249,6 +249,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(loose.status === 0 && cdpath.status === 2 && /names CDPATH/.test(cdpath.stderr), `${tool}: one move before a commit, however the parts are joined, goes through; a cd where the environment sets CDPATH is refused`, `${loose.status} ${loose.stderr} ${cdpath.status} ${cdpath.stderr}`);
   r = commit(`echo ${"a ".repeat(40_000)}; git commit -m x`);
   ok(r.status === 2 && /longer than the 64 KB the hook reads/.test(r.stderr) && /git commit -F/.test(r.stderr), `${tool}: a commit in a command longer than the hook reads in its time is refused, saying its mend`, `${r.status} ${r.stderr.slice(0, 300)}`);
+  // (a chain of commits, each moving on the way, refused in a moment where it passes the folders the hook checks, and
+  // one under it, its folders the same, checked each once)
+  const chain = n => ({ cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.shell, tool_input: { command: `${"cd . && git commit -m x && ".repeat(n)}true` } }), encoding: "utf8", env: { ...env, ...(tool === "Claude Code" ? { CLAUDE_PROJECT_DIR: dir } : {}) }, timeout: 10_000 });
+  const many = spawnSync("bash", ["-c", commandOf(t.commit)], chain(2_000)), some = spawnSync("bash", ["-c", commandOf(t.commit)], chain(32));
+  const spread = commit(`${Array.from({ length: 40 }, (_, i) => `cd x${i} && cd ..`).join(" && ")} && git commit -m x`);
+  ok(many.status === 2 && /more commits, or moves through more folders, than the 32 the hook checks/.test(many.stderr) && /fewer commits and moves/.test(many.stderr) && some.status === 0 && !some.signal && spread.status === 2 && /more commits, or moves through more folders/.test(spread.stderr), `${tool}: a command of more commits or folders than the hook checks in its time is refused in a moment, saying its mend; one of as many as it checks goes through`, `${many.status} ${many.signal} ${many.stderr.slice(0, 300)} ${some.status} ${some.signal} ${some.stderr.slice(0, 300)} ${spread.status} ${spread.stderr.slice(0, 300)}`);
   const other = path.join(dir, ".git", "other-index");
   fs.writeFileSync(path.join(dir, "held.js"), `export const k = "${key}";\n`);
   execFileSync("git", ["read-tree", "HEAD"], { cwd: dir, env: { ...env, GIT_INDEX_FILE: other } });
