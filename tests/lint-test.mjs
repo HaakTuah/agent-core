@@ -8,11 +8,10 @@
 //   node tests/lint-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { above, check, counted, found, isCoreAt, lint, paid } from "../scripts/lint.mjs";
-import { pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 let count = 0, failed = 0;

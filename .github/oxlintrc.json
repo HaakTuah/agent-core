@@ -4,6 +4,12 @@
   "rules": {
     // 29 findings, each a character class that strips or tests for control characters in text a check prints or reads
     // (`/[\u0000-\u001f]/u`): written on purpose, floor rule 5; a finding here would never be a fault.
-    "no-control-regex": "off"
+    "no-control-regex": "off",
+    // 50 findings, `startsWith` or `endsWith` written as a regex: how code is written, never a fault (the trial's verdict
+    // by kind, inventory/lacks/010-…).
+    "unicorn/prefer-string-starts-ends-with": "off",
+    // 4 findings, a property named `then` that holds data (an earlier state), never a function: `await` never takes the
+    // object for a promise, so a finding here would never be a fault.
+    "unicorn/no-thenable": "off"
   }
 }
