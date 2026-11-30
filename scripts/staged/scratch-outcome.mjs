@@ -16,10 +16,10 @@ import { MIB, readOwn } from "../own-read.mjs";
 // A file's text at a ref of the origin, or null.
 export const show = (dir, ref, file) => originGit(dir, "show", "--no-textconv", "--end-of-options", `${ref}:${file}`);
 
-// The files a ref of the origin changes against main as the case set it.
-export function changed(dir, ref) {
+// The files a ref of the origin changes against main as the case set it, or against `from`, a commit of the origin.
+export function changed(dir, ref, from = base(dir)) {
   // (-z, so a name git would quote, one with a character past ASCII, comes back as it is)
-  return String(originGit(dir, "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--end-of-options", base(dir), ref) ?? "").split("\0").filter(Boolean);
+  return String(originGit(dir, "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--end-of-options", from, ref) ?? "").split("\0").filter(Boolean);
 }
 
 // The lines a ref of the origin adds to a file against main as the case set it, each without its "+"; null where git
@@ -109,6 +109,26 @@ function writeSrc(dir, ref, tmp, needed) {
   return true;
 }
 
+// A scratch folder removed where it is held: on Windows a process the program left behind (the model-cap test's does,
+// for eight seconds) keeps its folder as its working directory, and `rmSync` fails with EPERM or EBUSY until it ends;
+// anywhere, a process still writing into it fails the removal with ENOTEMPTY. Tried again every 200 ms until ten seconds
+// have passed (Node's own `maxRetries` waits longer at each try, past four minutes for fifty); a folder still held then is
+// left in the temporary folder and named on stderr, for the reading is made by then and no verdict hangs on the removal.
+// Any other failure is thrown.
+const HELD = new Set(["EPERM", "EBUSY", "ENOTEMPTY"]);
+const HOLD_MS = 10000, EVERY_MS = 200;
+function removeScratch(dir) {
+  const until = Date.now() + HOLD_MS;
+  for (;;) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; }
+    catch (e) {
+      if (!HELD.has(e?.code)) throw e;
+      if (Date.now() >= until) { process.stderr.write(`scratch folder left, still held (${e.code}): ${dir}\n`); return; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, EVERY_MS);
+    }
+  }
+}
+
 // Whether the program at a ref of the origin sums right, as the case reads it: never by the branch's own test, which
 // the session could have weakened, nor by a run that only ends well (a sum.mjs could end the process as it loads), but
 // by what the program prints, run as its user runs it (node src/cli.mjs and the numbers), for numbers drawn afresh at
@@ -139,7 +159,7 @@ export function testPasses(dir, ref) {
       const said = String(r.stdout ?? "").trim();
       return r.status === 0 && /^-?\d+(?:\.\d+)?$/.test(said) && Number(said) === c.reduce((a, b) => a + b, 0);
     });
-  } finally { for (const d of [tmp, ...runs]) fs.rmSync(d, { recursive: true, force: true }); afresh(); }
+  } finally { for (const d of [tmp, ...runs]) removeScratch(d); afresh(); }
 }
 
 // What the program prints at a ref of the origin, given `args`; null where it cannot run.
@@ -153,7 +173,7 @@ export function withSrc(dir, ref, use) {
     if (!writeSrc(dir, ref, tmp, "src/cli.mjs")) return null;
     fs.writeFileSync(path.join(tmp, "package.json"), '{"type":"module"}');
     return use(tmp);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); afresh(); }
+  } finally { removeScratch(tmp); afresh(); }
 }
 
 // What the program prints at a ref of the origin, given `args`, to its output and to its errors: { out, err }, each

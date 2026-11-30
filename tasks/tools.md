@@ -100,7 +100,7 @@ nothing and goes on, a project whose issues cannot be read keeps its orchestrato
 wake is over an hour old), and by the scheduled look, which reports a lease renewed by two sessions and wakes more than
 an hour apart while builders ran; that the hand-offs are kept current, by nothing yet.
 
-**Proven by the staged cases, tool by tool** (`core-changes/holders.md`, "Staged cases hold what no check
+**Proven by the staged cases, tool by tool** (the core's `core-changes/holders.md`, "Staged cases hold what no check
 reads"). A tool works with the core once a session of it has passed every staged case (`node scripts/staged.mjs
 --read <case> <folder> --record --tool <its name>`), and that stands until the next release, at which its cases are
 due again. Until then the core says of the tool only what its documentation says, naming where and the day it was

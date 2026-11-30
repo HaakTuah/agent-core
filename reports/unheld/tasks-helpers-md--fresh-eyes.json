@@ -1,5 +1,0 @@
-{
-  "rule": "tasks/helpers.md: Fresh eyes",
-  "mark": "describes",
-  "why": "names when a fresh session is used, which `tasks/roles.md` and `tasks/reviews.md` hold"
-}

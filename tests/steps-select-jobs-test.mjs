@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { MANIFEST } from "../scripts/core-path.mjs";
 import { STEPS, project } from "../scripts/steps.mjs";
 import { timed } from "../scripts/hostile.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
@@ -146,6 +147,10 @@ const flow = body => fs.writeFileSync(path.join(flows, "ui.yml"), `name: ui\non:
 const broken = tail => flow(`  ui: {steps: [\n      - run: ${NEAR.repeat(REPEAT)}${tail}\n`);
 const running = tail => flow(`  ui:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${NEAR.repeat(RUNS)}${tail}\n`);
 const attempt = () => { try { return step.check(project(dir)); } catch (e) { return e; } };
+// (a manifest of about 270 KB, which is read in full, beside the names: the copy's place is read once, not for each name, as the
+// old reading did, which took 7 s at 180 KB)
+const manifestAt = path.join(dir, MANIFEST), manifestWas = fs.readFileSync(manifestAt, "utf8");
+fs.writeFileSync(manifestAt, `${manifestWas}\n${"A line of a long manifest that says nothing. ".repeat(6000)}\n`);
 broken("");
 const [hostile, ms] = timed(attempt);
 ok(hostile === null && ms < 5000, `${MANY} test names sharing a prefix against a workflow of ${(NEAR.length * REPEAT / 1e6).toFixed(1)} MB the reader cannot read, that names none: read in ${ms} ms, and said nothing`, hostile);
@@ -170,6 +175,7 @@ ok(SUITE_LINES("          make build\n", `${SUITE}`)?.includes("its job `node`")
 ok(SUITE_LINES("", `# ${SUITE}`) === null, "a suite's line that is a comment runs nothing: done");
 ok(SUITE_LINES("", SUITE.replace("core/", "tools/")) === null, "a script of the project's own named shape.mjs is not the core's: done");
 
+fs.writeFileSync(manifestAt, manifestWas);
 for (const f of fs.readdirSync(flows)) fs.rmSync(path.join(flows, f));
 for (const [f, text] of kept) fs.writeFileSync(path.join(flows, f), text);
 done("the tests a change can reach, in several jobs");

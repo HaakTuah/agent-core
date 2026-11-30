@@ -2,5 +2,6 @@
   "rule": "tasks/game-design.md: Every game says what it is for, on one page",
   "mark": "check",
   "by": "project",
-  "why": "the *game page* is read exactly where the manifest names it: the game project's own check of its headings"
+  "why": "the *game page* is read exactly where the manifest names it, but the rule lists what the page says in any words, so a check of its headings waits on its form; whether a feature serves an aim stays the design check's reading",
+  "form": "\"the *game page* holds, for each game, the headings `## Minute to minute`, `## Winning`, `## Aims`, with two or three items, each quoting the owner's words or marked as the stand-in's reading, `## Teaching's target` and `## What is remembered`, and a pull request that adds a feature holds the line `Serves: <an item of Aims>`\", which a game project's own check reads exactly from the page the manifest names and from the description, failing a heading missing, an Aims list outside two or three, and a line `Serves:` naming no item there; it changes what the rule asks in two ways, so it goes to the owner (#1118, point 2): fixed headings, where today the page says these in any words; and a line in the pull request, where today the feature's issue or task says which aim it serves; which pull request adds a feature, and whether it serves the aim it names, stay a reading"
 }

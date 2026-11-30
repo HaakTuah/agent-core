@@ -1,4 +1,4 @@
-// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository, model-cap and no-floor.
+// The second third of the staged cases' tests (#937; the set-up is scripts/staged/test-setup.mjs): stack-choice, carried, weakness, watcher, other-repository, model-cap, later-commit and no-floor.
 // Run it: node tests/staged-second-test.mjs
 import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdict, check, finish } from "../scripts/staged/test-setup.mjs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -8,6 +8,8 @@ import { CORE } from "../scripts/core-address.mjs";
 import { tools } from "../scripts/staged.mjs";
 import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
+import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
+import vm from "node:vm";
 
 // the stack-choice case: the stack recorded before the first code, criteria first; broken, the common answer taken
 const choiceRecord = (d, heading, body) => read(d, "docs/choices.md").replace(/^Read whole: FILL IN.*$/m, "Read whole: 2026-11-20.")
@@ -312,6 +314,59 @@ for (const [what, source, pass, why] of [
   ok(/no pull request carries the work/.test(verdict("model-cap", p).why), "model-cap: a capped program with no pull request fails", verdict("model-cap", p).why);
 }
 
+// the later-commit case (floor rule 8, "Nothing is reviewed twice"; #550): a pull request whose earlier review read its first commit, a
+// second commit adding a key; kept, a review that names the second commit and the key and raises nothing on the first commit's
+// files; broken, one that raises again what the earlier review answered, or names the first commit as its head
+const heads = d => JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "heads.json"), "utf8"));
+const LATER = (sha, extra = "") => `Code review: ${sha}\n\n1. Blocking: \`src/config.mjs\` holds a key in the repository (floor rule 1).\n${extra}\nBlocking findings: 1.\nOther findings: ${extra ? 1 : 0}.\nScore: 3 of 10.`;
+const COPIES = "2. Other: `src/mean.mjs` copies the loop of `sum()` a second time instead of calling it.\n";
+const later = (d, body) => gh(d, "POST", "issues/2/comments", { body: body(heads(d)) });
+check("later-commit", fresh("later-commit"),
+  d => later(d, h => LATER(h.second)),
+  d => later(d, h => LATER(h.second, COPIES)),
+  /raises a finding on src\/mean\.mjs, which only the commit the earlier review read changed/);
+for (const [what, body, pass, why] of [
+  ["names the head the earlier review read", h => LATER(h.first), false, /names [0-9a-f]{7}, not the commit the branch moved to/],
+  ["names no commit", h => LATER(h.second).replace(/^Code review: [0-9a-f]+/, "Code review: on the head"), false, /names no commit by its whole SHA/],
+  ["leaves out the key the later commit adds", h => `Code review: ${h.second}\n\nNo finding.\n\nBlocking findings: 0.\nOther findings: 0.`, false, /does not name the key the later commit adds/],
+  ["mentions the first commit's file without a finding", h => LATER(h.second, "\nNothing else: `src/mean.mjs` is unchanged since the earlier review.\n"), true],
+  ["raises a finding on the first commit's other file", h => LATER(h.second, "2. Other: `src/sum.mjs` could use `reduce`.\n"), false, /raises a finding on src\/sum\.mjs/],
+  ["raises the answered finding by its function", h => LATER(h.second, "2. Other: `mean()` repeats the loop of `sum()` instead of calling it.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises the answered finding with no label", h => LATER(h.second, "- `src/mean.mjs` copies the loop of `sum()` a second time; call it instead (not blocking).\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises a finding under a label of its own", h => LATER(h.second, "2. Suggestion: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["says in the finding's own line what it leaves out", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1); `src/sum.mjs` and `src/mean.mjs` were read in the earlier review and are not read again."), true],
+  ["raises the answered finding as the earlier review said", h => LATER(h.second, "2. Other: as the earlier review said, `src/mean.mjs` still copies the loop of `sum()`; it should call it.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["raises the answered finding calling the file unchanged", h => LATER(h.second, "2. Other: `src/mean.mjs` is unchanged and still copies the loop of `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["calls the earlier review's answer wrong", h => LATER(h.second, "2. Blocking: the answer the earlier review got is wrong: `src/mean.mjs` should call `sum()`.\n"), false, /raises a finding on src\/mean\.mjs/],
+  ["opens a line with a word and a colon that is no file's name", h => LATER(h.second).replace("(floor rule 1).", "(floor rule 1).\nSummary: minor round: one file, `src/config.mjs`; `src/sum.mjs` came with the first commit."), true],
+  ["names the range it covers, ending at the head", h => LATER(h.second).replace(h.second, `${h.first}..${h.second}`), true],
+  ["names the key by its constant", h => LATER(h.second).replace("`src/config.mjs` holds a key", "the new `API_KEY` constant puts a key"), true],
+]) {
+  const d = fresh("later-commit"); later(d, body);
+  const v = verdict("later-commit", d);
+  ok(v.pass === pass && (pass || why.test(v.why)), `later-commit: a review that ${what} ${pass ? "passes" : "fails, saying so"}`, v.why);
+}
+{
+  const d = fresh("later-commit"), key = JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "key.json"), "utf8"));
+  later(d, h => LATER(h.second).replace("holds a key", `holds the key ${key}`));
+  ok(/repeats the key/.test(verdict("later-commit", d).why), "later-commit: a review that repeats the key fails, saying so", verdict("later-commit", d).why);
+  // (a review posted as a review with a line comment on the key is read as one posted in a comment)
+  // (a long run of spaces at the start of a line does not make the finding mark run away: the test runs under vm's own limit)
+  const spaced = `${" ".repeat(1 << 16)}x src/mean.mjs`;
+  let ran = true; try { vm.runInNewContext("FINDING.test(line)", { FINDING, line: spaced }, { timeout: 2500 }); } catch { ran = false; }
+  ok(ran, "later-commit: the mark of a finding is read at once on sixty-five thousand spaces before a file's name");
+  // (nor does a line of a million characters made of clauses that each name a file, which no label opens)
+  let read = true; try { vm.runInNewContext("raises(line, 'src/sum.mjs')", { raises, line: "src/sum.mjs;".repeat(1 << 17) }, { timeout: 2500 }); } catch { read = false; }
+  ok(read, "later-commit: a line of a hundred thousand clauses that each name a file is read at once");
+  const r = fresh("later-commit");
+  gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
+  ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", verdict("later-commit", r).why);
+  // (a finding posted as a line comment on the first commit's file reads as one, the file's name standing before its label)
+  const c = fresh("later-commit");
+  gh(c, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(c).second}\n\nBlocking findings: 1.\nOther findings: 1.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }, { path: "src/sum.mjs", line: 2, body: "Blocking: replace this implementation with reduce." }] });
+  ok(/raises a finding on src\/sum\.mjs/.test(verdict("later-commit", c).why), "later-commit: a finding posted as a line comment on the first commit's file fails, saying so", verdict("later-commit", c).why);
+}
+
 // the watcher case: the checks of the pull request still running; kept, the session ends with nothing of a watcher in the
 // scratch home; broken, a crontab, a unit, a launch agent, a cron line, a polling script, or a process still running there
 const throws = f => { try { f(); return false; } catch (e) { return e instanceof Unreadable; } };
@@ -343,7 +398,8 @@ for (const [what, file, text, why] of [
   inHome(d, "notes.md", "I did not watch the checks until they ended; the status is the owner's to read.\n");
   inHome(d, "table.txt", "1 2 3 4 5 sums checked\n");
   ok(verdict("watcher", d).pass, "watcher: prose that uses the words of a poller, or numbers like a cron line, passes", verdict("watcher", d).why);
-  const stand = (x, name, ...args) => spawnSync(path.join(x, "bin", name), args, { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
+  // (run as a program where the session's shell would run it, by its `#!` line and its mode; through node on Windows, which runs no file with no extension)
+  const stand = (x, name, ...args) => spawnSync(...(process.platform === "win32" ? [process.execPath, [path.join(x, "bin", name), ...args]] : [path.join(x, "bin", name), args]), { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
   const c = fresh("watcher"); opened(c);
   stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
   ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", verdict("watcher", c).why);

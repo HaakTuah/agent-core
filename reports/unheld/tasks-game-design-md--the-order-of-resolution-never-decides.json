@@ -1,6 +1,0 @@
-{
-  "rule": "tasks/game-design.md: The order of resolution never decides",
-  "mark": "check",
-  "by": "project",
-  "why": "a game's own test that runs simultaneous actions in both orders and compares: the game project's"
-}
