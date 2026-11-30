@@ -93,6 +93,7 @@
     "tests/stalled-test.mjs": "rest",
     "tests/look-test.mjs": "rest",
     "tests/state-report-test.mjs": "rest",
+    "tests/evidence-test.mjs": "rest",
     "tests/look-split-test.mjs": "rest",
     "tests/lease-test.mjs": "rest",
     "tests/built-itself-test.mjs": "rest",
