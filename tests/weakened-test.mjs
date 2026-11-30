@@ -10,6 +10,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { ASSERT, LINE, SKIP, baseOf, changedMend, testFiles, testsChanged, weakened } from "../scripts/weakened.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+import { bugCheck } from "../scripts/pr-bugs.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -113,8 +114,12 @@ git("checkout", "-q", "-b", "gone"); put("checks/shape.json", JSON.stringify({ b
 git("rm", "-q", "test/sum.test.mjs"); put(`test/${odd}.test.mjs`, "assert.equal(3, 3);\n"); git("commit", "-q", "-am", "a test deleted, another changed");
 ok(testFiles(tmp, "HEAD^1").sort().join() === `test/${odd}.test.mjs,test/sum.test.mjs` && testFiles(tmp, "HEAD^1", { kept: true }).join() === `test/${odd}.test.mjs`,
   "the test files a change touches include one it deletes, and with kept leave it out (a bug's test, #308)", JSON.stringify(testFiles(tmp, "HEAD^1", { kept: true })));
+// (as the description check reads a bug's test: pr-bugs.mjs's bugCheck)
+const bug = { asked: true, queue: { manifest: "Floor: whole. Modules: all.\n" }, body: "Fixes #1\nCause: x\nSiblings: y\n## What let it through\n", read: () => ({ labels: ["bug"] }), dir: tmp };
+ok(bugCheck(bug).mends?.length === 0, "a bug's pull request that changes a test the base's config names passes the description check");
 git("rm", "-q", `test/${odd}.test.mjs`); git("commit", "-q", "-m", "the other deleted too");
 ok(Array.isArray(testFiles(tmp, "HEAD^1", { kept: true })) && testFiles(tmp, "HEAD^1", { kept: true }).length === 0, "a change that only deletes tests has none kept");
+ok(bugCheck(bug).mends?.length === 1 && /No test:/u.test(bugCheck(bug).mends[0]), "a test a bug's pull request deletes is not its test: the description check asks one");
 git("checkout", "-q", "main");
 git("checkout", "-q", "-b", "untested");
 put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: [] })); git("commit", "-q", "-am", "no tests named");
