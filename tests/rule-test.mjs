@@ -44,6 +44,9 @@ ok(unheld("Reason: r. Held, in part, by a check; the rest, by nothing yet. Then 
 ok(unheld("Reason: r. Held, in the core, in part, by its `t.yml`, which `w.mjs` reads: the part runs. Next.") === "Reason: r. Next." &&
   unheld("Reason: r. Held, in part, where a check reads that the line is there, and by nothing else.") === "Reason: r.",
   "a holder named in the core's own words or by where a check reads goes too");
+ok(unheld("- Held by nothing yet: a mark no check reads.") === "" && unheld("  1. Held, in part, by x. Then y.") === "  1. Then y." &&
+  whole({ key: "a: b", file: "a", lead: "b", text: "**B.** Text.\n- Held by nothing yet: x.\n- An item.\n" }, { titles }) === "**B.** Text.\n- An item.",
+  "a holder written as a list item goes, the item with it where nothing else is left");
 ok(unheld("It is held by the owner.") === "It is held by the owner.", "\"held by\" inside a sentence of the rule's own stays");
 
 // ---- the slots and the names ----
@@ -90,7 +93,7 @@ ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "It
 // ---- the core's own, every rule ----
 const ctx = context(root, root);
 const given = ctx.all.map(r => ({ key: r.key, text: whole(r, ctx) }));
-const held = given.filter(g => /(?:^|[.!?]\s)Held\b/mu.test(g.text));
+const held = given.filter(g => /(?:^\s*(?:[-*]|\d+\.)\s+|^|[.!?]\s)Held\b/mu.test(g.text));
 ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with a sentence that opens "Held"`, held.map(g => g.key).join("; "));
 const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
 ok(!cited.length, "no rule of the core is given with a bracket of citations alone", cited.map(g => g.key).join("; "));

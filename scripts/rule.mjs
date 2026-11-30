@@ -72,10 +72,10 @@ const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + lin
 // ---- what holds it, left out ----
 
 // (a sentence that opens with "Held", in any of the forms the rules use: "Held by", "Held, in part, by", "Held, in the
-// core, in part, by", "Held, in part, where …")
-const HELD = /(^|[.!?]\s+)Held(?=[ ,])/u;
+// core, in part, by", "Held, in part, where …"), at a line's start, after a list item's marker or after a stop
+const HELD = /(^\s*(?:[-*]|\d+\.)\s+|^|[.!?]\s+)Held(?=[ ,])/u;
 /** A line with each sentence that names what holds the rule taken out: from the "Held" that opens it to the stop that
- *  ends it, outside a code span and a bracket. */
+ *  ends it, outside a code span and a bracket; a list item left with nothing but its marker goes whole. */
 export function unheld(line) {
   let text = String(line);
   for (let m = HELD.exec(text); m; m = HELD.exec(text)) {
@@ -90,7 +90,7 @@ export function unheld(line) {
     }
     text = tidy(`${text.slice(0, start)}${text.slice(end)}`.replace(/\s+$/u, ""));
   }
-  return text;
+  return /^\s*(?:[-*]|\d+\.)$/u.test(text) ? "" : text;
 }
 
 // ---- the slots and the names ----
@@ -206,7 +206,7 @@ const OWN_PATH = /`((?:floor|roles|tasks|tools|scripts|setup|archive|core-change
  *  (the rules of rules.mjs) is given, each rule its text names, in its running text or a citation, given whole after
  *  it, one level deep. */
 export function whole(rule, { titles, values = new Map(), names = [], copy = "", all = null }) {
-  const raw = joined(rule.text).map(unheld), bare = raw.map(l => uncited(l, titles));
+  const raw = joined(rule.text).map(unheld).filter(l => l.trim()), bare = raw.map(l => uncited(l, titles));
   const give = l => {
     let t = copy ? l.replace(OWN_PATH, (_, p) => `\`${copy}${p}\``) : l;
     // (a slot's value may name another slot, as the quick check's default does: filled again, three times at most, so
@@ -261,7 +261,7 @@ export function context(cwd = process.cwd(), root = ROOT) {
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
 export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
-  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands` };
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
   const ctx = context(cwd);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
