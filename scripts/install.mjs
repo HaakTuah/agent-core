@@ -40,9 +40,10 @@ const own = fs.existsSync(path.join(root, "tests"));
 // only through the shell, and each argument is the script's own)
 // (each of the core's npm installs, INSTALLS in packages.mjs, in its own folder, where npm reads that folder's .npmrc alone)
 const npmCi = cwd => spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", ...(own ? [] : ["--omit=dev"])], { cwd, encoding: "utf8", shell: windows });
-// (and, in the core's own repository alone, the install of its own mutation tool, Stryker, in tests/mutation/, which no
-// copy carries (.gitattributes) and `all` leaves out: only the job of the strength check names it (#581, #654))
-const OWN_ONLY = own ? { mutation: "tests/mutation" } : {};
+// (and, in the core's own repository alone, the install of its own mutation tool, Stryker, in tests/mutation/, and of its
+// linter, oxlint, in tests/lint/, which no copy carries (.gitattributes) and `all` leaves out: only the job of the check
+// that runs each names it (#581, #589, #654))
+const OWN_ONLY = own ? { mutation: "tests/mutation", lint: "tests/lint" } : {};
 export const REGISTRIES = {
   ...Object.fromEntries(Object.entries({ ...INSTALLS, ...OWN_ONLY }).map(([name, folder]) =>
     [name, { folder, lock: `${folder}/package-lock.json`, into: `${folder}/node_modules/`, run: () => npmCi(path.join(root, folder)) }])),
@@ -81,7 +82,7 @@ function refusal(name) {
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: Object.hasOwn(OWN_ONLY, name) }); }
+  try { faults = lockFaults(JSON.parse(fs.readFileSync(at("package.json"), "utf8")), JSON.parse(fs.readFileSync(at("package-lock.json"), "utf8")), { overrides: Object.hasOwn(OWN_ONLY, name), platforms: name === "lint" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return `${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
