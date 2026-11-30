@@ -49,7 +49,9 @@ export class ParserFailed extends Error {
 export async function load() {
   const { default: TreeSitter } = await import(pathToFileURL(installedFile("web-tree-sitter", "web-tree-sitter.cjs")).href);
   const { Parser, Language } = TreeSitter;
-  await Parser.init({ wasmBinary: bytes("web-tree-sitter", "web-tree-sitter.wasm") });
+  // (its bare `Aborted()` on a fault of its WebAssembly, which names no file and no mend, dropped: the fault reaches
+  // the reader as an error, and its file is counted lost; #1763, point 2)
+  await Parser.init({ wasmBinary: bytes("web-tree-sitter", "web-tree-sitter.wasm"), printErr: line => { if (!/^Aborted\(/u.test(line)) console.error(line); } });
   const languages = new Map();
   for (const [name, [pkg, file]] of Object.entries(GRAMMARS)) languages.set(name, await Language.load(bytes(pkg, file)));
   // (one parser for each language, kept for the thread's life: a reader that reads many short texts, as the steps of

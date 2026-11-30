@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/releases.md: The core's evidence stands on a public page",
+  "holder": ["check: tests/evidence-test.mjs, in part"],
+  "behind": ["#1114"],
+  "number": "check fires; outcome: readable"
+}
