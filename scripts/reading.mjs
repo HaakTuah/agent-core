@@ -354,33 +354,21 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
 }
 
-// The `@path` lines of a text that Claude Code follows: none inside a fenced code block or an HTML comment, which it
-// skips, nor in a paragraph with a backtick in it, where a code span may run over lines (kept to a plain reading, so that a decoy there must not mark a file loaded that Claude does not load).
+// The `@path` lines of a text that Claude Code follows, read plainly so that no decoy marks a file loaded that Claude
+// does not load: the text is read up to its first sign of code or markup that Claude skips (a line that starts a fence
+// or holds "<!--"), and an import counts only in a paragraph with no backtick before it, where a code span may run over
+// lines. A file read less so stays listed to read.
 function liveImports(text) {
-  const found = [], st = { fence: null, comment: false, span: 0 }; // (span: a backtick stands in the paragraph so far)
+  const found = []; let ticked = false;
   for (const line of text.split(/\r\n|\r|\n/u)) {
-    if (skipped(st, line)) continue;
-    const m = st.span === 0 ? /^@([^\s`]+)\s*$/u.exec(line) : null;
+    if (/^\s*(`{3}|~{3})|<!--/u.test(line)) break;
+    if (/^\s*$/u.test(line)) { ticked = false; continue; }
+    const m = ticked ? null : /^@([^\s`]+)\s*$/u.exec(line);
     if (m) found.push(m[1]);
-    if (line.includes("`")) st.span = 1;
+    if (line.includes("`")) ticked = true;
   }
   return found;
 }
-
-// Whether a line is no live text (inside or opening a fenced block or an HTML comment, or a blank line, which ends a
-// code span), the state `st` moved on past it.
-function skipped(st, line) {
-  if (st.comment) { st.comment = !line.includes("-->"); return true; }
-  const f = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-  if (st.fence) { if (closesFence(st.fence, f, line)) st.fence = null; return true; }
-  if (f) { st.fence = f; return true; }
-  if (/^\s*<!--/u.test(line)) { st.comment = !line.includes("-->"); return true; }
-  if (/^\s*$/u.test(line)) { st.span = 0; return true; }
-  return false;
-}
-
-// Whether a line closes the fence `open`: a run of the same mark, as long, with nothing after it.
-const closesFence = (open, run, line) => Boolean(run) && run[0] === open[0] && run.length >= open.length && /^\s*$/u.test(line.replace(/^ {0,3}[`~]+/u, ""));
 
 // The files an entry file imports with `@path` lines, and what those import in turn, as paths from `base` (a file read
 // through `read`, which gives null where there is none): what Claude Code loads into a session from CLAUDE.md.
