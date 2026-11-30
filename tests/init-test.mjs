@@ -263,7 +263,7 @@ if (p.status === 0) {
     && outside.every((r) => r.status === 1 && mended(r.stderr) && /the config's "baseline", .*, lies outside the project/u.test(r.stderr)) && !fs.existsSync(path.join(p.dir, "..", "baseline.json")),
     "a pathspec above the project fails naming no place on this machine, and a baseline outside the project is refused, never written, each saying its mend", `${aboveSpec.stderr}${outside.map((r) => r.stderr).join("")}`);
   ok(secWas.includes("**the rule files:** `docs/threat-model.md`;") && offList.status === 1 && /files fewer than HEAD's config read: docs\/threat-model\.md \(prose\)/u.test(offList.stderr) && mended(offList.stderr)
-    && badSpec.status === 1 && /git cannot read the pathspecs :\(bogus\)x: .*\. Mend: write each as a plain git pathspec, .* in the config's "code" or "prose"/u.test(badSpec.stderr) && mended(badSpec.stderr),
+    && badSpec.status === 1 && /git cannot read the pathspecs :\(bogus\)x: .*\. Mend: write each as a plain git pathspec, .* in the config's "code", "prose" or "tests"/u.test(badSpec.stderr) && mended(badSpec.stderr),
     "against the base, a rule file taken off SECURITY.md's list fails, and a pathspec git cannot read fails, each saying its mend", `${offList.stderr}${badSpec.stderr}`);
   // (code that matches other code once names and numbers are set aside is reported by the copies check, and fails
   // nothing; a function past a mark, which the kit's own shape config reads from the first day, fails with its mend)
