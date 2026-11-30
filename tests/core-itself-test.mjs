@@ -83,7 +83,7 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
 // a repository that tracks the core's own script and a manifest with a "Core:" line is said to be both, not read as the core in silence (#1843)
 {
   const both = checkout(tmp, "both", { ...OWN_SCRIPT, "core-manifest.md": copied("lib/"), "AGENTS.md": "# P\n" }, { commit: true });
-  ok(/^FAIL: .*scripts\/core-path\.mjs.*Mend: /u.test(bothSignals(both) ?? "") && bothSignals(core("both-a", rows)) !== null && bothSignals(project("both-b", rows)) === null && bothSignals(core("both-c", { "AGENTS.md": "# P\n" })) === null && bothSignals(core("both-d", { "core-manifest.md": "# no line\n" })) === null,
+  ok(/^this repository tracks scripts\/core-path\.mjs.*Mend: /u.test(bothSignals(both) ?? "") && bothSignals(core("both-a", rows)) !== null && bothSignals(project("both-b", rows)) === null && bothSignals(core("both-c", { "AGENTS.md": "# P\n" })) === null && bothSignals(core("both-d", { "core-manifest.md": "# no line\n" })) === null,
     "a repository that tracks both the core's own script and a manifest with a Core: line fails with its mend; one that tracks either alone, or a manifest with no such line, does not", String(bothSignals(both)));
 }
 

@@ -88,6 +88,14 @@ ok(trees(core) === 1 && git(core, "branch", "--show-current").trim() === "change
 fs.appendFileSync(path.join(core, "head.md"), "not committed\n");
 ok(/note what is not committed is not read/u.test(run(core, description("## What the owner can try\nNone.\n"), "--base", "main").out), "what is not committed is said, never read");
 git(core, "checkout", "-q", "--", "head.md");
+// a repository that tracks both the core's own script and a manifest with a "Core:" line fails, naming both and the mend (#1843)
+{
+  const both = repo("both");
+  write(both, "scripts/core-path.mjs", "export {};\n"); write(both, "core-manifest.md", "Core: HaakTuah/agent-core at 0000000000000000000000000000000000000000, copied whole under core/ (never edited here).\n");
+  git(both, "add", "-A"); git(both, "commit", "-q", "-m", "base"); git(both, "checkout", "-q", "-b", "change"); write(both, "head.md", "x\n"); git(both, "add", "-A"); git(both, "commit", "-q", "-m", "change");
+  const x = run(both, description("## What the owner can try\nNone.\n"), "--base", "main");
+  ok(x.status === 1 && /FAIL this repository tracks scripts\/core-path\.mjs.*core-manifest\.md.*Mend: /u.test(x.out), "a repository that tracks the core's own script and a manifest with a Core: line fails before ready, naming both and the mend", x.out);
+}
 // the host's read of the base (#1707): the step is given the repository from origin's address, and where gh cannot answer
 // for it, the line checks that read it are said not run, never passed in silence
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
