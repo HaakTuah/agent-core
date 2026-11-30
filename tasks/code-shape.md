@@ -72,51 +72,52 @@ one declared entrance.
   Held by the shape check and the audit's seventh question.
 - **One program by default** (#310, point 1). By default a project's systems run in one program. The one condition that
   changes it: a need forces a system into a process or a service of its own: a need in numbers that a trial shows one
-  process cannot meet; a part that must keep running when another fails; a different runtime, such as a browser's
-  worker or a second language (`tasks/choices.md`, "When a feature may leave the stack"); or a wall for security. The
-  trigger is a session about to run a system apart: it writes a choice record first (`tasks/choices.md`), naming that
-  need. It does not mean services as a starting point, nor "complete isolation" read as processes that share nothing:
-  the boundaries inside are the same either way, so a system moves out later without a rewrite. Reason: almost every
-  success with small services began as one program and split only when it had to, and a service costs from its first
-  day. Held by the audit's eleventh question (`tasks/cleaning.md`).
+  process cannot meet; a part that must keep running when another fails; a different runtime, such as a browser's worker
+  or a second language (`tasks/choices.md`, "When a feature may leave the stack"); or a wall for security. The trigger
+  is a session about to run a system apart: it writes a choice record first (`tasks/choices.md`), naming that need. It
+  does not mean services as a starting point, nor "complete isolation" read as processes that share nothing: the
+  boundaries inside are the same either way, so a system moves out later without a rewrite. Reason: almost every success
+  with small services began as one program and split only when it had to, and a service costs from its first day. Held
+  by the audit's eleventh question (`tasks/cleaning.md`).
 - **A boundary that crosses a repository or a process has a contract** (#310, point 2). By default where a system is
   used across a repository (`tasks/repositories.md`) or a process ("One program by default"), its entrance carries a
-  version, and a test that both sides run says what each may expect. Nothing changes it. The trigger is a change to that entrance: its
-  builder runs the contract's test on both sides, and a change that breaks it raises the version and says so in its
-  pull request. It does not mean a version between the systems of one program, whose entrances the shape check holds.
-  Reason: a system about to stand in a repository of its own (#285) had nothing that held its two sides together.
+  version, and a test that both sides run says what each may expect. Nothing changes it. The trigger is a change to that
+  entrance: its builder runs the contract's test on both sides, and a change that breaks it raises the version and says
+  so in its pull request. It does not mean a version between the systems of one program, whose entrances the shape check
+  holds. Reason: a system about to stand in a repository of its own (#285) had nothing that held its two sides together.
   Held by nothing yet: a check that the contract's test exists and runs on both sides is #1852.
-- **Data is checked once, where it enters the program** (#310, point 3). By default data taken from a file, the
-  network, a person or a model is checked at the entrance of the system that takes it in, to the shape floor rule 5
-  asks of untrusted input (`floor/topics/input.md`), and trusted inside. Nothing changes it. The trigger is code that reads such data: its
-  builder puts the check at that entrance, and the systems behind it do not check it again. It does not mean that
-  floor rule 5 asks less anywhere, nor that data handed on by another system's entrance is checked a second time.
-  Reason: checks spread through the code are missed in one place and repeated in the next, and defensive code an agent
-  adds when pushed hides where the data was checked. Held by the reviews; a check, where a language allows one, that
-  only that entrance reads raw input, by nothing yet (#1852).
-- **The build draws a boundary where it can** (#310, point 10). By default where the stack's build can refuse an
-  import (a package or a project of its own that cannot reference the other), a boundary the config declares is drawn
-  there, and the shape check is the fallback where the build cannot. Nothing changes it. The trigger is a system named, or a boundary
-  declared, in such a stack: its builder draws it in the build in that pull request. It does not mean a project split
-  into packages where its build refuses nothing, nor a rewrite to reach it: what crosses stays listed in the baseline
-  until it is mended. Reason: a build refuses a forbidden import before any check runs, as one project kept its rules
-  from reaching its screen. Held by the build itself, which no check of the core reads, and by the shape check, which
-  holds every declared boundary.
+- **Data is checked once, where it enters the program** (#310, point 3). By default data taken from a file, the network,
+  a person or a model is checked at the entrance of the system that takes it in, and, where it is untrusted input, as
+  floor rule 5 asks (`floor/topics/input.md`), and trusted inside. Nothing changes it. The trigger is code that reads
+  such data: its builder puts the check at that entrance, and the systems behind it do not check it again. It does not
+  mean that floor rule 5 asks less anywhere, nor that data handed on by another system's entrance is checked a second
+  time. Reason: checks spread through the code are missed in one place and repeated in the next, and defensive code an
+  agent adds when pushed hides where the data was checked. Held by the reviews; a check, where a language allows one,
+  that only that entrance reads raw input, by nothing yet (#1852).
+- **The build draws a boundary where it can** (#310, point 10). By default where the stack's build can refuse an import
+  (a package or a project of its own that cannot reference the other), a boundary the config declares is drawn there,
+  and the shape check is the fallback where the build cannot. Nothing changes it. The trigger is a system named, or a
+  boundary declared, in such a stack: its builder draws it in the build in that pull request. It does not mean a project
+  split into packages where its build refuses nothing, nor a rewrite to reach it: what crosses stays listed in the
+  baseline until it is mended. Reason: a build refuses a forbidden import before any check runs, as one project kept its
+  rules from reaching its screen. Held by the build itself, which no check of the core reads, and by the shape check,
+  which holds every declared boundary.
 - **Adding a thing of a known kind touches one place** (#310, point 8). By default for each kind a product has several
-  of (a kind of message, a command, a unit), a new one is added in one place: a new file or a new row, taken up
-  through its system's entrance. Nothing changes it. The trigger is the second thing of a kind: its builder makes that place and names it
-  where the project describes the system (its *descriptions*); and a pull request that adds a thing of a named kind and
-  edits other systems is a finding its builder files for the cleaning lane (`tasks/cleaning.md`). It does not mean
-  such a place made before the second thing of its kind exists ("No layer without a second use"), nor that the pull
-  request fails. Reason: two of one project's most branching functions were chains over a kind, each new member an
-  edit in every system that branched on it. Held by nothing yet: a script that lists the systems a pull request
-  changed, by the config's names, read against the kind's place, is #1852.
+  of (a kind of message, a command, a unit), a new one is added in one place: a new file or a new row, taken up through
+  its system's entrance. Nothing changes it. The trigger is the second thing of a kind: its builder makes that place and
+  names it in the shape check's config, under its system's entry, as `"kinds": { "<kind>": "<its folder or file>" }`;
+  and a pull request that adds a thing of a named kind and edits other systems is a finding its builder files for the
+  cleaning lane (`tasks/cleaning.md`). It does not mean such a place made before the second thing of its kind exists
+  ("No layer without a second use"), nor that the pull request fails. Reason: two of one project's most branching
+  functions were chains over a kind, each new member an edit in every system that branched on it. Held by nothing yet: a
+  script that lists the systems a pull request changed, by the config's names, read against the kinds the config names,
+  is #1852.
 - **A task names the systems it opens** (#310, point 9). By default an issue names, on a line `Systems:`, the systems of
-  the config it is to change, as it names what is out of scope (`tasks/done-when.md`); Nothing changes it. whoever files it writes the line, and the idea
-  template asks for it. The trigger is a pull request that changes a system its issue does not name: its builder says
-  why under "Readings taken". It does not mean a check that fails such a pull request, nor the line where the project
-  names one system only. Reason: a task that opens only the systems it names stays apart from the lanes beside it.
-  Held by nothing yet: the script of the rule before reads the line too (#1852).
+  the config it is to change, as it names what is out of scope (`tasks/done-when.md`). Nothing changes it. Whoever files
+  it writes the line, and the idea template asks for it. The trigger is a pull request that changes a system its issue
+  does not name: its builder says why under "Readings taken". It does not mean a check that fails such a pull request,
+  nor the line where the project names one system only. Reason: a task that opens only the systems it names stays apart
+  from the lanes beside it. Held by nothing yet: the script of the rule before reads the line too (#1852).
 - **A function is held to three marks:** its lines, how deep its blocks nest, and how often it branches, where each
   `if`, loop, `case` and `catch` counts, and each and, or and choice within a line. The first guesses are 60 lines, 4
   deep and 15 branch points, which use tunes in the config's "marks". The trigger is a new function past a mark, or a
@@ -126,30 +127,31 @@ one declared entrance.
   November 2026 three codebases held 19, 54 and 79 functions with more than 30 branch points, the worst in the files
   changed most. Held by the shape check.
 - **No layer without a second use** (#310, point 4). By default code takes no interface, abstract base or layer of
-  indirection with a single implementation, save at a declared boundary: a system's entrance, or one that has a
-  contract (#310, point 2, above). Nothing changes it. The trigger is a second real use: its builder writes the
-  interface then, in that pull request. It does not mean refusing an interface a framework asks for, nor taking out
-  one that stands outside the cleaning lane. Reason: strict isolation has a known failure in interfaces nobody needs,
-  each a file a reader opens to find one implementation. Held by the reviews and the audit's thirteenth question
+  indirection with a single implementation, save at a declared boundary: a system's entrance, or one that has a contract
+  (#310, point 2, above). Nothing changes it. The trigger is a second real use: its builder writes the interface then,
+  in that pull request. It does not mean refusing an interface a framework asks for, nor taking out one that stands
+  outside the cleaning lane. Reason: strict isolation has a known failure in interfaces nobody needs, each a file a
+  reader opens to find one implementation. Held by the reviews and the audit's thirteenth question
   (`tasks/cleaning.md`).
 - **Calls go one way through a hierarchy, and a generic earns its place** (#310, point 6). By default shared behaviour
   starts as a plain function, or a part handed in; a class inherits only where the framework asks for it or the thing
   truly is a kind of the other, and the chain stays short. Inside a hierarchy the base runs the steps and calls the
   hooks a child fills in: a child does not extend a method and call the base, which calls further up or sideways. A
-  generic is written at its second real use, where the same code truly serves several types, and the line that
-  declares it says why it is generic. Nothing changes it. The trigger is a pull request that adds a subclass, an override or a generic:
-  its builder writes it so. It does not mean a ban on inheritance or generics, nor a fixed depth: a framework's own
-  base classes are used as the framework means them. Reason: a behaviour spread over a chain of classes is read in
-  several files, so a session that reads little misses part of it and a person auditing the code cannot follow it.
-  Held by the reviews and the audit's thirteenth question; a count of the depth of inheritance and of overrides that
-  call their base, with a baseline that may not get worse, by nothing yet (#1852).
+  generic is written at its second real use, where the same code truly serves several types; a reader sees at the place
+  of use what it does, and the line that declares it says why it is generic. Nothing changes it. The trigger is a pull
+  request that adds a subclass, an override or a generic: its builder writes it so. It does not mean a ban on
+  inheritance or generics, nor a fixed depth: a framework's own base classes are used as the framework means them.
+  Reason: a behaviour spread over a chain of classes is read in several files, so a session that reads little misses
+  part of it and a person auditing the code cannot follow it. Held by the reviews and the audit's thirteenth question; a
+  count of the depth of inheritance and of overrides that call their base, with a baseline that may not get worse, by
+  nothing yet (#1852).
 - **Code is written for a person to read** (#310, point 7). By default someone who knows the language and not the
   project can follow a file without the session that wrote it: a name says what a thing is for, a comment gives the
-  reason where the code cannot, and nothing is clever where plain will do. Nothing changes it: where what suits an
-  agent and what suits a person differ, the person's reading wins. The trigger is code a session
-  writes: it writes it so. It does not mean a rule on names' length or comments' number, nor a rewrite of code that
-  stands outside the cleaning lane. Reason: each session meets the project as a newcomer does, and the owner must be
-  able to audit the code and take it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
+  reason where the code cannot, and nothing is clever where plain will do. Nothing changes it: where what suits an agent
+  and what suits a person differ, the person's reading wins. The trigger is code a session writes: it writes it so. It
+  does not mean a rule on names' length or comments' number, nor a rewrite of code that stands outside the cleaning
+  lane. Reason: each session meets the project as a newcomer does, and the owner must be able to audit the code and take
+  it over. Held by the reviews and the audit's twelfth question (`tasks/cleaning.md`).
 - **A job a maintained package does is done by it** (#486). By default, in all code (the core's tooling, a project's and
   its product's), a job that a maintained package does is done by that package and not by hand; first among such jobs is
   one on a format or a language someone else defines and changes (YAML, a language's grammar, shell syntax, a lock file,
