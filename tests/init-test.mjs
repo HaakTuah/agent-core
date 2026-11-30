@@ -612,7 +612,7 @@ const local = scratchEnv(core, tmp);
 const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
 const [ve, vk] = [bare, kept].map(dir => inCore(dir, script, "--owner", "x"));
 const staged = spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: bare, encoding: "utf8" }).stdout.split("\n");
-ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the verdict runs no command the project's own git settings name", staged.join(" "));
+ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the kit runs no command the project's own git settings name", staged.join(" "));
 ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(path.join(bare, "checks", "core-reading.json")) && ve.out.indexOf("attached: yes") > ve.out.indexOf("owner-guide.md"), "in an empty repository the starter kit records the reading and ends with attached: yes", ve.out.slice(-1500));
 const vu = inCore(unchecked, script, "--owner", "x");
 ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && /\nattached: no, \d+ things? in the way/u.test(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json")) && v.out.includes("project read against the core")), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict names it", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);

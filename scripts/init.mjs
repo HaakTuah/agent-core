@@ -312,8 +312,9 @@ function verdict(here, empty) {
     return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { cwd: here, env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
   };
   if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) {
-    git(["add", "--", "checks/core-reading.json"], here, guarded());
-    console.log("\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, and staged (checks/core-reading.json).");
+    let staged = true;
+    try { git(["add", "--", "checks/core-reading.json"], here, guarded()); } catch { staged = false; }
+    console.log(`\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, ${staged ? "and staged" : "but not staged, since git refused. Mend: run git add checks/core-reading.json once git answers, as with any file the kit wrote"} (checks/core-reading.json).`);
   }
   const a = run("attached.mjs");
   console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : "\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs");

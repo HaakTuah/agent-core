@@ -16,7 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { namedReleases, plainEnv } from "./releases.mjs";
+import { namedReleases, past, plainEnv } from "./releases.mjs";
 import { started } from "./started.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -74,10 +74,15 @@ function run(argv) {
     if (!["--at", "--against"].includes(argv[i]) || argv[i + 1] === undefined) throw new Error(`unknown argument: ${argv[i]}. Mend: node scripts/adoption.mjs [--at <commit>] [--against <commit>]`);
     o[argv[i].slice(2)] = argv[i + 1];
   }
-  const at = git(["rev-parse", `${o.at ?? "HEAD"}^{commit}`]);
+  const commit = rev => git(["rev-parse", "--verify", "--end-of-options", `${rev}^{commit}`]);
+  const at = commit(o.at ?? "HEAD");
   const before = sha => { try { git(["merge-base", "--is-ancestor", sha, at]); return true; } catch { return false; } };
-  const newest = o.against ? null : namedReleases(git(["rev-parse", "--absolute-git-dir"])).filter(r => r.sha && r.sha !== at && before(r.sha)).at(-1);
-  const against = o.against ? git(["rev-parse", `${o.against}^{commit}`]) : newest?.sha ?? null;
+  // (the releases on the measured commit's line, each past the one numbered before it, as releasesIn in releases.mjs
+  // keeps them on main's: a tag numbered high on an older commit by mistake is not taken for the newest)
+  const dir = git(["rev-parse", "--absolute-git-dir"]);
+  const newest = o.against ? null : namedReleases(dir).filter(r => r.sha && r.sha !== at && before(r.sha))
+    .reduce((kept, r) => (!kept.length || past(kept.at(-1).sha, r.sha, dir) ? [...kept, r] : kept), []).at(-1);
+  const against = o.against ? commit(o.against) : newest?.sha ?? null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adoption-"));
   try {
     const now = measure(at, tmp), before = against && against !== at ? measure(against, tmp) : null;
