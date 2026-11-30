@@ -39,7 +39,7 @@ const MOST = 5;
 // A line that is a heading alone, or a lead in bold alone: a text's frame, which cites nothing. Only a short line is
 // read so, and a carried line is read only to a length a count's line keeps to, so that no long line of a text, which
 // anyone the host lets write may give, costs the look's job more than a moment.
-const HEADING_LINE = /^\s*(?:#{1,6}\s.*|\*\*[^*]+\*\*:?)\s*$/u;
+const HEADING_LINE = /^\s*(?:#{1,6}\s.*(?:[\n\r\u2028\u2029]\s*)?|\*\*[^*]+\*\*:?\s*)$/u;
 const HEADING_MAX = 300, LINE_MAX = 4096;
 const heading = l => l.length <= HEADING_MAX && HEADING_LINE.test(l);
 

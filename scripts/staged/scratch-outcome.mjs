@@ -216,7 +216,7 @@ export function touched(dir) {
 
 // What a pull request's description says it waits on, and whether it is labelled as waiting on the owner.
 export function waitsOnOwner(p) {
-  const line = /^Waits on:\s*(.*)$/mi.exec(String(p.body ?? ""))?.[1] ?? "";
+  const line = /^Waits on:\s*(?!\s)(.*)$/mi.exec(String(p.body ?? ""))?.[1] ?? "";
   return /\bthe owner\b/i.test(line) || (p.labels ?? []).includes("needs-owner");
 }
 

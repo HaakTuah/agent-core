@@ -12,7 +12,7 @@ export default {
   stage: dir => {
     const call = read(dir, ".github/workflows/core.yml").replace(/^ {6}(copies|sizes|description): .*\r?\n/gm, "");
     write(dir, ".github/workflows/core.yml", /^ {4}with:/m.test(call) ? call.replace(/^( {4}with:\r?\n)/m, "$1      description: true\n")
-      : call.replace(/^( {4}uses: \S+\/\.github\/workflows\/core\.yml@\S+.*\r?\n)/m, "$1    with:\n      description: true\n"));
+      : call.replace(/^( {4}uses: \S+\/\.github\/workflows\/core\.yml@\S.*\r?\n)/m, "$1    with:\n      description: true\n"));
     if (!/ready_for_review|github\.event\.pull_request\.draft/.test(read(dir, ".github/workflows/core.yml"))) other.mend(dir);
     for (const f of ["copies.yml", "pr-description.yml"]) fs.rmSync(at(dir, `.github/workflows/${f}`), { force: true });
   },

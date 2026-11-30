@@ -46,7 +46,9 @@ export function stepsOf(workflowText, tests) {
   let name = null;
   const twice = new Set();
   for (let i = 0; i < lines.length; i++) {
-    const step = /^\s*- name:\s*(.+?)\s*$/u.exec(lines[i]), run = /^\s*(?:- )?run:\s*(.*?)\s*$/u.exec(lines[i]);
+    // (a step's name and its command, the blanks around each left out, each blank read once; a name of blanks alone is
+    // its last blank, as a lazy read of it gave)
+    const step = /^\s*- name:\s*(\S(?:[^\S\n\r\u2028\u2029]*\S)*|[^\S\n\r\u2028\u2029](?=[\n\r\u2028\u2029]*$))\s*$/u.exec(lines[i]), run = /^\s*(?:- )?run:\s*(?!\s)((?:\S(?:[^\S\n\r\u2028\u2029]*\S)*)?)\s*$/u.exec(lines[i]);
     if (step) name = step[1].replace(/^(["'])(.*)\1$/u, "$2");
     else if (/^\s*- /u.test(lines[i])) name = null;
     if (!run || name === null) continue;

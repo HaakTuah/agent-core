@@ -1,0 +1,162 @@
+// The general linter's check on the core's own scripts (#589; inventory/lacks/010-…): oxlint, a tool that only runs, from
+// its own lock file in tests/lint/ (installed by `install.mjs lint`, never with an install script; floor rules 7 and 15),
+// run as its own program on the files the config names, with the rules of the config's own oxlintrc (the defaults, a
+// rule off only with its reason written there). What it finds is counted by file and rule, and the core's glue decides
+// (#534, point 10):
+// - never worse: a count above the baseline's, or a rule in a file the baseline does not list, fails, naming each
+//   finding and the mend; a count below it passes, saying that the baseline stands above what is left, and `--write`
+//   lowers it (refused where the findings are worse than it, so it only ever shrinks); and, where the workflow gives the
+//   branch a pull request merges into (LINT_BASE), a baseline that holds more than that branch's does fail;
+// - a run that read nothing (the tool not installed, a result that is no oxlint report, no file read) says so and why, and
+//   fails in the core, whose jobs name what they install; in a copy, which holds no tests/ and no linter, it says the
+//   linter did not run and passes, since "nothing locks a project" (core-changes/projects.md).
+//
+//   node scripts/lint.mjs .github/lint.json [--write]
+//
+// The config: { "tool": the folder of the install, "oxlintrc": oxlint's own config, "baseline": the baseline's path,
+// "paths": the folders and files it reads }, each a path inside the project. Reads the project; writes the baseline
+// where told. Node's own modules, git and oxlint.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { atCommit } from "./choices-check.mjs";
+import { guard } from "./mend.mjs";
+import { inProject, logged, parseBounded } from "./guards.mjs";
+import { installStep } from "./packages.mjs";
+import { started } from "./started.mjs";
+
+guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
+
+// (the core's own repository holds tests/ beside its scripts; a copy of the core holds none, whatever folder it stands in)
+export const isCoreAt = url => fs.existsSync(fileURLToPath(new URL("../tests", url)));
+const isCore = isCoreAt(import.meta.url);
+const FIELDS = ["tool", "oxlintrc", "baseline", "paths"];
+
+/** The findings of oxlint's JSON report as { file: { rule: [line, ...] } }, each file's path with "/" between its parts. */
+export function found(report) {
+  const by = {};
+  for (const d of report.diagnostics ?? []) {
+    const file = String(d.filename).replace(/\\/gu, "/"), rule = String(d.code);
+    ((by[file] ??= {})[rule] ??= []).push({ line: d.labels?.[0]?.span?.line ?? 0, message: String(d.message), help: String(d.help ?? "") });
+  }
+  return by;
+}
+
+/** The counts of `by`, as { file: { rule: n } }, the form the baseline is written in. */
+export function counted(by) {
+  return Object.fromEntries(Object.entries(by).sort(([a], [b]) => (a < b ? -1 : 1)).map(([file, rules]) =>
+    [file, Object.fromEntries(Object.entries(rules).sort(([a], [b]) => (a < b ? -1 : 1)).map(([rule, list]) => [rule, list.length]))]));
+}
+
+/** Where `now`'s counts stand above `then`'s: [{ file, rule, n, was }], was 0 for a file or rule `then` does not hold. */
+export function above(now, then) {
+  const out = [];
+  for (const [file, rules] of Object.entries(now)) for (const [rule, n] of Object.entries(rules)) {
+    const was = then[file]?.[rule] ?? 0;
+    if (n > was) out.push({ file, rule, n, was });
+  }
+  return out;
+}
+
+/** How many findings `then` holds that `now` does not: the baseline's debt already paid. */
+export const paid = (now, then) => Object.entries(then).reduce((sum, [file, rules]) =>
+  sum + Object.entries(rules).reduce((s, [rule, was]) => s + Math.max(0, was - (now[file]?.[rule] ?? 0)), 0), 0);
+
+const form = b => b !== null && typeof b === "object" && !Array.isArray(b) && Object.values(b).every(rules =>
+  rules !== null && typeof rules === "object" && !Array.isArray(rules) && Object.values(rules).every(n => Number.isInteger(n) && n > 0));
+
+/** A failure: its first line, which says its mend, and the details read with it. */
+class Failed extends Error {
+  constructor(first, details) { super(first); this.details = details; }
+}
+const fail = (first, ...details) => { throw new Failed(first, details); };
+
+function configOf(root, file) {
+  let c;
+  try { c = parseBounded(fs.readFileSync(path.resolve(root, file), "utf8")); } catch { fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
+  const paths = c?.paths;
+  const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(paths) && paths.length > 0 && paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
+  if (!ok) fail(`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/lint.json stands`);
+  return c;
+}
+
+/** The report of one run of oxlint over the config's paths, from the project's root, or the words of why it read nothing. */
+export function run(root, c) {
+  const bin = path.resolve(root, c.tool, "node_modules", "oxlint", "bin", "oxlint");
+  if (!fs.existsSync(bin)) return { none: `oxlint is not installed in ${c.tool}/` };
+  const r = spawnSync(process.execPath, [bin, "-c", c.oxlintrc, "--format", "json", ...c.paths], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  let report = null;
+  try { report = parseBounded(r.stdout); } catch { /* (no report: said below) */ }
+  if (!report || !Array.isArray(report.diagnostics)) return { none: `oxlint gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
+  if (!(report.number_of_files > 0)) return { none: "oxlint read no file of the paths the config names" };
+  return { report };
+}
+
+/** The baseline of the branch a pull request merges into, from git, or null where it holds none there; a Failed where
+ *  `from` is no commit here, since the comparison could not be made. */
+export function baselineAt(root, c, from) {
+  const text = atCommit(from, c.baseline, root);
+  if (text === undefined) fail(`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch that branch as the workflow does (git fetch --no-tags --depth=1 origin "+refs/heads/${from.replace(/^origin\//u, "")}:refs/remotes/origin/${from.replace(/^origin\//u, "")}"), then run this check again`);
+  if (typeof text !== "string") return null;
+  try { return parseBounded(text); } catch { return null; }
+}
+
+// The baseline as the project holds it: null where there is none, undefined where it is no object of the form.
+function baselineOf(file) {
+  if (!fs.existsSync(file)) return null;
+  try { const b = parseBounded(fs.readFileSync(file, "utf8")); return form(b) ? b : undefined; } catch { return undefined; }
+}
+
+function written(c, file, now, report) {
+  const then = baselineOf(file), worse = then ? above(now, then) : [];
+  if (worse.length) fail(`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
+  fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+  return [`${c.baseline} written: ${Object.values(now).reduce((s, r) => s + Object.keys(r).length, 0)} counts, ${report.diagnostics.length} findings`];
+}
+
+function readNothing(own, ran) {
+  // (in the core, whose jobs name what they install, a linter not there never passes; a copy holds none)
+  if (own) fail(`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
+  return [`the linter did not run, and decides nothing: ${ran.none} (a copy of the core holds no linter; nothing locks a project)`];
+}
+
+/** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
+ *  into, whose baseline the project's may not exceed; `at` reads it. */
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
+  const ran = run(root, c);
+  if (ran.none) return readNothing(own, ran);
+  const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
+  if (write) return written(c, file, now, ran.report);
+  const then = baselineOf(file);
+  if (!then) fail(`${c.baseline} ${then === null ? "is not there" : "is no object of files to rules to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/lint.mjs ${config} --write`);
+  const worse = above(now, then);
+  if (worse.length) {
+    fail(`${worse.length} counts of findings stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take each finding out as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own; never raise ${c.baseline}`,
+      ...worse.flatMap(w => by[w.file][w.rule].map(f => `  ${w.file}:${f.line} ${w.rule}: ${f.message} ${f.help}`.trim())));
+  }
+  const base = from ? at(root, c, from) : null, raised = base ? above(then, base) : [];
+  if (raised.length) fail(`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/lint.mjs ${config} --write to lower it`);
+  const debt = paid(now, then);
+  return [`oxlint read ${ran.report.number_of_files} files: ${ran.report.diagnostics.length} findings, none above the baseline`,
+    ...(debt ? [`the baseline stands ${debt} findings above what is left; node scripts/lint.mjs ${config} --write lowers it`] : [])];
+}
+
+/** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of lines. */
+export function lint(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
+  const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
+  try {
+    if (!file || !inProject(file)) fail("no config named. Mend: run node scripts/lint.mjs .github/lint.json");
+    return { code: 0, out: check(root, configOf(root, file), { write, from: env.LINT_BASE ?? "", config: file, own }), err: [] };
+  } catch (e) {
+    if (!(e instanceof Failed)) throw e;
+    return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };
+  }
+}
+
+if (started(import.meta.url)) {
+  const r = lint(process.argv.slice(2));
+  for (const l of r.out) console.log(logged(l));
+  for (const l of r.err) console.error(logged(l));
+  process.exit(r.code);
+}
