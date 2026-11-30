@@ -120,6 +120,11 @@ ok(JSON.parse(fromFolder("claude-settings.json.tmpl")).hooks.PreToolUse[0].hooks
 ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fromFolder("claude-settings.json.tmpl").replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3)");
 ok(!/\{\{[a-z]+\}\}/.test(whole) && whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
 
+// (and every script of Node's the kit starts in the project, the copy's own and the sync it hands over to, is given git's
+// settings that run a command off, as the kit's own calls of git are)
+const starts = fs.readFileSync(path.join(root, "scripts/init.mjs"), "utf8").split("\n").filter(l => /\b(spawnSync|execFileSync)\(process\.execPath\b/u.test(l));
+ok(starts.length >= 5 && starts.every(l => /\benv: (guarded\(\)|guardedEnv\()/u.test(l)), "every script the starter kit starts runs git with the project's settings that run a command off", starts.filter(l => !/\benv: (guarded\(\)|guardedEnv\()/u.test(l)).join("\n"));
+
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
 const { tmp, env, git, run, core, pin, script, fresh, project } = scratch("init-test-");
 

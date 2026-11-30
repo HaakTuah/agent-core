@@ -5,10 +5,10 @@
 //   node tests/revision-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { REVISION, SAFE, guardedEnv } from "../scripts/revision.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
@@ -34,7 +34,7 @@ const refuses = settings => { try { guardedEnv({}, settings); return false; } ca
 ok(refuses(["--no-optional-locks"]) && refuses(["-c"]) && refuses(["-c", "novalue"]) && refuses(["-x", "a.b=c"]) && !refuses(["-c", "a.b="]), "only \"-c key=value\" pairs are taken");
 // (and git itself: a repository whose own settings name a command for git to run runs none of it, and the caller's
 // setting still holds)
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "revision-test-")), repo = path.join(tmp, "repo"), ran = path.join(tmp, "ran");
+const tmp = scratchDir("revision-test-"), repo = path.join(tmp, "repo"), ran = path.join(tmp, "ran");
 const git = (env, ...args) => spawnSync("git", args, { cwd: repo, env, encoding: "utf8" });
 fs.mkdirSync(repo);
 fs.writeFileSync(path.join(repo, "a"), "a\n");
@@ -52,7 +52,6 @@ const listed = git(env, "ls-files");
 ok(runs && listed.status === 0 && listed.stdout === "a\n" && !fs.existsSync(ran), "git run with them in a repository whose own settings name a command runs none of it, where git run without them runs it", `ran without them: ${runs}; exit code with them: ${listed.status}`);
 ok(git(guardedEnv({ ...base, GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'" }), "config", "--get", "core.fsmonitor").stdout.trim() === "false", "the settings stand over the same key handed on as `git -c` hands it");
 ok(git(env, "config", "--get", caller.GIT_CONFIG_KEY_0).stdout.trim() === caller.GIT_CONFIG_VALUE_0, "and an address rewrite the caller set still holds");
-fs.rmSync(tmp, { recursive: true, force: true });
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 const form = String.raw`/^\w[\w./^~-]*$/`, own = [];

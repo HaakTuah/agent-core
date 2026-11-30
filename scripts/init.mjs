@@ -245,7 +245,7 @@ function sayLeft(o, pin, out, { written, left, made, tool }) {
   // (the settings only the owner gives, in one checklist the owner takes in one sitting: the copy's owner-settings.mjs,
   // run here, where the copy holds it; #1085)
   const settings = path.join("core", "scripts", "owner-settings.mjs");
-  const r = fs.existsSync(settings) ? spawnSync(process.execPath, [settings], { encoding: "utf8", timeout: 600000 }) : null;
+  const r = fs.existsSync(settings) ? spawnSync(process.execPath, [settings], { env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
   console.log(r?.status === 0 && r.stdout.trim() ? `\nLeft for the owner:\n${r.stdout.trim()}` : `\nLeft for the owner: the settings in the core's README, "Setting up (the owner's part)".`);
   console.log("\nWhat owning this project asks of the owner, in one plain page: core/setup/owner-guide.md");
 }
@@ -255,10 +255,11 @@ function init(argv) {
   const here = process.cwd();
   checkProject(o, here);
   // (a project that holds the core already, its manifest naming a copy, is taken the one way every such project is:
-  // the sync, run from this clone, which writes what the core owns as this kit would; #1083)
+  // the sync, run from this clone, which writes what the core owns as this kit would; #1083), with the project's settings
+  // that run a command off, its hooks left as a sync run by hand finds them)
   if (/^Core: /m.test(fs.existsSync(path.join(here, "core-manifest.md")) ? fs.readFileSync(path.join(here, "core-manifest.md"), "utf8") : "")) {
     console.log("The project holds the core already (core-manifest.md names a copy): taken by the sync, as every such project is.");
-    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "sync.mjs"), ...(o.at ? [o.at] : [])], { cwd: here, stdio: "inherit" });
+    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "sync.mjs"), ...(o.at ? [o.at] : [])], { cwd: here, env: guardedEnv(plainEnv()), stdio: "inherit" });
     if (r.status !== 0) process.exitCode = r.status ?? 1;
     return;
   }
