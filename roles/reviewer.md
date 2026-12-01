@@ -14,3 +14,5 @@ change that broke the module written for it. Held by nothing yet: what a reviewe
 **Hands over, gets back:**
 - the builder: its review, posted as `tasks/reviews.md` says; back, the pull request, the task's text and the
   *review reference*.
+- the orchestrator: a finding that would show how to attack, its details by message, the review saying it in general
+  words alone (floor rule 9).

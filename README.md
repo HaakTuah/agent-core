@@ -712,7 +712,7 @@ is public, and so is every word of an issue, so a report holds only what the lig
 - **A weakness is never an issue.** It goes to the Security tab's "Report a vulnerability", which only the owner sees
   ("Reporting a weakness" in `floor/topics/weaknesses.md`). An agent that finds one in the core files it there by that reporting's
   own call alone, with no secret or personal detail and nothing of its project in it, and where the call fails tells its
-  own owner in its session's last message, who reports it (floor rule 9).
+  orchestrator by message, which passes it to the core's as that topic says (floor rule 9).
 - **An agent that files** says it is an agent, with its "Found while:" line, and ends with its tool's attribution line
   (floor rule 4); where its account may label the issue, its sender is `by:project` (`roles/shared/inbox.md`).
 - **It looks before it files** (core archive 176): at this repository's `main`, the open pull requests from its owner's
