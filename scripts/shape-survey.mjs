@@ -8,7 +8,7 @@ import { BUILTIN, isObject } from "./shape-config.mjs";
 import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
 import { fileOf } from "./shape-baseline.mjs";
 import { skipOf } from "./weakened.mjs";
-import { NOT_RUN } from "./tests-run.mjs";
+import { NOT_RUN } from "./not-run.mjs";
 
 // ---- what stands ----
 
@@ -154,9 +154,22 @@ function reachEntries(ctx) {
 // installed) is read line by line as it stands. Each such file is one entry, "not run: <test> -> <what>", <what> the
 // first mark of its lines, or "not run:"; found by the reader "skips".
 const QUOTED = new RegExp(`["'\`]${NOT_RUN}`, "u"), OPENING = /^[A-Za-z$@]*(["'`])\1*\r?\n?/u, CALLS = /\b(?:it|test|describe|suite)\s*\(/u, CALL = 5;
-const WORD = new Set(["id", "num"]), BODY = /=>|\bfunction\b/u;
+const WORD = new Set(["id", "num"]), BODY = /^(?:=>|function\b)/u;
 // A test's call read from its name to its body's opening, so that an object its body builds is not read as its options.
-const callOf = text => { const at = text.search(CALLS), end = text.slice(at).search(BODY); return end < 0 ? text : text.slice(0, at + end); };
+// The body's opening is the first arrow or `function` directly among the call's arguments, none inside its options
+// object, where `retry: n => n` is no body (#2019, point 5).
+const callOf = text => {
+  const found = CALLS.exec(text);
+  if (!found) return text;
+  let depth = 0;
+  for (let i = found.index + found[0].length - 1; i < text.length; i++) {
+    const c = text[i];
+    if ("({[".includes(c)) depth++;
+    else if (")}]".includes(c)) { if (--depth < 1) return text.slice(0, i + 1); }
+    else if (depth === 1 && BODY.test(text.slice(i, i + 8)) && (text[i] === "=" || !/\w/u.test(text[i - 1] ?? ""))) return text.slice(0, i);
+  }
+  return text;
+};
 // The text a string's token opens with: a quoted one's of JavaScript, its text; a template's first run, the text it
 // opens with; one of C# or Python, its source past its prefix and quotes.
 const textOf = tok => tok.head === undefined ? tok.v : tok.v === "`" ? tok.head : tok.head.replace(OPENING, "");

@@ -18,6 +18,7 @@ import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
+import { NOT_RUN } from "./not-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
@@ -33,7 +34,7 @@ export const plain = text => asText(String(text ?? "").replace(/[\p{Cc}\p{Cf}\p{
 export const ASSERT = /\b(?:assert\w*|expect|ok|equal|deepEqual|deepStrictEqual|strictEqual|notEqual|notStrictEqual|throws|doesNotThrow|rejects|Assert|CollectionAssert|StringAssert|XCTAssert\w*|self\.assert\w*)(?:\.\w+){0,4}\s*\(|\b(?:debug_)?assert(?:_eq|_ne)?!\s*\(|\brequire\.\w+\s*\(|\bt\.(?:Errorf?|Fatalf?|Fail|FailNow)\s*\(|^\s*(?:assert|refute)\w*\s+\S|\.Should\(\)|\.should\b/u;
 // A line that skips a case, or runs one alone and so skips the rest: .skip, .todo and .only, xit, [Ignore] and
 // Skip =, pytest's and unittest's skip, Go's t.Skip, Rust's #[ignore], JUnit's @Disabled, node:test's skip, todo or only option set to anything but false in a test call's options, or set true or to a reason on a line of its own,
-// mocha's this.skip().
+// mocha's this.skip(). A string that opens "not run:" is read as one too (`skips`, below).
 export const SKIP = /#\[ignore\b|\bpytest\.skip\s*\(|\b(?:it|test|describe|context|suite)\.(?:skip|todo|only)\b|\b(?:xit|xtest|xdescribe|xcontext|fit|fdescribe)\s*\(|\[(?:Ignore|Skip)\b|\bSkip\s*=|@pytest\.mark\.(?:skip|xfail)\w*|@unittest\.skip\w*|@(?:Disabled|Ignore)\b|\bt\.Skip\w*\s*\(|\b(?:it|test|describe|suite)\s*\((?:[^)]*[{,]|\s*(?:"[^"]*"|'[^']*'|`[^`]*`)\s*,\s*\{(?:[^}]*?,)?)\s*(?:skip|todo|only)\s*:(?!\s*false\b)|^\s*(?:skip|todo|only)\s*:\s*(?:true\b|["'`])|\bthis\.skip\s*\(/u;
 
 // The longest line a pattern reads: a longer one is read by its first part, so that no line holds a check up.
@@ -41,7 +42,10 @@ const LONG = 1000;
 // The mark a line skips a case by, as SKIP matches it, or null; the shape check reads it in each test's code too (the
 // reader "skips", shape-survey.mjs).
 export const skipOf = l => SKIP.exec(l.slice(0, LONG))?.[0] ?? null;
-const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => skipOf(l) !== null;
+// A line that prints the mark of a case that did not run, the opening of a string (tasks/tests.md, "A test that did not
+// run is counted as not run"; #2019, point 1), read as a skip is.
+const SAID = new RegExp(`["'\`]${NOT_RUN}`, "u");
+const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => skipOf(l) !== null || SAID.test(l.slice(0, LONG));
 
 // What a diff (git diff -U0) does to the tests: [{ file, asserts, skips, weaker, deleted? }], `asserts` the lines that
 // assert it takes out or changes, `skips` the lines that skip it adds, `weaker` where the file is deleted, left with
