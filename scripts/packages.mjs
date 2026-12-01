@@ -231,7 +231,7 @@ function entryFaults(k, e, specs, platforms) {
 }
 
 // The core's installer, beside this file; and, for each install a script ran it for (by the name it knows the install by,
-// pypi too), what it said where it did not install it, or null where it did.
+// pypi too), what it said where it did not install it, false where the copy holds none, or null where it did.
 const INSTALLER = path.join(root, "scripts", "install.mjs");
 const tried = {};
 const lockOf = install => (install === "pypi" ? ".packages/requirements.txt" : `${INSTALLS[install]}/package-lock.json`);
@@ -247,7 +247,7 @@ function selfInstall(install, done) {
   if (own || !isMainThread || Object.hasOwn(tried, install) || process.env.CORE_PACKAGES_UNREACHED === "1") return;
   const r = fs.existsSync(INSTALLER) ? spawnSync(process.execPath, [INSTALLER, ...(install === FIRST ? [] : [install])], { cwd: root, encoding: "utf8", env: withoutMark(), timeout: 900000 }) : null;
   for (const cache of [records, current, needs]) delete cache[install];
-  tried[install] = done() ? null : r ? lastWords(r) : ownMend`the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
+  tried[install] = done() ? null : r ? lastWords(r) : false;
   if (tried[install] === null) console.error(`note the core's packages of ${lockOf(install)} were not installed beside its copy, so this check installed them first`);
 }
 // What the installer said last, where it did not install: its failure, or its warning that the registry did not answer,
@@ -256,6 +256,13 @@ function lastWords(r) {
   const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split("\n").map(l => unmarked(l.trim())).filter(Boolean);
   const said = lines.filter(l => /^(?:FAIL: |::warning::)/u.test(l)).pop() ?? `the installer ended with ${r.status ?? r.signal ?? "no status"}, printing no failure line; to read its words, run \`node ${shownPath(INSTALLER)}\``;
   return said.replace(/^(?:FAIL: |::warning::)/u, "").replace(/^the core's packages were not installed: /u, "");
+}
+// What a script says where it ran the copy's installer for `install` and that did not install, after `head`: the
+// installer's words, a child's, shown with each marker in them quoted, then this check's own mend, recorded here
+// (own-mend.mjs); or, where the copy holds no installer (false), that, with its own mend.
+function untried(head, install) {
+  if (tried[install] === false) return ownMend`${head}: the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
+  return ownMend`${head}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: run the copy's installer by hand (\`${installStep(install)}\`), act on the mend it gives, then run this again; if it fails again, file it as a fault`;
 }
 // A path as a step of a job names it, from where the script runs, with "/" between its parts on any system.
 const shownPath = f => (path.relative(process.cwd(), f) || f).split(path.sep).join("/");
@@ -284,9 +291,7 @@ export function unreached(name) {
 export function notInstalled(name, rel) {
   const install = installOf(name) ?? FIRST, at = shownPath(path.join(dirOf(install), "node_modules"));
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
-  // (the installer's words, a child's, shown with each marker in them quoted, so the line's one mend is this check's
-  // own, recorded here: own-mend.mjs)
-  if (tried[install]) return ownMend`the package ${name} could not be installed in ${at}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: run the copy's installer by hand (\`${installStep(install)}\`), act on the mend it gives, then run this again; if it fails again, file it as a fault`;
+  if (tried[install] != null) return untried(`the package ${name} could not be installed in ${at}`, install);
   return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
 }
 
@@ -327,7 +332,7 @@ export function pypiFile(rel) {
 export function pypiNotInstalled(rel) {
   const at = shownPath(path.join(root, ".packages", "pypi"));
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`${rel} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
-  if (tried.pypi) return `${rel} could not be installed in ${at}: ${tried.pypi}${/ Mend: /u.test(tried.pypi) ? "" : ownMend`. Mend: run this again; if it fails again, file it as a fault`}`;
+  if (tried.pypi != null) return untried(`${rel} could not be installed in ${at}`, "pypi");
   return ownMend`${rel} is not installed in ${at}. Mend: run \`${installStep("pypi")}\`, which installs it from the core's .packages/requirements.txt with Python's pip, then run the check again`;
 }
 

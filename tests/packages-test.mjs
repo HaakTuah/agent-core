@@ -310,6 +310,25 @@ try {
   fs.rmSync(asked, { force: true });
   const scanned = spawnSync(process.execPath, [path.join(copy, "scripts/code-scan.mjs")], { cwd: project, encoding: "utf8", timeout: 60000, env }), scanOut = `${scanned.stdout}${scanned.stderr}`;
   ok(scanned.status === 0 && /^::warning::The code scan did not run: semgrep\/bin\/semgrep-core(?:\.exe)? could not be installed in \S+: npm could not be started/mu.test(scanOut) && /^pypi$/mu.test(askedOf()) && told(scanOut), "the code scan, with no engine installed beside the copy, runs the copy's installer for it, and where that installs nothing says it did not run and why, failing nothing", `${scanned.status} ${scanOut}`);
+  // (and under the printer: the installer's words shown with their marker quoted, and the one field the check's own; #1825)
+  {
+    fs.rmSync(asked, { force: true });
+    const mends = path.join(tmp, "scan-mends.jsonl");
+    fs.rmSync(mends, { force: true });
+    const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, path.join(copy, "scripts/code-scan.mjs")], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
+    const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`".* pypi; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out),
+      "the code scan under the printer, with no engine installed and the copy's installer failing, gives one field, its own mend, and no mark reaches the log", `${r.status} ${out}${JSON.stringify(taken)}`);
+  }
+  // (and where the copy holds no installer: that, with its own mend, never the installer's step)
+  {
+    fs.renameSync(path.join(copy, "scripts/install.mjs"), path.join(copy, "scripts/install-aside.mjs"));
+    try {
+      const r = call("yaml-keys.mjs", callOf("yaml-keys.mjs")), out = `${r.stdout}${r.stderr}`;
+      ok(r.status === 0 && /the package \S+ could not be installed in \S+: the copy holds no \S+install\.mjs\. Mend: take the core's copy back as the core holds it \(node \S+sync\.mjs\)$/mu.test(out) && !/installer by hand/u.test(out),
+        "where the copy holds no installer, a script that needs a package says so with its own mend, never the installer's step", out);
+    } finally { fs.renameSync(path.join(copy, "scripts/install-aside.mjs"), path.join(copy, "scripts/install.mjs")); }
+  }
   // (and in the core, whose jobs name what they install, it fails, never passing)
   fs.mkdirSync(path.join(copy, "tests"));
   const scannedInCore = spawnSync(process.execPath, [path.join(copy, "scripts/code-scan.mjs")], { cwd: project, encoding: "utf8", timeout: 60000, env }), coreScanOut = `${scannedInCore.stdout}${scannedInCore.stderr}`;
