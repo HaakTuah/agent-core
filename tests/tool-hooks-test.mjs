@@ -739,26 +739,36 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.stderr}`);
   // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
   // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
-  const shapes = `[["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
-    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]].map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
+  const parts = [["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
+    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]];
+  const shapes = `${JSON.stringify(parts)}.map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
   const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 3_000 });
   ok(many.stdout === Array(9).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
   // (many shells, each in a part a redirection's `&` or `|` cut, read in a moment at the longest the hook reads: each
   // shell's arguments are read on only to the one that settles them)
-  const chained = `["sh 2>&1 ", "sh >&2 ", "sh &>x ", "bash x 2>&1 ", "sh >|x "].map(s => s.repeat(16_000).slice(0, 65_000) + " commit")`;
+  const cut = ["sh 2>&1 ", "sh >&2 ", "sh &>x ", "bash x 2>&1 ", "sh >|x "], loneForms = ["sh 2> ", "sh < "];
+  const chained = `${JSON.stringify(cut)}.map(s => s.repeat(16_000).slice(0, 65_000) + " commit")`;
   const shells = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${chained}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 5_000 });
   ok(shells.stdout === Array(5).fill(true).join() && !shells.signal, "many shells in parts a redirection cut, at the longest the hook reads, are read in a moment", `${shells.stdout} ${shells.signal} ${shells.stderr}`);
   // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
   // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
   // it once a shell, 58 million times)
-  const exec = RegExp.prototype.exec, lone = ["sh 2> ", "sh < "].map(s => s.repeat(16_000).slice(0, 65_000) + " commit");
+  const exec = RegExp.prototype.exec, lone = loneForms.map(s => s.repeat(16_000).slice(0, 65_000) + " commit");
   let reads = 0;
   RegExp.prototype.exec = function (text) { if (this.source.startsWith("^\\d*(?:<<<")) reads++; return exec.call(this, text); };
   const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
+  // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
+  // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
+  // runs the command unread)
+  const forms = [["echo ", "a "], ["env ", "-i "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
+  const uncapped = `${JSON.stringify(forms)}.map(([s, w]) => (s + w.repeat(65_536)).slice(0, 262_144) + " status")`;
+  const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map(c => { const t = Date.now(), y = m.commitOf(c)?.named ?? null; return Date.now() - t < 2_000 && y === null; }).join()))`],
+    { encoding: "utf8", timeout: 20_000 });
+  ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
 }
 
 // The tool table names each hook for each tool.
