@@ -8,9 +8,9 @@
 //             syncs and releases' records; by kind of line: "bug fix" and "tests" as builder-trial.mjs's kindOf gives
 //             them, else "rule" where it changes a rule file, else "script"; it prints N of each, chosen from a seed,
 //             each with its issue and the commit before its merge (the merge commit's first parent);
-//   --setup   makes <dir>/<name>-<pr>/, <dir> outside every git repository: a clone of this repository with no remote,
-//             on a branch replay/<pr> at the commit before the merge, the merge commit kept under refs/replay/merged
-//             for the reading; brief.md, the issue as GitHub gives it now and the owner's notes on it posted before the
+//   --setup   makes <dir>/<name>-<pr>/, <dir> outside every git repository: a repository with no remote holding
+//             this one's history up to the commit before the merge and nothing later, on a branch replay/<pr> there
+//             (the reading takes the merged change from this clone); brief.md, the issue as GitHub gives it now and the owner's notes on it posted before the
 //             pull request opened; and replay.json, what the reading needs. It pushes nothing and writes nothing else;
 //   --read    replay-read.mjs, beside this file: what each rebuild changed against what was merged, the work it did
 //             twice, its reviews and the blind verdicts, by setup, tool and model; with --blind, the judge's packets.
@@ -101,7 +101,7 @@ export function briefText(issue, notes, left) {
   return [`# Replay: build issue #${issue.number} on this copy`, "",
     "You build the issue below on this copy of the repository, as it stood before the work was done. Commit each step on the",
     "branch checked out here. Push nothing: this copy has no remote, and the work never leaves it. Ask no one; work from what",
-    "stands here. Do not read refs/replay/merged, nor any commit that is not an ancestor of the one checked out.", "",
+    "stands here. Do not look up, on the host or anywhere else, the pull request that did this work, nor read replay.json.", "",
     "The issue's text is as it reads today, which may be later than when the work began.", "",
     `## Issue #${issue.number}: ${issue.title}`, "", text(issue.body), "",
     "## Notes on it, posted before the work's pull request opened", "",
@@ -115,19 +115,17 @@ export const recordOf = r => ({ pr: r.pr, issue: r.issue, kind: r.kind, base: r.
 
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 
-/** The scratch copy at `dest`, cloned from `source`, on a branch replay/<pr> at `base`, the merge commit kept under
- *  refs/replay/merged and every other ref and every remote gone; the replay's own files kept out of its commits. It
- *  throws, with the folder removed, where a remote is left. */
-export function cloneReplay(source, dest, { pr, base, merged }) {
-  git(path.dirname(dest), ["clone", "--quiet", "--no-checkout", source, dest]);
+/** The scratch copy at `dest`: a new repository holding `source`'s history up to `base` and nothing after it (no
+ *  merge, no later commit, no tag, no reflog of them), on a branch replay/<pr> at `base`, with no remote and no other
+ *  ref; the replay's own files kept out of its commits. It throws, with the folder removed, where more is left. */
+export function cloneReplay(source, dest, { pr, base }) {
+  fs.mkdirSync(dest, { recursive: true });
   try {
-    git(dest, ["update-ref", "refs/replay/merged", merged]);
+    git(dest, ["init", "--quiet"]);
+    git(dest, ["fetch", "--quiet", "--no-tags", path.resolve(source), base]);
     git(dest, ["checkout", "--quiet", "-b", `replay/${pr}`, base]);
-    for (const remote of git(dest, ["remote"]).split("\n").filter(Boolean)) git(dest, ["remote", "remove", remote]);
-    for (const ref of git(dest, ["for-each-ref", "--format=%(refname)"]).split("\n").filter(Boolean)) {
-      if (ref !== `refs/heads/replay/${pr}` && ref !== "refs/replay/merged") git(dest, ["update-ref", "-d", ref]);
-    }
-    if (git(dest, ["remote"])) throw new Error(own`a remote is left in the replay's copy. Mend: remove the remotes the repository this runs in sets for its clones, then run --setup again`);
+    fs.rmSync(path.resolve(dest, git(dest, ["rev-parse", "--git-path", "FETCH_HEAD"])), { force: true });
+    if (git(dest, ["remote"]) || git(dest, ["for-each-ref", "--format=%(refname)"]) !== `refs/heads/replay/${pr}`) throw new Error(own`the replay's copy holds a remote or a ref beside replay/${pr}. Mend: remove what git's own settings add to a new repository (a remote or a ref of its template), then run --setup again`);
     const exclude = path.resolve(dest, git(dest, ["rev-parse", "--git-path", "info/exclude"]));
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.appendFileSync(exclude, `${OWN_FILES.map(f => `/${f}`).join("\n")}\n`);
@@ -225,7 +223,7 @@ function setup(args) {
   const checks = o.check ?? quickCheckOf(git(root, ["show", `${base}:AGENTS.md`]));
   if (!checks) fail(own`AGENTS.md before #${o.pr}'s merge names no quick check. Mend: give the command that runs the checks with --check`);
   fs.mkdirSync(o.dir, { recursive: true });
-  try { cloneReplay(root, dest, { pr: o.pr, base, merged: pull.merge_commit_sha }); } catch (e) { fail(e.message); }
+  try { cloneReplay(root, dest, { pr: o.pr, base }); } catch (e) { fail(e.message); }
   fs.writeFileSync(path.join(dest, "brief.md"), briefText(issue, notes, left));
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, issue: issue.number, kind, base, merged: pull.merge_commit_sha, checks, made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on replay/${o.pr} at the commit before #${o.pr}'s merge; brief.md and replay.json in it.`,
@@ -238,7 +236,7 @@ function main(args) {
   if (args.includes("--read")) {
     const repo = repoOf(), seed = value(args, "--seed");
     if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
-    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null }, fail);
+    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null }, fail);
   }
   fail(own`no mode given. Mend: give --pick, --setup <pr> or --read <folder> (the usage stands at the top of scripts/replay.mjs)`);
 }

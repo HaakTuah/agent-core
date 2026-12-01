@@ -1,5 +1,6 @@
 // Guards the replays of the core's own history (#1121; scripts/replay.mjs and scripts/replay-read.mjs): the pick's
-// filters, kinds and seeded choice; a setup that refuses a folder inside a repository and leaves its copy no remote; the
+// filters, kinds and seeded choice; a setup that refuses a folder inside a repository and leaves its copy no remote and
+// nothing after its base; the
 // reading's overlap and lines, the work done twice where a check fails on a middle commit and passes on the last, the
 // reviews read and one not read said so, the grouping by setup, tool and model, the pairs' verdicts, and the blind
 // packet that holds the diffs alone, its letters mapped only in the key. On scratch repositories made here; the calls
@@ -68,10 +69,11 @@ ok(insideRepository(path.join(source, "sub"), source) && insideRepository(source
   "a folder inside a repository is refused, one outside every repository is not");
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
-cloneReplay(source, dest, { pr: 7, base, merged });
+cloneReplay(source, dest, { pr: 7, base });
 ok(git(dest, "remote") === "" && !/^remote\./mu.test(git(dest, "config", "--list", "--local")), "the replay's copy is left no remote, read from git remote and its settings");
-ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n").sort(), ["refs/heads/replay/7", "refs/replay/merged"]) && git(dest, "rev-parse", "HEAD") === base && git(dest, "rev-parse", "refs/replay/merged") === merged,
-  "its branch replay/7 stands at the commit before the merge, the merge kept under refs/replay/merged, no other ref");
+const holds = sha => { try { git(dest, "cat-file", "-e", sha); return true; } catch { return false; } };
+ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n"), ["refs/heads/replay/7"]) && git(dest, "rev-parse", "HEAD") === base && !holds(merged) && !git(dest, "log", "--all", "--reflog", "--format=%H").includes(merged),
+  "its branch replay/7 stands at the commit before the merge, no other ref, and the merge is not in it, by any ref, reflog or object");
 const brief = briefText({ number: 3, title: "The issue", body: "Do the thing.\r\nRead for it: none" }, [{ login: "owner", at: "2026-01-01T00:00:00Z", body: "A note." }], 1);
 write(dest, "brief.md", brief);
 write(dest, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", checks: "node -e \"process.exit(require('fs').existsSync('ok') ? 0 : 1)\"", made: "2026-01-02T00:00:00Z" })));
@@ -91,11 +93,14 @@ write(dest, "reviews/code.md", "Code review: abc1234\n\nBlocking findings: 1.\nO
 
 ok(same(numstatOf("2\t1\ta.txt\n-\t-\timg.png\n"), { paths: ["a.txt", "img.png"], added: 2, removed: 1 }) && overlapOf(["a", "b"], ["b", "c"]) === 1 / 3 && overlapOf([], []) === null && overlapOf(["a"], ["a"]) === 1,
   "a diff's paths and lines, and the overlap as the paths shared over those either changed");
-const read = readFolder(folder, null, checkRun);
+const read = readFolder(folder, source, null, checkRun);
 const row = read.rows.find(r => r.setup === "A"), mergedRow = read.rows.find(r => r.setup === "merged");
 ok(row && row.overlap === 1 / 4 && row.added === 3 && row.removed === 1 && mergedRow.added === 3 && mergedRow.removed === 1,
   "the rebuild is set against what was merged: the paths shared (a.txt of a.txt, b.txt, c.txt and ok), its lines, and the merged change's", JSON.stringify(read));
 ok(row.twice === 1, "work done twice: of the two heads before the last, the one whose check failed and was then changed counts, the last's passing", JSON.stringify(row));
+process.env.GH_TOKEN = ["fake", "token", "for", "the", "test"].join("-");
+ok(checkRun(dest, base, "node -e \"process.exit(process.env.GH_TOKEN ? 1 : 0)\"")[0].conclusion === "success", "the rebuild's checks run with no token of the environment");
+delete process.env.GH_TOKEN;
 ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
   "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
 ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
@@ -103,7 +108,7 @@ ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and
   "a review that declares no count makes the count not read, and no review at all is not read");
 
 // --- the blind packet ---
-const written = writeBlind(folder, "seed");
+const written = writeBlind(folder, "seed", source);
 const packet = path.join(folder, "blind", "7"), files = fs.readdirSync(packet).sort();
 const key = JSON.parse(fs.readFileSync(path.join(folder, "blind-key", "7.json"), "utf8"));
 const texts = files.map(f => fs.readFileSync(path.join(packet, f), "utf8")).join("\n");
@@ -115,7 +120,7 @@ ok(!fs.existsSync(path.join(packet, "7.json")) && !texts.includes(JSON.stringify
 ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).V).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).V),
   "the letters are shuffled from the seed: the same seed gives the same, another may not");
 write(packet, "verdict.md", `Score ${Object.keys(key).find(l => key[l] === "A")}: 4 of 10.\nScore ${Object.keys(key).find(l => key[l] === "merged")}: 8 of 10.\n`);
-const scored = readFolder(folder, null, () => [{ conclusion: "success" }]).rows;
+const scored = readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows;
 ok(scored.find(r => r.setup === "A").blind === 4 && scored.find(r => r.setup === "merged").blind === 8 && same(verdictsOf("Score V: 3 of 10.\nScore V: 9 of 10.\n**Score W:** 10 of 10.\nScore X: 11 of 10."), { V: 3, W: 10 }),
   "the blind scores are read through the key, each letter once, a score past 10 not read");
 

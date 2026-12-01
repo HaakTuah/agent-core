@@ -1,9 +1,10 @@
 // The reading of replays (#1121; replay.mjs, beside this file, picks and sets them up): for each replay folder in the
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads. Per replay it reads
-//   paths and lines  of the merged change (base to the merge commit) and of the rebuild (base to the tip of its branch
-//                    `replay/<pr>`), each `git diff --numstat` in the replay's clone, the replay's own files (brief.md,
-//                    replay.json, reviews/) left out; the overlap is the paths both changed over those either changed;
+//   paths and lines  of the merged change (base to the merge commit, `git diff --numstat` in the core's clone this
+//                    runs in, since the replay's copy holds nothing after its base) and of the rebuild (base to the tip
+//                    of its branch `replay/<pr>`, in the replay's copy), the replay's own files (brief.md, replay.json,
+//                    reviews/) left out; the overlap is the paths both changed over those either changed;
 //   work done twice  the rebuild's commits after its base, as review-checks.mjs's checksOn reads the host's checks: its
 //                    replay.json's `checks` run in a detached worktree of each commit but the last (exit code 0 passes,
 //                    else, or where it cannot start, it fails), a head that failed and was then changed counted;
@@ -173,7 +174,9 @@ export function checkRun(dir, sha, command) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-"));
   try {
     git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
-    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT });
+    // (the rebuild's own code runs here, so no token or secret of this environment is handed to it)
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/TOKEN|SECRET/iu.test(name)));
+    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env });
     return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
   } catch { return [{ conclusion: "failure" }]; } finally {
     try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
@@ -190,10 +193,11 @@ const reviewFiles = dir => { const at = path.join(dir, "reviews");
   return fs.existsSync(at) ? fs.readdirSync(at).filter(f => f.endsWith(".md")).sort().map(name => ({ name, body: readOwn(path.join(at, name), { root: dir }) })) : []; };
 
 /** One replay as its row: what it changed against what was merged (and the merged change's lines, `mergedLines`), the
- *  work it did twice and its reviews. `runsOf(dir, sha, command)` runs its checks on one commit (checkRun). */
-export function readReplay(dir, record, runsOf = checkRun) {
+ *  work it did twice and its reviews. The merged change is read in `source`, the core's clone, since the replay's copy
+ *  holds nothing after its base. `runsOf(dir, sha, command)` runs its checks on one commit (checkRun). */
+export function readReplay(dir, record, source, runsOf = checkRun) {
   const tip = tipOf(dir, record.pr);
-  const merged = numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.base, record.merged]));
+  const merged = numstatOf(git(source, ["diff", "--numstat", "--no-renames", record.base, record.merged]));
   const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.base, tip, "--", ".", ...EXCLUDED])) : null;
   const checks = tip ? checksOn(commitsOf(dir, record.base, tip), sha => runsOf(dir, sha, record.checks)) : null;
   return { pr: record.pr, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
@@ -233,13 +237,14 @@ export function mergedRow(pr, lines, host) {
   return { pr, setup: "merged", tool: "-", model: "-", overlap: null, added: lines.added, removed: lines.removed, twice, ...reviews };
 }
 
-/** Every replay in `folder` read, with a row for each pull request merged: { rows, unread }. */
-export function readFolder(folder, host, runsOf = checkRun) {
+/** Every replay in `folder` read, the merged changes in `source`, with a row for each pull request merged: { rows,
+ *  unread }. */
+export function readFolder(folder, source, host, runsOf = checkRun) {
   const rows = [], unread = [], mergedOf = new Map();
   for (const { dir, name, record } of replaysIn(folder)) {
     if (!record?.pr || !record.base || !record.merged) { unread.push(`${name} (its replay.json does not read)`); continue; }
     try {
-      const { mergedLines, ...row } = readReplay(dir, record, runsOf);
+      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf);
       rows.push(row);
       if (!mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
     } catch (e) { unread.push(`${name} (${String(e.message).split("\n")[0]})`); }
@@ -249,14 +254,15 @@ export function readFolder(folder, host, runsOf = checkRun) {
 }
 
 /** The blind packets: for each pull request replayed in `folder`, <folder>/blind/<pr>/<letter>.diff for the merged
- *  change and each setup's rebuild, `git diff` alone, and the key in <folder>/blind-key/<pr>.json. The numbers written. */
-export function writeBlind(folder, seed) {
+ *  change (read in `source`, the core's clone) and each setup's rebuild, `git diff` alone, and the key in
+ *  <folder>/blind-key/<pr>.json. The numbers written. */
+export function writeBlind(folder, seed, source) {
   const byPr = new Map();
   for (const r of replaysIn(folder).filter(r => r.record?.pr)) byPr.set(r.record.pr, [...(byPr.get(r.record.pr) ?? []), r]);
   const written = [];
   for (const [pr, replays] of byPr) {
-    const { dir, record } = replays[0];
-    const diffs = { merged: git(dir, ["diff", "--no-color", "--no-renames", record.base, record.merged]) };
+    const { record } = replays[0];
+    const diffs = { merged: git(source, ["diff", "--no-color", "--no-renames", record.base, record.merged]) };
     for (const r of replays) { const tip = tipOf(r.dir, pr); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.base, tip, "--", ".", ...EXCLUDED]) : ""; }
     const key = lettersFor(seed, pr, Object.keys(diffs)), at = path.join(folder, "blind", String(pr));
     fs.rmSync(at, { recursive: true, force: true });
@@ -278,18 +284,19 @@ export const hostReader = (repo, pages, runsOf) => ({
   runsOf,
 });
 
-/** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `host` the reader of the
- *  host (or null). `fail` is called with what is wrong. */
-export function readMode(folder, { blind, seed, host }, fail) {
+/** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `source` the core's clone,
+ *  `host` the reader of the host (or null). `fail` is called with what is wrong. */
+export function readMode(folder, { blind, seed, source, host }, fail) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) fail(own`--read needs the folder the replays stand in. Mend: give the --dir the setups were made in, after --read`);
   if (!replaysIn(folder).length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup and this --dir, or give the folder they stand in`);
   if (blind) {
-    const prs = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"));
+    let prs;
+    try { prs = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${String(e.message).split("\n")[0]}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...prs.map(pr => `Hand the judge: ${path.join(folder, "blind", String(pr))}`),
       `Keep from the judge: ${path.join(folder, "blind-key")}. The judge writes its scores in verdict.md beside the diffs, a line "Score <letter>: S of 10." each.`].join("\n"));
     return;
   }
-  const { rows, unread } = readFolder(folder, host);
+  const { rows, unread } = readFolder(folder, source, host);
   console.log(print(rows, unread));
 }

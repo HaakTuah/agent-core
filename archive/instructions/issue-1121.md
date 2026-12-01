@@ -12,7 +12,9 @@ The index, and how an item is written: `archive/instructions.md`.
      anywhere but its scratch copy. That the rule stands in a file of its own, `core-changes/trials.md`, read by
      whoever builds or runs point 13's trial, since it binds only that trial and the files beside it are past their
      split mark; that the issue "as it stood" is its text as the host gives it now with the notes posted before the
-     pull request opened, the host's REST answers keeping no earlier text of a description; that the kinds of line are
+     pull request opened, the host's REST answers keeping no earlier text of a description; that the scratch copy holds
+     the history up to the commit before the merge and nothing after it, so no everyday command shows the work merged,
+     the merged change read from the core's own clone; that the kinds of line are
      a bug fix and tests as `scripts/builder-trial.mjs` reads them, a rule and a script; that the work done twice is
      read as `scripts/review-checks.mjs` reads the host, a head a check failed on that was then changed, the checks run
      on each commit of a rebuild; that the blind reviewer is given the diffs alone, which carry no line `Read for it:`
