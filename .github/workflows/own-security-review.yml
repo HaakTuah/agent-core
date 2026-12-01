@@ -12,7 +12,9 @@
 # comment's and a push to main's always are, and at a pull request's push it runs on workflow_run, once
 # own-security-review-start.yml (beside this file), which does nothing, completes on that push, the shared workflows
 # checking that the run's head repository is this one (floor rule 2). So a pull request that changes this file or a
-# workflow it calls changes its own check only once it has merged.
+# workflow it calls changes its own check only once it has merged. Such a run reads the first pull request its event
+# names into the default branch: where one branch is the head of two such, the other's status is written by a
+# comment's run.
 name: own-security-review
 
 on:

@@ -406,14 +406,21 @@ for (const [name, condition] of [["security-review.yml", groups["security-review
 // right but to read (a job that grants none inherits the workflow's; a workflow that grants none, the repository's
 // default, read as able to write)
 const writes = (permissions) => permissions === undefined || permissions === "write-all" || (typeof permissions === "object" && permissions !== null && Object.values(permissions).some((v) => v === "write"));
-const onPull = (on) => (typeof on === "string" ? on === "pull_request" : Array.isArray(on) ? on.includes("pull_request") : on !== null && typeof on === "object" && "pull_request" in on);
+// (as does each other event that runs a branch's own copy: a review or its comment, and a push not held to the default
+// branch alone)
+const ownCopy = ["pull_request", "pull_request_review", "pull_request_review_comment"];
+const onPull = (on) => {
+  const events = typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [e, null])) : on ?? {};
+  return Object.entries(events).some(([e, v]) => ownCopy.includes(e)
+    || (e === "push" && !(Array.isArray(v?.branches) && v.branches.length && v.branches.every((b) => b === "main") && !v.tags)));
+};
 const writers = [];
 for (const file of fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/u.test(f))) {
   const wf = parseYaml(fs.readFileSync(path.join(wfDir, file), "utf8"));
   if (!onPull(wf.on)) continue;
   for (const [id, job] of Object.entries(wf.jobs ?? {})) if (writes(job.permissions ?? wf.permissions)) writers.push(`${file}/${id}`);
 }
-ok(!writers.length, `no workflow of the core's own that runs on pull_request can write, so none a pull request changes writes its own gate${writers.length ? `: ${writers.join(", ")}` : ""}`);
+ok(!writers.length, `no workflow of the core's own that runs a branch's own copy (on pull_request, a review, or a push beyond main) can write, so none a pull request changes writes its own gate${writers.length ? `: ${writers.join(", ")}` : ""}`);
 
 // ---- the core's own caller: the template's triggers, its scripts at the root, not advisory (E9, E12, R4) ----
 const ownReview = parseYaml(fs.readFileSync(path.join(wfDir, "own-security-review.yml"), "utf8"));

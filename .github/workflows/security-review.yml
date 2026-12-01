@@ -64,7 +64,8 @@
 # member or a collaborator; on pull_request, and on workflow_run of a run a pull request's push started (as the core's
 # own caller is started, so that every run of it is the default branch's workflow, never a pull request's own copy:
 # #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
-# itself and not for Dependabot,
+# itself, never a draft (on workflow_run, for the first pull request the run names into the default branch, left once
+# the host's answer shows a draft, which the event does not name), and not for Dependabot,
 # whose token could not write the status (theirs is written when the first comment that counts arrives: on Dependabot's own, Codex's
 # summary, once the code review that floor rule 17 asks for is asked); and the token can read, and write a commit
 # status, nothing more. The proofs of a pure sync and of the merges from main fetch the head's commits into a clone of
@@ -154,11 +155,24 @@ jobs:
           SERVER: ${{ github.server_url }}
           DEFAULT: ${{ github.event.repository.default_branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PULLS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
           set -euo pipefail
           if [ ! -f "$ROOT/scripts/security-review.mjs" ]; then
             echo "The default branch does not hold the check's script yet: nothing to say."
             exit 0
+          fi
+          # (on workflow_run, of the pull requests the run names, the first into the default branch, and no other: one
+          # into another branch from the same head would have its files and reviews read for the head that both share;
+          # #1858, point 2)
+          onrun=
+          if [ "$PULLS" != null ]; then
+            onrun=1
+            NUMBER=$(jq -r --arg b "$DEFAULT" 'first(.[] | select(.base.ref == $b) | .number | numbers) // empty' <<< "$PULLS")
+            if [ -z "$NUMBER" ]; then
+              echo "The run names no pull request into the default branch: nothing to say."
+              exit 0
+            fi
           fi
           d=$(mktemp -d)
           # every read of the host has a deadline, so that both statuses are written within the job's six minutes (#632):
@@ -170,7 +184,7 @@ jobs:
             local file=$1 what=$2 left; shift 2
             left=$((60 - SECONDS))
             if [ "$left" -gt 0 ] && timeout "$left" gh api "$@" > "$d/$file"; then return 0; fi
-            echo "::error::FAIL the host gave no $what of pull request #$NUMBER by the step's 60th second, so neither the security-review status nor the code-review status was written. Mend: run this job again from the pull request's checks once GitHub answers; where it fails so again, the pull request's lists are too long to read in a minute, so split it."
+            echo "::error::FAIL the host gave no $what of pull request #$NUMBER by the step's 60th second, so neither the security-review status nor the code-review status was written. Mend: run this job again from the pull request's checks (where it ran on workflow_run, the run there that started it) once GitHub answers; where it fails so again, the pull request's lists are too long to read in a minute, so split it."
             false
           }
           # the seconds a proof may take: its own cap, or what is left before the step's 210th second, one at least
@@ -180,6 +194,13 @@ jobs:
             echo "$((left < $1 ? left : $1))"
           }
           from_host pull.json "state" "repos/$REPO/pulls/$NUMBER"
+          # (a closed pull request or a draft gets no status, as security-review.mjs says, so nothing more is read: on
+          # workflow_run the event names no draft, and the start workflow runs at a draft's push too; there, too, one
+          # whose base has since moved off the default branch is left)
+          if ! jq -e --arg b "$DEFAULT" --arg run "$onrun" '.state == "open" and .draft == false and ($run == "" or .base.ref == $b)' "$d/pull.json" > /dev/null; then
+            echo "The pull request is closed, a draft, or on workflow_run into another branch than the default: nothing to say."
+            exit 0
+          fi
           from_host comments.json "comments" --paginate --slurp "repos/$REPO/issues/$NUMBER/comments?per_page=100"
           from_host findings.json "review comments" --paginate --slurp "repos/$REPO/pulls/$NUMBER/comments?per_page=100"
           from_host commits.json "commits" --paginate --slurp "repos/$REPO/pulls/$NUMBER/commits?per_page=100"
@@ -415,7 +436,7 @@ jobs:
           # (a summary of Codex's it cannot read: the check's own fixed words, never the comment's)
           if jq -e '.warning' "$d/out.json" > /dev/null; then w=$(jq -r '.warning' "$d/out.json" | "${printed[@]}" cat); echo "::warning::$w"; fi
           if ! jq '.status' "$d/out.json" | timeout 20 gh api -X POST "repos/$REPO/statuses/$sha" --input - > /dev/null; then
-            echo "::error::FAIL the security-review status of $sha could not be posted: the host refused it or gave no answer within 20 seconds (its error, if any, is above), so the code-review status was not posted either. Mend: where no error shows above (the 20 seconds ran out), or it is a lost connection, a 5xx or a rate limit, run this job again from the pull request's checks; otherwise mend what it names, then run it again."
+            echo "::error::FAIL the security-review status of $sha could not be posted: the host refused it or gave no answer within 20 seconds (its error, if any, is above), so the code-review status was not posted either. Mend: where no error shows above (the 20 seconds ran out), or it is a lost connection, a 5xx or a rate limit, run this job again from the pull request's checks (where it ran on workflow_run, the run there that started it); otherwise mend what it names, then run it again."
             false
           fi
           # the second status, code-review, as worked out above

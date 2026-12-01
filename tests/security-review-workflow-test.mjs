@@ -72,11 +72,11 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
 // `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
 function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
-  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null } = {}) {
+  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project" };
-  const pull = { number: 7, state: "open", draft: false, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
+  const pull = { number: 7, state: "open", draft, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
     head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
@@ -108,7 +108,7 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   // (`run`: the run a pull request's push started, of which the event is workflow_run, as the core's own caller is
   // started: #1858, point 2; the pull request then read from the host alone)
   const github = { event_name: run ? "workflow_run" : "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
-    event: run ? { action: "completed", workflow_run: { event: "pull_request", head_sha: head, head_repository: repoOf, pull_requests: [{ number: 7 }], actor: { login: "someone" }, ...run }, repository: { default_branch: "main", private: false } }
+    event: run ? { action: "completed", workflow_run: { event: "pull_request", head_sha: head, head_repository: repoOf, pull_requests: [{ number: 7, base: { ref: "main" } }], actor: { login: "someone" }, ...run }, repository: { default_branch: "main", private: false } }
       : { action, pull_request: pull, repository: { default_branch: "main", private: false } } };
   const [job] = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace,
     base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog, ...base },
@@ -315,6 +315,19 @@ ok(byAction.every(([, r]) => r.ran && r.passed && r.security?.state === "success
 const byRun = run({ reviewed: HEAD, run: {} }), forkRun = run({ reviewed: HEAD, run: { head_repository: { full_name: "outsider/project" } } });
 ok(byRun.ran && byRun.passed && byRun.security?.state === "success" && byRun.code && byRun.gets.some((g) => g.startsWith("repos/someone/project/pulls/7")) && !forkRun.ran && forkRun.posts === 0,
   "on workflow_run of a pull request's push it reads the pull request the run names and posts both statuses, and for a fork's run it does not run", show(byRun) + show(forkRun));
+// (a draft, which the event does not name, is left once the pull request's answer is read: nothing more read or posted)
+const draftRun = run({ reviewed: HEAD, run: {}, draft: true });
+ok(draftRun.ran && draftRun.passed && draftRun.posts === 0 && draftRun.gets.length === 1 && draftRun.gets[0].startsWith("repos/someone/project/pulls/7"),
+  "on workflow_run of a draft's push it reads the pull request alone and posts nothing", show(draftRun) + draftRun.gets.join("\n"));
+// (where the run's head is that of a pull request into another branch too, only the one into the default branch is read,
+// whichever the event lists first; where it names none into it, nothing is read or posted: #1858, point 2)
+const intoOther = { number: 8, base: { ref: "other" } };
+const bothRun = run({ reviewed: HEAD, run: { pull_requests: [intoOther, { number: 7, base: { ref: "main" } }] } });
+const otherRun = run({ reviewed: HEAD, run: { pull_requests: [intoOther] } });
+ok(bothRun.ran && bothRun.passed && bothRun.security?.state === "success" && !bothRun.gets.some((g) => g.includes("/pulls/8") || g.includes("/issues/8"))
+  && otherRun.ran && otherRun.passed && otherRun.posts === 0 && otherRun.gets.length === 0,
+  "on workflow_run it reads only the pull request the run names into the default branch, and where it names none, reads and posts nothing",
+  show(bothRun) + bothRun.gets.join("\n") + show(otherRun) + otherRun.gets.join("\n"));
 
 // ---- the rights' time spent (W12), from the run beside ----
 const code = await spentExit;
