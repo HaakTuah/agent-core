@@ -160,10 +160,11 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
     dated("2026-11-10", "t@example.invalid", "merge", "-q", "--no-ff", "b12", "-m", "Merge side (#12)"); // (two parents, and not the host's merge form)
     commit("2026-11-11", "Bump x from 3 to 4 (#13)", { "tools/package-lock.json": "z\n" }, "x-dependabot[bot]@users.noreply.github.com");
     commit("2026-11-12", "Bump x from 4 to 5 (#14)", { "tools/package-lock.json": "w\n" }, "dependabot[bot]@users.noreply.github.com");
+    commit("2026-11-13", "Merge pull request #3 from some/dependabot/x (#20)", { "src/f.js": "1\n" }); // (a title that reads as a merge's, squash-merged: it is #20, and no branch of Dependabot's)
     process.chdir(dir); process.env.GITHUB_REPOSITORY = "some/project";
     const read = () => mergedPulls(["AGENTS.md"], "2026-11-02").merged.map(m => `${m.number}:${m.kind}:${m.lines}`).sort((a, b) => parseInt(a) - parseInt(b)).join(" ");
     const got = read();
-    ok(got === "5:own:3 6:sync:0 7:update:0 8:own:2 10:own:1 11:own:1 13:own:2 14:update:0", "squash-merged pull requests are counted by the trailing (#N), as merged ones are, each kind read from its files against its one parent, a Dependabot one by its author's address, whole or after a +, never as the tail of another", got);
+    ok(got === "5:own:3 6:sync:0 7:update:0 8:own:2 10:own:1 11:own:1 13:own:2 14:update:0 20:own:1", "squash-merged pull requests are counted by the trailing (#N), as merged ones are, each kind read from its files against its one parent, a Dependabot one by its author's address, whole or after a +, never as the tail of another", got);
     ok(!got.split(" ").some(g => /^(1|3|9|12):/.test(g)) && mergedPulls(["AGENTS.md"]).merged.length === got.split(" ").length, "a subject with (#N) not at its end, a commit with none, a root commit and a commit of two parents that is not the host's merge form are no pull request");
     delete process.env.GITHUB_REPOSITORY; console.error = () => {};
     const unknown = read(); console.error = noted;

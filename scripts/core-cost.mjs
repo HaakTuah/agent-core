@@ -215,7 +215,7 @@ function pullOf(line, owner, repo) {
   const [sha, when, email, parents, ...rest] = line.split("\t"), subject = rest.join("\t");
   const number = pullNumberOf(subject, parents);
   if (number === null || !parents) return null; // (a root commit has no parent to read what it changed against)
-  const m =/^Merge pull request #\d+ from ([^/\s]+)\/(\S+)/.exec(subject);
+  const m = parents.split(" ").length === 2 && /^Merge pull request #\d+ from ([^/\s]+)\/(\S+)/.exec(subject);
   if (m) return { number, sha, when, branch: m[2], ours: m[1].toLowerCase() === owner };
   const bot = /(^|\+)dependabot\[bot\]@users\.noreply\.github\.com$/.test(email);
   return { number, sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
