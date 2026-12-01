@@ -15,6 +15,8 @@
 //   step's, job's or workflow's environment, and no permission that writes;
 // - a job of RUNS_PROJECT_IN that no longer clones and runs a project's code by those names, and a merge key (<<), which
 //   the core's YAML reader does not resolve.
+// What it leaves to reviews: a project's code taken or run by a name the check does not read, in a job not pinned, and
+// what the core's scripts a pinned job runs do, the pin holding the workflow's form alone.
 // It reads the core's own workflows (.github/workflows/) and the starter kit's calls (setup/template/workflows/), which
 // say on what events and with what permissions a project starts each workflow of the core's. This repository only; no
 // project runs it. Reads only; Node's own modules and the YAML package the core installs (parse-yaml.mjs).
@@ -39,7 +41,7 @@ export const RUNS_PROJECT = [/(?:^|[\s/"'])check\.mjs\b/u, /(?:^|[\s/"'])daily-t
 export const CLONES_PROJECT = /(?:^|[\s/"'])daily-try\.mjs\b.*\s--clone\b/u;
 // The jobs that run a project's code where they hold something, each with the sha256 of its reviewed form (pinOf), which
 // must keep doing so by the names above, so that a rename cannot take one out of the check's reading.
-export const RUNS_PROJECT_IN = { "own-look.yml/try": "9b0e071587369a7817cc87279ca32ac2bf695ee2c58d07ea0658c8ffff0a15b4" };
+export const RUNS_PROJECT_IN = { "own-look.yml/try": "1d3786144cf4b002c0c2f7cbe9976170b84930a594c70b75e6f4a94d2cbaa014" };
 
 // Each job that holds something beside a checkout of the change, by "<file>/<job>", with why none of the change's code
 // runs where it holds it; one listed that no longer does so fails, so the list holds no stale entry.
@@ -204,7 +206,9 @@ function pinnedFaults(job) {
 }
 
 // The sha256 of a job's form as read, with what its workflow gives every job: the job a pin of RUNS_PROJECT_IN holds.
-export const pinOf = (job, wf) => createHash("sha256").update(JSON.stringify({ job, env: wf.env, permissions: wf.permissions, defaults: wf.defaults })).digest("hex");
+// A step's action is read without its version, whose update is reviewed as floor rule 17 says, so the routine update passes.
+const unversioned = job => (Array.isArray(job?.steps) ? { ...job, steps: job.steps.map(s => (typeof s?.uses === "string" ? { ...s, uses: s.uses.replace(/@.*$/su, "") } : s)) } : job);
+export const pinOf = (job, wf) => createHash("sha256").update(JSON.stringify({ job: unversioned(job), env: wf.env, permissions: wf.permissions, defaults: wf.defaults })).digest("hex");
 
 // The faults of one job, given its workflow, what its callers give it and whether it runs on a pull request's events;
 // `seen` gathers each job that checks out the change and holds something.
