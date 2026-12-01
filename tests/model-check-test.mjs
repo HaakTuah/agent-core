@@ -1,16 +1,15 @@
 // Tests of the checks that ask a small model (tasks/reviews.md, "A check that asks a small model is measured before it
 // binds"; #1119), with no model and no network: the model's answers are handed in. Each check of scripts/model-checks/
-// has a test set of both kinds and no measure of an earlier check, model, question or test set, and is named among its
-// rule's holders exactly while its measure lets it fail; a check advises until a
-// measure of it as it stands reaches its mark, and fails nothing where it did not run (no key, its cap, an answer it
-// could not read); the model's answer is read as data (floor rule 5), its hostile cases refused; a run stops at its cap
-// (floor rule 14). Node's own modules only.
+// has a test set of both kinds and no stale measure, and is named among its rule's holders exactly while its measure
+// lets it fail; a check advises until a measure of it as it stands reaches its mark, and fails nothing where it did not
+// run (no key, its cap, an answer it could not read); the model's answer is data (floor rule 5), its hostile cases
+// refused; a run stops at its cap (floor rule 14). Node's own modules only.
 //
 //   node tests/model-check-test.mjs
 import fs from "node:fs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
-import { accuracy, addedOf, addedSince, answerOf, API, ask, checkOf, checks, CHUNK, DIFF, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, textOf, within } from "../scripts/model-check.mjs";
+import { accuracy, addedOf, addedSince, answerOf, API, ask, bound, checkOf, checks, CHUNK, DIFF, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, textOf, within } from "../scripts/model-check.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -31,8 +30,7 @@ for (const { name, check, cases, measure } of all) {
     `Mend: run node scripts/model-check.mjs --measure ${name} with a key, which writes both`);
 }
 
-// (a check is named among its rule's holders once its measure lets it fail, and not while it advises, since a holder
-// is what fails a pull request where the rule is broken: core-changes/holders.md; its accuracy stands on the evidence page)
+// (a holder fails a pull request where its rule is broken: core-changes/holders.md; the accuracy is the evidence page's)
 const holders = fs.readdirSync(new URL("../scripts/holders/", import.meta.url)).map(f => JSON.parse(fs.readFileSync(new URL(`../scripts/holders/${f}`, import.meta.url), "utf8")));
 for (const { name, check, cases, measure } of all) {
   const entry = holders.find(h => h.rule === check.rule), named = [entry?.holder ?? []].flat().includes("check: scripts/model-check.mjs, in part");
@@ -100,11 +98,11 @@ ok((await answering(async () => new Response("<html>", { status: 502 }))).body =
 // ---- a run within its cap (floor rule 14) ----
 const reply = text => async () => ({ status: 200, body: answer(text) });
 const parts = Array.from({ length: 10 }, (_, i) => ({ lines: [`f:${i}: line`] }));
-const one = guess(request(check, parts[0].lines));
+const one = guess(request(check, parts[0].lines)), most = bound(request(check, parts[0].lines));
 let asks = 0;
-const capped = await within({ ...check, cap: one * 3 }, parts, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}', { usage: {} }) }; } });
-ok(capped.asked.length === 3 && capped.unread === 7 && asks === 3 && capped.used <= one * 3, "a run stops before the request that would pass its cap, held to the guess where an answer gives no count, and says how many it left",
-  JSON.stringify({ asks, unread: capped.unread, used: capped.used, cap: one * 3 }));
+const capped = await within({ ...check, cap: most * 2 + one }, parts, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}', { usage: {} }) }; } });
+ok(capped.unread === 7 && asks === 3 && capped.used === most * 3 && most > one, "a run stops before the request that would pass its cap, one whose answer gives no count held to its bytes and output's limit, and says how many it left",
+  JSON.stringify({ asks, unread: capped.unread, used: capped.used, most }));
 const wide = [{ lines: ["f:1: " + "名".repeat(2000)] }], ascii = guess(request(check, ["f:1: " + "a".repeat(2000)]));
 asks = 0;
 const held = await within({ ...check, cap: ascii + 1000 }, wide, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}') }; } });
@@ -123,10 +121,10 @@ ok(counted.used === 210 && counted.unread === 0, "the tokens an answer counts ar
 // ---- the lines a pull request adds ----
 const diff = ["diff --git a/x.md b/x.md", "--- a/x.md", "+++ b/x.md", "@@ -1,0 +2,2 @@", "+one", "+  ", "@@ -9 +10 @@", "-moved here", "+changed",
   "diff --git a/y.md b/y.md", "--- a/y.md", "+++ b/y.md", "@@ -0,0 +1 @@", "+moved here", "diff --git a/z z.md b/z z.md", "+++ \"b/z z.md\"", "@@ -0,0 +4 @@", "++++ starts with pluses",
-  "diff --git a/gone.md b/gone.md", "+++ /dev/null", "@@ -1 +0,0 @@", "-taken out"].join("\n");
+  "diff --git a/gone.md b/gone.md", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-taken out", "-  "].join("\n");
 const added = addedOf(diff);
 ok(JSON.stringify(added) === JSON.stringify([{ file: "x.md", line: 2, text: "one" }, { file: "x.md", line: 3, text: "  " }, { file: "x.md", line: 10, text: "changed" }, { file: "z z.md", line: 4, text: "+++ starts with pluses" }]),
-  "the added lines are read with their files and lines, a line moved from elsewhere left out, a quoted name read whole", JSON.stringify(added));
+  "the added lines are read with their files and lines, one moved from elsewhere left out but a blank one, a quoted name read whole", JSON.stringify(added));
 const ps = partsOf([...added, { file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
 const asked = ps.filter(p => p.file === "w.md").flatMap(p => p.lines).map(l => l.slice(l.indexOf(": ") + 2)).join("");
 ok(ps.length === 5 && ps[0].lines.length === 2 && JSON.stringify(ps[0].spans) === "[[2,2],[10,10]]" && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK) && asked === "a".repeat(CHUNK * 2) + "b",
@@ -162,9 +160,9 @@ const noKey = await onAdded([entry(measured())], lines, { key: "", asking: async
 ok(!noKey.failed && /did not run: no key is set/u.test(noKey.out.join("\n")), "with no key a check says it did not run, asks nothing and fails nothing");
 const advising = await onAdded([entry()], lines, { key: "k", asking: reply('{"answer":"yes"}') });
 ok(!advising.failed && /advice: a\.md, line 1: the model answers yes$/mu.test(advising.out.join("\n")), "a check that advises reports a yes and fails nothing", advising.out.join("\n"));
-const spread = await onAdded([entry()], [2, 3, 4, 10].map(line => ({ file: "x.md", line, text: "a line" })), { key: "k", asking: reply('{"answer":"yes"}') });
-ok(/advice: x\.md, lines 2 to 4, line 10: the model answers yes$/mu.test(spread.out.join("\n")) && !spread.out.join("\n").includes(check.question),
-  "a yes names its part by the spans of the added lines it holds, not one range over the lines between, and does not print the question again", spread.out.join("\n"));
+const spread = await onAdded([entry()], [[2], [3], [4, " "], [5], [9, ""], [10]].map(([line, text = "x"]) => ({ file: "x.md", line, text })), { key: "k", asking: reply('{"answer":"yes"}') });
+ok(/advice: x\.md, lines 2 to 5, line 10: the model answers yes$/mu.test(spread.out.join("\n")) && !spread.out.join("\n").includes(check.question),
+  "a yes names its part by the spans of the added lines it holds, run on over blank ones added with them, not over the lines between, and does not print the question again", spread.out.join("\n"));
 const binding = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"yes"}') });
 ok(binding.failed && mended(binding.out.join("\n")), "a check whose measure earns it fails on a yes, saying its mend", binding.out.join("\n"));
 const clean = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"no"}') });
