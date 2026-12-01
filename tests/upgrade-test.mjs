@@ -1082,7 +1082,7 @@ function toolHooks(p) {
     ok(r.status === 0, `${p.name}: ${tool}: and the same work with the check passing ends it`, `${r.status} ${r.out}`);
     fs.rmSync(path.join(p.dir, "quick.txt"));
   });
-  git(p.dir, "revert", "-q", "--no-edit", "HEAD");
+  git(p.dir, "revert", "--no-edit", "HEAD");
   git(p.dir, "push", "-q", "origin", "main");
 }
 
