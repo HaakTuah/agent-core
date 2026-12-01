@@ -33,7 +33,7 @@ and by whoever builds a line in more than one pull request, or design-checks one
   or less. Reason: the pieces stood in the core and nothing chained them, so a builder meeting an outline decided alone
   what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
   the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
-  and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a milestone it
+  and the design check run on that pull request, and the description check on the runners (`scripts/pr-outline.mjs`): it fails where the *purpose page* is missing or lacks a part, a milestone it
   lists names no issue, the *progress file* holds the heading of no milestone that page lists or of more than one, or
   a task of the first milestone has no "Done when" lines in their form; the design check's reading, by its brief.
 - **Milestones, named in order.** By default whoever writes the *progress file* (the orchestrator or the design session)

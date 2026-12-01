@@ -4,8 +4,9 @@
 // the first cut into tasks, in the form milestones.mjs reads (the project's own milestones, which the page does not
 // list, are not its to read); and each task under it is an issue whose current text holds its "Done when" lines in the
 // form done-when.mjs reads. It reads the form, not that the page is true to the outline or the milestones well cut:
-// that stays with the design check. The session that plans runs it before its pull request is marked ready, and the
-// design check runs it again; nothing runs it by itself. Each task is read through gh as done-when.mjs reads an item,
+// that stays with the design check. The session that plans runs it before its pull request is marked ready, the
+// design check runs it again, and the description check runs its reading on the runners, of the pull request that adds
+// the first milestone's heading (pr-outline.mjs, beside this file). Each task is read through gh as done-when.mjs reads an item,
 // at most READ of them; one it cannot read is asked nothing, and it says so. It reads only and posts nothing. gh, git
 // and Node's own modules; its own test, outline-test.mjs.
 //

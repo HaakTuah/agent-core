@@ -29,7 +29,9 @@
 // description holds are in the form, and one that closes a feature's issue says what it ran and saw for each line, as
 // done-when.mjs, beside this file, reads them, at most a dozen items read through gh; one it cannot read is asked
 // nothing. And, of one opened since the copy on its base held PLAN_SINCE, the milestones of the *progress file*
-// (tasks/planning.md; #322), as milestones.mjs, beside this file, reads them, where the manifest takes that module.
+// (tasks/planning.md; #322), as milestones.mjs, beside this file, reads them, where the manifest takes that module;
+// and, of one opened since the copy on its base held OUTLINE_SINCE that adds the first milestone's heading, the form of
+// a queue planned from an outline, as outline.mjs reads it (pr-outline.mjs; #325; #1551, point 1).
 // It asks in the same way, of a pull request opened since the copy on its base held COST_SINCE, the line the cost script
 // prints (session-cost.mjs, beside this file), or in its place the mark NO_COST, so that a line left out by the rule can
 // be told from one forgotten ("An exemption leaves a mark" in roles/shared/work-flow.md; #302). And where the part
@@ -55,7 +57,7 @@
 // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
-// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
+// pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
 // the run that asks them.
 // Reads only: the description comes in PR_BODY, never on the command line; gh, git and Node's own modules. Run by the
 // description workflow (.github/workflows/pr-description.yml).
@@ -71,6 +73,7 @@ import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
 import { bugCheck } from "./pr-bugs.mjs";
+import { outlineCheck } from "./pr-outline.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
 import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
@@ -133,6 +136,10 @@ export const planAsked = (created, then) => String(created) >= PLAN_SINCE && Boo
 // the same way.
 export const BUGS_SINCE = "2026-11-30T00:00:00Z";
 export const bugsAsked = (created, then) => String(created) >= BUGS_SINCE && Boolean(then?.includes("export const BUGS_SINCE"));
+// The day from which the form of a queue planned from an outline is asked of the pull request that adds the first
+// milestone's heading (pr-outline.mjs; #1551, point 1), in the same way.
+export const OUTLINE_SINCE = "2026-12-01T00:00:00Z";
+export const outlineAsked = (created, then) => String(created) >= OUTLINE_SINCE && Boolean(then?.includes("export const OUTLINE_SINCE"));
 
 // The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
@@ -195,9 +202,9 @@ if (guard(import.meta.url)) {
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
-    const bugs = bugsAsked(created, then);
-    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs ? queueAt(process.cwd(), at) : null;
-    // (one read of each item for both checks, so that a run reads a dozen at most between them)
+    const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then);
+    const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined ? queueAt(process.cwd(), at) : null;
+    // (one read of each item for every check, so that none is read twice; outline.mjs reads at most its READ tasks)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
     if (queue && !doneAsked(created, then)) console.log(`ok   how done will be judged is not asked here: ${why}`);
@@ -216,6 +223,13 @@ if (guard(import.meta.url)) {
       if (plan.mends.length) mends.push(...plan.mends);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
+    const outline = outlineCheck({ asked: outlined, why, queue, at, read, dir: process.cwd() });
+    if (outline.line) console.log(`ok   ${outline.line}`);
+    else {
+      for (const note of outline.notes) console.log(`ok   ${note}`);
+      if (outline.mends.length) mends.push(...outline.mends);
+      else console.log("ok   the queue planned from an outline: the purpose page, the first milestone and its tasks are in their form");
+    }
     const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
     if (bug.line) console.log(`ok   ${bug.line}`);
     else {
