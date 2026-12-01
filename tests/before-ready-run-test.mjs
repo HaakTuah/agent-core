@@ -1,0 +1,122 @@
+// Tests of the script that runs the checks a builder runs before ready (before-ready.mjs; #1413, point 6), on scratch
+// repositories in the core's form, on the merge it makes. Git and Node's own modules.
+//
+//   node tests/before-ready-run-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { copied } from "../scripts/core-path-scratch.mjs";
+import { mendOf, mended } from "../scripts/mend.mjs";
+import { projectOf } from "../scripts/scratch-core.mjs";
+import { ok, done, script, tmp, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
+
+const core = repo("core");
+write(core, ".github/workflows/own-description.yml", `name: own-description
+jobs:
+  own-description:
+    steps:
+      - uses: actions/checkout@v0
+      - name: The description has its parts
+        env:
+          PR_BODY: \${{ github.event.pull_request.body }}
+          DRAFT: \${{ github.event.pull_request.draft }}
+        run: |
+          git rev-parse -q --verify HEAD^2 > /dev/null || { echo "FAIL not on a merge. Mend: make one"; exit 1; }
+          if printf '%s' "$PR_BODY" | grep -q '^## What the owner can try'; then echo "ok   the parts (draft: $DRAFT)"; else echo 'FAIL the description has no heading "What the owner can try". Mend: add it'; exit 1; fi
+`);
+write(core, ".github/workflows/size.yml", `name: size
+jobs:
+  size:
+    steps:
+      - name: The pull request's comments
+        env:
+          NUMBER: \${{ github.event.pull_request.number }}
+        run: mkdir -p "$RUNNER_TEMP/raise"
+      - name: A file past the split mark
+        if: \${{ github.event_name == 'pull_request' }}
+        env:
+          SIZES_BASE: HEAD^1
+        run: test -f head.md && echo "ok   the sizes, against $SIZES_BASE"
+`);
+write(core, "base.md", "the base\n");
+git(core, "add", "-A"); git(core, "commit", "-q", "-m", "base");
+git(core, "checkout", "-q", "-b", "change"); write(core, "head.md", "the change\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "change");
+
+let r = run(core, description("Built so.\n"), "--base", "main");
+ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out) && /FAIL 1 of the checks the host runs before ready failed: own-description\.yml: The description has its parts\./u.test(r.out) && mended(r.out),
+  "a description that lacks a part fails before ready, on the merge the host checks, each failure with its mend", r.out);
+ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && /== size\.yml: The pull request's comments\nnote read on the host alone/u.test(r.out), "  the steps that pass run too, and the one that reads the pull request's comments is left to the host", r.out);
+r = run(core, description("Built so.\n\n## What the owner can try\nNone.\n"), "--base", "main");
+ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && /ok {3}the description and size checks pass on the merge/u.test(r.out), "the description mended, it passes, read as a ready pull request's", r.out);
+ok(trees(core) === 1 && git(core, "branch", "--show-current").trim() === "change" && git(core, "status", "--porcelain").trim() === "", "  and it leaves no worktree, the branch and its files as they were");
+fs.appendFileSync(path.join(core, "head.md"), "not committed\n");
+ok(/note what is not committed is not read/u.test(run(core, description("## What the owner can try\nNone.\n"), "--base", "main").out), "what is not committed is said, never read");
+git(core, "checkout", "-q", "--", "head.md");
+// a repository that tracks both the core's own script and a manifest with a "Core:" line fails, naming both and the mend (#1843)
+{
+  const both = repo("both");
+  write(both, "scripts/core-path.mjs", "export {};\n"); write(both, "core-manifest.md", copied());
+  git(both, "add", "-A"); git(both, "commit", "-q", "-m", "base"); git(both, "checkout", "-q", "-b", "change"); write(both, "head.md", "x\n"); git(both, "add", "-A"); git(both, "commit", "-q", "-m", "change");
+  const x = run(both, description("## What the owner can try\nNone.\n"), "--base", "main");
+  ok(x.status === 1 && /FAIL this repository tracks scripts\/core-path\.mjs.*core-manifest\.md.*Mend: /u.test(x.out), "a repository that tracks the core's own script and a manifest with a Core: line fails before ready, naming both and the mend", x.out);
+}
+// the host's read of the base (#1707): the step is given the repository from origin's address, and where gh cannot answer
+// for it, the line checks that read it are said not run, never passed in silence
+git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
+const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
+const body = description("## What the owner can try\nNone.\n");
+// (its stand-ins for gh are shell scripts, which Windows does not run by their name: the runner's own gh answers there,
+// and cannot read the invented repository)
+if (process.platform === "win32") console.log("skip where gh answers or cannot: its stand-ins for gh are shell scripts");
+else {
+  let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
+  ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
+  out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
+  ok(!/gh could not read the repository/u.test(out), "where gh answers, nothing is said of them", out);
+}
+// (a base the branch cannot merge into)
+git(core, "checkout", "-q", "main"); write(core, "head.md", "another\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "a conflict"); git(core, "checkout", "-q", "change");
+r = run(core, description("## What the owner can try\nNone.\n"), "--base", "main");
+ok(r.status === 1 && /FAIL the branch does not merge into main without a conflict/u.test(r.out) && mended(r.out) && trees(core) === 1, "a branch that does not merge into its base fails, saying to bring it up to date, and leaves no worktree", r.out);
+// (a step that asks a value the script does not know)
+const odd = repo("odd");
+write(odd, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(odd, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+git(odd, "add", "-A"); git(odd, "commit", "-q", "-m", "base");
+r = run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /holds \$\{\{ github\.event\.pull_request\.title \}\}, which this script does not know the value of/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know fails, saying to add it", r.out);
+// (the same, where the merge holds its own copy of the script, which is not the one run: the branch is behind its base, #1890)
+const behindBase = repo("behind");
+write(behindBase, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(behindBase, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+write(behindBase, "scripts/before-ready.mjs", "// the base's, newer than the one run\n");
+git(behindBase, "add", "-A"); git(behindBase, "commit", "-q", "-m", "base");
+r = run(behindBase, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && /up to date with the base, a merge made here is enough.*if it fails the same: add it to EXPRESSIONS/u.test(r.out) && mended(r.out) && mendOf(r.out.split("\n").find(l => l.startsWith("FAIL the step")))?.startsWith("bring the branch up to date"),"a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
+ok(!/up to date with the base, a merge made here is enough/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
+const sameCopy = repo("same-copy");
+write(sameCopy, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(sameCopy, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+fs.mkdirSync(path.join(sameCopy, "scripts")); fs.copyFileSync(script, path.join(sameCopy, "scripts", "before-ready.mjs"));
+git(sameCopy, "add", "-A"); git(sameCopy, "commit", "-q", "-m", "base");
+r = run(sameCopy, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && !/before adding it/u.test(r.out), "  and one where the merge's copy is the very one run does not either, the script being the merge's own", r.out);
+ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
+  "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
+
+// the core's own repository holds a core-manifest.md at its root, as a project does (#1821, of #1475): what tells it from a
+// project is the script it alone tracks at its root (core-path.mjs's coreItself), so its jobs' steps run and no copy's checks.mjs is looked for
+const manifested = repo("manifested");
+for (const f of [".github/workflows/own-description.yml", ".github/workflows/size.yml"]) write(manifested, f, fs.readFileSync(path.join(core, f), "utf8"));
+write(manifested, "scripts/core-path.mjs", "export {};\n"); write(manifested, "core-manifest.md", "# Core manifest\n"); write(manifested, "base.md", "the base\n");
+git(manifested, "add", "-A"); git(manifested, "commit", "-q", "-m", "base");
+git(manifested, "checkout", "-q", "-b", "change"); write(manifested, "head.md", "the change\n"); git(manifested, "add", "-A"); git(manifested, "commit", "-q", "-m", "change");
+r = run(manifested, description("Built so.\n\n## What the owner can try\nNone.\n"), "--base", "main");
+ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && !/checks\.mjs/u.test(r.out) && trees(manifested) === 1,
+  "the core's own repository with a manifest at its root runs its own jobs' steps, as the core without one does, and looks for no copy's checks.mjs", r.out);
+r = run(manifested, description("Built so.\n"), "--base", "main");
+ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out), "  and fails a description that lacks a part, as the host would", r.out);
+
+// no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
+if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
+done("the checks before ready run on the core's form");
