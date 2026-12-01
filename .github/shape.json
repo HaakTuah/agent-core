@@ -15,6 +15,7 @@
     "suites-kit-core-licences": { "linux": 240 },
     "suites": { "linux": 240 },
     "suites-rest-steps": { "linux": 240 },
+    "suites-steps-fresh": { "linux": 450 },
     "suites-rest-writes": { "linux": 240 },
     "suites-rest-two-three": { "linux": 450 },
     "suites-sync-converge-hostile": { "linux": 600 },
