@@ -10,7 +10,8 @@
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
 mode=$1
 # (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
-# the repository holds is run: neither its packages' install nor its reading script, below; #1116, point 2)
+# the repository holds is run: neither its packages' install nor its reading script, below, and the quick check is named
+# by its slot alone, not by the command main's manifest gives; #1116, point 2)
 plugin=; [ "${2:-}" = --plugin ] && plugin=1
 input=$(cat 2>/dev/null || true)
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
@@ -96,9 +97,11 @@ fi
 # project's code would run it outside a box the owner set up for it (floor rule 18) and past the hook's time; the
 # command as main's manifest gives it in its row *quick check*, the row's second cell (a pipe escaped there, \|, read
 # as one), kept to printable ASCII (no control, bidirectional or line-separating character of any encoding), or else
-# the slot named with its default.
+# the slot named with its default; under --plugin, the slot alone, so the plugin passes on no command a repository
+# names.
 if [ "$mode" = start ]; then
-  quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
+  quick=
+  [ -z "$plugin" ] && quick=$(printf '%s\n' "$manifest" | sed -n -E 's#^\|[[:space:]]*\*quick check\*[[:space:]]*\|[[:space:]]*(([^|\\]|\\.)*)\|.*$#\1#p' | head -n 1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\\\|/|/g' | LC_ALL=C tr -cd '\040-\176' | cut -c1-300)
   [ -n "$quick" ] || quick="the *quick check* its AGENTS.md names, or else its *other builders' checks*, by default its own tests"
   echo "Before your first change, run the quick check ($quick): a failure there is a bug of its own, filed, and the task goes on with what does not hang on it (the core's roles/shared/work-flow.md, \"Sessions\")."
 fi

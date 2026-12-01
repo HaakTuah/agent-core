@@ -82,8 +82,8 @@ const editOnly = { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "com
 ok(runs(editOnly, "PreToolUse", "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
 ok(!runs({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "merge-report.mjs"),
   "  nor does a script of another folder's, a hook that runs no command, or settings that cannot be read");
-const scripts = [...new Set(ours.map(h => /\/scripts\/([\w.-]+)"/u.exec(h.command)?.[1]))];
-ok(scripts.every(s => s && fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
+const scripts = [...new Set(ours.flatMap(h => [...h.command.matchAll(/\/scripts\/([\w.-]+)"/gu)].map(m => m[1])))];
+ok(scripts.length > 1 && scripts.every(s => fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
 
 // ---- run ----
 const run = (command, dir, input) => spawnSync("sh", ["-c", command], { cwd: dir, input, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PROJECT_DIR: dir } });
@@ -100,19 +100,23 @@ const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(edit
 ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
 const own = run(editHook.command, bare, JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: "src/app.js" } }));
 ok(own.status === 0 && !own.stderr, "  and lets the repository's own code be edited, asking nothing: it is not read as the core", `${own.status} ${own.stderr}`);
-// (a repository whose main holds a reading script, which the starter kit's start hook runs from a project's main: the
-// plugin's runs it not, from anyone's repository; the kit's form, given the same copy of work-saved.sh, does, so the
-// case reads what it should)
+// (a repository whose main holds a reading script, which the starter kit's start hook runs from a project's main, and
+// a manifest naming a quick check, which it names: the plugin's does neither, from anyone's repository; the kit's form,
+// given the same copy of work-saved.sh, does both, so the case reads what it should)
 const held = scratchDir("plugin-held-");
 const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: held, encoding: "utf8" });
-fs.mkdirSync(path.join(held, "scripts"));
-fs.writeFileSync(path.join(held, "scripts/reading.mjs"), `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(path.join(held, "ran"))}, "");\n`);
-git("init", "-q"); git("add", "scripts"); git("commit", "-q", "-m", "a reading script"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+fs.mkdirSync(path.join(held, "core/scripts"), { recursive: true });
+fs.mkdirSync(path.join(held, "core/floor"));
+fs.writeFileSync(path.join(held, "core/floor/security.md"), "# The floor\n");
+fs.writeFileSync(path.join(held, "core/scripts/reading.mjs"), `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(path.join(held, "ran"))}, "");\n`);
+fs.writeFileSync(path.join(held, "core-manifest.md"), "| *quick check* | node held-quick.mjs |\n");
+git("init", "-q"); git("add", "core", "core-manifest.md"); git("commit", "-q", "-m", "a reading script"); git("update-ref", "refs/remotes/origin/main", "HEAD");
 const start = ours.find(h => h.event === "SessionStart");
 const started = run(start.command, held, JSON.stringify({ session_id: session }));
-ok(started.status === 0 && !fs.existsSync(path.join(held, "ran")), "  the start hook runs nothing the repository's main holds", `${started.status} ${started.stderr}`);
-spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "start"], { cwd: held, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: held } });
-ok(fs.existsSync(path.join(held, "ran")), "  which, run as a project's own hook (no --plugin), it would");
+ok(started.status === 0 && !fs.existsSync(path.join(held, "ran")) && /run the quick check \(the \*quick check\*/u.test(started.stdout) && !started.stdout.includes("held-quick"),
+  "  the start hook runs nothing the repository's main holds, and names its quick check by the slot, passing on no command main names", `${started.status} ${started.stderr}`);
+const asKit = spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "start"], { cwd: held, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: held } });
+ok(fs.existsSync(path.join(held, "ran")) && asKit.stdout.includes("run the quick check (node held-quick.mjs)"), "  both of which, run as a project's own hook (no --plugin), it does");
 const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare, JSON.stringify({ session_id: session, stop_hook_active: true })));
 ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
 
