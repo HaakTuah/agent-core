@@ -75,7 +75,7 @@
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { spawnSync } from "node:child_process";
-import { logged, loggedAlone, opener } from "./guards.mjs";
+import { logged, loggedAlone, opener, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
@@ -90,7 +90,7 @@ import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
-import { own as ownMend } from "./own-mend.mjs";
+import { own as ownMend, ownParts } from "./own-mend.mjs";
 guardProcess();
 // (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
 const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
@@ -108,7 +108,8 @@ function timed(name, rest, usage) {
   if (rest[0] === "--since" && /^\d+$/u.test(rest[1] ?? "") && rest.length === 2) return { took: Date.now() / 1000 - Number(rest[1]), status: 0 };
   if (rest[0] !== "--" || rest.length < 2) refuse("--suite takes a name, then -- and the suite's command, or --since and the second its run started at", usage);
   const start = process.hrtime.bigint();
-  const r = spawnSync(rest[1], rest.slice(2), { stdio: "inherit" });
+  // (a project's suite, code the core did not write, so it is given no mark: own-mend.mjs)
+  const r = spawnSync(rest[1], rest.slice(2), { env: withoutMark(), stdio: "inherit" });
   if (r.error) refuse(`the suite ${name} could not be started (${rest[1]})`, "name a command that runs here, with no shell, after the --");
   return { took: Number(process.hrtime.bigint() - start) / 1e9, status: r.status ?? 1 };
 }
@@ -222,7 +223,7 @@ function check(config, at, self, found, base, named) {
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
   // (why, with its mend, as packages.mjs words it: the registry not answering, or what the copy's installer said where it
   // ran for this check and did not install the parser's packages; #719, #1093, point 1)
-  const [why, mend] = notInstalled("web-tree-sitter").split(". Mend: ");
+  const { what: why, mend } = ownParts(notInstalled("web-tree-sitter"));
   if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
   if (!base) console.log("note no base to compare with (set SHAPE_BASE to the branch the work started from), so the baseline was not checked for what joined it, and what the config newly reads is not told from what is new");
   for (const line of v.fail.flat()) console.error(logged(line));

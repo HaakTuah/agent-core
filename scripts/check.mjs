@@ -51,7 +51,7 @@ import { asLog } from "./printer.mjs";
 import { evaluate, lookOnlyOnPath, runWorkflow, withAbsolutePath } from "./workflow-run.mjs";
 import { SAFE, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { own as ownMend } from "./own-mend.mjs";
+import { own as ownMend, ownParts } from "./own-mend.mjs";
 guardProcess();
 
 // The core's workflows a project calls that only the host can run, each with why: check-test.mjs holds that every
@@ -119,7 +119,7 @@ function main() {
   lookOnlyOnPath();
   const o = options();
   // (a clone of the core installs none itself, as a copy does: #1245, point 6)
-  if (!installed("yaml")) { const [what, mend] = notInstalled("yaml").split(". Mend: "); fail(`no workflow can be read here: ${what}.`, mend); }
+  if (!installed("yaml")) { const { what, mend } = ownParts(notInstalled("yaml")); fail(`no workflow can be read here: ${what}.`, mend ?? "run this again; if it fails again, file it as a fault"); }
   const p = { ...project(o), own: o.own, ownRepository: o.ownRepository, verdicts: o.verdicts === null ? null : path.resolve(o.verdicts) };
   if (p.verdicts !== null) outside(p, o.verdicts);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "core-check-"));
@@ -220,7 +220,7 @@ function project({ base: baseArg, title, description, branch }) {
   const manifest = show(head, "core-manifest.md");
   if (manifest === null) fail("core-manifest.md is not in the commit checked out.", "run it from the root of a project that takes the core, at a commit that holds its manifest.");
   const pin = pinAt(manifest, root, head, show);
-  if (pin.wrong) { const [what, mend] = pin.wrong.split(" Mend: "); fail(what, mend ?? "write the manifest's \"Core:\" line as the sync writes it."); }
+  if (pin.wrong) { const { what, mend } = ownParts(pin.wrong); fail(`${what}.`, mend ?? "write the manifest's \"Core:\" line as the sync writes it."); }
   let base = "";
   if (baseArg !== null) {
     try { base = git(root, "rev-parse", "--verify", `${baseArg}^{commit}`); } catch { fail(`--base ${baseArg} is no commit of this repository.`, "give the commit the change merges into, such as origin/main after a fetch."); }

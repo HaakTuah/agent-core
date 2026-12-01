@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
-import { fields, markOf, own, ownMendOf } from "./own-mend.mjs";
+import { fields, isFile, markOf, own, ownMendOf } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -33,7 +33,12 @@ const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
 // a mend of at least two words, so that "Mend: " alone, or one word, is none
 const SAID = /^\S+\s+\S/u;
 
-/** The mend a line says. Under the printer (a mark given: own-mend.mjs), the check's own field alone: the last mend the
+/** A check's own mend as it stands as a field, or null: none where it holds a marker of its own (guards.mjs, markers),
+ *  which only a value the check put in after its "Mend: " can bring, since then the check's own words cannot be told
+ *  from a project's text, as a line with no mark that holds two markers gives none. The printer and mendOf read the
+ *  field through it alone. */
+export const asField = mend => (mend === null || mend === undefined || markers(mend).length ? null : mend);
+/** The mend a line says. Under the printer (a mark given: own-mend.mjs), the check's own field alone (asField): the last mend the
  *  line holds between two marks, or else the mend the tag `own` recorded that the line ends with; null where it holds
  *  neither, whatever its words say. With no mark (a test, a run by hand), read from its words: the words after its
  *  marker, where the line holds that one marker and nothing else that reads as one (guards.mjs, markers: "mend:" in any
@@ -41,7 +46,7 @@ const SAID = /^\S+\s+\S/u;
  *  more than one, since then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
   const text = String(line ?? ""), mark = markOf();
-  if (mark) return fields(text, mark).mends.at(-1) ?? ownMendOf(text);
+  if (mark) return asField(fields(text, mark).mends.at(-1) ?? ownMendOf(text));
   const found = markers(text);
   return found.length === 1 && text.startsWith(MEND, found[0][0]) ? text.slice(found[0][0] + MEND.length) : null;
 }
@@ -148,8 +153,9 @@ export function guard(url) {
   // (with no printer above it, each line it prints, to its output or its errors, as defused() writes it, so a failure
   // that shows a project's text holding a mend's marker gives the check's own mend or one of its own, never the planted
   // one; under the printer the mend is the check's own field, marked as own-mend.mjs writes it, and the printer defuses
-  // the words)
-  if (!markOf()) for (const stream of [process.stdout, process.stderr]) {
+  // the words, save on a stream that is a file, which the printer never reads, so it is defused here)
+  for (const stream of [process.stdout, process.stderr]) {
+    if (markOf() && !isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
     stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
       ? String(chunk).split("\n").map(l => defused(l, script)).join("\n") : chunk, ...rest);

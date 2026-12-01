@@ -30,6 +30,7 @@ import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { withoutMark } from "./guards.mjs";
 guardProcess();
 
 // The jobs the host runs on the core's own pull requests that this reads: own-description.yml's and size.yml's.
@@ -112,7 +113,8 @@ function checks({ tree, scratch, project, body, env }) {
   const failed = [];
   const run = (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
-    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...env, ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
+    // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)
+    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
   };
   if (project) {
     const text = path.join(scratch, "description.md");

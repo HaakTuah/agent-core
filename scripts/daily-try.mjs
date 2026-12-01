@@ -35,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { readCore, manifestText } from "./core-path.mjs";
-import { opener, parseBounded } from "./guards.mjs";
+import { opener, parseBounded, withoutMark } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
 import { LEGS_MAX, LINE, OWNER, SECRET, SHA, file, gather, legLines, legOf } from "./daily-try-file.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
@@ -134,7 +134,8 @@ export function cloneLeg(leg, into, { signedIn, token, expected, gh = ghApi, url
 // The environment the project's own code runs with: no sign-in of any kind, and none of the files through which a step
 // of GitHub's writes its outputs, its summary or a later step's environment.
 export const BARE = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL|^PROJECTS_READ$|^GH_|^PERSONAL_TERMS$|^GIT_CONFIG|^ACTIONS_|^GITHUB_(OUTPUT|ENV|PATH|STATE|STEP_SUMMARY)$/u;
-const bare = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !BARE.test(k)));
+// (and no printer's mark, since the project's code is none the core wrote: own-mend.mjs)
+const bare = () => Object.fromEntries(Object.entries(withoutMark()).filter(([k]) => !BARE.test(k)));
 
 // A command in `cwd`, its output to the file `log` alone; whether it exited 0.
 export function runLogged(cmd, args, cwd, log, env = bare()) {

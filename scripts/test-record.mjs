@@ -28,13 +28,13 @@ import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { median } from "./wait.mjs";
 import { loggedAlone, parseBounded } from "./guards.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 
 class Refused extends Error {}
 const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 // What shape.mjs reads for it (the config: held inside the project, through no link, and in its form), its refusal
 // taken as this script's own, its mend kept.
-const asOwn = read => { try { return read(); } catch (e) { const [what, mend] = String(e?.message).split(". Mend: "); if (mend === undefined) throw e; return refuse(what, mend); } };
+const asOwn = read => { try { return read(); } catch (e) { const { what, mend } = ownParts(e?.message); if (mend === null) throw e; return refuse(what, mend); } };
 export const COUNT = 30;
 
 // ---- the runs ----

@@ -6,9 +6,10 @@
 // its program a mark of its own each run (MARK, printer.mjs), each line the program writes to its output or its errors,
 // where the printer reads them (no file it hands the program as its own), that ends with a mend so recorded has that mend written between two marks ("<mark>Mend: <the mend><mark>"), and the
 // printer takes it apart: in a step's log the line shows "Mend: " as written, and the mend stands apart, as a field
-// (printer.mjs, "Mend" annotations and the file CORE_MENDS names). A project's text the line shows, whatever it holds,
-// is never between the marks, since no text holds a mark it was not told and no value put into a template is the tag's
-// own words. A failure that holds no mend so marked has no mend a session acts on: it finds the failure by its words in
+// (printer.mjs, "Mend" annotations and the file CORE_MENDS names). A project's text the line shows before the check's
+// own "Mend: ", whatever it holds, is never between the marks, since no text holds a mark it was not told and no value
+// put into a template is the tag's own words; a value the check put after it is, and a field that holds a marker of
+// its own is none (mend.mjs, asField), so no such value says a mend. A failure that holds no mend so marked has no mend a session acts on: it finds the failure by its words in
 // the check's script. Where no printer gave a mark (a test, a run by hand), nothing is marked and every line is
 // written as it stands. Node's own modules alone, so any script imports it with no cycle.
 //
@@ -53,12 +54,24 @@ export function ownMendOf(text) {
   return null;
 }
 
+/** A caught message the tag wrote, taken apart where a caller passes its mend on as its own: `what`, its words before
+ *  the check's own mend (ownMendOf), the "." or " " before that mend's "Mend: " left off, and `mend`, that mend; where
+ *  it ends with none, the whole text and null. Never a split of the words at a "Mend: ", which a value they show may
+ *  hold. */
+export function ownParts(text) {
+  const said = String(text ?? ""), mend = ownMendOf(said);
+  return mend === null ? { what: said, mend } : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
+}
+
 /** A line as this process writes it under the printer: where it ends with a mend the tag recorded, that mend between
  *  two of the process's marks; any other line, or any line where there is no mark, as it stands. */
 export function marked(line, mark = markOf()) {
-  if (!mark || line.includes(mark)) return line;
-  const end = line.endsWith("\r") ? "\r" : "", text = line.slice(0, line.length - end.length), mend = ownMendOf(text);
-  return mend === null ? line : `${text.slice(0, text.length - mend.length - WORD.length)}${mark}${WORD}${mend}${mark}${end}`;
+  if (!mark) return line;
+  // (the mark and the workflow command a line opens with, as opener() of guards.mjs writes them, stay before it)
+  const head = line.startsWith(mark) ? mark + (/^::[a-z-]+::/u.exec(line.slice(mark.length))?.[0] ?? "") : "";
+  const end = line.endsWith("\r") ? "\r" : "", text = line.slice(head.length, line.length - end.length);
+  const mend = text.includes(mark) ? null : ownMendOf(text);
+  return mend === null ? line : `${head}${text.slice(0, text.length - mend.length - WORD.length)}${mark}${WORD}${mend}${mark}${end}`;
 }
 
 /** Each mend a line holds between two of `mark`, in order, and the line with those marks taken off. */
@@ -79,7 +92,8 @@ export function fields(line, mark) {
 // Under the printer, each line this process writes to its output or its errors goes as marked() writes it, save to a
 // stream that is a file: the printer hands a file to its program as the program's own and reads nothing written there,
 // so no mark is taken off it, and the line goes as written.
-const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
+/** Whether the stream `fd` names is a regular file (a step's "> file", $GITHUB_ENV), which the printer never reads. */
+export const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
 const mark = markOf();
 if (mark) {
   for (const stream of [process.stdout, process.stderr]) {

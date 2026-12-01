@@ -26,12 +26,11 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MARK, asText, logged, markOf, withoutMark } from "./guards.mjs";
-import { defused } from "./mend.mjs";
-import { fields } from "./own-mend.mjs";
+import { asField, defused } from "./mend.mjs";
+import { fields, isFile, own as ownMend } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
-import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (the openers the core's scripts write on purpose, each with no parameters: size.mjs, install.mjs and others
@@ -42,15 +41,16 @@ const OWN = /^::(?:error|warning|notice|add-mask)::/u;
  *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text;
  *  a failure's line with more than one mend's marker as defused() writes it. A check's own mend, between two of `mark`
  *  (own-mend.mjs), is passed on between two of `out`, where there is one (a printer below another), and else shown as
- *  "Mend: " and the mend, which is given to `field`, so it stands apart from the words. By default the mark is this
+ *  "Mend: " and the mend, which is given to `field` where it stands as one (mend.mjs, asField), so it stands apart from the words. By default the mark is this
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
 export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) => {
-  const rest = mark && line.startsWith(mark) ? line.slice(mark.length) : line;
+  // (a line that is a check's own mend alone opens with the mark that opens its field, which stays for fields() below)
+  const rest = mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `) ? line.slice(mark.length) : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
   const said = own === undefined ? rest : rest.slice(own.length);
   let text;
   if (out) text = defused(mark ? said.split(mark).join(out) : said);
-  else { const taken = fields(said, mark); text = defused(taken.text); if (taken.mends.length) field(taken.mends.at(-1), text); }
+  else { const taken = fields(said, mark), mend = asField(taken.mends.at(-1)); text = defused(taken.text); if (mend !== null) field(mend, text); }
   return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
@@ -98,8 +98,6 @@ function lines(from, to, mark, out) {
   });
   from.on("end", () => { if (held) to.write(log(held)); });
 }
-
-const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
 
 function main(argv) {
   const flags = new Set();
