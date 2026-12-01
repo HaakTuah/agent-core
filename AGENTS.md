@@ -54,7 +54,8 @@ the archive is `archive/instructions.md`, the items behind each rule listed in `
 `releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
 passed (#733); *one at a time*: the queue's lines
 that change the same file, and all that add to what a role reads at its start, whose caps they share; the
-*design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
+*design-checked PRs*: those that add or change a rule of the floor or the modules, and each of a line built in several
+(#1111, point 3); the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the caps of
 `scripts/size.mjs`, one for each role, and its own mark for `QUEUE.md`, and the split mark, 20 KB, with its `"past"`
@@ -169,6 +170,13 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
+- **Every merge leaves `main` releasable** (#1111, point 3). By default a change lands on `main` whole in one pull
+  request or in steps that each work by themselves (the new way added, then used, then the old taken out), so any green
+  commit of `main` can be released. The one condition that changes it: a step that cannot work alone waits on a branch,
+  as #692's change to what sessions read does. The trigger is a line built in more than one pull request, whose design
+  check reads each step for it. It does not mean a large change in one pull request, nor that a project's `main` must
+  be so. Reason: a release is cut from any commit its trial tried (#1413, points 3 and 4), and no project should take
+  half a rewrite. Held by the design check's reading alone.
 - **Every PR gets Codex's code and security reviews,** save one `queue-only.mjs` or `pure-revert.mjs`
   proves (floor rule 8; `tasks/reviews.md`, point 3).
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
