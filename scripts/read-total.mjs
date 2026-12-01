@@ -93,17 +93,18 @@ export function tree(rev = null, root = ROOT) {
   return { read, list, size };
 }
 
-// The last `n` pull requests merged into `rev`'s history, each as its merge commit and the paths it changed. A pull
-// request is a commit of the first-parent line that is a merge, or a squash: one parent, its subject ending (#N), as
-// core-cost.mjs's pullOf knows it (#1927; #1928): the two should share one helper once both stand.
+// The last `n` pull requests merged into `rev`'s history, each as the commit that merged it (a merge commit or a squash
+// commit) and the paths it changed. A pull request is a commit of the first-parent line that is a merge, or a squash:
+// one parent, its subject ending (#N), as core-cost.mjs's pullOf knows it (#1927; #1928); the copies of this rule are
+// to become one (#1931).
 export function tasks(rev = "HEAD", n = TASKS, root = ROOT) {
-  let merges = [];
+  let pulls = [];
   try {
-    merges = git(["log", "--first-parent", "--format=%H%x09%P%x09%s", rev], "utf8", root).split("\n").filter(Boolean)
+    pulls = git(["log", "--first-parent", "--format=%H%x09%P%x09%s", rev], "utf8", root).split("\n").filter(Boolean)
       .map(l => { const [sha, parents, ...subject] = l.split("\t"); return { sha, parents: parents.split(" ").filter(Boolean).length, subject: subject.join("\t") }; })
       .filter(c => c.parents > 1 || (c.parents === 1 && /\(#\d+\)$/.test(c.subject))).slice(0, n).map(c => c.sha);
   } catch { /* (no history: no task) */ }
-  return merges.map(m => ({ id: m.slice(0, 7), paths: git(["diff", "--name-only", "-z", "--no-renames", `${m}^1`, m], "utf8", root).split("\0").filter(Boolean) }));
+  return pulls.map(m => ({ id: m.slice(0, 7), paths: git(["diff", "--name-only", "-z", "--no-renames", `${m}^1`, m], "utf8", root).split("\0").filter(Boolean) }));
 }
 
 // What a reading costs on a tree: the files it opens, their bytes, and the cost, bytes and opens weighed together.

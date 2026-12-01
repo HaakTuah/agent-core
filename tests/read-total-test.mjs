@@ -108,7 +108,7 @@ ok(own.every(t => /^[0-9a-f]{7}$/.test(t.id) && Array.isArray(t.paths)), "the co
 // merge commit is, and the last `n` are of both kinds, not the last `n` commits; #1928)
 {
   const dir = scratchDir("read-total-squash-");
-  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const commit = (subject, name) => { fs.writeFileSync(path.join(dir, name), "x\n"); run("add", "-A"); run("commit", "-q", "-m", subject); return run("rev-parse", "HEAD").trim(); };
   try {
     run("init", "-q", "-b", "main");
@@ -127,7 +127,7 @@ ok(own.every(t => /^[0-9a-f]{7}$/.test(t.id) && Array.isArray(t.paths)), "the co
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 const script = fileURLToPath(new URL("../scripts/read-total.mjs", import.meta.url));
-const line =spawnSync(process.execPath, [script, "--line"], { encoding: "utf8" });
+const line = spawnSync(process.execPath, [script, "--line"], { encoding: "utf8" });
 ok(line.status === 0 && /^The total read: [\d.]+ KB, over each role's start, each kind of task and the last \d+ merged pull requests/.test(line.stdout), "the state report's line is printed", line.stdout + line.stderr);
 const same = spawnSync(process.execPath, [script, "--compare", "HEAD"], { encoding: "utf8" });
 ok(same.status === 0 && /no cut or join/.test(same.stdout), "against its own head, nothing is cut", same.stdout + same.stderr);
