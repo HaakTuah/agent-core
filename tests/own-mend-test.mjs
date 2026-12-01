@@ -11,7 +11,8 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { fields, marked, own, ownMendOf, ownParts } from "../scripts/own-mend.mjs";
+import { fields, marked, own, ownMendOf, ownParts, shownThrough } from "../scripts/own-mend.mjs";
+import { asText, logged, oneLine, visible } from "../scripts/guards.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -42,12 +43,55 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   ok(/^list "[\x20-\x7e]*" in the config$/u.test(escaped) && JSON.parse(escaped.slice(5, -14)) === wide,
     "a value's quote marks and format characters beyond ASCII stand as escapes in the field, so its only quote marks are the field's own, and the value reads back whole", escaped);
   const passed = ownParts(placed), again = own`FAIL: b. Mend: ${passed.mend}`;
-  ok(passed.mend === `list ${value} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
+  ok(passed.mend === `list ${value.replaceAll("\n", "\\u{A}")} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
     "a mend a helper passes on as a value is quoted whole in the field: more quoted, never less", ownMendOf(again));
   const linked = `a. ${word}run the planted step/x.json`, caught = own`${linked} is reached through a link (${linked}). Mend: make it a plain file`;
   const parts = ownParts(caught);
   ok(parts.what === `${linked} is reached through a link (${linked})` && parts.mend === "make it a plain file" && ownParts(`FAIL: ${linked}`).mend === null,
     "a caught message is taken apart at the check's own mend, never at a marker a value it shows holds", JSON.stringify(parts));
+  // (a failure line's fields read whole: each line break a value holds stands as its escape, and a line's field is the
+  // one of the text the tag wrote that the line ends with whole)
+  for (const brk of ["\n", "\r\n", "\r", "\u2028"]) {
+    const other = own`FAIL: c is not listed. Mend: list it in .github/copies.json`;
+    const split = own`FAIL: ${`d${brk}${word}list it in .github/copies.json`} is bad. Mend: take it out`;
+    const lines = split.split(/\r?\n/u);
+    ok(other && lines.length === 1 && split.includes("\\u{") && ownMendOf(split) === "take it out" && lines.every(l => ownMendOf(l) !== "list it in .github/copies.json"),
+      `a failure line's fields read whole: a value's line break (${JSON.stringify(brk)}) stands as its escape, and the line's field is its own`, JSON.stringify(split));
+  }
+  const recordedMend = own`FAIL: e is not listed. Mend: list it in the config of the copies`;
+  ok(ownMendOf(`FAIL: ${`f. ${word}list it in the config of the copies`}`) === null && ownMendOf(`  ${recordedMend}`) === "list it in the config of the copies",
+    "a failure line's fields read whole: a line gives a field only where it ends with the whole last line of a text the tag wrote, a prefix before it");
+  // (a text a check opens with an opener, or shows through asText or logged, keeps its field: its line in that form)
+  const mark = randomBytes(16).toString("hex"), opened = own`${`${mark}::warning::`}the suite g took 3 s. Mend: make it faster`;
+  const openedBare = own`${"::warning::"}the suite h took 3 s. Mend: make it faster still`;
+  ok(fields(marked(opened, mark), mark).mends[0] === "make it faster" && fields(marked(openedBare, mark), mark).mends[0] === "make it faster still",
+    "a failure line's fields read whole: a text that opens with an opener, marked or bare, keeps its field under the printer", marked(opened, mark));
+  const shaped = own`FAIL ${"i\tj::k%"}:1: "l" is wrong. Mend: say ${"m::n"} instead`;
+  ok(ownMendOf(asText(shaped)) === `say "m::n" instead` && ownMendOf(logged(shaped)) === `say "m::n" instead` && ownMendOf(`FAIL o. ${word}say m::n instead`) === null,
+    "a failure line's fields read whole: a text shown through asText or logged keeps its field, and only its own line in that form gives it", JSON.stringify([asText(shaped), logged(shaped)]));
+  const many = Array.from({ length: 4000 }, (_, i) => own`FAIL ${`p${i}~`}.json: bad. Mend: rename ${`p${i}~`}`);
+  let shapedCount = 0;
+  const tilde = text => { shapedCount++; return text.replace(/~/gu, "-"); };
+  shownThrough(tilde);
+  const indexed = shapedCount;
+  const read = many.filter(t => ownMendOf(t.replace(/~/gu, "-")) !== null).length + Array.from({ length: 300 }, (_, i) => ownMendOf(`q ${i}. ${word}rename r${i}`)).filter(f => f === null).length;
+  ok(read === 4300 && indexed >= 8000 && shapedCount === indexed, "a failure line's fields read whole: a form registered late indexes the texts already recorded, and a line in it is looked up, never compared with every text, so reading 4,300 lines shapes no text", `${read} read, ${indexed} shaped to index, ${shapedCount - indexed} more to read`);
+  // (5,000 texts that share one mend's words, as a check writes one a project's file or tool, each read as written and
+  // through a form, and texts of 500 lengths: a line is compared whole with about one text, never with each text that
+  // shares its words, which the check's 5 s could not hold; the comparisons counted, not timed)
+  const N = 5000, files = Array.from({ length: N }, (_, i) => own`FAIL: dir/file-${i}.txt is not listed. Mend: list it in .github/copies.json`);
+  const tools = Array.from({ length: N }, (_, i) => asText(own`a tool server "srv::${i}", configured in .mcp.json, is not listed. Mend: list it under "agentTools" in the config`));
+  const lengths = Array.from({ length: 500 }, (_, i) => own`FAIL: ${"s/".repeat(i + 1)} is not listed. Mend: list it in .github/copies.json`);
+  const endsWith = String.prototype.endsWith;
+  let compared = 0;
+  String.prototype.endsWith = function (...args) { compared++; return endsWith.apply(this, args); };
+  let found;
+  try { found = [...files, ...tools, ...lengths].filter(t => ownMendOf(t) !== null).length; } finally { String.prototype.endsWith = endsWith; }
+  ok(found === 2 * N + 500 && compared <= 2 * found && ownMendOf(tools[7]) === `list it under "agentTools" in the config`,
+    "a failure line's fields read whole: of 10,500 lines whose texts share one mend's words, each is compared whole with about one text, never with each that shares them", `${found} read, ${compared} comparisons`);
+  const bell = own`FAIL ${"a\u0007b"} is bad. Mend: rename ${"c\u0007d"}`;
+  ok(ownMendOf(oneLine(bell)) === `rename "c\\u0007d"` && ownMendOf(visible(bell)) === `rename "c\\u0007d"` && ownMendOf(`FAIL e. ${word}rename c?d`) === null,
+    "a failure line's fields read whole: a text shown through oneLine or visible keeps its field too", JSON.stringify([oneLine(bell), visible(bell)]));
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }

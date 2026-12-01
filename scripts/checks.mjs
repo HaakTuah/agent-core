@@ -45,7 +45,7 @@ import { CORE } from "./core-address.mjs";
 import { UNRUN_WORDS, guard } from "./mend.mjs";
 import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
-import { asText, withoutMark } from "./guards.mjs";
+import { asText, withMark, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -363,7 +363,7 @@ const RUN = {
     if (!check("Restore each project file from its lock file alone", () => {
       // (the project files git knows, and where packages come from, each a line as the script lists them, the registry
       // first: given to every restore, they overrule the sources any NuGet.Config names; without them nothing is restored)
-      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
+      const list = args => { const r = spawnSync(process.execPath, [`${coreAt}scripts/nuget.mjs`, ...args], { env: withMark(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }); process.stderr.write(asLog(r.stderr ?? "")); return r; };
       const projects = list(["--projects"]), sources = list([o.nuget, "--sources"]);
       if (projects.status !== 0) return false;
       let passed = sources.status === 0, restored = true;

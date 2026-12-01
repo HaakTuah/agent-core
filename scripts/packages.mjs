@@ -24,14 +24,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { own as ownMend } from "./own-mend.mjs";
-import { unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
+import { MARK_FORM, own as ownMend } from "./own-mend.mjs";
+import { opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
 guardProcess();
-// (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
-// core's beside it; tests/printer-test.mjs holds the two alike)
-const MARK_FORM = "[0-9a-f]{32}";
-/** The opener of one of the core's own workflow commands, behind this process's mark, as guards.mjs's opener. */
-export const opener = kind => `${new RegExp(`^${MARK_FORM}$`, "u").test(process.env.CORE_PRINTER_MARK ?? "") ? process.env.CORE_PRINTER_MARK : ""}::${kind}::`;
+export { opener };
 /** A line of a script's output with the printer's mark taken off an opener at its start, where one stands. */
 export const unmarked = line => line.replace(new RegExp(`^${MARK_FORM}(?=::)`, "u"), "");
 

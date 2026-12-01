@@ -29,7 +29,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, logged, markOf, unmarked, withoutMark } from "./guards.mjs";
+import { MARK, asText, logged, markOf, unmarked, withMark, withoutMark } from "./guards.mjs";
 import { asField, defused, holdsMarkers } from "./mend.mjs";
 import { fields, isFile, own as ownMend, WORD } from "./own-mend.mjs";
 import { started } from "./started.mjs";
@@ -54,10 +54,11 @@ export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) =
   const said = own === undefined ? rest : rest.slice(own.length), head = own === undefined ? "" : out + own;
   const shown = text => text.split("\t").map(asText).join("\t"), taken = fields(said, mark);
   // (below another printer, each field passed on as it stands, between two of `out`, where it stands as one (asField),
-  // and never rewritten; the words around it shown as text, a mark among them taken off, each marker in them quoted
+  // and never rewritten; the words around it shown as text, a mark among them taken off, the program's and the one above's,
+  // which the program was never handed, each marker in them quoted
   // where they hold more than one (holdsMarkers), so the printer above gives the field a single printer would: own-mend.mjs, marked)
   if (out) {
-    const many = holdsMarkers(taken.text), plain = text => (mark ? text.split(mark).join("") : text);
+    const many = holdsMarkers(taken.text), plain = text => [mark, out].filter(Boolean).reduce((t, m) => t.split(m).join(""), text);
     const words = text => shown(many ? unmarked(plain(text)) : plain(text));
     return head + taken.parts.map(p => words(p.before) + (asField(p.field) === null ? words(WORD + p.words) : `${out}${WORD}${words(p.words)}${out}${p.field}${out}`)).join("") + words(taken.rest);
   }
@@ -83,7 +84,8 @@ const PRINTER = fileURLToPath(import.meta.url);
  *  error as spawnSync gives it, read from the printer's report on a stream of its own that the program never holds.
  *  `outside`: the program runs code the core did not write (a restore, an install), so it is given no mark (--outside). */
 export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = false } = {}) {
-  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env, stdio: [input, "inherit", "inherit", "pipe"], shell: false });
+  // (the printer below handed this process's mark, which it passes the program's own openers and mends on behind)
+  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env: withMark(env), stdio: [input, "inherit", "inherit", "pipe"], shell: false });
   const report = r.output?.[3]?.toString() ?? "";
   if (r.error || !report) return r;
   let said;
