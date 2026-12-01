@@ -74,13 +74,20 @@ function nestedFolders(root, rev) {
 function nestedSkills(root, rev) {
   const l = listing(root, rev), found = new Set();
   for (const at of l.ids.keys()) {
-    const parts = at.split("/");
-    if (parts.length < 5 || !SKILL_FOLDERS.includes(fold(parts.slice(0, 2).join("/")))) continue;
-    const k = parts.findIndex((n, i) => i > 3 && (["skill.md", ".claude-plugin"].includes(fold(n)) || (fold(n) === "agents" && ["openai.yaml", "openai.yml"].includes(fold(parts[i + 1] ?? "")))));
-    if (k > 0) found.add(parts.slice(0, k).join("/"));
+    const inner = nestedSkill(at);
+    if (inner) found.add(inner);
   }
   const holds = at => [at, ...entriesBelow(l, at).map(p => `${p}\0${l.ids.get(p)}`)].join("\0");
   return [...found].sort().map(at => [own`${at} is a skill's folder within another in a folder of skills, which this check does not read, while a tool may. Mend: move it up into the folder of skills, a folder of its own there, or take it out, in this pull request`, holds(at)]);
+}
+// The skill's folder within another in a folder of skills that the path `at` stands in or names, in whatever case: the
+// folder of the first SKILL.md, .claude-plugin or agents/openai.yaml (or .yml) past a skill's folder; else null. Read
+// also behind a link the base held (agent-tools-base.mjs, sortBehind()).
+export function nestedSkill(at) {
+  const parts = at.split("/");
+  if (parts.length < 5 || !SKILL_FOLDERS.includes(fold(parts.slice(0, 2).join("/")))) return null;
+  const k = parts.findIndex((n, i) => i > 3 && (["skill.md", ".claude-plugin"].includes(fold(n)) || (fold(n) === "agents" && ["openai.yaml", "openai.yml"].includes(fold(parts[i + 1] ?? "")))));
+  return k > 0 ? parts.slice(0, k).join("/") : null;
 }
 // Each entry a listing holds below the folder `dir` ("" the root), from the listing's names sorted once, by a binary
 // search for where they begin, so a folder's entries cost what they are, not the whole listing.
@@ -165,9 +172,9 @@ const SKILLS_AT = `(?:${SKILL_FOLDERS.map(d => d.replace(/[\\^$.*+?()[\]{}|/]/gu
 export const READS = new RegExp(`^(?:\\.kiro/hooks/[^/]+\\.json|\\.claude/(?:agents|commands)/(?:[^/]+/)*[^/]+\\.md|${SKILLS_AT}/[^/]+/skill\\.md)$`, "u"), SKILL_DIR = new RegExp(`^${SKILLS_AT}/[^/]+$`, "u");
 // What agent-tools-skills.mjs reads below a skill's folder beside its SKILL.md, folded: a Codex skill's agents/openai.yaml
 // (or .yml), and, of a skill's folder that holds a .claude-plugin (PLUGIN_AT, the skill's folder its first group), all
-// that folder holds (SKILL_OF), so a link the base held is read for them where the pull request changes what stands
-// behind it (agent-tools-base.mjs, sortBehind()).
-export const OPENAI = new RegExp(`^${SKILLS_AT}/[^/]+/agents/openai\\.ya?ml$`, "u"), PLUGIN_AT = new RegExp(`^(${SKILLS_AT}/[^/]+)/\\.claude-plugin(?:/|$)`, "u"), SKILL_OF = new RegExp(`^(${SKILLS_AT}/[^/]+)/`, "u");
+// that folder holds, so a link the base held is read for them where the pull request changes what stands behind it
+// (agent-tools-base.mjs, sortBehind()).
+export const OPENAI = new RegExp(`^${SKILLS_AT}/[^/]+/agents/openai\\.ya?ml$`, "u"), PLUGIN_AT = new RegExp(`^(${SKILLS_AT}/[^/]+)/\\.claude-plugin(?:/|$)`, "u");
 // Whether a path, folded, is looked at: a step of WAYS, and, in a tool folder, only what the tool reads there, a skill's
 // folder on its way, or a folder of agents or commands at any depth.
 const looked = (low, inFolder) => (inFolder ? READS.test(low) || SKILL_DIR.test(low) || MD_DIR.test(low) : WAYS.has(low));
