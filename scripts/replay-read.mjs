@@ -27,7 +27,7 @@ import { blockingOf as pullBlocking, findingsOf, verdict } from "./builder-trial
 import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { parseBounded } from "./guards.mjs";
-import { recordFrom } from "./replay-record.mjs";
+import { keyFrom, recordFrom } from "./replay-record.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
 import { readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
@@ -197,14 +197,18 @@ export function replaysIn(folder) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The blind verdicts and keys in `folder`: { pr: { scores, key } }, for each pull request that has both. */
+/** The blind verdicts and keys in `folder`: { pr: { scores, key } }, for each pull request that has both, its key of
+ *  the shape replay-record.mjs's keyFrom reads (else its verdict is not read). */
 export function blindIn(folder) {
   const out = {}, keys = path.join(folder, "blind-key");
   if (!fs.existsSync(keys)) return out;
   for (const f of fs.readdirSync(keys).filter(n => /^[1-9]\d{0,8}\.json$/u.test(n))) {
     const pr = Number(f.slice(0, -5)), said = path.join(folder, "blind", String(pr), "verdict.md");
     if (!fs.existsSync(said)) continue;
-    try { out[pr] = { key: parseBounded(readOwn(path.join(keys, f), { root: folder })), scores: verdictsOf(readOwn(said, { root: folder })) }; } catch { /* (a key that does not read: no verdict) */ }
+    try {
+      const key = keyFrom(parseBounded(readOwn(path.join(keys, f), { root: folder })));
+      if (key) out[pr] = { key, scores: verdictsOf(readOwn(said, { root: folder })) };
+    } catch { /* (a key that does not read: no verdict) */ }
   }
   return out;
 }

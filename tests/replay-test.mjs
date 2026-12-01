@@ -1,10 +1,11 @@
 // Guards the replays of the core's own history (#1121; scripts/replay.mjs, replay-read.mjs and replay-record.mjs): the
 // pick's filters, kinds and seeded choice; a record of any other shape not read, reaching neither git nor a folder; a
-// setup that refuses a folder inside a repository and leaves its copy no remote and nothing after its base; the
-// reading's overlap and lines, the work done twice where a check fails on a middle commit and passes on the last, the
+// setup that refuses a folder inside a repository and leaves its copy no remote, origin/main at its base for the agents'
+// hooks and nothing after it; the reading's overlap and lines, each commit's packages installed before its check (one
+// that cannot be, the replay not read), the work done twice where a check fails on a middle commit and passes on the last, the
 // reviews read and one not read said so, the merged pull request's reviews and checks through a stand-in host, the
 // grouping by setup, tool and model, the pairs' verdicts, and the blind packet that holds the diffs alone, its letters
-// mapped only in the key. On scratch repositories made here; gh is never called. Test data is made up.
+// mapped only in the key, a key of another shape not read. On scratch repositories made here; gh is never called. Test data is made up.
 //
 //   node tests/replay-test.mjs
 import fs from "node:fs";
@@ -13,9 +14,10 @@ import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines } from "../scripts/replay.mjs";
-import { checkRun, quickCheckOf, runEnv } from "../scripts/replay-run.mjs";
-import { LETTERS, groupLines, hostReader, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
-import { recordFrom, recordOf } from "../scripts/replay-record.mjs";
+import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
+import { quick } from "../scripts/hostile.mjs";
+import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -88,8 +90,8 @@ fs.mkdirSync(folder);
 cloneReplay(source, dest, { pr: 7, base });
 ok(git(dest, "remote") === "" && !/^remote\./mu.test(git(dest, "config", "--list", "--local")), "the replay's copy is left no remote, read from git remote and its settings");
 const holds = sha => { try { git(dest, "cat-file", "-e", sha); return true; } catch { return false; } };
-ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n"), ["refs/heads/replay/7"]) && git(dest, "rev-parse", "HEAD") === base && !holds(merged) && !git(dest, "log", "--all", "--reflog", "--format=%H").includes(merged),
-  "its branch replay/7 stands at the commit before the merge, no other ref, and the merge is not in it, by any ref, reflog or object");
+ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n"), ["refs/heads/replay/7", "refs/remotes/origin/main"]) && git(dest, "rev-parse", "HEAD") === base && git(dest, "rev-parse", "refs/remotes/origin/main") === base && !holds(merged) && !git(dest, "log", "--all", "--reflog", "--format=%H").includes(merged),
+  "its branch replay/7 stands at the commit before the merge, with origin/main there too for the agents' hooks and no other ref, and the merge is not in it, by any ref, reflog or object");
 const brief = briefText({ number: 3, title: "The issue", body: "Do the thing.\r\nRead for it: none" }, [{ login: "owner", at: "2026-01-01T00:00:00Z", body: "A note." }], 1);
 write(dest, "brief.md", brief);
 write(dest, "replay.json", JSON.stringify({ ...recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", made: "2026-01-02T00:00:00Z" }), checks: `node -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(path.join(tmp, "planted.txt"))}` }));
@@ -118,7 +120,8 @@ const read = readFolder(folder, source, null, checkRun);
 const row = read.rows.find(r => r.setup === "A"), mergedRow = read.rows.find(r => r.setup === "merged");
 ok(row && row.overlap === 1 / 4 && row.added === 3 && row.removed === 1 && mergedRow.added === 3 && mergedRow.removed === 1,
   "the rebuild is set against what was merged: the paths shared (a.txt of a.txt, b.txt, c.txt and ok), its lines, and the merged change's", JSON.stringify(read));
-ok(same(read.unread, ["Y-8 (its replay.json does not read)", "Z-9 (its replay.json does not read)"]) && !fs.existsSync(optionFile) && !read.rows.some(r => r.pr !== 7),
+ok(same(read.unread, ["Y-8 (its replay.json does not read)", "Z-9 (its replay.json does not read)"]) && !fs.existsSync(optionFile) && !read.rows.some(r => r.pr !== 7)
+  && quick(() => replaysIn(folder).filter(r => !r.record).length === 2),
   "a record of another shape is named not read, and none of it reaches git or a row", JSON.stringify(read.unread));
 ok(row.twice === 1 && !fs.existsSync(path.join(tmp, "planted.txt")), "work done twice: of the two heads before the last, the one whose check (the base's quick check, never a command the replay's record holds) failed and was then changed counts, the last's passing", JSON.stringify(row));
 ok(readFolder(folder, source, null, checkRun, "node -e 0").rows.find(r => r.setup === "A").twice === 0, "a command given to the reading runs in the quick check's place");
@@ -130,6 +133,19 @@ for (const [name, value] of Object.entries(kept)) if (value === undefined) delet
 ok(same(runEnv("/h", { PATH: "/bin", LANG: "C", HOME: "/real", GH_TOKEN: "t", SSH_AUTH_SOCK: "s", GH_CONFIG_DIR: "g", GIT_DIR: "/x", NODE_OPTIONS: "--require=/x" }),
   { PATH: "/bin", LANG: "C", HOME: "/h", USERPROFILE: "/h", TMPDIR: "/h", TMP: "/h", TEMP: "/h", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" }),
   "a run's environment is the few names kept and a home of its own, nothing else of the reader's");
+const lockRepo = path.join(tmp, "locked");
+fs.mkdirSync(lockRepo);
+git(lockRepo, "init", "-q");
+git(lockRepo, "config", "user.email", "test@example.invalid");
+git(lockRepo, "config", "user.name", "Test");
+write(lockRepo, ".packages/package.json", JSON.stringify({ name: "made-up", version: "1.0.0", private: true }));
+write(lockRepo, ".packages/package-lock.json", JSON.stringify({ name: "made-up", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "made-up", version: "1.0.0" } } }));
+const lockedOk = commit(lockRepo, "a lock naming no package");
+write(lockRepo, ".packages/package-lock.json", "not a lock\n");
+const lockedBad = commit(lockRepo, "a lock that does not read");
+const thrownBy = fn => { try { fn(); return null; } catch (e) { return e; } };
+ok(checkRun(lockRepo, lockedOk, "node -e 0")[0].conclusion === "success" && thrownBy(() => checkRun(lockRepo, lockedBad, "node -e 0")) instanceof Unprepared,
+  "a commit's packages are installed from its own lock file before its check runs, and one that cannot be installed leaves the replay not read, never a failed check");
 ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
   "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
 ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
@@ -153,6 +169,11 @@ write(packet, "verdict.md", `Score ${Object.keys(key).find(l => key[l] === "A")}
 const scored = readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows;
 ok(scored.find(r => r.setup === "A").blind === 4 && scored.find(r => r.setup === "merged").blind === 8 && same(verdictsOf("Score V: 3 of 10.\nScore V: 9 of 10.\n**Score W:** 10 of 10.\nScore X: 11 of 10."), { V: 3, W: 10 }),
   "the blind scores are read through the key, each letter once, a score past 10 not read");
+ok(!keyFrom(null) && !keyFrom([]) && !keyFrom({}) && !keyFrom({ V: "A", W: "A" }) && !keyFrom({ A: "merged" }) && !keyFrom({ V: "E" }) && same(keyFrom({ V: "merged", W: "B" }), { V: "merged", W: "B" }),
+  "a blind key is read only as letters V to Z each mapped to the merged change or a setup, none twice");
+fs.writeFileSync(path.join(folder, "blind-key", "7.json"), "null\n");
+ok(quick(() => same(blindIn(folder), {})) && readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows.every(r => r.blind === null),
+  "a blind key of another shape leaves its verdict not read and the reading goes on");
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
 const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });

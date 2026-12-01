@@ -109,9 +109,14 @@ export function briefText(issue, notes, left) {
 
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 
+/** The ref the agent tools' hooks take their scripts from (.claude/settings.json, .codex/hooks.json): kept in the copy,
+ *  at its base, so its hooks run there as in the core's clone, with no remote behind it. */
+export const MAIN_REF = "refs/remotes/origin/main";
+
 /** The scratch copy at `dest`: a new repository holding `source`'s history up to `base` and nothing after it (no
  *  merge, no later commit, no tag, no reflog of them), on a branch replay/<pr> at `base`, with no remote and no other
- *  ref; the replay's own files kept out of its commits. It throws, with the folder removed, where more is left. */
+ *  ref but MAIN_REF at `base`; the replay's own files kept out of its commits. It throws, with the folder removed, where
+ *  more is left. */
 export function cloneReplay(source, dest, { pr, base }) {
   fs.mkdirSync(dest, { recursive: true });
   try {
@@ -119,7 +124,8 @@ export function cloneReplay(source, dest, { pr, base }) {
     git(dest, ["fetch", "--quiet", "--no-tags", path.resolve(source), base]);
     git(dest, ["checkout", "--quiet", "-b", `replay/${pr}`, base]);
     fs.rmSync(path.resolve(dest, git(dest, ["rev-parse", "--git-path", "FETCH_HEAD"])), { force: true });
-    if (git(dest, ["remote"]) || git(dest, ["for-each-ref", "--format=%(refname)"]) !== `refs/heads/replay/${pr}`) throw new Error(own`the replay's copy holds a remote or a ref beside replay/${pr}. Mend: remove what git's own settings add to a new repository (a remote or a ref of its template), then run --setup again`);
+    git(dest, ["update-ref", MAIN_REF, base]);
+    if (git(dest, ["remote"]) || git(dest, ["for-each-ref", "--format=%(refname)"]) !== `refs/heads/replay/${pr}\n${MAIN_REF}`) throw new Error(own`the replay's copy holds a remote or a ref beside replay/${pr} and origin/main. Mend: remove what git's own settings add to a new repository (a remote or a ref of its template), then run --setup again`);
     const exclude = path.resolve(dest, git(dest, ["rev-parse", "--git-path", "info/exclude"]));
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.appendFileSync(exclude, `${OWN_FILES.map(f => `/${f}`).join("\n")}\n`);

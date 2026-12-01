@@ -1,7 +1,7 @@
-// A replay's record, replay.json (#1121): written by replay.mjs's --setup into the replay's folder, read by
-// replay-read.mjs. The folder is the rebuilding session's to write in, so the reader takes the record only where each
-// field it reads has its shape, and treats any other as not read: the shape is checked here, once, where it enters.
-// Node's own modules alone.
+// A replay's record, replay.json (#1121), and a blind key: the record written by replay.mjs's --setup into the replay's
+// folder, the key by replay-read.mjs beside the blind packets, both read by replay-read.mjs. Those folders are the
+// rebuilding session's or the judge's to write in, so the reader takes either only where each field it reads has its
+// shape, and treats any other as not read: the shape is checked here, once, where it enters. Node's own modules alone.
 
 /** A setup's letter. */
 export const SETUPS = /^[A-D]$/u;
@@ -24,4 +24,16 @@ export function recordFrom(raw) {
   const fine = Number.isSafeInteger(r.pr) && NUMBER.test(String(r.pr)) && is(SHA, r.base) && is(SHA, r.merged) && is(SETUPS, r.setup)
     && is(WORD, r.tool) && is(WORD, r.model) && (r.effort === null || r.effort === undefined || is(WORD, r.effort));
   return fine ? { pr: r.pr, base: r.base, merged: r.merged, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null } : null;
+}
+
+const LETTER = /^[V-Z]$/u;
+
+/** A blind key, blind-key/<pr>.json, as writeBlind writes it: each letter V to Z mapped to "merged" or a setup, no
+ *  label twice; null where it has another shape, so its verdict is not read. */
+export function keyFrom(raw) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw);
+  const fine = entries.length > 0 && entries.every(([l, label]) => LETTER.test(l) && (label === "merged" || is(SETUPS, label)))
+    && new Set(entries.map(([, label]) => label)).size === entries.length;
+  return fine ? Object.fromEntries(entries) : null;
 }

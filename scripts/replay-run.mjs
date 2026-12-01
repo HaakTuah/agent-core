@@ -3,7 +3,7 @@
 // replay's own (its folder is that session's to write), but the one given to the reading, else the quick check the
 // AGENTS.md at the replay's base names in the core's clone; and it runs in a detached worktree with an environment of
 // the names in KEPT alone and a home and temporary folder of its own, so no sign-in, token, agent's socket or setting of
-// the reader's reaches it. Its limit: the network is the machine's, so the reading runs where the project's code may run
+// the reader's reaches it, its packages installed first from that commit's lock files. Its limit: the network is the machine's, so the reading runs where the project's code may run
 // (floor rule 18). Git and Node's own modules.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -39,15 +39,40 @@ export function runEnv(home, from = process.env) {
   return { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
 }
 
-/** One run of `command` on commit `sha` of the clone at `dir`, in a detached worktree of its own that is removed after:
- *  [{ conclusion }], "success" where it ended with 0, else "failure", as checksOn reads a commit's check runs. */
+/** The folders whose lock file a commit's packages are installed from, as the suites install the core's. */
+export const PACKAGES = [".packages", ".packages/parser"];
+/** The names an install is given beside a run's: how the machine reaches npm's registry. npm runs no package's code
+ *  (--ignore-scripts), so they reach npm alone, never the rebuild's code. */
+export const REACH = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"];
+/** One install, at most. */
+export const INSTALL_LIMIT = 10 * 60 * 1000;
+const NPM_CI = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"];
+
+/** Thrown where a commit's packages cannot be installed: the replay is not read, since its checks would fail for that. */
+export class Unprepared extends Error {}
+
+/** The packages of the worktree at `at`, installed from each lock file of PACKAGES it holds, with the home `home`. */
+export function installIn(at, home, from = process.env) {
+  const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
+  for (const folder of PACKAGES.filter(f => fs.existsSync(path.join(at, f, "package-lock.json")))) {
+    const r = process.platform === "win32"
+      ? spawnSync(from.COMSPEC ?? "cmd.exe", ["/d", "/s", "/c", `npm ${NPM_CI.join(" ")}`], { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env })
+      : spawnSync("npm", NPM_CI, { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env });
+    if (r.error || r.status !== 0) throw new Unprepared(`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
+  }
+}
+
+/** One run of `command` on commit `sha` of the clone at `dir`, in a detached worktree of its own that is removed after,
+ *  its packages installed first (installIn, which throws Unprepared): [{ conclusion }], "success" where it ended with
+ *  0, else "failure", as checksOn reads a commit's check runs. */
 export function checkRun(dir, sha, command) {
   const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-")), home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-home-"));
   try {
     git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
+    installIn(at, home);
     const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env: runEnv(home) });
     return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
-  } catch { return [{ conclusion: "failure" }]; } finally {
+  } catch (e) { if (e instanceof Unprepared) throw e; return [{ conclusion: "failure" }]; } finally {
     try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
     for (const made of [at, home]) fs.rmSync(made, { recursive: true, force: true });
     try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }

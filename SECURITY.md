@@ -262,6 +262,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - a replay's folder, which the session that rebuilds a merged pull request writes in, and the blind packets' folder,
+     which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
+     `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
+     field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
+     key's letters V to Z, each mapped to the merged change or a setup, none twice), else named not read; a review and
+     a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
+     only the environment names `scripts/replay-run.mjs` keeps; limits: 1 MB of a file, 30 minutes a run of the checks
+     and 10 an install of its packages (past them, the check failed, or the replay not read); hostile tests:
+     `tests/replay-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,
