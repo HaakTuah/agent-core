@@ -27,6 +27,12 @@ const { tmp, git, core, project } = scratch("check-test-");
 // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
 // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
 const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp) });
+// (a stand-in for curl that fails at once, as where the network is cut off, on every system: no check run here waits on
+// a fetch's tries again, the personal-terms check's of Betterleaks among them, which try again on any failure, #1881)
+const stubs = path.join(tmp, "stubs"), pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+fs.mkdirSync(stubs);
+fs.writeFileSync(path.join(stubs, "curl"), "#!/bin/sh\necho 'curl: (7) no network in this test' >&2\nexit 7\n", { mode: 0o755 });
+env[pathKey] = `${stubs}${path.delimiter}${env[pathKey] ?? ""}`;
 const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
 
