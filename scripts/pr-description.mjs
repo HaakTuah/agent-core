@@ -13,7 +13,9 @@
 // (PR_CREATED) on or after WAITS_SINCE where the copy on its base (BASE_SHA) already held it then: the newest commit
 // from before then that changed this file there, as GitHub's API gives them through gh (GH_TOKEN, GITHUB_REPOSITORY),
 // holds the line. Where any of it cannot be read, or the base's copy has not gained it (a sync's
-// own pull request), nothing is asked, so a pull request that stood before the line came is never turned red by it.
+// own pull request), nothing is asked, so a pull request that stood before the line came is never turned red by it;
+// and the run says so where the base or the repository is out of form or no time was given, and fails a time given in
+// none of GitHub's form (whole seconds and a Z, never milliseconds), so that no run passes on lines it never asked (#1855).
 // It asks in the same way, of a pull request opened since the copy on its base held READS_SINCE, the line that lists
 // what its changed paths called for ("One script says what to read" in tasks/tools.md; core archive 234; #304): each
 // file the reading script (reading.mjs, beside this file) gives for the paths the pull request changes, read from git
@@ -75,7 +77,7 @@ import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-nu
 import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
-import { WAITS, heldAt, waitsMend, waitsOn } from "./pr-waits.mjs";
+import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -166,7 +168,7 @@ if (guard(import.meta.url)) {
   // (each line asked only of a pull request opened since the copy on its base gained it)
   const created = String(process.env.PR_CREATED ?? ""), base = String(process.env.BASE_SHA ?? ""), repo = String(process.env.GITHUB_REPOSITORY ?? "");
   const mends = [];
-  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(created) && created >= WAITS_SINCE && /^[0-9a-f]{40}$/.test(base) && /^[\w-]+\/[\w.-]+$/.test(repo) && !/\/\.+$/.test(repo)) {
+  if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
     const file = copyAtBase(".");
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
     // the copy as it stood when the pull request opened, read once
@@ -271,6 +273,10 @@ if (guard(import.meta.url)) {
     } else console.log(`ok   the owner's yes is not asked here: ${why}`);
     const obvious = obviousMend(process.env.PR_BODY, asked);
     if (obvious) mends.push(obvious); else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
+  // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
+  } else {
+    const said = outOfForm(created, base, repo, WAITS_SINCE);
+    if (said?.mend) mends.push(said.mend); else if (said) console.log(`ok   ${said.note}`);
   }
   for (const mend of mends) console.log(asText(`FAIL ${mend}`));
   process.exit(absent.length || mends.length ? 1 : 0);

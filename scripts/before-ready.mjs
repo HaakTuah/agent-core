@@ -27,6 +27,7 @@ import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
@@ -93,9 +94,10 @@ function given(args) {
   if (!file || args.some(a => a.startsWith("--") && !FLAGS.includes(a)) || FLAGS.some(f => args.includes(f) && !at(f))) fail("this script takes a file that holds the description, and at most --base <rev> and --created <time>.", "run node core/scripts/before-ready.mjs <a file that holds the description> [--base <rev>] [--created <the pull request's opening, ISO>].");
   let body;
   try { body = readOwn(file, { root: path.dirname(file) }); } catch { fail(`${file} cannot be read.`, "write the description you are about to give the pull request into a file, and give its path."); }
-  const created = at("--created") ?? new Date().toISOString();
-  if (Number.isNaN(Date.parse(created))) fail(`--created ${created} is no time.`, "give the pull request's opening as GitHub gives it, such as 2026-11-28T09:00:00Z, or leave it out for now.");
-  return { body, created, baseName: at("--base") };
+  const opened = at("--created") ?? new Date().toISOString();
+  if (Number.isNaN(Date.parse(opened))) fail(`--created ${opened} is no time.`, "give the pull request's opening as GitHub gives it, such as 2026-11-28T09:00:00Z, or leave it out for now.");
+  // (in the form the host gives it, whole seconds, which the description check needs to ask its lines at all: #1855)
+  return { body, created: hostTime(opened), baseName: at("--base") };
 }
 
 // The repository's top, the base's commit and the head's; origin/main fetched where no base is given.
