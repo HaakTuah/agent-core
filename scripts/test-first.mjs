@@ -20,7 +20,9 @@
 // failing there, and fails where none does.
 //
 //   node core/scripts/test-first.mjs
-//       with SELECT_BASE the pull request's base, as select.mjs is given it: prints what each run showed. Run from the
+//       with SELECT_BASE the pull request's base, as select.mjs is given it: prints what each run showed, and writes it
+//       on the job's summary (GITHUB_STEP_SUMMARY), as select.mjs does; for a job that gives the selection --first off
+//       and runs this in a step of its own (the core's, whose tests run with the network cut off). Run from the
 //       project's root; its working copy stands under the system's temporary folder and is taken away. git and Node's
 //       own modules.
 import { spawn } from "node:child_process";
@@ -28,7 +30,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { copyAt, runnable } from "./bug-fails-first.mjs";
-import { withoutMark } from "./guards.mjs";
+import { asText, withoutMark } from "./guards.mjs";
 import { takeAway } from "./mutate.mjs";
 import { gitIn, plain, testFiles } from "./weakened.mjs";
 import { guard } from "./mend.mjs";
@@ -115,8 +117,13 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
   return lines;
 }
 
+// The lines `lines` said, each as the log reads text alone, and on the job's summary where there is one.
+export function report(lines) {
+  console.log(lines.map(asText).join("\n"));
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+}
+
 if (guard(import.meta.url)) {
   const base = process.env.SELECT_BASE || "";
-  if (!base || base.startsWith("-")) console.log("ok   no base is told (SELECT_BASE), so no test is run on it");
-  else for (const line of await firstRuns(".", base)) console.log(line);
+  report(!base || base.startsWith("-") ? ["ok   no base is told (SELECT_BASE), so no test is run on it"] : await firstRuns(".", base));
 }

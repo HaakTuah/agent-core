@@ -82,6 +82,13 @@ ok(/run on its base [0-9a-f]{12}: 2 fail there, 1 pass there \(proving nothing o
 ok(written.split("\n").filter(Boolean).length === 1 && /^RUN=/u.test(written) && !written.includes("RUN=none"), "a test on the base writes nothing the steps after it read, and the selection's line stands alone", written);
 ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length === 1, "its working copy of the base is taken away");
 
+// (run in a step of its own, as the core's job with the network cut off runs it: the same lines, on the job's summary)
+const summary = path.join(tmp, "summary"), alone = (extra = {}) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/test-first.mjs", import.meta.url))], { cwd: tmp, env: { ...genv, GITHUB_STEP_SUMMARY: summary, ...extra }, encoding: "utf8" });
+let a = alone({ SELECT_BASE: "HEAD^1" });
+ok(a.status === 0 && /test\/first\.test\.mjs fails on the base/u.test(a.stdout) && /2 fail there, 1 pass there/u.test(fs.readFileSync(summary, "utf8")), "run alone, it says the same, on the job's summary too", `${a.stdout}${a.stderr}`);
+a = alone();
+ok(a.status === 0 && /no base is told/u.test(a.stdout), "run alone with no base told, it runs nothing and says so", a.stdout);
+
 r = runIt(["--first", "off"]);
 ok(r.status === 0 && !/ on (?:the|its) base /u.test(r.out), "--first off runs no test on the base", r.out);
 r = runIt(["--first", "maybe"]);

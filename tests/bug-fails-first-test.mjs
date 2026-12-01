@@ -3,7 +3,9 @@
 // and runs of its --run step on a merge commit in a scratch repository: a test that fails on the base passes it, the
 // first such deciding, one that passes there fails it with its mend, and a file node does not run by itself, a link in
 // the pull request or a project whose tests another runner runs asks nothing; the copy's links taken away though it was
-// never finished; and its --bugs step through a stand-in gh, writing the bugs to its output. Node's own modules and git.
+// never finished; and its --bugs step through a stand-in gh, writing the bugs to its output, and with them a feature's
+// issue whose "Done when" names a test written first as its proof (tasks/done-when.md; #1109). Node's own modules and
+// git.
 //
 //   node tests/bug-fails-first-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,7 +14,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, readsNone, runnable, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, readsNone, runnable, testFirst, verdict } from "../scripts/bug-fails-first.mjs";
+import { entryOf } from "../scripts/done-when.mjs";
 import { takeAway } from "../scripts/mutate.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
@@ -29,6 +32,16 @@ ok(limited.mends.length === 1 && mended(`FAIL ${limited.mends[0]}`, { from: proj
 const many = bugsOf({ body: Array.from({ length: MOST + 1 }, (_, i) => `Fixes #${i + 10}`).join("\n"), read });
 ok(many.mends.length === 1 && many.bugs.length === 0, "a description that closes more issues than are read fails, so a bug placed past them is not passed unasked");
 ok(bugsOf({ body: "Mentions #1, and `node evil.mjs` in a fence", read }).bugs.length === 0, "an issue only named, not closed, is no bug's; nothing else of the description is read");
+
+// ---- a feature's "Done when" whose proof is a test written first (#1109) ----
+const entry = proof => `**Done when**\n- When a sum is asked, it adds every number. Proof: ${proof}\n- If the list is empty, then it gives 0. Proof: a check.\n- Out of scope: products.\n`;
+ok(testFirst(entryOf(entry("a test written first and seen to fail."))) && !testFirst(entryOf(entry("the owner tries this."))) && !testFirst(null), "an entry names a test written first where a line's proof is a test, and none where no line's is");
+const features = { "#5": { labels: ["feature"], body: entry("a test written first and seen to fail.") }, "#6": { labels: ["feature"], body: entry("a picture.") }, "#8": { labels: ["feature"], body: "No entry here." }, "#9": { labels: ["enhancement"], body: entry("a test written first and seen to fail.") } };
+const readF = item => features[item] ?? null;
+ok(bugsOf({ body: "Closes #5, closes #6", read: readF }).features.join() === "#5", "a feature's issue whose \"Done when\" names a test written first is asked one that fails on the base, and one whose proof is another is not");
+ok(bugsOf({ body: `Closes #8\n\n${entry("a test written first and seen to fail.")}`, read: readF }).features.join() === "#8" && bugsOf({ body: "Closes #8", read: readF }).features.length === 0, "where the issue has no entry in the form, the description's is read");
+ok(bugsOf({ body: "Closes #9", read: readF }).features.length === 0, "an issue that is no feature's is not read for its entry");
+ok(bugsOf({ body: "Closes #5, fixes #1", read: item => readF(item) ?? read(item), asks: { bugs: true, features: false } }).features.length === 0 && bugsOf({ body: "Closes #5, fixes #1", read: item => readF(item) ?? read(item), asks: { bugs: false, features: true } }).bugs.length === 0, "a project that leaves out done-when.md is asked no feature's test, and one that leaves out bugs.md no bug's");
 
 // ---- what runs a test file ----
 const files = ["test/a.test.mjs", "test/b.test.js", "test/c_test.py", "test/d.test.ts"];
@@ -138,13 +151,16 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
   const bin = path.join(tmp, "bin"), output = path.join(tmp, "output");
   fs.mkdirSync(bin, { recursive: true });
   // (the stand-in answers an issue's route with its labels, #7 a bug, and a notes route with none)
-  fs.writeFileSync(path.join(bin, "gh"), `#!${process.execPath}\nconst route = process.argv[3] ?? "";\nif (route.includes("/comments")) console.log("[]");\nelse console.log(JSON.stringify({ number: 1, state: "open", body: "", user: { login: "o" }, labels: route.endsWith("/7") ? [{ name: "bug" }] : [] }));\n`, { mode: 0o755 });
+  // (and #9 a feature whose "Done when" names a test written first)
+  fs.writeFileSync(path.join(bin, "gh"), `#!${process.execPath}\nconst route = process.argv[3] ?? "";\nif (route.includes("/comments")) console.log("[]");\nelse console.log(JSON.stringify({ number: 1, state: "open", body: route.endsWith("/9") ? ${JSON.stringify(entry("a test written first and seen to fail."))} : "", user: { login: "o" }, labels: route.endsWith("/7") ? [{ name: "bug" }] : route.endsWith("/9") ? [{ name: "feature" }] : [] }));\n`, { mode: 0o755 });
   const bugsRun = (body, extra = {}) => { fs.rmSync(output, { force: true }); const s = spawnSync(process.execPath, [script, "--bugs", "--output", output], { cwd: tmp, env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, PR_BODY: body, GITHUB_REPOSITORY: "o/r", ...extra }, encoding: "utf8" }); return { status: s.status, out: `${s.stdout}${s.stderr}`, written: fs.existsSync(output) ? fs.readFileSync(output, "utf8") : null }; };
   if (process.platform !== "win32") {
     const bug = bugsRun("Fixes #7, closes #8");
     ok(bug.status === 0 && bug.written === "bugs=#7\n", "the issues it closes labelled bug are written to the step's output, the others left out", JSON.stringify(bug));
     const none = bugsRun("Closes #8");
     ok(none.status === 0 && none.written === "bugs=\n", "one that closes no bug writes an empty line, so the tests are not run", JSON.stringify(none));
+    const feature = bugsRun("Fixes #7, closes #9");
+    ok(feature.status === 0 && feature.written === "bugs=#7 #9\n" && /#9, a feature whose "Done when" names a test written first/u.test(feature.out), "a feature's issue whose \"Done when\" names a test written first is written beside the bugs, so the tests are run on the base", JSON.stringify(feature));
   }
   const noRepo = bugsRun("Fixes #7", { GITHUB_REPOSITORY: "../x" });
   ok(noRepo.status === 0 && noRepo.written === "bugs=\n" && /names no repository/u.test(noRepo.out), "a GITHUB_REPOSITORY that names no repository reads no issue and asks nothing", JSON.stringify(noRepo));

@@ -33,6 +33,19 @@ reads is the *shape check*'s config.
   names every test under "select.whole", citing them in that pull request, and nothing is asked of its owner. Reason: the suites ran whole on every pull request, one that changed a line of the queue
   too, and set the pace of every pull request. Held by `core/scripts/steps.mjs`, which reports a project whose job of
   tests selects nothing, and by the whole run on the default branch.
+- **A test is seen to fail first** (#1109). By default, on a pull request, the job that runs a project's tests also runs
+  each test file the pull request adds or changes on its base, that file alone written in (`core/scripts/test-first.mjs`,
+  which `select.mjs` runs), and says of each whether it fails there, passes there or cannot be imported there. One that
+  fails there is seen to fail first; one that imports a file or an export the change brings is said as one the base
+  cannot import, not counted against it; one that passes there is reported as proving nothing of the change, with its
+  mend, and fails nothing, since a test of a rule that already stands passes there by right. The one condition that
+  changes it: a pull request that closes a bug, or a feature whose "Done when" names a test written first as a proof,
+  fails where none fails there (`tasks/bugs.md`, "A bug is made to happen before it is mended"; `tasks/done-when.md`,
+  "An entry says how done will be judged"). It does not mean a new job: it runs where the tests already run, on the
+  tests the pull request adds; nor that a file node does not run by itself is run, which it names; nor that it runs past
+  its budget of 300 s. Reason: "a test written first and seen to fail" was taken on trust, never shown by a run. Held
+  by `tests/test-first-test.mjs`, with a new test that fails on the base, one that passes there and one the base cannot
+  import.
 - **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each

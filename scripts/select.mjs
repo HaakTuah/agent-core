@@ -159,11 +159,11 @@ async function main(argv) {
 // Each test file the pull request adds or changes, run on the base `base` and said, here and on the job's summary
 // (test-first.mjs): a report, so that what goes wrong in it is said and never fails the step.
 async function firstRun(base) {
+  const { firstRuns, report } = await import("./test-first.mjs");
   let lines;
-  try { lines = await (await import("./test-first.mjs")).firstRuns(".", base); }
+  try { lines = await firstRuns(".", base); }
   catch (e) { lines = [`note the tests this pull request adds or changes were not run on its base: ${String(e?.message ?? e).slice(0, 300)}`]; }
-  console.log(lines.map(asText).join("\n"));
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+  report(lines);
 }
 
 if (guard(import.meta.url)) {

@@ -532,7 +532,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     'bash scripts/lychee.sh >> "$GITHUB_ENV"': "fetches lychee at its pin",
     'bash scripts/test-downloads.sh wheels >> "$GITHUB_ENV"': "fetches the code scan's engine's wheels at their pins, for its test",
     'bash scripts/test-downloads.sh archives >> "$GITHUB_ENV"': "fetches Betterleaks' archive at the personal-terms check's pin, for its tests",
-    'node scripts/select.mjs .github/shape.json --env RUN ${SELECT_PASSED:+--passed "$SELECT_PASSED"}': "asks GitHub, on a push, whether the merged head passed",
+    'node scripts/select.mjs .github/shape.json --env RUN --first off ${SELECT_PASSED:+--passed "$SELECT_PASSED"}': "asks GitHub, on a push, whether the merged head passed, and runs no test on the base, which a step of its own does offline (#1109)",
     "node scripts/week-wait.mjs": "asks npm's registry for the date of each package a change brings",
     "node scripts/lookup.mjs .github/licences.json": "looks each new package up in npm's registry",
     'for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done': "reads the registry's signatures",
