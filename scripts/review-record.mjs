@@ -150,7 +150,7 @@ function twiceLines(pulls, since, twice, known) {
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
 // findings by the job their line "Job:" names, of those the reviews declare (findingsOf), from each pull request's
 // `jobs` (jobsNamed's answer), a pull request whose findings are not read left out, its lines with those jobsNamed left
-// out; then each finding named a missing check by its pull request and the rule that stands its line "Rule:" names,
+// out; then each pull request with a finding named a missing check, once, and the rules that stand its lines "Rule:" names,
 // which the monthly state report files (the core's tasks/reviews.md, point 8), and apart those naming none that stands
 // (`known` as print takes it): a posted review's, which that session files as an idea, and
 // Codex's, for which no issue is filed; where the rules could not be read, all of them on one line, nothing filed.
@@ -158,14 +158,17 @@ function jobLines(pulls, known) {
   const had = pulls.filter(p => p.jobs), read = had.filter(p => findingsOf(p.reviews) !== null), all = read.flatMap(p => p.jobs.jobs);
   const left = had.reduce((s, p) => s + p.jobs.unread + (read.includes(p) ? 0 : p.jobs.jobs.length), 0), none = all.filter(j => !j.job).length;
   const next = had.flatMap(p => p.jobs.jobs.filter(j => j.job === "next check").map(j => ({ number: p.number, from: j.from, rules: j.rules.filter(r => known?.has(r)) })));
-  const stands = next.filter(n => n.rules.length), many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  const idea = known ? next.filter(n => !n.rules.length && n.from === "posted") : [], not = known ? next.filter(n => !n.rules.length && n.from !== "posted") : [];
+  const once = list => [...new Map(list.map(n => [n.number, n])).values()], many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const rulesOf = new Map();
+  for (const n of next) rulesOf.set(n.number, [...new Set([...(rulesOf.get(n.number) ?? []), ...n.rules])]);
+  const stands = [...rulesOf].filter(([, rules]) => rules.length).map(([number, rules]) => ({ number, rules }));
+  const idea = known ? once(next.filter(n => !n.rules.length && n.from === "posted")) : [], not = known ? once(next.filter(n => !n.rules.length && n.from !== "posted")) : [];
   return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
     `Named a missing check on a rule that stands (tasks/reviews.md, point 8): ${stands.length}${stands.length ? "" : " (none)"}`,
     ...stands.map(n => `- #${n.number}: ${n.rules.join("; ")}`),
     ...(idea.length ? [`Named a missing check but no rule that stands, by a posted review, so filed as an idea: ${idea.map(n => `#${n.number}`).join(", ")}`] : []),
     ...(not.length ? [`Named a missing check but no rule that stands, by Codex, so no issue is filed for it: ${not.map(n => `#${n.number}`).join(", ")}`] : []),
-    ...(!known && next.length ? [`Named a missing check, but the rules could not be read, so nothing is filed for it until they are: ${next.map(n => `#${n.number}`).join(", ")}`] : [])];
+    ...(!known && next.length ? [`Named a missing check, but the rules could not be read, so nothing is filed for it until they are: ${once(next).map(n => `#${n.number}`).join(", ")}`] : [])];
 }
 
 // `known`: the rules that stand, as ruleOf keys them (standing, below), or null where they were not read; a rule found

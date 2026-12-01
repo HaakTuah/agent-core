@@ -809,11 +809,11 @@ export function copiesOf(manifest) {
 // same file): the folders of what runs by itself or with credentials and of each agent tool, every file a tool takes
 // its instructions from in any folder, the rule files, the copy of the core and the floor's own copy where the manifest
 // names them, and the copies and licence checks with their configs, as the kit's SECURITY.md names them; in the core
-// itself, where there is no manifest, every file.
+// itself (a manifest of null: manifestOf), every file.
 export const CHECK_FILES = ["copies.json", "copies-baseline.json", "shape.json", "shape-baseline.json", "sizes.json", "licences.json", "licences-audit.json"].map(f => `checks/${f}`);
 export function protectedPath(rel, manifest) {
   const low = rel.toLowerCase();
-  if (/^\.(?:github|claude|codex|kiro|agents|agent)\//u.test(low)) return true;
+  if (/^\.(?:github|claude|claude-plugin|codex|kiro|agents|agent)\//u.test(low)) return true;
   if (/(?:^|\/)(?:agents|agents\.override|claude|gemini|review)\.md$/u.test(low)) return true;
   if (["security.md", "core-manifest.md", "docs/threat-model.md", ...CHECK_FILES].includes(low)) return true;
   if (manifest === null) return true; // (the core, where every file is protected: its SECURITY.md, rule 3)
@@ -845,9 +845,13 @@ const UNREAD_EDIT = "This edit names no file the core's edit hook can read (floo
 // A file as main holds it (the copy fetched last), never the branch's; null where main has none.
 const mainFile = (root, file) => { const r = git(root, ["--no-replace-objects", "show", `refs/remotes/origin/main:${file}`]); return r.status === 0 ? r.stdout : null; };
 
-// Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core.
+// Of the paths an edit touches inside the project, those floor rule 3 protects, as main's manifest places the core. With
+// no manifest, the core itself is the repository whose floor stands at its root (main's or the working tree's), every
+// file protected; any other, such as one the core's plugin runs in (#1116, point 2), protects what every project does.
+export const manifestOf = (root, onMain) => onMain("core-manifest.md") ?? (fs.existsSync(path.join(root, "core-manifest.md")) ? ""
+  : onMain("floor/security.md") !== null || fs.existsSync(path.join(root, "floor/security.md")) ? null : "");
 function guardedOf(root, ours) {
-  const text = mainFile(root, "core-manifest.md") ?? (fs.existsSync(path.join(root, "core-manifest.md")) ? "" : null);
+  const text = manifestOf(root, file => mainFile(root, file));
   return ours.filter(rel => protectedPath(rel, text));
 }
 

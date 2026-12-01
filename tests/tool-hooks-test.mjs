@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, found, heard, heldLine, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -581,6 +581,15 @@ ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md"
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
 ok(protectedPath("lib/core/x.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`) && !protectedPath("core/x.md", "Core: x, carried by lib/ under lib/core/\n") && protectedPath("floor/security.md", null) && protectedPath("scripts/tool-hooks.mjs", null),
   "the copy where the manifest names it, and every file in the core itself");
+ok(protectedPath(".claude-plugin/plugin.json", "") && protectedPath(".Claude-Plugin/marketplace.json", ""), "protected: the folder of a Claude Code plugin, whose manifest names the hooks it runs (#1116, point 2)");
+{
+  const on = held => file => (held.includes(file) ? "" : null), none = scratchDir("manifest-none-");
+  ok(manifestOf(none, on(["core-manifest.md"])) === "" && manifestOf(none, on(["floor/security.md"])) === null && manifestOf(none, on([])) === "",
+    "  a manifest on main is the project's; none, with the floor at main's root, is the core's, every file protected; none and no floor is a repository the core's plugin runs in, which protects what every project does");
+  fs.mkdirSync(path.join(none, "floor"));
+  fs.writeFileSync(path.join(none, "floor/security.md"), "");
+  ok(manifestOf(none, on([])) === null, "  the floor at the working tree's root, where main holds none, is read as the core too, so it fails closed");
+}
 ok(protectedPath("fl/security.md", "Floor copy: fl/\n") && protectedPath("Agents.md", "") && protectedPath(".GitHub/workflows/x.yml", "") && protectedPath("CHECKS/Licences.json", ""),
   "the floor's own copy, and each protected file in letters of either case, as a system that ignores case opens it");
 // (the copies as core-path.mjs reads them, and the checks' configs as the kit's SECURITY.md names them)
