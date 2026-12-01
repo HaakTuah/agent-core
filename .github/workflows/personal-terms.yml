@@ -18,7 +18,8 @@
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
 # never reads. It prints only where a term was found, never the term nor a line's number: a file whose term stands in
 # a line the pull request wrote (in a file it adds whole, or among the lines it adds to one it changes or moves) by its name alone, or the outermost folder it
-# adds where it adds the file under one; a file whose name holds a term never by its name; any other file, one whose
+# adds where it adds the file under one; a file whose name holds a term never by its name, and one whose name main
+# held, or on a push any, failing by no place at all, whatever it holds (of text, binary or empty); any other file, one whose
 # term only main held, one it only moves among them, and on a push every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
 # random id of a link to a Claude Code session (https://claude.ai/code/session_01 and 22 characters of base58, a whole link, a blank, the line's end or a
@@ -346,16 +347,20 @@ jobs:
           # (git with no attributes at all, read from the empty tree, so a .gitattributes of the pull request's own
           # cannot have a file of text taken for binary and left unread; git older than 2.40 fails the check)
           empty=$(git hash-object -t tree /dev/null); g() { git --attr-source="$empty" "$@"; }
-          # (the files as they would merge, what main already held included: each file of text, as git's grep reads one,
-          # its lines as that grep gives them, a session's ids taken out; and the name of each, a line of its own in a
-          # part of their names, so that a file whose name holds a term is never named by it)
-          names=() counts=() rc=0
+          # (the files as they would merge, what main already held included: the name of every file, of text or not,
+          # empty, a link or a submodule too, a line of its own in a part of their names, so that a file whose name
+          # holds a term is never named by it; and each file of text, as git's grep reads one, its lines as that grep
+          # gives them, a session's ids taken out)
+          paths=() names=() counts=() rc=0
+          if git ls-files --cached -z > "$work/paths"; then
+            while IFS= read -r -d '' name; do paths+=("$name"); done < "$work/paths"
+          else echo "FAIL git could not list the files' names. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
+          if [ "${#paths[@]}" -gt 0 ]; then for name in "${paths[@]}"; do printf '%s\n' "${name//$'\n'/ }"; done | add names -; fi
           g -c core.quotePath=false grep --cached -I -c -z -e '' -- . "${skip[@]}" > "$work/counts" || rc=$?
           g -c core.quotePath=false grep --cached -I -h -e '' -- . "${skip[@]}" > "$work/text" || rc=$((rc > $? ? rc : $?))
           if [ "$rc" -gt 1 ]; then echo "FAIL git could not read the files. Mend: run the check where git is 2.40 or later."; found=1; fi
           while IFS= read -r -d '' name && IFS= read -r count; do names+=("$name"); counts+=("$count"); done < "$work/counts"
           if [ "${#names[@]}" -gt 0 ]; then
-            for name in "${names[@]}"; do printf '%s\n' "${name//$'\n'/ }"; done | add names -
             at=$((lines + 1))
             unlinked < "$work/text" >> "$read"
             for i in "${!counts[@]}"; do printf '%s\tfile\t%s\n' "$at" "$i" >> "$parts"; at=$((at + counts[i])); done
@@ -416,7 +421,8 @@ jobs:
           # alone, with its "/". Any other, one whose term stands only in what main held, and on a push every file, by no
           # place at all, so that nothing the pull request did not write is placed. A file whose name holds a term is named
           # "(a file whose name holds a term)", and a name's control characters shown as "?")
-          hidden=" $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }' | tr '\n' ' ')"
+          declare -A hidden=()
+          for i in $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }'); do hidden[${paths[i]}]=1; done
           filed=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file" && !seen[$2]++ { print $2 }')
           # (what the pull request wrote, as its merge differs from the side, or, on a checkout of its head, from where it
           # left the base, renames found: each line of a file it adds whole or writes where the side holds none (a link, a
@@ -463,12 +469,16 @@ jobs:
               [ -n "${fresh[$i]+x}" ] || continue
               name=${names[i]} out=${names[i]}
               if [[ $name == */* ]]; then out=$(top "$name"); fi
-              case $hidden in *" $i "*) out='(a file whose name holds a term)' ;; esac
+              if [ -n "${hidden[$name]+x}" ]; then out='(a file whose name holds a term)'; fi
               out=${out//[[:cntrl:]]/?}
               if [ -z "${said[$out]+x}" ]; then said[$out]=1; printf '%s\n' "$out"; fi
             done
           )
           for i in $filed; do [ -n "${fresh[$i]+x}" ] || kept=1; done
+          # (a file whose name holds a term, save one the pull request adds or renames to, whose name its commits write
+          # and the failure of their names says: what main held, or, on a push, every one, held and placed nowhere, so
+          # that it fails whatever the file holds)
+          for name in "${!hidden[@]}"; do case ${changed[$name]-} in A | R) ;; *) kept=1 ;; esac; done
           if [ -n "$files" ]; then
             echo "FAIL A personal term is in these files, in what this pull request wrote (below), each by its name alone, or by the outermost folder this pull request adds where it adds the file under one; no line is named. Mend: in this pull request, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
             # (the names between GitHub's own marks that stop its runner reading workflow commands, under a token of
@@ -478,7 +488,7 @@ jobs:
             found=1
           fi
           if [ -n "$kept" ]; then
-            echo "FAIL A personal term is in a file where this pull request did not write it: in what main held before it, or, on a push, anywhere. No place is printed, neither a name, a folder nor a count, since none of it was written here and a search finds it. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>) and takes it out in a pull request of its own, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner saying that a term stands on main, since the owner knows the terms."
+            echo "FAIL A personal term is in a file, or in a file's name, where this pull request did not write it: in what main held before it, or, on a push, anywhere. No place is printed, neither a name, a folder nor a count, since none of it was written here and a search finds it. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>, and for the files' names git ls-files | grep -i -F -f <that file>) and takes it out in a pull request of its own, a file whose name holds it renamed or deleted, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner saying that a term stands on main, since the owner knows the terms."
             found=1
           fi
           bad=$(of message) people=$(of people) added=$(of added) written=$(of written)

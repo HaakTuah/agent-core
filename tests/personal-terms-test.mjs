@@ -2,7 +2,8 @@
 // runs it (scripts/workflow-run.mjs), on scratch pull requests, each checked out as GitHub checks one out: its
 // merge into its base. What fails: a term in a file, in a line a commit adds and a later one takes away, in a line a
 // merge's own resolution adds (an octopus merge's too), in a file's name (an empty file, a rename, a binary file, a
-// name outside plain ASCII; never printed, in whatever case, where the file's content holds one too), in a commit's
+// name outside plain ASCII; never printed, in whatever case, where the file's content holds one too; one main already
+// held, or its folder's, whatever the file holds and on a push too, placed nowhere), in a commit's
 // message, author or committer (name or address), in a private repository too, its failure saying how to mend it, and
 // in the title, description or branch name; a file of text a .gitattributes marks binary, main's own too; a term listed
 // with blanks or a Windows line end around it; a commit dated before the rule too, since a date is whatever its maker
@@ -290,6 +291,21 @@ shown("a file main held before whose name holds a term is placed nowhere, not ev
 shown("a file the pull request rewrites, keeping a line main held with a term, is placed nowhere", pull([[afterMain(dir => write(dir, "lock/package-lock.json", `{\n  "a": "${term}",\n  "b": 2\n}\n`))]], [[{ "lock/package-lock.json": `{\n  "a": "${term}",\n  "b": 1\n}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["package-lock", "lock/"] });
 if (process.platform !== "win32") shown("a file whose mode alone the pull request changes, its term held on main, is placed nowhere", pull([[afterMain(dir => fs.chmodSync(path.join(dir, "vendor/x.js"), 0o755))]], [[{ "vendor/x.js": `${term}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["vendor/", "x.js"] });
 shown("on a push, a file main held is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "d/a.md": `${term}\n` }, {}, "on main"]]), [], { push: true }, { kept: true, unnamed: ["d/a.md", "d/\n"] });
+// a file main held whose name, or whose folder's, holds a term fails whatever it holds, of text, binary or empty,
+// placed nowhere, on a pull request that touches it or not and on a push; one whose name the pull request writes fails
+// by its commits alone
+const heldNames = [[{ "held-dir/nm-qa.md": "clean\n", [`held-dir/nm-${term}.md`]: "clean\n", [`bin-dir/${other}.bin`]: "\u0000x\u0000", [`void-dir/nm-${wide}.md`]: "", [`${term}-dir/inner.md`]: "clean\n" }, {}, "on main"]];
+const hidesHeld = ["held-dir", "nm-", "bin-dir", "void-dir", "-dir/", "inner.md", "(a file whose name holds a term)"];
+for (const [what, files] of [["of text", { [`held-dir/nm-${term}.md`]: "clean\n" }], ["binary", { [`bin-dir/${other}.bin`]: "\u0000x\u0000" }], ["empty", { [`void-dir/nm-${wide}.md`]: "" }], ["under a folder whose name holds the term", { [`${term}-dir/inner.md`]: "clean\n" }]]) {
+  shown(`a file main held, ${what}, whose path holds a term, the pull request changing another, is placed nowhere`, pull([[{ "b.md": "x\n" }]], [[files, {}, "on main"]]), [], {}, { kept: true, unnamed: hidesHeld });
+}
+shown("so too on a push", pull([[{ "b.md": "x\n" }]], heldNames), [], { push: true }, { kept: true, unnamed: hidesHeld });
+shown("so too where the pull request renames another file main held beside it", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", "held-dir/nm-qb.md"]))]], heldNames), [], {}, { kept: true, unnamed: hidesHeld });
+shown("so too where the pull request edits it, its new line clean", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, "clean\nmore\n"))]], heldNames), [], {}, { kept: true, unnamed: hidesHeld });
+shown("a file main held whose name holds a term, the pull request adding a line with a term to it, is named by the placeholder alone", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, `clean\n${other}\n`))]], heldNames), ["(a file whose name holds a term)"], {}, { kept: true, unnamed: hidesHeld.slice(0, -1) });
+shown("a file main held that the pull request renames to a name holding a term fails by the commit, held nowhere", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", `held-dir/nm-${other}.md`]))]], [[{ "held-dir/nm-qa.md": "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
+shown("a file the pull request adds whose name holds a term fails by the commit, held nowhere", pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), [], {}, { unnamed: ["new-dir", "nm-"] });
+passes("a pull request that renames away every file main held whose name holds a term", pull([[afterMain(dir => { git(dir, ["rm", "-q", "-r", `${term}-dir`, "void-dir"]); git(dir, ["mv", `held-dir/nm-${term}.md`, "held-dir/nm-qc.md"]); git(dir, ["mv", `bin-dir/${other}.bin`, "bin-dir/plain.bin"]); })]], heldNames));
 // (where git cannot list the files the pull request changes, the job fails, saying so, and every file is taken as
 // main's, placed nowhere; a git of the test's own stands in for one that fails at that list alone)
 if (process.platform !== "win32") {
