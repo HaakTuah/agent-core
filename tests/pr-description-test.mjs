@@ -50,6 +50,10 @@ ok(waitsOn("Waits on: #724, then the orchestrator's word").kind === "item" && wa
   "a line that begins with a form, in any case, is in it whatever follows");
 ok(["nothingness", "a reviewer", "checksum", "#12a", "the owner: why", "soon, nothing"].every(w => waitsOn(`Waits on: ${w}`).kind === null),
   "  but a word that only starts like a form, the owner with no question, or a form that does not begin the line, is in none");
+// (#692, point 12: a project's pull request waits on a bug it filed in the core)
+ok(["HaakTuah/agent-core#1872", "a-b/c.d#3, then the owner's word"].every(w => waitsOn(`Waits on: ${w}`).kind === "item")
+  && ["agent-core#1", "a/b#0", "a/.b#2", "/b#2", "a/b #2", "a/b/c#2"].every(w => waitsOn(`Waits on: ${w}`).kind === null),
+  "an item of another repository, <owner>/<repo>#<n>, is an item; one with no owner, a nought, a name led by a dot, a space or a deeper path is in none");
 ok(costMend("x\nSession so far: 1,204 answers (opus); tokens in 3, cache written 4, cache read 5, out 6.\n") === null && costMend(`x\r\n  ${NO_COST}\r\n`) === null,
   "the cost line, or the mark that the script printed none, on a line of its own, is enough");
 ok([costMend("x"), costMend(`see ${NO_COST}`), costMend("No cost line."), costMend(null)].every(m => /Mend: run `node core\/scripts\/session-cost\.mjs`/.test(m ?? "") && m.includes(NO_COST)),

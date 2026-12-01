@@ -283,9 +283,10 @@ jobs:
           # where its head is an update from main (a merge whose second parent is no commit of the pull request's)
           shape= merge= revert= cloned= pure= reverted=
           # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
-          # through its printer, once it holds one: scripts/printer.mjs)
-          here="$PWD/$ROOT" printed=()
-          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$here/scripts/printer.mjs")
+          # through its printer, once it holds one: scripts/printer.mjs; the proofs' and code-review-wait.mjs's through
+          # answered, since this step reads their status itself, --read-status)
+          here="$PWD/$ROOT" printed=() answered=()
+          [ ! -f "$ROOT/scripts/printer.mjs" ] || { printed=(node "$here/scripts/printer.mjs"); answered=(node "$here/scripts/printer.mjs" --read-status); }
           if [ -f "$ROOT/scripts/pure-sync.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] \
             && [ "$(jq '[.[][]] | length' "$d/files.json")" = "$(jq '.changed_files' "$d/pull.json")" ] \
             && jq -e '([.[][] | select(.filename == "core-manifest.md") | .patch // "" | capture("(?<l>^|\n)-Core: \\S+ at [0-9a-f]{40}, copied whole under (?<p>([A-Za-z0-9_][A-Za-z0-9._-]*/)+)( |\n|$)")? | .p] | first // "core/") as $at
@@ -327,14 +328,14 @@ jobs:
           # a pure sync needs no security review where none starts by itself (floor rule 8; #99): the default branch's
           # pure-sync.mjs proves it on the head, in that clone
           if [ -n "$shape" ]; then
-            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-sync.mjs" > "$d/pure.txt" 2>&1)
+            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${answered[@]}" node "$here/scripts/pure-sync.mjs" > "$d/pure.txt" 2>&1)
             then pure=$head; echo "A pure sync, as pure-sync.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure sync: it gets its security review as any pull request."; fi
           fi
           # a pure revert of the newest merge needs none either (floor rule 8; #309, point 1): the default branch's
           # pure-revert.mjs proves it on the head, in that clone
           if [ -n "$revert" ]; then
-            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${printed[@]}" node "$here/scripts/pure-revert.mjs" > "$d/revert.txt" 2>&1)
+            if [ -n "$cloned" ] && (cd "$d/pr" && env "${auth[@]}" timeout "$(proof_time 120)" "${answered[@]}" node "$here/scripts/pure-revert.mjs" > "$d/revert.txt" 2>&1)
             then pure=$head reverted=$(sed -n 's/^reverted=\([0-9a-f]\{40\}\)$/\1/p' "$d/revert.txt" | head -n 1)
               echo "A pure revert of ${reverted:0:7}, as pure-revert.mjs proves: it needs no security review of its own."
             else echo "Not proved a pure revert: it gets its security review as any pull request."; fi
@@ -360,7 +361,7 @@ jobs:
             then onto=("$base"); else unfetched=1; fi
           fi
           if [ -n "$merge" ]; then
-            if [ -n "$cloned" ] && [ -z "$unfetched" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" "${printed[@]}" node "$here/scripts/clean-merges.mjs" "$d/pull.json" "$d/commits.json" "${onto[@]}" > "$d/proved.json") \
+            if [ -n "$cloned" ] && [ -z "$unfetched" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" "${answered[@]}" node "$here/scripts/clean-merges.mjs" "$d/pull.json" "$d/commits.json" "${onto[@]}" > "$d/proved.json") \
               && jq -e 'type == "array"' "$d/proved.json" > /dev/null
             then mv "$d/proved.json" "$d/merges.json"; echo "Merges from main that are the ones git makes: $(jq -r 'length' "$d/merges.json")."
             else echo "The merges from main could not be proved the ones git makes: a review of the head is asked."; fi
@@ -374,7 +375,7 @@ jobs:
           if [ -n "$many" ]; then
             checkout=$PWD
             t=$(proof_time 60)
-            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN DEADLINE=$(($(date +%s) + t - 5)) timeout "$t" "${printed[@]}" node "$here/scripts/power.mjs" "$d/pull.json" "$d/commits.json" "$d/files.json" "$checkout" > "$d/power.json") \
+            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN DEADLINE=$(($(date +%s) + t - 5)) timeout "$t" "${answered[@]}" node "$here/scripts/power.mjs" "$d/pull.json" "$d/commits.json" "$d/files.json" "$checkout" > "$d/power.json") \
               && jq -e '(.light | type) == "array" and (.power | type) == "array"' "$d/power.json" > /dev/null
             then echo "Files that run with power: $(jq -r '.power | length' "$d/power.json"); light commits, which touch none of it: $(jq -r '.light | length' "$d/power.json")."
             else echo '{}' > "$d/power.json"; echo "What runs with power could not be read: each changed script and workflow is read as running with it, and a review of the head is asked."; fi
@@ -418,7 +419,7 @@ jobs:
           code=()
           if [ -f "$ROOT/scripts/code-review-wait.mjs" ]; then
             bound code-review-wait.mjs
-            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${printed[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
+            if ! RIGHTS="$d/rights.json" FINDINGS="$d/findings.json" REVERT="${reverted:+$pure}" "${answered[@]}" node "$ROOT/scripts/code-review-wait.mjs" "$d/pull.json" \
               "$d/comments.json" "$d/commits.json" "$d/files.json" "${merges[@]}" > "$d/code.json"; then
               rm -f "$d/code.json"
               echo "::warning::the code-review status could not be worked out: scripts/code-review-wait.mjs failed, so the security-review status waits and the code-review status is not posted"
@@ -478,7 +479,7 @@ jobs:
           set -euo pipefail
           [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
           d=$(mktemp -d) printed=()
-          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs")
+          [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs" --read-status)
           : > "$d/heads"; page=1 missed=
           while :; do
             timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"

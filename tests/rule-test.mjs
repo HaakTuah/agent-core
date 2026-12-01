@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { named } from "../scripts/holders.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { citation, context, coreSlots, filled, find, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -140,8 +140,11 @@ const dir = scratchDir("rule-");
   const own = fired("scripts/size.mjs", root), size = ofCheck(ctx.all, named(root).named, "scripts/size.mjs");
   ok(size.length > 0 && own.startsWith(`The check scripts/size.mjs holds `) && size.every(r => own.includes(`From \`${r.file}\`:\n${whole(r, ctx)}`)),
     "a check of the core's that fired gives each rule it holds, whole, under the file it stands in", own.slice(0, 300));
-  ok(/Fired wrongly: <the workflow's path>#<the step's name>/u.test(own) && /never switch the check off, narrow it or work round it in this pull request/u.test(own) && /"Readings taken", naming scripts\/size\.mjs\.$/u.test(own),
-    "then what the session it stopped does: mend, or file the bug that says it fired wrongly and wait on it, never weakening the check, saying which", own.slice(-600));
+  const ask = find(ctx.all, FIRED);
+  ok(!ask.wrong && own.endsWith(`\nWhat the session scripts/size.mjs stopped does, from \`tasks/tests.md\`:\n${whole(ask, ctx)}`),
+    "then what the session it stopped does, as the rule that says so gives it, whole: no copy of it in the script", own.slice(-600));
+  ok(/never the text it matched where that is a secret or personal/u.test(own) && /nor that the owner is not told it failed/u.test(own),
+    "  which tells it to name a case by its file and line, never a secret or anything personal it matched, and that the owner is still told of a check against harm that failed", own.slice(-1200));
   ok(fired(path.join(root, "scripts/size.mjs"), root) === own && fired("scripts/rule.mjs", root) === "" && fired("no/such.mjs", root) === "",
     "a whole path gives the same, and a script no entry names as its check gives nothing");
   const inProject = fired("core/scripts/size.mjs", dir);

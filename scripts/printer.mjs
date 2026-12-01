@@ -10,10 +10,13 @@
 // it through this, and checks.mjs and check.mjs pass each program's output through it, so a script needs no break of
 // its own; tests/printer-test.mjs fails a step of the core's workflows that runs one otherwise.
 //
-//   node core/scripts/printer.mjs [--outside] <program> [<argument>...]
+//   node core/scripts/printer.mjs [--outside] [--read-status] <program> [<argument>...]
 //
 // --outside: the program runs code the core did not write (a pull request's build files, a package's), so it is given
 // no mark, and no line it or anything below it writes keeps an opener.
+// --read-status: the step reads the program's status itself, as an answer or a failure it handles, so its failure
+// fails no pull request and the rule a failed check holds is not given (ruleOf; tests/printer-test.mjs fails a step of
+// the core's workflows that tests a printed program's status without it, save those it lists whose failure is one).
 //
 // It runs the program with this one's input and passes on its output and its errors, each to its own stream, line by
 // line as they come. Where a stream is a regular file (a step's "> file" or `>> "$GITHUB_ENV"`), the program writes it
@@ -89,14 +92,14 @@ export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = f
 }
 
 // (each line of a stream written as it comes, the last one too where no line end follows it; the stream paused while
-// the log is behind)
-function lines(from, to, mark, out) {
+// the log is behind; each line that says a mend counted in `mended`, the first kept)
+function lines(from, to, mark, out, mended) {
   let held = "";
   const field = mendField();
   // (a line as the log reads it, and after it, at the printer that writes the log, its mend's notice where there is one)
   const log = l => {
     let notice = "";
-    const line = asLogLine(l.replace(/\r$/u, ""), mark, out, (mend, shown) => { notice = field(mend, shown); });
+    const line = asLogLine(l.replace(/\r$/u, ""), mark, out, (mend, shown) => { notice = field(mend, shown); mended.count++; mended.first ||= shown; });
     return notice ? `${line}\n${notice}` : line;
   };
   from.setEncoding("utf8");
@@ -110,8 +113,8 @@ function lines(from, to, mark, out) {
 
 function main(argv) {
   const flags = new Set();
-  while (["--report", "--outside"].includes(argv[0])) flags.add(argv.shift());
-  const report = flags.has("--report"), outside = flags.has("--outside");
+  while (["--report", "--outside", "--read-status"].includes(argv[0])) flags.add(argv.shift());
+  const report = flags.has("--report"), outside = flags.has("--outside"), readStatus = flags.has("--read-status");
   const [cmd, ...args] = argv;
   if (!cmd) { console.error(ownMend`FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]`); process.exit(2); }
   lookOnlyOnPath();
@@ -129,16 +132,21 @@ function main(argv) {
     else console.error(asLogLine(`${cmd} could not be started (${e.message}).`, ""));
     process.exitCode = e.code === "ENOENT" ? 127 : 126;
   });
-  if (child.stdout) lines(child.stdout, process.stdout, mark, given);
-  if (child.stderr) lines(child.stderr, process.stderr, mark, given);
+  const mended = { count: 0, first: "" };
+  if (child.stdout) lines(child.stdout, process.stdout, mark, given, mended);
+  if (child.stderr) lines(child.stderr, process.stderr, mark, given, mended);
   child.on("close", (code, signal) => {
     if (unstarted) return; // (said above)
     process.stdout.write("", () => process.stderr.write("", async () => {
       if (signal) { process.removeAllListeners(signal); process.kill(process.pid, signal); }
-      // (a check of the core's that failed gives the rule it holds after its output, on its errors where no file holds them)
-      const rule = code && !outside && !isFile(2) ? await ruleOf(cmd, args) : "";
-      if (rule) process.stderr.write(`${rule}\n`);
+      // (the program's status first, so a reader of the errors that has gone, a broken pipe, changes it in no way)
       process.exitCode = code ?? 1;
+      // (a check of the core's that failed gives the rule it holds after its output, on its errors where no file holds
+      // them, unless the step reads its status itself)
+      if (!code || outside || readStatus || isFile(2)) return;
+      process.stderr.on("error", e => { if (e.code !== "EPIPE") throw e; });
+      const rule = await ruleOf(cmd, args);
+      if (rule) process.stderr.write(`${rule}\n${asLogLine(failedAbove(mended), "")}\n`);
     }));
   });
 }
@@ -149,7 +157,7 @@ function main(argv) {
  *  scripts/holders/ names, the rules it holds and what the session it stopped does (rule.mjs, fired), each line as the
  *  log reads text alone (asLogLine, with no mark), since a slot a project's manifest fills is the project's text; else
  *  "". A lookup that fails says so on a line of its own and fails nothing more: the program's status still stands. A
- *  workflow's own step that runs no script, and a project's own check, give none. */
+ *  workflow's own step that runs no script, and a project's own check, give none. The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd()) {
   const script = [cmd, ...args].find(a => /\.(?:mjs|cjs|js|sh)$/u.test(String(a)));
   if (!script) return "";
@@ -157,5 +165,11 @@ export async function ruleOf(cmd, args, cwd = process.cwd()) {
   try { text = (await import("./rule.mjs")).fired(script, cwd); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }
   return text && text.split("\n").map(l => asLogLine(l, "")).join("\n");
 }
+
+/** The line that ends what ruleOf gives, so a log read by its last lines still shows what failed: how many lines of
+ *  the check's output said a mend, and the first of them, from `mended` ({ count, first }). */
+export const failedAbove = ({ count, first }) => count
+  ? `The check's failures stand above: ${count} ${count === 1 ? "line" : "lines"} said a mend, the first: ${first}`
+  : "The check's failures stand above.";
 
 if (started(import.meta.url)) main(process.argv.slice(2));

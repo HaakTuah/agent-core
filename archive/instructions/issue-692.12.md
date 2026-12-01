@@ -14,8 +14,10 @@ The index, and how an item is written: `archive/instructions.md`.
      bug judging it; and those bugs are point 10's count of how often a check fired wrongly. That the rule stands in
      `tasks/tests.md`, beside the owner of a check that fails on the default branch, since it binds every session a
      check stops in every project and no start file has room; that the bug carries the line `Fired wrongly:
-     <workflow>#<step>` point 10 reads, and is filed where the check comes from; that the session says which it did
-     under "Readings taken", naming the check; and that it is given at the check's firing, by the check's own output,
-     rather than read before, are this builder's readings.
+     <workflow>#<step>` point 10 reads, and is filed where the check comes from, a project's pull request waiting on
+     one in the core by the core's address; that the session says which it did under "Readings taken", naming the
+     check; that it is given at the check's firing, by the check's own output, rather than read before, where a check
+     fails a job, a check run in a session by hand or by a hook not yet (#1911); and that a session a project's own
+     check stops mends or files the same, are this builder's readings.
      It stands behind "A check that fires names its rule, and the session it stopped says whether it fired rightly" in
      `tasks/tests.md`.
