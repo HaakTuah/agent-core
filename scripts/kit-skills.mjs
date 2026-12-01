@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
+import { ownText } from "./own-read.mjs";
 import { HERE, UNITS, whenOf } from "./reading.mjs";
 
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
@@ -83,7 +84,7 @@ export function rendered(root, copy, out = new Set()) {
   const at = f => path.join(root, `${copy}${f}`);
   if (!fs.existsSync(at("floor/security.md"))) return new Map();
   const list = folder => { try { return fs.readdirSync(at(folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
-  const read = f => { try { return fs.readFileSync(at(f), "utf8"); } catch { return null; } };
+  const read = f => ownText(at(f), { root: path.join(root, copy) });
   try { return new Map(skillFiles(onNeed(list, read, out)).map(([to, text]) => [to, skillAt(text, copy)])); } catch { return new Map(); }
 }
 

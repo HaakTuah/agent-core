@@ -203,6 +203,7 @@ const CHECKS = {
   "scripts/holders.mjs": "tests/holders-test.mjs",
   "scripts/entry-files.mjs": "tests/entry-files-test.mjs",
   "scripts/tools-offer.mjs": "tests/tools-offer-test.mjs",
+  "scripts/own-skills.mjs": "tests/kit-skills-test.mjs",
   "scripts/reading.mjs": "tests/reading-role-test.mjs",
   "scripts/select.mjs": "tests/select-test.mjs",
   "scripts/shape.mjs": "tests/shape-runs-test.mjs",

@@ -83,7 +83,7 @@ export function kitHooks(template = kitTemplate, core = null) {
 // next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are. Any other skill is the project's.
 export function kitSkills(root, place) {
   const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
-  const own = f => { try { return fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/gu, "\n"); } catch { return null; } };
+  const own = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
   return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text).map(([to]) => `skill ${to.split("/")[2]}`);
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list

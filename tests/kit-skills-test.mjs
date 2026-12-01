@@ -14,7 +14,9 @@ import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
 import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillAt, skillFiles } from "../scripts/kit-skills.mjs";
 import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
-import { root, scratch, tally } from "../scripts/scratch-core.mjs";
+import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { faults, read as ownRead, write as ownWrite } from "../scripts/own-skills.mjs";
 
 const { ok, done } = tally();
 const list = folder => fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`);
@@ -80,5 +82,26 @@ const gone = second.remove.filter(to => SKILLS.test(to)).sort();
 ok(JSON.stringify(gone) === JSON.stringify([".claude/skills/core-tasks-bugs/SKILL.md", ".kiro/skills/core-tasks-bugs/SKILL.md"]) && !second.write.some(to => SKILLS.test(to)) && has("core/tasks/bugs.md"),
   "a module the manifest leaves out: the process takes out its skills, and the skills of the modules it takes stay", JSON.stringify(second));
 ok(!second.remove.includes(".claude/skills/mine/SKILL.md") && !second.remove.includes(".agents/skills/core-tasks-bugs/SKILL.md"), "  a skill of the project's own, and one it changed, stay", JSON.stringify(second));
+
+// ---- the core's own (scripts/own-skills.mjs) ----
+const mine = ownRead(root), keys = [...mine.want.keys()];
+ok(mine.want.size > 0 && !faults(mine).length, "the core holds its own skills as rendered", faults(mine).join("\n"));
+const broken = new Map(mine.stand), gonePath = ".kiro/skills/core-gone/SKILL.md";
+broken.delete(keys[0]); broken.set(keys[1], null); broken.set(keys[2], "Other words.\n"); broken.set(gonePath, "x\n");
+const faulted = faults({ want: mine.want, stand: broken });
+ok(faulted.length === 4 && mended(faulted.map(f => `FAIL: ${f}`).join("\n"), { from: root }),
+  "  and fails one missing, one no plain file, one changed and one no module gives, each with its mend", faulted.join("\n"));
+const dir = scratchDir("own-skills-"), away = scratchDir("own-skills-away-"), small = new Map([[keys[0], mine.want.get(keys[0])]]);
+fs.symlinkSync(away, path.join(dir, keys[0].split("/")[0]));
+let thrown = "";
+try { ownWrite(dir, { want: small, stand: new Map() }); } catch (e) { thrown = e.message; }
+ok(mended(`FAIL: ${thrown}`, { from: root }) && thrown.includes(keys[0].split("/")[0]) && !fs.existsSync(path.join(away, "skills")),
+  "  its write writes nothing through a link, saying the mend", thrown);
+fs.rmSync(path.join(dir, keys[0].split("/")[0]));
+fs.mkdirSync(path.join(dir, path.dirname(gonePath)), { recursive: true });
+fs.writeFileSync(path.join(dir, gonePath), "x\n");
+const wrote = ownWrite(dir, { want: small, stand: new Map([[gonePath, "x\n"]]) });
+ok(JSON.stringify(wrote) === JSON.stringify([keys[0], gonePath].sort()) && fs.readFileSync(path.join(dir, keys[0]), "utf8") === small.get(keys[0]) && !fs.existsSync(path.join(dir, path.dirname(gonePath))),
+  "  where none stands, it writes each skill and takes out one no module gives", JSON.stringify(wrote));
 
 done("each tool's file for a module read on need");
