@@ -350,11 +350,12 @@ jobs:
           # (the files as they would merge, what main already held included: the name of every file, of text or not,
           # empty, a link or a submodule too, a line of its own in a part of their names, so that a file whose name
           # holds a term is never named by it; and each file of text, as git's grep reads one, its lines as that grep
-          # gives them, a session's ids taken out)
+          # gives them, a session's ids taken out; where git cannot list the names, the job stops there, since no name
+          # could then be kept out of the log)
           paths=() names=() counts=() rc=0
           if git ls-files --cached -z > "$work/paths"; then
             while IFS= read -r -d '' name; do paths+=("$name"); done < "$work/paths"
-          else echo "FAIL git could not list the files' names. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
+          else echo "FAIL git could not list the files' names, so nothing was read. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; rm -rf "$work"; exit 1; fi
           if [ "${#paths[@]}" -gt 0 ]; then for name in "${paths[@]}"; do printf '%s\n' "${name//$'\n'/ }"; done | add names -; fi
           g -c core.quotePath=false grep --cached -I -c -z -e '' -- . "${skip[@]}" > "$work/counts" || rc=$?
           g -c core.quotePath=false grep --cached -I -h -e '' -- . "${skip[@]}" > "$work/text" || rc=$((rc > $? ? rc : $?))
@@ -400,9 +401,11 @@ jobs:
               # (the names of every file it writes, not of one it deletes, so that an older name is taken out freely, as
               # git holds them: empty, renamed or binary ones too, none quoted; a merge's,
               # those its own resolution writes; each a line, its line breaks blanks, as in the part of the files' names,
-              # and kept, so that a line found is taken back to its name)
-              git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" > "$work/wrote-$short"
-              tr '\n\0' ' \n' < "$work/wrote-$short" | add written "$short"
+              # and kept, so that a line found is taken back to its name; git that cannot list them fails the check, and
+              # no name it writes is then excused)
+              if git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" > "$work/wrote-$short"; then
+                tr '\n\0' ' \n' < "$work/wrote-$short" | add written "$short"
+              else echo "FAIL git could not list the names of the files $short writes, so none is excused. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
             done
           fi
           printf '%s\n' "$TITLE" "$BODY" "$BRANCH" | unlinked | add text -

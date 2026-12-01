@@ -301,7 +301,7 @@ for (const [what, files] of [["of text", { [`held-dir/nm-${term}.md`]: "clean\n"
 }
 shown("so too on a push", pull([[{ "b.md": "x\n" }]], heldNames), [], { push: true }, { kept: true, unnamed: hidesHeld });
 shown("so too where the pull request renames another file main held beside it", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", "held-dir/nm-qb.md"]))]], heldNames), [], {}, { kept: true, unnamed: hidesHeld });
-shown("so too where the pull request edits it, its new line clean", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, "clean\nmore\n"))]], heldNames), [], {}, { kept: true, unnamed: hidesHeld });
+shown("a file main held whose name holds a term, the pull request editing it, its new line clean, fails by the commit, held nowhere", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, "clean\nmore\n"))]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
 shown("a file main held whose name holds a term, the pull request adding a line with a term to it, is named by the placeholder alone", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, `clean\n${other}\n`))]], heldNames), ["(a file whose name holds a term)"], {}, { kept: true, unnamed: hidesHeld.slice(0, -1) });
 shown("a file main held that the pull request renames to a name holding a term fails by the commit, held nowhere", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", `held-dir/nm-${other}.md`]))]], [[{ "held-dir/nm-qa.md": "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
 shown("a file the pull request adds whose name holds a term fails by the commit, held nowhere", pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), [], {}, { unnamed: ["new-dir", "nm-"] });
@@ -331,9 +331,16 @@ if (process.platform !== "win32") {
   const noNames = path.join(tmp, "no-names");
   fs.mkdirSync(noNames);
   fs.writeFileSync(path.join(noNames, "git"), `#!/bin/sh\ncase "$*" in *ls-files*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
-  const unnamed = check(pull([[{ "b.md": "x\n" }]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), { more: noNames });
-  ok(!unnamed.passed && unnamed.out.includes("could not list the files' names") && mended(unnamed.out) && !["held-dir", "nm-", term].some(u => unnamed.out.includes(u)),
-    "where git cannot list the files' names, the job fails, saying so, and no name is printed", unnamed.out);
+  const unnamed = check(pull([[{ "b.md": "x\n", [`new-dir/nm-${term}.md`]: `${term}\n` }]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), { more: noNames });
+  ok(!unnamed.passed && unnamed.out.includes("could not list the files' names") && mended(unnamed.out) && listed(unnamed.out).length === 0 && !["held-dir", "new-dir", "nm-", term].some(u => unnamed.out.includes(u)),
+    "where git cannot list the files' names, the job fails, saying so, and no name is printed, not even of a file the pull request adds", unnamed.out);
+  // (so too where git cannot list the names a commit writes: none is excused, so a name the pull request adds is held)
+  const noWrote = path.join(tmp, "no-wrote");
+  fs.mkdirSync(noWrote);
+  fs.writeFileSync(path.join(noWrote, "git"), `#!/bin/sh\ncase "$*" in *diff-tree*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unwrote = check(pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), { more: noWrote });
+  ok(!unwrote.passed && unwrote.out.includes("could not list the names of the files") && unwrote.out.includes(keptSays) && mended(unwrote.out) && listed(unwrote.out).length === 0 && !["new-dir", "nm-", term].some(u => unwrote.out.includes(u)),
+    "where git cannot list the names a commit writes, the job fails, saying so, none is excused and no name is printed", unwrote.out);
 }
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);
