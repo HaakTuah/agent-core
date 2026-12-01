@@ -30,8 +30,8 @@
 // is told, never held (BOUND=false, below), and one with no review after the newest finding found, or with none at all
 // where none is found, waits, as before.
 // Dependabot's own pull request (opened by it from a branch of the repository, every commit of it written by Dependabot
-// and signed by GitHub, so that one somebody else has pushed to, or brought up to date by a merge, is its own no
-// longer) passes where no review of Codex's has begun on it, save while the code-review verdict waits (withCode, in
+// and signed by GitHub or the host's update of the branch from the default branch alone, proved so (dependabots, below;
+// #1858, point 1), so that one somebody else has pushed to is its own no longer) passes where no review of Codex's has begun on it, save while the code-review verdict waits (withCode, in
 // review-status.mjs; #1339): floor rule 17 holds it (with a branch of the repository,
 // its status is written when the first comment that counts arrives, which is Codex's summary once the code review rule
 // 17 asks for is asked). A pull request that needs no security review and gets none by itself says so in a comment of
@@ -116,7 +116,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a pull request proved queue-only by its caller, #750, counts as one only where its files show the one Markdown file)
   const queue = more.queue === true && queueOnly(pull, files, more.copy);
-  let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, mends: mendsFor(read) });
+  let verdict = judgeWith({ sha, list, posted, forHead, stand, chain, lightly, bind: chain !== undefined, review, pull, reviewComments, commits, changed, bound, pure: more.pure === true || queue, queue, reverted: more.pure === true && more.reverted ? more.reverted : false, cut, merges: more.merges, mends: mendsFor(read) });
   verdict = begunAfter(verdict, { sha, running, all, posted, bound });
   verdict = floorTwo(verdict, { sha, pull, files, posted, review, bound, pure: more.pure === true || queue, copy: more.copy, power: more.power });
   if (edited && all.length === 0 && !verdict.done) verdict = { ...verdict, why: EDITED };
@@ -226,14 +226,14 @@ function codexFound({ sha, short, list, reviewComments, forHead, posted, changed
 // why a head proved queue-only, a pure revert (naming the merge it undoes, where given) or a pure sync needs no review
 const pureWhy = (queue, reverted) => queue ? "queue-only, as queue-only.mjs proves: no review needed, none begun by itself yet (floor rule 8)" : reverted ? `${PASSED}${typeof reverted === "string" ? `, ${reverted.slice(0, 7)}` : ""}, as pure-revert.mjs proves: no review needed, none begun by itself yet (floor rule 8)` : "a pure sync, as pure-sync.mjs proves: no review needed, none begun by itself yet (floor rule 8)";
 
-function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, cut, hold, notGits, mends }) {
+function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, postedWhy, pull, commits, posted, cut, merges, hold, notGits, mends }) {
   // a pure sync, as pure-sync.mjs proved it, needs no review where none has begun by itself (floor rule 8): one that
   // has, Codex's running, is waited for as above
   if (pure && !(review !== null && typeof review === "object" && RUNNING.includes(review.status))) return { sha, done: true, why: pureWhy(queue, reverted) };
   if (forHead.length > 0) return { sha, done: true, why: postedWhy };
   // Dependabot's own, with no review of Codex's begun on it: the floor holds it another way (rule 17)
   const all = flat(commits);
-  if (dependabots(pull, all, sha) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
+  if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (one naming a commit that only a merge from main git would not make follows: that merge named, #323)
   const loose = cut === undefined ? undefined : standsFrom(pull, all, sha);
   if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);
@@ -241,10 +241,17 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
   return { sha, done: false, why: own`no security review has run yet. Mend: ${mends.none}` };
 }
 // whether a pull request is Dependabot's own: opened by it from a branch of the repository, every commit written by
-// it and signed by GitHub, the head among them
+// it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
+// clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (the workflow gives it
+// that branch for Dependabot's own), so that nothing but the default branch enters it; at least one commit
+// Dependabot's, the head among them
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
-const dependabots = (pull, all, sha) => pull.user?.login === DEPENDABOT && pull.user.type === "Bot" && typeof pull.head.repo?.full_name === "string" && pull.head.repo.full_name === pull.base?.repo?.full_name
-  && all.length > 0 && all.every(its) && all.some((commit) => commit.sha === sha);
+const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
+const dependabots = (pull, all, sha, merges) => {
+  const proved = new Set(Array.isArray(merges) ? merges : []);
+  return pull.user?.login === DEPENDABOT && pull.user.type === "Bot" && typeof pull.head.repo?.full_name === "string" && pull.head.repo.full_name === pull.base?.repo?.full_name
+    && all.some(its) && all.every((commit) => its(commit) || hosts(commit, proved)) && all.some((commit) => commit.sha === sha);
+};
 
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);

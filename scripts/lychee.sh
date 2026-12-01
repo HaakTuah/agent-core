@@ -9,8 +9,8 @@
 #   bash core/scripts/lychee.sh >> "$GITHUB_ENV"      (scripts/lychee.sh in the core's own repository)
 #
 # It prints LYCHEE=<path> where it fetched it; where it could not, it says why on its error output and prints nothing,
-# and the check then says it did not run that part and decides nothing by it. The download is bounded (curl's limits
-# below) well inside the five minutes the jobs give this step, and the jobs let the step fail without failing them, so
+# and the check then says it did not run that part and decides nothing by it. The download is tried again on any failed answer
+# (#1881) and bounded (curl's limits below, tests/pinned-fetch-test.mjs) well inside the five minutes the jobs give this step, and the jobs let the step fail without failing them, so
 # a stalled fetch only leaves it unfetched. A new pin moves the version and every sum at once. Always exits 0.
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # (a log shown with the temporary and home folders named, never written out; where that is not beside it, not shown)
@@ -27,7 +27,7 @@ case $(uname -s)/$(uname -m) in
 esac
 a=$(mktemp -d "$temp/lychee.XXXXXX" 2> /dev/null) || { echo "lychee $version is not fetched: no temporary folder could be made." >&2; exit 0; }
 bin="lychee-$target/lychee$exe" got="archive.$ext"
-if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 120 --retry 1 -o "$got" \
+if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 120 --retry 4 --retry-all-errors --retry-max-time 170 -o "$got" \
     "https://github.com/lycheeverse/lychee/releases/download/lychee-v$version/lychee-$target.$ext" \
   && [ "$(digest "$got")" = "$archive" ] \
   && case $ext in

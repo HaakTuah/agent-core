@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/updates.md: A Dependabot pull request that falls behind is brought up to date by a session",
+  "holder": ["check: scripts/security-review.mjs, in part", "check: scripts/clean-merges.mjs, in part"],
+  "behind": ["#1858.1"],
+  "number": "correction: does not work; outcome: fast"
+}

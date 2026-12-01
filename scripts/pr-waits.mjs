@@ -27,6 +27,24 @@ export function heldAt(commits, created, holds) {
   return then ? holds(then.sha) : false;
 }
 
+// The time of a pull request's opening as GitHub gives it (`created_at`): whole seconds and the Z, never milliseconds. The
+// description check reads a time in no other form as none, and so asks none of the lines it asks only of a pull request
+// opened since a day; `hostTime` gives a moment in this form, for a run that gives the check a time of its own (#1855).
+export const HOST_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u;
+export const hostTime = when => new Date(when).toISOString().replace(/\.\d{3}Z$/u, "Z");
+export const BASE_FORM = /^[0-9a-f]{40}$/u;
+export const repoInForm = repo => /^[\w-]+\/[\w.-]+$/u.test(repo) && !/\/\.+$/u.test(repo);
+
+// What the description check says where it asks none of the lines it asks only of a pull request opened since a day
+// (`since`): { mend } where the time is given in no form of the host's, { note } where it, the base or the repository is
+// not given or is out of form, null where nothing is amiss (the pull request opened before, or all three in form).
+export function outOfForm(created, base, repo, since) {
+  if (created !== "" && !HOST_TIME.test(created)) return { mend: `the pull request's opening, ${JSON.stringify(created)}, is not in the form GitHub gives it, so none of the lines asked only of a pull request opened since a day would be asked. Mend: give it as GitHub does, whole seconds and a Z (2026-11-28T09:00:00Z), never with milliseconds` };
+  if (created !== "" && created < since) return null;
+  const why = created === "" ? "no time of the pull request's opening was given" : !BASE_FORM.test(base) ? "the base is no commit's full hash" : !repoInForm(repo) ? "the repository is not known" : null;
+  return why && { note: `the lines asked only of a pull request opened since a day are not asked here: ${why}` };
+}
+
 // The mend where a description asked for the line lacks it or words it in none of the forms; null where it is right.
 export function waitsMend(body) {
   const w = waitsOn(body);

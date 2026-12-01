@@ -47,6 +47,7 @@ import { installStep, installed } from "./packages.mjs";
 import { npmIgnores, npmReadsAll, npmRefusal, npmVersion } from "./npm-reads.mjs";
 import { asText, withoutMark } from "./guards.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { hostTime } from "./pr-waits.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -307,7 +308,7 @@ const RUN = {
     if (o.description !== undefined) {
       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
-    const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || new Date().toISOString(), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
+    const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || hostTime(Date.now()), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
   },
 

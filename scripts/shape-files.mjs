@@ -26,6 +26,9 @@ const onDisk = (f, root) => { try { return fs.lstatSync(path.join(root, f)).isFi
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
 export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(f => isCode(f) && onDisk(f, root));
+// The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
+// bug's test on its base: bug-fails-first.mjs, readsNone).
+export const testsListed = (config, root = ".") => lsFiles(config.tests, root).filter(f => onDisk(f, root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.

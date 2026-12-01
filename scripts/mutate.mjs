@@ -209,9 +209,10 @@ export function copyOf(dir) {
 // Otherwise a folder of its own whose every entry (and every entry of a @scope folder) reaches the project's: a folder by
 // a link and a file by a copy, which needs no right to make. A link that leads into the project's own files, a workspace's
 // package, leads to the same place in the copy, so that its faults are the copy's; one that leads into a node_modules
-// (pnpm's store) or outside, to where it led; a dangling one is left out.
-function linkInstalled(installed, to, dir) {
-  const root = fs.realpathSync.native("."), inCopy = from => {
+// (pnpm's store) or outside, to where it led; a dangling one is left out. `links` gathers each link it makes, to be
+// taken away before the copy; `project`, the project's folder the copy is of (bug-fails-first.mjs's copy of a base too).
+export function linkInstalled(installed, to, dir, links = linked, project = ".") {
+  const root = fs.realpathSync.native(project), inCopy = from => {
     try {
       const inside = path.relative(root, fs.realpathSync.native(from));
       return inside && inside !== ".." && !inside.startsWith(".." + path.sep) && !path.isAbsolute(inside) && !inside.split(path.sep).includes("node_modules") ? path.join(path.resolve(dir), inside) : null;
@@ -224,7 +225,7 @@ function linkInstalled(installed, to, dir) {
   }
   if (!entries.some(([from]) => fs.lstatSync(from).isSymbolicLink() && inCopy(from))) {
     fs.symlinkSync(path.resolve(installed), to, "junction");
-    linked.push(to);
+    links.push(to);
     return;
   }
   for (const [from, at] of entries) {
@@ -236,7 +237,7 @@ function linkInstalled(installed, to, dir) {
     fs.mkdirSync(path.dirname(at), { recursive: true });
     if (!fs.statSync(path.resolve(from)).isDirectory()) { fs.copyFileSync(from, at); continue; }
     fs.symlinkSync(target, at, "junction");
-    linked.push(at);
+    links.push(at);
   }
 }
 
@@ -290,12 +291,13 @@ export function report(texts, jobs) {
   return { schemaVersion: "1", thresholds: { high: 80, low: 60 }, files, ...(named.length ? { testFiles: Object.fromEntries(named.map(t => [t, { tests: [{ id: t, name: t }] }])) } : {}) };
 }
 
-// The working copies taken away, as the run ends or is stopped.
-export function takeAway(copies, scratch) {
-  for (const to of linked.splice(0)) unlink(to);
-  for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir]); } catch { /* (taken away below) */ }
+// The working copies taken away, as the run ends or is stopped: the links first (`links`, as linkInstalled gathered
+// them), then each copy, worktrees of the repository at `root`, whether or not it was finished.
+export function takeAway(copies, scratch, links = linked, root = ".") {
+  for (const to of links.splice(0)) unlink(to);
+  for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir], root); } catch { /* (taken away below) */ }
   fs.rmSync(scratch, { recursive: true, force: true });
-  try { git(["worktree", "prune"]); } catch { /* (nothing to prune) */ }
+  try { git(["worktree", "prune"], root); } catch { /* (nothing to prune) */ }
 }
 
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each
