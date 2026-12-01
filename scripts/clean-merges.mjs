@@ -12,7 +12,9 @@
 // objects and writes only the trees git's merge makes into that clone. It prints, as JSON, the SHAs of the merges proved
 // ([] where none is). Given the default branch's newest commit (the workflow gives it for Dependabot's own pull request,
 // fetched into the clone; #1858, point 1), it proves a merge only where its second parent is that commit or one before
-// it, so that nothing but the default branch enters the pull request. Git and Node's own modules only.
+// it, so that nothing but the default branch enters the pull request; of Dependabot's own pull request it proves none
+// without that commit, so that a workflow that gives none, an older one or one whose step changed, fails closed.
+// Git and Node's own modules only.
 //
 // Usage (in that clone):  node scripts/clean-merges.mjs <the pull request, as GitHub's API gives it> <its commits, the same>
 //                           [<the default branch's newest commit, as a whole SHA>]
@@ -23,6 +25,7 @@ import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { DEPENDABOT } from "./security-review.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -47,10 +50,11 @@ export function isGits(at, parents, cwd, onto) {
 }
 
 // the merges proved, of those the walk from the head passes: each in turn, from the head, until one is not, since the
-// walk stops there; `onto` as isGits reads it
+// walk stops there; `onto` as isGits reads it, and asked of a pull request Dependabot opened, by its login alone
 export function proved(pull, commits, cwd, onto) {
   const head = pull?.head?.sha;
   if (typeof head !== "string" || !SHA.test(head)) return [];
+  if (pull.user?.login === DEPENDABOT && onto === undefined) return [];
   const list = flat(commits);
   const by = new Map(list.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
   const out = [];

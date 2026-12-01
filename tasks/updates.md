@@ -36,7 +36,9 @@ session that merges a Dependabot pull request whose branch is behind `main` brin
 update of the branch (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/update-branch`), which adds a merge of `main` and
 nothing else, and never waits on the owner for it. The reviews and the checks that read Dependabot's own pull request
 (floor rule 17) read Dependabot's commits alone, taking that merge's second parent as `main`'s content. The one
-condition that changes it: a person may still post Dependabot's own rebase command, and it stands. It does not mean a
+condition that changes it: a person may still post Dependabot's own command, and it stands; once the host's merge
+stands on the branch, Dependabot no longer takes its rebase command, and its recreate command, which drops that merge,
+serves instead. It does not mean a
 session pushes a change of its own to Dependabot's branch, nor that anything but `main` enters it: a pull request
 holding any other commit is Dependabot's own no longer. Reason: a session's post of the bot's command is refused by a
 tool's safety filter, so every stale update waited on the owner (#1749), which floor rule 14 forbids. Held by
