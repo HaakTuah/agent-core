@@ -79,7 +79,7 @@ export function changedMend(body, found, list = "node core/scripts/weakened.mjs"
 
 // (git's output, or null where git ends saying it holds no such thing; a read that did not finish throws, with its mend:
 // whole(), reading.mjs)
-const gitIn = dir => (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
+export const gitIn = dir => (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
 
 // The commit the checkout at `dir` is read against: where HEAD left `ref`, origin/main where none is given, so that a
 // branch head, one that merged its base in among them, is read whole and its base's lines are not; where that cannot

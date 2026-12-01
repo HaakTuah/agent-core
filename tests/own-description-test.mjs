@@ -3,7 +3,8 @@
 // description's (scripts/pr-description.mjs) and the queue's (scripts/queue.mjs), fails a ready pull request where
 // its script fails, and on a draft reports the failure, says so and passes; where its script passes, neither branch
 // fails or says so; the queue's runs only where QUEUE.md changed; and the description's is asked for the parts the
-// changed paths call for. The two scripts are stand-ins, which fail or pass as each case sets and log what they are
+// changed paths call for; and the job bugs, which runs a bug's tests on its base, fails the check unless it passed,
+// and runs on no draft (#1807). The three scripts are stand-ins, which fail or pass as each case sets and log what they are
 // given, so that what is read is the workflow's shell and not the scripts, which their own tests read. Git, bash and
 // Node's own modules.
 //
@@ -11,8 +12,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { checkoutStandIn, loadedBy, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { checkoutStandIn, loadedBy, projectOf, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { holds } from "../scripts/workflow-expressions.mjs";
 
 const { ok, done } = tally();
 const WORKFLOW = fs.readFileSync(path.join(root, ".github/workflows/own-description.yml"), "utf8");
@@ -36,6 +40,15 @@ for (const f of loadedBy("printer.mjs")) write(`scripts/${f}`, fs.readFileSync(p
 write("scripts/install.mjs", "");
 write("scripts/pr-description.mjs", standIn("description", "DESCRIPTION_EXIT"));
 write("scripts/queue.mjs", standIn("queue", "QUEUE_EXIT"));
+// (the bug's check: --bugs writes the bugs the case sets to its output, --run fails as the case sets)
+write("scripts/bug-fails-first.mjs", `import fs from "node:fs";
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify(["bugs", ...args]) + "\\n");
+if (args[0] === "--bugs") fs.appendFileSync(args[2], "bugs=" + (process.env.BUGS_FOUND ?? "") + "\\n");
+const code = args[0] === "--run" ? Number(process.env.RUN_EXIT ?? 0) : 0;
+console.log(code ? "FAIL bugs: as the case sets" : "ok   bugs");
+process.exit(code);
+`);
 write("QUEUE.md", "# The queue\n");
 write("notes.txt", "one\n");
 git("add", "-A");
@@ -46,20 +59,21 @@ const change = (file) => { git("checkout", "-q", "--detach", BASE); write(file, 
 const HEADS = { floor: change("floor/security.md"), agents: change("AGENTS.md"), "core-changes": change("core-changes/x.md"), scripts: change("scripts/other.mjs"), notes: change("notes.txt"), queue: change("QUEUE.md") };
 
 // ---- one run of the workflow on a pull request: its head, whether it is a draft, which scripts fail ----
-function run({ head, draft, description = 0, queue = 0, login = "someone" }) {
+function run({ head, draft, description = 0, queue = 0, login = "someone", bugs = "", runExit = 0 }) {
   git("checkout", "-q", "--detach", HEADS[head]);
   fs.writeFileSync(log, "");
   const github = { event_name: "pull_request", repository: "someone/project", token: "a-read-only-token", run_id: "1",
     event: { pull_request: { number: 1, draft, body: "the description", created_at: "2026-11-23T00:00:00Z", base: { sha: BASE }, user: { login } } } };
-  const [job] = runWorkflow(WORKFLOW, { github, temp: tmp, workspace: () => repo,
-    base: { ...env, STAND_IN_LOG: log, DESCRIPTION_EXIT: String(description), QUEUE_EXIT: String(queue) },
+  const jobs = runWorkflow(WORKFLOW, { github, temp: tmp, workspace: () => repo,
+    base: { ...env, STAND_IN_LOG: log, DESCRIPTION_EXIT: String(description), QUEUE_EXIT: String(queue), BUGS_FOUND: bugs, RUN_EXIT: String(runExit) },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
+  const job = jobs.find((j) => j.job === "own-description"), bugJob = jobs.find((j) => j.job === "bugs");
   const step = (word) => job.steps.find((s) => s.name.includes(word));
   const calls = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return { job, description: step("The description has its parts"), queue: step("takes out the lines of closed issues"), calls };
+  return { job, bugJob, description: step("The description has its parts"), queue: step("takes out the lines of closed issues"), bug: step("A bug's test was seen to fail"), calls };
 }
 const NOTICE = "::notice::A draft:";
-const detail = (r) => r.job.steps.map((s) => `${s.name}: ${s.ran ? (s.passed ? "passed" : "failed") : "not run"}\n${s.out}`).join("\n");
+const detail = (r) => [...(r.bugJob?.steps ?? []), ...r.job.steps].map((s) => `${s.name}: ${s.ran ? (s.passed ? "passed" : "failed") : "not run"}\n${s.out}`).join("\n");
 
 // ---- the description's check ----
 {
@@ -110,10 +124,38 @@ for (const [head, parts] of [["floor", "+What holds it|What it asks of a project
   }
 }
 
+// ---- a bug's test on its base (the job bugs; #1807) ----
+{
+  const r = run({ head: "notes", draft: false, bugs: "#7", runExit: 1 });
+  const ran = r.calls.filter(([n]) => n === "bugs").map(([, mode]) => mode).join();
+  ok(r.bugJob.ran && !r.bugJob.passed && !r.job.passed && r.description.passed && r.bug.ran && !r.bug.passed && ran === "--bugs,--run" && mended(r.bug.out, { from: projectOf() }),
+    "a ready pull request that closes a bug none of whose tests fails on its base fails the job bugs, and the description's check after its own steps ran, saying its mend", detail(r));
+}
+{
+  const r = run({ head: "notes", draft: false, bugs: "#7" });
+  ok(r.bugJob.passed && r.job.passed && r.calls.some(([n, mode]) => n === "bugs" && mode === "--run"), "one whose test fails on its base passes both", detail(r));
+}
+{
+  const r = run({ head: "notes", draft: false, runExit: 1 });
+  ok(r.bugJob.passed && r.job.passed && !r.calls.some(([n, mode]) => n === "bugs" && mode === "--run"), "one that closes no bug runs no test on its base, and passes", detail(r));
+}
+{
+  const r = run({ head: "notes", draft: true, bugs: "#7", runExit: 1 });
+  ok(!r.bugJob.ran && r.job.passed && r.bug.passed && !r.calls.some(([n]) => n === "bugs"), "a draft's runs no test on its base, and passes", detail(r));
+}
+{
+  // (a required check whose job is skipped passes: on a pull request's run cancelled whole, the job bugs cancelled, the
+  // check's job and its last step still run, and that step fails on the result it reads)
+  const job = parseYaml(WORKFLOW).jobs["own-description"], last = job.steps.find((s) => String(s.name).startsWith("A bug's test was seen to fail"));
+  const contexts = { github: { event_name: "pull_request", event: { pull_request: { draft: false, user: { login: "someone" } } } }, needs: { bugs: { result: "cancelled" } } };
+  const state = { cancelled: true, failed: true };
+  ok(holds(job.if, contexts, state) && holds(last.if, contexts, state), "on a pull request's run cancelled whole, the check's job and its step that reads the job bugs still run, so the check fails rather than stands skipped", `${job.if}\n${last.if}`);
+}
+
 // ---- a pull request Dependabot opened is not checked ----
 {
   const r = run({ head: "notes", draft: false, description: 1, login: "dependabot[bot]" });
-  ok(!r.job.ran && r.job.passed, "Dependabot's own pull request is not checked", detail(r));
+  ok(!r.job.ran && r.job.passed && !r.bugJob.ran, "Dependabot's own pull request is not checked", detail(r));
 }
 
 done("the description check's draft and ready branches");

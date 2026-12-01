@@ -24,8 +24,8 @@ const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.
   const description = named(/^own-description\.yml: The description has its parts/u), split = named(/^size\.yml: A file past the split mark/u);
   ok(description?.env.PR_BODY === "the body" && description.env.BASE_SHA === "abc" && description.env.DRAFT === "false" && /pr-description\.mjs/u.test(description.run)
     && split?.env.SIZES_BASE === "HEAD^1" && /reading-size\.mjs/u.test(split.run) && named(/^size\.yml: What each role reads at its start/u)?.env.BASE === "HEAD^1"
-    && steps.filter(s => s.host).length === 3 && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
-    "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments left to the host", JSON.stringify(steps.map(s => s.name)));
+    && steps.filter(s => s.host).length === 4 && named(/^own-description\.yml: A bug's test was seen to fail/u)?.host && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
+    "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments and the one that reads the job bugs' result left to the host", JSON.stringify(steps.map(s => s.name)));
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
 }
 
@@ -147,6 +147,38 @@ ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && !/checks
   "the core's own repository with a manifest at its root runs its own jobs' steps, as the core without one does, and looks for no copy's checks.mjs", r.out);
 r = run(manifested, description("Built so.\n"), "--base", "main");
 ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out), "  and fails a description that lacks a part, as the host would", r.out);
+
+// no --created: the time now is given in the form the host's is, without milliseconds, so the lines the description check
+// asks only of a pull request opened since a day are asked, never skipped in silence (#1855)
+if (process.platform !== "win32") {
+  const lines = repo("lines");
+  const checkScript = fileURLToPath(new URL("../scripts/pr-description.mjs", import.meta.url));
+  write(lines, ".github/workflows/own-description.yml", `name: own-description
+jobs:
+  own-description:
+    steps:
+      - name: The description has its parts
+        env:
+          PR_BODY: \${{ github.event.pull_request.body }}
+          PR_CREATED: \${{ github.event.pull_request.created_at }}
+          BASE_SHA: \${{ github.event.pull_request.base.sha }}
+        run: node "${checkScript}" ""
+`);
+  write(lines, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+  write(lines, "base.md", "the base\n");
+  git(lines, "add", "-A"); git(lines, "commit", "-q", "-m", "base"); git(lines, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
+  git(lines, "checkout", "-q", "-b", "change"); write(lines, "head.md", "the change\n"); git(lines, "add", "-A"); git(lines, "commit", "-q", "-m", "change");
+  // (the host's copy of the check on the base, as it was when the pull request opened: it holds the line "Waits on:")
+  const held = Buffer.from("export const WAITS_SINCE = 1;\n").toString("base64");
+  const gh = fake("gh-lines", `case "$*" in\n*commits*) echo '[{"sha":"${"a".repeat(40)}","commit":{"committer":{"date":"2026-11-01T00:00:00Z"}}}]' ;;\n*contents*) echo '{"content":"${held}"}' ;;\n*) echo '{}' ;;\nesac`);
+  const at = (...a) => { const x = spawnSync(process.execPath, [script, ...a], { cwd: lines, env: { ...env, PATH: `${gh}${path.delimiter}${env.PATH}` }, encoding: "utf8" }); return { status: x.status, out: x.stdout + x.stderr }; };
+  const text = "## What the owner can try\nNone.\n\n## Readings taken\nNone.\n";
+  const quiet = at(description(text), "--base", "main");
+  ok(quiet.status === 1 && /FAIL the description has no line "Waits on:"/u.test(quiet.out), "run with no --created, a description that lacks a line the host asks fails on it, as the host's check does", quiet.out);
+  const given = at(description(text), "--base", "main", "--created", "2026-11-30T20:00:00.123Z");
+  ok(given.status === 1 && /FAIL the description has no line "Waits on:"/u.test(given.out), "  and so does one given a --created time that holds milliseconds, taken in the host's form", given.out);
+  ok(at(description(`${text}\nWaits on: nothing\n`), "--base", "main").status === 0, "  and one with the line passes");
+}
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");

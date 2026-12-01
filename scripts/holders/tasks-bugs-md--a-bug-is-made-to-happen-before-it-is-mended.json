@@ -1,7 +1,8 @@
 {
   "rule": "tasks/bugs.md: A bug is made to happen before it is mended",
   "holder": [
-    "check: scripts/pr-bugs.mjs, in part"
+    "check: scripts/pr-bugs.mjs, in part",
+    "check: scripts/bug-fails-first.mjs, in part"
   ],
   "behind": [
     "#308"

@@ -98,6 +98,15 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   ok(/is `none`, which turns it off: the owner's reason$/u.test(shapeOf(offSaid)?.why ?? "") && !shapeOf(noReason)
     && /runs Stryker from `checks\/mutation`, which holds no lock file/u.test(strengthOf(lockless)?.why ?? "") && !strengthOf(locked),
     "the shape check turned off by the owner's `none` with a reason reads nothing, one with no reason is not off, and Stryker with no lock file to install it from reads nothing", JSON.stringify({ offSaid, noReason, lockless, locked }));
+  // (a bug's test on its base: read nothing where package.json's test script names a runner other than node, or the
+  // shape check's "tests" name no file node runs by itself; #1807)
+  const bugOf = list => list.find(n => n.script === "scripts/bug-fails-first.mjs");
+  const testScript = script => f => (f === "package.json" ? JSON.stringify({ scripts: { test: script } }) : readsTests(f));
+  const vitest = readNothing(bare, withTool, testScript("vitest run")), nodeTest = readNothing(bare, withTool, testScript("node --test"));
+  const goTests = readNothing(bare, withTool, withConfig({ code: ["go/"], tests: ["go/"] }));
+  ok(/run by `vitest`/u.test(bugOf(vitest)?.why ?? "") && bugOf(vitest).check === "core/scripts/bug-fails-first.mjs" && !bugOf(nodeTest)
+    && /names under "tests" no file node runs by itself/u.test(bugOf(goTests)?.why ?? ""),
+    "the run of a bug's test on its base reads nothing where package.json's tests run by vitest or the shape check's \"tests\" hold no file node runs by itself, and something where node runs one", JSON.stringify({ vitest: bugOf(vitest), nodeTest: bugOf(nodeTest), goTests: bugOf(goTests) }));
   execFileSync("git", ["rm", "-q", "-r", "-f", "--", "go", "bin", "t"], { cwd: bare });
   // (a file of code the shape check does not read, a link or one listed and gone from the disk, makes it read nothing)
   fs.mkdirSync(path.join(bare, "ln"), { recursive: true });
