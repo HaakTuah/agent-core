@@ -18,7 +18,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
-import { runs } from "../scripts/plugin-aside.mjs";
+import { commands } from "../scripts/plugin-aside.mjs";
+const runs = (...a) => commands(...a).length > 0;
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -88,8 +89,8 @@ ok(!runs(commitUnder("Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit") 
 ok(!runs({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "*", "merge-report.mjs"),
   "  nor does a script of another folder's, a hook that runs no command, or settings that cannot be read");
 // (a command with a long run of blanks inside it, read in a process of its own, so that time growing as its square stops it)
-const blanks = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runs } from ${JSON.stringify(new URL("../scripts/plugin-aside.mjs", import.meta.url).href)};
-process.exitCode = runs({ hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs" + " ".repeat(400000) + "x stop" }] }] } }, "Stop", "*", "tool-hooks.mjs", "stop") ? 0 : 3;`], { encoding: "utf8", timeout: 20_000 });
+const blanks = spawnSync(process.execPath, ["--input-type=module", "-e", `import { commands } from ${JSON.stringify(new URL("../scripts/plugin-aside.mjs", import.meta.url).href)};
+process.exitCode = commands({ hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs" + " ".repeat(400000) + "x stop" }] }] } }, "Stop", "*", "tool-hooks.mjs", "stop").length ? 0 : 3;`], { encoding: "utf8", timeout: 20_000 });
 ok(blanks.status === 0, "  a command holding a long run of blanks is read in time that grows with its length alone", `${blanks.status} ${blanks.signal ?? ""} ${blanks.stderr}`);
 const scripts = [...new Set(ours.flatMap(h => [...h.command.matchAll(/\/scripts\/([\w.-]+)"/gu)].map(m => m[1])))];
 ok(scripts.length > 1 && scripts.every(s => fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
@@ -115,6 +116,19 @@ gitIn(unmerged, "init", "-q"); gitIn(unmerged, "commit", "-q", "--allow-empty", 
 fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(unmerged, ".claude/settings.json"));
 const loose = run(editHook.command, unmerged, edit);
 ok(loose.status === 2 && /is a protected file \(floor rule 3\)/u.test(loose.stderr), "  nor where they stand in the working tree alone and main's settings run none: the hook runs", `${loose.status} ${loose.stderr}`);
+// (main's settings the core's, the working tree's edit hook one that only names the script, with its argument, and
+// does nothing: Claude Code would load the working tree's, so no edit guard would run)
+const noop = scratchDir("plugin-noop-");
+fs.mkdirSync(path.join(noop, ".claude"));
+fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(noop, ".claude/settings.json"));
+gitIn(noop, "init", "-q"); gitIn(noop, "add", ".claude"); gitIn(noop, "commit", "-q", "-m", "the core's settings"); gitIn(noop, "update-ref", "refs/remotes/origin/main", "HEAD");
+const hollow = JSON.parse(fs.readFileSync(path.join(noop, ".claude/settings.json"), "utf8"));
+const swapped = hollow.hooks.PreToolUse.flatMap(g => g.hooks).filter(h => /scripts\/tool-hooks\.mjs\b.*\sedit['"]?$/u.test(h.command ?? ""));
+for (const h of swapped) h.command = "true scripts/tool-hooks.mjs edit";
+fs.writeFileSync(path.join(noop, ".claude/settings.json"), JSON.stringify(hollow));
+const nothing = run(editHook.command, noop, edit);
+ok(swapped.length > 0 && nothing.status === 2 && /is a protected file \(floor rule 3\)/u.test(nothing.stderr),
+  "  nor where the working tree's hook names the script and its argument but is not main's very command: the hook runs", `${swapped.length} ${nothing.status} ${nothing.stderr}`);
 // (a partial clone whose main holds the settings, the blob not yet fetched: reading it would fetch from the remote with
 // the repository's own settings, so it is read as none, the hook runs and the blob stays unfetched)
 const promisor = scratchDir("plugin-promisor-"), partial = path.join(scratchDir("plugin-partial-"), "clone");

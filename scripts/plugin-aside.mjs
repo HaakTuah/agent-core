@@ -1,14 +1,15 @@
 // Whether a hook of the core's Claude Code plugin (.claude-plugin/plugin.json; #1116, point 2) steps aside: it does
 // where the project's own .claude/settings.json, both as Claude Code loads it from the working tree and as main holds
 // it (the copy fetched last), registers under the same event, in a group whose matcher is the plugin hook's own or matches every call, a command hook that runs the
-// same script of the core's with the same last argument, as the starter kit writes them, so a project that takes the
-// core runs each once. A mention of the script anywhere else in the file (a permission, a hook of another event or of
+// same script of the core's with the same last argument, as the starter kit writes them, the very same command in both,
+// so a project that takes the core runs each once. A mention of the script anywhere else in the file (a permission, a hook of another event or of
 // another matcher, the edit hook's line where the commit hook's is asked) is none, and the plugin's hook runs: a
 // matcher that only overlaps the plugin's runs a check twice, never none. Exits 0 to step aside, 1 for the plugin's
 // hook to run, and prints nothing; it reads no input, so the hook that runs after it gets the tool's. The working tree's
 // file is read through the one reader, so one that leads out of the project, or is no regular file, is none. Main's is
-// asked too, since the working tree is unreviewed: a session could write the entry there, or a hook that does nothing,
-// and the kit's hooks it names run only from main, once a session restarts; so a check runs twice at worst, never none.
+// asked too, since the working tree is unreviewed: a session could write the entry there, or a hook that does nothing
+// but name the script, and the kit's hooks it names run only from main, once a session restarts; so a check runs twice
+// at worst, never none.
 // Node's own modules and own-read.mjs and started.mjs beside it.
 //   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument>]
 import { spawnSync } from "node:child_process";
@@ -22,16 +23,17 @@ const everyCall = m => m === undefined || m === "" || m === "*";
 // blanks, in time that grows as its square)
 const trimEnd = c => { let end = c.length; while (end > 0 && /['"\s]/u.test(c[end - 1])) end--; return c.slice(0, end); };
 
-// Whether settings (the parsed file) run `script` (a file name under scripts/) at `event`, in a group matched as
-// `matcher` is or on every call, its command's last word `arg` where one is given.
-export function runs(settings, event, matcher, script, arg = "") {
+// The commands by which settings (the parsed file) run `script` (a file name under scripts/) at `event`, in a group
+// matched as `matcher` is or on every call, each command's last word `arg` where one is given; none where they run it
+// in no such group.
+export function commands(settings, event, matcher, script, arg = "") {
   const groups = settings?.hooks?.[event];
-  if (!Array.isArray(groups) || typeof script !== "string" || !script) return false;
+  if (!Array.isArray(groups) || typeof script !== "string" || !script) return [];
   const named = new RegExp(`(?:^|[\\s'"/:])scripts/${script.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s'"]|$)`, "u");
-  return groups.some(g => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks) && g.hooks.some(h => {
-    if (h?.type !== "command" || typeof h.command !== "string" || !named.test(h.command)) return false;
-    return !arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg;
-  }));
+  return groups.filter(g => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks)).flatMap(g => g.hooks
+    .filter(h => h?.type === "command" && typeof h.command === "string" && named.test(h.command)
+      && (!arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg))
+    .map(h => h.command));
 }
 
 if (started(import.meta.url)) {
@@ -45,5 +47,8 @@ if (started(import.meta.url)) {
     const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" } });
     return r.status === 0 ? r.stdout : null;
   });
-  process.exitCode = event && matcher && [working, main].every(s => runs(s, event, matcher, script, arg)) ? 0 : 1;
+  // (a command the working tree runs steps the hook aside only where main runs the very same one, so the hook Claude
+  // Code loads is a reviewed one, never a working tree's that only names the script)
+  const reviewed = new Set(commands(main, event, matcher, script, arg));
+  process.exitCode = event && matcher && commands(working, event, matcher, script, arg).some(c => reviewed.has(c)) ? 0 : 1;
 }
