@@ -24,8 +24,8 @@ const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.
   const description = named(/^own-description\.yml: The description has its parts/u), split = named(/^size\.yml: A file past the split mark/u);
   ok(description?.env.PR_BODY === "the body" && description.env.BASE_SHA === "abc" && description.env.DRAFT === "false" && /pr-description\.mjs/u.test(description.run)
     && split?.env.SIZES_BASE === "HEAD^1" && /reading-size\.mjs/u.test(split.run) && named(/^size\.yml: What each role reads at its start/u)?.env.BASE === "HEAD^1"
-    && steps.filter(s => s.host).length === 3 && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
-    "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments left to the host", JSON.stringify(steps.map(s => s.name)));
+    && steps.filter(s => s.host).length === 4 && named(/^own-description\.yml: A bug's test was seen to fail/u)?.host && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
+    "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments and the one that reads the job bugs' result left to the host", JSON.stringify(steps.map(s => s.name)));
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
 }
 

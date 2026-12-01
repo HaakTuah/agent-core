@@ -18,7 +18,7 @@ import { onPullRequests, shown } from "./step-checks.mjs";
 // `github.event.pull_request.draft == false`, the others any, a status function such as `!cancelled()` among them,
 // its quoted strings read as one word each; any other shape (an ||, a negation of more, an index, text outside its
 // `${{ }}`, which GitHub reads as a string and so as true) is read as not done.
-const SUITE_RUN = /shape\.mjs\b[^\n]*--suite\b/u;
+export const SUITE_RUN = /shape\.mjs\b[^\n]*--suite\b/u;
 
 const READY_TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
 
