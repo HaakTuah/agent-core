@@ -8,24 +8,18 @@
 // an item, one it cannot read named and asked nothing, one GitHub's rate limit refused failed. It reads that the form
 // is there, never that the page is true to the outline: that stays with the design check.
 // pr-description.mjs, beside this file, says what the check asks as a whole, runs this one and exports what it holds.
-import { takesIt } from "./done-when.mjs";
-import { milestonesOf } from "./milestones.mjs";
-import { listed, outlineMends, pageOf } from "./outline.mjs";
+import { MOST, takesIt } from "./done-when.mjs";
+import { outlineMends, PAGE_MOST, pageFaults, pageHeads, pageOf } from "./outline.mjs";
 import { whole } from "./reading.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 
 guardProcess();
 
-// The issues of the milestones the page lists that headings of `queue` name.
-const headed = (queue, onPage) => milestonesOf(queue).map(h => h.item).filter(i => onPage.has(i));
-
 // Whether a pull request adds the first milestone's heading: `page` the purpose page at its head (null where it is
 // not there), `before` and `after` the progress file at its base and its head.
 export function addsFirst({ page, before, after }) {
-  if (page === null) return false;
-  const onPage = new Set(listed(page).map(m => m.item).filter(Boolean));
-  return headed(before, onPage).length === 0 && headed(after, onPage).length > 0;
+  return page !== null && pageHeads(page, before).length === 0 && pageHeads(page, after).length > 0;
 }
 
 // The purpose page's text at the head of the checkout at `dir`, the merge commit, or null where it is not there.
@@ -33,10 +27,11 @@ export const pageAtHead = (dir, file) => whole(gitSync(["show", `HEAD:${file}`],
 
 // What the description check does of a queue planned from an outline (pr-description.mjs runs it): `asked`, its day
 // come and the base's copy holding it, else `why` it is not; `queue`, the base as done-when.mjs's queueAt reads it,
-// null where it could not be read; `read(item)` an item as done-when.mjs's readItem gives it; `pageAt(file)` the page
-// at the head, by default as pageAtHead reads it in the checkout at `dir`. Gives { line } where nothing is asked, else
-// outline.mjs's { mends, notes }.
-export function outlineCheck({ asked, why, queue, at = "", read, dir = ".", pageAt = file => pageAtHead(dir, file) }) {
+// null where it could not be read; `read(item)` an item as done-when.mjs's readItem gives it, `already` the items the
+// run's other lines read through it, with which it reads MOST at most (the rest named and asked nothing); `pageAt(file)`
+// the page at the head, by default as pageAtHead reads it in the checkout at `dir`, refused unread past PAGE_MOST
+// bytes. Gives { line } where nothing is asked, else outline.mjs's { mends, notes }.
+export function outlineCheck({ asked, why, queue, at = "", read, already = new Set(), dir = ".", pageAt = file => pageAtHead(dir, file) }) {
   const not = "the form of a queue planned from an outline is not asked here: ";
   if (!asked) return { line: `${not}${why}` };
   if (!queue) return { line: `${not}the change could not be read against its base` };
@@ -45,6 +40,7 @@ export function outlineCheck({ asked, why, queue, at = "", read, dir = ".", page
   if (file === null) return { line: `${not}the base's manifest names no plain path inside the project as its *purpose page*` };
   const page = pageAt(file);
   if (page === null) return { line: `${not}no purpose page stands at ${file}` };
+  if (Buffer.byteLength(page) > PAGE_MOST) return { mends: pageFaults(page, file, at), notes: [] };
   if (!addsFirst({ page, before: queue.before, after: queue.after })) return { line: `${not}it adds no first heading of a milestone the purpose page ${file} lists` };
-  return outlineMends({ page, file, queue: queue.after, read, at });
+  return outlineMends({ page, file, queue: queue.after, read, at, most: MOST, already });
 }

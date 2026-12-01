@@ -6,6 +6,8 @@
 //   node tests/pr-outline-test.mjs
 import { addsFirst, outlineCheck, pageAtHead } from "../scripts/pr-outline.mjs";
 import { root } from "../scripts/scratch-core.mjs";
+import { PAGE_MOST } from "../scripts/outline.mjs";
+import { timed } from "../scripts/hostile.mjs";
 import { OUTLINE_SINCE, outlineAsked } from "../scripts/pr-description.mjs";
 
 let failed = 0;
@@ -51,6 +53,35 @@ ok(check({ manifest: "| *purpose page* | `../out.md` |\n" }).line?.includes("no 
 ok(check({ manifest: "Floor: whole. Modules: `a.md`.\nNot taken: `planning.md` (one milestone only).\n" }).line?.includes("leaves planning.md out"), "a project whose manifest leaves planning.md out is asked nothing");
 ok(outlineCheck({ asked: true, why: "", queue: null, read, pageAt }).line?.includes("could not be read against its base"), "a base that cannot be read asks nothing, and says so");
 ok(outlineCheck({ asked: false, why: "opened before", queue: null, read, pageAt }).line?.endsWith("opened before"), "a pull request the check is not asked of says why");
+// (the items it reads count with those the run's other lines read, MOST at most between them; those read before are
+// read again at no cost)
+const asked = [], counted = item => { asked.push(item); return { body: done }; };
+const before11 = new Set(Array.from({ length: 11 }, (_, i) => `#${200 + i}`));
+const capped = check({}, { read: counted, already: before11 });
+ok(asked.join() === "#12" && capped.notes.some(n => /the first 1 were read, with the 11 items this run read before, 12 at most/u.test(n)), "past the check's dozen with the items the run read before, a task is not read, and it says so", { asked, notes: capped.notes });
+asked.length = 0;
+const twelve = new Set([...before11, "#13"]);
+check({}, { read: counted, already: twelve });
+ok(asked.includes("#13") && !asked.includes("#12"), "a task the run read before is read again at no cost, and counts in the dozen", asked);
+
+// ---- the purpose page at the head is untrusted input (SECURITY.md, 5), each case refused with nothing of it used ----
+const hostile = (text, what, wanted) => {
+  const [r, ms] = timed(() => check({}, { read: () => ({ body: done }), pageAt: () => text }));
+  ok(ms < 5000 && wanted(r), `${what}, within 5 s (${ms} ms)`, r);
+};
+hostile(`${"x".repeat(PAGE_MOST)}\n${page}`, "a page past PAGE_MOST is refused unread, failing with its mend",
+  r => r.mends?.length === 1 && r.mends[0].includes(`past ${PAGE_MOST} bytes`) && r.mends[0].includes("Mend:"));
+hostile(`## ${"-".repeat(PAGE_MOST - 200)}x\n${page}`.slice(0, PAGE_MOST), "a page of one heading near the bound, its marks a long run, is read in time",
+  r => Boolean(r.line?.includes("adds no first heading")));
+hostile(`## Milestones ${" !".repeat(200000)}\n1. #10: one round.\n`, "a heading whose marks run long is matched in time",
+  r => Array.isArray(r.mends) && r.mends.some(m => m.includes("Who uses it")));
+hostile("\u0000\u0001�\u0007binary\u0000", "a binary page asks nothing: no milestone it lists", r => Boolean(r.line?.includes("adds no first heading")));
+hostile("<script>alert(1)</script>\n## Milestones\n1. #10 <b>x</b>\n", "markup is read as plain text, never run, its missing parts failed",
+  r => Array.isArray(r.mends) && r.mends.some(m => m.includes("Who uses it")));
+hostile("../../etc/passwd\n## Milestones\n1. #10: ../../x\n", "a path in the page is text, no file read from it",
+  r => Array.isArray(r.mends) && r.mends.some(m => m.includes("What it does")));
+hostile("", "an empty page lists no milestone, so asks nothing", r => Boolean(r.line?.includes("adds no first heading")));
+
 // (the page at the head of a checkout, read in the core's own: one there is text, one not there is null)
 ok(typeof pageAtHead(root, "AGENTS.md") === "string" && pageAtHead(root, "no-such-page.md") === null, "the page is read at the head of the checkout, null where it is not there");
 

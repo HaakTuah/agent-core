@@ -15,6 +15,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
      reading list's calls; hostile tests: `tests/hostile-pr-text-test.mjs`.
+   - the *purpose page* and the *progress file* at a pull request's head, a fork's among them, the page at the path the
+     base's manifest gives: read by the description check's line for a queue planned from an outline
+     (`scripts/pr-outline.mjs`, through `scripts/outline.mjs`'s reading), the page by `git show` at the merge commit,
+     each task of the first milestone through gh; limits: 16 MB of git's answer, past which it fails, 1 MB of the page
+     (`PAGE_MOST`), past which it is refused unread, and 12 issues a run with those the check's other lines read
+     (`MOST`), each one issue call and up to 3 pages of its notes, the rest named and asked nothing; hostile tests:
+     `tests/pr-outline-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
      code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`) and the size check's reader of a
      "Leanness check:" answer (`scripts/size.mjs`), with the descriptions of merged pull requests by the tools reader

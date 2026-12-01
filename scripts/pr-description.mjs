@@ -204,7 +204,7 @@ if (guard(import.meta.url)) {
     } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
     const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then);
     const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined ? queueAt(process.cwd(), at) : null;
-    // (one read of each item for every check, so that none is read twice; outline.mjs reads at most its READ tasks)
+    // (one read of each item for every check, so that none is read twice and a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
     if (queue && !doneAsked(created, then)) console.log(`ok   how done will be judged is not asked here: ${why}`);
@@ -223,7 +223,7 @@ if (guard(import.meta.url)) {
       if (plan.mends.length) mends.push(...plan.mends);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
     } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
-    const outline = outlineCheck({ asked: outlined, why, queue, at, read, dir: process.cwd() });
+    const outline = outlineCheck({ asked: outlined, why, queue, at, read, already: new Set(seen.keys()), dir: process.cwd() });
     if (outline.line) console.log(`ok   ${outline.line}`);
     else {
       for (const note of outline.notes) console.log(`ok   ${note}`);
