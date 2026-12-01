@@ -120,6 +120,7 @@
     "tests/weakened-test.mjs": "rest",
     "tests/done-when-test.mjs": "rest",
     "tests/milestones-test.mjs": "rest",
+    "tests/outline-test.mjs": "rest",
     "tests/security-review-test.mjs": "rest",
     "tests/security-review-host-test.mjs": "rest",
     "tests/security-review-record-test.mjs": "rest",
