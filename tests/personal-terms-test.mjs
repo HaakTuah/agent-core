@@ -108,11 +108,11 @@ function pull(commits, onMain = []) {
   return { dir, first };
 }
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
-// `eventBase`, the tip itself unless an older base is given.
-function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false } = {}) {
+// `eventBase`, the tip itself unless an older base is given; `atHead`, the branch's own head checked out, with no merge.
+function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false } = {}) {
   const tip = git(dir, ["rev-parse", "main"]);
-  git(dir, ["checkout", "-q", "--detach", "main"]);
-  git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
+  git(dir, ["checkout", "-q", "--detach", atHead ? "change" : "main"]);
+  if (!atHead) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
   // (on a push, the merge stands in for the branch's newest commit, and the event names no pull request)
   const github = push
     ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", event: { repository: { private: isPrivate } } }
@@ -262,27 +262,40 @@ fails("a term right after a session link's id and a letter outside plain ASCII",
 // a hit left out beside one kept: only the second file is named, and a name is never printed as a command
 const kept = check(pull([[{ "b.md": `${link(term)}\n`, "c.md": `x ${term}\n` }]]));
 ok(!kept.passed && /^c\.md$/m.test(kept.out) && !/^b\.md/m.test(kept.out), "a file whose term is only in a session link's id is left out, one beside it still named", kept.out);
-// where a term was found in a file, said only as far as the pull request wrote it and by no line's number: a file main
-// holds that the pull request changes by its name alone, whether it adds the line or main held it; one it does not
-// change by its top-level folder or the root alone, in a list of its own; a file it adds whole by its name
-// alone, and files under a folder it adds whole, one main holds as a file or a link included, by the outermost such
+// where a term was found in a file, said only as far as the pull request wrote it and by no line's number: a file whose
+// term stands in a line the pull request adds by its name alone, whether main held another; a file it adds whole by its
+// name alone, and files under a folder it adds whole, one main holds as a file or a link included, by the outermost such
 // folder alone; a file in place of a folder or a link by its name alone; two files whose names hold a term by one
-// placeholder; on a push, every file by its name alone; never a count (the names printed between GitHub's marks, in
-// order)
-const listed = out => [...out.matchAll(/^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/gm)].flatMap(m => m[2].split("\n").filter(Boolean));
-const shown = (what, repo, want, opts) => { const r = check(repo, opts); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
+// placeholder; a file whose term only main held, whatever the pull request changes in it, and on a push every file, by
+// no place at all, in a failure of its own, its name and its folder printed nowhere; never a count (the names printed
+// between GitHub's marks, in order)
+const listed = out => /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(out)?.[2].split("\n").filter(Boolean) ?? [];
+const keptSays = "where this pull request did not write it";
+const shown = (what, repo, want, opts, { kept = false, unnamed = [] } = {}) => { const r = check(repo, opts); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && r.out.includes(keptSays) === kept && !unnamed.some(u => r.out.includes(u)) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
 // (a commit of the pull request's that first takes in what main holds, then changes the folder as `change` does)
 const afterMain = change => dir => { git(dir, ["merge", "-q", "--no-edit", "main"]); change(dir); };
 const write = (dir, name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
 const gone = (dir, name) => fs.rmSync(path.join(dir, name), { recursive: true });
 shown("a line the pull request adds to a file main holds is named by the file alone", pull([[{ "a.md": `one\n${term}\nthree\n` }]]), ["a.md"]);
-// (a file the pull request does not change, held on main before it, by its top-level folder alone or "(the root)", in a
-// list of its own after the pull request's own, never by its name nor a count, each place once)
-shown("a line main held before, in a file at the root the pull request does not touch, is named by the root alone", pull([[{ "b.md": "x\n" }]], [[{ "a.md": `one\n${term}\nthree\n` }, {}, "on main"]]), ["(the root)"]);
-shown("files main held before in one folder, the pull request touching none, are named by their top-level folder alone, once", pull([[{ "b.md": "x\n" }]], [[{ "vendor/pkg/lib/x.js": `${term}\n`, "vendor/pkg/y.js": `${other}\n`, "vendor/z.md": `${wide}\n` }, {}, "on main"]]), ["vendor/"]);
-shown("a file the pull request changes is named, and one beside it that it does not touch only by its folder, in a list of its own", pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n", "docs/b.md": `${other}\n` }, {}, "on main"]]), ["docs/a.md", "docs/"]);
-shown("a file main held before whose name holds a term is named by the placeholder alone, untouched", pull([[{ "b.md": "x\n" }]], [[{ [`d/n-${term}.md`]: `x ${other}\n` }, {}, "on main"]]), ["(a file whose name holds a term)"]);
-shown("on a push, a file main held is named by its name alone", pull([[{ "b.md": "x\n" }]], [[{ "d/a.md": `${term}\n` }, {}, "on main"]]), ["d/a.md"], { push: true });
+shown("a line main held before, in a file at the root the pull request does not touch, is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "held.md": `one\n${term}\nthree\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["held.md", "(the root)"] });
+shown("files main held before in one folder, the pull request touching none, are placed nowhere, not even by the folder", pull([[{ "b.md": "x\n" }]], [[{ "vendor/pkg/lib/x.js": `${term}\n`, "vendor/pkg/y.js": `${other}\n`, "vendor/z.md": `${wide}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["vendor/", "x.js", "y.js", "z.md"] });
+const besideHeld = pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n", "docs/held.md": `${other}\n` }, {}, "on main"]]);
+shown("a file the pull request adds a line to is named, and one beside it that it does not touch is placed nowhere", besideHeld, ["docs/a.md"], {}, { kept: true, unnamed: ["docs/held.md", "docs/\n"] });
+shown("so too where the pull request is checked out at its head, with no merge", besideHeld, ["docs/a.md"], { atHead: true }, { kept: true, unnamed: ["docs/held.md"] });
+shown("a file main held before whose name holds a term is placed nowhere, not even by the placeholder", pull([[{ "b.md": "x\n" }]], [[{ [`d/n-${term}.md`]: `x ${other}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["(a file whose name holds a term)", "d/"] });
+shown("a file the pull request rewrites, keeping a line main held with a term, is placed nowhere", pull([[afterMain(dir => write(dir, "lock/package-lock.json", `{\n  "a": "${term}",\n  "b": 2\n}\n`))]], [[{ "lock/package-lock.json": `{\n  "a": "${term}",\n  "b": 1\n}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["package-lock", "lock/"] });
+if (process.platform !== "win32") shown("a file whose mode alone the pull request changes, its term held on main, is placed nowhere", pull([[afterMain(dir => fs.chmodSync(path.join(dir, "vendor/x.js"), 0o755))]], [[{ "vendor/x.js": `${term}\n` }, {}, "on main"]]), [], {}, { kept: true, unnamed: ["vendor/", "x.js"] });
+shown("on a push, a file main held is placed nowhere", pull([[{ "b.md": "x\n" }]], [[{ "d/a.md": `${term}\n` }, {}, "on main"]]), [], { push: true }, { kept: true, unnamed: ["d/a.md", "d/\n"] });
+// (where git cannot list the files the pull request changes, the job fails, saying so, and every file is taken as
+// main's, placed nowhere; a git of the test's own stands in for one that fails at that list alone)
+if (process.platform !== "win32") {
+  const noList = path.join(tmp, "no-list"), realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  fs.mkdirSync(noList);
+  fs.writeFileSync(path.join(noList, "git"), `#!/bin/sh\ncase "$*" in *--name-status*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unlisted = check(besideHeld, { more: noList });
+  ok(!unlisted.passed && unlisted.out.includes("could not list the files this pull request changes") && unlisted.out.includes(keptSays) && listed(unlisted.out).length === 0 && !unlisted.out.includes("docs/"),
+    "where git cannot list the files the pull request changes, the job fails, saying so, and no file is placed", unlisted.out);
+}
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);
 shown("files under a folder the pull request adds whole are named by that folder alone, once", pull([[{ "pkg/lib/x.d.ts": `a ${term}\nb ${term}\n`, "pkg/types/node/y.d.ts": `${other}\n`, "pkg/z.js": `${wide}\n` }]]), ["pkg/"]);
@@ -295,7 +308,7 @@ if (process.platform !== "win32") {
   shown("files under a folder the pull request writes where main holds a link are named by that folder alone", pull([[afterMain(dir => { gone(dir, "l"); write(dir, "l/sub/g.md", `one\n${term}\n`); })]], linked), ["l/"]);
 }
 shown("two files whose names hold a term are named by one placeholder, no count", pull([[{ [`a-${term}.md`]: `x ${term}\n`, [`b-${other}.md`]: `x ${other}\n` }]]), ["(a file whose name holds a term)"]);
-shown("on a push, files under a folder are named each by its name alone", pull([[{ "pkg/x.md": `x ${term}\n`, "pkg/y.md": `${other}\n` }]]), ["pkg/x.md", "pkg/y.md"], { push: true });
+shown("on a push, files the merge wrote under a folder are placed nowhere too", pull([[{ "pkg/x.md": `x ${term}\n`, "pkg/y.md": `${other}\n` }]]), [], { push: true }, { kept: true, unnamed: ["pkg/"] });
 if (process.platform !== "win32") {
   const odd = check(pull([[{ "::notice::odd\nname.md": `x ${term}\n` }]]));
   const [, token, inside] = /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(odd.out) ?? [];
