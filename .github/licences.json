@@ -33,7 +33,8 @@
       "tests/agent-tools-links-test.mjs",
       "tests/agent-tools-pins-test.mjs",
       "tests/agent-tools-source-test.mjs",
-      "scripts/npm-once.mjs"
+      "scripts/npm-once.mjs",
+      "scripts/model-checks/personal.cases.json"
     ]
   },
   "agentTools": [

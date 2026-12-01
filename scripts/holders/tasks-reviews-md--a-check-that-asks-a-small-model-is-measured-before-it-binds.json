@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/reviews.md: A check that asks a small model is measured before it binds",
+  "holder": "check: tests/model-check-test.mjs",
+  "behind": ["#1119"],
+  "number": "findings; outcome: robust"
+}
