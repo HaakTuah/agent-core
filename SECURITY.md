@@ -291,8 +291,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    at a release's tag and installs, so a change reaches it only when the owner adds a newer tag. Its hooks run the
    core's scripts from that copy, read the repository's `.claude/settings.json` (in the working tree and on `main`), git
    and the hook's input as data, and run nothing the repository holds; they guard the owner's own sessions and are no
-   boundary against a hostile repository, whose own settings on `main` can step them aside, nor in a session started
-   before its working tree took `main`'s hooks, until it restarts. What it takes are
+   boundary against a hostile repository, whose own settings on `main` can step them aside. In a session started
+   before its working tree took `main`'s hooks (a checkout, a rebase), they step aside while Claude Code still runs
+   the set it loaded at the start, so neither runs until the session restarts. What it takes are
    tools that only run, each with its licence in its audit (`.github/licences-audit.json`). Among them is Node
    (`node-linux-<arch>` at the exact version in `.node-version`), which `scripts/node.sh` fetches for a project's cloud
    machine whose own Node is below the least long-term line in `.node-least`, or that has none, with
