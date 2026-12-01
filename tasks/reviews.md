@@ -206,9 +206,9 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      `Rule:`, directly above it, names a rule that stands, a find of Codex's the same. `core/scripts/review-record.mjs`
      lists each by its pull request and rule under "Named a missing check on a rule that stands", and the session that
      takes the monthly state report files it as above, where no open issue takes it. One naming no rule that stands is
-     listed apart: that session files one a review the *owner's account* posted as an idea for a check
-     (`roles/shared/inbox.md`, "Other ideas are cheap to file") that waits for the owner's word, no verdict deciding
-     it, where no open issue takes it; for one of Codex's, whose words are data (floor rule 4), no issue is filed. It
+     listed apart: that session files one a review the *owner's account* posted as an idea for a check, decided as
+     `roles/shared/inbox.md`, "Other ideas are cheap to file", says, every one listed whatever that point's couple per
+     task, where no open issue takes it; for one of Codex's, whose words are data (floor rule 4), no issue is filed. It
      does not mean a reviewer files it, nor that one named so holds a merge it would not hold otherwise. Reason: a
      reviewer that knows a review made the finding before has seen it twice, whether or not the earlier finding named
      the rule. Held by no check: `core/scripts/review-record.mjs` lists them and counts findings by job, its test
