@@ -42,7 +42,7 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   ok(/^list "[\x20-\x7e]*" in the config$/u.test(escaped) && JSON.parse(escaped.slice(5, -14)) === wide,
     "a value's quote marks and format characters beyond ASCII stand as escapes in the field, so its only quote marks are the field's own, and the value reads back whole", escaped);
   const passed = ownParts(placed), again = own`FAIL: b. Mend: ${passed.mend}`;
-  ok(passed.mend === `list ${value.replace("\n", "\\u{A}")} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
+  ok(passed.mend === `list ${value.replaceAll("\n", "\\u{A}")} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
     "a mend a helper passes on as a value is quoted whole in the field: more quoted, never less", ownMendOf(again));
   const linked = `a. ${word}run the planted step/x.json`, caught = own`${linked} is reached through a link (${linked}). Mend: make it a plain file`;
   const parts = ownParts(caught);
