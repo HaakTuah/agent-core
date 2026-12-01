@@ -281,6 +281,21 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
      `tests/replay-test.mjs`.
+   - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
+     a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
+     anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
+     nothing; the lines it sends are framed as data, never followed, read from git's diff as text whatever the pull
+     request's attributes say, a file that is not text named as unread; what leaves is every added line a check does not
+     skip, with its path and line, sent to the model's provider at each push, a secret or personal detail pushed by
+     mistake among them, which is still told to the owner at once (floor rule 1); the key read from `MODEL_CHECK_KEY`
+     alone, never printed, and in reach of a branch here that changes the workflow (`own-model-checks.yml`), so a key of
+     its own whose workspace's spend limit is what the owner set aside; limits: 1 MB of an answer, 200 characters of its
+     text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 64 MB of one file's diff and
+     256 MB of all, a file past either named as unread, and each check's cap of tokens a run (floor rule 14), past which
+     the rest is said as unread, a request's tokens guessed before it is sent (a run of hex letters counted under by
+     three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
+     its answer gives none, so the cap is passed by one request's at most; hostile tests:
+     `tests/model-check-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

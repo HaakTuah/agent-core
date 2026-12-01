@@ -15,7 +15,8 @@
 // installed packages.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { MessageChannel, Worker, receiveMessageOnPort } from "node:worker_threads";
+import { MessageChannel, Worker } from "node:worker_threads";
+import { awaitReply } from "./await-reply.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -90,20 +91,6 @@ function start() {
   worker.unref();
   port1.unref();
   return { port: port1, signal, worker };
-}
-
-/** Waits up to `ms` for the thread's answer on `port`, which it signals by setting `signal` to 1 after it posts the
- *  reply; gives { reply } (undefined where the signal stood and no reply could be read) or { timedOut: true }. The
- *  value is read again after each wake, since the wake may be an earlier call's `notify` that came late (the thread
- *  sets the value, then notifies, so a wait that found the value set returned before the notify did; #1915). */
-export function awaitReply(port, signal, ms) {
-  const until = performance.now() + ms;
-  while (Atomics.load(signal, 0) === 0) {
-    const left = until - performance.now();
-    if (left <= 0) return { timedOut: true };
-    Atomics.wait(signal, 0, 0, left);
-  }
-  return { reply: receiveMessageOnPort(port)?.message };
 }
 
 /** What a wait that gave no reply is: a call that ran out of time, "read" (the file is lost, as one too slow to parse

@@ -72,7 +72,7 @@ const rows = { "core-manifest.md": `${copied("lib/")}\n| *shape check* | \`check
   ok(!/nuget\.sources/u.test(said) && /nuget\.sources/u.test(kept), "lookup.mjs takes it so too", said + kept);
 }
 
-// the look reads no manifest in the core's own repository, whatever one stands at its root (#1821; before-ready.mjs's case is in tests/before-ready-test.mjs)
+// the look reads no manifest in the core's own repository, whatever one stands at its root (#1821; before-ready.mjs's case is in tests/before-ready-run-test.mjs)
 {
   const files = { "core-manifest.md": copied("lib/"), "AGENTS.md": "# P\n" };
   const here = dir => manifestHere(dir);

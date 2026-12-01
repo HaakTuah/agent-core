@@ -13,7 +13,7 @@
 //   import { inProject, leadsOut, logged } from "./guards.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { MARK, markOf, own } from "./own-mend.mjs";
+import { MARK, markOf, own, shownThrough } from "./own-mend.mjs";
 
 /** Whether `p`, a path a project's file names, stays inside the project: a non-empty string with no control character,
  *  not rooted (no leading "/" or "\", no drive), and no ".." part that leads above where it starts. "./x" and "a/../b"
@@ -108,11 +108,13 @@ export const visible = text => String(text).replace(/(?![\t\u200c\u200d])[\p{Cc}
  *  with only characters beyond ASCII between their marks. */
 export const asText = text => visible(oneLine(text)).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
 
-// The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks): a
-// script writes each of the core's own workflow commands behind it (opener); with no printer above it, there is none,
-// and the command is written bare.
-export { MARK, markOf } from "./own-mend.mjs";
-/** An environment without the mark, for a program that runs code the core did not write (a restore, an install). */
+// The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks, and
+// what it proves): a script writes each of the core's own workflow commands behind it (opener); with no printer above
+// it, there is none, and the command is written bare. No program a script that loads own-mend.mjs starts holds it unless
+// handed it (withMark); where it does not hold, own-mend.mjs says.
+export { MARK, markOf, withMark } from "./own-mend.mjs";
+/** An environment without the mark, for a program that runs code the core did not write (a restore, an install), where
+ *  the environment given is not this process's own, which never holds it. */
 export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return rest; };
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
 export const opener = kind => `${markOf()}::${kind}::`;
@@ -254,6 +256,8 @@ export const quotedAlone = value => JSON.stringify(value, (key, part) => {
  *  control character of ASCII or line separator shown as "?", every other control or format character as an escape, and
  *  a command's marks broken (asText). */
 export const logged = text => asText(noSignIn(text).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
+// (each a form a caller shows a tagged text in, so its line keeps its own mend: own-mend.mjs, shownThrough)
+shownThrough(oneLine, visible, asText, logged);
 /** A value printed to the log on its own (a failure's message, a name), its sign-in cut whole (noSignInWhole), then as
  *  logged. A sign-in may hold a mend's marker (". Mend: "), as a password may, and the URL standard reads one from an
  *  address to a later "@" all the same where the words between are a message's mend ("https://example.invalid. Mend:
@@ -342,10 +346,10 @@ function numberRuns(text) {
 // modifier letter, no digit, nor a spacing mark that carries the letter it stands on on, of any script, does either, save
 // as the last of an escape too, what shows as nothing and nonspacing marks passed over to the character they stand on,
 // so the tail of a longer word is none)
-const wordStarts = (text, at, own) => {
+const wordStarts = (text, at, itsOwn) => {
   const before = text.slice(Math.max(0, at - 3), at);
   if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
-  if (own) return true;
+  if (itsOwn) return true;
   const i = backward(text, at, ON_LETTER), c = charBefore(text, i);
   if (i === 0 || ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i))) return true;
   if (!SPACING.test(c)) return !LETTER.test(c);

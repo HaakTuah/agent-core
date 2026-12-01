@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { listed, outlineMends, PAGE, pageFaults, pageOf, READ, run as runHere } from "../scripts/outline.mjs";
 
@@ -59,6 +60,9 @@ const ownEmpty = run(page, ["### Milestone #5: the project's own", "", queue].jo
 ok(ownEmpty.mends.length === 0, "a fault of the project's own milestone is not this check's (the description check reads it)", ownEmpty.mends);
 const empty = run(page, "## The queue\n### Milestone #10: one round\n## Beside\n- #30\n");
 ok(empty.mends.some(m => /#10 has no line under its heading/.test(m)), "a milestone with no line under it fails, as milestones.mjs reads it", empty.mends);
+const emptyField = ownMendOf(empty.mends.find(m => /#10 has no line under its heading/.test(m)));
+ok(emptyField?.startsWith("where this pull request takes out") && emptyField.endsWith('planning.md, \\"From an outline to a queue, one procedure\\")"'),
+  "a milestone's mend that outline.mjs passes on keeps its field, the rule's place after it as quoted data", emptyField);
 
 // the tasks
 const noLines = run(page, queue, { "#12": { body: "Measure a round." }, "#13": { body: done.replace("- If a player leaves, then the round stops. Proof: a test written first.\n", "") } });
