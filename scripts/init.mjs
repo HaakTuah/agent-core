@@ -278,7 +278,9 @@ function init(argv) {
   if (project) o.mutation = rowFor(project);
 
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
-  const out = files(o, pin, moduleNames, read);
+  // (each tool's file for a module read on need, from the core's own files at the pin; #1116, point 1)
+  const listAt = folder => { try { return git(["ls-tree", "--name-only", `${pin}:${folder}`], ROOT).split("\n").filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
+  const out = files(o, pin, moduleNames, read, { list: listAt, read: f => raw(["show", `${pin}:${f}`], ROOT) });
   refuseTaken(here, out);
   const empty = unheld(here);
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
