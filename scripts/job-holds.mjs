@@ -2,28 +2,25 @@
 // hold sign-ins"; floor/topics/workflows.md, rule 2: the fewest permissions; tasks/hosts.md: the change's own code runs
 // "where no sign-in or key is held"). What fails:
 // - a job that checks out the change of a pull request (on a pull request's events, its own or its callers', any
-//   checkout but the default branch's; on any event, a checkout whose reference or repository names a pull request's
-//   head) and holds a secret or a permission that writes, save a job of HOLDS_BESIDE_CHANGE, each with why none of the
-//   change's code runs beside what it holds;
-// - a step that runs a project's own code (RUNS_PROJECT), in a job that holds a secret or a permission that writes,
-//   unless that code runs as a user of its own: a line of one command that starts `sudo -u <that user> -- env -i`, with
-//   no option but -H and -n, reading no variable but PATH and those its step sets, passing on none that names a
-//   sign-in; the user made in that job by a plain useradd and put in no group, no file of the job's given a setuid or
-//   setgid bit or a capability and the container daemon's socket left alone; the runner's home closed to other users
-//   by a step that always runs and never opened again; no environment of the step, the job or the workflow naming a
-//   secret or the token; and the job holding no permission that writes. A process of the runner's own holds what the
-//   job holds for the whole job, so only another user, with no sudo, keeps it out of reach;
-// - in such a job, a command after a project's code is cloned into it (CLONES_PROJECT) that is not that switch or the
-//   making of its user, and a step there that runs an action;
-// - a job of RUNS_PROJECT_IN that no longer runs a project's code by a name the check reads, and a merge key (<<), which
+//   checkout but the default branch's; on any other, one whose reference is an expression but the default branch's or
+//   the run's own, or whose reference or repository names a pull request's head) and holds a secret or a permission
+//   that writes, save a job of HOLDS_BESIDE_CHANGE, each with why none of the change's code runs beside what it holds;
+// - a job that clones or runs a project's own code (CLONES_PROJECT, RUNS_PROJECT) and holds anything, save one of
+//   RUNS_PROJECT_IN at the reviewed form its hash pins, since no reading of a script's text can say all it does. Beside
+//   the pin, the reasons a reviewer reads: the code runs alone on its line under `sudo -u <user> -- env -i`, reading no
+//   variable but PATH and its step's own, which are literals or a matrix's values; the user made by a plain useradd;
+//   sudo in no other line but the try's folder made and given to that user; no group, sudoers, setuid or setgid bit,
+//   capability or container socket touched; the runner's home closed by the first command of a step that always runs,
+//   and kept so; the clone alone in its step, and after it nothing but the user's setup and the switch; no secret in the
+//   step's, job's or workflow's environment, and no permission that writes;
+// - a job of RUNS_PROJECT_IN that no longer clones and runs a project's code by those names, and a merge key (<<), which
 //   the core's YAML reader does not resolve.
-// What it does not read: what a `run:` runs beyond these names in a job that clones no project (a static reading cannot
-// tell), which is the reviews' to weigh, as is a token a secret names that reaches past its repository. The core's own
-// workflows (.github/workflows/) and the starter kit's calls (setup/template/workflows/), which say on what events and
-// with what permissions a project starts each workflow of the core's. This repository only; no project runs it.
-// Reads only; Node's own modules and the YAML package the core installs (parse-yaml.mjs).
+// It reads the core's own workflows (.github/workflows/) and the starter kit's calls (setup/template/workflows/), which
+// say on what events and with what permissions a project starts each workflow of the core's. This repository only; no
+// project runs it. Reads only; Node's own modules and the YAML package the core installs (parse-yaml.mjs).
 //
 //   node scripts/job-holds.mjs
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,9 +37,9 @@ import { parseYaml } from "./parse-yaml.mjs";
 export const RUNS_PROJECT = [/(?:^|[\s/"'])check\.mjs\b/u, /(?:^|[\s/"'])daily-try\.mjs\b.*\s--run\b/u];
 // The entry that brings a project's code into a job: from it on, nothing runs as the runner's own user.
 export const CLONES_PROJECT = /(?:^|[\s/"'])daily-try\.mjs\b.*\s--clone\b/u;
-// The jobs that run a project's code where they hold something, which must keep doing so by the names above, so that a
-// rename cannot take one out of the check's reading.
-export const RUNS_PROJECT_IN = ["own-look.yml/try"];
+// The jobs that run a project's code where they hold something, each with the sha256 of its reviewed form (pinOf), which
+// must keep doing so by the names above, so that a rename cannot take one out of the check's reading.
+export const RUNS_PROJECT_IN = { "own-look.yml/try": "9b0e071587369a7817cc87279ca32ac2bf695ee2c58d07ea0658c8ffff0a15b4" };
 
 // Each job that holds something beside a checkout of the change, by "<file>/<job>", with why none of the change's code
 // runs where it holds it; one listed that no longer does so fails, so the list holds no stale entry.
@@ -55,6 +52,8 @@ export const HOLDS_BESIDE_CHANGE = {
 // The events on which a workflow runs the change of a pull request.
 const CHANGE_EVENTS = new Set(["pull_request", "pull_request_target", "merge_group"]);
 const DEFAULT_BRANCH = /^\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}$/u;
+// (off a pull request's events, the references that are the run's own: any other expression may name the change)
+const OWN_REF = /^\$\{\{\s*github\.(?:event\.repository\.default_branch|sha|ref)\s*\}\}$/u;
 // A reference or repository that names a pull request's head, on whatever event.
 const HEAD = /pull_request|workflow_run|head_sha|head\.sha|head_ref|head\.ref|head\.repo|merge_commit_sha|issue\.number|refs\/pull\/|(?:^|\/)pull\//u;
 const CALL = /uses:\s*(?:\{\{core\}\}|\.)\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu;
@@ -63,14 +62,18 @@ const CALLED = /\.github\/workflows\/([\w.-]+\.ya?ml)/u;
 const CLOSE = /^chmod\s+0?7[05]0\s+(?:"\$HOME"|\$HOME|~)$/u;
 const OPEN = /\b(?:chmod|chown|chgrp|setfacl)\b.*(?:\$HOME|\$\{HOME\}|~|\/home\/runner)/u;
 // What puts a user in a group, in sudoers or under another's id, or hands any user root by a file: a capability, the
-// container daemon's socket, or (a mode chmod sets, read word by word) a setuid or setgid bit.
-const WIDENS = /\b(?:usermod|gpasswd|adduser|newgrp|visudo|setcap)\b|\/etc\/(?:group|gshadow|passwd|shadow|sudoers)|docker\.sock/u;
-const SET_ID = /^(?:[ugoa]*[+=][rwxXt]*s[rwxXt]*|[0-7]?[2-7][0-7]{3})$/u;
+// container daemon's socket, the defaults of a user made, or (a mode chmod sets, read word by word) a setuid or setgid bit.
+const WIDENS = /\b(?:usermod|gpasswd|adduser|newgrp|visudo|setcap)\b|\/etc\/(?:group|gshadow|passwd|shadow|sudoers|default\/useradd|login\.defs|adduser\.conf)|docker\.sock/u;
+const SET_ID = /^(?:[ugoa]*[+=][rwxXt]*s[rwxXt]*|0*[0-7]?[2-7][0-7]{3})$/u;
 const widens = c => WIDENS.test(c) || (/\bchmod\b/u.test(c) && c.split(/[\s,]+/u).some(w => SET_ID.test(w)));
 // The options a user switch may carry beside its user: a home set, and no prompt.
 const SWITCH_OPTION = /^(?:-[Hn]+|--set-home|--non-interactive)$/u;
-// The setup of the switch's user, the one other command a job may run once a project's code is in it.
-const SETUP = /^sudo\s+(?:useradd|chown)\s/u;
+// A line of more than one command, or one that runs another inside it.
+const MULTI = /;|&|\||\$\(|`|<\(|>\(/u;
+// The try's folder made for the runner, the one sudo line beside the switch's user and the switch.
+const INSTALL = /^sudo install -d -o "\$\(id -un\)" -m 755 (\/srv\/[\w.-]+)$/u;
+// A step's environment value the switch may read: a literal, or a matrix's value.
+const STEP_VALUE = /^(?!.*\$\{\{)|^\$\{\{\s*matrix\.[A-Za-z_][\w-]*\s*\}\}$/su;
 
 const eventsOf = wf => {
   const on = wf.on;
@@ -102,12 +105,12 @@ export function holds(job, wf, granted = []) {
 
 // Whether a job checks out the change: an actions/checkout of its own repository (any but one named in full as
 // another's) whose reference or repository names a pull request's head, or, on a pull request's events, at any
-// reference but the default branch's.
+// reference but the default branch's, and on any other, at one an expression gives but the run's own.
 const otherRepository = repo => /^[\w.-]+\/[\w.-]+$/u.test(repo) && repo.toLowerCase() !== CORE.toLowerCase();
 export const checksOutChange = (job, onChange = true) => (job.steps ?? []).some(s => {
   if (!/^actions\/checkout@/u.test(String(s?.uses ?? ""))) return false;
   const repo = String(s.with?.repository ?? "").trim(), ref = String(s.with?.ref ?? "").trim();
-  return !otherRepository(repo) && (HEAD.test(`${repo} ${ref}`) || (onChange && !DEFAULT_BRANCH.test(ref)));
+  return !otherRepository(repo) && (HEAD.test(`${repo} ${ref}`) || (onChange ? !DEFAULT_BRANCH.test(ref) : ref.includes("${{") && !OWN_REF.test(ref)));
 });
 
 // Whether a useradd makes `user` plainly: a home, a shell given by its path, its own group, and nothing else.
@@ -132,13 +135,13 @@ function userSwitch(c) {
   return /^[a-z_][a-z0-9_-]*$/u.test(user) ? { user, rest: w.slice(d + 3).join(" ") } : null;
 }
 
-// What keeps a project's code, run by the i-th step of `job` in workflow `wf`, from what the job holds: [] where it
-// holds nothing, else each fault, in words.
-export function isolation(job, i, wf = {}, granted = []) {
-  const h = holds(job, wf, granted), steps = job.steps ?? [], step = steps[i], found = [];
-  if (!h.any) return found;
+// What keeps a project's code, run by the i-th step of `job` in workflow `wf`, from what the job holds (`h`): each
+// fault, in words.
+function isolation(job, i, wf, h) {
+  const steps = job.steps ?? [], step = steps[i], found = [];
   if (h.writes.length) found.push(`its job may write (${h.writes.join(", ")})`);
   if (/\bsecrets\b|github\.token/u.test(JSON.stringify([step.env ?? null, job.env ?? null, wf.env ?? null]))) found.push("its step's environment, its job's or its workflow's names a secret or the job's token");
+  for (const [k, v] of Object.entries(step.env ?? {})) if (!STEP_VALUE.test(String(v))) found.push(`its step sets ${k} from an expression other than a matrix's value`);
   const lines = steps.flatMap((s, j) => commands(s.run).map(c => ({ c, s, j })));
   const all = lines.map(l => l.c), stepVars = Object.keys(step.env ?? {});
   if (all.some(widens)) found.push("the job puts a user in a group, in sudoers or under another's id, or hands any user root by a file");
@@ -147,7 +150,7 @@ export function isolation(job, i, wf = {}, granted = []) {
     // (what runs before it: the steps before, and its own step's lines before it)
     const before = lines.slice(0, at);
     // (a line of more than one command, or one that runs another inside it, cannot be read as one user switch)
-    if (/;|&|\||\$\(|`|<\(|>\(/u.test(c)) { found.push("it stands in a line of more than one command (; & | $( or a backtick), which cannot be read as run under the user switch alone"); return; }
+    if (MULTI.test(c)) { found.push("it stands in a line of more than one command (; & | $( or a backtick), which cannot be read as run under the user switch alone"); return; }
     const m = userSwitch(c);
     if (!m) { found.push("it runs as the runner's own user, or without an empty environment (a line that starts sudo -u <a user of its own> ... -- env -i)"); return; }
     const { user, rest } = m;
@@ -159,26 +162,49 @@ export function isolation(job, i, wf = {}, granted = []) {
     const made = before.filter(b => /^sudo\s+useradd\s/u.test(b.c) && b.c.split(/\s+/u).pop() === user);
     if (!made.length) found.push(`no step before it makes the user ${user}`);
     else if (!made.every(b => plainUseradd(b.c, user))) found.push(`it makes the user ${user} with an option other than a home, a shell and its own group`);
-    const closed = before.map(b => CLOSE.test(b.c)).lastIndexOf(true);
-    if (closed < 0) { found.push("no step before it closes the runner's home to other users (chmod 750 \"$HOME\")"); return; }
-    const closer = steps[before[closed].j];
-    if (closer.if !== undefined || closer["continue-on-error"] !== undefined) found.push("the step that closes the runner's home may not run (if: or continue-on-error)");
-    if (before.slice(closed + 1).some(b => OPEN.test(b.c))) found.push("a command after the runner's home is closed may open it again (chmod, chown or setfacl of $HOME)");
+    found.push(...homeClosed(steps, before));
   });
   return found;
 }
 
-// The faults of a job that holds something once a project's code is cloned into it: each later command must be the
-// user switch's setup or a run under it, and no later step may run an action.
-function afterClone(job) {
+// Whether the lines `before` a project's code close the runner's home by the first command of a step of `steps` that
+// always runs, and keep it so: each fault, in words.
+function homeClosed(steps, before) {
+  const closed = before.map(b => CLOSE.test(b.c)).lastIndexOf(true);
+  if (closed < 0) return ["no step before it closes the runner's home to other users (chmod 750 \"$HOME\")"];
+  const closer = steps[before[closed].j], found = [];
+  if (closer.if !== undefined || closer["continue-on-error"] !== undefined || commands(closer.run)[0] !== before[closed].c) found.push("the step that closes the runner's home may not run (if:, continue-on-error, or a command before the close)");
+  if (before.slice(closed + 1).some(b => OPEN.test(b.c))) found.push("a command after the runner's home is closed may open it again (chmod, chown or setfacl of $HOME)");
+  return found;
+}
+
+// Which of the lines sudo may stand in, in a job that runs a project's code, `c` is: the try's folder made, the switch's
+// `user` made plainly and given that `folder`, or the switch; null for any other.
+function sudoForm(c, user, folder) {
+  if (INSTALL.test(c)) return "install";
+  if (plainUseradd(c, user)) return "useradd";
+  if (folder && c === `sudo chown -R ${user}:${user} ${folder}`) return "chown";
+  return runsProject(c) && !MULTI.test(c) && userSwitch(c)?.user === user ? "switch" : null;
+}
+
+// The faults of a job of RUNS_PROJECT_IN beside its steps' isolation: sudo in a line other than those sudoForm reads;
+// the clone beside another command in its step; after it, a line other than the user's setup and the switch, or an action.
+function pinnedFaults(job) {
   const steps = job.steps ?? [], found = [];
-  const lines = steps.flatMap((s, j) => commands(s.run).map(c => ({ c, j })));
+  const lines = steps.flatMap((s, j) => commands(s?.run).map(c => ({ c, j })));
+  const user = lines.map(l => runsProject(l.c) && userSwitch(l.c)?.user).find(Boolean);
+  const folder = lines.map(l => INSTALL.exec(l.c)?.[1]).find(Boolean);
+  for (const { c, j } of lines) if (/\bsudo\b/u.test(c) && !sudoForm(c, user, folder)) found.push(`step ${j + 1} runs sudo in a line other than the try's folder made, the switch's user made plainly and given that folder, and the switch`);
   const at = lines.findIndex(l => CLONES_PROJECT.test(l.c));
   if (at < 0) return found;
-  for (const { c, j } of lines.slice(at + 1)) if (!SETUP.test(c) && !runsProject(c)) found.push(`step ${j + 1} runs a command as the runner's own user after a project's code is cloned into the job`);
+  if (commands(steps[lines[at].j].run).length > 1) found.push(`step ${lines[at].j + 1} runs a command beside the clone of a project's code`);
+  for (const { c, j } of lines.slice(at + 1)) if (!["useradd", "chown", "switch"].includes(sudoForm(c, user, folder))) found.push(`step ${j + 1} runs a command as the runner's own user after a project's code is cloned into the job, or more than one on a line`);
   steps.forEach((s, j) => { if (j > lines[at].j && s.uses) found.push(`step ${j + 1} runs an action after a project's code is cloned into the job`); });
   return found;
 }
+
+// The sha256 of a job's form as read, with what its workflow gives every job: the job a pin of RUNS_PROJECT_IN holds.
+export const pinOf = (job, wf) => createHash("sha256").update(JSON.stringify({ job, env: wf.env, permissions: wf.permissions, defaults: wf.defaults })).digest("hex");
 
 // The faults of one job, given its workflow, what its callers give it and whether it runs on a pull request's events;
 // `seen` gathers each job that checks out the change and holds something.
@@ -188,12 +214,15 @@ function jobFaults(key, job, wf, granted, onChange, seen) {
     seen.add(key);
     if (!(key in HOLDS_BESIDE_CHANGE)) found.push(own`${key} checks out the change of a pull request and holds ${[...h.secrets.map(s => `the secret ${s}`), ...h.writes].join(", ")}. Mend: give what it holds to a job of its own that checks out only the default branch, or, where none of the change's code runs there, list the job in HOLDS_BESIDE_CHANGE (scripts/job-holds.mjs) with why`);
   }
-  const held = [...h.secrets, ...h.writes].join(", "), mend = `run that code in a job that holds nothing, or as a user of its own, made by a plain useradd and put in no group, on a line of its own that starts sudo -u <that user> -- env -i (no option but -H and -n), giving no file a setuid or setgid bit or a capability and leaving the container daemon's socket alone, reading no variable but PATH and its step's own, after chmod 750 "$HOME" in a step that always runs, in a job given no permission that writes`;
+  if (!h.any || !(job.steps ?? []).some(s => commands(s?.run).some(c => runsProject(c) || CLONES_PROJECT.test(c)))) return found;
+  const held = [...h.secrets, ...h.writes].join(", ");
+  if (!(key in RUNS_PROJECT_IN)) return [...found, own`${key} runs a project's own code where it holds ${held}. Mend: run that code in a job that holds nothing, or keep it from what the job holds as own-look.yml's try does and pin the job in RUNS_PROJECT_IN (scripts/job-holds.mjs) once its reviewers have read it`];
+  const pin = pinOf(job, wf);
+  if (pin !== RUNS_PROJECT_IN[key]) found.push(own`${key}, which runs a project's own code where it holds ${held}, is no longer the form its reviewers read (its hash now ${pin}). Mend: before that hash is written in RUNS_PROJECT_IN (scripts/job-holds.mjs), its reviewers check the user switch, its empty environment and its step's values (literals or a matrix's), the user in no group, the home closed first and kept so, sudo in no other line, and nothing after the clone but that setup and the switch`);
   (job.steps ?? []).forEach((step, i) => {
-    if (!commands(step?.run).some(runsProject)) return;
-    for (const f of isolation(job, i, wf, granted)) found.push(own`${key}, step ${i + 1}, runs a project's own code where its job holds ${held}, and ${f}. Mend: ${mend}`);
+    if (commands(step?.run).some(runsProject)) for (const f of isolation(job, i, wf, h)) found.push(own`${key}, step ${i + 1}, runs a project's own code where its job holds ${held}, and ${f}. Mend: run that code in a job that holds nothing, or keep it from what the job holds as the top of scripts/job-holds.mjs lists`);
   });
-  if (h.any) for (const f of afterClone(job)) found.push(own`${key}, which holds ${held}: ${f}. Mend: once a project's code is in the job, run nothing but the making of the switch's user and that code under the switch, and no action`);
+  for (const f of pinnedFaults(job)) found.push(own`${key}, which holds ${held}: ${f}. Mend: keep a project's code from what the job holds as the top of scripts/job-holds.mjs lists`);
   return found;
 }
 
@@ -214,7 +243,7 @@ function workflowFaults(file, text, callers, grants, seen) {
 // Each job of RUNS_PROJECT_IN among `files` that no longer clones and runs a project's code by the names the check reads.
 function stillRuns(files) {
   const found = [];
-  for (const key of RUNS_PROJECT_IN) {
+  for (const key of Object.keys(RUNS_PROJECT_IN)) {
     const [file, id] = key.split("/");
     if (!(file in files)) continue;
     let job;

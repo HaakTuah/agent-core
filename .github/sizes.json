@@ -27,6 +27,7 @@
     "tests/steps-write-test.mjs": { "mark": 27675, "why": "the question of a split is asked in #1253" },
     "tests/stryker-test.mjs": { "mark": 24074, "why": "One script's tests, read by their headings (---- … ----) and found by searching; the runs with Stryker itself share the scratch repository the cases beside them build, so a split would have a reader open two files where one does now" },
     "tests/converge-test.mjs": { "mark": 22202, "why": "the question of a split is asked in #1283" },
+    "scripts/job-holds.mjs": { "mark": 24145, "why": "a split by meaning, the reading of what a job holds apart from the rules that keep a project's code from it, goes in a pull request of its own, which the orchestrator queues" },
     "scripts/labels.mjs": { "mark": 22008, "why": "the question of a split is asked in #1186" },
     "scripts/staged/steps.mjs": { "mark": 25857, "why": "the question of a split is asked in #1186" },
     "scripts/sync.mjs": { "mark": 22147, "why": "the question of a split is asked in #1250" },

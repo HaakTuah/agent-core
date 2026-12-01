@@ -19,8 +19,11 @@ const of = (text, file = "w.yml", callers, grants) => faults({ [file]: text }, c
 const LOOK = fs.readFileSync(new URL("../.github/workflows/own-look.yml", import.meta.url), "utf8");
 const SWITCH = 'sudo -u daily-try -H -- env -i PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \\';
 ok(LOOK.includes(SWITCH) && LOOK.includes('chmod 750 "$HOME"') && LOOK.includes("sudo useradd --create-home --shell /bin/bash daily-try"), "own-look.yml holds the lines the cases below change");
-const look = (from, to) => { const t = LOOK.replace(from, to); if (t === LOOK) throw new Error(`no ${from} in own-look.yml`); return of(t, "own-look.yml"); };
+// (each change to the try's job, which must also fail through its pin)
+const looked = [];
+const look = (from, to) => { const t = LOOK.replace(from, to); if (t === LOOK) throw new Error(`no ${from} in own-look.yml`); const f = of(t, "own-look.yml"); looked.push([to, f]); return f; };
 const said = (found, words) => found.some(f => f.includes("own-look.yml/try") && f.includes(words));
+const PINNED = "is no longer the form its reviewers read";
 
 ok(of(LOOK, "own-look.yml").length === 0, "the daily try's job as it stands passes: its project's code runs as a user of its own, with nothing it holds in reach");
 ok(said(look(SWITCH, ""), "runs as the runner's own user"), "the try's code run as the runner's own user fails, as it ran before its mend");
@@ -61,13 +64,40 @@ ok(look("daily-try.mjs --run", 'daily-try.mjs "$MODE"').some(f => f.includes("ow
 ok(said(look("sudo useradd --create-home --shell /bin/bash daily-try", "true"), "makes the user daily-try"), "a user the job did not make fails: it may be one of the runner's own");
 ok(said(look("    permissions:\n      contents: read # the core's default branch and its scripts", "    permissions:\n      contents: write # the core's default branch and its scripts"), "may write (contents: write)"), "a job that may write fails, though the code runs as another user");
 
+// The forms a reading of the text does not see each fail through the pin, and sudo beside its four lines by name too.
+const CHOWN = "sudo chown -R daily-try:daily-try /srv/daily-try", SUDO = "runs sudo in a line other than";
+const before = c => look(CLOSED, `${CLOSED}\n          ${c}`), after = c => look(CHOWN, `${CHOWN}\n          ${c}`);
+const pinned = found => said(found, PINNED);
+ok([`${CHOWN} && (cd /srv/daily-try/try/project && npm test)`, "sudo chown -R daily-try:daily-try $(echo /srv/daily-try)"].every(c => { const f = look(CHOWN, c); return pinned(f) && said(f, SUDO); }),
+  "a project's code run beside the folder given to the user, or a substitution in that line, fails");
+ok(["sudo chown daily-try /var/run/docker.sock", "sudo chown -R daily-try /usr/local/bin", "sudo chmod 666 /run/containerd/containerd.sock", "sudo cp -a /usr/bin/sudo /srv/daily-try/sudo"].every(c => { const f = after(c); return pinned(f) && said(f, SUDO); }),
+  "sudo that gives the user the container's socket or the runner's tools, or copies a setuid file, fails");
+ok(["sudo install -m 4755 /bin/bash /srv/daily-try/sh", "sudo install -m u+rwxs /bin/bash /srv/daily-try/sh"].every(c => { const f = before(c); return pinned(f) && said(f, SUDO); }), "a setuid file made by install fails");
+ok(["chmod --reference=/usr/bin/sudo /srv/daily-try/sh", "cp -p /usr/bin/sudo /srv/daily-try/sh", "cd; chmod 755 ."].every(c => pinned(before(c))), "a setuid bit copied from another file, or the home opened by another name, fails through the pin");
+ok(pinned(before("chmod 004755 /srv/daily-try/sh")) && said(before("chmod 004755 /srv/daily-try/sh"), "hands any user root by a file")
+  && pinned(before("tee -a /etc/default/useradd")) && said(before("tee -a /etc/default/useradd"), "hands any user root by a file"), "a setuid bit written with more zeros, or the defaults of a user made, fails");
+ok(said(look(CLOSED, `if true; then\n          ${CLOSED}\n          fi`), "may not run"), "a close inside an if fails");
+const CLONE = "run: node scripts/printer.mjs node scripts/daily-try.mjs --clone";
+ok(said(look(CLONE, `run: |\n          printf %s "$GH_TOKEN" > /srv/daily-try/t\n          ${CLONE.slice(5)}`), "beside the clone"), "a command beside the clone in its step fails");
+ok(["${{ steps.clone.outputs.t }}", "${{ env.T }}"].every(v => said(look("          LEG: ${{ matrix.leg }}\n        run: |\n          sudo useradd", `          LEG: ${v}\n        run: |\n          sudo useradd`), "other than a matrix's value")),
+  "a step value the switch reads from a step's output or another environment fails");
+ok(looked.length > 30 && looked.every(([, f]) => pinned(f)), "each change to the try's job above fails through its pin too", looked.filter(([, f]) => !pinned(f)).map(([t]) => t).join("\n"));
+// (every word of the job outside its comments, changed alone)
+const JOB = LOOK.slice(LOOK.indexOf("\n  try:\n") + 1, LOOK.indexOf("\n  try-file:"));
+const edits = JOB.split("\n").flatMap((line, n) => {
+  const code = line.trimStart().startsWith("#") ? "" : line.split(" # ")[0];
+  return [...code.matchAll(/\S+/gu)].map(m => { const ls = JOB.split("\n"); ls[n] = line.slice(0, m.index + m[0].length) + "z" + line.slice(m.index + m[0].length); return LOOK.replace(JOB, ls.join("\n")); });
+});
+const passed = edits.filter(t => of(t, "own-look.yml").length === 0);
+ok(edits.length > 200 && passed.length === 0, `each of the ${edits.length} one-word edits of the try's job fails`, passed.length);
+
 // A job that holds nothing may run a project's code as it likes, as the core's tests and core.yml do.
 const plain = holdsNot => `on: pull_request\npermissions:\n  contents: read\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@x\n        with:\n          persist-credentials: false\n      - run: node core/scripts/check.mjs --base HEAD^1\n${holdsNot ? "" : "        env:\n          KEY: ${{ secrets.DEPLOY_KEY }}\n"}`;
 ok(of(plain(true)).length === 0, "a project's checks run in a job that holds nothing pass");
 const pipeline = of(plain(false));
-ok(pipeline.some(f => f.includes("w.yml/j, step 2, runs a project's own code") && f.includes("DEPLOY_KEY")) && pipeline.some(f => f.includes("checks out the change of a pull request and holds the secret DEPLOY_KEY")),
+ok(pipeline.some(f => f.includes("w.yml/j runs a project's own code where it holds DEPLOY_KEY")) && pipeline.some(f => f.includes("checks out the change of a pull request and holds the secret DEPLOY_KEY")),
   "a project's checks run beside a key fail, as a pipeline step that runs the change's code where a key is held", pipeline.join("\n"));
-ok(of(plain(true).replace("on: pull_request", "on: push").replace("  contents: read", "  contents: write")).some(f => f.includes("step 2") && f.includes("contents: write")), "and so do they in a job that may write, whatever its event");
+ok(of(plain(true).replace("on: pull_request", "on: push").replace("  contents: read", "  contents: write")).some(f => f.includes("w.yml/j runs a project's own code") && f.includes("contents: write")), "and so do they in a job that may write, whatever its event");
 
 // The change checked out beside what a job holds.
 const wf = (on, checkout, extra = "", perms = "  contents: read") => `on: ${on}\npermissions:\n${perms}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@x\n${checkout}      - run: echo hi\n${extra}`;
@@ -88,6 +118,10 @@ const head = ref => `        with:\n          ref: ${ref}\n`;
 ok(of(wf("workflow_run", head("${{ github.event.workflow_run.head_sha }}"), secret)).length > 0 && of(wf("issue_comment", head("refs/pull/${{ github.event.issue.number }}/head"), secret)).length > 0
   && of(wf("pull_request_target", "        with:\n          repository: ${{ github.event.pull_request.head.repo.full_name }}\n          ref: ${{ github.event.repository.default_branch }}\n", secret)).length > 0,
   "a pull request's head checked out on any event, or from its own repository, is the change");
+const onRun = callersOf(["on: workflow_run\njobs:\n  c:\n    uses: ./.github/workflows/w.yml\n"]);
+ok(["${{ steps.pr.outputs.sha }}", "${{ env.SHA }}"].every(r => of(wf("[push, workflow_run]", head(r), secret)).length > 0) && of(wf("workflow_call", head("${{ inputs.sha }}"), secret), "w.yml", onRun).length > 0
+  && ["${{ github.sha }}", "${{ github.ref }}", "main"].every(r => of(wf("workflow_run", head(r), secret)).length === 0),
+  "off a pull request's events, a checkout at a reference an expression gives is the change, but the run's own");
 ok(of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - <<: *co\n").some(f => f.includes("merge key"))
   && of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - {<<: *co}\n").some(f => f.includes("merge key")), "a merge key, which the reader does not resolve, fails, in a block or in a flow");
 ok(holds({ steps: [{ run: "echo ${{ format('}}', secrets.DEPLOY_KEY) }}" }] }, {}).secrets.includes("DEPLOY_KEY"), "a secret named after a quoted }} inside an expression is still read");
