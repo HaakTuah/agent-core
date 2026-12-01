@@ -128,7 +128,7 @@ const pageSaid = pageFaults(purpose, PAGE);
 ok(JSON.stringify(headings) === JSON.stringify(PARTS) && PARTS.every(part => pageSaid.some(f => f.includes(`has nothing under "${part}"`))) && !pageSaid.some(f => f.includes("has no heading")),
   "a project that starts from an outline gets its purpose page, its headings outline.mjs's parts in order, each found with nothing under it", [...headings, ...pageSaid].join("\n     "));
 ok(!files({ owner: "someone", name: "P" }, A, ["git.md"], fromFolder).some(([to]) => to === PAGE), "a project that does not gets no purpose page");
-ok(!/\{\{[a-z]+\}\}/.test(whole) &&whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
+ok(!/\{\{[a-z]+\}\}/.test(whole) && whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
 
 // (and every program but git the kit starts, the copy's scripts and the sync it hands over to, is given git's settings
 // that run a command off, as the kit's own calls of git are: each call of child_process's is read whole, over as many
