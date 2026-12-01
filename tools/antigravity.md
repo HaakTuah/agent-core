@@ -18,7 +18,7 @@ With none of these, a project asks in its editor, a new conversation given the r
   `@[<name>](<path from the rule's folder>)` pulls a file in, and `trigger: always_on` loads the rule on every turn.
   The starter kit writes `.agents/rules/core.md` for it, one such line for each file named on an `@` line of
   `AGENTS.md`, with this part and the part for a session of another tool.
-- **Skills:** `.agents/skills`, in each folder from the one it works in up to the root, and its older .agent/skills
+- **Skills:** `.agents/skills` where it works and in every folder above that, the root the last, and its older .agent/skills
   (its page on skills, antigravity.google, read on 30 November 2026 and 1 December 2026), the shared folder of
   the kit's skills (`tasks/tools.md`); a rule of `trigger: model_decision` for a module would put its path and
   description in the prompt a second time, so none is written.
