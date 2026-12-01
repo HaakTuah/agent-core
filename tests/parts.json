@@ -92,6 +92,7 @@
     "tests/review-record-test.mjs": "rest",
     "tests/review-rounds-test.mjs": "rest",
     "tests/review-checks-test.mjs": "rest",
+    "tests/replay-test.mjs": "rest",
     "tests/stalled-test.mjs": "rest",
     "tests/look-test.mjs": "rest",
     "tests/state-report-test.mjs": "rest",

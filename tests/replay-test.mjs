@@ -1,0 +1,138 @@
+// Guards the replays of the core's own history (#1121; scripts/replay.mjs and scripts/replay-read.mjs): the pick's
+// filters, kinds and seeded choice; a setup that refuses a folder inside a repository and leaves its copy no remote; the
+// reading's overlap and lines, the work done twice where a check fails on a middle commit and passes on the last, the
+// reviews read and one not read said so, the grouping by setup, tool and model, the pairs' verdicts, and the blind
+// packet that holds the diffs alone, its letters mapped only in the key. On scratch repositories made here; the calls
+// to gh are the program's own and are not made here. Test data is made up.
+//
+//   node tests/replay-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
+import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, quickCheckOf, recordOf } from "../scripts/replay.mjs";
+import { LETTERS, checkRun, groupLines, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+
+const { ok, done } = tally();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// --- the pick ---
+ok(issueOf("A title (#12)", "Some text.\nFixes #34") === 34 && issueOf("A title (#12)", "no line") === 12 && issueOf("No number", "Closes #5, resolves #6") === 5 && issueOf("Plain", "") === null,
+  "the issue is the description's Fixes/Closes/Resolves first, else the title's (#n), else none");
+const pull = (files, more = {}) => ({ title: "A change (#1)", head: "builder/1-x", login: "owner", files, ...more });
+ok(leftOut(pull(["x.mjs"], { head: "dependabot/npm/x" })) === "Dependabot's" && leftOut(pull(["x.mjs"], { login: "dependabot[bot]" })) === "Dependabot's",
+  "Dependabot's pull requests are left out, by its branch or its account");
+ok(leftOut(pull(["x.mjs"], { title: "Revert \"A change (#1)\"" })) === "a pure revert" && leftOut(pull(["QUEUE.md"])) === "the queue alone"
+  && leftOut(pull(["core/AGENTS.md", "core-manifest.md"])) === "a sync" && leftOut(pull(["reports/release-trial.json"])) === "a release's record",
+  "pure reverts, the queue alone, syncs and releases' records are left out");
+ok(leftOut(pull(["QUEUE.md", "scripts/x.mjs"])) === null && leftOut(pull(["reports/other.json"])) === null && leftOut(pull(["scripts/x.mjs"])) === null,
+  "a change to the queue among others, a report that is no release's record, and a script are kept");
+const stat = rows => rows.map(([a, d, f]) => `${a}\t${d}\t${f}`).join("\n");
+ok(kindOfPull("Fixes #9", new Set([9]), stat([[3, 1, "scripts/x.mjs"]])) === "bug fix" && kindOfPull("", new Set(), stat([[30, 0, "tests/x-test.mjs"], [2, 0, "scripts/x.mjs"]])) === "tests",
+  "a bug fix and a rework of tests are kinds as builder-trial.mjs's kindOf gives them");
+ok(kindOfPull("Fixes #9", new Set(), stat([[3, 1, "roles/builder.md"], [9, 0, "scripts/x.mjs"]])) === "rule" && kindOfPull("", new Set(), stat([[1, 0, "AGENTS.md"]])) === "rule"
+  && kindOfPull("", new Set(), stat([[3, 1, "scripts/x.mjs"], ["-", "-", "img.png"]])) === "script" && kindOfPull("Trial kind: neither", new Set(), stat([[9, 0, "tests/a-test.mjs"]])) === "script",
+  "else a change to a rule file is a rule's, and anything else a script's");
+const pulls = Array.from({ length: 40 }, (_, i) => ({ number: 100 + i, kind: ["bug fix", "tests", "rule", "script"][i % 4] }));
+const one = chosen(pulls, 3, "s"), again = chosen([...pulls].reverse(), 3, "s"), other = chosen(pulls, 3, "t");
+ok([...one.values()].every(ps => ps.length === 3) && same([...one.keys()], ["bug fix", "tests", "rule", "script"]) && [...one].every(([k, ps]) => ps.every(p => p.kind === k)),
+  "the pick gives N of each kind, each of its kind");
+ok(same([...one.values()], [...again.values()]) && !same([...one.values()], [...other.values()]) && chosen(pulls.slice(0, 2), 5, "s").get("tests").length === 1,
+  "the same seed chooses the same whatever the order, another seed chooses otherwise, and a kind with fewer gives what it has");
+const listed = pickLines("o/r", "2026-01-01", "s", 3, { all: 50, kept: pulls.map(p => ({ ...p, issue: p.number - 90, base: "b".repeat(40) })), left: new Map([["a sync", 2]]), absent: 8 });
+ok(listed.startsWith("Merged pull requests of o/r from 2026-01-01: 50; with an issue to rebuild from: 40.") && listed.includes("Left out: a sync 2.") && listed.includes("Not on this clone's default branch: 8")
+  && listed.includes("\nrule: 3 of 10\n") && listed.includes(`- #${one.get("rule")[0].number}, issue #${one.get("rule")[0].number - 90}, before its merge ${"b".repeat(40)}`) && (listed.match(/^- #\d+/gmu) ?? []).length === 12,
+  "the pick prints the counts, what was left out and why, and N of each kind with its issue and the commit before its merge", listed);
+ok(quickCheckOf("the *quick check*: `node a.mjs && node b.mjs`; the rest") === "node a.mjs && node b.mjs" && quickCheckOf("no such line") === null,
+  "the quick check is read from AGENTS.md's slot");
+
+// --- a scratch core and the setup ---
+Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
+const tmp = scratchDir("replay-");
+const git = (dir, ...args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
+const commit = (dir, message) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", message); return git(dir, "rev-parse", "HEAD"); };
+const source = path.join(tmp, "core");
+fs.mkdirSync(source);
+git(source, "init", "-q", "-b", "main");
+write(source, "AGENTS.md", "the *quick check*: `node -e 0`\n");
+write(source, "a.txt", "one\ntwo\n");
+const base = commit(source, "the base");
+write(source, "a.txt", "one\nTWO\nthree\n");
+write(source, "b.txt", "new\n");
+const merged = commit(source, "the merged change (#3) (#7)");
+git(source, "remote", "add", "origin", "https://example.invalid/core.git");
+
+const folder = path.join(tmp, "replays");
+ok(insideRepository(path.join(source, "sub"), source) && insideRepository(source, source) && !insideRepository(folder, source),
+  "a folder inside a repository is refused, one outside every repository is not");
+const dest = path.join(folder, "A-7");
+fs.mkdirSync(folder);
+cloneReplay(source, dest, { pr: 7, base, merged });
+ok(git(dest, "remote") === "" && !/^remote\./mu.test(git(dest, "config", "--list", "--local")), "the replay's copy is left no remote, read from git remote and its settings");
+ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n").sort(), ["refs/heads/replay/7", "refs/replay/merged"]) && git(dest, "rev-parse", "HEAD") === base && git(dest, "rev-parse", "refs/replay/merged") === merged,
+  "its branch replay/7 stands at the commit before the merge, the merge kept under refs/replay/merged, no other ref");
+const brief = briefText({ number: 3, title: "The issue", body: "Do the thing.\r\nRead for it: none" }, [{ login: "owner", at: "2026-01-01T00:00:00Z", body: "A note." }], 1);
+write(dest, "brief.md", brief);
+write(dest, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", checks: "node -e \"process.exit(require('fs').existsSync('ok') ? 0 : 1)\"", made: "2026-01-02T00:00:00Z" })));
+ok(git(dest, "status", "--porcelain") === "" && brief.includes("## Issue #3: The issue") && brief.includes("as it reads today") && brief.includes("Push nothing") && brief.includes("### owner, 2026-01-01T00:00:00Z") && brief.includes("1 notes by other accounts left out"),
+  "brief.md and replay.json stay out of the copy's commits; the brief names the issue, says its text is today's, pushes nothing and gives the owner's notes");
+
+// the rebuild: a check that passes, fails on the middle commit, and passes on the last
+write(dest, "ok", "");
+write(dest, "a.txt", "one\nTWO\n");
+commit(dest, "first step");
+fs.rmSync(path.join(dest, "ok"));
+commit(dest, "a step that breaks the check");
+write(dest, "ok", "");
+write(dest, "c.txt", "x\ny\n");
+commit(dest, "the last step, SECRET-MESSAGE");
+write(dest, "reviews/code.md", "Code review: abc1234\n\nBlocking findings: 1.\nOther findings: 2.\nScore: 6 of 10.\n");
+
+ok(same(numstatOf("2\t1\ta.txt\n-\t-\timg.png\n"), { paths: ["a.txt", "img.png"], added: 2, removed: 1 }) && overlapOf(["a", "b"], ["b", "c"]) === 1 / 3 && overlapOf([], []) === null && overlapOf(["a"], ["a"]) === 1,
+  "a diff's paths and lines, and the overlap as the paths shared over those either changed");
+const read = readFolder(folder, null, checkRun);
+const row = read.rows.find(r => r.setup === "A"), mergedRow = read.rows.find(r => r.setup === "merged");
+ok(row && row.overlap === 1 / 4 && row.added === 3 && row.removed === 1 && mergedRow.added === 3 && mergedRow.removed === 1,
+  "the rebuild is set against what was merged: the paths shared (a.txt of a.txt, b.txt, c.txt and ok), its lines, and the merged change's", JSON.stringify(read));
+ok(row.twice === 1, "work done twice: of the two heads before the last, the one whose check failed and was then changed counts, the last's passing", JSON.stringify(row));
+ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
+  "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
+ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
+  && same(reviewsOf([]), { read: 0, blocking: null, other: null, score: null }),
+  "a review that declares no count makes the count not read, and no review at all is not read");
+
+// --- the blind packet ---
+const written = writeBlind(folder, "seed");
+const packet = path.join(folder, "blind", "7"), files = fs.readdirSync(packet).sort();
+const key = JSON.parse(fs.readFileSync(path.join(folder, "blind-key", "7.json"), "utf8"));
+const texts = files.map(f => fs.readFileSync(path.join(packet, f), "utf8")).join("\n");
+ok(same(written, [7]) && same(files, ["V.diff", "W.diff"]) && same(Object.values(key).sort(), ["A", "merged"]) && Object.keys(key).every(l => LETTERS.includes(l)),
+  "the packet holds a diff for the merged change and each setup's rebuild, each under a letter, and the key maps them", JSON.stringify({ files, key }));
+ok(!/SECRET-MESSAGE|Read for it|Push nothing|replay\.json|"setup"|claude|opus/u.test(texts) && texts.includes("+++ b/c.txt") && texts.includes("+++ b/b.txt") && !/^\+\+\+ b\/(?:brief\.md|replay\.json|reviews\/)/mu.test(texts),
+  "it holds the diffs alone: no commit message, brief, record, review, tool or model", texts.slice(0, 400));
+ok(!fs.existsSync(path.join(packet, "7.json")) && !texts.includes(JSON.stringify(key)), "the key stands apart from the packet");
+ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).V).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).V),
+  "the letters are shuffled from the seed: the same seed gives the same, another may not");
+write(packet, "verdict.md", `Score ${Object.keys(key).find(l => key[l] === "A")}: 4 of 10.\nScore ${Object.keys(key).find(l => key[l] === "merged")}: 8 of 10.\n`);
+const scored = readFolder(folder, null, () => [{ conclusion: "success" }]).rows;
+ok(scored.find(r => r.setup === "A").blind === 4 && scored.find(r => r.setup === "merged").blind === 8 && same(verdictsOf("Score V: 3 of 10.\nScore V: 9 of 10.\n**Score W:** 10 of 10.\nScore X: 11 of 10."), { V: 3, W: 10 }),
+  "the blind scores are read through the key, each letter once, a score past 10 not read");
+
+// --- the grouping and the pairs ---
+const rows = [
+  ...[0, 0, 1, 0].map((b, i) => ({ pr: i, setup: "A", tool: "claude", model: "opus", overlap: 0.8, added: 10, removed: 2, twice: 0, blocking: b, other: 1, score: 8, blind: 7 })),
+  ...[3, 4, 3, 5].map((b, i) => ({ pr: i, setup: "B", tool: "codex", model: "gpt", overlap: 0.8, added: 12, removed: 2, twice: null, blocking: b, other: 1, score: 6, blind: null })),
+  { pr: 0, setup: "merged", tool: "-", model: "-", overlap: null, added: 9, removed: 1, twice: 1, blocking: 0, other: 0, score: 9, blind: 8 },
+];
+const grouped = groupLines(rows, r => r.setup === "merged" ? "merged" : `${r.setup}, ${r.tool}, ${r.model}`, "setup, tool, model");
+ok(/A, claude, opus\s+4\s+0\.80 \(4\)\s+10 \(4\)\s+2 \(4\)\s+0 \(4\)\s+0\.25 \(4\)/u.test(grouped) && /B, codex, gpt\s+4 .*\s-\s/u.test(grouped) && /merged\s+1\s+-\s+9 \(1\)/u.test(grouped),
+  "each group of setup, tool and model gives its rows and each measure's mean over those read, with the count; one read for none is \"-\"", grouped);
+const pairs = pairLines(rows);
+ok(pairs.length === 1 && pairs[0].startsWith("- A against B: ") && pairs[0].includes("blocking findings B worse, by") && pairs[0].includes("overlap no worse within noise") && pairs[0].includes("work done twice too few to tell") && pairs[0].includes("blind score too few to tell"),
+  "each pair of setups gets builder-trial.mjs's verdict on each measure, either way round, the merged change in none", pairs.join("\n"));
+const printed = print(rows, ["Z-9 (its replay.json does not read)"]);
+ok(printed.includes("Replays read: 8, of 4 pull requests") && /\ntool\s+rows/u.test(printed) && /\nclaude\s+4/u.test(printed) && /\nmodel\s+rows/u.test(printed) && /\ngpt\s+4/u.test(printed) && printed.includes("Not read: Z-9"),
+  "the printout gives every result per setup, tool and model, per tool, per model, and what was not read", printed);
+
+done("the replays of the core's history");
