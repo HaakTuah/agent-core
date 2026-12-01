@@ -233,6 +233,7 @@ const CHECKS = {
 const NOT_CHECKS = {
   "scripts/core-moved.mjs": "runs on a schedule, and tells a project the core has moved",
   "scripts/look.mjs": "runs on a schedule, and opens issues",
+  "scripts/test-first.mjs": "runs a pull request's new or changed tests on its base and says what each showed, its notes with their mends, and fails nothing (tasks/tests.md, \"A test is seen to fail first\"; #1109)",
   "scripts/daily-try.mjs": "runs on a schedule, tries the core on the owner's own projects and files a bug from its counts, and fails no pull request",
   "scripts/issue-terms.mjs": "runs on a schedule, takes the personal terms out of issues and comments, and fails nothing",
   "scripts/lychee.sh": "fetches the link checker the pointer check runs, at set-up, and always exits 0; the check (pointers.mjs) says where it was not fetched",
