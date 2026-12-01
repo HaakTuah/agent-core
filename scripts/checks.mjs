@@ -308,8 +308,8 @@ const RUN = {
     if (o.description !== undefined) {
       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
-    // (a time given with milliseconds is the same moment in the host's form; one that is no time goes on as it is, for the check to say so: #1887)
-    const given = process.env.PR_CREATED, opened = !given ? hostTime(Date.now()) : Number.isNaN(Date.parse(given)) ? given : hostTime(given);
+    // (a time given with milliseconds is the same moment in the host's form; any other form goes on as it is, for the check to say it is out of form: #1887)
+    const given = process.env.PR_CREATED, opened = !given ? hostTime(Date.now()) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z$/u.test(given) ? hostTime(given) : given;
     const env = { PR_BODY: body, PR_CREATED: opened, BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
   },
