@@ -182,14 +182,20 @@ async function runAll(root) {
   } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
 }
 
+// What the manifest at `at` (its `queue`, null where there is none) asks a run on the base of: { bugs, features },
+// each said where it is left out.
+function asksOf(queue, at) {
+  const asks = { bugs: !queue || takesIt(queue.manifest, at, "bugs.md"), features: !queue || takesIt(queue.manifest, at, "done-when.md") };
+  if (!asks.bugs) console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out");
+  if (!asks.features) console.log("ok   a feature's test written first is not run on the base here: the manifest leaves done-when.md out");
+  return asks;
+}
+
 function readBugs(root, output) {
   const repo = String(process.env.GITHUB_REPOSITORY ?? ""), write = bugs => { if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`); };
   const here = coreHere(root);
   if (here.mend) { console.log(`FAIL ${here.mend}`); return 1; }
-  const queue = queueAt(root, here.at ?? "");
-  const asks = { bugs: !queue || takesIt(queue.manifest, here.at ?? "", "bugs.md"), features: !queue || takesIt(queue.manifest, here.at ?? "", "done-when.md") };
-  if (!asks.bugs) console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out");
-  if (!asks.features) console.log("ok   a feature's test written first is not run on the base here: the manifest leaves done-when.md out");
+  const queue = queueAt(root, here.at ?? ""), asks = asksOf(queue, here.at ?? "");
   if (!asks.bugs && !asks.features) { write([]); return 0; }
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
   const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
