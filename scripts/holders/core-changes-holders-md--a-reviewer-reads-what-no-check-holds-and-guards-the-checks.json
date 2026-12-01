@@ -1,0 +1,6 @@
+{
+  "rule": "core-changes/holders.md: A reviewer reads what no check holds, and guards the checks",
+  "holder": ["check: tests/start-measured-test.mjs, in part", "check: scripts/pr-description.mjs, in part"],
+  "behind": ["#692.11"],
+  "number": "check fires; outcome: readable"
+}

@@ -1,0 +1,8 @@
+{
+  "rule": "tasks/code-shape.md: No layer without a second use",
+  "holder": "audit",
+  "behind": [
+    "#310"
+  ],
+  "number": "findings; outcome: readable"
+}

@@ -9,7 +9,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { kitHooks } from "../scripts/agent-tools.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { hookCommands, readCore } from "../scripts/core-path.mjs";
+import { hookCommands, hooksAt, readCore } from "../scripts/core-path.mjs";
 import { kitForm } from "../scripts/hook-source.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { parseToml } from "../scripts/toml.mjs";
@@ -23,9 +23,9 @@ const { passes, fails } = asserting(ok);
 // ---- the kit's own hooks are the core's ----
 const kitGroups = JSON.parse(KIT).hooks;
 const allKit = kitHooks().map(id => JSON.parse(id)), kitIds = allKit.filter(id => id.length === 4);
-ok(JSON.stringify(allKit.filter(id => id.length === 5).map(([, tool, event]) => `${tool} ${event}`)) === JSON.stringify(["Kiro SessionStart", "Kiro Stop", "Codex SessionStart", "Codex Stop"]),
+ok(JSON.stringify(allKit.filter(id => id.length === 5).map(([, tool, event]) => `${tool} ${event}`)) === JSON.stringify(["Kiro SessionStart", "Kiro Stop", "Kiro PreToolUse", "Kiro PreToolUse", "Kiro Stop", "Codex SessionStart", "Codex PreToolUse", "Codex PreToolUse", "Codex Stop", "Codex Stop"]),
   "the starter kit's hooks for Kiro and Codex are the core's too", JSON.stringify(allKit));
-ok(JSON.stringify(kitIds.map(([, event, matcher, hook]) => [event, matcher, hook.type])) === JSON.stringify([["SessionStart", "startup|resume", "command"], ["PreToolUse", "Agent|Task", "command"], ["Stop", "", "command"], ["Stop", "", "command"]]) && kitIds[3][3].command === kitGroups.Stop[0].hooks[1].command && kitIds[2][3].command === kitGroups.Stop[0].hooks[0].command && kitIds[2][3].timeout === kitGroups.Stop[0].hooks[0].timeout,
+ok(JSON.stringify(kitIds.map(([, event, matcher, hook]) => [event, matcher, hook.type])) === JSON.stringify([["SessionStart", "startup|resume", "command"], ["PreToolUse", "Agent|Task", "command"], ["PreToolUse", "Edit|Write|MultiEdit|NotebookEdit", "command"], ["PreToolUse", "Bash", "command"], ["Stop", "", "command"], ["Stop", "", "command"], ["Stop", "", "command"]]) && kitIds[5][3].command === kitGroups.Stop[0].hooks[1].command && kitIds[4][3].command === kitGroups.Stop[0].hooks[0].command && kitIds[4][3].timeout === kitGroups.Stop[0].hooks[0].timeout && kitIds[6][3].command === kitGroups.Stop[0].hooks[2].command,
   "the starter kit's hooks are read by event, matcher and the whole hook", JSON.stringify(kitIds));
 const reordered = JSON.parse(KIT);
 reordered.hooks.Stop[0].hooks[0] = Object.fromEntries(Object.entries(reordered.hooks.Stop[0].hooks[0]).reverse());
@@ -40,11 +40,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
 // core-path.mjs gives for it, are the kit's own; the kit's hooks naming core/ are not, there: #628)
 {
   const line = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`, empty = { lockfiles: [], agentTools: [] };
-  const given = JSON.parse(KIT), commands = hookCommands(readCore(line));
-  given.hooks.SessionStart[0].hooks[0].command = commands.start;
-  given.hooks.PreToolUse[0].hooks[0].command = commands.helper;
-  given.hooks.Stop[0].hooks[0].command = commands.stop;
-  given.hooks.Stop[0].hooks[1].command = commands.report;
+  const given = JSON.parse(hooksAt(KIT, readCore(line)));
   fails(run(project({ "core-manifest.md": line, ".claude/settings.json": KIT.replaceAll("origin/main:core/", "origin/main:vendor/core/"), "checks/licences.json": empty })), "the kit's hooks with the copy's path written in, the manifest naming it, are not the kit's own: a session would start without the floor", "is not listed");
   passes(run(project({ "core-manifest.md": line, ".claude/settings.json": given, "checks/licences.json": empty })), "the commands core-path.mjs gives for the copy's path are the kit's own");
   fails(run(project({ "core-manifest.md": line, ...OWN_SCRIPT, ".claude/settings.json": given, "checks/licences.json": empty })), "but not in the core's own repository, which tracks scripts/core-path.mjs at its root and holds no copy whatever manifest stands there", "is not listed");
@@ -52,7 +48,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
   // (the commands core-path.mjs gives for a path other than core/ are in the kit's form: they run main's copy, a library's at
   // the commit main pins, and a session whose floor cannot be read is stopped first; a working tree's file is none)
   const forms = [line, `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`].flatMap(l => Object.values(hookCommands(readCore(l))));
-  ok(forms.length === 8 && forms.every(kitForm), "the commands for a copy at another path, and for a core a library carries, are in the kit's form", forms.filter(c => !kitForm(c)).join("\n"));
+  ok(forms.length === 14 && forms.every(kitForm), "the commands for a copy at another path, and for a core a library carries, are in the kit's form", forms.filter(c => !kitForm(c)).join("\n"));
   const start = hookCommands(readCore(`Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`)).stop;
   const own = '${CLAUDE_PROJECT_DIR:-.}';
   const variants = [start.replace("modules/lib", "modules/other"), start.replace(" 2>/dev/null; }) || exit 0", "; }) || exit 0; rm -rf x"), start.replace("refs/remotes/origin/main:lib", "HEAD:lib"), start.replace(`git -C "${own}" --git-dir="$m"`, `git -C "${own}"/lib`),
@@ -60,8 +56,7 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
   ok(variants.every(v => v !== start) && !variants.some(kitForm),
     "and a variation of them that reads the library's file from another folder or from the working tree, runs more, lets git find a repository a branch committed in the library's place, or shows another file of the library's commit than the one fetched first, is not");
   // (a core a library carries: the same)
-  const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`, forCarried = JSON.parse(KIT), commandsFor = hookCommands(readCore(carried));
-  forCarried.hooks.SessionStart[0].hooks[0].command = commandsFor.start; forCarried.hooks.PreToolUse[0].hooks[0].command = commandsFor.helper; forCarried.hooks.Stop[0].hooks[0].command = commandsFor.stop; forCarried.hooks.Stop[0].hooks[1].command = commandsFor.report;
+  const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n`, forCarried = JSON.parse(hooksAt(KIT, readCore(carried))), commandsFor = hookCommands(readCore(carried));
   passes(run(project({ "core-manifest.md": carried, ".claude/settings.json": forCarried, "checks/licences.json": empty })), "for a core a library carries, the commands core-path.mjs gives for it are the kit's own");
   fails(run(project({ "core-manifest.md": carried, ".claude/settings.json": KIT.replaceAll("origin/main:core/", "origin/main:lib/core/"), "checks/licences.json": empty })), "for a core a library carries, the kit's hooks with the path written in are not the kit's own either", "is not listed");
   // (a variation of the commands that shows another file of the library's commit than the one fetched first, or git run in

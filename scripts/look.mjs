@@ -51,8 +51,9 @@
 // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
 // (inbox.mjs), what it would open goes to the folder inbox/ instead, one file each: written by --inbox, which a session
 // then commits in a pull request of its own; else printed, with that mend. It writes issues and, with --inbox, files
-// in inbox/, nothing else, and fails nothing (exit 0), save where it is not run from a repository's root or is given a
-// wrong option. gh, git and Node's own modules.
+// in inbox/, nothing else, and fails nothing (exit 0; a repository that tracks both the core's own script and a
+// manifest with a "Core:" line is named in the summary, core-both.mjs), save where it is not run from a repository's root
+// or is given a wrong option. gh, git and Node's own modules.
 //
 //   node core/scripts/look.mjs            the look (GITHUB_REPOSITORY and GH_TOKEN set by GitHub's job; else the
 //                                         clone's origin and gh's own sign-in)
@@ -68,6 +69,7 @@ import { report as outcomesReport } from "./outcomes-read.mjs";
 import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { coreItself } from "./core-path.mjs";
+import { bothSignals } from "./core-both.mjs";
 import { check, gather, ghApi, pagesOf, report as labelsReport, sinceHere } from "./labels.mjs";
 import { settingsOf, settingsTask } from "./host.mjs";
 import { hostOf, recordRead, scanningOf, staleOf } from "./look-host.mjs";
@@ -246,6 +248,8 @@ function main(args) {
   if (refused) { console.error(refused); return 1; }
   const ctx = settingOf(options, manifest);
   const { job, now, at, repo, owner, scripts, say } = ctx;
+  const both = bothSignals();
+  if (both) say(`Note: ${both}.`);
 
   // whether issues can be read and written here, as inbox.mjs asks it: no answer, nothing is done
   const reach = reachOf(repo);

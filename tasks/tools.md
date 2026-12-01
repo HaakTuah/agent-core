@@ -39,6 +39,16 @@ failing check would cost. Nor does a session review a change to a tool's own fol
 whose hooks would run as they stand there: it reads the diff. Reason: a session of a tool with no hooks must meet the
 same rules.
 
+**What must hold every time has a hook in each tool that has hooks** (#1115). By default the starter kit writes, for
+each tool whose documentation gives the events, three hooks of `scripts/tool-hooks.mjs`: before an edit of a file floor
+rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
+(floor rules 1 and 11); and at a stop after an edit, running the *quick check* and keeping the session going while it
+fails. A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
+where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
+Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
+what must happen every time belongs in a hook, not in an instruction a model may decide does not apply. Held by
+`tests/tool-hooks-test.mjs`, each hook run through each tool's command, failing and passing, and the table's check.
+
 **A change of tool loses nothing.** The state of a task is in the repository and never only in a
 session: its branch, pushed after every commit, each naming the next step, its pull request's description with its hand-off note, its line in the
 *progress file* and what it waits on (`roles/shared/work-flow.md`). A builder keeps the note current at each passed
@@ -76,8 +86,8 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
   an order of work, a hold), one given only by message among them, and what comes next.
 - A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
-  lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser) runs it first,
-  and the new one takes up from the hand-off alone.
+  lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
+  predecessor: `tasks/ways.md`) runs it first, and the new one takes up from the hand-off alone.
 - A cold orchestrator is not woken: where the script says the holder's last wake is over an hour old and it had no
   builder running, so that its cache has lapsed, whoever resumes the work writes the hand-over note (`--hand-over any`,
   or the fresh session's name where it is known), which stops the old one whatever it names, and starts a fresh one
@@ -159,6 +169,7 @@ open, only where it is run with `--open` and gh answers.
 | The entry file | carried: `setup/template/CLAUDE.md.tmpl` | carried: it reads `AGENTS.md` itself | carried: `setup/template/kiro-steering.md.tmpl` | carried: `setup/template/antigravity-rule.md.tmpl` | carried: it reads `AGENTS.md` itself |
 | What to read at a task's start | carried: `tools/claude.md`, which the entry file pulls in | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` | carried: `tools/other-builders.md` |
 | The work-saved hook at a session's start and stop | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/work-saved.sh` | carried: `setup/template/codex-hooks.json.tmpl` | carried: `setup/template/kiro-hook.json.tmpl` | not yet | not yet |
+| The hooks before an edit of a protected file, before a commit and at a stop (#1115) | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/tool-hooks.mjs` | carried: `setup/template/codex-hooks.json.tmpl`, its PreToolUse entries | carried: its PreToolUse and second Stop hooks, in `setup/template/kiro-hook.json.tmpl` (whether Kiro keeps the agent going on the stop hook's refusal, its documentation does not say: #400's run shows it) | cannot: its page on rules (antigravity.google) names no hooks, read 15 November 2026 | not yet: #682 |
 | Helpers, and the hook that holds their model and effort | carried: `tasks/helpers.md`, `scripts/helper-call.mjs` | not yet | not yet | not yet | not yet |
 | The hook that keeps a builder on auto-merge until it reports its merge | carried: `setup/template/claude-settings.json.tmpl`, running `scripts/merge-report.mjs` | not yet: #1610 | not yet: #1610 | not yet: #1610 | not yet: #1610 |
 | The map of the tiers to its models | carried: `tools/claude.md` | not yet | not yet | not yet | not yet |

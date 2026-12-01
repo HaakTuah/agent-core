@@ -1,5 +1,5 @@
 {
-  "description": "The core's work-saved hook (the core's roles/shared/work-flow.md, \"Push after every commit\"; tasks/tools.md): at a session's start, work left unpushed and the owner's stop switch; at its stop, work not yet pushed keeps it going once. Runs the copy merged into main.",
+  "description": "The core's hooks (tasks/tools.md): the work-saved hook at a session's start and stop (the core's roles/shared/work-flow.md, \"Push after every commit\"); before an edit of a protected file, before a commit and at a stop the quick check (scripts/tool-hooks.mjs, #1115). Each runs the copy merged into main.",
   "hooks": {
     "SessionStart": [
       {
@@ -12,6 +12,28 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" edit'",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" commit'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -19,6 +41,11 @@
             "type": "command",
             "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/work-saved.sh 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" bash -c \"$f\" work-saved stop'",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'r=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; [ -f \"$r/.codex/hooks.json\" ] || exit 0; [ ! -f \"$r/core-manifest.md\" ] || exit 0; f=$(git -C \"$r\" --no-replace-objects show refs/remotes/origin/main:scripts/tool-hooks.mjs 2>/dev/null) || exit 0; CLAUDE_PROJECT_DIR=\"$r\" node --input-type=module -e \"$f\" stop'",
+            "timeout": 300
           }
         ]
       }

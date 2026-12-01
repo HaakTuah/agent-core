@@ -92,6 +92,22 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the checks carry more, a check that can be fooled lets a breach through unseen, and one family of review-status
   scripts took four rounds of hardening in a day. Held by `tests/check-cost-test.mjs` (the counts and the lines); that a
   pruning takes them, by its record.
+- **A reviewer reads what no check holds, and guards the checks** (#692, point 11). By default every reviewer reads the
+  review guidelines whole and judges a change by them, with the floor, reading first for a check weakened, narrowed or
+  switched off by the change, since the checks carry the rules (the guidelines' first blocking line). The one condition
+  that changes it: whoever adds or changes a line of `roles/shared/review-guidelines.md`, or takes the measure again,
+  asks of each line whether a check holds it whole before the review begins, with its mend, in every project, on no
+  setting of the owner's, and whether it is of what a reviewer keeps: whether the change does what its issue asks, what
+  cannot be undone, what no check can read, any new way in, and a check weakened. A line a check so holds, of none of
+  those, is a candidate to leave what a reviewer reads, and the answers go in a dated record
+  (`reports/<date>-the-review-guidelines-measured.md`). A candidate leaves only on the owner's yes to the list of them,
+  quoted in the pull request that takes it out (floor rule 3), and goes out with the change to what sessions read once
+  #692's point 13 finds it ahead. It does not mean a reviewer passes over a failing check, nor that a finding outside
+  its reading goes unsaid. Reason: what a check judged before the review begins is reviewed twice where a reviewer reads
+  it again, and a check weakened lets through unseen what its rule guarded; on 30 November 2026 the measure found no
+  line a check holds whole, each check holding a line's form and the reviewer its truth. Held by
+  `tests/start-measured-test.mjs`, which fails a line no record measures; that a line leaves only on the owner's yes,
+  by `scripts/pr-description.mjs`, in part; that a reviewer reads a weakened check first, by nothing yet.
 - **The share a check holds is reported** (#459, point 3). By default a project's monthly state report counts its own
   rules by what holds them. The session that takes it gives, on its line "rules held by a check", how many of the
   project's own rules a check holds whole and how many of the core's it takes, as the core's list maps them, counting
