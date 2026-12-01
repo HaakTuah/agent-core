@@ -1,11 +1,12 @@
-// Holds that the parser bridge's wait (scripts/parser.mjs, awaitReply; #1915) gives the thread's answer and none
+// Holds that the parser bridge's wait (scripts/await-reply.mjs; #1915) gives the thread's answer and none
 // other: the thread posts a reply, sets the signal and notifies, and a wait that found the signal set returns before
 // the notify does, so the notify reaches the next call's wait, which must not end on it with no reply standing. Node's
 // own modules and the parser's bridge alone; no grammar is loaded.
 //
 //   node tests/parser-wait-test.mjs
 import { MessageChannel, Worker } from "node:worker_threads";
-import { ParserFailed, awaitReply, failureOf } from "../scripts/parser.mjs";
+import { awaitReply } from "../scripts/await-reply.mjs";
+import { ParserFailed, failureOf } from "../scripts/parser.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
