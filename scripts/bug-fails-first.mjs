@@ -135,6 +135,19 @@ export function takeAway(root, links, scratch) {
 // The environment a test runs with: this one's, without a token.
 const tokenless = env => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/iu.test(k)));
 
+// The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
+// not run: each may take its limit): [{ file, result, took }].
+async function runEach(copy, wanted) {
+  const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
+  for (const file of wanted.filter(f => !skipped.has(f))) {
+    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
+    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    results.push({ file, ...r });
+    if (r.result === "failed") break;
+  }
+  return results;
+}
+
 async function runAll(root) {
   const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the bug it closes";
   const base = baseOf(root);
@@ -150,14 +163,7 @@ async function runAll(root) {
     const copy = copyAt(root, base, wanted, scratch, links);
     if (!copy) { console.log(`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
     for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
-    const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
-    // (one failure decides, so the rest are not run: each may take its limit)
-    for (const file of wanted.filter(f => !skipped.has(f))) {
-      const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
-      console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
-      results.push({ file, ...r });
-      if (r.result === "failed") break;
-    }
+    const results = await runEach(copy, wanted);
     if (!results.length) return console.log("ok   no test file could be run on its base");
     const v = verdict(results, { base, bugs });
     if (v.line) return console.log(`ok   ${v.line}`);
