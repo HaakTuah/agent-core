@@ -408,22 +408,25 @@ for (const [name, condition] of [["security-review.yml", groups["security-review
 // default, read as able to write)
 const writes = (permissions) => permissions === undefined || permissions === "write-all" || (typeof permissions === "object" && permissions !== null && Object.values(permissions).some((v) => v === "write"));
 // (as is each other event but those named to run the default branch's copy: a run's end, a comment on an issue or a
-// pull request, a schedule, a start by hand, which only those who can write make, a call, whose rights its caller's
-// cap, and a push held to the default branch alone; an event not named, a review or a merge queue's say, is read as
-// running a branch's own)
-const defaultCopy = ["workflow_run", "issue_comment", "schedule", "workflow_dispatch", "workflow_call"];
-const onPull = (on) => {
+// pull request, a schedule, a call, whose rights its caller's cap, and a push held to the default branch alone; an
+// event not named, a review, a merge queue's or a start by hand, which runs the copy of whatever branch it names, is
+// read as running a branch's own)
+const defaultCopy = ["workflow_run", "issue_comment", "schedule", "workflow_call"];
+// (save the known three that write and may be started by hand, which only one who can write may do, for that event
+// alone: they stand inside what this check leaves to the owner's setting, and are named so that a fourth fails)
+const byHand = new Set(["own-look.yml", "release.yml", "versions.yml"]);
+const onPull = (on, startedByHand = false) => {
   const events = typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [e, null])) : on ?? {};
-  return Object.entries(events).some(([e, v]) => !defaultCopy.includes(e)
+  return Object.entries(events).some(([e, v]) => !defaultCopy.includes(e) && !(startedByHand && e === "workflow_dispatch")
     && !(e === "push" && Array.isArray(v?.branches) && v.branches.length && v.branches.every((b) => b === "main") && !v.tags && !v["branches-ignore"]));
 };
 const writers = [];
 for (const file of fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/u.test(f))) {
   const wf = parseYaml(fs.readFileSync(path.join(wfDir, file), "utf8"));
-  if (!onPull(wf.on)) continue;
+  if (!onPull(wf.on, byHand.has(file))) continue;
   for (const [id, job] of Object.entries(wf.jobs ?? {})) if (writes(job.permissions ?? wf.permissions)) writers.push(`${file}/${id}`);
 }
-ok(!writers.length, `no workflow of the core's own that runs a branch's own copy (on any event but those named to run the default branch's, a push beyond main among them) can write, so none a pull request changes writes its own gate${writers.length ? `: ${writers.join(", ")}` : ""}`);
+ok(!writers.length, `no workflow of the core's own that runs a branch's own copy (on any event but those named to run the default branch's, a push beyond main and a start by hand among them, save the three named) can write, so none a pull request changes writes its own gate${writers.length ? `: ${writers.join(", ")}` : ""}`);
 
 // ---- the core's own caller: the template's triggers, its scripts at the root, not advisory (E9, E12, R4) ----
 const ownReview = parseYaml(fs.readFileSync(path.join(wfDir, "own-security-review.yml"), "utf8"));
