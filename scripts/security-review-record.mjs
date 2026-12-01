@@ -27,6 +27,7 @@ import path from "node:path";
 import { CORE, OWNER } from "./core-address.mjs";
 import { FINDING, OPENS, codexState, codexs, flat } from "./review-codex.mjs";
 import { POSTED, WRITERS } from "./review-writers.mjs";
+import { reportOf } from "./review-lines.mjs";
 import { pinsAlone } from "./review-two.mjs";
 import { DEPENDABOT } from "./security-review.mjs";
 import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
@@ -71,12 +72,17 @@ const pullKept = (p, as) => ({ number: p.number, state: p.state, draft: p.draft,
 const repoOf = (name, as) => (typeof name === "string" && name.includes("/") ? `${as(name.slice(0, name.indexOf("/")))}${name.slice(name.indexOf("/"))}` : name);
 // of the comments, Codex's summary and security findings, and the posted "Security review:" of a writer, as the host
 // calls one (the status reads no other's, and an outsider's text is kept out)
-const kept = (c) => (codexs(c) && (OPENS.test(c.body) || FINDING.test(c.body))) || (typeof c.body === "string" && POSTED.test(c.body) && WRITERS.includes(c.author_association));
+const kept = (c) => (codexs(c) && (OPENS.test(c.body) || FINDING.test(c.body))) || (typeof c.body === "string" && POSTED.test(reportOf(c.body)) && WRITERS.includes(c.author_association));
 const commentKept = (c, as, body) => ({ id: c.id, user: userOf(c.user, as), author_association: c.author_association, created_at: c.created_at, updated_at: c.updated_at, body });
 // what the status reads of a comment's body: Codex's summary whole, and of any other its first line (a finding's
-// marker, a posted review's opening) and each line that names a commit or says what comment-only.mjs printed
+// marker, a posted review's opening or its opener), its report's first line past that opener (reportOf), and each
+// line that names a commit or says what comment-only.mjs printed
 const READ_LINES = /[0-9a-f]{40}|^\s*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/iu;
-const bodyKept = (body) => (OPENS.test(body) ? body : body.split("\n").filter((line, i) => i === 0 || READ_LINES.test(line)).join("\n"));
+const bodyKept = (body) => {
+  if (OPENS.test(body)) return body;
+  const report = reportOf(body).split("\n").find((line) => line.trim());
+  return body.split("\n").filter((line, i) => i === 0 || line.replace(/\r$/u, "") === report || READ_LINES.test(line)).join("\n");
+};
 const commitKept = (c, as, signed) => ({ sha: c.sha, parents: flat(c.parents).map((parent) => ({ sha: parent.sha })),
   ...(signed ? { author: userOf(c.author, as), committer: userOf(c.committer, as), commit: { verification: { verified: c.commit.verification?.verified } } } : {}) });
 // of the files, a patch only where the status reads it as one that only moves pins (any other it reads as none)

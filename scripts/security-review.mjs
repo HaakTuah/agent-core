@@ -3,7 +3,8 @@
 // review that starts by itself is waited for on every pull request)? Run by the core's workflow security-review.yml,
 // always from the default branch's copy, on what GitHub's own API gives of the pull request and its comments. It takes
 // two things as proof: the summary Codex's own app keeps on the pull request (its login and kind are GitHub's, which no
-// one else can post under), saying its security review is completed; or a comment that opens "Security review:", as it
+// one else can post under), saying its security review is completed; or a comment that opens "Security review:" (past
+// one opener of the list: review-lines.mjs, reportOf), as it
 // was first posted and never edited since (on a pull request held by the check), from the repository's owner, an account the host lets write (a person's account whose role GitHub gives as write, maintain
 // or admin, read by the workflow from its rights each run: a team's owners, roles/shared/teams.md, #412), or an account
 // the project names (the workflow's input "reviewers"), with a say in the repository by GitHub's own word (owner, member

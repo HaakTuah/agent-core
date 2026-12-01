@@ -109,6 +109,9 @@ ok(sec([said(right)]).done === true && lacks([]) && raised(base, sizeText, [lean
   ok(!commentsAlone(`> checked head ${HEAD}\n> comments and steps' names alone in .github/`, HEAD) && !commentsAlone(`checked head ${HEAD}<!--\n-->comments and steps' names alone in .github/`, HEAD), "comment-only.mjs's printout quoted, or after markup, is no proof");
   for (const body of ["> Leanness check: none", "<!-- -->Leanness check: none", "x\nLeanness check: none", "`Leanness check:` none"]) ok(!answered([lean(body)]), `a leanness answer quoted, after markup or in code is none: ${JSON.stringify(body)}`);
   ok(code([said(`> Code review: ${HEAD}`), said(`<p>Code review: ${HEAD}</p>`)]).done === false, "a code review quoted or in a tag is none");
+  ok(code([said(`From a builder session, on #12:\n\nCode review: ${HEAD}`)]).done === true && ["x\n", "> From a builder session, on #12:\n", "From a builder session, on #12:\nx\n", "From a builder session, on #12:\nFrom the orchestrator:\n", "From a builder session, on #12:\n "]
+    .every(before => code([said(`${before}Code review: ${HEAD}`)]).done === false) && refused(sec([said(`From the orchestrator, on #12:\n ${right}`)])),
+    "a code review past one opener of the list counts (#2025); past prose, a quoted opener, a second one, or indented, it and a security review are none");
 }
 
 // ---- a file path ----

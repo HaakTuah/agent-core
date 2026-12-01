@@ -120,7 +120,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      read is exactly what a script can read. Held by `scripts/queue-only.mjs`, which the core's own caller of the
      `security-review` workflow runs, and its test.
    - **What a posted review declares** (#299): by default a review posted in a comment that opens "Security review:",
-     "Code review:" or "Design check:" covers one kind of review, and declares what it found on two lines of their own:
+     "Code review:" or "Design check:" (past one opener of the list, `roles/shared/inbox.md`, where one stands first;
+     #2025) covers one kind of review, and declares what it found on two lines of their own:
      "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
      ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
      10 (#710). Whoever posts it, session or reviewer, writes all three. The one condition that changes it: a note that

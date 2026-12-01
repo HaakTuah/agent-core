@@ -34,6 +34,14 @@ ok(postedKind("Security review: x\r\nBlocking findings: 1.") === "security" && b
 const slow = Date.now(); postedKind(`Security review:${" ".repeat(65536)}a\r`);
 ok(Date.now() - slow < 200, "a long first line of spaces and a carriage return reads at once", `${Date.now() - slow} ms`);
 ok(postedKind("> Security review: quoted\n\nThanks.") === null && postedKind("Thanks.\nSecurity review: not first") === null && postedKind(null) === null, "a quoted first line, a later line and no text are no review");
+// (#2025: a review that keeps the labels rule opens with an opener of the list, its report on the next line)
+ok(postedKind("From a builder session, on #12:\nSecurity review: x") === "security" && postedKind("\nFrom the orchestrator:\n\n\r\nCode review: x") === "code"
+  && postedKind("From an auditor, on #3: a review\nDesign check: x") === "design" && postedKind("From a builder session, on #12:\nSecurity review: none needed for this change.") === "none-needed",
+  "a report after one opener of the list, and blank lines round it, is read as one");
+ok(["From a builder session, on #12:\nThanks.\nSecurity review: x", "From a builder session, on #12:\nFrom the orchestrator:\nSecurity review: x", "From a builder session, on #12:\n> Security review: x",
+  "Thanks.\nFrom a builder session, on #12:\nSecurity review: x", "> From a builder session, on #12:\nSecurity review: x", "From a security reviewer session, on #12:\nSecurity review: x",
+  "From a builder session\nSecurity review: x", "Security review, on #12:\nCode review: x", "From a builder session, on #12:"].every(b => postedKind(b) === null),
+  "a report after prose, a second opener, a quote, an opener not of the list or one quoted, or none after the opener, is none");
 ok(blockingOf("Security review: x\n\n**Blocking findings: 0.**\n- a") === 0 && blockingOf("Security review: x\nBlocking findings: 2.") === 2
   && blockingOf("Security review: x\nNo blocking finding.") === 0 && blockingOf("Security review: x\n**Nothing blocks.**") === 0
   && blockingOf("Security review: x\nBlocking: none.") === 0 && blockingOf("Security review: x\nNo finding.") === 0 && blockingOf("Code review: x\n**No blocking findings.**") === 0,

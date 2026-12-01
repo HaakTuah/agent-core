@@ -4,8 +4,10 @@
 // code-review-wait.mjs, size.mjs and the scripts that read the host's rights read it too. It reads; it writes nothing.
 // Node's own modules.
 import { flat } from "./review-codex.mjs";
+import { reportOf } from "./review-lines.mjs";
 
 export const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's
+// (a posted security review's report opens so, past one opener of the list where it keeps the labels rule: reportOf)
 export const POSTED = /^(?:\*\*)?Security review:/u;
 // whether a comment stands as it was first posted: GitHub's two times for it the same, never edited since (a reaction
 // changes neither)
@@ -14,7 +16,7 @@ export const asPosted = (comment) => typeof comment.created_at === "string" && c
 // those that would count, edited or not (theirs), whose newest's blocking count the status reads
 export function postedBy(pull, list, bound, reviewers, rights) {
   const whose = counted(pull, reviewers, writersOf(rights));
-  const writers = list.filter((comment) => typeof comment.body === "string" && POSTED.test(comment.body) && WRITERS.includes(comment.author_association));
+  const writers = list.filter((comment) => typeof comment.body === "string" && POSTED.test(reportOf(comment.body)) && WRITERS.includes(comment.author_association));
   // (a review counts only from an account counted, on every pull request; of one whose head does not hold this check
   // as the default branch does, which stood before it came, an edited one counts too: core-changes/projects.md, "Nothing locks a
   // project")

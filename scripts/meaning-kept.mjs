@@ -21,6 +21,7 @@ import { after, mergedIn } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
 import { asks, countedOf, ghCall, quoted } from "./owner-yes.mjs";
 import { read } from "./path-only.mjs";
+import { reportOf } from "./review-lines.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -44,9 +45,10 @@ export function pathsOf(body) {
 // none null. So a merge from the base branch whose settling undoes what the base branch changed in the file states
 // nothing, and the base branch's moving the file asks the design check again.
 export function stated({ notes, asked, blob, base }) {
-  const design = [...notes].reverse().find(n => n.comment && DESIGN.test(String(n.body).trimStart()));
+  const report = n => reportOf(n.body).trimStart(); // (past one opener of the list, as review-lines.mjs reads it)
+  const design = [...notes].reverse().find(n => n.comment && DESIGN.test(report(n)));
   if (!design) return [];
-  const sha = String(design.body).trimStart().match(DESIGN)[1], named = new Set(pathsOf(design.body)), from = base(sha);
+  const sha = report(design).match(DESIGN)[1], named = new Set(pathsOf(design.body)), from = base(sha);
   const same = (p, x, y) => { const one = blob(x, p); return one !== null && one === blob(y, p); };
   return from === null ? [] : asked.filter(p => named.has(p) && same(p, sha, "head") && same(p, from, "base"));
 }

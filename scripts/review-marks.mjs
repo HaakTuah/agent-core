@@ -112,12 +112,12 @@ function openOf(ofKind, name, bound, settles) {
 }
 // whether a later review settles an open one: it names, for each commit of the pull request's the open one names, that
 // commit or one after it on the pull request's line (`commits`), or, where the open one names none of the pull
-// request's, a commit of `stands`; any does given no list of the commits. Each names a commit on its first line alone,
+// request's, a commit of `stands`; any does given no list of the commits. Each names a commit on its report's first line alone,
 // as its form writes it: a commit named further down, as a diff's base, is none it read.
 function settlerOf(commits, stands) {
   if (commits === undefined) return () => true;
   const parents = new Map((Array.isArray(commits) ? commits : []).filter(c => typeof c?.sha === "string").map(c => [c.sha.toLowerCase(), Array.isArray(c.parents) ? c.parents.map(p => String(p?.sha ?? "").toLowerCase()) : []]));
-  const shas = c => (firstLine(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase()); // (its first line alone, which names the commit it read)
+  const shas = c => (firstLine(c.body).match(SHAS) ?? []).map(sha => sha.toLowerCase()); // (its report's first line alone, which names the commit it read)
   const mine = c => shas(c).filter(sha => parents.has(sha));
   // (whether `at` is `from` or follows it: `from` reached from `at` by parents among the pull request's commits)
   const follows = (at, from) => {

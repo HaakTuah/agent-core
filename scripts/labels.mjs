@@ -43,6 +43,7 @@ import { parseBounded, seen } from "./guards.mjs";
 import { namesNoHost, repoOf } from "./inbox.mjs";
 import { KINDS, LABEL, kindOf } from "./outcomes.mjs";
 import { broughtBy } from "./review-record.mjs";
+import { openerOf } from "./review-lines.mjs";
 import { timeOf } from "./moment.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -64,12 +65,11 @@ export const cameOn = dates => [SINCE, ...String(dates ?? "").split("\n").map(d 
 // "Several" notes newer than an issue's current text: the issue's own count (#244, part F) was three to six.
 export const SEVERAL = 3;
 
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // (each read line by line, trimmed, with no pattern that backtracks: a body of any shape takes time in step with its length)
 const lines = body => String(body ?? "").split("\n").map(l => l.trim());
 export { byAgent };
 const first = body => String(body ?? "").split("\n").find(l => l.trim()) ?? "";
-const OPENER = new RegExp(`^(?:${LIST.openers.map(esc).join("|")})(?:, on #\\d+)?:`);
+const OPENER = openerOf(LIST.openers);
 // Whether a comment opens with a line of the list: an opener (with the task, ", on #241", where there is one), the
 // stand-in's verdict line that stand-in-record.mjs reads, or a call to a reviewer's app ("@codex review",
 // "@codex security review").

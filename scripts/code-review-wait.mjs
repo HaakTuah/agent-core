@@ -4,7 +4,8 @@
 // workflow security-review.yml beside scripts/security-review.mjs, in the same job, always from the default branch's
 // copy, on what GitHub's own API gives of the pull request and its comments. It waits only while the summary Codex's
 // own app keeps on the pull request says its code review is running on the pull request's head commit. The wait ends
-// when Codex's code review finishes, or when a comment that opens "Code review:", as first posted and never edited
+// when Codex's code review finishes, or when a comment that opens "Code review:" (past one opener of the list:
+// review-lines.mjs, reportOf), as first posted and never edited
 // since, from an account the security-review status counts (the repository's owner, an account the project names, or
 // a person the host's rights let write, REVIEWERS and RIGHTS) names that commit by its whole SHA, all forty
 // characters, since a commit can be made to share a short one's first characters: how the next reviewer, or the
@@ -56,6 +57,7 @@ import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { blockingOf, codexFind } from "./review-comments.mjs";
+import { reportOf } from "./review-lines.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { RUNNING, UNREAD, codexState } from "./review-codex.mjs";
@@ -106,7 +108,7 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // (clear: only those of a review that declares no blocking finding, review-record.mjs's reading)
 function postedShas(list, pull, bound, more, clear = false, kind = POSTED) {
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  return new Set(list.filter((comment) => typeof comment.body === "string" && kind.test(comment.body) && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)) && (!clear || blockingOf(comment.body) === 0))
+  return new Set(list.filter((comment) => typeof comment.body === "string" && kind.test(reportOf(comment.body)) &&WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)) && (!clear || blockingOf(comment.body) === 0))
     .flatMap((comment) => (comment.body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? []).map((found) => found.toLowerCase())));
 }
 // the commits a review checked and found nothing blocking in (#1134, point 1: a commit that answers a blocking finding

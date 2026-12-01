@@ -5,7 +5,7 @@
 // (rulesNamed), the job each names (jobsNamed; #1120) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
-import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
+import { blockingOf, lines, otherOf, reportOf, scoreOf } from "./review-lines.mjs";
 import { FINDING, codexState, codexs } from "./review-codex.mjs";
 import { named } from "./review-stands.mjs";
 
@@ -15,10 +15,11 @@ const RECEIPT = /^<!-- codex-review-receipt:v1 -->/u;
 const REVIEWED = /^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`/mu; // (the commit a receipt of Codex's names, as its app writes it)
 const BADGE = /!\[(P[0-3]) Badge\]/u;
 
-// (the first line that is not blank: a posted review's, which names its kind and the commit it read)
-export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
+// (the first line that is not blank of its report, past one opener of the list (reportOf): a posted review's, which
+// names its kind and the commit it read)
+export const firstLine = body => lines(reportOf(body)).find(l => l.trim()) ?? "";
 
-// Which posted review a comment is, from its first line unquoted: security, code, design, or none-needed (a note that
+// Which posted review a comment is, from its report's first line unquoted: security, code, design, or none-needed (a note that
 // no security review is needed), or null where it is none.
 export function postedKind(body) {
   const first = firstLine(body);

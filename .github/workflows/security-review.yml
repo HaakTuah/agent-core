@@ -60,7 +60,8 @@
 # What keeps it safe, since a comment starts it and it may write a status (floor rule 2): it checks out the default
 # branch, never the pull request, and runs only that branch's copies of the scripts; a comment's text is read only in
 # the job's condition and as data from GitHub's API, never written into a run line; it runs for a comment only where
-# that is the summary of Codex's app or opens "Security review:", "Code review:" or "Design check:" from the owner, a
+# that is the summary of Codex's app or holds "Security review:", "Code review:" or "Design check:" (its report may
+# follow an opener of the list, #2025: the scripts read where it stands) from the owner, a
 # member or a collaborator; on pull_request, and on workflow_run of a run a pull request's push started (as the core's
 # own caller is started, so that every run of it is the default branch's workflow, never a pull request's own copy:
 # #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
@@ -124,12 +125,9 @@ jobs:
       && ((github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
       && startsWith(github.event.comment.body, '<!-- codex-pull-request-review-summary -->'))
       || (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-      && (startsWith(github.event.comment.body, 'Security review:')
-      || startsWith(github.event.comment.body, '**Security review:')
-      || (!inputs.advisory && (startsWith(github.event.comment.body, 'Code review:')
-      || startsWith(github.event.comment.body, '**Code review:')
-      || startsWith(github.event.comment.body, 'Design check:')
-      || startsWith(github.event.comment.body, '**Design check:')))))))) }}
+      && (contains(github.event.comment.body, 'Security review:')
+      || (!inputs.advisory && (contains(github.event.comment.body, 'Code review:')
+      || contains(github.event.comment.body, 'Design check:')))))))) }}
     # one at a time for a pull request, in the order they came: the last to run has read the newest comments
     concurrency:
       group: security-review-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}

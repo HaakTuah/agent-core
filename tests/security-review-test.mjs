@@ -230,6 +230,14 @@ ok(is(two([summary(open), finding("2026-11-12T10:30:00Z"), said("Security review
     "a review names the commit it read on its first line alone: one further down neither keeps an earlier review from settling it nor lets a later one settle");
   ok(is(two([posts(blocks, 10)], undefined, false), true, `before this check came, so not waited for: ${BLOCKS}`) && is(two([said(`Security review: ${HEAD}\n${blocks}`)]), true, "a security review is posted"),
     "a pull request from before the check is told, never held; a review posted before the lines were asked is not read for them");
+  // (#2025: the labels rule's opener before the report line, which names the commit it read)
+  const opened = (sha, body, h, first = "From a builder session, on #12:") => said(`${first}\n\nSecurity review: ${sha}\n${body}`, "OWNER", at(h));
+  ok(is(two([opened(HEAD, clear, 10)]), true, "a security review is posted") && is(both([opened(SEEN, blocks, 10), opened(HEAD, clear, 11)]), true, "a security review is posted")
+    && is(both([on(SEEN, blocks, 10), opened(HEAD, clear, 11)]), true, "a security review is posted"),
+    "a security review whose report follows one opener of the list counts, and its first line names the commit it read");
+  ok(is(two([opened(HEAD, clear, 10, "Thanks.")]), false, "no security review has run") && is(two([opened(HEAD, clear, 10, "From a builder session, on #12:\nFrom the orchestrator:")]), false, "no security review has run")
+    && is(both([opened(HEAD, blocks, 10), opened(SEEN, clear, 11)]), false, BLOCKS),
+    "one after prose or a second opener counts for nothing, and one that blocks past an opener holds the status");
 }
 ok([".claude/settings.json", "action.yml", "tools/x/action.yaml", ".GitHub/workflows/x.yml"].every((name) => is(two([summary(done)], [file(name, patch(["a", "b"]))]), false, "second")) && is(two([summary(done)], [file("src/x.js", patch(["a", "b"]))]), true, "has run"), "under .claude/, an action.yml, in any case: two; anything else: one, as before");
 ok(is(two([summary(done)], [file("x.yml", "", { status: "renamed", previous_filename: ".github/workflows/x.yml" })]), false, "second") && is(two([summary(done)], [file(".github/workflows/x.yml", "", { status: "added" })]), false, "second"), "a workflow moved away, or added, asks two");

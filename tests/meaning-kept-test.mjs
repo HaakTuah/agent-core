@@ -27,6 +27,9 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     "the newest design check decides: a later one that leaves the line out takes it back");
   ok(stated({ notes: [{ comment: false, body: `Design check: ${A}\n${say}` }], asked, blob, base }).length === 0 && stated({ notes: [{ comment: true, body: `Code review: ${A}\n${say}` }], asked, blob, base }).length === 0
     && stated({ notes: [design("c".repeat(39), say)], asked, blob, base }).length === 0, "the description, which its builder writes, another kind of review and a design check naming no whole SHA state nothing");
+  ok(stated({ notes: [{ comment: true, body: `From a builder session, on #12:\n\nDesign check: ${A}\n${say}` }], asked, blob, base }).length === 1
+    && stated({ notes: [{ comment: true, body: `Thanks.\nDesign check: ${A}\n${say}` }], asked, blob, base }).length === 0,
+    "a design check past one opener of the list states as one that opens it (#2025); one after prose states nothing");
   ok(stated({ notes: [design(A, say)], asked, blob: (at, p) => (at === "base" ? "x2" : blob(at, p)), base }).length === 0 && stated({ notes: [design(A, say)], asked, blob, base: () => null }).length === 0,
     "where the base branch changed the file since the commit the design check names, or their merge base cannot be read, nothing is stated: a merge whose settling undid that change was never read");
   ok(numberOf("refs/pull/893/merge") === "893" && numberOf("refs/heads/main") === null && numberOf(undefined) === null, "the pull request's number is read from the merge ref alone");
