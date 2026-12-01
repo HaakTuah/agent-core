@@ -6,7 +6,7 @@
 //   with why none of the change's code runs beside what it holds;
 // - a step that runs a project's own code (RUNS_PROJECT: its checks and sync, its packages, its tests), in a job that
 //   holds a secret or a permission that writes, unless that code runs as a user of its own, made in that job and put
-//   in no group, under `sudo -u <that user> ... -- env -i` with no variable that names a sign-in, a step before it
+//   in no group, under `sudo -u <that user> ... -- env -i`, a line of one command, with no variable that names a sign-in, a step before it
 //   having closed the runner's home to other users, the step's own environment naming no secret or token, and the job
 //   holding no permission that writes. A process of the runner's own holds what the job holds for the whole job, so
 //   only another user, with no sudo, keeps it out of reach.
@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CORE } from "./core-address.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -57,7 +58,8 @@ const runsProject = step => commands(step?.run).some(c => RUNS_PROJECT.some(re =
 // permissions it is given that write, its own or else its workflow's; none set anywhere is the host's default, which may
 // write, save in a called workflow, whose job is given its caller's.
 export function holds(job, wf) {
-  const text = JSON.stringify(job);
+  // (the workflow's own environment is every job's too)
+  const text = JSON.stringify([job, wf.env ?? null]);
   const secrets = [...new Set([...text.matchAll(/secrets\.([A-Za-z_][A-Za-z0-9_]*)/gu)].map(m => m[1]).filter(s => s !== "GITHUB_TOKEN"))];
   if (job.secrets === "inherit") secrets.push("inherit");
   else if (job.secrets && typeof job.secrets === "object") for (const k of Object.keys(job.secrets)) if (!secrets.includes(k)) secrets.push(k);
@@ -68,10 +70,11 @@ export function holds(job, wf) {
   return { secrets, writes, any: secrets.length > 0 || writes.length > 0 };
 }
 
-// Whether a job checks out the change: an actions/checkout of its own repository at any reference but the default
-// branch's.
+// Whether a job checks out the change: an actions/checkout at any reference but the default branch's, of its own
+// repository, which is any but one named in full as another's (an expression may name its own).
+const otherRepository = repo => /^[\w.-]+\/[\w.-]+$/u.test(repo) && repo.toLowerCase() !== CORE.toLowerCase();
 export const checksOutChange = job => (job.steps ?? []).some(s => /^actions\/checkout@/u.test(String(s?.uses ?? "")) &&
-  !s.with?.repository && !DEFAULT_BRANCH.test(String(s.with?.ref ?? "").trim()));
+  !otherRepository(String(s.with?.repository ?? "").trim()) && !DEFAULT_BRANCH.test(String(s.with?.ref ?? "").trim()));
 
 // What keeps a project's code, run by the i-th step of `job` in workflow `wf`, from what the job holds: [] where it
 // holds nothing, else each fault, in words.
@@ -79,14 +82,16 @@ export function isolation(job, i, wf = {}) {
   const h = holds(job, wf), steps = job.steps ?? [], step = steps[i], found = [];
   if (!h.any) return found;
   if (h.writes.length) found.push(`its job may write (${h.writes.join(", ")})`);
-  if (/secrets\.|github\.token/u.test(JSON.stringify(step.env ?? null))) found.push("its step's environment names a secret or the job's token");
+  if (/secrets\.|github\.token/u.test(JSON.stringify([step.env ?? null, job.env ?? null, wf.env ?? null]))) found.push("its step's environment, its job's or its workflow's names a secret or the job's token");
   const earlier = steps.slice(0, i).flatMap(s => commands(s.run)), all = steps.flatMap(s => commands(s.run)), mine = commands(step.run);
   mine.forEach((c, k) => {
     if (!RUNS_PROJECT.some(re => re.test(c))) return;
     // (what runs before it: the steps before, and its own step's lines before it)
     const before = [...earlier, ...mine.slice(0, k)];
-    const m = /\bsudo\s+(?:-[A-Za-z]+\s+)*-u\s+([a-z_][a-z0-9_-]*)\s.*?--\s+env\s+-i\s+(.*)$/u.exec(c);
-    if (!m) { found.push("it runs as the runner's own user, or without an empty environment (sudo -u <a user of its own> ... -- env -i)"); return; }
+    // (a line of more than one command, or one that runs another inside it, cannot be read as one user switch)
+    if (/;|&|\||\$\(|`|<\(|>\(/u.test(c)) { found.push("it stands in a line of more than one command (; & | $( or a backtick), which cannot be read as run under the user switch alone"); return; }
+    const m = /^sudo\s+(?:-[A-Za-z]+\s+)*-u\s+([a-z_][a-z0-9_-]*)\s.*?--\s+env\s+-i\s+(.*)$/u.exec(c);
+    if (!m) { found.push("it runs as the runner's own user, or without an empty environment (a line that starts sudo -u <a user of its own> ... -- env -i)"); return; }
     const [, user, rest] = m;
     const passed = [...rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/gu)].map(v => v[1]).filter(n => SIGN_IN.test(n));
     if (passed.length) found.push(`it passes ${passed.join(", ")} on to the code`);

@@ -27,6 +27,10 @@ ok(said(look(" -- env -i ", " -- "), "without an empty environment"), "and run a
 ok(said(look('LEG="$LEG" \\', 'LEG="$LEG" GH_TOKEN="$GH_TOKEN" \\'), "passes GH_TOKEN"), "a sign-in passed on through the empty environment fails");
 ok(said(look('LEG="$LEG" \\', 'LEG="${{ secrets.PROJECTS_READ }}" \\'), "an expression"), "and so does an expression put into it");
 ok(said(look("        env:\n          LEG: ${{ matrix.leg }}\n        run: |\n          sudo useradd", "        env:\n          LEG: ${{ matrix.leg }}\n          GH_TOKEN: ${{ secrets.PROJECTS_READ }}\n        run: |\n          sudo useradd"), "names a secret"), "a secret in the step's own environment fails");
+ok(said(of(`env:\n  T: \${{ secrets.PROJECTS_READ }}\n${LOOK}`, "own-look.yml"), "its workflow's names a secret"), "and so does one in the workflow's own environment, which every job holds");
+ok(said(look(SWITCH, 'sudo -u daily-try -H -- env -i true; env PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \\'), "more than one command")
+  && said(look(SWITCH, 'sudo -u daily-try -H -- env -i true && env PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \\'), "more than one command"),
+  "a user switch that runs one command, the project's code run after it on the same line as the runner's own user, fails");
 ok(said(look('chmod 750 "$HOME"', "true"), "closes the runner's home"), "the runner's home left open to other users fails");
 ok(said(look("sudo useradd --create-home --shell /bin/bash daily-try", "sudo useradd --create-home --shell /bin/bash daily-try\n          sudo usermod -aG sudo daily-try"), "in a group or in sudoers")
   && said(look("sudo useradd --create-home --shell /bin/bash daily-try", "sudo useradd --create-home -G docker --shell /bin/bash daily-try"), "in a group or in sudoers"), "the user put in a group, sudo's or docker's, fails");
@@ -51,6 +55,9 @@ ok(of(wf("pull_request", "        with:\n          ref: ${{ github.event.reposit
 ok(of(wf("[push, schedule]", "", secret)).length === 0 && of(wf("workflow_run", "", secret)).length === 0, "and beside main's own code, on a push, a schedule or a run after another");
 ok(of(wf("merge_group", "", secret)).length > 0 && of(wf("pull_request_target", "", secret)).length > 0, "a change in the merge queue is a pull request's too");
 ok(of(wf("pull_request", "        with:\n          repository: other/repo\n", secret)).length === 0, "a checkout of another repository is not the change");
+ok(of(wf("pull_request", "        with:\n          repository: ${{ github.repository }}\n", secret)).length > 0 && of(wf("pull_request", "        with:\n          repository: HaakTuah/agent-core\n", secret)).length > 0,
+  "a checkout that names its own repository, by an expression or in full, is the change");
+ok(of(`env:\n  K: \${{ secrets.K }}\n${wf("pull_request", "", "")}`).some(f => f.includes("holds the secret K")), "a secret in the workflow's own environment is held beside the change");
 ok(of(wf("pull_request", "", "        env:\n          T: ${{ secrets.GITHUB_TOKEN }}\n")).length === 0, "the job's own token, read only, is no secret it holds");
 
 // A called workflow, read on its callers' events.
