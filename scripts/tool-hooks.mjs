@@ -534,11 +534,12 @@ function bodyRead(s, d, from, to) {
 }
 // (a here-document's text is data, as a quoted word given to `python3 -c` is, where the command it feeds reads it as a
 // program of its own language (READS), never one that passes it on as it stands (a `cat`, a `tee`), which may write it
-// where a shell runs it, the program is the whole command, so nothing set up before it (a trap, a job in the
-// background) or run after it there runs what it writes, and the command, outside each text and its delimiter, names
-// no shell or command that runs others, and holds no `$`, backtick, pipe or `>`, any of which may make a shell what
-// reads it or what the program prints. Such a text that holds "commit", its quotes and backslashes taken out, or a backtick, `$(` or `${`, through which some of these
-// programs run a shell or build a word, may run or print a commit, so the command is then cut at each such character,
+// where a shell runs it, the program is the whole command, its name the first word, so nothing set up before it (a
+// trap, a job in the background, an assignment a shell it starts reads) or run after it there runs what it writes, and
+// the command, outside each text and its delimiter, names no shell or command that runs others, and holds no `$`,
+// backtick, pipe or `>`, any of which may make a shell what reads it or what the program prints. Such a text that holds
+// "commit", its quotes and backslashes taken out, or a backtick, `$(` or `${`, through which some of these programs run
+// a shell or build a word, may run or print a commit, so the command is then cut at each such character,
 // as is any other text such a program reads, whose quotes are its own, and one that cannot be read whole; any other text
 // is cut as a script's)
 const READS = /^(?:python[\d.]*|node|ruby|perl|psql|sqlite3)$/u;
@@ -550,8 +551,8 @@ function bodiesAt(s) {
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), runs = RUNS.test(outside), outer = [...s.cuts].sort((a, b) => a - b);
   for (const b of s.bodies) {
     const next = outer.find(c => c > b.at) ?? s.text.length, prev = outer.findLast(c => c < b.at) ?? -1;
-    const name = wordsOf(s.text.slice(prev + 1, next)).find(w => !ASSIGNS.test(w)) ?? "", base = name.slice(name.lastIndexOf("/") + 1);
-    const reads = READS.test(base), alone = !/\S/u.test(outside.slice(0, prev + 1) + outside.slice(next));
+    const words = wordsOf(s.text.slice(prev + 1, next)), name = words.find(w => !ASSIGNS.test(w)) ?? "", base = name.slice(name.lastIndexOf("/") + 1);
+    const reads = READS.test(base), alone = words[0] === name && !/\S/u.test(outside.slice(0, prev + 1) + outside.slice(next));
     if (reads && alone && !runs && !b.may) s.skips.push([b.from, b.to]);
     else if (reads || b.cuts === null) return null;
     else s.cuts.push(...b.cuts);
