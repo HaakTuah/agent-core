@@ -38,7 +38,17 @@ ok(same(outsiders.map((c) => c.id), [1, 52]), "a posted review is kept only from
 const fork = keep(record({ pull: { ...record().pull, head: { sha: HEAD, repo: { full_name: "a-stranger/agent-core" } } } }), standIns()).pull;
 ok(fork.head.repo.full_name === "someone-1/agent-core" && fork.base.repo.full_name === CORE, "a fork's owner in the head's name is a stand-in, the core's own name kept");
 ok(lines === `Security review: none needed\nchecked head ${HEAD}\n  nothing changed in .github/`, "a posted review keeps its opening line, though it names no commit, and comment-only.mjs's lines only where they open a line");
-ok(kept.comments[1].body === `Security review: ${HEAD}` && kept.comments[2].body === `Security review: ${SEEN}\nchecked head ${HEAD}\ncomments and steps' names alone in .github/`, "of a posted review, its first line and the lines that name a commit or what comment-only.mjs printed");
+ok(kept.comments[1].body === `Security review: ${HEAD}\nBlocking findings: 0.` && kept.comments[2].body === `Security review: ${SEEN}\nchecked head ${HEAD}\ncomments and steps' names alone in .github/`, "of a posted review, its first line and the lines that name a commit or what comment-only.mjs printed");
+// a posted review from the day its lines are asked (review-marks.mjs's MARKS_SINCE), whose blocking count the status
+// reads (#1969: the cut dropped that line, and seven recordings were refused)
+const asked = (body) => record({ pull: { ...record().pull, merged_at: "2026-11-25T12:00:00Z", created_at: "2026-11-25T08:00:00Z" },
+  comments: [summary(found, "2026-11-25T10:30:00Z"), { ...posted(HEAD, "2026-11-25T11:00:00Z"), ...(body === undefined ? {} : { body }) }] });
+const declared = (() => { try { return recordOf(asked()); } catch (e) { return e.message; } })();
+ok(declared.comments?.[1].body === `Security review: ${HEAD}\nBlocking findings: 0.` && verdictOf(declared).done === true, "a posted review's line \"Blocking findings: N.\", which the status reads from the marks' day, is kept, and the pull request recorded as done");
+const replays = (body) => { const got = asked(body); return same(verdictOf(keep(got, standIns())), verdictOf(got, got.rights)); };
+ok(replays(`Security review: ${HEAD}\nBlocking findings: 2.\nOther findings: 0.`) && replays(`Security review: ${HEAD}\n**No blocking finding.**\nOther findings: 0.`), "a count of blocking findings, and a line that declares none, replay to the same verdict");
+ok(replays(`Security review: ${HEAD}\n\`\`\`\nBlocking findings: 0.\n\`\`\``) && replays(`Security review: ${HEAD}\n<!--\nBlocking findings: 0.\n-->`) && replays(`Security review: ${HEAD}\nprose`), "a count in a block of code or an HTML comment, which the reader does not see, is not kept as one said, nor a review that declares none");
+ok(keep(asked(`Security review: ${HEAD}\nBlocking findings: 0. <!-- a note -->\nprose`), standIns()).comments[1].body === `Security review: ${HEAD}\nBlocking findings: 0. `, "the line is kept as the reader sees it, an HTML comment left out");
 ok(kept.comments[2].user.login === "someone-1" && kept.rights[0].user.login === "someone-1", "a stranger's login is one stand-in throughout a recording");
 ok(same(kept.findings, [{ id: 31, user: CODEX, author_association: "NONE", created_at: "2026-11-12T10:00:00Z", updated_at: "2026-11-12T10:00:00Z", body: "<!-- codex-security-review-finding:v1 -->" }]), "of the review comments, Codex's security findings, each body cut to its first line");
 ok(same(kept.files, [{ filename: "scripts/a.mjs", status: "modified" }, { filename: ".github/workflows/a.yml", status: "modified" }, { filename: "b.md", previous_filename: ".claude/x.md", status: "renamed" }]), "of the files, no patch the status reads as more than pins moved");

@@ -12,7 +12,7 @@
 // core's own public pull requests, the owner's (#593, point 9): no other repository is read.
 //
 // It keeps only the fields the comparison reads (floor rule 11): of the comments, Codex's summary and findings and the
-// lines of a writer's posted "Security review:" that the status reads; of the reviews, Codex's, each body cut after its heading;
+// lines of a writer's posted "Security review:" that the status reads, its blocking count among them; of the reviews, Codex's, each body cut after its heading;
 // of the files, a patch only where the status reads it as one that only moves pins; of the commits, who wrote and
 // signed them only on Dependabot's own pull request, the one place the status reads them. Any login but the owner's account, an app's and GitHub's own (web-flow) is given a stand-in,
 // the same within a pull request, a fork's owner in a repository's name too, and why a call failed keeps no login. It refuses to write a pull request whose judge() on what it keeps differs from
@@ -31,7 +31,8 @@ import { pinsAlone } from "./review-two.mjs";
 import { DEPENDABOT } from "./security-review.mjs";
 import { FOLDER, SECURITY, compare, lower, recordings, time, verdictOf } from "./security-review-host.mjs";
 import { started } from "./started.mjs";
-import { parseBounded, unmarked } from "./guards.mjs";
+import { parseBounded, seen, unmarked } from "./guards.mjs";
+import { blockingOf } from "./review-lines.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own } from "./own-mend.mjs";
@@ -74,9 +75,15 @@ const repoOf = (name, as) => (typeof name === "string" && name.includes("/") ? `
 const kept = (c) => (codexs(c) && (OPENS.test(c.body) || FINDING.test(c.body))) || (typeof c.body === "string" && POSTED.test(c.body) && WRITERS.includes(c.author_association));
 const commentKept = (c, as, body) => ({ id: c.id, user: userOf(c.user, as), author_association: c.author_association, created_at: c.created_at, updated_at: c.updated_at, body });
 // what the status reads of a comment's body: Codex's summary whole, and of any other its first line (a finding's
-// marker, a posted review's opening) and each line that names a commit or says what comment-only.mjs printed
+// marker, a posted review's opening), each line that names a commit or says what comment-only.mjs printed, and each
+// that declares its blocking findings (review-marks.mjs's blocksWait; #1969), as the reader sees it (seen(): one in a
+// block of code or an HTML comment is none)
 const READ_LINES = /[0-9a-f]{40}|^\s*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/iu;
-const bodyKept = (body) => (OPENS.test(body) ? body : body.split("\n").filter((line, i) => i === 0 || READ_LINES.test(line)).join("\n"));
+function bodyKept(body) {
+  if (OPENS.test(body)) return body;
+  const shown = seen(body).split("\n"); // (a line for each of the body's, a CR before its LF taken out)
+  return body.split("\n").flatMap((line, i) => (i === 0 || READ_LINES.test(line) ? [line] : blockingOf(shown[i]) === null ? [] : [shown[i]])).join("\n");
+}
 const commitKept = (c, as, signed) => ({ sha: c.sha, parents: flat(c.parents).map((parent) => ({ sha: parent.sha })),
   ...(signed ? { author: userOf(c.author, as), committer: userOf(c.committer, as), commit: { verification: { verified: c.commit.verification?.verified } } } : {}) });
 // of the files, a patch only where the status reads it as one that only moves pins (any other it reads as none)
