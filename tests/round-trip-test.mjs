@@ -54,6 +54,7 @@ const ELSEWHERE = {
   "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders",  "before-ready-scratch.mjs": "a test's scratch repositories", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
   "check.mjs": "the verdicts, to a file outside every repository, read by release-trial.mjs in the core",
   "own-skills.mjs": "the core's own skills, in the core's repository alone; a project's, the one process writes",
+  "model-check.mjs": "a check's measure beside it, in the core's repository alone, read back by the runner itself",
   "checks.mjs": "a job's output (GITHUB_OUTPUT)", "install.mjs": "a job's environment (GITHUB_ENV)", "select.mjs": "a job's output",
   "tests-parts.mjs": "a job's output", "printer.mjs": "a check's own mends, to the file CORE_MENDS names for a run by hand", "lookup.mjs": "a job's summary", "look.mjs": "a job's output and summary",
   "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
@@ -70,6 +71,9 @@ const ELSEWHERE = {
   "release-trial.mjs": "the core's own record of a release's trial",
   "evidence.mjs": "the core's own evidence page, which its own check alone reads",
   "daily-try.mjs": "its clones, logs and counts, in a folder of the runner's outside every repository",
+  "replay.mjs": "a replay's copy, brief and record, in a folder outside every repository, read by replay-read.mjs alone",
+  "replay-read.mjs": "the blind packets and their key, in the replays' folder outside every repository, read by itself alone",
+  "replay-run.mjs": "two empty settings files in a run's own home in the temporary folder, given to npm and removed after the run",
 };
 // (and every staged case, which writes its scratch project: scripts/staged/)
 const STAGED = "staged/";

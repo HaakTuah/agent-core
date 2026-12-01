@@ -2,7 +2,7 @@
 // posted review a comment is (postedKind), the counts and the score its lines declare (blockingOf, otherOf, scoreOf,
 // read by review-lines.mjs and given on from here) and the stance (stanceOf), what a find of Codex's is (codexFind), what each of the reviews did on one pull request
 // (perPull), the heads they were asked or posted on and the files their findings name (reviewEvents, findingPaths), the rules a pull request's findings name
-// (rulesNamed) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
+// (rulesNamed), the job each names (jobsNamed; #1120) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
 import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
@@ -121,15 +121,49 @@ export function reviewEvents(issueComments, inline, owner) {
 // that opens "Rule:", in a find of Codex's or a review posted by the owner's account, read as a key the same however it
 // is written: its backticks, bold and quotes, a closing stop, colon or comma (as rules.mjs's leadOf leaves them out of
 // a rule's own key) and a leading "core/" left out, its spaces made one, its case lowered and its control and format
-// characters taken out. A quoted line names none.
+// characters taken out. A quoted line, and one in an HTML comment or a fence, names none: what a person reading it sees.
 const RULE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Rule:(?:\*\*)?[ \t]+(\S.*)$/u;
 export const ruleOf = text => String(text).slice(0, 300).replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim()
   .replace(/[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
-export const rulesIn = body => lines(body).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
+export const rulesIn = body => lines(seen(body)).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
+// (the comments whose findings are read: Codex's finds, and the reviews the owner's account posted)
+const findsOf = (issueComments, inline) => [...inline, ...issueComments].filter(c => codexFind(c));
+const postedBy = (issueComments, owner) => issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["security", "code", "design"].includes(postedKind(c.body)));
 export function rulesNamed(issueComments, inline, owner) {
-  const finds = [...inline, ...issueComments].filter(c => codexFind(c));
-  const posted = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["security", "code", "design"].includes(postedKind(c.body)));
-  return [...new Set([...finds, ...posted].flatMap(c => rulesIn(c.body)))].sort();
+  return [...new Set([...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].flatMap(c => rulesIn(c.body)))].sort();
+}
+
+// The job each finding names (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): on a line of its
+// own that opens "Job:", as a rule is named on "Rule:", in the same comments, read as one of JOBS where its first words
+// are that job, its case, bold, backticks and quotes aside, a clause after it read past ("next check, as on #12"); any
+// other words name none (job null). Each is given with the rules the lines "Rule:" directly above it name, blank lines
+// aside, the finding's own (a finding ends with "Job:" after any "Rule:"); a "Rule:" with other text between it and
+// the line "Job:" names none for it. A quoted line, and one in an HTML comment or a fence, is none.
+export const JOBS = ["asked", "unforeseen", "unchecked rule", "next check"];
+const JOB = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Job:(?:\*\*)?(.*)$/u;
+const jobOf = text => { const said = text.slice(0, 80).replace(/[`*"'\u2018\u2019\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim().toLowerCase();
+  return JOBS.find(j => said === j || said.startsWith(j) && !/^[\p{L}\p{N}_-]/u.test(said.slice(j.length))) ?? null; };
+export function jobsIn(body) {
+  const out = []; let rules = [];
+  for (const l of lines(seen(body))) {
+    const rule = RULE.exec(l)?.[1], job = JOB.exec(l)?.[1];
+    if (rule) { if (ruleOf(rule)) rules.push(ruleOf(rule)); }
+    else if (job !== undefined) { out.push({ job: jobOf(job), rules }); rules = []; }
+    else if (l.trim()) rules = [];
+  }
+  return out;
+}
+// What a pull request's findings name by job: `jobs`, each line "Job:" read ({ job, rules, from }, `from` "codex" for a
+// find of Codex's and "posted" for a review the owner's account posted), of the comments whose findings perPull counts,
+// a find of Codex's for one finding and a posted review for as many as its two counts declare, read by the same
+// blockingOf and otherOf, the lines that name a job kept first and those naming none only in the room left; `unread`,
+// the lines left out, those of a posted review whose counts are not both read and those past its count, never counted
+// under a job.
+export function jobsNamed(issueComments, inline, owner) {
+  const cap = c => codexFind(c) ? 1 : blockingOf(c.body) === null || otherOf(c.body) === null ? 0 : blockingOf(c.body) + otherOf(c.body);
+  const keep = (read, n) => { const named = read.filter(j => j.job).slice(0, n); return [...named, ...read.filter(j => !j.job).slice(0, n - named.length)]; };
+  const each = [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].map(c => [jobsIn(c.body).map(j => ({ ...j, from: codexFind(c) ? "codex" : "posted" })), cap(c)]);
+  return { jobs: each.flatMap(([read, n]) => keep(read, n)), unread: each.reduce((s, [read, n]) => s + Math.max(0, read.length - n), 0) };
 }
 
 // The pull request a bug names as the one that brought it in ("Brought in by: #N" on a line of its own), or null.

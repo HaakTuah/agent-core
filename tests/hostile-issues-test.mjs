@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIST, SINCE, cameOn, check, found, opens, strayViews, toMake } from "../scripts/labels.mjs";
 import { entry, lacking, tally, verdict } from "../scripts/stand-in-record.mjs";
-import { blockingOf, broughtBy, bugs, otherOf, perPull, postedKind, rulesIn } from "../scripts/review-record.mjs";
+import { blockingOf, broughtBy, bugs, jobsIn, otherOf, perPull, postedKind, rulesIn } from "../scripts/review-record.mjs";
 import { lastRun, mine, RECORD } from "../scripts/look.mjs";
 import { answer, items, report, repoOf } from "../scripts/inbox.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -33,7 +33,7 @@ const scratch = scratchDir("hostile-issues-test-");
 {
   const big = `${"* ".repeat(1 << 20)}\n${"#".repeat(1 << 20)} view\n${" \t".repeat(1 << 20)}x`; // (about 5 MB)
   const t0 = Date.now();
-  const readers = [verdict(big), opens(big), found(big), strayViews(big).length, postedKind(big), blockingOf(big), otherOf(big), broughtBy(big), rulesIn(big).length];
+  const readers = [verdict(big), opens(big), found(big), strayViews(big).length, postedKind(big), blockingOf(big), otherOf(big), broughtBy(big), rulesIn(big).length, jobsIn(big).length];
   ok(Date.now() - t0 < 5000 && readers.every(r => r === null || r === false || r === 0),
     "a body of megabytes of stars, hashes and blanks is read in seconds, and holds no verdict, opener, line or count");
   const many = Array.from({ length: 20000 }, (_, k) => ({ number: k + 1, user: me, labels: L("queued", "by:owner"), body: "x", created_at: late }));

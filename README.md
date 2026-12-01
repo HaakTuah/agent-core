@@ -159,7 +159,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    not name and its "Not taken:" line does, the tests of the core's own scripts (`tests/`, which the copy leaves out,
    and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
    reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
-   `own-look.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
+   `own-look.yml`, `own-model-checks.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
    (`OWN_FILES` in `scripts/releases.mjs`). In doubt it syncs: a change that cannot be read is a change, and a module is
    taken where the list forgot it or the line says "all" or cannot be read. One release at most is passed over, since
    the upgrade test proves a sync from each of the last two (`tests/upgrade-test.mjs`): at the next release the
@@ -626,6 +626,21 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
 - An adviser (`roles/adviser.md`): its session started with every repository of the owner's it is to advise on, so it
   can read them, file in them and start each one's orchestrator, reading what another account can write only through
   that repository's orchestrator (`roles/adviser.md`); at the effort its tool's part advises (`tools/claude.md`).
+- The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
+  Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
+  on need to a session in a repository that holds no copy of the core. The owner adds the marketplace at a release's
+  tag, from the first release that holds it (`/plugin marketplace add HaakTuah/agent-core#release-<n>`, the newest
+  release's number), so that it takes a commit a release was cut on (floor rule 12), then installs it
+  (`/plugin install agent-core@agent-core`). Each hook runs the core's script from the plugin's copy and steps aside
+  where the project's `.claude/settings.json`, both on `main` and in the working tree, already runs that script at that
+  event and matcher by the same command in both (`scripts/plugin-aside.mjs`), so a project that takes the core runs it once. What they guard,
+  and when neither they nor the project's own hooks run: `SECURITY.md`, point 6. They
+  run nothing the repository holds or names, so the quick check's stop hook is not among them, and the start hook
+  neither installs the core's packages, runs a reading script nor reads the stop switch, a project's own, there, and
+  names the quick check by its slot, not by the command the repository's manifest gives. Its skills are
+  offered there beside the project's own, each named `agent-core:` and the module's skill, and point to the plugin's
+  copy of the module, not the one the project's manifest pins, so the owner turns the plugin off in such a project
+  (`enabledPlugins` in its own settings, or `/plugin disable`). A project needs nothing of it.
 - Where Codex reviews: its GitHub app on the owner's repositories, its own automatic code review off (core archive 18);
   its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).

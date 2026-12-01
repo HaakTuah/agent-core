@@ -23,7 +23,7 @@
 //
 //   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--owner login]
 import { DAY, grid, priced, readings } from "./core-cost.mjs";
-import { REVIEWS, bugs, gather, perPull, reviewEvents } from "./review-record.mjs";
+import { FIVE, bugs, findingsOf, gather, perPull, reviewEvents } from "./review-record.mjs";
 import { roundsOf } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
@@ -43,15 +43,10 @@ const lines = body => String(body ?? "").replaceAll("\r", "").split("\n");
 // The one of `names` that `text` names, or null where it names none or more than one.
 const oneOf = (text, names = BUILDERS) => { const said = names.filter(b => new RegExp(`\\b${b}\\b`, "iu").test(text)); return said.length === 1 ? said[0] : null; };
 
-// The blocking points of a pull request's reviews (review-record.mjs's perPull), and all its findings, blocking and
-// other: each null where a review that ran was not read for it, since an unknown is never counted as none.
-// The reviews counted, each once: review-record.mjs's rows of the posted code review by its stance are of that review,
-// so they are left out, and any review added there is counted.
-const BY_STANCE = ["postedAdversarial", "postedRegular"];
-export const FIVE = REVIEWS.map(([key]) => key).filter(key => !BY_STANCE.includes(key));
+// The blocking points of a pull request's reviews (review-record.mjs's perPull, its reviews each counted once: FIVE),
+// null where a review that ran was not read for them, since an unknown is never counted as none; all its findings,
+// blocking and other: review-record.mjs's findingsOf.
 export const blockingOf = reviews => FIVE.some(key => reviews[key].blocked === "unread") ? null : FIVE.reduce((s, key) => s + reviews[key].points, 0);
-export const findingsOf = reviews => blockingOf(reviews) === null || FIVE.some(key => reviews[key].otherUnread) ? null
-  : FIVE.reduce((s, key) => s + reviews[key].points + reviews[key].other, 0);
 
 // The effort a builder's first line names ("on Sonnet at medium"), "medium" or "high", or null.
 export const effortOf = body => { const said = [...(lines(body).find(l => l.trim()) ?? "").matchAll(/\bat (medium|high)\b/giu)].map(m => m[1].toLowerCase());

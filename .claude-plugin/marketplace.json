@@ -1,0 +1,12 @@
+{
+  "name": "agent-core",
+  "description": "The core's own marketplace: its one plugin, kept in this repository (#1116, point 2).",
+  "owner": { "name": "HaakTuah", "url": "https://github.com/HaakTuah" },
+  "plugins": [
+    {
+      "name": "agent-core",
+      "source": "./",
+      "description": "The core's hooks and its skills, for Claude Code beyond a project that takes the core; optional, never required."
+    }
+  ]
+}

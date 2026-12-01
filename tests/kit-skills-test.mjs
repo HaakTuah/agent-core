@@ -52,6 +52,8 @@ ok(![".claude/skills/mine/SKILL.md", ".github/skills/core-tasks-reviews/SKILL.md
 const here = rendered(root, "");
 ok(here.size === modules.length * FORMS.length && here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.includes("Read `tasks/reviews.md` whole"),
   "rendered from the core's own files, each points to the module where the core stands", [...here.keys()].length);
+ok([...here.values()].every(t => t.includes("whole, from the core's root, three folders above the one this file stands in,") && !t.includes("project's root")) && written[0][1].includes("whole, from the project's root,"),
+  "  from the core's root, three folders above the skill's, which reads true in the core's plugin too; a project's from its root", here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.split("\n")[6]);
 const quoting = here.get(".claude/skills/core-tasks-repositories/SKILL.md") ?? "", vendor = skillAt(written[0][1].replace("description: \"Read ", "description: \"Read under `core/` "), "vendor/core/");
 ok(/^description: .*names a path other than `core\/`/mu.test(quoting) && vendor.includes("under `core/`") && vendor.includes("Read `vendor/core/tasks/reviews.md` whole"),
   "  its description quoting the module's words as they stand, the copy's path in its pointer alone", quoting.split("\n")[2]);
@@ -78,6 +80,10 @@ const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
 ok(kitSkills(p.dir).includes("skill core-tasks-reviews"), "the agent-tools check takes a skill the kit wrote as the core's");
+ok(FORMS.filter(f => f.folder !== ".claude/skills").every(f => kitSkills(p.dir).includes(`skill ${f.folder}/core-tasks-reviews`)), "  in each tool's folder of skills (#1888)", kitSkills(p.dir).filter(k => k.includes("core-tasks-reviews")));
+fs.writeFileSync(at(".agents/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
+ok(!kitSkills(p.dir).includes("skill .agents/skills/core-tasks-reviews") && kitSkills(p.dir).includes("skill .kiro/skills/core-tasks-reviews"), "  and not one of them whose folder holds a file beside its SKILL.md");
+fs.rmSync(at(".agents/skills/core-tasks-reviews/run.sh"));
 fs.writeFileSync(at(".claude/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
 ok(!kitSkills(p.dir).includes("skill core-tasks-reviews") && kitSkills(p.dir).includes("skill core-tasks-bugs"), "  and not one whose folder holds a file beside its SKILL.md");
 fs.rmSync(at(".claude/skills/core-tasks-reviews/run.sh"));

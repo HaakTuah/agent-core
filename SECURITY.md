@@ -270,6 +270,40 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - a replay's folder, which the session that rebuilds a merged pull request writes in, and the blind packets' folder,
+     which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
+     `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
+     field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
+     key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
+     are its folder's name and its base its merge's first parent in the core's clone, else named not read, a folder's
+     name printed with its control characters written out; a review and
+     a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
+     only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
+     of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
+     nowhere out, holds no install, shrinkwrap or `etc/`, and
+     its .npmrc, package list and lock file pass what `scripts/install.mjs` holds the core's own to, else the replay
+     not read; the blind packets are written through no link out of the folder; limits: 1 MB of a file, 30 minutes a run of the checks
+     and 10 an install of its packages (past them, the check failed, or the replay not read); the environment's trim
+     keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
+     so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
+     only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
+     `tests/replay-test.mjs`.
+   - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
+     a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
+     anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
+     nothing; the lines it sends are framed as data, never followed, read from git's diff as text whatever the pull
+     request's attributes say, a file that is not text named as unread; what leaves is every added line a check does not
+     skip, with its path and line, sent to the model's provider at each push, a secret or personal detail pushed by
+     mistake among them, which is still told to the owner at once (floor rule 1); the key read from `MODEL_CHECK_KEY`
+     alone, never printed, and in reach of a branch here that changes the workflow (`own-model-checks.yml`), so a key of
+     its own whose workspace's spend limit is what the owner set aside; limits: 1 MB of an answer, 200 characters of its
+     text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 64 MB of one file's diff and
+     256 MB of all, a file past either named as unread, and each check's cap of tokens a run (floor rule 14), past which
+     the rest is said as unread, a request's tokens guessed before it is sent (a run of hex letters counted under by
+     three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
+     its answer gives none, so the cap is passed by one request's at most; hostile tests:
+     `tests/model-check-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,
@@ -279,7 +313,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the standard input, past which it is not read; hostile tests: `tests/own-read-test.mjs`, the check's
      `tests/one-reader-test.mjs`.
 6. **Rules 6, 7, 10 and 15:** the repository holds documents, the scripts projects run from their `core/` copy
-   (`scripts/`, Node's and the shell's own tools) and the workflows projects call; it ships nothing. What it takes are
+   (`scripts/`, Node's and the shell's own tools) and the workflows projects call; it ships nothing but its optional
+   Claude Code plugin (`.claude-plugin/`; #1116, point 2), the core's own hook scripts and skills, which the owner adds
+   at a release's tag and installs, so a change reaches it only when the owner adds a newer tag. Its hooks run the
+   core's scripts from that copy, read the repository's `.claude/settings.json` (in the working tree and on `main`), git
+   and the hook's input as data, and run nothing the repository holds; they guard the owner's own sessions and are no
+   boundary against a hostile repository, whose own settings on `main` can step them aside. In a session started
+   before its working tree took `main`'s hooks (a checkout, a rebase), they step aside while Claude Code still runs
+   the set it loaded at the start, so neither runs until the session restarts. What it takes are
    tools that only run, each with its licence in its audit (`.github/licences-audit.json`). Among them is Node
    (`node-linux-<arch>` at the exact version in `.node-version`), which `scripts/node.sh` fetches for a project's cloud
    machine whose own Node is below the least long-term line in `.node-least`, or that has none, with
@@ -302,7 +343,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
 The threat model's part: the core has no users of its own; what an attacker would want of it is a rule loosened here
 that every project then takes, so a change reaches a project only through a sync PR there: a pure sync gets no review
 of its own, since its content was reviewed in the core's own PR (floor rule 8), and any other is reviewed there like
-any PR.
+any PR. A change reaches the plugin only at a release's tag the owner adds; its hooks run in any repository the owner
+opens, with the owner's rights, so they run nothing that repository holds or names.
 
 ## Reporting a weakness
 
