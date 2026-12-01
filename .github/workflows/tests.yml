@@ -51,9 +51,6 @@
 # there from its own lock file in tests/mutation/, puts faults into the lines a pull request changes and runs the tests
 # that name each file against them (scripts/strength.mjs with scripts/stryker.mjs; tasks/code-shape.md, "How strong the
 # tests are"), in a working copy of its own, with no secret.
-# Beside them, on a pull request that closes an issue labelled bug, a job of its own runs the test files it adds or
-# changes on its base, where at least one must fail, in a working copy of the base, with no token (scripts/bug-fails-first.mjs;
-# tasks/bugs.md, "A bug is made to happen before it is mended"; #1807); the gate below waits on it.
 name: tests
 # (a start by hand that names parts, by that name; any other run by GitHub's own, which an empty name leaves)
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && format('tests, only {0}', inputs.only) || '' }}
@@ -483,46 +480,14 @@ jobs:
   # hand or by merge-line.mjs --cancel. A start by hand that names parts names its gate apart, so its pass never stands for
   # the check the ruleset asks for, nor for the pass a push's selection reads on a merged head, #954; it passes where the
   # jobs picked passed, a group none of whose jobs was picked standing skipped)
-  # (a pull request that closes an issue labelled bug: the test files it adds or changes run on its base, where at least
-  # one must fail (scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807).
-  # In two steps: the first reads the issues the description closes with the run's token, read only, and runs nothing
-  # of the pull request's tests; the second runs them, in a working copy of the base, with no token. A job of its own,
-  # since each step of the suites on Linux runs with the network cut off and the issues are read through it)
-  bugs:
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2 # the merge a pull request's run checks out, and its base, which the tests run on
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: The issues the description closes, read for a bug's
-        id: bugs
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          GH_TOKEN: ${{ github.token }} # (read only: the labels of each issue the description closes)
-        run: node scripts/printer.mjs node scripts/bug-fails-first.mjs --bugs --output "$GITHUB_OUTPUT"
-      - name: The core's packages, installed from its lock files for the tests run on the base (#654, #719)
-        if: ${{ steps.bugs.outputs.bugs != '' }}
-        run: node scripts/printer.mjs node scripts/install.mjs all
-      - name: The test files a bug's pull request adds or changes, run on its base, where one must fail
-        if: ${{ steps.bugs.outputs.bugs != '' }}
-        env:
-          BUGS: ${{ steps.bugs.outputs.bugs }}
-        run: node scripts/printer.mjs node scripts/bug-fails-first.mjs --run
-
   tests:
     name: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && 'tests, only the parts named' || 'tests' }}
-    needs: [moved, pick, suites, upgrade, bugs]
+    needs: [moved, pick, suites, upgrade]
     if: ${{ (github.event_name == 'pull_request' && always() || !cancelled()) && (github.event_name != 'schedule' || needs.moved.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: The suites, the staged cases, the upgrade test and a bug's test on its base this run started passed
+      - name: The suites, the staged cases and the upgrade test this run started passed
         env:
           SUITES: ${{ needs.suites.result }}
           UPGRADE: ${{ needs.upgrade.result }}
@@ -530,7 +495,6 @@ jobs:
           PICKED: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && needs.pick.result || '' }}
           NO_SUITES: ${{ needs.pick.outputs.suites == '[]' && 'yes' || '' }}
           NO_UPGRADE: ${{ needs.pick.outputs.upgrade == '[]' && 'yes' || '' }}
-          BUGS: ${{ github.event_name == 'pull_request' && needs.bugs.result || '' }} # (the job bugs, on a pull request alone)
         run: |
           if [ -n "$DRAFT" ]; then
             echo "::error::a draft is not tested here (#733, point 2), so this check stands failed on its head. Mend: run the" \
@@ -555,10 +519,5 @@ jobs:
           if [ "$SUITES" != success ] || [ "$UPGRADE" != success ]; then
             echo "::error::a suite, the upgrade test or a staged case failed. Mend: read the failing job above, whose" \
               "failing line says its own mend, and fix that in this pull request"
-            exit 1
-          fi
-          if [ -n "$BUGS" ] && [ "$BUGS" != success ]; then
-            echo "::error::the job bugs did not pass ($BUGS): a bug's test was not seen to fail on the base, or the job" \
-              "stopped. Mend: read the job bugs above, whose failing line says its own mend, and re-run it where it was cancelled"
             exit 1
           fi

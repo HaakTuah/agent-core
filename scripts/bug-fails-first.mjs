@@ -14,8 +14,10 @@
 //            GitHub reads a step's outputs.
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
 //            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
-//            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its own with `node <file>` from the copy's root, at most LIMIT seconds each; a test stopped at its
-//            limit counts as no failure. BUGS, the line --bugs wrote, names the bugs in what it says.
+//            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
+//            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
+//            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
+//            and not run. BUGS, the line --bugs wrote, names the bugs in what it says.
 // How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
@@ -34,12 +36,11 @@ import os from "node:os";
 import path from "node:path";
 import { closes, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
 import { KIND, MOST } from "./pr-bugs.mjs";
-import { baseOf, plain, testFiles } from "./weakened.mjs";
+import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run } from "./mutate.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
-import { whole } from "./reading.mjs";
 import { gitSync } from "./git-entry.mjs";
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -71,14 +72,22 @@ export function runnable(files, packageJson) {
   return { run, left: files.filter(f => !run.includes(f)), why: null };
 }
 
+// Why this check reads nothing in a project, or null where it runs something: its base's package.json (`packageJson`, its
+// text, null where none) names another runner, or `tests`, the files the *shape check*'s config names under "tests" (as
+// read-nothing.mjs and the sync's step list them), holds none node runs by itself (C#, Python, TypeScript's .ts).
+export function readsNone(packageJson, tests) {
+  const { run: runs, why } = runnable(tests, packageJson);
+  if (why) return why;
+  return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
+}
+
 // The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }.
 export function verdict(results, { base, bugs = "the bug it closes" }) {
   const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
-  if (failed.length) return { failed, line: `${failed.length} of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fail${failed.length === 1 ? "s" : ""} on its base ${at}, so a test makes ${bugs} happen there` };
+  if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test makes ${bugs} happen there` };
   return { failed, mend: `it closes ${bugs}, labelled \`${KIND}\`, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to make the bug happen (tasks/bugs.md, "A bug is made to happen before it is mended"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the fix; where the bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time` };
 }
 
-const gitIn = dir => (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 }));
 const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
 
 // Whether a link stands at `file` in the copy `dir` or at a folder on its way there, so that a write would leave it.
@@ -91,14 +100,17 @@ function linkOnTheWay(dir, file) {
   return false;
 }
 
-// A working copy of the base: { dir, links, skipped }, the test files written in from HEAD where no link stands on
-// their way (`skipped` the rest), and each node_modules installed beside a package.json the base tracks linked in.
-export function copyAt(root, base, files, scratch) {
-  const dir = path.join(scratch, "base"), git = gitIn(root), blob = blobIn(root), links = [], skipped = [];
+// A working copy of the base, at `scratch`/base: { dir, skipped }, the test files written in from HEAD where HEAD holds
+// a file, not a link, and no link stands on their way in the copy (`skipped` the rest, [file, why]), and each
+// node_modules installed beside a package.json the base tracks linked in. `links` gathers each link made, as it is made,
+// so that the caller takes them away even where this throws.
+export function copyAt(root, base, files, scratch, links) {
+  const dir = path.join(scratch, "base"), git = gitIn(root), blob = blobIn(root), skipped = [];
   if (git("worktree", "add", "--detach", "--quiet", dir, base) === null) return null;
   for (const file of files) {
+    if (/^120000 /u.test(git("ls-tree", "HEAD", "--", file) ?? "")) { skipped.push([file, "which is a link in the pull request, so no test of its own"]); continue; }
     const content = blob(file);
-    if (content === null || linkOnTheWay(dir, file)) { skipped.push(file); continue; }
+    if (content === null || linkOnTheWay(dir, file)) { skipped.push([file, "which could not be written into the copy (a link stands on its way there)"]); continue; }
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   }
@@ -108,13 +120,14 @@ export function copyAt(root, base, files, scratch) {
     if (!fs.existsSync(installed) || fs.existsSync(to) || linkOnTheWay(dir, path.dirname(manifest))) continue;
     linkInstalled(installed, to, dir, links, root);
   }
-  return { dir, links, skipped };
+  return { dir, skipped };
 }
 
-// The copy taken away: its links first, the link alone, so that nothing they lead to is removed, then the worktree.
-export function takeAway(root, copy, scratch) {
-  for (const to of copy?.links ?? []) try { fs.unlinkSync(to); } catch { /* (gone) */ }
-  if (copy) gitIn(root)("worktree", "remove", "--force", copy.dir);
+// The copy at `scratch` taken away: its `links` first, the link alone, so that nothing they lead to is removed, then
+// the worktree, whether or not copyAt finished.
+export function takeAway(root, links, scratch) {
+  for (const to of links) try { fs.unlinkSync(to); } catch { try { fs.rmdirSync(to); } catch { /* (gone) */ } }
+  if (fs.existsSync(path.join(scratch, "base"))) gitIn(root)("worktree", "remove", "--force", path.join(scratch, "base"));
   fs.rmSync(scratch, { recursive: true, force: true });
   gitIn(root)("worktree", "prune");
 }
@@ -132,23 +145,25 @@ async function runAll(root) {
   for (const f of left) console.log(`ok   not run here: ${plain(f)}${why ? "" : ", which node does not run by itself"}`);
   if (!wanted.length) return console.log(`ok   no test file is run on its base: ${why ?? "none of them is one node runs by itself"}`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bug-fails-first-"));
-  let copy = null;
+  const links = [];
   try {
-    copy = copyAt(root, base, wanted, scratch);
+    const copy = copyAt(root, base, wanted, scratch, links);
     if (!copy) { console.log(`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
-    for (const f of copy.skipped) console.log(`ok   not run here: ${plain(f)}, which could not be written into the copy (a link stands on its way there)`);
-    const results = [];
-    for (const file of wanted.filter(f => !copy.skipped.includes(f))) {
-      const r = await run(file, copy.dir, LIMIT, tokenless(process.env));
+    for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
+    const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
+    // (one failure decides, so the rest are not run: each may take its limit)
+    for (const file of wanted.filter(f => !skipped.has(f))) {
+      const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
       console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
       results.push({ file, ...r });
+      if (r.result === "failed") break;
     }
     if (!results.length) return console.log("ok   no test file could be run on its base");
     const v = verdict(results, { base, bugs });
     if (v.line) return console.log(`ok   ${v.line}`);
     console.log(`FAIL ${v.mend}`);
     return 1;
-  } finally { takeAway(root, copy, scratch); }
+  } finally { takeAway(root, links, scratch); }
 }
 
 function readBugs(root, output) {

@@ -19,9 +19,10 @@ of them.
   the bug is shown, however plain it looks, nor a test of the reported case alone. Reason: a fix not seen to fail first
   may mend nothing, and models lean on making the failing case pass, with values written in for the inputs under test.
   Held, in part, by the description check, where the pull request adds or changes no test the *shape check*'s config
-  names; that the test fails on the starting commit, by `scripts/bug-fails-first.mjs` in the job that runs the tests,
-  which runs the pull request's new or changed test files on its base and fails where none fails there, for tests node
-  runs by themselves; the neighbours, by the reviews and the strength of the tests on the lines changed
+  names; that the test fails on the starting commit, by `scripts/bug-fails-first.mjs` in a job run again at each edit
+  of the description, which runs the pull request's new or changed test files on its base and fails where none fails
+  there, for tests node runs by themselves, of the issues the description closes as `#n` (not `owner/repo#n`, a link or
+  a commit's message), a `bug` label given after its last run read at the next; the neighbours, by the reviews and the strength of the tests on the lines changed
   (`tasks/code-shape.md`).
 - **A bug is mended at its cause** (#308, point 3). By default the builder says on the line `Cause:`, in a line or two,
   what caused the bug and why the change removes it. The one condition that changes it: a fix of one of five shapes

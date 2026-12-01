@@ -7,7 +7,7 @@
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
-// run (#1807). Each comes with the rules it holds, as scripts/holders/ says (one fact,
+// run, or the shape check's config names under "tests" no file node runs by itself (C#, Python, TypeScript; #1807). Each comes with the rules it holds, as scripts/holders/ says (one fact,
 // one place), so that a report can say those rules are held by nothing there: a check that passes on nothing makes its
 // rule look held. A check that holds no rule of the modules the project takes is not named. It fails nothing (core-changes/projects.md
 // of the core, "Nothing locks a project"); the sync's report (steps.mjs) and a project's state report
@@ -25,7 +25,8 @@ import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
-import { runnable } from "./bug-fails-first.mjs";
+import { readsNone } from "./bug-fails-first.mjs";
+import { testsListed } from "./shape-files.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
 // modules a project takes alone, its manifest's text `manifest` (rules.mjs, takenRules).
@@ -88,6 +89,23 @@ const licenceWhy = root => {
   return tracked === null ? null : licenceUnread(tracked, root, read);
 };
 
+// Why the run of a bug's test on its base reads nothing, or null where it runs something (bug-fails-first.mjs,
+// readsNone): the shape check's config, as readNothing reads it (`seen`), gives the test files; none where it is missing.
+function bugWhy(root, read, { config }) {
+  let tests = [];
+  try { tests = config ? testsListed(config, root) : []; } catch { /* (git refused its pathspecs: the shape check fails on it itself) */ }
+  return readsNone(read("package.json"), tests);
+}
+
+// The same, of the project at `root` whose manifest's text is `manifest` (the sync's step 831 asks nothing where it
+// reads nothing).
+export function bugReadsNothing(root, manifest, read) {
+  const at = where(manifest), text = read(at);
+  let config = null;
+  if (text !== null) try { config = parseConfig(text, at); } catch { /* (the shape check fails on it itself) */ }
+  return bugWhy(root, read, { config });
+}
+
 // Each check that read nothing in the project at `root` (its manifest's text `manifest`, a file read by `read`, null
 // where there is none): [{ script, check, holds, why }], `script` its path in the core (scripts/shape.mjs), `check` the
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
@@ -96,7 +114,7 @@ export function readNothing(root, manifest, read) {
   let config = null;
   if (text !== null) try { config = parseConfig(text, at); } catch { /* (a config the check cannot read fails the check itself, with its mend: it is no check that passes on nothing) */ }
   const seen = { at, text, config };
-  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", runnable([], read("package.json")).why]]
+  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, read, seen)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);

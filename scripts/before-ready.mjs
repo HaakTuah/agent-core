@@ -42,8 +42,9 @@ export const EXPRESSIONS = {
   "github.event_name == 'pull_request' && 'HEAD^1' || ''": () => "HEAD^1",
   "github.event_name == 'pull_request'": () => "true",
 };
-// A step the host alone can run: it reads the pull request's comments, through files its first step puts by.
-const HOSTS = /\$RUNNER_TEMP\b/u;
+// A step the host alone can run: it reads the pull request's comments, through files its first step puts by, or
+// another job's result (own-description.yml's step on the job bugs, which runs a bug's tests on the base).
+const HOSTS = /\$RUNNER_TEMP\b|\$\{\{\s*needs\./u;
 
 const fail = (what, mend) => { console.error(`FAIL ${what} ${MEND}${mend}`); process.exit(1); };
 // (an expression's words between `${{` and `}}`, the blanks around them left out: each blank read once, a run inside

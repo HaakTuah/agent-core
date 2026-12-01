@@ -1,8 +1,9 @@
 // Tests of the check that a bug's test fails on its base (scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made
 // to happen before it is mended"; #1807): which issues it reads as bugs, how it reads what runs a test file, its verdict,
-// and runs of its --run step on a merge commit in a scratch repository: a test that fails on the base passes it, one that
-// passes there fails it with its mend, and a file node does not run by itself or a project whose tests another runner
-// runs asks nothing. Node's own modules and git.
+// and runs of its --run step on a merge commit in a scratch repository: a test that fails on the base passes it, the
+// first such deciding, one that passes there fails it with its mend, and a file node does not run by itself, a link in
+// the pull request or a project whose tests another runner runs asks nothing; the copy's links taken away though it was
+// never finished; and its --bugs step through a stand-in gh, writing the bugs to its output. Node's own modules and git.
 //
 //   node tests/bug-fails-first-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -11,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, runnable, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, readsNone, runnable, takeAway, verdict } from "../scripts/bug-fails-first.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -35,6 +36,8 @@ ok(runnable(files, JSON.stringify({ scripts: { test: "node --test" } })).run.len
 const vitest = runnable(files, JSON.stringify({ scripts: { test: "vitest run" } }));
 ok(vitest.run.length === 0 && vitest.left.length === 4 && /vitest/u.test(vitest.why), "a test script of another runner runs none here, and says which runner it read", vitest.why);
 ok(runnable(files, "{ not json").run.length === 2, "a package.json that cannot be read names no runner");
+ok(readsNone(null, ["test/a_test.py", "test/b.test.ts"]) && readsNone(null, []) && !readsNone(null, files) && /vitest/u.test(readsNone(JSON.stringify({ scripts: { test: "vitest run" } }), files)),
+  "it reads nothing where no test file is one node runs by itself (Python, .ts, none), or another runner runs them, and something where one is");
 
 // ---- the verdict ----
 const one = verdict([{ file: "t.mjs", result: "passed" }, { file: "u.mjs", result: "failed" }], { base: "0123456789abcdef", bugs: "#7" });
@@ -64,12 +67,22 @@ git("add", "-A"); git("commit", "-q", "-m", "base");
 
 merged("fails-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/sum.test.mjs", test("sum([1, 2]) !== 3")); });
 let r = runIt({ BUGS: "#7" });
-ok(r.status === 0 && /test\/sum\.test\.mjs on the base: failed/u.test(r.out) && /1 of the 1 test file .* fails on its base/u.test(r.out) && r.out.includes("#7"), "a test that fails on the base passes the check, naming the bug", r.out);
+ok(r.status === 0 && /test\/sum\.test\.mjs on the base: failed/u.test(r.out) && /test\/sum\.test\.mjs, a test file it adds or changes, fails on its base/u.test(r.out) && r.out.includes("#7"), "a test that fails on the base passes the check, naming the bug", r.out);
 ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length === 1, "its working copy of the base is taken away");
 
 merged("passes-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/old.test.mjs", test("sum([]) !== 0 || sum([5]) === 6")); });
 r = runIt();
 ok(r.status === 1 && /test\/old\.test\.mjs on the base: passed/u.test(r.out) && mended(r.out, { from: projectOf() }), "a changed test that passes on the base fails the check, saying its mend", r.out);
+
+merged("two-fail-first", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); put("test/t1.test.mjs", test("sum([1]) !== 1")); put("test/t2.test.mjs", test("sum([2]) !== 2")); });
+r = runIt();
+ok(r.status === 0 && (r.out.match(/ on the base: /gu) ?? []).length === 1, "the first test file that fails on the base decides, and the rest are not run", r.out);
+
+if (process.platform !== "win32") {
+  merged("a-linked-test", () => { put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"); fs.symlinkSync("old.test.mjs", path.join(tmp, "test", "l.test.mjs")); });
+  r = runIt();
+  ok(r.status === 0 && /not run here: test\/l\.test\.mjs, which is a link in the pull request/u.test(r.out) && !/l\.test\.mjs on the base/u.test(r.out), "a test file that is a link in the pull request is named and not run", r.out);
+}
 
 merged("python", () => { put("test/sum_test.py", "assert True\n"); });
 r = runIt();
@@ -107,6 +120,40 @@ if (process.platform !== "win32") {
 }
 
 ok(spawnSync(process.execPath, [script, "--nothing"], { cwd: tmp, env, encoding: "utf8" }).status === 2, "an argument it does not take is refused");
+ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: tmp, env, encoding: "utf8" }).status === 2, "an output file named as an option is refused");
+
+// ---- the copy taken away: a link made before a throw is unlinked first, and what it leads to is left ----
+{
+  const scratch = path.join(tmp, "taken"), outside = path.join(tmp, "kept");
+  fs.mkdirSync(path.join(scratch, "base"), { recursive: true }); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, "f"), "x");
+  const link = path.join(scratch, "base", "node_modules");
+  fs.symlinkSync(outside, link, "junction");
+  takeAway(tmp, [link], scratch);
+  ok(!fs.existsSync(scratch) && fs.existsSync(path.join(outside, "f")), "the links a copy made are taken away before it, though the copy was never finished, and what they lead to is left");
+}
+
+// ---- --bugs: which issues the description closes are bugs, read through a stand-in gh, written to its output ----
+{
+  const bin = path.join(tmp, "bin"), output = path.join(tmp, "output");
+  fs.mkdirSync(bin, { recursive: true });
+  // (the stand-in answers an issue's route with its labels, #7 a bug, and a notes route with none)
+  fs.writeFileSync(path.join(bin, "gh"), `#!${process.execPath}\nconst route = process.argv[3] ?? "";\nif (route.includes("/comments")) console.log("[]");\nelse console.log(JSON.stringify({ number: 1, state: "open", body: "", user: { login: "o" }, labels: route.endsWith("/7") ? [{ name: "bug" }] : [] }));\n`, { mode: 0o755 });
+  const bugsRun = (body, extra = {}) => { fs.rmSync(output, { force: true }); const s = spawnSync(process.execPath, [script, "--bugs", "--output", output], { cwd: tmp, env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, PR_BODY: body, GITHUB_REPOSITORY: "o/r", ...extra }, encoding: "utf8" }); return { status: s.status, out: `${s.stdout}${s.stderr}`, written: fs.existsSync(output) ? fs.readFileSync(output, "utf8") : null }; };
+  if (process.platform !== "win32") {
+    const bug = bugsRun("Fixes #7, closes #8");
+    ok(bug.status === 0 && bug.written === "bugs=#7\n", "the issues it closes labelled bug are written to the step's output, the others left out", JSON.stringify(bug));
+    const none = bugsRun("Closes #8");
+    ok(none.status === 0 && none.written === "bugs=\n", "one that closes no bug writes an empty line, so the tests are not run", JSON.stringify(none));
+  }
+  const noRepo = bugsRun("Fixes #7", { GITHUB_REPOSITORY: "../x" });
+  ok(noRepo.status === 0 && noRepo.written === "bugs=\n" && /names no repository/u.test(noRepo.out), "a GITHUB_REPOSITORY that names no repository reads no issue and asks nothing", JSON.stringify(noRepo));
+  // (a project's: the core's copy under core/, its manifest naming the modules it takes)
+  git("checkout", "-q", "main"); put("core/roles/builder.md", "# The builder\n"); put("core/floor/security.md", "# The floor\n");
+  put("core-manifest.md", "# Core manifest\n\n| *shape check* | `checks/shape.json` |\n\nModules: `tasks/tests.md`\nNot taken: `tasks/bugs.md` (no bugs here)\n");
+  git("add", "-A"); git("commit", "-q", "-m", "bugs.md left out"); merged("left-out", () => put("notes.txt", "x\n"));
+  const left = bugsRun("Fixes #7");
+  ok(left.written === "bugs=\n" && /leaves bugs\.md out/u.test(left.out), "where the base's manifest leaves bugs.md out, nothing is asked", JSON.stringify(left));
+}
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
