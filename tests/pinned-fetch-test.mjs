@@ -124,12 +124,13 @@ fs.writeFileSync(path.join(stub, "curl"), "#!/bin/sh\necho >> \"$RUNNER_TEMP/cur
 // then tries no more, and `slow` the page a byte a second, never idle as long as pip's --timeout, to a shell script
 // started with SECONDS at 270, its step's time all but spent, for a minute at most (#1893); each run's requests for the
 // package's page counted, the curl calls noted before its first, and the bytes the slow page sent before pip let it go)
-const pages = new Map(), curledFirst = new Map(), dripped = new Map();
+const pages = new Map(), curledFirst = new Map(), dripped = new Map(), folders = new Map();
 const pypi = http.createServer((req, res) => {
   const [, kind, id] = req.url.split("/"), at = `/${kind}/${id}`, page = req.url === `${at}/simple/zizmor/`;
   const n = (pages.get(at) ?? 0) + (page ? 1 : 0);
   pages.set(at, n);
-  if (!curledFirst.has(at)) curledFirst.set(at, fs.readFileSync(path.join(tmp, `${id}-${kind}`, "curled"), { encoding: "utf8", flag: "a+" }).length);
+  // (the run's folder from the test's own map, never from the request's path)
+  if (folders.has(at) && !curledFirst.has(at)) curledFirst.set(at, fs.readFileSync(path.join(folders.get(at), "curled"), { encoding: "utf8", flag: "a+" }).length);
   if (kind === "never" || ((kind === "once" || kind === "late") && n === 1)) { res.writeHead(618); res.end(); return; }
   if (kind === "slow") {
     res.writeHead(200, { "content-type": "text/html" });
@@ -161,6 +162,7 @@ const SCRIPTS = [{ script: "test-downloads.sh", late: true, files: ["test-downlo
   got: at => fs.existsSync(path.join(at, ".packages/pypi/bin/zizmor")) }];
 const pip = (s, i, kind) => new Promise(resolve => {
   const at = path.join(tmp, `pip-${i}-${kind}`), url = `/${kind}/pip-${i}`;
+  folders.set(url, at);
   fs.mkdirSync(path.join(at, "scripts"), { recursive: true }); fs.mkdirSync(path.join(at, ".packages"));
   for (const file of s.files) fs.copyFileSync(path.join(root, "scripts", file), path.join(at, "scripts", file));
   fs.writeFileSync(path.join(at, ".packages", "requirements.txt"), `zizmor==1.0 \\\n    --hash=sha256:${wheelSum}\n`);
