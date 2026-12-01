@@ -78,8 +78,9 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   ahead. Reason: a rule looked up across files and placeholders costs a session more than the rule, and a skill loads
   at the model's own pick (`reports/2026-11-16-a-module-as-a-skill.md`), which a check's firing cannot wait on. Held,
   in part, by `tests/rule-test.mjs`, which fails where the script gives a rule with a citation, a holder, or a slot it
-  can fill left in, or a rule it names left out; that a check gives its rule so, by nothing yet: #692's point 12
-  builds it.
+  can fill left in, or a rule it names left out, and, with `tests/printer-test.mjs`, where a check that fired is not
+  given the rules it holds so (#692's point 12, "A check that fires names its rule, and the session it stopped says
+  whether it fired rightly" in `tasks/tests.md`).
 - **The checks are watched for what they cost** (#692, point 10). By default the session that takes a pruning ("Rules
   are pruned by their numbers") records with its counts, for each check, a step of a workflow that runs one, in the
   span: how often it fired on a pull request, how often wrongly (the owner's account's bugs, not closed as not planned,
