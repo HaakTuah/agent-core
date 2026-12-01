@@ -64,17 +64,21 @@ export function onNeed(list, read, out = new Set(), fail = msg => { throw new Er
 // One module's file in the shared format, which Claude Code's skills read too: its front matter (the description as a
 // quoted string, which every tool's YAML reads), its title and the pointer to the module in the copy, from the
 // project's root, as the kit writes the copy (core/; fresh.mjs writes it at the copy's own path).
+const FROM = "from the project's root";
 export const skillText = ({ file, name, description }) => ["---", `name: ${name}`, `description: ${JSON.stringify(description)}`, "---",
-  `# The core's \`${file}\``, "", `Read \`core/${file}\` whole, from the project's root, and follow it: the rule stands there alone, and this file only says when it is read.`, "", SKILL_MARK, ""].join("\n");
+  `# The core's \`${file}\``, "", `Read \`core/${file}\` whole, ${FROM}, and follow it: the rule stands there alone, and this file only says when it is read.`, "", SKILL_MARK, ""].join("\n");
 
 // Every file of each tool's form for these modules, as [path, text].
 export const skillFiles = modules => FORMS.flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
 
 // A skill's text as a repository whose copy stands at `copy` holds it: its pointer at the copy (atCopy), its front matter
-// as it stands, the description quoting the module's own words, which name the copy as core/ whatever its path.
+// as it stands, the description quoting the module's own words, which name the copy as core/ whatever its path. In the
+// core's own repository ("") the pointer names the core's root, three folders above the skill's own, so that it reads
+// true alike in a clone and in the copy Claude Code makes of the core's plugin (.claude-plugin/; #1116, point 2).
+const AT_CORE = "from the core's root, three folders above the one this file stands in";
 export const skillAt = (text, copy) => {
-  const end = text.indexOf("\n---\n", 3);
-  return end < 0 ? atCopy(text, copy) : text.slice(0, end + 5) + atCopy(text.slice(end + 5), copy);
+  const end = text.indexOf("\n---\n", 3), at = body => copy === "" ? atCopy(body, copy).replace(FROM, AT_CORE) : atCopy(body, copy);
+  return end < 0 ? at(text) : text.slice(0, end + 5) + at(text.slice(end + 5));
 };
 
 // What the kit writes of these files in the repository at `root`, its copy of the core at `copy` ("core/" as a rule;
