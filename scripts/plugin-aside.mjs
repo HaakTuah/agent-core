@@ -12,12 +12,14 @@
 // at worst, never none, save in a session started before its working tree took main's hooks (a checkout, a rebase):
 // Claude Code runs the set it loaded at its start, so neither runs there until it restarts, as in a project without
 // the plugin. Deciding from the session's start instead would need a record kept across the hooks for that case alone.
-// Node's own modules and own-read.mjs and started.mjs beside it.
+// Node's own modules and git-entry.mjs, own-read.mjs, revision.mjs and started.mjs beside it.
 //   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument>]
-import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { gitSync } from "./git-entry.mjs";
 import { ownText } from "./own-read.mjs";
+import { guardProcess } from "./revision.mjs";
 import { started } from "./started.mjs";
+guardProcess();
 
 // (a matcher Claude Code reads as every call)
 const everyCall = m => m === undefined || m === "" || m === "*";
@@ -43,10 +45,11 @@ if (started(import.meta.url)) {
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
   const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };
   const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
-  // (main's copy, by git hardened as the hooks' other calls are; none where main or the file is missing, or not yet
-  // fetched in a partial clone, since fetching it would run the repository's own settings and wait on the network)
+  // (main's copy, by git through the one guarded entry, as the hooks' other calls are; none where main or the file is
+  // missing, where the repository's own settings stop git, or where it is not yet fetched in a partial clone, since
+  // fetching it would run the repository's own settings and wait on the network)
   const main = parsed(() => {
-    const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" } });
+    const r = gitSync(["--no-optional-locks", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
     return r.status === 0 ? r.stdout : null;
   });
   // (a command the working tree runs steps the hook aside only where main runs the very same one, so the hook Claude
