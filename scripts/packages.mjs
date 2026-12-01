@@ -36,7 +36,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const own = fs.existsSync(path.join(root, "tests"));
 // The core's installs, each by the name install.mjs knows it by, and its folder below the core, which holds its own
 // package list, lock file, .npmrc and install: the first in every job, the parser's only where a job names it (#719).
-export const INSTALLS = { npm: ".packages", parser: ".packages/parser" };
+export const INSTALLS = { npm: ".packages", parser: ".packages/parser", types: ".packages/types" };
 
 const FIRST = Object.keys(INSTALLS)[0];
 // For a copy of .packages/ made by a test that reads no C#: false for the parser's own node_modules/, some 70 MB it would

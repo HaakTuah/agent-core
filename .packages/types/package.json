@@ -1,0 +1,10 @@
+{
+  "name": "agent-core-types",
+  "private": true,
+  "description": "The type checkers the core's type check runs (scripts/types.mjs; #1110): TypeScript's compiler, with Node's types, for TypeScript and for JavaScript written with types, each a tool that only runs, at one exact version, installed from package-lock.json into node_modules/ beside it, which git does not track: only in the jobs that run the type check, as `install.mjs types`, by the sync and at set-up, never in every job.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3"
+  }
+}
