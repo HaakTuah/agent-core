@@ -20,8 +20,9 @@
 //   commit the repository holds that main does not and no call read yet is read as made (madeOf), on whatever path
 //   git was reached: a script, a program, a form of command the text gate does not follow. Since that reading comes
 //   only at the next command, a command that pushes and runs what the early line cannot follow (a shell's script it
-//   does not see, a command under another's name the command sets up) is refused, saying to push in a command of its
-//   own.
+//   does not see, a command under another's name the command sets up, a program a variable, a setting or an option
+//   of git's names) is refused, saying to push in a command of its own. A program it does not name (`npm test`, one
+//   called by its path) is still read at the next command.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -241,42 +242,125 @@ function unsureOf(words) {
 }
 // (a command run under another's name that the command itself sets up, after which any word may run any program, a
 // shell or git among them: a shell function it defines (`f() …`, partsOf's `defines`, or `function f`), an alias, a
-// `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, or a PATH it sets before a command
-// or with `export`, `env` and their like (`PATH=. grep`, `export PATH=…`, `env PATH=…`), never one a word only holds
-// as data (`echo PATH=x`), which may put a file of the session's before every
-// program; read where a commit word or a push may reach it, as unsureOf's readings are)
-const UNDER = "a command run under another's name that the command sets up (a shell function, an alias, a `hash`, an `enable` or a PATH)";
+// `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, a `builtin`, `command` or `exec`
+// before it set aside; the shell's own tables of commands (`BASH_CMDS[…]=`, `BASH_ALIASES[…]=`); or a PATH that may put
+// a file of the session's before every program, set before a command, with `export`, `env` (wherever it stands, as
+// `sudo env` runs it) and their like or as an array's item, read into by `read`, `mapfile`, `readarray`, `printf` or
+// `getopts`, or reached through a name `declare -n` and its like make; never one a word only holds as data
+// (`echo PATH=x`), nor one whose entries all start at the root, the home folder or a variable other than the working
+// folder (`PATH=$HOME/bin:$PATH`), which reaches only what a program called by its path does; and what git or a shell
+// loads and runs on its own, set the same ways: a library (`LD_PRELOAD` and their like), git's programs or settings
+// (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), or among git's own words a setting that runs a
+// program (`-c core.hooksPath=…`, `--config-env`, hiddenOf's SETTING) or `--exec-path=`; read where a commit word or a
+// push may reach it, as unsureOf's readings are)
+const UNDER = "a command run under another's name, or a program git loads, that the command sets up (a shell function, an alias, a `hash`, an `enable`, a PATH, a library, or a setting or variable of git's)";
+const LOADERS = /^(?:LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV|ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
+const PREFIXES = new Set(["builtin", "command", "exec"]), READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]);
+const NAMEREFS = new Set(["declare", "typeset", "local"]), PATH_SET = /^PATH(?:\[[^\]]*\])?(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
+// (whether a PATH's value has an entry that may lead to a file of the session's: one empty, relative or from the working
+// folder; what `+=` adds is joined to the entry before it)
+const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":").some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?PWD\b|\$\(pwd\)|`pwd`)/u.test(e));
 function disguiseOf(words) {
   if (words.defines) return UNDER;
-  for (let i = 0, started = false, setter = false; i < words.length; i++) {
-    const w = words[i], command = !started && !ASSIGNS.test(w);
-    if (startsAt(words, i)) [started, setter] = [false, false];
-    else if (command) [started, setter] = [true, SETTERS.has(nameOf(w))];
-    if ((command && NAMERS.has(nameOf(w))) || ((!started || setter) && /^PATH\+?=/u.test(w))) return UNDER;
+  for (let i = 0, started = false, prefixed = false, setter = false, reader = false, naming = false, git = false; i < words.length; i++) {
+    const w = words[i], name = nameOf(w), path = PATH_SET.exec(w), command = !started && !ASSIGNS.test(w) && !path && !TABLES.test(w);
+    if (startsAt(words, i)) [started, prefixed, setter, reader, naming, git] = [false, false, false, false, false, false];
+    else if (command && (PREFIXES.has(name) || (prefixed && w.startsWith("-")))) prefixed = true;
+    else if (command) [started, setter, reader, naming, git] = [true, SETTERS.has(name), READERS.has(name), NAMEREFS.has(name), isGit(w)];
+    setter ||= name === "env";
+    if ((command && NAMERS.has(name)) || ((!started || setter) && (TABLES.test(w) || LOADERS.test(w) || (path && planted(path[1], path[2]))))
+      || (reader && w === "PATH") || (naming && /^-[A-Za-z]*n/u.test(w)) || (git && (settingAt(words, i) || /^--exec-path=/u.test(w)))) return UNDER;
   }
   return null;
 }
-// (where the command pushes, a shell that runs a script the hook does not read: named where a command starts or among
-// any command's words but git's own and those of one that writes nothing out (QUIET), from its input or a file
-// (`sh < s.sh`, `cat s.sh | sh`, `bash s.sh`), or the value of an option or a variable that names a program to run
-// (sort's `--compress-program=sh`, `-c core.sshCommand='sh x'`, `GIT_SSH_COMMAND=bash`): what that script commits is
-// read only at the next command, after the push. Where nothing pushes it stays the next command's to read.)
-const HIDDEN = "a shell that runs a script the hook does not read (from its input or a file, or as a program an option or a variable names)";
-const SHELL_NAMES = new Set([...SHELLS, "mksh", "yash", "fish", "csh", "tcsh", "busybox", "pwsh", "powershell"]);
-const shellNamed = w => SHELL_NAMES.has(nameOf(w.replace(/^!/u, "")).replace(/\.exe$/iu, "").toLowerCase());
-// (a value names a program only where its key is one word; among git's own words, only a `-c` setting's or an option's
-// that is not a message, trailer or author, which hold text)
-const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
+// (where the command pushes, what may run a program the hook does not read before the push reads what it sends: a
+// shell that runs a script, named where a command starts or among any command's words but git's own and those of one
+// that writes nothing out (QUIET), from its input or a file (`sh < s.sh`, `cat s.sh | sh`, `bash s.sh`, `cmd /c`), or a
+// command word the shell fills (`$SHELL s.sh`); a shell a value runs where its key is one word, read past the quotes,
+// separators, wrappers and assignments before it (sort's `--compress-program=sh`, `make SHELL='env bash'`); and,
+// whatever its value, a variable git or a shell takes a program or its settings from (`GIT_SSH_COMMAND`, disguiseOf's
+// LOADERS and their like, wherever it stands), a setting of git's that runs one (`-c core.sshCommand=…`,
+// `--config-env`) and an option of git's that does (`--receive-pack`, `--upload-pack`, `--exec`, `--exec-path`, a
+// unique start of one; clone's `-u`, rebase's and difftool's `-x`, difftool's `--extcmd`, grep's `-O`, filter-branch's
+// filters, send-email's commands), spaced or joined, save an editor or pager that does nothing (`GIT_EDITOR=true`). A
+// value among git's other words holds text (a message, a name, a date) and is not read. What it commits is read only
+// at the next command, after the push; where nothing pushes it stays the next command's to read.)
+const HIDDEN = "a program the hook does not read (a shell's script from its input or a file, or a program a value, a variable, a setting or an option of git's names)";
+// (a shell's name: one of these or of the system's list of shells, read once, in any case, `.exe` or a version after it
+// or not: `bash5`, `ksh93`)
+const SHELL_NAMES = [...SHELLS, "ash", "rbash", "mksh", "yash", "fish", "csh", "tcsh", "busybox", "pwsh", "powershell", "posh", "lksh", "oksh", "loksh"];
+let shellNames = null;
+function systemShells() {
+  try { return fs.readFileSync("/etc/shells", "utf8").split("\n").filter(l => l.startsWith("/")).map(l => nameOf(l.trim())); } catch { return []; }
+}
+const shellNamed = w => (shellNames ??= new Set([...SHELL_NAMES, ...systemShells()].map(n => n.toLowerCase())))
+  .has(nameOf(w.replace(/^!/u, "")).replace(/\.exe$/iu, "").replace(/-?[\d.]+$/u, "").toLowerCase());
+const shellAtWord = (words, i, command) => shellNamed(words[i]) || (command && /[$`]/u.test(words[i]))
+  || (/^cmd(?:\.exe)?$/iu.test(nameOf(words[i])) && /^\/[ck]$/iu.test(words[i + 1] ?? ""));
+const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
+// (the program a value runs: its first word past quotes, brackets, separators, wrappers, assignments, options and numbers)
+const programOf = value => value.replace(/["'\\]/gu, "").split(/[\s;|&<>(){}`]+/u).find(t => t && !WRAPS.has(nameOf(t)) && !ASSIGNS.test(t) && !/^[-+\d]/u.test(t)) ?? "";
+const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
+const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
+const idle = (key, value) => /editor|visual|pager/iu.test(key) && /^\s*(?:true|false|:|cat)?\s*$/u.test(value);
+// (whether a word among git's is a setting that runs a program, given by `-c` or `--config-env`, never the text of an
+// option that holds it (`-m`))
+function settingAt(words, i) {
+  if (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) return false;
+  const set = /^(?:-c|--config-env)$/u.test(words[i - 1] ?? "") ? words[i] : /^--config-env=(.*)$/su.exec(words[i])?.[1];
+  const key = set?.split("=")[0];
+  return set !== undefined && SETTING.test(key) && !idle(key, set.slice(key.length + 1));
+}
+// (git's options that run a program: for any command, a unique start of one of PACKS; for some, their own)
+const PACKS = ["--receive-pack", "--upload-pack", "--exec", "--exec-path"];
+const RUNS_OF = new Map(Object.entries({ clone: /^-[a-z]*u/u, rebase: /^-[a-z]*x/u, difftool: /^(?:-[a-z]*x|--ext)/u, grep: /^(?:-[A-Za-z]*O|--open)/u,
+  "filter-branch": /^--(?:[a-z-]*-filter|setup)\b/u, "send-email": /^--(?:sendmail-cmd|smtp-server|to-cmd|cc-cmd|header-cmd)\b/u }));
+// (whether a word among git's, its command word `sub`, sets or names a program git runs)
+function gitRuns(words, i, sub) {
+  const w = words[i], opt = /^--[^=]+/u.exec(w)?.[0];
+  if (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) return false;
+  return settingAt(words, i) || (opt !== undefined && PACKS.some(p => p.startsWith(opt))) || (RUNS_OF.get(sub)?.test(w) ?? false);
+}
 function hiddenOf(words) {
-  for (let i = 0, started = false, quiet = false, git = false; i < words.length; i++) {
-    const w = words[i], command = !started && !ASSIGNS.test(w), [, key, value] = /^([^=\s]+)=\s*(\S+)/u.exec(w) ?? [];
-    if (startsAt(words, i)) [started, quiet, git] = [false, false, false];
-    else if (command) [started, quiet, git] = [true, QUIET.has(w), isGit(w)];
-    const runs = value !== undefined && (!git || words[i - 1] === "-c" || (key.startsWith("--") && !TEXTS.test(key)));
-    if ((runs && shellNamed(value)) || (shellNamed(w) && !quiet && !git)) return HIDDEN;
+  for (let i = 0, started = false, wrapped = false, quiet = false, git = false, sub; i < words.length; i++) {
+    const w = words[i], command = !started && !ASSIGNS.test(w), [, key, value] = /^([^=\s]+)=([^]*)$/u.exec(w) ?? [];
+    if (startsAt(words, i)) [started, wrapped, quiet, git] = [false, false, false, false];
+    else if (command && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
+    else if (command) [started, quiet, git, sub] = [true, QUIET.has(w), isGit(w), isGit(w) ? optionsOf(words, i + 1).next : undefined];
+    if (git ? gitRuns(words, i, sub) : ((PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w)) || (value !== undefined && shellNamed(programOf(value)))
+      || (!quiet && shellAtWord(words, i, command))) return HIDDEN;
   }
   return null;
+}
+// (whether a part pushes: a git whose command word pushes (`push`, `send-pack`, `http-push`) or, where a command starts,
+// may be an alias the repository's config sets (any word but one of git's own commands, which no alias can take the
+// name of: `subtree` and `lfs` among them); a `git-push` and its like; or `push` or `send-pack` within a word that holds
+// a script (a word with a space in it), never one an option of text holds (a commit's message, a pull request's body))
+const PUSHES = new Set(["push", "send-pack", "http-push"]), GIT_PUSH = /(?:^|[\\/])git-(?:push|send-pack|http-push)(?:\.exe)?$/iu;
+const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-ignore", "checkout",
+  "cherry", "cherry-pick", "clean", "clone", "commit", "commit-tree", "config", "count-objects", "describe", "diff", "diff-files", "diff-index",
+  "diff-tree", "difftool", "fetch", "for-each-ref", "format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "log", "ls-files",
+  "ls-remote", "ls-tree", "maintenance", "merge", "merge-base", "mktree", "mv", "name-rev", "notes", "prune", "pull", "range-diff", "read-tree",
+  "rebase", "reflog", "remote", "repack", "replace", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show", "show-ref",
+  "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
+  "version", "whatchanged", "worktree", "write-tree"]);
+const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|b|t))$/u;
+const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
+function pushesIn(words) {
+  for (let i = 0, started = false, end = -1; i < words.length; i++) {
+    const w = words[i], at = !started && !ASSIGNS.test(w);
+    if (startsAt(words, i)) started = false;
+    else if (at && !WRAPS.has(nameOf(w))) started = true;
+    if (GIT_PUSH.test(w)) return true;
+    if (isGit(w) && i >= end) {
+      const opts = optionsOf(words, i + 1);
+      if (PUSHES.has(opts.next) || (at && opts.next !== undefined && !OWN.has(opts.next))) return true;
+      end = opts.end;
+    } else if (/\s/u.test(w) && !w.startsWith("-") && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "")
+      && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w)) return true;
+  }
+  return false;
 }
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
@@ -771,10 +855,10 @@ export function commitOf(text) {
   if (!got.places.length && !hides && window === undefined) return null;
   return window === undefined ? { named, places: got.places } : { named: window, places: got.places, pushed: true };
 }
-// (in a command that pushes, what may commit where the hook reads it only after the push, a move the hook does not
-// follow left out, since it commits nothing)
+// (in a command that pushes (pushesIn), what may commit where the hook reads it only after the push, a move the hook
+// does not follow left out, since it commits nothing)
 function windowOf(parts, unsure) {
-  if (!parts.some(words => words.some(w => w.split(/\s+/u).includes("push")))) return undefined;
+  if (!parts.some(pushesIn)) return undefined;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? parts.map(hiddenOf).find(Boolean);
 }
 export const commits = command => commitOf(command) !== null;
@@ -789,8 +873,9 @@ const say = (code, text) => { if (text) (code ? process.stderr : process.stdout)
 // working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
 // never a `.git` another handed over.)
 // Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
-// helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read.
-const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+// helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read. A
+// git older than the setting that stops the fetch (2.44, and the fixes of 2024 brought back) is allowed no way to fetch.
+const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
@@ -1249,7 +1334,7 @@ function commit(input) {
   const root = early;
   if (root === null) return;
   if (made.pushed) {
-    return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed.`);
+    return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed; where git runs it for the push itself, push without it.`);
   }
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)

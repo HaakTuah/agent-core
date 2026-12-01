@@ -773,22 +773,62 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // before)
   const under = ["f() { bash \"$@\"; }; f s.sh commit", "f () { \"$@\"; }; f git commit -m x", "function f { \"$@\"; }; f git commit -m x", "alias g=git; g commit -m x",
     "hash -p ./s.sh grep; grep x commit", "enable -n echo; echo commit", "PATH=.:$PATH grep x commit", "export PATH=.; grep x commit", "env PATH=. grep x commit",
-    "if true; then alias g=git; fi; g commit"].filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
+    "if true; then alias g=git; fi; g commit",
+    // (behind `builtin`, `command` or `exec`, with `env` wherever it stands, a PATH a builtin reads into or a name
+    // reaches, an entry empty or from the working folder; a library, git's programs or a setting that runs one)
+    "builtin alias g=git; g commit", "command alias g=git; g commit -m x", "builtin enable -n echo; echo commit", "command export PATH=.:$PATH; grep x commit",
+    "builtin hash -p ./s.sh grep; grep x commit", "sudo -u me env PATH=. grep commit", "nice env PATH=. grep x commit", "exec env PATH=. grep x commit",
+    "printf -v PATH %s .; grep x commit", "read PATH <<< .; grep x commit", "IFS= read -r PATH < p; grep x commit", "mapfile -t PATH < p; grep x commit",
+    "declare -n p=PATH; p=.; grep x commit", "PATH=$PWD/bin:$PATH grep x commit", "PATH=bin:$PATH grep x commit", "export PATH=:$PATH; grep commit", "PATH+=:. ; grep x commit",
+    "git -c core.hooksPath=h commit -am x", "LD_PRELOAD=./x.so git commit -am x", "GIT_EXEC_PATH=. git commit -am x", "git --exec-path=. commit -m x",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=h git commit -am x", "git --config-env=core.fsmonitor=V commit -m x"]
+    .filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
   const alike = ["f() { echo hi; }; f", "git commit -m \"fix f() thing\"", "a=() && git commit -m x", "diff <(ls) b && git commit -m x", "echo $(ls) && git commit -m x",
-    "git commit -m 'PATH=x' && git log", "echo 'PATH=x' > f && git commit -am y", "grep PATH=x f && git commit -m x"].filter(c => (commitOf(c)?.named ?? null) !== null);
+    "git commit -m 'PATH=x' && git log", "echo 'PATH=x' > f && git commit -am y", "grep PATH=x f && git commit -m x",
+    // (a PATH whose entries all start at the root, the home folder or a variable, an editor that does nothing)
+    "PATH=/usr/local/bin:$PATH git commit -m x", "export PATH=\"$HOME/.local/bin:$PATH\" && git commit -am x", "PATH+=:/opt/bin git commit -m x",
+    "export PATH=$PATH:/usr/local/go/bin && go test ./... && git commit -am x", "export PATH=$PATH:$(go env GOPATH)/bin && git commit -am x",
+    "git -c core.editor=true commit -m x", "git -c user.name=sh commit -m x"].filter(c => (commitOf(c)?.named ?? null) !== null);
   // (where the command pushes, any of those, and any shell running a script the hook does not read, from its input, a
   // file or an option's or a variable's value, is named as pushed: what it commits would be read only after the push)
   const pushed = ["sh < s.sh && git push", "cat s.sh | sh; git push", "bash s.sh && git commit -m x && git push", "sort -S 1 --compress-program=sh f && git push",
     "sort --compress-program sh f; git push", "sort --compress-prog=/bin/sh f && git push", "git -c core.sshCommand='sh s.sh' push", "GIT_SSH_COMMAND=bash git push",
     "f() { bash \"$@\"; }; f s.sh && git push", "alias p=x; git push", "source x && git push", "printf s.sh | xargs bash; git push", "eval x; git push",
-    "git -c core.sshCommand=/bin/sh push", "env GIT_SSH_COMMAND=sh git push", "git push --receive-pack=sh . HEAD:x", "git push --rec=sh . HEAD:x", "make SHELL=bash && git push"]
+    "git -c core.sshCommand=/bin/sh push", "env GIT_SSH_COMMAND=sh git push", "git push --receive-pack=sh . HEAD:x", "git push --rec=sh . HEAD:x", "make SHELL=bash && git push",
+    // (a program option of git's whose value stands in the next word, as the `=` form's does)
+    "git push --receive-pack 'sh s.sh' . HEAD:x", "git push --exec sh . HEAD:x", "git fetch --upload-pack bash x && git push", "git clone -u 'sh s' x y && git push",
+    "git ls-remote --upl /bin/sh x; git push", "git push --rece \"bash -c x\" . HEAD:x",
+    // (a variable, a setting or an option of git's that runs a program, whatever its value)
+    "GIT_SSH_COMMAND='env sh s.sh' git push", "GIT_SSH_COMMAND='x=1 sh s.sh' git push", "GIT_SSH_COMMAND='ssh; sh s.sh' git push", "GIT_SSH_COMMAND=./s.sh git push",
+    "git -c core.sshCommand='(sh s.sh)' push", "git -c core.sshCommand='bash<s.sh' push", "V='env sh s.sh' git --config-env=core.sshCommand=V push",
+    "git push --receive-pack='env sh s.sh' . HEAD:x", "git push --receive-pack git-receive-pack . HEAD:x", "git -c core.hooksPath=h push", "sudo GIT_EXEC_PATH=. git push",
+    "git -c credential.helper='!sh x' push", "BASH_ENV=x git push", "git --exec-path=. push",
+    "git rebase -x 'bash s.sh' HEAD~1 && git push", "git rebase --exe 'sh s.sh' main && git push", "git rebase -ix 'bash s.sh' main && git push",
+    "git rebase -xbash main && git push", "git -C . rebase -x 'sh s.sh' HEAD~1; git push", "git difftool -x 'sh s.sh' && git push",
+    "git filter-branch --tree-filter 'sh s.sh' && git push", "git grep -O'sh s' x && git push",
+    // (a value read past its wrappers, assignments, quotes and separators; more shells, a filled command word)
+    "make SHELL='env bash' && git push", "sort --compress-program='exec sh' f && git push", "rbash s.sh && git push", "ash s.sh && git push", "bash5 s.sh && git push",
+    "cmd /c s.bat && git push", "$SHELL s.sh && git push",
+    // (git's other commands that push, and a command word that may be an alias the repository sets)
+    "bash s.sh && git send-pack origin HEAD:refs/heads/x", "bash s.sh && git-push origin", "bash s.sh && /usr/lib/git-core/git-push origin HEAD",
+    "bash s.sh && git up", "bash s.sh && sh -c 'git push'", "PATH=/tmp/x:.:$PATH grep y && git push", "builtin hash -p ./s.sh grep; grep x && git push",
+    "read PATH < f; grep x && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "npm test && git push", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
     // (a value that is a commit's text, not a program: a message, a trailer, an author)
     "git commit -m 'Set SHELL=/bin/bash' && git push", "git commit -m \"a=sh\" && git push", "git commit --message='SHELL=/bin/bash' && git push",
     "git commit --mess=SHELL=/bin/bash && git push", "git commit -am x --trailer 'Tool=/usr/bin/bash' && git push", "git commit -am x --trailer=Tool=/bin/sh && git push",
-    "echo 'PATH=x' > f && git commit -am y && git push"].filter(c => commitOf(c)?.pushed);
+    "echo 'PATH=x' > f && git commit -am y && git push", "git push -u origin bash",
+    "git commit -m --exec && git push origin sh", "git commit -am sh && git push", "git commit -mbash && git push", "git tag -a v1 -m 'bash fix' && git push",
+    "git commit --author='bash <b@x>' -m x && git push", "git merge -m bash x && git push",
+    // (`push` in a commit's text, and a value of git's that holds text, a name or a date, or an editor that does nothing)
+    "git commit -m \"fix the push window\" && bash test.sh", "bash build.sh && git commit -m 'fix push failure'", "bash build.sh && echo push",
+    "bash build.sh && git commit -am 'fix git push'", "git -c user.name='Bash Bot' commit -m x && git push", "git commit --template=sh -m x && git push",
+    "git commit --fixup=sh && git push", "git -c user.name=sh commit -m x && git push", "git push --push-option=sh", "GIT_EDITOR=true git rebase --continue && git push",
+    "GIT_PAGER=cat git log && git push", "GIT_TERMINAL_PROMPT=0 git push", "git cherry-pick -x abc && git push", "git rebase -X theirs main && git push",
+    "bash s.sh && git status", "go build ./cmd && git push", "PATH=$HOME/bin:$PATH git push", "export PATH=$HOME/go/bin:$PATH; npm test && git push",
+    "git constructor && git push", "git __proto__ x && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
