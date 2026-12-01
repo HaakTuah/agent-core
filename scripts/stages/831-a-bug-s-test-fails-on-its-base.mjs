@@ -9,9 +9,12 @@ export default {
   // (a job of the project's own that starts a suite through the shape check, as the tests at the pace of a release read
   // done, a test file node runs by itself, which the check would run, and no workflow that runs a bug's test on its base;
   // the kit's mutation row told a reason other than "no tests yet", as step 440's stage does, so that the test leaves
-  // step 810 as it was)
+  // step 810 as it was; and the workflow that step 680's stage writes beside its own job, which runs a bug's test on
+  // its base and would read this step done where both are taken out at once, gone, as the stages run in the order of
+  // their names, this one after 680's)
   stage: dir => {
     write(dir, FILE, READY_DONE); write(dir, TEST, "export {};\n");
+    fs.rmSync(at(dir, BUG_FILE), { force: true });
     mutationReasonTold(dir);
   },
   // (the mutation row stays as the stage wrote it, which no step reads as undone)
