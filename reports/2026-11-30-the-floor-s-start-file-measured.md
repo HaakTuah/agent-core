@@ -163,4 +163,4 @@ leak or loss can leave it untold, or tell it with the data in an issue, and no c
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `7068f7922f` | 159 | A leak or loss of users' data, wherever found, is told t… | yes | none | stays |
+| `8ad6bb1d72` | 111 | A leak or loss of users' data is told to the owner at on… | yes | none | stays |
