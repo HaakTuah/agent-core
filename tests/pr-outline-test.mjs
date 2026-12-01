@@ -82,6 +82,11 @@ hostile("../../etc/passwd\n## Milestones\n1. #10: ../../x\n", "a path in the pag
   r => Array.isArray(r.mends) && r.mends.some(m => m.includes("What it does")));
 hostile(`${page}${"   - x\n".repeat((PAGE_MOST - page.length) / 7 - 1)}`, "a page that lists many milestones prints a dozen of their faults and counts the rest",
   r => r.mends?.length === SHOWN + 1 && /has \d+ more faults of the kinds above, not printed\. Mend:/u.test(r.mends[SHOWN]));
+{
+  const big = `${"x".repeat(PAGE_MOST)}\n${page}`;
+  const stood = check({ before: first, after: `${first}3. #14, the score\n` }, { pageAt: () => big });
+  ok(Boolean(stood.line?.includes("adds no milestone heading")) && !stood.mends, "a page past PAGE_MOST that stood before asks nothing of a pull request that adds no milestone heading, and says why", stood);
+}
 hostile("", "an empty page lists no milestone, so asks nothing", r => Boolean(r.line?.includes("adds no first heading")));
 
 // (the page at the head of a checkout, read in the core's own: one there is text, one not there is null)
