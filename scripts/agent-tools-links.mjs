@@ -145,7 +145,7 @@ function through(at, want, holds, names, typeOf, below = () => null) {
 // name folded is a step of WAYS or lies in a tool folder, a few deep, found through `names`, so a link inside the
 // checkout is followed as the rest of the check follows it.
 const MD_DIR = /^\.claude\/(?:agents|commands)\//u;
-const SKILLS_AT = `(?:${SKILL_FOLDERS.map(d => d.replace(/[.]/gu, "\\.")).join("|")})`;
+const SKILLS_AT = `(?:${SKILL_FOLDERS.map(d => d.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")).join("|")})`;
 export const READS = new RegExp(`^(?:\\.kiro/hooks/[^/]+\\.json|\\.claude/(?:agents|commands)/(?:[^/]+/)*[^/]+\\.md|${SKILLS_AT}/[^/]+/skill\\.md)$`, "u"), SKILL_DIR = new RegExp(`^${SKILLS_AT}/[^/]+$`, "u");
 // Whether a path, folded, is looked at: a step of WAYS, and, in a tool folder, only what the tool reads there, a skill's
 // folder on its way, or a folder of agents or commands at any depth.
