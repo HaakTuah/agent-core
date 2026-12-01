@@ -55,7 +55,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1156, #1132 | builder; one PR each; meaning kept | |
 | #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
 | #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
-| #1867 | rule builder on Opus at high; one PR a point; point 3 only the design check's brief and review, the stand-in's bounds on the issue | |
+| #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -81,7 +81,7 @@ They read and change no rule.
 | #1900 | builder; on Sonnet (#767); two security reviews (floor rule 3) | |
 | #1889 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1880 | builder on Opus at high; two security reviews (floor rule 3); one PR an item | |
-| #1931 | builder; on Sonnet (#767); a cleaning, its meaning kept | |
+| #1931 | builder; on Sonnet (#767); two security reviews (floor rule 3); a cleaning, its meaning kept | |
 
 ## Not taken up
 
