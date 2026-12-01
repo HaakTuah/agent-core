@@ -410,12 +410,12 @@ const joined = command => command.replace(/\\[\s\S]/gu, pair => (pair === "\\\n"
 // `)` are its own text. Null where bash and dash may read the quotes otherwise, or the hook cannot tell: a $'…' quote
 // with a backslash, which dash reads as two; a quote, a backslash, a parenthesis or a `<` in a comment, which a shell
 // with comments off reads; a quote, a comment, a `${…}` or a here-document in an arithmetic or a backtick's command, or
-// a parenthesis or a backslash in the latter, which may open a command of its own; a quote or a `{` in a `${…}`; a
-// `case`, whose patterns close a parenthesis none opened; a `$[…]`; and a here-document not read whole: in a command a
-// backslash continues, in a backtick's command or in another's text, a delimiter of more than plain characters or
-// longer than the hook reads, a line that only begins as its delimiter, no delimiter line, a line or a parenthesis
-// crossed while its text waits, or, where its delimiter is not quoted, a substitution in its text. The command is then
-// cut at each such character, quoted or not, and read as the shell might.)
+// a parenthesis or a backslash in the latter, which may open a command of its own; a quote or a `{` in a `${…}`, or a
+// blank or a `|` after its `{`; a `case`, whose patterns close a parenthesis none opened; a `$[…]`; and a here-document
+// not read whole: in a command a backslash continues, in a backtick's command or in another's text, a delimiter of more
+// than plain characters or longer than the hook reads, a line that only begins as its delimiter, no delimiter line, a
+// line or a parenthesis crossed while its text waits, or, where its delimiter is not quoted, a substitution in its
+// text. The command is then cut at each such character, quoted or not, and read as the shell might.)
 const STRICT = new Set(["`", "(("]), CUTS = new RegExp(PARTS.source, "gu");
 const startsWord = (t, k) => k === 0 || /[\s;&|()<>`]/u.test(t[k - 1]);
 function cutsOf(text, continued, body = false) {
@@ -442,9 +442,11 @@ function openAt(s, k, frame) {
   const t = s.text, ch = t[k], next = t[k + 1];
   if (ch === "'" || (ch === "$" && next === "'")) return quoteEnd(s, k);
   if (ch === '"' || (ch === "$" && next === '"')) return s.stack.push('"') && t.indexOf('"', k) + 1;
-  if (ch === "$" && next === "{") return STRICT.has(frame) ? -1 : s.stack.push("${") && k + 2;
+  if (ch === "$" && next === "{") return STRICT.has(frame) ? -1 : braceAt(s, k);
   return ch === "$" && next === "[" ? -1 : k + 1;
 }
+// (a `${…}`, a frame of its own; one whose `{` a blank or a `|` follows, which a newer shell runs as a command, not read)
+const braceAt = (s, k) => (/[\s|]/u.test(s.text[k + 2] ?? "") ? -1 : s.stack.push("${") && k + 2);
 function quotedStep(s, k, frame) {
   const t = s.text, ch = t[k];
   if (ch === "\\") return k + 2;
@@ -458,7 +460,7 @@ function substitutionAt(s, k) {
   const t = s.text, next = t[k + 1];
   if (t[k] === "`") return s.cuts.push(k) && s.stack.push("`") && k + 1;
   if (next === "(") return s.cuts.push(k + 1) && s.stack.push("(") && k + 2;
-  if (next === "{") return s.stack.push("${") && k + 2;
+  if (next === "{") return braceAt(s, k);
   return next === "[" ? -1 : k + 1;
 }
 // (where a '…' or $'…' quote ends, its end the command's where it has none)
@@ -539,7 +541,8 @@ function bodyRead(s, d, from, to) {
 // as is any other text such a program reads, whose quotes are its own, and one that cannot be read whole; any other text
 // is cut as a script's)
 const READS = /^(?:python[\d.]*|node|ruby|perl|psql|sqlite3)$/u;
-const RUNS = /(?:^|[\s;&|()`/"'])(?:sh|bash|zsh|dash|ksh|mksh|yash|fish|csh|tcsh|busybox|eval|source|exec|xargs|parallel|su|sudo|env|nohup|script|pwsh|powershell)(?:\.exe)?(?=$|[\s;&|()<>"'])|(?:^|[\s;&|(])\.(?=\s)|[$`|>]/u;
+const RUNNERS = [...SHELLS, ...FEEDS, ...[...SOURCES].filter(w => w !== "."), "mksh", "yash", "fish", "csh", "tcsh", "busybox", "eval", "exec", "su", "sudo", "env", "nohup", "script", "pwsh", "powershell"];
+const RUNS = new RegExp(`(?:^|[\\s;&|()\`/"'])(?:${RUNNERS.join("|")})(?:\\.exe)?(?=$|[\\s;&|()<>"'])|(?:^|[\\s;&|(])\\.(?=\\s)|[$\`|>]`, "u");
 const blanked = (text, ranges) => ranges.reduce((t, [from, to]) => t.slice(0, from) + " ".repeat(to - from) + t.slice(to), text);
 function bodiesAt(s) {
   const runs = RUNS.test(blanked(s.text, s.bodies.map(b => [b.from, b.to]))), outer = [...s.cuts].sort((a, b) => a - b);
