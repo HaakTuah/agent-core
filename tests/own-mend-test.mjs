@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { fields, marked, own, ownMendOf, ownParts } from "../scripts/own-mend.mjs";
+import { fields, marked, own, ownMendOf, ownParts, shownThrough } from "../scripts/own-mend.mjs";
 import { asText, logged } from "../scripts/guards.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -69,9 +69,13 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const shaped = own`FAIL ${"i\tj::k%"}:1: "l" is wrong. Mend: say ${"m::n"} instead`;
   ok(ownMendOf(asText(shaped)) === `say "m::n" instead` && ownMendOf(logged(shaped)) === `say "m::n" instead` && ownMendOf(`FAIL o. ${word}say m::n instead`) === null,
     "a failure line's fields read whole: a text shown through asText or logged keeps its field, and only its own line in that form gives it", JSON.stringify([asText(shaped), logged(shaped)]));
-  const many = Array.from({ length: 4000 }, (_, i) => own`FAIL ${`p${i}`}.json: 100% bad. Mend: rename ${`p${i}`}`), started = Date.now();
-  const read = many.filter(t => ownMendOf(logged(t)) !== null).length + Array.from({ length: 300 }, (_, i) => ownMendOf(`q ${i}. ${word}rename r${i}`)).filter(f => f === null).length;
-  ok(read === 4300 && Date.now() - started < 3000, "a failure line's fields read whole: a line in a form is looked up, never compared with every text recorded, so 4,000 lines shown through logged read back in well under 3 s", `${read} read in ${Date.now() - started} ms`);
+  const many = Array.from({ length: 4000 }, (_, i) => own`FAIL ${`p${i}~`}.json: bad. Mend: rename ${`p${i}~`}`);
+  let shapedCount = 0;
+  const tilde = text => { shapedCount++; return text.replace(/~/gu, "-"); };
+  shownThrough(tilde);
+  const indexed = shapedCount;
+  const read = many.filter(t => ownMendOf(t.replace(/~/gu, "-")) !== null).length + Array.from({ length: 300 }, (_, i) => ownMendOf(`q ${i}. ${word}rename r${i}`)).filter(f => f === null).length;
+  ok(read === 4300 && indexed >= 8000 && shapedCount === indexed, "a failure line's fields read whole: a form registered late indexes the texts already recorded, and a line in it is looked up, never compared with every text, so reading 4,300 lines shapes no text", `${read} read, ${indexed} shaped to index, ${shapedCount - indexed} more to read`);
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }
