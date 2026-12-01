@@ -785,7 +785,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a folder git or a loader reads from, set as a PATH is; the working folder by `~+` or the one before it)
     "HOME=. git commit -am x", "XDG_CONFIG_HOME=. git commit -am x", "export HOME=.; git commit -am x", "LD_LIBRARY_PATH=. cargo test && git commit -am x",
     "PATH=~+:$PATH grep x commit", "PATH=$OLDPWD:$PATH grep x commit", "PATH=~-/bin:$PATH grep x commit", "PATH=~1:$PATH grep x commit",
-    "read LD_PRELOAD < f; export LD_PRELOAD; git commit -m x"]
+    "read LD_PRELOAD < f; export LD_PRELOAD; git commit -m x", "printf -vPATH %s .; grep x commit",
+    // (a folder git reads its settings from, set to any but itself, whatever its value)
+    "HOME=/tmp/h git commit -am x", "XDG_CONFIG_HOME=/tmp/h git commit -am x", "export HOME=$TMPDIR; git commit -am x",
+    // (`env` wherever a command runs it)
+    "xargs env PATH=. grep x commit", "find . -exec env PATH=. grep x commit {} +"]
     .filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
   const alike = ["f() { echo hi; }; f", "git commit -m \"fix f() thing\"", "a=() && git commit -m x", "diff <(ls) b && git commit -m x", "echo $(ls) && git commit -m x",
     "git commit -m 'PATH=x' && git log", "echo 'PATH=x' > f && git commit -am y", "grep PATH=x f && git commit -m x",
@@ -796,7 +800,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a variable no shell here reads, and a library's folder or a home given whole)
     "ENV=test npm test && git commit -am x", "LD_LIBRARY_PATH=/usr/local/lib cargo test && git commit -am x", "HOME=$HOME git commit -m x",
     // (`env` as a word a command only takes, and a home's own folder by `~`)
-    "echo env PATH=. && git commit -m x", "git commit -m env --trailer PATH=.", "PATH=~/bin:$PATH git commit -m x"].filter(c => (commitOf(c)?.named ?? null) !== null);
+    "echo env PATH=. && git commit -m x", "git commit -m env --trailer PATH=.", "PATH=~/bin:$PATH git commit -m x",
+    // (a word printf prints, not a name its `-v` reads into; a home named as itself)
+    "printf '%s\n' PAGER && git commit -m x", "printf -v x %s PATH && git commit -m x", "HOME=~ git commit -m x", "XDG_CONFIG_HOME=$XDG_CONFIG_HOME git commit -m x"]
+    .filter(c => (commitOf(c)?.named ?? null) !== null);
   // (where the command pushes, any of those, and any shell running a script the hook does not read, from its input, a
   // file or an option's or a variable's value, is named as pushed: what it commits would be read only after the push)
   const pushed = ["sh < s.sh && git push", "cat s.sh | sh; git push", "bash s.sh && git commit -m x && git push", "sort -S 1 --compress-program=sh f && git push",
@@ -829,7 +836,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "HOME=. git push", "XDG_CONFIG_HOME=. git push", "HOME=$PWD git push", "PATH=~+/bin:$PATH grep x && git push",
     "git config --add credential.helper '!sh s.sh' && git push", "git config include.path ./c && git push", "export HOME=.; git push",
     "read GIT_SSH_COMMAND < f; export GIT_SSH_COMMAND; git push", "printf -v GIT_SSH_COMMAND %s 'sh s.sh'; export GIT_SSH_COMMAND; git push",
-    "mapfile -t GIT_CONFIG_PARAMETERS < f; git push", "GIT_ALLOW_PROTOCOL=ext git push 'ext::sh s.sh' HEAD:x"]
+    "mapfile -t GIT_CONFIG_PARAMETERS < f; git push", "GIT_ALLOW_PROTOCOL=ext git push 'ext::sh s.sh' HEAD:x",
+    // (a folder git reads its settings from, by its whole path or a variable; a setting git config writes beside a read)
+    "HOME=/tmp/h git push", "XDG_CONFIG_HOME=/tmp/h git push", "HOME=$TMPDIR git push", "HOME+=/x git push", "env HOME=/tmp/h git push",
+    "git config --get user.name && git config core.sshCommand 'sh s.sh' && git push",
+    // (`env` wherever a command runs it; a loader's folder, whatever its value; a command word the shell fills, past
+    // its expansions; a git command a package adds or a newer git builds in, which an alias may take where it is missing)
+    "xargs env PATH=. grep x && git push", "find . -exec env PATH=. grep x {} \\; && git push", "flock f env PATH=. grep x && git push",
+    "LD_LIBRARY_PATH=/tmp/l git push", "${S:-bash} s.sh && git push", "$S$T s.sh && git push", "${S%x} s.sh && git push", "\"${S:-bash}\" s.sh && git push",
+    "bash s.sh && git lfs x", "bash s.sh && git filter-repo", "bash s.sh && git backfill", "bash s.sh && git replay", "bash s.sh && git gui",
+    "bash s.sh && git lfs pull", "git lfs pull && bash s.sh"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "npm test && git push", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -848,10 +864,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git constructor && git push", "git __proto__ x && git push",
     // (a helper emptied, a variable no shell here reads, git's own commands, a program called by a path built from a
     // variable, a branch's name filled)
-    "git -c credential.helper= push", "ENV=ci make test && git push", "make test ENV=ci && git push", "bash s.sh && git lfs pull", "git lfs pull && bash s.sh",
+    "git -c credential.helper= push", "ENV=ci make test && git push", "make test ENV=ci && git push", 
     "bash s.sh && git mergetool", "bash s.sh && git stage x", "bash s.sh && git merge-tree a b", "\"$(git rev-parse --show-toplevel)\"/scripts/check.sh && git push",
     "\"$CLAUDE_PROJECT_DIR\"/scripts/x.sh && git push", "git push -u origin \"$(git branch --show-current)\"", "HOME=$HOME git push", "git config user.name x && git push",
-    "export PATH; git push", "sudo -u \"$U\" git push"].filter(c => commitOf(c)?.pushed);
+    "export PATH; git push", "sudo -u \"$U\" git push",
+    // (a home named as itself; git config reading, listing or taking a setting out)
+    "HOME=${HOME} git push", "HOME=~ git push", "git config --get core.sshCommand && git push", "git config --unset core.hooksPath && git push",
+    "git config --get-regexp alias && git push", "git config -l && git push", "git config get core.sshCommand && git push", "git config list && git push",
+    "git config unset core.hooksPath && git push", "git config --local --unset-all credential.helper && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }

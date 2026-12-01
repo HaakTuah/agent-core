@@ -245,11 +245,12 @@ function unsureOf(words) {
 // `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, a `builtin`, `command` or `exec`
 // before it set aside; the shell's own tables of commands (`BASH_CMDS[…]=`, `BASH_ALIASES[…]=`); or a PATH that may put
 // a file of the session's before every program, set before a command, with `export`, `env` (wherever it stands, as
-// `sudo env` runs it) and their like or as an array's item, read into by `read`, `mapfile`, `readarray`, `printf` or
-// `getopts`, or reached through a name `declare -n` and its like make; never one a word only holds as data
-// (`echo PATH=x`), nor one whose entries all start at the root, the home folder or a variable other than the working
-// folder (`PATH=$HOME/bin:$PATH`), which reaches only what a program called by its path does; a folder git or a loader
-// reads from (`HOME`, `XDG_CONFIG_HOME`, `LD_LIBRARY_PATH`), read as a PATH is; and what git or a shell
+// `sudo env` runs it) and their like or as an array's item, read into by `read`, `mapfile`, `readarray`, `printf` (by
+// its `-v` alone) or `getopts`, or reached through a name `declare -n` and its like make; never one a word only holds
+// as data (`echo PATH=x`), nor one whose entries all start at the root, the home folder or a variable other than the working
+// folder (`PATH=$HOME/bin:$PATH`), which reaches only what a program called by its path does; a loader's folder
+// (`LD_LIBRARY_PATH`), read as a PATH is; a folder git reads its settings from (`HOME`, `XDG_CONFIG_HOME`), whatever
+// its value save the same folder named as itself (`HOME=$HOME`, `HOME=~`); and what git or a shell
 // loads and runs on its own, set the same ways: a library (`LD_PRELOAD` and their like), git's programs or settings
 // (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), or among git's own words a setting that runs a
 // program (`-c core.hooksPath=…`, `--config-env`, hiddenOf's SETTING) or `--exec-path=`; read where a commit word or a
@@ -258,11 +259,14 @@ const UNDER = "a command run under another's name, or a program git loads, that 
 const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
 const READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]), NAMEREFS = new Set(["declare", "typeset", "local"]);
-const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME)(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
+const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH)(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
 const FOLDER_VARS = /^(?:PATH|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME)$/u;
-// (whether a PATH's value, or a folder git or a loader reads from (`HOME`, `XDG_CONFIG_HOME`, `LD_LIBRARY_PATH`), has an
-// entry that may lead to a file of the session's: one empty, relative or from the working folder or one before it (`~+`,
-// `~-`, `~1`, `$OLDPWD`); what `+=` adds is joined to the entry before it)
+// (a folder git reads its settings from set to any but itself: a `.gitconfig` there may set a program, as
+// `GIT_CONFIG_GLOBAL` may)
+const homed = w => /^(?:HOME|XDG_CONFIG_HOME)\+?=/u.test(w) && !/^(?:HOME=(?:\$HOME|\$\{HOME\}|~)|XDG_CONFIG_HOME=(?:\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\}))$/u.test(w);
+// (whether a PATH's value, or a loader's folder (`LD_LIBRARY_PATH`), has an entry that may lead to a file of the
+// session's: one empty, relative or from the working folder or one before it (`~+`, `~-`, `~1`, `$OLDPWD`); what `+=`
+// adds is joined to the entry before it)
 const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":")
   .some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?(?:OLD)?PWD\b|\$\(pwd\)|`pwd`|~(?:[+-]|\d))/u.test(e));
 // (for each word of a part, where its command's word stands: past the assignments and the words that run the next
@@ -282,12 +286,15 @@ function headsOf(words) {
   }
   return heads;
 }
+// (whether a word is an `env` that runs what follows it: wherever it stands (`xargs env`, `find -exec env`), save among
+// the words of a command that only prints or matches data, or of git's, where it is text (`echo env PATH=.`))
+const envAt = (w, head) => nameOf(w) === "env" && !DATA.has(nameOf(head)) && !isGit(head);
 function disguiseOf(words) {
   if (words.defines) return UNDER;
   const heads = headsOf(words);
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
-    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || (nameOf(words[i]) === "env" && heads.wrapped.has(heads[i])));
+    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || envAt(words[i], head));
     if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head)) return UNDER;
   }
   return null;
@@ -298,9 +305,12 @@ function disguiseOf(words) {
 // program or a loader (`handed`), read into by a reader or handed on bare by a setter (`export GIT_SSH_COMMAND`))
 function setUpAt(words, i, set, head) {
   const w = words[i], path = PATH_SET.exec(w), name = nameOf(head);
-  if (set && (TABLES.test(w) || LOADERS.test(w) || handed(w) || (path !== null && planted(path[1], path[2])))) return true;
-  return (READERS.has(name) && (FOLDER_VARS.test(w) || handed(w))) || (NAMEREFS.has(name) && /^-[A-Za-z]*n/u.test(w)) || (isGit(head) && (settingAt(words, i) || /^--exec-path=/u.test(w)));
+  if (set && (TABLES.test(w) || LOADERS.test(w) || handed(w) || homed(w) || (path !== null && planted(path[1], path[2])))) return true;
+  const into = intoAt(words, i, name);
+  return (READERS.has(name) && (FOLDER_VARS.test(into) || handed(into))) || (NAMEREFS.has(name) && /^-[A-Za-z]*n/u.test(w)) || (isGit(head) && (settingAt(words, i) || /^--exec-path=/u.test(w)));
 }
+// (the name a reader's word may read into: any word, save printf's, where only the name its `-v` takes is one)
+const intoAt = (words, i, name) => name !== "printf" || words[i - 1] === "-v" ? words[i] : /^-v(.+)$/su.exec(words[i])?.[1] ?? "";
 const handed = w => /^[A-Za-z_]\w*$/u.test(w) && (PROGRAM_VARS.test(`${w}=`) || LOADERS.test(`${w}=`));
 // (where the command pushes, what may run a program the hook does not read before the push reads what it sends: a
 // shell that runs a script, named where a command starts or among any command's words but git's own and those of one
@@ -327,9 +337,10 @@ function systemShells() {
 const bareName = n => n.replace(/\.exe$/iu, "").replace(/-?[\d.]+$/u, "");
 const shellNamed = w => (shellNames ??= new Set([...SHELL_NAMES, ...systemShells()].map(n => n.toLowerCase())))
   .has(bareName(nameOf(w.replace(/^!/u, ""))).toLowerCase());
-// (a word that is all a variable or a substitution, the shell's to fill, never a path built from one; at a command's
+// (a word the shell fills: one holding a variable or a substitution, `${S:-bash}` and `$S$T` among them, never a path
+// built from one (a `/` outside them), nor a `$` alone, a substitution's start whose rest partsOf parts; at a command's
 // word, one before git is a wrapper's value instead (`sudo -u "$U" git push`))
-const bareFilled = w => /^["']?(?:\$\{?\w+\}?|\$\([^]*\)|`[^]*`)["']?$/u.test(w);
+const bareFilled = w => /\$[{\w@*]|`/u.test(w) && !w.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`/gu, "").includes("/");
 const shellAtWord = (words, i, command) => shellNamed(words[i]) || (command && bareFilled(words[i]) && !isGit(words[i + 1] ?? ""))
   || (/^cmd(?:\.exe)?$/iu.test(nameOf(words[i])) && /^\/[ck]$/iu.test(words[i + 1] ?? ""));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
@@ -363,23 +374,33 @@ function gitRuns(words, i, sub) {
 // itself, or any where the command's `-m` takes text; rebase's `-m` takes none)
 const TEXT_SUBS = new Set(["commit", "tag", "merge", "notes", "stash", "commit-tree"]);
 const textAt = (words, i, sub) => (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) && (!words[i].startsWith("-") || TEXT_SUBS.has(sub));
-// (whether a word not git's names a program by its value: a variable that names one or a loader, or a shell the value runs)
+// (whether a word not git's names a program by its value: a variable that names one or a loader, a loader's folder
+// (`LD_LIBRARY_PATH`, whatever its value: git loads its libraries from it), or a shell the value runs)
 function valueRuns(w) {
   const [, key, value] = /^([^=\s]+)=([^]*)$/u.exec(w) ?? [];
-  return (PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w) || (value !== undefined && shellNamed(programOf(value)));
+  return (PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w) || /^LD_LIBRARY_PATH\+?=/u.test(w) || (value !== undefined && shellNamed(programOf(value)));
+}
+// (git's command word after the git at `i`, `config` only where it may write: never where its first word or an option
+// reads, lists or takes a setting out (`--get`, `list`, `--unset`))
+const CONFIG_READS = /^(?:--(?:get(?:-all|-regexp|-urlmatch|-color(?:bool)?)?|list|unset(?:-all)?|remove-section)|-l)$/u;
+const CONFIG_GETS = new Set(["get", "list", "unset", "remove-section"]);
+function subOf(words, heads, i) {
+  const { next, end } = optionsOf(words, i + 1), own = words.filter((w, j) => heads[j] === i && j > end);
+  return next === "config" && (CONFIG_GETS.has(own.find(w => !w.startsWith("-")) ?? "") || own.some(w => CONFIG_READS.test(w))) ? "config, read" : next;
 }
 function hiddenOf(words) {
   const heads = headsOf(words);
   for (let i = 0, sub; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
-    if (heads[i] === i) sub = isGit(head) ? optionsOf(words, i + 1).next : undefined;
+    if (heads[i] === i) sub = isGit(head) ? subOf(words, heads, i) : undefined;
     if (isGit(head) ? gitRuns(words, i, sub) : valueRuns(words[i]) || (!QUIET.has(head) && shellAtWord(words, i, heads[i] === i))) return HIDDEN;
   }
   return null;
 }
 // (whether a part pushes: a git whose command word pushes (`push`, `send-pack`, `http-push`) or, where a command starts,
 // may be an alias the repository's config sets (any word but one of git's own commands, which no alias can take the
-// name of: `subtree` and `lfs` among them); a word the shell fills where a command starts, or a substitution's there
+// name of; one a package adds or a newer git builds in, `lfs`, `subtree`, `replay` among them, is not one, since an
+// alias of its name runs where it is missing); a word the shell fills where a command starts, or a substitution's there
 // (`$G push`, `$(command -v git) push`, partsOf's `after`), before a word that pushes; a `git-push` and its like; or
 // `push` or `send-pack` within a word that holds a script (a word with a space in it), never one an option of text holds
 // (a commit's message, a pull request's body))
@@ -391,8 +412,7 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
   "rebase", "reflog", "remote", "repack", "replace", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show", "show-ref",
   "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
   "version", "whatchanged", "worktree", "write-tree", "stage", "mergetool", "merge-tree", "merge-file", "rerere", "request-pull", "show-branch",
-  "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "citool", "gui", "bugreport",
-  "backfill", "replay", "lfs", "filter-repo", "absorb"]);
+  "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "bugreport"]);
 const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|b|t))$/u;
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
