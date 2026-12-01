@@ -256,11 +256,12 @@ jobs:
         if: ${{ runner.os == 'Windows' && (contains(matrix.parts, 'projects') || contains(matrix.parts, 'hostile')) }}
         run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV" && echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # (each test file a pull request adds or changes, run on its base and said, never failing the step: with the network
-      # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, the shortest on the
-      # pin, which the runs' budget, 300 s, keeps within its time limit; and before the suites' time mark starts, which
-      # it is no part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
+      # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, second and third on
+      # the pin, the most room under its limit of the jobs on Linux (330 of 900 s by #1903's numbers), which the runs'
+      # budget, 300 s, keeps within it; and before the suites' time mark starts, which it is no part of;
+      # scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
       - name: The tests this pull request adds or changes, run on its base, each said as failing there or proving nothing of the change
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.node == '.node-version' && matrix.parts == 'writes' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.node == '.node-version' && matrix.parts == 'second third' }}
         env:
           SELECT_BASE: HEAD^1
         run: node scripts/printer.mjs node scripts/test-first.mjs
@@ -467,7 +468,7 @@ jobs:
       - name: The tests this change can reach (on main, and in a re-run, every one)
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
-        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' job writes runs them on the base)
+        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' job second and third runs them on the base)
       - name: A project of each of the last two releases, or of the one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
         if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
