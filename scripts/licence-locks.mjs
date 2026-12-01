@@ -14,6 +14,7 @@ import { copyAmong } from "./core-path.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // (its twin is left to the check's own failure only in npm's own case: another case is said here too)
@@ -41,7 +42,7 @@ export function stoodAt(root, base, then) {
 // (where no file can be listed: a pull request fails, since what it adds cannot be told; anything else is reported)
 function unlisted(base) {
   const said = "the project's lock files of npm's could not be listed (git lists no tracked file at its root), so none the licence config does not name is said, and one it does not name is held by the dependency review alone";
-  return base ? { failures: [`${said}. Mend: run the check in the project's git checkout, as the licence workflow does`], reports: [] } : { failures: [], reports: [`${said}. Mend: run the check in the project's git checkout`] };
+  return base ? { failures: [own`${said}. Mend: run the check in the project's git checkout, as the licence workflow does`], reports: [] } : { failures: [], reports: [own`${said}. Mend: run the check in the project's git checkout`] };
 }
 
 /** Whether `f` is no lock file of npm's for this check: no such name, one `named` holds or, of npm's own case, its twin, one of the
@@ -64,7 +65,7 @@ export function unnamedLocks(root, tracked, config, base, stood) {
   for (const f of tracked) {
     if (leftOut(f, named, copy, config)) continue;
     const said = `${f} is a lock file of npm's that the licence config's "lockfiles" does not name, so this check reads none of its packages and the dependency review alone holds them, by name, to the tools' list`;
-    if (base && !stood(f)) failures.push(`${said}. Mend: name ${f} in the config's "lockfiles", and its package.json in "ships" where its packages reach users`);
+    if (base && !stood(f)) failures.push(own`${said}. Mend: name ${f} in the config's "lockfiles", and its package.json in "ships" where its packages reach users`);
     else reports.push(`${said}; it stood so ${base ? "at the pull request's base" : "with no base to read it against"}, so it passes: name it in the config's "lockfiles"`);
   }
   return { failures, reports };

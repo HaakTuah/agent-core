@@ -16,10 +16,11 @@ import { SKILLS } from "./core-owned.mjs";
 import { asText } from "./guards.mjs";
 import { FORMS, rendered } from "./kit-skills.mjs";
 import { guard } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { readSection } from "./own-modules.mjs";
 
-const MEND = "Mend: run `node scripts/own-skills.mjs --write` and commit what it writes";
+const written = (to, what) => own`${to} ${what}. Mend: run \`node scripts/own-skills.mjs --write\` and commit what it writes`;
 
 // What the core's skills should be and are, read where `root` stands: { want (path → text), stand (path → text or
 // null where it cannot be read as a plain file) }.
@@ -40,10 +41,10 @@ export function read(root) {
 export function faults({ want, stand }) {
   const lf = t => t.replace(/\r\n/gu, "\n");
   return [
-    ...[...want].filter(([to]) => !stand.has(to)).map(([to]) => `${to} is missing: each module read on need has its skill in each tool's folder. ${MEND}`),
-    ...[...want].filter(([to]) => stand.get(to) === null).map(([to]) => `${to} is no plain file (a link, or a folder). Mend: take it out, then run \`node scripts/own-skills.mjs --write\` and commit what it writes`),
-    ...[...want].filter(([to, text]) => stand.has(to) && stand.get(to) !== null && lf(stand.get(to)) !== text).map(([to]) => `${to} stands otherwise than the core renders it from its module. ${MEND}`),
-    ...[...stand.keys()].filter(to => !want.has(to)).map(to => `${to} is of the core's form, but no module read on need gives it. ${MEND}`),
+    ...[...want].filter(([to]) => !stand.has(to)).map(([to]) => written(to, "is missing: each module read on need has its skill in each tool's folder")),
+    ...[...want].filter(([to]) => stand.get(to) === null).map(([to]) => own`${to} is no plain file (a link, or a folder). Mend: take it out, then run \`node scripts/own-skills.mjs --write\` and commit what it writes`),
+    ...[...want].filter(([to, text]) => stand.has(to) && stand.get(to) !== null && lf(stand.get(to)) !== text).map(([to]) => written(to, "stands otherwise than the core renders it from its module")),
+    ...[...stand.keys()].filter(to => !want.has(to)).map(to => written(to, "is of the core's form, but no module read on need gives it")),
   ].sort();
 }
 
@@ -63,7 +64,7 @@ export function unplain(root, to) {
 // part of any path it would write or take out is a link or no plain folder or file: it throws, naming each.
 export function write(root, { want, stand }) {
   const bad = [...new Set([...want.keys(), ...stand.keys()].map(to => unplain(root, to)).filter(Boolean))].sort();
-  if (bad.length) throw new Error(`each of ${bad.join(", ")} is a link or no plain folder or file, which a write would follow, so nothing was written. Mend: take each out, then run \`node scripts/own-skills.mjs --write\` again`);
+  if (bad.length) throw new Error(own`each of ${bad.join(", ")} is a link or no plain folder or file, which a write would follow, so nothing was written. Mend: take each out, then run \`node scripts/own-skills.mjs --write\` again`);
   const changed = [];
   for (const [to, text] of want) {
     if (stand.has(to) && stand.get(to) !== null && stand.get(to) === text) continue;
@@ -83,10 +84,10 @@ function main(argv) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   let got;
   try { got = read(root); } catch (e) {
-    console.error(asText(`FAIL: the core's AGENTS.md could not be read (${e.message}). Mend: run it from a clone of the core, where it stands`));
+    console.error(asText(own`FAIL: the core's AGENTS.md could not be read (${e.message}). Mend: run it from a clone of the core, where it stands`));
     return 1;
   }
-  if (!got.want.size) { console.error("FAIL: no module read on need could be rendered from the core's files. Mend: run it from a clone of the core, where they stand"); return 1; }
+  if (!got.want.size) { console.error(own`FAIL: no module read on need could be rendered from the core's files. Mend: run it from a clone of the core, where they stand`); return 1; }
   if (argv.includes("--write")) {
     let changed;
     try { changed = write(root, got); } catch (e) { console.error(asText(`FAIL: ${e.message}`)); return 1; }

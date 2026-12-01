@@ -24,6 +24,7 @@ import { copyAside } from "./core-path.mjs";
 import { lockPackages, nugetConfig } from "./nuget.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
+import { own } from "./own-mend.mjs";
 
 export const STALE = 365;
 export const SECONDS = 120;
@@ -112,7 +113,7 @@ async function configsOf(root) {
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2), issue = args.includes("--issue"), named = args.filter((a) => a !== "--issue");
-  if (named.length > 1 || named.some((a) => a.startsWith("--"))) { console.error("FAIL: it takes a config and --issue, and nothing else. Mend: run node core/scripts/held.mjs [<the licence check's config>] [--issue]"); process.exit(2); }
+  if (named.length > 1 || named.some((a) => a.startsWith("--"))) { console.error(own`FAIL: it takes a config and --issue, and nothing else. Mend: run node core/scripts/held.mjs [<the licence check's config>] [--issue]`); process.exit(2); }
   const root = process.cwd();
   const { configs, unread: unnamed } = named.length ? { configs: [[named[0], false], [named[0], true]], unread: [] } : await configsOf(root);
   const { packages, unread } = heldPackages(root, configs);

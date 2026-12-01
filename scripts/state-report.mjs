@@ -39,6 +39,7 @@ import { billedLine, line as waitLine, measure as measureWait, selfHosted } from
 import { parseBounded } from "./guards.mjs";
 import { ownWhole } from "./own-repo.mjs";
 import { readOwn } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 export const TITLE = "State report";
 export const COUNTS = "Counts for the core";
@@ -344,5 +345,5 @@ if (started(import.meta.url)) {
   if (what !== "--projects" || rest.some((a, i) => a !== "--repo" && rest[i - 1] !== "--repo") || !named.every(n => /^[\w-]+\/[\w.-]+$/.test(n) && !/\/\.+$/.test(n))) {
     console.error("FAIL: it takes --projects, and --repo owner/name for each repository to read in place of the account's (the look writes the monthly report itself)");
     process.exitCode = 1;
-  } else try { projects(named); } catch { console.error("FAIL: gh gave no answer, or none that could be read, for the account, a repository named or a manifest, so no project was read (not none found). Mend: run it again where gh answers for the owner's account, or name the repositories it can reach by --repo"); process.exitCode = 1; }
+  } else try { projects(named); } catch { console.error(ownMend`FAIL: gh gave no answer, or none that could be read, for the account, a repository named or a manifest, so no project was read (not none found). Mend: run it again where gh answers for the owner's account, or name the repositories it can reach by --repo`); process.exitCode = 1; }
 }

@@ -36,6 +36,7 @@ import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -104,10 +105,10 @@ export const fail = (first, ...details) => { throw new Failed(first, details); }
 
 function configOf(root, file) {
   let c;
-  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the linter. Mend: write it as .github/lint.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
   const paths = c?.paths;
   const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(paths) && paths.length > 0 && paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
-  if (!ok) fail(`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/lint.json stands`);
+  if (!ok) fail(ownMend`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/lint.json stands`);
   return c;
 }
 
@@ -119,7 +120,7 @@ function configOf(root, file) {
 export function directives(root, c) {
   const files = [], hits = [], seenDirs = new Set();
   // (`shown`, a name as escaped or bytes write it, so that it plants no line; through asShown, so that it plants no mend)
-  const unreadable = (shown, why) => fail(`${asShown(shown)} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
+  const unreadable = (shown, why) => fail(ownMend`${asShown(shown)} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
   const walk = (rel, top) => {
     const at = path.resolve(root, rel);
     let stat;
@@ -171,7 +172,7 @@ export function run(root, c, walked) {
  *  `from` is no commit here, since the comparison could not be made. */
 export function baselineAt(root, c, from) {
   const text = atCommit(from, c.baseline, root);
-  if (text === undefined) fail(`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch that branch as the workflow does (git fetch --no-tags --depth=1 origin "+refs/heads/${from.replace(/^origin\//u, "")}:refs/remotes/origin/${from.replace(/^origin\//u, "")}"), then run this check again`);
+  if (text === undefined) fail(ownMend`${from} is no commit here, so the baseline it holds cannot be read. Mend: fetch that branch as the workflow does (git fetch --no-tags --depth=1 origin "+refs/heads/${from.replace(/^origin\//u, "")}:refs/remotes/origin/${from.replace(/^origin\//u, "")}"), then run this check again`);
   if (typeof text !== "string") return null;
   try { return parseBounded(text); } catch { return null; }
 }
@@ -187,7 +188,7 @@ export function baselineOf(root, file) {
 
 function written(root, c, file, now, report) {
   const then = baselineOf(root, file), worse = then ? above(now, then) : [];
-  if (worse.length) fail(`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
+  if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those findings first (run without --write), since the baseline only shrinks`);
   writeInside(root, file, c.baseline, now);
   return [`${c.baseline} written: ${Object.values(now).reduce((s, r) => s + Object.keys(r).length, 0)} counts, ${report.diagnostics.length} findings`];
 }
@@ -195,7 +196,7 @@ function written(root, c, file, now, report) {
 /** Writes the counts `now` as the baseline `file`, named `name`, inside `root`; a Failed where its path leads out of the
  *  project: where none stands yet, a folder on its way may still be a link out of it, which nothing is written through. */
 export function writeInside(root, file, name, now) {
-  if (leadsOut(root, file)) fail(`${name} is not written: its path leads out of the project. Mend: make each folder on its way a folder of the project's own, not a link`);
+  if (leadsOut(root, file)) fail(ownMend`${name} is not written: its path leads out of the project. Mend: make each folder on its way a folder of the project's own, not a link`);
   fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
 }
 
@@ -212,7 +213,7 @@ const counts = (k, one) => `${k} ${k === 1 ? one : `${one}s`}`;
 
 function readNothing(own, ran) {
   // (in the core, whose jobs name what they install, a linter not there never passes; a copy holds none)
-  if (own) fail(`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
+  if (own) fail(ownMend`the linter read nothing: ${ran.none}. Mend: run ${installStep("lint")}, then this check again`);
   return [`the linter did not run, and decides nothing: ${ran.none} (a copy of the core holds no linter; nothing locks a project)`];
 }
 
@@ -223,21 +224,21 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const ran = run(root, c, () => (walked = directives(root, c)));
   if (ran.none) return readNothing(own, ran);
   const { files, hits: hidden } = walked, read = ran.report.number_of_files;
-  if (read !== files.length) fail(`oxlint read ${counts(read, "file")} of the ${counts(files.length, "file")} under ${c.paths.join(", ")} it was given by name, so its count is not the walk's: the config's ignorePatterns, or an ending oxlint does not read, makes the difference. Mend: take that pattern out of ${c.oxlintrc}, or, where a file is rightly left out, narrow the paths of ${config} so that it lies outside them, with its reason, in a pull request of its own; where it is an ending oxlint does not read, take it out of CODE in scripts/lint.mjs`);
+  if (read !== files.length) fail(ownMend`oxlint read ${counts(read, "file")} of the ${counts(files.length, "file")} under ${c.paths.join(", ")} it was given by name, so its count is not the walk's: the config's ignorePatterns, or an ending oxlint does not read, makes the difference. Mend: take that pattern out of ${c.oxlintrc}, or, where a file is rightly left out, narrow the paths of ${config} so that it lies outside them, with its reason, in a pull request of its own; where it is an ending oxlint does not read, take it out of CODE in scripts/lint.mjs`);
   const unread = ran.report.diagnostics.filter(d => typeof d.filename !== "string");
-  if (unread.length) fail(`oxlint could not read ${counts(unread.length, "file")} it was given, so its findings are not counted: ${unread.map(d => relative(root, String(d.message))).join("; ")}. Mend: write each as UTF-8 text, in a pull request of its own`);
-  if (hidden.length) fail(`${hidden.length} ${hidden.length === 1 ? "comment turns" : "comments turn"} a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
+  if (unread.length) fail(ownMend`oxlint could not read ${counts(unread.length, "file")} it was given, so its findings are not counted: ${unread.map(d => relative(root, String(d.message))).join("; ")}. Mend: write each as UTF-8 text, in a pull request of its own`);
+  if (hidden.length) fail(ownMend`${hidden.length} ${hidden.length === 1 ? "comment turns" : "comments turn"} a rule of the linter off, which keeps findings out of its count: ${hidden.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the finding it hid as its help says, or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own`);
   const by = found(ran.report), now = counted(by), file = path.resolve(root, c.baseline);
   if (write) return written(root, c, file, now, ran.report);
   const then = baselineOf(root, file);
-  if (!then) fail(`${c.baseline} ${then === null ? "is not there" : "is no object of files to rules to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/lint.mjs ${config} --write`);
+  if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to rules to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/lint.mjs ${config} --write`);
   const worse = above(now, then);
   if (worse.length) {
-    fail(`${worse.length} counts of findings stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take each finding out as its help says (findings that moved with a file pass where the rule's total does not rise), or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own; never raise ${c.baseline}`,
+    fail(ownMend`${worse.length} counts of findings stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: take each finding out as its help says (findings that moved with a file pass where the rule's total does not rise), or, where the rule reads wrong for the core, turn it off in ${c.oxlintrc} with its reason, in a pull request of its own; never raise ${c.baseline}`,
       ...worse.flatMap(w => by[w.file][w.rule].map(f => `  ${w.file}:${f.line} ${w.rule}: ${f.message} ${f.help}`.trim())));
   }
   const base = from ? at(root, c, from) : null, raised = base ? above(then, base) : [];
-  if (raised.length) fail(`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/lint.mjs ${config} --write to lower it`);
+  if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/lint.mjs ${config} --write to lower it`);
   const debt = paid(now, then);
   return [`oxlint read ${counts(read, "file")}: ${ran.report.diagnostics.length} findings, none above the baseline`,
     ...(debt ? [`the baseline stands ${debt} findings above what is left; node scripts/lint.mjs ${config} --write lowers it`] : [])];
@@ -247,7 +248,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
 export function lint(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
   const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
   try {
-    if (!file || !inProject(file)) fail("no config named. Mend: run node scripts/lint.mjs .github/lint.json");
+    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/lint.mjs .github/lint.json`);
     return { code: 0, out: check(root, configOf(root, file), { write, from: env.LINT_BASE ?? "", config: file, own }), err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;

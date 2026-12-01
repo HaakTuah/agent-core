@@ -50,6 +50,7 @@ import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -71,7 +72,7 @@ const readMarkdown = await markdownReader();
 // (`--tools-at <commit>`, which this script gives itself alone: it reads that commit's tree, as git holds it, and prints
 // the broken pointers in its agent tools' files, each by its file and its words, as one JSON list; #405)
 const AT = process.argv.includes("--tools-at") ? process.argv[process.argv.indexOf("--tools-at") + 1] : null;
-if (AT !== null && !/^[0-9a-f]{40}$/u.test(AT ?? "")) { console.error("FAIL: --tools-at takes a commit's full SHA, which this script gives itself. Mend: run it without --tools-at"); process.exit(1); }
+if (AT !== null && !/^[0-9a-f]{40}$/u.test(AT ?? "")) { console.error(ownMend`FAIL: --tools-at takes a commit's full SHA, which this script gives itself. Mend: run it without --tools-at`); process.exit(1); }
 // (at a commit, a link inside its tree followed as the work tree follows it: rule-files.mjs, `readAt`; its text read to
 // the same bound as the work tree's, a larger file as empty there too)
 const BOUND = 1 << 20, place = AT ? placeAt(AT) : null, atCommit = AT ? readAt(AT, place) : null, atBounded = AT ? readAt(AT, place, { bound: BOUND }) : null;
@@ -83,13 +84,13 @@ const text = f => (AT ? atBounded(f) ?? "" : own(f) ?? "");
 // (a submodule's files too, at their paths from here: a library that carries the core brings its copy so; core-path.mjs)
 let tracked;
 try { tracked = (AT ? git(['ls-tree', '-r', '-z', '--name-only', AT]) : git(['ls-files', '-z', '--recurse-submodules'])).split('\0').filter(Boolean); }
-catch (e) { console.error(`FAIL: ${logged(`git could not list the tracked paths${AT ? ` at ${AT}` : ""} (${e.code ?? e.message.split("\n")[0]})`)}. Mend: run \`git ls-files\` here and mend what it reports (an unreadable index, a submodule not set up, more paths than the 256 MB the check reads), then run this again`); process.exit(1); }
+catch (e) { console.error(ownMend`FAIL: ${logged(`git could not list the tracked paths${AT ? ` at ${AT}` : ""} (${e.code ?? e.message.split("\n")[0]})`)}. Mend: run \`git ls-files\` here and mend what it reports (an unreadable index, a submodule not set up, more paths than the 256 MB the check reads), then run this again`); process.exit(1); }
 const CORE = process.argv.includes("--core");
 // The pull request's base as a commit (POINTERS_BASE, as the copies workflow sets it), or null where none is set.
 function baseCommit() {
   const from = process.env.POINTERS_BASE;
   if (!from) return null;
-  try { return git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${from}^{commit}`]).trim(); } catch { console.error(`FAIL: ${logged(`POINTERS_BASE ${from} is not a commit here`)}. Mend: fetch it (git fetch origin <the base branch>) before the check runs`); process.exit(1); }
+  try { return git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${from}^{commit}`]).trim(); } catch { console.error(ownMend`FAIL: ${logged(`POINTERS_BASE ${from} is not a commit here`)}. Mend: fetch it (git fetch origin <the base branch>) before the check runs`); process.exit(1); }
 }
 // (at a commit, the reader carries where a path leads and the links on its way, as the work tree's does, so that both
 // list a tool's file that is a link, and each link of a chain, alike)
@@ -104,7 +105,7 @@ try {
   TOOLS = new Set(toolFiles(show, under).filter(f => tracked.includes(f) && !old.includes(f)));
   RULES = AT ? [...TOOLS] : [...old, ...TOOLS];
 } catch (e) { console.error(`FAIL: ${loggedAlone(e.message)}`); process.exit(1); }
-for (const rf of RULES.filter(f => !tracked.includes(f))) { console.error(`FAIL: ${logged(`the rule file ${rf} is no tracked file`)}. Mend: add it to git, or take out the pointer that names it as a rule file`); process.exitCode = 1; }
+for (const rf of RULES.filter(f => !tracked.includes(f))) { console.error(ownMend`FAIL: ${logged(`the rule file ${rf} is no tracked file`)}. Mend: add it to git, or take out the pointer that names it as a rule file`); process.exitCode = 1; }
 // (a rule file, a tool's or any other, past the bound or unread, that the pull request's base held as it stands, as git
 // compares it with the work tree, a link by its text, stood before the check read it: noted, as "Nothing locks a
 // project" asks; one the pull request brings or changes fails)
@@ -112,7 +113,7 @@ const stoodAtBase = f => { const sha = process.env.POINTERS_BASE ? baseCommit() 
 for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null)) {
   const said = `the rule file ${rf} is no regular file of the project's own of at most ${BOUND >> 20} MiB (a link that leads out of the project or to no file, or a file past that size)`, mend = `make it a file of the project's own, or a link to one inside the project, and keep it under ${BOUND >> 20} MiB`;
   if (stoodAtBase(rf)) { console.log(`note ${logged(said)} (the pull request's base held it as it stands, so it fails nothing: ${mend})`); continue; }
-  console.error(`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
+  console.error(ownMend`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
 }
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = new Set(tracked.flatMap(f => f.split('/').slice(0, -1).map((_, i, p) => p.slice(0, i + 1).join('/') + '/')));
@@ -132,7 +133,7 @@ function parse(file) {
   const lines = text(file).split(/\r\n?|\n/u); // (lines end as the lexer ends them, a Windows checkout's too)
   let md;
   // (a file nested deeper than the lexer can follow, thousands of quotes or lists, fails, saying so, never in silence)
-  try { md = readMarkdown(text(file)); } catch (e) { console.error(`FAIL: ${logged(`${file} could not be read as Markdown (${e.message})`)}. Mend: nest its quotes and lists less deep`); process.exit(1); }
+  try { md = readMarkdown(text(file)); } catch (e) { console.error(ownMend`FAIL: ${logged(`${file} could not be read as Markdown (${e.message})`)}. Mend: nest its quotes and lists less deep`); process.exit(1); }
   const heads = md.heads.map(h => ({ level: h.level, i: h.i }));
   const anchors = [...md.heads.map(h => ({ title: plain(h.text), level: h.level, from: h.i })), ...md.bolds.map(b => ({ title: plain(b.text.replace(/[.:,]$/u, "")), level: 9, from: b.i }))]
     .sort((a, b) => a.from - b.from || a.level - b.level);
@@ -205,9 +206,9 @@ if (LYCHEE) {
   // (the pull request's base, whose tree links.mjs reads only where lychee finds a broken link)
   const base = CORE ? "" : baseCommit();
   tool = checkRules({ program: LYCHEE, rules: RULES, tracked: files, folders: dirs, text, base });
-  if (tool.unread) console.log(`${opener("warning")}${logged(`The pointer check could not run lychee on the rule files (${tool.unread}), so their links were read by the core's own reading alone. Mend: run this job again; if it fails again, file it as a fault`)}`);
+  if (tool.unread) console.log(`${opener("warning")}${logged(ownMend`The pointer check could not run lychee on the rule files (${tool.unread}), so their links were read by the core's own reading alone. Mend: run this job again; if it fails again, file it as a fault`)}`);
   else { for (const f of tool.read) byTool.add(f); count += tool.count; }
-} else if (!AT) console.log(opener("warning") + "The pointer check did not run lychee: it was not fetched here, which only the job's set-up step does (core/scripts/lychee.sh), so the rule files' links were read by the core's own reading alone, which reads no heading after \"#\". Mend: none in a session; the pull request's checks run it");
+} else if (!AT) console.log(opener("warning") + ownMend`The pointer check did not run lychee: it was not fetched here, which only the job's set-up step does (core/scripts/lychee.sh), so the rule files' links were read by the core's own reading alone, which reads no heading after \"#\". Mend: none in a session; the pull request's checks run it`);
 for (const rf of RULES) {
   const { lines } = parse(rf);
   // (a line that is an import and nothing else, "@<a path to a Markdown file>", leads to that file from the folder it
@@ -268,7 +269,7 @@ for (const rf of RULES) {
           p = p.replace(/^core(\/|$)/, '');
           if (!p) continue;
           // (no project's copy holds the core's reports: .gitattributes)
-          if (/^reports(\/|$)/.test(p)) { broken.push(`${where}: \`${f.file}\` is in no project's copy of the core. Mend: point to what a project's copy holds, or say it without the path`); continue; }
+          if (/^reports(\/|$)/.test(p)) { broken.push(ownMend`${where}: \`${f.file}\` is in no project's copy of the core. Mend: point to what a project's copy holds, or say it without the path`); continue; }
         }
         if (!files.has(p) && !dirs.has(p + '/')) {
           const same = !p.includes('/') ? tracked.filter(t => t.endsWith('/' + p)) : [];
@@ -328,11 +329,11 @@ const DESCRIBED = 1024 * 1024;
 const usable = f => { try { const st = fs.lstatSync(f); return st.isFile() && st.size <= DESCRIBED; } catch { return false; } };
 const names = brokenNames({ ...NAMES, read: f => (files.has(f) && usable(f) ? text(f) : null), tracked, blocksOf: f => (files.has(f) ? parse(f).blocks : []), usable });
 if (process.argv.includes("--write-names")) {
-  if (CORE) { console.error("FAIL: the core keeps no list of names: each that stands nowhere fails in its own run. Mend: run it without --write-names"); process.exit(1); }
+  if (CORE) { console.error(ownMend`FAIL: the core keeps no list of names: each that stands nowhere fails in its own run. Mend: run it without --write-names`); process.exit(1); }
   const st = f => fs.lstatSync(f, { throwIfNoEntry: false });
-  if ((st("checks") && !st("checks").isDirectory()) || (st(LIST) && !st(LIST).isFile())) { console.error(`FAIL: ${LIST} or its folder is a link or no regular file, so it is not written through. Mend: delete it, commit that, and run this again`); process.exit(1); }
+  if ((st("checks") && !st("checks").isDirectory()) || (st(LIST) && !st(LIST).isFile())) { console.error(ownMend`FAIL: ${LIST} or its folder is a link or no regular file, so it is not written through. Mend: delete it, commit that, and run this again`); process.exit(1); }
   const there = fs.existsSync(LIST), had = there ? listOf(text(LIST)) : null;
-  if (there && !had) { console.error(`FAIL: ${LIST} cannot be read as { "names": [{ "file", "name" }] }. Mend: delete it and run this again, which writes it anew`); process.exit(1); }
+  if (there && !had) { console.error(ownMend`FAIL: ${LIST} cannot be read as { "names": [{ "file", "name" }] }. Mend: delete it and run this again, which writes it anew`); process.exit(1); }
   const keep = [...new Map(names.found.filter(x => !had || had.has(nameKey(x))).map(x => [nameKey(x), { file: x.file, name: x.name }])).values()];
   fs.mkdirSync("checks", { recursive: true });
   fs.writeFileSync(LIST, `${JSON.stringify({ names: keep }, null, 2)}\n`);
@@ -352,7 +353,7 @@ if (!CORE && names.found.length) {
 const oldNames = [];
 for (const x of names.found) {
   const said = `${x.file}:${x.line}: \`${x.name}\` ${x.what}`;
-  if (CORE || (namesHeld && !namesHeld.has(nameKey(x)))) broken.push(`${said}. Mend: write the name of the file or script that holds it now, or take it out where that is gone; where a run writes the file, have git ignore it`);
+  if (CORE || (namesHeld && !namesHeld.has(nameKey(x)))) broken.push(ownMend`${said}. Mend: write the name of the file or script that holds it now, or take it out where that is gone; where a run writes the file, have git ignore it`);
   else oldNames.push(said);
 }
 if (names.unread) console.log(`note ${logged(names.unread)}, so no names in the descriptions were read`);
@@ -366,7 +367,7 @@ if (!CORE && broken.some(inTool)) {
   let held = null;
   if (sha) {
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--tools-at", sha], { encoding: "utf8", maxBuffer: 1 << 28 });
-    try { held = new Set(JSON.parse(r.stdout)); } catch { console.error(`FAIL: the pointers in the agent tools' files at ${logged(from)} could not be read. Mend: run node ${HOME}scripts/pointers.mjs where git can read every file of that commit`); process.exit(1); }
+    try { held = new Set(JSON.parse(r.stdout)); } catch { console.error(ownMend`FAIL: the pointers in the agent tools' files at ${logged(from)} could not be read. Mend: run node ${HOME}scripts/pointers.mjs where git can read every file of that commit`); process.exit(1); }
   }
   for (let k = broken.length - 1; k >= 0; k--) { const t = inTool(broken[k]); if (t && (!held || held.has(key(t)))) old.push(...broken.splice(k, 1)); }
 }
@@ -378,6 +379,6 @@ for (const u of new Set(unread)) console.log(`note ${logged(u)}`);
 for (const u of new Set(notFound)) console.log(`note ${logged(u)} (read, and not found: listed, not failed, in a project)`);
 for (const x of new Set(old.reverse())) console.log(`note ${logged(`a broken pointer in an agent tool's file: ${x}`)} (${process.env.POINTERS_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing: point it at what holds what it means, or take it out)`);
 if (quotes.length) console.log(logged(`note ${new Set(quotes).size} quotes are no section of any file the rule files name, so read as quotes: ${[...new Set(quotes)].map(q => `"${q}"`).join(', ')}`));
-for (const x of new Set(broken)) console.error(`FAIL: ${logged(`a broken pointer: ${x}`)}${x.includes(". Mend: ") ? "" : ". Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone"}`);
+for (const x of new Set(broken)) console.error(`FAIL: ${logged(`a broken pointer: ${x}`)}${x.includes(". Mend: ") ? "" : ownMend`. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`}`);
 if (broken.length) process.exit(1);
 console.log(`ok   ${count} pointers in the rule files and ${names.count} names in the descriptions lead somewhere (${unread.length} in forms it cannot read${notFound.length ? `, ${notFound.length} read and not found` : ""}${old.length ? `, ${new Set(old).size} old in an agent tool's file` : ""}, listed above)`);

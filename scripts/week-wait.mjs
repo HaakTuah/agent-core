@@ -22,6 +22,7 @@ import { guard } from "./mend.mjs";
 import { MIB, coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -108,7 +109,7 @@ export const tooYoung = async (packages, base, ask, now) => {
 };
 
 // (the failure, on one line with its mend)
-export const failure = young => `FAIL each package the change brings or updates in the lock file is a week old or more by the registry's date (floor rule 7): ${young.join("; ")}. Mend: wait until the version is a week old and run the job again, or take the version before it, its lock entry written by npm's own install; where the registry did not answer, run the job again`;
+export const failure = young => own`FAIL each package the change brings or updates in the lock file is a week old or more by the registry's date (floor rule 7): ${young.join("; ")}. Mend: wait until the version is a week old and run the job again, or take the version before it, its lock entry written by npm's own install; where the registry did not answer, run the job again`;
 
 if (guard(import.meta.url)) {
   const json = f => parseBounded(coreText(f, { bound: 64 * MIB })); // (a lock file can pass a mebibyte)
@@ -117,7 +118,7 @@ if (guard(import.meta.url)) {
   // first's: #719; none named here, so a lock file added later is read as it is: floor rule 7)
   const locks = (trackedIn(root) ?? []).filter(f => LOCKFILE.test(f));
   if (!locks.length) {
-    console.log("FAIL the core's lock files could not be listed, or git tracks none of npm's at its root, so the week's wait read none (floor rule 7). Mend: run the check in the core's git checkout, whose installs' lock files git tracks, as the tests workflow does");
+    console.log(own`FAIL the core's lock files could not be listed, or git tracks none of npm's at its root, so the week's wait read none (floor rule 7). Mend: run the check in the core's git checkout, whose installs' lock files git tracks, as the tests workflow does`);
     process.exit(1);
   }
   const base = Object.create(null);

@@ -29,6 +29,7 @@ import { didNotRun, installed, notInstalled, unreached } from "./packages.mjs";
 import { parseYaml, yamlMark } from "./parse-yaml.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const AGENTS = "AGENTS.md";
@@ -175,8 +176,8 @@ const loadsBy = (text, key, loads, mend) => {
   // (where the YAML package is not installed, said as it stands, and weighed apart: verdict)
   if (unread) return `${NOT_READ}${unread}`;
   // (what makes a reading unsure is the front matter's form, so its mend writes it plainly, the key's own mend with it)
-  if (unsure) return `${UNSURE}${unsure}. Mend: ${own ?? `${line ? keyLine(key) : PLAIN}, and ${mend}`}`;
-  return loads(value) ? null : `its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
+  if (unsure) return ownMend`${UNSURE}${unsure}. Mend: ${own ?? `${line ? keyLine(key) : PLAIN}, and ${mend}`}`;
+  return loads(value) ? null : ownMend`its front matter's ${key} is ${value === undefined ? "not set" : JSON.stringify(value)}. Mend: ${mend}`;
 };
 // A file's text without its fenced blocks and HTML comments, which pull in nothing.
 const live = text => String(text).replace(/<!--[\s\S]*?(?:-->|$)/gu, "").replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gmu, "");
@@ -276,7 +277,7 @@ export function verdict(head, base = null) {
     (old(l.file, "off") ? notes : fails).push(said);
   }
   for (const l of lacks) for (const p of l.missing) {
-    const said = `${l.file} (${l.tool}'s entry file) pulls in none of \`${p}\`, which ${AGENTS} names on an @ line, so a session of ${l.tool} would not read it at its start. Mend: add the line ${l.line(p)} to ${l.file}`;
+    const said = ownMend`${l.file} (${l.tool}'s entry file) pulls in none of \`${p}\`, which ${AGENTS} names on an @ line, so a session of ${l.tool} would not read it at its start. Mend: add the line ${l.line(p)} to ${l.file}`;
     (old(l.file, p) ? notes : fails).push(said);
   }
   return { fails, notes, skipped };
@@ -298,13 +299,13 @@ if (guard(import.meta.url)) {
     // a backslash on Linux or macOS or one that leads nowhere; a link to a folder inside the project on the way is not)
     const why = p => throughSubmodule(p) || !asTheBaseReads(p) || leadsOut(".", p);
     const way = why(f) ? wayHere(f).filter(why).map(p => `\`${p}\``).join(", then ") : "";
-    const said = `${f} stands here but is not read${way ? `, reached through the link ${way}` : ""}: it is no regular file of the project's own of at most 1 MB, outside any submodule, reached by no link written from a root or climbing above the project's root, so what it pulls in cannot be checked. Mend: make ${f} a regular file of the project's own, of at most 1 MB, with no submodule and no such link on its way${way ? ` (here ${way})` : ""}`;
+    const said = ownMend`${f} stands here but is not read${way ? `, reached through the link ${way}` : ""}: it is no regular file of the project's own of at most 1 MB, outside any submodule, reached by no link written from a root or climbing above the project's root, so what it pulls in cannot be checked. Mend: make ${f} a regular file of the project's own, of at most 1 MB, with no submodule and no such link on its way${way ? ` (here ${way})` : ""}`;
     (core || (was && (was(f) !== null || !place.held(f))) ? read.fails : read.notes).push(said);
   }
   // (a tool's folder or file a submodule holds fails, where the base's submodules held none of it, as the pull request's
   // own doing, and is noted where they did)
   for (const f of toolsInSubmodule()) {
-    const said = `${f}, where an agent tool takes its instructions from, lies in a submodule, or holds one, here or through a link, so no check can read what the tool reads there. Mend: keep the tool's files in the project's own tree, with no submodule at ${f}, inside it or on its way`;
+    const said = ownMend`${f}, where an agent tool takes its instructions from, lies in a submodule, or holds one, here or through a link, so no check can read what the tool reads there. Mend: keep the tool's files in the project's own tree, with no submodule at ${f}, inside it or on its way`;
     (core || (place && !place.submodule(f)) ? read.fails : read.notes).push(said);
   }
   // (in a project with no base to read against, nothing is new: each is a note)

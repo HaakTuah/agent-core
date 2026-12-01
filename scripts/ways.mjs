@@ -8,6 +8,7 @@
 //
 //   import { readWays, waysOf } from "./ways.mjs";
 import { coreText } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 export const MODULE = "tasks/ways.md";
 export const LABELS = ["*Task:*", "*State:*", "*Review:*", "*Installs:*", "*Floor:*"];
@@ -28,7 +29,7 @@ export function readWays(text) {
     if (!part) return;
     const order = part.items.map(i => i.label);
     if (LABELS.some(l => !order.includes(l)) || order.some((l, i) => l !== LABELS[i])) {
-      problems.push(`${MODULE}: the part \`${part.name}\` holds ${order.length ? order.join(", ") : "none of its labels"}, where each part holds ${LABELS.join(", ")}, once each and in that order. Mend: give the part an item for each label, in that order, each opening "- " and the label`);
+      problems.push(own`${MODULE}: the part \`${part.name}\` holds ${order.length ? order.join(", ") : "none of its labels"}, where each part holds ${LABELS.join(", ")}, once each and in that order. Mend: give the part an item for each label, in that order, each opening "- " and the label`);
     }
     const line = part.items.find(i => i.label === INSTALLS);
     const { installs, problem } = line ? installed(part.name, line.text) : { installs: [] };
@@ -41,8 +42,8 @@ export function readWays(text) {
       close();
       item = null;
       const name = NAMED.exec(h[1])?.[1];
-      if (!name) { part = null; problems.push(`${MODULE}: the heading "${h[1].slice(0, 120)}" names no way. Mend: end it with ": " and the way's name in backticks, lower-case letters, digits and hyphens, as "## The cloud: \`cloud\`"`); continue; }
-      if (ways.some(w => w.name === name)) problems.push(`${MODULE}: the way \`${name}\` has two parts. Mend: keep one part for it, or give the other way a name of its own`);
+      if (!name) { part = null; problems.push(own`${MODULE}: the heading "${h[1].slice(0, 120)}" names no way. Mend: end it with ": " and the way's name in backticks, lower-case letters, digits and hyphens, as "## The cloud: \`cloud\`"`); continue; }
+      if (ways.some(w => w.name === name)) problems.push(own`${MODULE}: the way \`${name}\` has two parts. Mend: keep one part for it, or give the other way a name of its own`);
       part = { name, items: [] };
       continue;
     }
@@ -64,13 +65,13 @@ function installed(name, rest) {
   if (/^not yet(?:: #\d+)?\b/u.test(rest)) return { installs: null };
   const keys = [...rest.matchAll(/`([^`\n]+)`/gu)].map(m => m[1]);
   if (keys.length && keys.every(k => TOOL.test(k))) return { installs: keys };
-  return { installs: [], problem: `${MODULE}: the part \`${name}\`'s line ${INSTALLS} is in no form read here. Mend: write "none", "not yet: #<the issue that reads it>", or each hook or setting the way writes into an agent tool's folder in backticks, as the agent-tools check names it, such as \`hook Stop: <its command>\`` };
+  return { installs: [], problem: own`${MODULE}: the part \`${name}\`'s line ${INSTALLS} is in no form read here. Mend: write "none", "not yet: #<the issue that reads it>", or each hook or setting the way writes into an agent tool's folder in backticks, as the agent-tools check names it, such as \`hook Stop: <its command>\`` };
 }
 
 // The ways as the module beside this script's folder holds them (a project's copy's, in a project), or none, with a
 // problem, where it cannot be read.
 export function waysOf(read = () => coreText(MODULE)) {
   let text;
-  try { text = read(); } catch (e) { return { ways: [], problems: [`${MODULE} cannot be read (${String(e.message).split("\n")[0]}). Mend: put the core's ${MODULE} back as the core holds it`] }; }
+  try { text = read(); } catch (e) { return { ways: [], problems: [own`${MODULE} cannot be read (${String(e.message).split("\n")[0]}). Mend: put the core's ${MODULE} back as the core holds it`] }; }
   return readWays(text);
 }

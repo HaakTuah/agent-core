@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadsOut } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 
 export const MIB = 1 << 20;
 
@@ -58,7 +59,7 @@ export function inputText({ bound = 64 * MIB, from = 0 } = {}) {
   return text.toString("utf8");
 }
 
-const NOT_OWN = "is no regular file inside the folder it is read from, within its bound (a link that leads out of it, a device, a folder, a pipe, a file too large), so it is not read. Mend: put the file itself there, at most its bound in size";
+const NOT_OWN = own`is no regular file inside the folder it is read from, within its bound (a link that leads out of it, a device, a folder, a pipe, a file too large), so it is not read. Mend: put the file itself there, at most its bound in size`;
 
 // The read: { value } where it was read, else { value: null, code, why }.
 function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, head, tail, single = false } = {}) {
@@ -69,7 +70,7 @@ function attempt(file, { root = ".", bound = MIB, bytes = false, linked = true, 
   // cannot be looked at otherwise, a folder on its way not searchable, is not read, and says why)
   const failed = (() => { try { fs.lstatSync(at); return null; } catch (e) { return e.code ?? "an error"; } })();
   if (failed === "ENOENT" || failed === "ENOTDIR") return missing;
-  if (failed) return { value: null, code: "ENOTOWN", why: `cannot be looked at (${failed}), so it is not read. Mend: let this user read each folder on its way, and name it by a path the system takes` };
+  if (failed) return { value: null, code: "ENOTOWN", why: own`cannot be looked at (${failed}), so it is not read. Mend: let this user read each folder on its way, and name it by a path the system takes` };
   if (leadsOut(root, at)) return { value: null, code: "ENOTOWN", why: NOT_OWN };
   const value = regular(at, { root, linked, bound, head, tail, single });
   if (value === null) return { value: null, code: "ENOTOWN", why: NOT_OWN };

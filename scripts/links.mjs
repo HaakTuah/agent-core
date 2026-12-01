@@ -16,6 +16,7 @@ import { readAt } from "./rule-files.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const TIMEOUT = 120000; // (ms lychee may take on the rule files: the core's take well under one second)
@@ -155,12 +156,12 @@ export function checkRules({ program, rules, tracked, folders, text, base }) {
     if (r && !r.unread) return { read, count: head.count, ...compared(head.found, r.found) };
     // (a base whose links could not be read decides nothing: each finding is noted, so that nothing locks a project)
     const notes = compared(head.found, null).notes.map(n => n.replace("with no base to read against", "the base unread"));
-    return { read, count: head.count, fails: [], notes: [`the rule files' links at the pull request's base could not be read${r?.unread ? ` by lychee (${r.unread})` : ""}, so each broken link below is only noted. Mend: run this job again; if it says so again, file it as a fault`, ...notes] };
+    return { read, count: head.count, fails: [], notes: [own`the rule files' links at the pull request's base could not be read${r?.unread ? ` by lychee (${r.unread})` : ""}, so each broken link below is only noted. Mend: run this job again; if it says so again, file it as a fault`, ...notes] };
   } finally { if (was) fs.rmSync(was.dir, { recursive: true, force: true }); }
 }
 
 // A finding's words, the file, the line and the link, then the mend.
-export const words = f => `${f.file}:${f.line}: the link to ${f.to} ${f.said}${f.kind === "heading" ? ". Mend: point it at a heading that is there (its anchor as GitHub makes it), or take the \"#\" part out" : f.kind === "outside" ? ". Mend: point it at a file of the project's, or write the address on the web it means" : ". Mend: point it at the file or folder that holds what it means, or take it out where that is gone"}`;
+export const words = f => `${f.file}:${f.line}: the link to ${f.to} ${f.said}${f.kind === "heading" ? own`. Mend: point it at a heading that is there (its anchor as GitHub makes it), or take the \"#\" part out` : f.kind === "outside" ? own`. Mend: point it at a file of the project's, or write the address on the web it means` : own`. Mend: point it at the file or folder that holds what it means, or take it out where that is gone`}`;
 
 // The head's findings against the base's, as { fails, notes }: of each kind (the file, what it leads to and why, its
 // line aside, so that a link moved is no new finding; for a link out of the project, the file alone, since the base's

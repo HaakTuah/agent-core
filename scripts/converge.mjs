@@ -52,6 +52,7 @@ import { started } from "./started.mjs";
 import { requiredOf } from "./schemas.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,13 +64,13 @@ const COPY = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*\/$/u;
 // first; none, an empty list.
 export function unformed(p, { o, pin, unread }) {
   const bad = unread ? [unread] : [];
-  if (!LOGIN.test(o.owner)) bad.push(`the owner's account in core-manifest.md is no GitHub login. Mend: write the row *owner's account* with one login, letters, digits and hyphens`);
-  if (!named(o.name)) bad.push(`the project's name, AGENTS.md's first heading, is not ${NAME}. Mend: write the name so in that heading`);
+  if (!LOGIN.test(o.owner)) bad.push(own`the owner's account in core-manifest.md is no GitHub login. Mend: write the row *owner's account* with one login, letters, digits and hyphens`);
+  if (!named(o.name)) bad.push(own`the project's name, AGENTS.md's first heading, is not ${NAME}. Mend: write the name so in that heading`);
   for (const [key, what] of [["packages", "the lock file of npm"], ["nuget", "NuGet's solution"]]) {
-    if (o[key] !== undefined && !FOLDER.test(o[key])) bad.push(`the folder of ${what}, as the project's calls and files name it, is not a folder inside the project in plain letters, digits, ".", "_" and "-". Mend: move it to such a folder, or name it so in the call`);
+    if (o[key] !== undefined && !FOLDER.test(o[key])) bad.push(own`the folder of ${what}, as the project's calls and files name it, is not a folder inside the project in plain letters, digits, ".", "_" and "-". Mend: move it to such a folder, or name it so in the call`);
   }
-  if (!/^[0-9a-f]{40}$/u.test(pin)) bad.push(`core-manifest.md's "Core:" line has no full commit SHA. Mend: write the line as the sync writes it`);
-  if (!COPY.test(copyAt(p))) bad.push(`the copy's path in core-manifest.md's "Core:" line is not a folder in plain letters, digits, ".", "_" and "-". Mend: name it so`);
+  if (!/^[0-9a-f]{40}$/u.test(pin)) bad.push(own`core-manifest.md's "Core:" line has no full commit SHA. Mend: write the line as the sync writes it`);
+  if (!COPY.test(copyAt(p))) bad.push(own`the copy's path in core-manifest.md's "Core:" line is not a folder in plain letters, digits, ".", "_" and "-". Mend: name it so`);
   return bad;
 }
 
@@ -179,10 +180,11 @@ function run(argv) {
   // (checks.mjs runs it as a check of the copies part, with the base in CONVERGE_BASE and no argument)
   if (argv.includes("--check") || process.env.CONVERGE_BASE !== undefined) return check(p, argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : process.env.CONVERGE_BASE);
   const k = kind(p), bad = unformed(p, k);
-  if (bad.length) { for (const b of bad) console.error(`FAIL ${b}; the process wrote nothing.`); process.exitCode = 1; return; }
+  // (the check's own mend ends each line, so the printer gives it as its field: own-mend.mjs)
+  if (bad.length) { for (const b of bad) console.error(`FAIL the process wrote nothing, since ${b}`); process.exitCode = 1; return; }
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
-  if (out.length) { for (const to of out) console.error(`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
+  if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
   const { write, remove, left } = plan(p, kit, before, { first: argv.includes("--first") });
   const writing = argv.includes("--write");
   if (writing) applied(root, write, remove);
@@ -214,7 +216,7 @@ function check(p, base) {
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
   for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
-  for (const to of wrong) console.log(`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`);
+  for (const to of wrong) console.log(own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`);
   if (wrong.length) process.exitCode = 1;
   else console.log("the core's files and parts the pull request changed are as the core writes them");
 }
@@ -238,7 +240,7 @@ function atBase(p, base, to) {
 
 if (started(import.meta.url)) {
   try { run(process.argv.slice(2)); } catch (e) {
-    console.error(`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`);
+    console.error(own`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`);
     process.exitCode = 1;
   }
 }

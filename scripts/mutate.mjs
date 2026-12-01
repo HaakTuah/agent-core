@@ -33,6 +33,7 @@ import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const LONGEST = 60; // seconds: a test slower as it stands (a whole upgrade) is no test a fault is run against
@@ -46,7 +47,7 @@ const NAMES = { "&&": "LogicalOperator", "||": "LogicalOperator", "+": "Arithmet
 const VALUE = new Set(["str", "num", "regex"]);
 
 export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+export const refuse = (what, mend) => { throw new Refused(ownMend`${what}. Mend: ${mend}`); };
 
 // The line and column (both from 1) of an offset in a text.
 function placeOf(src, at) {

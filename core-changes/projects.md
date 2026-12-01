@@ -141,13 +141,20 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   a workflow's own step that fails a pull request, fails with a line that says what is wrong and where, then "Mend:"
   and what a session does about it, in words it acts on with no rule file open (the form: `scripts/mend.mjs`). Where
   the mend is a step only the owner can take (a yes floor rule 14 names), it says so, and the session's part is the
-  issue it files for it. Whoever writes or changes a check writes each failure so, and its test runs it where it fails
-  and reads the mend. It does not mean that a project's own checks are asked anything, nor a test's own assertions,
-  which are no check. Reason: a session that met a failing check had to find the rule behind it before it could act,
-  and on 14 November one stopped at a draft for want of a rule that said what came next. Held by
+  issue it files for it. Under the printer the mend reaches a session as a field of its own (#1825): the check
+  writes each literal that says one with the tag `own`, which records it from the check's own words, each value put
+  in among them quoted as data, and the printer gives it apart from the line (`scripts/own-mend.mjs`); there a session acts on that field alone, never on the words
+  a line shows, and a failure that gives none gives no mend, its words found in the check's script. Where no printer
+  runs (a run by hand, the start hook's lines), the mend is read from the line's words, as `scripts/mend.mjs` says.
+  Whoever writes or changes a check writes each failure so, and its test runs it where it fails and reads the mend. It
+  does not mean that a project's own checks are asked anything, nor a test's own assertions, which are no check.
+  Reason: a session that met a failing check had to find the rule behind it before it could act, and on 14 November
+  one stopped at a draft for want of a rule that said what came next; and a mend read back from the words a line shows
+  could be one a project's text planted there, which four stricter readings of the shown words did not end (#1825). Held by
   `tests/mend-test.mjs`, in `.github/workflows/tests.yml`: each script a workflow names, and each workflow with a
   step that fails by itself, is a check with its test, or is listed with why it fails no pull request, and each
-  check's test reads its failures with `mended()`.
+  check's test reads its failures with `mended()`; that the field is the check's own whatever a line shows, by
+  `tests/own-mend-test.mjs`.
 - **A check that read nothing says so** (#459, point 2). By default a check of the core's that reads a project's code
   passes where it finds nothing wrong. The one condition that changes it: it found no file there it could read, the
   shape check where its config is missing, its "code" and "tests" name no file of a language its readers know, or the

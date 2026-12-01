@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
+import { own } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { HERE, UNITS, whenOf } from "./reading.mjs";
 
@@ -55,7 +56,7 @@ export function onNeed(list, read, out = new Set(), fail = msg => { throw new Er
     const text = read(file), when = whenOf(text);
     if (!when || when.start || when.core) return [];
     const name = nameOf(file);
-    if (!named(name)) fail(`the core's module ${file} gives the skill name ${name}, which the shared skill format does not take (lowercase letters and digits joined by single hyphens, at most 64). Mend: rename the module so`);
+    if (!named(name)) fail(own`the core's module ${file} gives the skill name ${name}, which the shared skill format does not take (lowercase letters and digits joined by single hyphens, at most 64). Mend: rename the module so`);
     return [{ file, name, description: describedBy(text) }];
   });
 }
