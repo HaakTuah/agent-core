@@ -930,7 +930,7 @@ function faultsOf(root, command, lines, terms) {
   const copiesOnce = file => copies.get(file) ?? copies.set(file, copiesFor(root, file)).get(file);
   for (const l of lines) {
     const kind = found(l.text, heldLine(l.file, l.text, core, holderFile(l.file, core) && HELD.test(l.text.trim()) ? copiesOnce(l.file) : [""]) ? [] : terms);
-    if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
+    if (kind) faults.push(`${pathShown(l.file, terms)}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }
   return faults;
@@ -1016,10 +1016,18 @@ function madeFaults(root, sha, terms, core) {
   const copies = new Map(), held = file => copies.get(file) ?? copies.set(file, [blobAt(root, sha, file)]).get(file);
   for (const l of diffLines(rest.join("\0"), Math.max(1, parents.trim().split(/\s+/u).filter(Boolean).length))) {
     const kind = found(l.text, heldLine(l.file, l.text, core, holderFile(l.file, core) && HELD.test(l.text.trim()) ? held(l.file) : [""]) ? [] : terms);
-    if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
+    if (kind) faults.push(`${pathShown(l.file, terms)}:${l.line} holds ${kind}`);
     if (faults.length >= 10) break;
   }
   return faults;
+}
+// A path as a fault names it: none that holds a term, and in any other each control or format character (a newline, an
+// escape, a mark of direction) written as its code, 200 characters at most, so a path in a commit someone else made
+// shows a session no text of its own (#1861).
+function pathShown(file, terms) {
+  if (found(String(file), terms)) return "a file whose path holds one too, not named here,";
+  const shown = String(file).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, c => `\\u{${c.codePointAt(0).toString(16)}}`);
+  return shown.length > 200 ? `${shown.slice(0, 200)}…` : shown;
 }
 const blobAt = (root, sha, file) => { const r = git(root, ["show", `${sha}:${file}`], 4 * 1024 * 1024); return r.status === 0 ? r.stdout : null; };
 
