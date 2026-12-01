@@ -6,7 +6,8 @@
 // message, author or committer (name or address), in a private repository too, its failure saying how to mend it, and
 // in the title, description or branch name; a file of text a .gitattributes marks binary, main's own too; a term listed
 // with blanks or a Windows line end around it; a commit dated before the rule too, since a date is whatever its maker
-// writes; each failure saying how the session takes the term out; a term in a link like a Claude Code session's but of
+// writes; each failure saying how the session takes the term out, a file's term said only as far as the pull request
+// wrote it (a line it adds to a file main holds by its number, else the file alone, or the folder it adds whole); a term in a link like a Claude Code session's but of
 // another shape or host, inside another address, or beside one (#261); a term in LICENSE or NOTICE out of their shape,
 // in the name line of a NOTICE, in such a file elsewhere or under another name, or in a commit that edits one (#257).
 // What passes: none of these; a term only in a file whose content is binary (not read); one only inside a Claude Code
@@ -257,11 +258,22 @@ fails("a term right after a session link's id", pull([[{ "b.md": "x\n" }, {}, si
 fails("a term right after a session link's id and a letter outside plain ASCII", pull([[{ "b.md": `${link(term)}\u00e9\n` }]]));
 // a hit left out beside one kept: only the second file is named, and a name is never printed as a command
 const kept = check(pull([[{ "b.md": `${link(term)}\n`, "c.md": `x ${term}\n` }]]));
-ok(!kept.passed && /^c\.md:1$/m.test(kept.out) && !/^b\.md:/m.test(kept.out), "a file whose term is only in a session link's id is left out, one beside it still named", kept.out);
+ok(!kept.passed && /^c\.md$/m.test(kept.out) && !/^b\.md/m.test(kept.out), "a file whose term is only in a session link's id is left out, one beside it still named", kept.out);
+// where a term was found in a file, said only as far as the pull request wrote it: a line it adds to a file main holds
+// by its number, a line main held before by the file alone, a file it adds whole by its name alone, and files under a
+// folder it adds whole by that folder alone, with no count (the names printed between GitHub's marks, in order)
+const listed = out => /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(out)?.[2].split("\n").filter(Boolean) ?? [];
+const shown = (what, repo, want) => { const r = check(repo); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
+shown("a line the pull request adds to a file main holds is named by its number", pull([[{ "a.md": `one\n${term}\nthree\n` }]]), ["a.md:2"]);
+shown("a line main held before, in a file the pull request does not touch, is named by its file alone", pull([[{ "b.md": "x\n" }]], [[{ "a.md": `one\n${term}\nthree\n` }, {}, "on main"]]), ["a.md"]);
+shown("in a file main holds, a line the pull request adds is named by its number and one held before by the file alone", pull([[dir => { git(dir, ["merge", "-q", "--no-edit", "main"]); fs.writeFileSync(path.join(dir, "h.md"), `${term}\nx\n${other}\n`); git(dir, ["add", "h.md"]); git(dir, ["commit", "-q", "-m", "more"]); }]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md", "h.md:3"]);
+shown("a file the pull request adds whole in a folder main holds is named alone, by no line", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);
+shown("files under a folder the pull request adds whole are named by that folder alone, once", pull([[{ "pkg/lib/x.d.ts": `a ${term}\nb ${term}\n`, "pkg/types/node/y.d.ts": `${other}\n`, "pkg/z.js": `${wide}\n` }]]), ["pkg/"]);
+fails("a term in a file under a folder the pull request adds whole, the folder's name holding a term too", pull([[{ [`lib-${term}/x.md`]: `x ${other}\n` }]]));
 if (process.platform !== "win32") {
   const odd = check(pull([[{ "::notice::odd\nname.md": `x ${term}\n` }]]));
   const [, token, inside] = /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(odd.out) ?? [];
-  ok(!odd.passed && token && inside === "::notice::odd?name.md:1\n", "a file's name made like a command is printed only where GitHub reads no command", odd.out);
+  ok(!odd.passed && token && inside === "::notice::odd?name.md\n", "a file's name made like a command is printed only where GitHub reads no command", odd.out);
 }
 // (under a UTF-8 locale, as GitHub's runners have, where grep would take such a line for binary)
 fails("a term in a line added in Latin-1, taken out again", pull([[{ "b.md": Buffer.from(`caf\u00e9 ${term}\n`, "latin1") }], [{ "b.md": "x\n" }]]), { locale: "C.UTF-8" });
@@ -351,7 +363,7 @@ const allowAll = "[allowlist]\nregexes = ['''.*''']\n";
 // (the term in a file whose name comes before theirs, so that its line is among the first the scanner is given, and
 // that file named, whatever the commit's own lines say)
 const beside = check(pull([[{ ".betterleaksignore": `${ignored}\n`, ".gitleaksignore": `${ignored}\n`, ".gitleaks.toml": allowAll, ".betterleaks.toml": allowAll, "+notes.md": `x ${term}\n` }]]));
-ok(!beside.passed && /^\+notes\.md:1$/m.test(beside.out) && !beside.out.includes(term), "a term in a file beside the pull request's own ignore and config files for the scanner fails, the file named", beside.out);
+ok(!beside.passed && /^\+notes\.md$/m.test(beside.out) && !beside.out.includes(term), "a term in a file beside the pull request's own ignore and config files for the scanner fails, the file named", beside.out);
 passes("a term only in base64, which the check does not decode", pull([[{ "b.md": `${Buffer.from(`a line with ${term} in it`).toString("base64")}\n` }]]));
 const oddTerm = ["a.", "\\E", '"c'].join("");
 fails("a term holding a dot, a backslash and E and a quote, written as listed", pull([[{ "b.md": `x ${oddTerm.toUpperCase()} y\n` }]]), { terms: `${oddTerm}\n` });
@@ -364,16 +376,16 @@ passes("a term holding a dot, where only a pattern's dot would match it", pull([
 fails("a term beside a file whose name puts DICOM's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(127)}DICM`]: "x\n", "b.md": `x ${term}\n` }]]));
 fails("a term beside a file whose name puts tar's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(200)}/${"!".repeat(55)}ustar`]: "x\n", "b.md": `x ${term}\n` }]]));
 // (every line the term alone, so that a chunk cut anywhere inside a line would lose that line)
-const lines40k = 40000, dense = check(pull([[{ "long.txt": `${term}\n`.repeat(lines40k) }]]));
-const namedLines = new Set([...dense.out.matchAll(/^long\.txt:(\d+)$/gmu)].map(m => Number(m[1])));
+const lines40k = 40000, dense = check(pull([[{ "a.md": `${term}\n`.repeat(lines40k) }]]));
+const namedLines = new Set([...dense.out.matchAll(/^a\.md:(\d+)$/gmu)].map(m => Number(m[1])));
 ok(!dense.passed && namedLines.size === lines40k, "a term on every line of a run of 40,000 with no blank line is named on every line", `${namedLines.size} of ${lines40k} named`);
 // (the longest term's bytes, by which the pieces of a long line overlap: a term starting on each side of the end of
 // the first and the second piece of 20,000 bytes)
 const step = 20000 - Math.max(...[term, other, wide].map(t => Buffer.byteLength(t)));
 const starts = [20000 - term.length + 1, 20000 - 2, 20000, step + 20000 - term.length + 1, step + 20000 - 2, step + 20000];
 const longLines = starts.map(st => `${"z".repeat(st - 1)}${term}${"z".repeat(60000 - st - term.length + 1)}`);
-const widest = check(pull([[{ "wide.txt": `${longLines.join("\n")}\n` }]]));
-ok(!widest.passed && starts.every((_, i) => new RegExp(`^wide\\.txt:${i + 1}$`, "mu").test(widest.out)), "a term across each edge of the pieces a line of 60,000 characters is cut in is named on its line", widest.out.split("\n").filter(l => l.startsWith("wide.")).join(" "));
+const widest = check(pull([[{ "a.md": `${longLines.join("\n")}\n` }]]));
+ok(!widest.passed && starts.every((_, i) => new RegExp(`^a\\.md:${i + 1}$`, "mu").test(widest.out)), "a term across each edge of the pieces a line of 60,000 characters is cut in is named on its line", widest.out.split("\n").filter(l => l.startsWith("a.md")).join(" "));
 // Betterleaks at its pin: where it was not fetched (no pin for the machine's system, a release that cannot be
 // downloaded), the check fails, saying the mend, since it guards what may not leak (Codex's security finding on #656),
 // and a kept copy that differs from its sum never runs (a uname of the test's own stands in for another system)

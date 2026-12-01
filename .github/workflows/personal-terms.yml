@@ -16,8 +16,9 @@
 # (the owner's part)"). A file whose older name holds a term is deleted or renamed away freely; a commit that only edits
 # it fails, since the diff names it. It reads no file whose content is binary (a NUL byte, as git tells it:
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
-# never reads. It prints only where a term was found (file and line, a file whose name holds a term by its line alone,
-# or the commit), never the term. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
+# never reads. It prints only where a term was found, never the term: a file and line only where the pull request adds
+# that line to a file main holds, else the file alone, or the outermost folder the pull request adds whole (a file whose
+# name holds a term never by its name), or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
 # random id of a link to a Claude Code session (https://claude.ai/code/session_01 and 22 characters of base58, a whole link, a blank, the line's end or a
 # mark of punctuation after it), which a
@@ -405,16 +406,50 @@ jobs:
           hits=$(printf '%s\n' "$found_at" | awk -F'\t' 'NR == FNR { if ($1 != "") { s[++n] = $1; k[n] = $2; r[n] = $3 } next }
             $1 != "" { while (i < n && s[i + 1] <= $1) i++; if (i) print k[i] "\t" r[i] "\t" ($1 - s[i] + 1) }' "$parts" -)
           of() { printf '%s\n' "$hits" | awk -F'\t' -v k="$1" '$1 == k && !seen[$2]++ { printf " %s", $2 }'; }
-          # (a file whose name holds a term is named by its line alone, a line number of digits or none, and a name's
-          # control characters shown as "?")
+          # (where a term was found in a file, said only as far as the pull request wrote it, and never a count: a line it
+          # adds to a file the side it merges into holds, by the file and the line's number; a line held before it, by
+          # the file alone; a file it adds whole, by its name alone, or, under a folder it adds whole, by the outermost
+          # such folder alone; on a push, every file by its name alone; and where git cannot tell, the file by its name
+          # alone. A file whose name holds a term is named "(a file whose name holds a term)", a line number of digits
+          # or none, and a name's control characters shown as "?")
           hidden=" $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }' | tr '\n' ' ')"
-          files=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file"' | while IFS=$'\t' read -r kind i line; do
-            name=${names[i]}; case $hidden in *" $i "*) name='(a file whose name holds a term)' ;; esac
-            name=${name//[[:cntrl:]]/?}
-            case $line in '' | *[!0-9]*) line='?' ;; esac; printf '%s:%s\n' "$name" "$line"
-          done)
+          # (the numbers of the lines the pull request adds to a file, as git's diff of the side and the merge gives
+          # them, read with no attributes, one a line; none where git cannot tell)
+          adds() {
+            g diff --no-renames --unified=0 --text --no-ext-diff --no-textconv --no-color "$side" HEAD -- ":(top,literal)$1" 2> /dev/null \
+              | LC_ALL=C sed -n -E 's/^@@ -[0-9]+(,[0-9]+)? \+([0-9]+)(,([0-9]+))? @@.*$/\2 \4/p' \
+              | while read -r from count; do for ((k = 0; k < ${count:-1}; k++)); do echo "$((from + k))"; done; done
+          }
+          # (a file the pull request adds whole: the outermost of its folders the side does not hold, with its "/", or
+          # the file where the side holds its folder)
+          top() {
+            local p= rest=$1
+            while [[ $rest == */* ]]; do
+              p+=${rest%%/*}; rest=${rest#*/}
+              if ! git cat-file -e "$side:$p" 2> /dev/null; then printf '%s/' "$p"; return; fi
+              p+=/
+            done
+            printf '%s' "$1"
+          }
+          files=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file"' | {
+            declare -A mine=() said=(); last=
+            while IFS=$'\t' read -r kind i line; do
+              name=${names[i]}; case $line in '' | *[!0-9]*) line='?' ;; esac
+              if [ "$i" != "$last" ]; then
+                last=$i mine=() shown=$name; case $hidden in *" $i "*) shown='(a file whose name holds a term)' ;; esac
+                alone=$shown
+                if [ -n "$BASE" ]; then
+                  if git cat-file -e "$side:$name" 2> /dev/null; then while read -r k; do mine[$k]=1; done < <(adds "$name")
+                  elif [ "$shown" = "$name" ]; then alone=$(top "$name"); fi
+                fi
+              fi
+              if [ -n "${mine[$line]+x}" ]; then out="$shown:$line"; else out=$alone; fi
+              out=${out//[[:cntrl:]]/?}
+              if [ -z "${said[$out]+x}" ]; then said[$out]=1; printf '%s\n' "$out"; fi
+            done
+          })
           if [ -n "$files" ]; then
-            echo "FAIL A personal term is in these files (file:line, below), held before this pull request or added by it. Mend: in this pull request, edit each of those lines, and rename or delete a file whose name holds the term; the check reads the files as they would merge, what main already held included. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
+            echo "FAIL A personal term is in these files (below), held before this pull request or added by it: a line it adds to a file main holds as file:line; a file or folder it adds whole, and a file whose term it did not add, by the name alone. Mend: in this pull request, edit each of those lines, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing named alone, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. The check reads the files as they would merge, what main already held included. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
             # (the names between GitHub's own marks that stop its runner reading workflow commands, under a token of
             # this run's alone, so that no name is read as one)
             token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$token"
