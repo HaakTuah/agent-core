@@ -4,7 +4,7 @@
 // the modules by what holds them, and in a project its own rules (#662), those with none listed (holders.mjs, beside this file), whether the rules' pruning is
 // due (pruning.mjs, beside this file; #303), which rules each role cited in
 // the month before (cited.mjs, beside this file), what the look keeps open past a week, and the step that files a check
-// for each rule the reviews found twice and the step that adds the rounds of review the pull requests took (#477), both
+// for each rule the reviews found twice or finding a reviewer named a missing check (#1120) and the step that adds the rounds of review the pull requests took (#477), both
 // read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
 // release not done, and of the pull requests merged the month before, how many were the core's upkeep (core-cost.mjs,
@@ -157,7 +157,7 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
     "", "**The evidence page**",
     "- Not written by GitHub's job, whose token may not read what its scripts read. A session where gh answers for the owner's account, in a full clone, runs `node scripts/evidence.mjs --write` and commits `EVIDENCE.md` in a pull request of its own (#1114).");
   lines.push("", "**What the reviews found twice**",
-    `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice" that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/reviews.md\`, point 8, says.`,
+    `- Not read by GitHub's job. The session that takes this report runs \`node ${scripts}/review-record.mjs --since ${before(month)}-01\` and, for each rule it lists under "Found twice" and each finding of a pull request it lists under "Named a missing check" (#1120) that no open issue takes, files an issue as \`${scripts.replace(/scripts$/u, "tasks")}/reviews.md\`, point 8, says.`,
     "", "**The rounds of review**",
     `- Not read by GitHub's job. The same session adds, as a note, the last two lines that run printed under "Rounds of review": the median over the last 30 merged pull requests beside the last report's, and the five that took the most rounds.`,
     "", "**The merge line**",

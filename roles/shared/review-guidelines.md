@@ -14,6 +14,14 @@ project's own guidelines, its `SECURITY.md` and the floor.
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find
   twice is counted only so (`tasks/reviews.md`, point 8). Held by no check.
+- **A reviewer does four jobs** (#1120). By default every reviewer looks for: that the change does what its issue's
+  current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a way in, a design that will
+  cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
+  where the next check goes, a finding it knows a review made before, named a missing check (`next check`;
+  `tasks/reviews.md`, point 8). Each finding ends with a line `Job:` and the last of these it fits. Nothing changes
+  it. It does not mean a reviewer stands in for a check, nor that a check removes the need for review. Reason: as
+  rules move into checks, a reviewer's work is what checks cannot do. Held by `core/scripts/review-record.mjs`, which
+  counts findings by that line.
 - **Its stance is its brief's** (#397). By default a reviewer reviews against these guidelines. Where its brief says
   adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
   each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:
