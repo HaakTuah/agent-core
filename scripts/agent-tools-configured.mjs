@@ -23,7 +23,8 @@ import { own } from "./own-mend.mjs";
 // file's text or null; `skills()` the names of the folders under .claude/skills/ that hold a SKILL.md; `files(dir)` the
 // names in a folder of the project (here .kiro/hooks); `linked(path)` whether the project, or main, holds a path as a
 // link; `inLibrary(library, path)` what the commit that main pins of a library holds at a path of it: "file", "other"
-// (a link, a folder or a submodule's entry) or "unread" (its objects are not at hand), null where no library is pinned.
+// (a link, a folder or a submodule's entry), "unread" (its objects are not at hand) or { refused } (git's refusal to
+// start in its repository, with its reason and mend), null where no library is pinned.
 export function configured(read, skills, files = () => [], linked = () => false, markdown = () => [], inLibrary = () => null) {
   // (each tool's name, as the list writes it, and what it is: for a hook its tool, event, matcher and the whole hook,
   // its type, command, timeout and all, which is what the kit's hooks and the base's are compared by)

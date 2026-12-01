@@ -113,17 +113,22 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     fs.rmSync(path.join(away, ".git", "modules", "lib"), { recursive: true, force: true });
     const unread = run(away);
     ok(unread.status === 0 && unread.out.includes("not read:") && unread.out.includes("git submodule update --init lib"), "where the submodule's repository is not at hand, the file is said not read, never failed", unread.out);
+    // (git refusing to start in the submodule's repository, here for a setting outside the list in its own settings, is
+    // caught by its caller, which gives git's reason and mend in the note, never "not at hand", and prints no line of its own #1949)
+    const printedByRun = [], printedBy = console.error, quiet = dir => { try { console.error = (...said) => { printedByRun.push(said.join(" ")); }; return run(dir); } finally { console.error = printedBy; } };
+    const refusing = bare(bump(pinned(), linkedScript));
+    git(refusing, "config", "--file", path.join(".git", "modules", "lib", "config"), "filter.x.clean", "x");
+    const refusedRun = quiet(refusing), note = refusedRun.out.split("\n").find(l => l.includes("not read:")) ?? "";
+    ok(refusedRun.status === 0 && note.includes("filter.x.clean") && note.includes("Mend: remove each there") && !note.includes("git submodule update --init lib") && printedByRun.length === 0,
+      "where git refuses to start in the submodule's repository, the note gives its reason and mend, and no line of its own is printed", refusedRun.out + printedByRun.join("\n"));
     // (the library's folder itself a link in the branch's commit: the folder it leads to is the branch's to choose)
     const asLink = pinned();
     git(asLink, "checkout", "-q", "-B", "change"); git(asLink, "rm", "-q", "-f", "lib");
     change(asLink, { lib: link("../elsewhere") });
     git(asLink, "add", "-A", "-f"); git(asLink, "commit", "-q", "-m", "lib as a link"); git(asLink, "checkout", "-q", "main"); git(asLink, "merge", "-q", "--no-ff", "-m", "merge", "change");
     // (git, asked in the base's module repository for the library whose work tree is now a link to a folder that is not there, refuses;
-    // its caller catches that and answers "unread" itself, so the run prints no line of git's refusing among the failures #1949)
-    const printedByRun = [], printedBy = console.error;
-    console.error = (...said) => { printedByRun.push(said.join(" ")); };
-    let asLinkRun;
-    try { asLinkRun = run(asLink); } finally { console.error = printedBy; }
+    // its caller catches that, the link deciding, so the run prints no line of git's refusing among the failures #1949)
+    const asLinkRun = quiet(asLink);
     fails(asLinkRun, "a carried core whose library's folder is committed as a link fails", 'reads "core/scripts/work-saved.sh" from the library "lib", which this project commits as a link', 'commit "lib" as the submodule that carries the core');
     ok(printedByRun.length === 0, "and git's refusal in the library's module repository, which its caller catches, is not printed as a line of its own", printedByRun.join("\n"));
   }

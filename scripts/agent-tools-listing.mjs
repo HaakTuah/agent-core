@@ -55,15 +55,18 @@ export function shownNotBlob(root, rev, at, gitDir = null) {
 // What the commit that `rev` pins of the submodule `library` holds at `rest` there, read in the superproject's own
 // module repository (the one the hook's command names; never a folder of the working tree, which a branch commits): "file",
 // "other" (anything but a plain file: a link, a folder, a submodule's entry), "link" where `rev` holds the library's path
-// itself as a link, "unread" where that repository or the commit is not at hand, null where `rev` holds no submodule at
-// that path (the first path the hook reads is then main's own).
+// itself as a link, "unread" where that repository or the commit is not at hand, { refused } where git refuses to start
+// in that repository (git-entry.mjs's text, its reason and mend), null where `rev` holds no submodule at that path (the
+// first path the hook reads is then main's own).
 export function libraryHolds(root, rev, library, rest) {
   const l = listing(root, rev), commit = l.gitlinks.get(library);
   // (the library's own path committed as a link: the folder it stands in is the branch's to choose)
   if (l.linked.has(library)) return "link";
   if (commit === undefined) return null;
   const dir = once(`${root}\0${library}`, () => { try { return path.resolve(root, gitExec(["rev-parse", "--git-path", `modules/${library}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } });
-  if (dir === null || !once(`${dir}\0${commit}`, () => { try { gitExec(["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore", caught: true }); return true; } catch { return false; } })) return "unread";
+  if (dir === null) return "unread";
+  const held = once(`${dir}\0${commit}`, () => { try { gitExec(["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore", caught: true }); return true; } catch (e) { return e.refused ? { refused: e.message } : "unread"; } });
+  if (held !== true) return held;
   return shownNotBlob(root, commit, rest, dir) ? "other" : "file";
 }
 // (each library's module repository, and whether it holds a commit, git asked once a run for each hook that reads there)
