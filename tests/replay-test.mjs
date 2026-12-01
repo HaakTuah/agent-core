@@ -2,8 +2,9 @@
 // pick's filters, kinds and seeded choice; a record of any other shape not read, reaching neither git nor a folder; a
 // setup that refuses a folder inside a repository and leaves its copy no remote, origin/main at its base for the agents'
 // hooks and nothing after it; the reading's overlap and lines, each commit's packages installed before its check (one
-// that cannot be, the replay not read; no program of the rebuild's started for it), the work done twice where a check fails on a middle commit and passes on the last, the
-// reviews read and one not read said so, the merged pull request's reviews and checks through a stand-in host, the
+// that cannot be, or whose package folder, .npmrc or lock file install.mjs would refuse, the replay not read; no program
+// of the rebuild's started for it), the work done twice where a check fails on a middle commit and passes on the last, the
+// reviews read and one not read said so, the merged pull request's reviews and checks through a stand-in host (none read, not read), the
 // grouping by setup, tool and model, the pairs' verdicts, and the blind packet that holds the diffs alone, its letters
 // mapped only in the key, a key of another shape not read, nothing removed or written through a link out of the folder. On scratch repositories made here; gh is never called. Test data is made up.
 //
@@ -16,7 +17,7 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, originalOf, overlapOf, pairLines, print, readFolder, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -138,7 +139,7 @@ fs.mkdirSync(lockRepo);
 git(lockRepo, "init", "-q");
 git(lockRepo, "config", "user.email", "test@example.invalid");
 git(lockRepo, "config", "user.name", "Test");
-write(lockRepo, ".packages/package.json", JSON.stringify({ name: "made-up", version: "1.0.0", private: true }));
+write(lockRepo, ".packages/package.json", JSON.stringify({ name: "made-up", private: true }));
 write(lockRepo, ".packages/package-lock.json", JSON.stringify({ name: "made-up", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "made-up", version: "1.0.0" } } }));
 const lockedOk = commit(lockRepo, "a lock naming no package");
 write(lockRepo, ".packages/package-lock.json", "not a lock\n");
@@ -159,11 +160,34 @@ process.env.PATH = [".", "", pathWas].join(path.delimiter);
 let plantedRun;
 try { plantedRun = checkRun(lockRepo, withPlanted, "node -e 0")[0].conclusion; } finally { process.env.PATH = pathWas; }
 ok(plantedRun === "success" && !fs.existsSync(planted), "a program of the rebuild's named as the package manager is never started for its install, though the reader's PATH holds a . or an empty entry", plantedRun);
+// (what the install reads, held as install.mjs holds the core's: each made in a commit of its own, then undone)
+const LIST = JSON.stringify({ name: "made-up", private: true });
+const LOCK = JSON.stringify({ name: "made-up", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "made-up", version: "1.0.0" } } });
+const outside = path.join(tmp, "outside-packages"), valuable = path.join(outside, "node_modules", "keep", "valuable");
+write(outside, "package.json", LIST);
+write(outside, "package-lock.json", LOCK);
+write(outside, "node_modules/keep/valuable", "kept\n");
+const packageFolder = path.join(lockRepo, ".packages");
+const fresh = () => { fs.rmSync(packageFolder, { recursive: true, force: true }); write(lockRepo, ".packages/package.json", LIST); write(lockRepo, ".packages/package-lock.json", LOCK); };
+const runOf = (what, make) => { fresh(); make(); const sha = commit(lockRepo, what); fresh(); commit(lockRepo, `undo: ${what}`); let ran; return thrownBy(() => { ran = checkRun(lockRepo, sha, "node -e 0"); }) ?? ran; };
+const refusals = {
+  "a package folder that is a link out of the worktree": runOf("link", () => { fs.rmSync(packageFolder, { recursive: true }); fs.symlinkSync(outside, packageFolder, "dir"); }),
+  "an install folder in the commit": runOf("node_modules", () => write(lockRepo, ".packages/node_modules/x/index.js", "")),
+  "a shrinkwrap": runOf("shrinkwrap", () => write(lockRepo, ".packages/npm-shrinkwrap.json", LOCK)),
+  "an .npmrc line beside the core's two settings": runOf("npmrc", () => write(lockRepo, ".packages/.npmrc", "ignore-scripts=true\nregistry=https://registry.example.invalid/\n")),
+  "a source not of npm's registry": runOf("git spec", () => write(lockRepo, ".packages/package.json", JSON.stringify({ name: "made-up", private: true, dependencies: { x: "git+https://example.invalid/x.git" } }))),
+};
+const unrefused = Object.entries(refusals).filter(([, e]) => !(e instanceof Unprepared)).map(([what]) => what);
+ok(!unrefused.length && fs.existsSync(valuable), "an install is refused, npm never started, where the rebuild's package folder leads out, holds an install folder, a shrinkwrap, an .npmrc line beside the core's two settings or a source not of npm's registry, and nothing outside is emptied", JSON.stringify(unrefused));
+const coreSettings = runOf("the core's .npmrc", () => write(lockRepo, ".packages/.npmrc", "# the core's own\nignore-scripts=true\nmin-release-age=7\n"));
+ok(!(coreSettings instanceof Error) && coreSettings[0]?.conclusion === "success", "the core's own .npmrc and a lock of npm's registry alone are installed", String(coreSettings?.message ?? ""));
 ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
   "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
 ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
   && same(reviewsOf([]), { read: 0, blocking: null, other: null, score: null }),
   "a review that declares no count makes the count not read, and no review at all is not read");
+ok(same(originalOf([], [], "owner"), { blocking: null, other: null, score: null }) && same(originalOf([{ user: { login: "owner" }, body: "Some narrative review, in no posted form." }], [], "owner"), { blocking: null, other: null, score: null }),
+  "a merged pull request whose host holds no review of the five in a form read is not read, never none");
 
 // --- the blind packet ---
 const written = writeBlind(folder, "seed", source);

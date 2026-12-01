@@ -3,13 +3,18 @@
 // replay's own (its folder is that session's to write), but the one given to the reading, else the quick check the
 // AGENTS.md at the replay's base names in the core's clone; and it runs in a detached worktree with an environment of
 // the names in KEPT alone and a home and temporary folder of its own, so no sign-in, token, agent's socket or setting of
-// the reader's reaches it, its packages installed first from that commit's lock files. Its limit: the network is the machine's, so the reading runs where the project's code may run
+// the reader's reaches it, its packages installed first from that commit's lock files, where they pass what install.mjs holds the core's own
+// to (installFault). Its limit: the network is the machine's, so the reading runs where the project's code may run
 // (floor rule 18). Git and Node's own modules.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitExec } from "./git-entry.mjs";
+import { leadsOut, parseBounded } from "./guards.mjs";
+import { MIB, readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
+import { lockFaults, npmrcOthers } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -44,24 +49,48 @@ export const PACKAGES = [".packages", ".packages/parser"];
 /** The names an install is given beside a run's: how the machine reaches npm's registry. npm runs no package's code
  *  (--ignore-scripts), so they reach npm alone, never the rebuild's code. */
 export const REACH = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"];
+/** A lock file read, at most, as install.mjs reads the core's. */
+const LOCK_MAX = 64 * MIB;
 /** One install, at most. */
 export const INSTALL_LIMIT = 10 * 60 * 1000;
 
 /** Thrown where a commit's packages cannot be installed: the replay is not read, since its checks would fail for that. */
 export class Unprepared extends Error {}
 
-/** The packages of the worktree at `at`, installed from each lock file of PACKAGES it holds, with the home `home`. */
+/** What keeps the install of the package folder `folder` of the worktree at `at` from running, as install.mjs holds
+ *  the core's own installs, or null: the folder or its lock file leading out of the worktree through a link, an install
+ *  folder in the commit (a link, or files git tracks), which npm ci would empty, a shrinkwrap, which npm reads first,
+ *  an .npmrc line beside the core's two settings, which could send the install and the names REACH gives it elsewhere,
+ *  and a package list or lock file naming any source but npm's registry, which some npm fetches whatever its options. */
+export function installFault(at, folder) {
+  const dir = path.join(at, folder), file = f => path.join(dir, f);
+  if (leadsOut(at, file("package-lock.json")) || leadsOut(at, file("package.json"))) return `${folder} or its package list or lock file leads out of the worktree, through a link`;
+  if (fs.lstatSync(file("node_modules"), { throwIfNoEntry: false })) return `${folder}/node_modules is in the commit, which the install would empty`;
+  if (fs.lstatSync(file("npm-shrinkwrap.json"), { throwIfNoEntry: false })) return `${folder} holds a shrinkwrap, which npm would install from`;
+  try {
+    if (npmrcOthers(readOwn(file(".npmrc"), { root: dir })).length) return `${folder}/.npmrc holds a line beside the core's own two settings`;
+  } catch (e) { if (e.code !== "ENOENT") return `${folder}/.npmrc is no plain file of the folder's own`; }
+  try {
+    const faults = lockFaults(parseBounded(readOwn(file("package.json"), { root: dir })), parseBounded(readOwn(file("package-lock.json"), { root: dir, bound: LOCK_MAX })));
+    return faults.length ? `${folder}'s package list or lock file names more than npm's registry holds (${faults.length})` : null;
+  } catch { return `${folder}'s package list or lock file does not read`; }
+}
+
+/** The packages of the worktree at `at`, installed from each lock file of PACKAGES it holds, with the home `home`;
+ *  Unprepared, npm not started, where installFault finds one. */
 export function installIn(at, home, from = process.env) {
   const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
-  for (const folder of PACKAGES.filter(f => fs.existsSync(path.join(at, f, "package-lock.json")))) {
+  for (const folder of PACKAGES.filter(f => fs.lstatSync(path.join(at, f, "package-lock.json"), { throwIfNoEntry: false }))) {
+    const fault = installFault(at, folder);
+    if (fault) throw new Unprepared(own`the packages of a commit of the rebuild were not installed: ${fault}. Mend: leave that replay out of the trial, or read the commit by hand where its code may run; its rebuild changed what the install reads`);
     // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd;
     // started in the run's own home, never the rebuild's worktree, so a `.` or an empty entry of PATH, or the shell's
     // look in its own folder, finds no program the rebuild holds, and given the worktree's folder by --prefix, quoted for
     // the shell on Windows, whose paths hold no quote)
     const prefix = process.platform === "win32" ? `"${path.join(at, folder)}"` : path.join(at, folder);
-    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--prefix", prefix],
+    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--prefix", prefix],
       { cwd: home, stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
-    if (r.error || r.status !== 0) throw new Unprepared(`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
+    if (r.error || r.status !== 0) throw new Unprepared(own`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
   }
 }
 

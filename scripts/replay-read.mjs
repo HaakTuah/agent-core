@@ -23,7 +23,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { grid } from "./core-cost.mjs";
-import { blockingOf as pullBlocking, findingsOf, verdict } from "./builder-trial.mjs";
+import { blockingOf as pullBlocking, FIVE, findingsOf, verdict } from "./builder-trial.mjs";
 import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { leadsOut, parseBounded } from "./guards.mjs";
@@ -80,9 +80,11 @@ export function reviewsOf(files) {
 }
 
 /** What the merged pull request's reviews found on the host, from its issue comments and inline comments as GitHub's
- *  API gives them and the owner's account: { blocking, other, score }, each null where not read. */
+ *  API gives them and the owner's account: { blocking, other, score }, each null where not read, and the counts null
+ *  where no review of the five is found there, as reviewsOf reads none. */
 export function originalOf(issueComments, inline, owner) {
-  const reviews = perPull(issueComments, inline, owner), blocking = pullBlocking(reviews), all = findingsOf(reviews);
+  const reviews = perPull(issueComments, inline, owner), any = FIVE.some(key => reviews[key].got);
+  const blocking = any ? pullBlocking(reviews) : null, all = any ? findingsOf(reviews) : null;
   const scores = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && POSTED.includes(postedKind(c.body)))
     .map(c => scoreOf(c.body)).filter(s => s !== null);
   return { blocking, other: blocking === null || all === null ? null : all - blocking, score: mean(scores) };

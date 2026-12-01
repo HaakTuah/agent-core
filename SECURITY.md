@@ -270,7 +270,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
-     of the folder's starts for it; the blind packets are written through no link out of the folder; limits: 1 MB of a file, 30 minutes a run of the checks
+     of the folder's starts for it, and only where their folder leads nowhere out, holds no install or shrinkwrap, and
+     its .npmrc, package list and lock file pass what `scripts/install.mjs` holds the core's own to, else the replay
+     not read; the blind packets are written through no link out of the folder; limits: 1 MB of a file, 30 minutes a run of the checks
      and 10 an install of its packages (past them, the check failed, or the replay not read); hostile tests:
      `tests/replay-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
