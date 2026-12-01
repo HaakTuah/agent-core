@@ -1,7 +1,9 @@
 # Planning
 
 Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
-file*, changes their order, names a milestone or starts builders on them, as the orchestrator and the design session do.
+file*, changes their order, names a milestone or starts builders on them, as the orchestrator and the design session do;
+and by whoever builds a line in more than one pull request, or design-checks one of them (#1111, point 3): the kind
+`stepped`.
 
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
   document of a new project, or of a feature to be built across milestones, the session that writes the *progress
@@ -83,6 +85,15 @@ file*, changes their order, names a milestone or starts builders on them, as the
   not saying which kind of wait it is, the number of builders was guessed, and the guess was taken as a cap. Held by
   `scripts/queue.mjs`, its test reading both forms; that lines merge in order, by "Ready pull requests merge in a line"
   (`roles/shared/work-flow.md`, point 1) and its measure.
+- **Every merge leaves `main` releasable** (#1111, point 3). By default, in a project whose *releasable main* is
+  `yes`, whoever builds a line lands it on `main` whole in one pull request or in steps that each work by themselves
+  (the new way added, then used, then the old taken out), a step that cannot work alone waiting on its branch for the
+  next, so that any green commit of `main` can be released. Nothing changes it. The trigger is a line built in more
+  than one pull request: its builder says in each one's description which step it is, and the design check, whatever
+  the *design-checked PRs* hold, reads each step for it and blocks one that does not work by itself. It does not mean
+  a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
+  held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
+  Held by nothing yet: whether a step works by itself is the design check's reading.
 - **Finding out is a task of its own.** By default, where a task is the *hard work* and no one can name its approach
   before it starts (which of two ways will do, whether a tool can, a number not yet measured), whoever queues it queues
   first a trial, a task whose pull request carries its *report* (what was tried, measured and found), and the build
