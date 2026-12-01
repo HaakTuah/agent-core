@@ -242,14 +242,16 @@ const matches = (text) => [...new Map([OTHER_FETCHER, WINDOWS_FETCHER].flatMap((
 // but redirections after it before its command ends, on a line that runs on to none and none to it, with nothing piped
 // into it: what such a run prints is the tool's own text, and it fetches nothing. A line that runs on (after a "\\" or
 // PowerShell's "`", where curl and wget may be Invoke-WebRequest's aliases), input piped in, or any other word keeps it
-// a fetch (#1893).
+// a fetch (#1893). Only a match whose own program is curl or wget, at its start (a separator, then a quote or a path at
+// most), is one: an option word of another fetcher (git -c x=curl -V) never is.
 const PROBE = /^\s+(?:--help(?:\s+[a-z]+)?|-h(?:\s+[a-z]+)?|--version|-V)(?:\s+\d?>\s*(?:\/dev\/null|&\d))*\s*(?:$|[);|]|&&)/u;
+const PROBE_NAME = /^[\s;&|(`$'"/\\]?(?:\\?["'](?:[^"'\n]*[/\\])?|(?:[^\s"'`;&|()]*\/)?)(curl|wget)\\?["']?(?=\s)/u;
 function probe(text, m) {
-  const name = /(?:curl|wget)\\?["']?(?=\s)/iu.exec(m[0]);
+  const name = PROBE_NAME.exec(m[0]);
   if (!name) return false;
-  const at = m.index + name.index, line = runOn(text, at);
-  if (line.includes("\n") || /\|\s*\S*$/u.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))) return false;
-  return PROBE.test(text.slice(at + name[0].length).split("\n", 1)[0].replace(/\r$/u, ""));
+  const at = m.index + name[0].lastIndexOf(name[1]), end = m.index + name[0].length;
+  if (runOn(text, at).includes("\n") || /\|\s*\S*$/u.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))) return false;
+  return PROBE.test(text.slice(end).split("\n", 1)[0].replace(/\r$/u, ""));
 }
 // The line in text that holds the place i, with the lines that run on to it and those it runs on to (after a "\\" or
 // PowerShell's "`" at a line's end).
