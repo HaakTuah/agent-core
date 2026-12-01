@@ -122,9 +122,9 @@ fs.writeFileSync(path.join(stub, "curl"), "#!/bin/sh\necho >> \"$RUNNER_TEMP/cur
 // (what the index answers, by the path's first part as above, `wrong` the wheel that differs from its SHA-256, and `late`
 // as `once`, to a shell script started with bash's SECONDS at 60, as though its step's first minute had passed, which
 // then tries no more, and `slow` the page a byte a second, never idle as long as pip's --timeout, to a shell script
-// started with SECONDS at 270, its step's time all but spent (#1893); each run's requests for the package's page
-// counted, and the curl calls noted before its first)
-const pages = new Map(), curledFirst = new Map();
+// started with SECONDS at 270, its step's time all but spent, for a minute at most (#1893); each run's requests for the
+// package's page counted, the curl calls noted before its first, and the bytes the slow page sent before pip let it go)
+const pages = new Map(), curledFirst = new Map(), dripped = new Map();
 const pypi = http.createServer((req, res) => {
   const [, kind, id] = req.url.split("/"), at = `/${kind}/${id}`, page = req.url === `${at}/simple/zizmor/`;
   const n = (pages.get(at) ?? 0) + (page ? 1 : 0);
@@ -133,7 +133,7 @@ const pypi = http.createServer((req, res) => {
   if (kind === "never" || ((kind === "once" || kind === "late") && n === 1)) { res.writeHead(618); res.end(); return; }
   if (kind === "slow") {
     res.writeHead(200, { "content-type": "text/html" });
-    const drip = setInterval(() => res.write(" "), 1000), stop = () => { clearInterval(drip); res.end(); };
+    const drip = setInterval(() => { res.write(" "); dripped.set(at, (dripped.get(at) ?? 0) + 1); }, 1000), stop = () => { clearInterval(drip); res.end(); };
     res.on("close", stop); setTimeout(stop, 60_000); return;
   }
   // (the link is relative to the page, so nothing of the request is written into it)
@@ -164,12 +164,12 @@ const pip = (s, i, kind) => new Promise(resolve => {
   fs.mkdirSync(path.join(at, "scripts"), { recursive: true }); fs.mkdirSync(path.join(at, ".packages"));
   for (const file of s.files) fs.copyFileSync(path.join(root, "scripts", file), path.join(at, "scripts", file));
   fs.writeFileSync(path.join(at, ".packages", "requirements.txt"), `zizmor==1.0 \\\n    --hash=sha256:${wheelSum}\n`);
-  const [command, args] = s.run(at), started = Date.now();
+  const [command, args] = s.run(at);
   execFile(command, args, { cwd: at, env: { PATH: `${stub}${path.delimiter}${process.env.PATH}`, HOME: at, RUNNER_TEMP: at, ...(kind === "late" ? { SECONDS: "60" } : {}),
     ...(kind === "slow" ? { SECONDS: "270" } : {}),
     PIP_INDEX_URL: `http://127.0.0.1:${pypiPort}${url}/simple`, PIP_TRUSTED_HOST: "127.0.0.1", PIP_CONFIG_FILE: os.devnull } }, (error, stdout, stderr) =>
     resolve({ s, kind, code: error ? error.code : 0, stderr, got: s.got(at, stdout), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
-      seconds: (Date.now() - started) / 1000 }));
+      dripped: dripped.get(url) ?? 0 }));
 });
 const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.late ? ["late", "slow"] : [])].map(kind => pip(s, i, kind))));
 pypi.close();
@@ -179,8 +179,8 @@ for (const r of pipResults) {
   if (r.kind === "never") ok(!r.got && r.tries === 2, `an answer 618 every time still leaves pip's download unfetched, after one try more and no more: scripts/${r.s.script}`, detail);
   else if (r.kind === "late") ok(!r.got && r.tries === 1, `pip's download that fails once the step's first minute has passed is not tried again, leaving the step's time to what follows: scripts/${r.s.script}`,
     `${detail}\nMend: run pip's second try only while bash's SECONDS is under 60 (#1893)`);
-  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.seconds < 30, `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
-    `${detail}, ${r.seconds} s\nMend: run pip within the step's five minutes less 20 s, less bash's SECONDS, by coreutils' timeout (#1893)`);
+  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.dripped < 30, `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
+    `${detail}, ${r.dripped} bytes of a byte a second\nMend: run pip within the step's five minutes less 20 s, less bash's SECONDS, by coreutils' timeout (#1893)`);
   else if (r.kind === "wrong") ok(!r.got && r.tries >= 1 && r.tries <= 2, `a wheel that differs from its SHA-256 is never taken, nor tried more than twice: scripts/${r.s.script}`,
     `${detail}\nMend: keep --require-hashes on that pip, with the requirements file's SHA-256 for each wheel (floor topic dependencies)`);
   else ok(r.got && r.tries === (r.kind === "once" ? 2 : 1), `${r.kind === "once" ? "an answer 618 once, then the wheel," : "the wheel at once"} is fetched by pip, its SHA-256 required: scripts/${r.s.script}`,
