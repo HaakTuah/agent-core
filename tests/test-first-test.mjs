@@ -106,13 +106,15 @@ r = runIt();
 ok(r.status === 0 && /test\/pad\.test\.mjs cannot be imported on the base/u.test(r.out) && mended((r.out.split("\n").find(l => l.startsWith("note nothing the project installed")) ?? "").replace(/^note /u, "FAIL "), { from: projectOf() }), "where nothing installed was linked and a package could not be imported, a note says the selection runs before the install, with its mend", r.out);
 
 // (a test that fails on the base and leaves behind a process that holds its errors open, which marks a file if it lives
-// on a few seconds: stopped as the run ends, so the step neither waits for it nor leaves it running)
+// on a second: stopped as the run ends, so the step neither waits for it nor leaves it running, the file looked for
+// once its second has passed)
 const alive = path.join(tmp, "alive");
 // (the file it marks given by a variable, so that no code is built from a path)
-const leftover = "setTimeout(() => require(\"fs\").writeFileSync(process.env.TEST_FIRST_ALIVE, \"alive\"), 5000)";
+const leftover = "setTimeout(() => require(\"fs\").writeFileSync(process.env.TEST_FIRST_ALIVE, \"alive\"), 1000)";
 merged("a-leftover", () => put("test/leftover.test.mjs", `import { spawn } from "node:child_process";\nspawn(process.execPath, ["-e", ${JSON.stringify(leftover)}], { stdio: "inherit" });\nprocess.exit(1);\n`));
 r = runIt([], { TEST_FIRST_ALIVE: alive });
-ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out) && !fs.existsSync(alive), "a test that leaves a process holding its errors open is stopped with it as its run ends, so the step does not wait for it", r.out);
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out) && !fs.existsSync(alive), "a test that leaves a process holding its errors open is stopped with it as its run ends, so the step neither waits for it nor leaves it running", r.out);
 
 merged("ruby", () => put("test/sum_test.rb", "exit 0\n"));
 r = runIt();
