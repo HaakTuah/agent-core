@@ -1,0 +1,128 @@
+// A check's own mend as a field of its own (#1825; core-changes/projects.md, "A check that fails says the mend"): set
+// by the check's code, never read back out of the words its failure's line shows. A check writes each literal that
+// says a mend with the tag `own` (own`FAIL ${asShown(x)} is not listed. Mend: list it in y`): the tag alone knows which
+// parts of the text are the check's own words and which are a value put in, so it records the mend from its own last
+// literal "Mend: " to the text's end, each value put in there quoted as data (quotedValue), and returns the text as a
+// plain template would. Under the printer, which gives
+// its program a mark of its own each run (MARK, printer.mjs), each line the program writes to its output or its errors,
+// where the printer reads them (no file it hands the program as its own), that ends with a mend so recorded has that
+// mend's words, then its field, written between marks ("<mark>Mend: <its words><mark><its field><mark>"), and the
+// printer takes it apart: in a step's log the line shows "Mend: " and the words as written, and the field stands apart
+// (printer.mjs, "Mend" annotations and the file CORE_MENDS names). A project's text the line shows before the check's
+// own "Mend: ", whatever it holds, is never between the marks, since no text holds a mark it was not told and no value
+// put into a template is the tag's own words; a value the check put after it is there quoted, so the field marks it
+// as data, never as the check's words, and a field that holds a marker of its own is none (mend.mjs, asField). A failure that holds no mend so marked has no mend a session acts on: it finds the failure by its words in
+// the check's script. Where no printer gave a mark (a test, a run by hand), nothing is marked and every line is
+// written as it stands. Node's own modules alone, so any script imports it with no cycle.
+//
+//   import { own } from "./own-mend.mjs";
+//   console.error(own`FAIL ${asShown(file)} is not listed. Mend: list it in .github/copies.json`);
+import fs from "node:fs";
+
+// The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
+// with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own.
+export const MARK = "CORE_PRINTER_MARK";
+/** The mark this process was given, or "" where it was given none of the printer's form. */
+export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+
+/** The marker a mend's words follow, in a failure's line and between the marks alike. */
+export const WORD = "Mend: ";
+// (each mend the tag recorded, as the text it returned ends with it, and its field: the check's own words, each value
+// put in among them quoted)
+const recorded = new Map();
+/** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, every character but printable
+ *  ASCII written as JSON's escape of each of its UTF-16 units, so its only quote marks are the field's own and it reads
+ *  as data, never as the check's own words, whatever it holds (a quote, a line's end, a quote mark or format character
+ *  beyond ASCII); JSON.parse gives the value back. A mend a helper passes on as a value is quoted so whole, the
+ *  check's words with it. */
+export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, c => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
+
+/** The tag a check writes a failure's text with: the text, as the template without the tag gives it, its mend recorded
+ *  where a literal part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each
+ *  value put in after it quoted (quotedValue). */
+export function own(strings, ...values) {
+  let text = "", at = -1, field = "";
+  strings.forEach((part, i) => {
+    const word = part.lastIndexOf(WORD), value = i < values.length ? String(values[i]) : null;
+    if (word >= 0) { at = text.length + word + WORD.length; field = part.slice(word + WORD.length); } else field += part;
+    text += part + (value ?? "");
+    if (value !== null) field += quotedValue(value);
+  });
+  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend)
+  if (at >= 0 && at < text.length) recorded.set(text.slice(at), field);
+  return text;
+}
+
+// (the words after a "Mend: " in a text, to its end, where the tag recorded them as a mend, read from the "Mend: "
+// nearest the text's start that leads to one; else null)
+function ownEnd(text) {
+  const said = String(text ?? "");
+  for (let p = said.indexOf(WORD); p >= 0; p = said.indexOf(WORD, p + 1)) {
+    const end = said.slice(p + WORD.length);
+    if (recorded.has(end)) return end;
+  }
+  return null;
+}
+/** The field of the check's own mend a text ends with (own: its words, each value in it quoted), where the tag
+ *  recorded the words the text ends with after a "Mend: "; else null. What stands before them (the failure's words, a
+ *  value shown, a prefix another script adds) is never read, so a project's text there changes nothing, and whatever
+ *  words a text ends with, the field is one the check's own code wrote. */
+export function ownMendOf(text) {
+  const end = ownEnd(text);
+  return end === null ? null : recorded.get(end);
+}
+
+/** A caught message the tag wrote, taken apart where a caller passes its mend on as its own: `what`, its words before
+ *  the check's own mend, the "." or " " before that mend's "Mend: " left off, and `mend`, that mend's words as the text
+ *  shows them (passed on as a value, its field quotes them whole); where it ends with none, the whole text and null.
+ *  Never a split of the words at a "Mend: ", which a value they show may hold. */
+export function ownParts(text) {
+  const said = String(text ?? ""), mend = ownEnd(said);
+  return mend === null ? { what: said, mend } : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
+}
+
+/** A line as this process writes it under the printer: where it ends with a mend the tag recorded, that mend's words
+ *  and then its field (own) each closed by one of the process's marks, a mark before them; any other line, or any line
+ *  where there is no mark, as it stands. */
+export function marked(line, mark = markOf()) {
+  if (!mark) return line;
+  // (the mark and the workflow command a line opens with, as opener() of guards.mjs writes them, stay before it)
+  const head = line.startsWith(mark) ? mark + (/^::[a-z-]+::/u.exec(line.slice(mark.length))?.[0] ?? "") : "";
+  const end = line.endsWith("\r") ? "\r" : "", text = line.slice(head.length, line.length - end.length);
+  const said = text.includes(mark) ? null : ownEnd(text);
+  return said === null ? line : `${head}${text.slice(0, text.length - said.length - WORD.length)}${mark}${WORD}${said}${mark}${recorded.get(said)}${mark}${end}`;
+}
+
+/** Each mend's field a line holds as marked() writes it, in order, and the line with the marks and fields taken off,
+ *  each mend's words left as written; `parts`, each field with the text before it and its mend's words, and `rest`,
+ *  what follows the last, for a printer below another that passes each field on as it stands (printer.mjs). */
+export function fields(line, mark) {
+  if (!mark) return { mends: [], text: line, parts: [], rest: line };
+  const mends = [], parts = [], open = `${mark}${WORD}`;
+  let text = "", rest = line;
+  for (let at = rest.indexOf(open); at >= 0; at = rest.indexOf(open)) {
+    const end = rest.indexOf(mark, at + open.length), close = end < 0 ? -1 : rest.indexOf(mark, end + mark.length);
+    if (close < 0) break;
+    const before = rest.slice(0, at), words = rest.slice(at + open.length, end), field = rest.slice(end + mark.length, close);
+    mends.push(field);
+    parts.push({ before, words, field });
+    text += before + WORD + words;
+    rest = rest.slice(close + mark.length);
+  }
+  return { mends, text: text + rest, parts, rest };
+}
+
+// Under the printer, each line this process writes to its output or its errors goes as marked() writes it, save to a
+// stream that is a file: the printer hands a file to its program as the program's own and reads nothing written there,
+// so no mark is taken off it, and the line goes as written.
+/** Whether the stream `fd` names is a regular file (a step's "> file", $GITHUB_ENV), which the printer never reads. */
+export const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
+const mark = markOf();
+if (mark) {
+  for (const stream of [process.stdout, process.stderr]) {
+    if (isFile(stream.fd)) continue;
+    const write = stream.write.bind(stream);
+    stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
+      ? String(chunk).split("\n").map(l => marked(l, mark)).join("\n") : chunk, ...rest);
+  }
+}

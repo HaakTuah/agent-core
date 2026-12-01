@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/users-data.md: On a user's device, only what the product needs",
+  "behind": ["#314"],
+  "number": "correction: does not work; outcome: robust"
+}

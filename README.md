@@ -42,10 +42,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
   `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
-  `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for a project
-  people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
-  module by its file's name, which stands once across the three folders. Until the second release after 16 November
-  2026 a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+  `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
+  product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
+  for games only, `game-design.md`). A manifest takes or leaves out a module by its file's name, which stands once
+  across the three folders. Until the second release after 16 November 2026 a file at each path the rules left
+  (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
   core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
@@ -158,7 +159,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    not name and its "Not taken:" line does, the tests of the core's own scripts (`tests/`, which the copy leaves out,
    and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
    reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
-   `own-look.yml`, `own-security-review.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
+   `own-look.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
    (`OWN_FILES` in `scripts/releases.mjs`). In doubt it syncs: a change that cannot be read is a change, and a module is
    taken where the list forgot it or the line says "all" or cannot be read. One release at most is passed over, since
    the upgrade test proves a sync from each of the last two (`tests/upgrade-test.mjs`): at the next release the
@@ -532,6 +533,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *follows* | `main` or `releases`, in backticks: where its syncs take the core from ("How a project takes the core", point 1) | choice: left out, the releases where the core's owner is another, `main` otherwise |
 | *progress file* | the file that holds the queue: what is next and in flight, in order, nothing done (`roles/shared/inbox.md`) | choice: left out, `docs/PROGRESS.md`, which the starter kit writes |
 | *milestone* | what a milestone is where it is not an issue that a heading of the *progress file* names (`tasks/planning.md`) | choice: left out, such an issue |
+| *purpose page* | the page, in backticks, that says what a project or a feature planned from an outline is for, under the headings "Who uses it", "What it does", "What it is not", "What is not known" and "Milestones" (`tasks/planning.md`, "From an outline to a queue, one procedure"; `scripts/outline.mjs` reads it, or a feature's page beside it given with `--page`); for a game, its *game page* may be named, holding these parts too | choice: left out, `docs/purpose.md` |
 | *report* | where a task's report, with its "Readings taken", goes | choice: left out, the pull request's description |
 | *settling references* | what open points are settled against, with the owner's past words | choice: left out, `AGENTS.md` and the task's own text |
 | *descriptions* | every place that describes what a change changes, for each kind of reader | choice: left out, the project's README and `AGENTS.md` |
@@ -711,7 +713,7 @@ is public, and so is every word of an issue, so a report holds only what the lig
 - **A weakness is never an issue.** It goes to the Security tab's "Report a vulnerability", which only the owner sees
   ("Reporting a weakness" in `floor/topics/weaknesses.md`). An agent that finds one in the core files it there by that reporting's
   own call alone, with no secret or personal detail and nothing of its project in it, and where the call fails tells its
-  own owner in its session's last message, who reports it (floor rule 9).
+  orchestrator by message, which passes it to the core's as that topic says (floor rule 9).
 - **An agent that files** says it is an agent, with its "Found while:" line, and ends with its tool's attribution line
   (floor rule 4); where its account may label the issue, its sender is `by:project` (`roles/shared/inbox.md`).
 - **It looks before it files** (core archive 176): at this repository's `main`, the open pull requests from its owner's

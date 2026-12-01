@@ -35,6 +35,7 @@ import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const FILE = "QUEUE.md";
@@ -171,14 +172,14 @@ export function closedAt(repo, n, gh = route => spawnSync("gh", ["api", route], 
 
 // What the command reads, or why it cannot: { text, closed } or { fail }, the failure with its mend.
 function readIn(flag, at, FILE) {
-  if (flag !== undefined && !["--clear", "--check"].includes(flag)) return { fail: `FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --clear or --check, or with nothing` };
+  if (flag !== undefined && !["--clear", "--check"].includes(flag)) return { fail: own`FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --clear or --check, or with nothing` };
   const text = at.read();
-  if (text === null) return { fail: `FAIL: ${FILE} is not here. Mend: run it from the repository's root, where the progress file its manifest names stands (in the core, QUEUE.md)` };
-  if (Buffer.byteLength(text) > LARGEST) return { fail: `FAIL: ${FILE} is ${Buffer.byteLength(text)} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions` };
+  if (text === null) return { fail: own`FAIL: ${FILE} is not here. Mend: run it from the repository's root, where the progress file its manifest names stands (in the core, QUEUE.md)` };
+  if (Buffer.byteLength(text) > LARGEST) return { fail: own`FAIL: ${FILE} is ${Buffer.byteLength(text)} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions` };
   let closed;
-  try { closed = at.closed(); } catch (e) { return flag === "--check" ? { text, unread: e.message } : { fail: `FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN` }; }
+  try { closed = at.closed(); } catch (e) { return flag === "--check" ? { text, unread: e.message } : { fail: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN` }; }
   const all = read(text, closed);
-  if (all.gone.length && !all.open.length) return { fail: `FAIL: GitHub's list of open issues names none of the ${all.gone.length} lines of ${FILE}, which may be the list of another repository. Mend: run it again from the repository's root, GITHUB_REPOSITORY set to its owner/name; where every line's issue has truly closed, take them out by hand` };
+  if (all.gone.length && !all.open.length) return { fail: own`FAIL: GitHub's list of open issues names none of the ${all.gone.length} lines of ${FILE}, which may be the list of another repository. Mend: run it again from the repository's root, GITHUB_REPOSITORY set to its owner/name; where every line's issue has truly closed, take them out by hand` };
   return { text, closed, all };
 }
 
@@ -203,7 +204,7 @@ const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")
 function clearing(FILE, got, at) {
   const sure = new Map(), closed = n => got.closed(n) && (!at.confirm || (sure.has(n) ? sure.get(n) : sure.set(n, at.confirm(n)).get(n)));
   let done, text;
-  try { done = read(got.text, closed).gone; text = cleared(got.text, closed); } catch (e) { return { status: 1, out: `FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
+  try { done = read(got.text, closed).gone; text = cleared(got.text, closed); } catch (e) { return { status: 1, out: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN; where an issue's line stays, take it out by hand` }; }
   at.write(text);
   return { status: 0, out: done.length ? `${FILE}: took out the lines of ${namesOf(done)}, closed` : `${FILE}: no line of a closed issue` };
 }
@@ -214,8 +215,8 @@ function checking(FILE, got, at) {
   if (got.unread !== undefined) out.push(`note the issues the queue names could not be read (${got.unread}), so no line of a closed issue was looked for; it fails nothing for it (#459)`);
   else {
     const { gone, stale } = got.all;
-    if (gone.length) out.push(`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${clear} and commit ${FILE}`);
-    if (stale.length) out.push(`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`);
+    if (gone.length) out.push(own`FAIL: ${FILE} holds the line of ${gone.length === 1 ? "an issue" : "issues"} closed: ${namesOf(gone)}, and this pull request changes the queue. Mend: ${clear} and commit ${FILE}`);
+    if (stale.length) out.push(own`FAIL: ${FILE} holds a line whose issues read have all closed, though the reader cannot read them whole: ${stale.map(l => l.text.trim()).join("; ")}. Mend: take the line out of ${FILE} by hand, or name its issues as "#n", "#a to #b" or "#n, points ..." and ${clear}`);
     if (!out.length) out.push(`ok   ${FILE} holds no line of a closed issue`);
   }
   return { status: out.some(l => l.startsWith("FAIL")) ? 1 : 0, out: out.join("\n") };
@@ -244,9 +245,9 @@ const inCopy = () => { const core = copyOf(); return path.relative(process.cwd()
 // Why the progress file where the command runs cannot be read, with its mend, or null.
 export function unplaced(copy, file) {
   const out = file !== null && linked(file);
-  if (!copy && out) return `FAIL: ${FILE} is reached through a link. Mend: make ${FILE} a plain file at the repository's root, the queue's lines in it`;
-  if (file === null || out) return "FAIL: the progress file core-manifest.md names is no plain Markdown file inside the project (outside .git, the core's copy and any library that carries it, no protected file, reached through no link). Mend: name the progress file in the manifest's row *progress file* as a path such as docs/PROGRESS.md";
-  if (fs.existsSync(file) && fs.statSync(file).size > LARGEST) return `FAIL: ${file} is ${fs.statSync(file).size} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions`;
+  if (!copy && out) return own`FAIL: ${FILE} is reached through a link. Mend: make ${FILE} a plain file at the repository's root, the queue's lines in it`;
+  if (file === null || out) return own`FAIL: the progress file core-manifest.md names is no plain Markdown file inside the project (outside .git, the core's copy and any library that carries it, no protected file, reached through no link). Mend: name the progress file in the manifest's row *progress file* as a path such as docs/PROGRESS.md`;
+  if (fs.existsSync(file) && fs.statSync(file).size > LARGEST) return own`FAIL: ${file} is ${fs.statSync(file).size} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions`;
   return null;
 }
 
@@ -260,7 +261,7 @@ export function placed(copy = inCopy()) {
   if (fail) return { fail };
   const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout;
   const repo = aRepository(process.env.GITHUB_REPOSITORY) ? process.env.GITHUB_REPOSITORY : repoOf(origin) ?? (copy ? null : CORE);
-  if (repo === null) return { fail: "FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again" };
+  if (repo === null) return { fail: own`FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again` };
   return { copy, file, repo };
 }
 

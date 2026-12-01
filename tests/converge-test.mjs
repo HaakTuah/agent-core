@@ -166,7 +166,7 @@ try {
   ok(unanswered.o.private === undefined && /could not be read[\s\S]*Mend:/.test(unanswered.unread), "  where the clone's origin names no repository on GitHub, it says it could not read it, with the mend, and guesses nothing", unanswered.unread);
   const plainEnv = { ...env, CORE_HOST_ANSWERS: "" };
   const blind = spawnSync(process.execPath, ["core/scripts/converge.mjs", "--write"], { cwd: p.dir, env: plainEnv, encoding: "utf8" });
-  ok(blind.status === 1 && /FAIL whether the repository is private could not be read/.test(`${blind.stdout}${blind.stderr}`) && mended(`${blind.stdout}${blind.stderr}`) && !fs.existsSync(path.join(p.dir, ".github/workflows/codeql.yml")),
+  ok(blind.status === 1 && /FAIL the process wrote nothing, since whether the repository is private could not be read/.test(`${blind.stdout}${blind.stderr}`) && mended(`${blind.stdout}${blind.stderr}`) && !fs.existsSync(path.join(p.dir, ".github/workflows/codeql.yml")),
     "  and the process, given no answer, writes nothing and says the mend", `${blind.stdout}${blind.stderr}`);
   const compared = spawnSync(process.execPath, ["core/scripts/fresh.mjs"], { cwd: p.dir, env: plainEnv, encoding: "utf8" });
   ok(compared.status === 0 && /not compared, since whether the repository is private could not be read/.test(compared.stdout), "  nor is the project compared with a fresh start", compared.stdout);
@@ -212,6 +212,16 @@ try {
   ok(env2.status === 1, "  as the copies part of checks.mjs runs it, its base in CONVERGE_BASE", `${env2.stdout}${env2.stderr}`);
   const noBase = spawnSync(process.execPath, ["core/scripts/converge.mjs"], { cwd: p.dir, env: { ...env, CONVERGE_BASE: "" }, encoding: "utf8" });
   ok(noBase.status === 0 && noBase.stdout.includes("on a pull request alone"), "  with no base (a push to main), it reads nothing and fails nothing", noBase.stdout);
+  // (a skill of the kit's is held whatever it holds, its mark kept or taken out, in every tool's folder: #1116)
+  git(p.dir, "branch", "-f", "skills");
+  const skill = folder => `${folder}/skills/core-tasks-reviews/SKILL.md`;
+  write(p.dir, skill(".agents"), read(p.dir, skill(".agents")).replace(/Read `core\/tasks\/reviews\.md` whole[^\n]*/u, "Other words."));
+  write(p.dir, skill(".kiro"), "---\nname: core-tasks-reviews\ndescription: \"Other words.\"\n---\nOther words.\n");
+  commit(p.dir, "a skill's body, and one with no mark");
+  const skills = converge(p.dir, "--check", "--base", "skills");
+  ok(skills.status === 1 && [".agents", ".kiro"].every(f => skills.out.includes(`FAIL ${skill(f)}: the core's file`)) && /name the file in core-manifest\.md's "Differences"/u.test(skills.out) && !/take out its first line[^\n]*\n?[^\n]*skills/u.test(skills.out),
+    "  and fails a skill of the kit's changed in any tool's folder, its mark kept or not, its mend naming \"Differences\"", skills.out);
+  git(p.dir, "reset", "-q", "--hard", "skills");
   // ---- the key merge (`merged`; #1095, point 5): a key whose absence its check fails is never added, and a path two
   // checks' configs name is merged by neither ----
   const m = project("a-merge-project", "--owner", "the-owner", "--npm", "."), lic = JSON.parse(read(m.dir, "checks/licences.json"));

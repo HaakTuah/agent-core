@@ -46,6 +46,7 @@ import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // What a step reads a project with, and the words of an error with no path of the machine's in them: step-checks.mjs
@@ -187,7 +188,7 @@ export function writeReport(done, how = null, name = ASIDE) {
 // core's workflows, are put back after either, so a pin the sync moved stays in its pull request (#1094; #1248, point 4). (`push`, git's own, is given another only by the test, to fail.)
 export function setAside(root, files, push = stashed(root, files, ASIDE)) {
   const pins = pinsOf(root, files), back = () => {
-    for (const f of pinsBack(root, pins)) console.log(`note ${f}: the sync's pins in it were not put back, since the writers changed how many it holds. Mend: set its \`Core:\` line and each call to the core's workflows to the commit the sync moved the core's copy to, before the sync's pull request is committed`);
+    for (const f of pinsBack(root, pins)) console.log(ownMend`note ${f}: the sync's pins in it were not put back, since the writers changed how many it holds. Mend: set its \`Core:\` line and each call to the core's workflows to the commit the sync moved the core's copy to, before the sync's pull request is committed`);
   };
   try {
     push();
@@ -226,7 +227,7 @@ else if (started(import.meta.url) && process.argv.includes("--write")) {
     const name = asideName(root);
     console.log(writeReport(done, again ? "again" : !aside || !files.length ? null : setAside(root, files, stashed(root, files, name)) ? "aside" : "put back", name));
   }).catch(e => {
-    console.error(`FAIL: the steps' writers could not run here (${plain(e.message)}). Mend: run it as the copy's own script, node core/scripts/steps.mjs --write, from the project's root, a git repository`);
+    console.error(ownMend`FAIL: the steps' writers could not run here (${plain(e.message)}). Mend: run it as the copy's own script, node core/scripts/steps.mjs --write, from the project's root, a git repository`);
     process.exitCode = 1;
   });
 } else if (started(import.meta.url) && process.argv.includes("--done")) {

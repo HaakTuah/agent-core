@@ -20,6 +20,7 @@ import { plainEnv, releasesIn } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,14 +68,14 @@ export function said(now, before, name) {
   const grew = before ? [now.seconds > before.seconds * 1.2 && "the seconds", now.bytes && before.bytes && now.bytes > before.bytes && "the bytes"].filter(Boolean) : [];
   if (before) lines.push(grew.length ? `grew: ${grew.join(" and ")}, to be named to the owner with the release` : "neither grew");
   const passes = !now.wrong && now.verdict === "attached: yes" && now.seconds <= LIMIT;
-  if (!passes) lines.push(`FAIL: taking the core at ${now.sha.slice(0, 7)} does not end with attached: yes within ${LIMIT / 60} minutes. Mend: run the starter kit in an empty repository (node <a clone of the core>/scripts/init.mjs --owner <login>) and mend what its verdict names`);
+  if (!passes) lines.push(own`FAIL: taking the core at ${now.sha.slice(0, 7)} does not end with attached: yes within ${LIMIT / 60} minutes. Mend: run the starter kit in an empty repository (node <a clone of the core>/scripts/init.mjs --owner <login>) and mend what its verdict names`);
   return { lines, passes };
 }
 
 function run(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!["--at", "--against"].includes(argv[i]) || argv[i + 1] === undefined) throw new Error(`unknown argument: ${argv[i]}. Mend: node scripts/adoption.mjs [--at <commit>] [--against <commit>]`);
+    if (!["--at", "--against"].includes(argv[i]) || argv[i + 1] === undefined) throw new Error(own`unknown argument: ${argv[i]}. Mend: node scripts/adoption.mjs [--at <commit>] [--against <commit>]`);
     o[argv[i].slice(2)] = argv[i + 1];
   }
   const commit = rev => git(["rev-parse", "--verify", "--end-of-options", `${rev}^{commit}`]);

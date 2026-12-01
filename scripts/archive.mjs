@@ -17,6 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 export const REASONS = "archive/instructions";
 export const WORDS = "words";
@@ -108,8 +109,8 @@ function outOfPlace(root, r, w) {
     const rekey = () => folder !== REASONS ? `the number its reasoning has in ${REASONS}/`
       : typeof n === "string" ? `a key of its own, "${n.split(".")[0]}.P" by the one point P of the issue it records, or join the two into one item`
         : `a key by the issue that carries its owner's word, "#N", in a file of its own, ${REASONS}/issue-N.md, and change each "core archive ${n}" that means it, in ${FILE_LIST} too`;
-    if (at.length > 1) wrong.push(`${folder}: item ${n} stands ${at.length === 2 ? "twice" : `${at.length} times`}, at ${at.map(x => x.at).join(" and ")}. Mend: give the one at ${moves.at} ${rekey()}`);
-    else if (astray.length) wrong.push(`${at[0].at}: item ${n} stands outside ${file(folder, n)}, the file its key puts it in. Mend: move it there${folder === REASONS && typeof n === "number" ? `, or give it ${rekey()}` : ""}`);
+    if (at.length > 1) wrong.push(own`${folder}: item ${n} stands ${at.length === 2 ? "twice" : `${at.length} times`}, at ${at.map(x => x.at).join(" and ")}. Mend: give the one at ${moves.at} ${rekey()}`);
+    else if (astray.length) wrong.push(own`${at[0].at}: item ${n} stands outside ${file(folder, n)}, the file its key puts it in. Mend: move it there${folder === REASONS && typeof n === "number" ? `, or give it ${rekey()}` : ""}`);
   }
   return wrong;
 }
@@ -119,7 +120,7 @@ function outOfPlace(root, r, w) {
 function missing(r, last) {
   if (![...r.items.keys()].some(Number.isInteger)) return [];
   const wrong = [];
-  for (let n = 1; n <= last; n++) if (!r.items.has(n)) wrong.push(`${REASONS}: item ${n} is missing, though items 1 to ${last} keep their numbers. Mend: put it back where it stood (git log -p -- ${REASONS}/ shows it); an item is never taken out`);
+  for (let n = 1; n <= last; n++) if (!r.items.has(n)) wrong.push(own`${REASONS}: item ${n} is missing, though items 1 to ${last} keep their numbers. Mend: put it back where it stood (git log -p -- ${REASONS}/ shows it); an item is never taken out`);
   return wrong;
 }
 
@@ -130,14 +131,14 @@ function unmarked(r) {
   const FORM = `write one line "Changes: <keys>." on the item that changes others and one "Changed by: <keys>." on each it changes, each below the item's opening line, the keys as the archive writes them (98, #744, #733.1), joined by ", "`;
   for (const [n, m] of marks) {
     const file = r.items.get(n).file;
-    for (const line of m.wrong) wrong.push(`${file}: item ${n} has the line ${JSON.stringify(line)}, a mark not in its form or given twice. Mend: ${FORM}`);
+    for (const line of m.wrong) wrong.push(own`${file}: item ${n} has the line ${JSON.stringify(line)}, a mark not in its form or given twice. Mend: ${FORM}`);
     for (const e of m.changes) {
-      if (e === n || !marks.has(e)) wrong.push(`${file}: item ${n} says it changes ${e}, which is ${e === n ? "itself" : "no item of the archive"}. Mend: name the earlier item it changes by its key, or take ${e} out of its line "Changes:"`);
-      else if (!marks.get(e).changedBy.includes(n)) wrong.push(`${file}: item ${n} changes item ${e}, which is not marked so. Mend: give item ${e}, in ${r.items.get(e).file}, the line "Changed by: ${[...marks.get(e).changedBy, n].join(", ")}." in place of any it has, its text otherwise as it stands`);
+      if (e === n || !marks.has(e)) wrong.push(own`${file}: item ${n} says it changes ${e}, which is ${e === n ? "itself" : "no item of the archive"}. Mend: name the earlier item it changes by its key, or take ${e} out of its line "Changes:"`);
+      else if (!marks.get(e).changedBy.includes(n)) wrong.push(own`${file}: item ${n} changes item ${e}, which is not marked so. Mend: give item ${e}, in ${r.items.get(e).file}, the line "Changed by: ${[...marks.get(e).changedBy, n].join(", ")}." in place of any it has, its text otherwise as it stands`);
     }
     for (const e of m.changedBy) {
-      if (!marks.has(e)) wrong.push(`${file}: item ${n} says ${e} changed it, which is no item of the archive. Mend: take ${e} out of its line "Changed by:"`);
-      else if (!marks.get(e).changes.includes(n)) wrong.push(`${file}: item ${n} says item ${e} changed it, but item ${e} names no change of it. Mend: give item ${e}, in ${r.items.get(e).file}, the line "Changes: ${[...marks.get(e).changes, n].join(", ")}." in place of any it has, or take ${e} out of this item's line "Changed by:" where it changed nothing of it`);
+      if (!marks.has(e)) wrong.push(own`${file}: item ${n} says ${e} changed it, which is no item of the archive. Mend: take ${e} out of its line "Changed by:"`);
+      else if (!marks.get(e).changes.includes(n)) wrong.push(own`${file}: item ${n} says item ${e} changed it, but item ${e} names no change of it. Mend: give item ${e}, in ${r.items.get(e).file}, the line "Changes: ${[...marks.get(e).changes, n].join(", ")}." in place of any it has, or take ${e} out of this item's line "Changed by:" where it changed nothing of it`);
     }
   }
   return wrong;
@@ -148,15 +149,15 @@ function unmarked(r) {
 export function inStep(root, last = LAST_NUMBERED) {
   const r = itemsIn(root, REASONS), w = itemsIn(root, WORDS), wrong = [];
   wrong.push(...outOfPlace(root, r, w));
-  for (const [n, it] of w.items) if (typeof n === "string" || n > LAST_WORDS) wrong.push(`${it.file}: item ${n} adds the owner's words here, where nothing is added after item ${LAST_WORDS}. Mend: take it out of ${WORDS}/ and write it in ${REASONS}/ alone, naming the issue that holds the words`);
-  for (const [n, it] of w.items) if (!r.items.has(n)) wrong.push(`${it.file}: item ${n} has no reasoning under its number in ${REASONS}/. Mend: write it there, in the core's words, with what was asked, what was decided and what it stands behind (\`archive/instructions.md\`)`);
+  for (const [n, it] of w.items) if (typeof n === "string" || n > LAST_WORDS) wrong.push(own`${it.file}: item ${n} adds the owner's words here, where nothing is added after item ${LAST_WORDS}. Mend: take it out of ${WORDS}/ and write it in ${REASONS}/ alone, naming the issue that holds the words`);
+  for (const [n, it] of w.items) if (!r.items.has(n)) wrong.push(own`${it.file}: item ${n} has no reasoning under its number in ${REASONS}/. Mend: write it there, in the core's words, with what was asked, what was decided and what it stands behind (\`archive/instructions.md\`)`);
   wrong.push(...missing(r, last));
   wrong.push(...unmarked(r));
   for (const [n, it] of r.items) {
-    if (typeof n === "number" && n > last) wrong.push(`${it.file}: item ${n} is keyed by a running number, a key that names no issue, where items after ${last} are keyed by their issue (#744). Mend: key it "#N" by the issue that carries the owner's word, or "#N.P" by the one point of it the item records, move it to a file of its own, ${REASONS}/issue-N.md or issue-N.P.md, and write that key for ${n} under "behind" in ${FILE_LIST}`);
-    if (/^\s*>/mu.test(it.text)) wrong.push(`${it.file}: item ${n} quotes (a line opening with ">"). Mend: say in the core's own words what was decided; the owner's words stay on the issue`);
-    if (w.items.has(n) && !/\bDecided:/u.test(it.text)) wrong.push(`${it.file}: item ${n} does not say what was decided. Mend: add "Decided:" and what the owner decided, in plain words`);
-    if (!w.items.has(n) && !/#\d+/u.test(it.text)) wrong.push(`${it.file}: item ${n} names no issue. Mend: name the issue that holds the owner's word ("#N"), as \`archive/instructions.md\` says a new item does`);
+    if (typeof n === "number" && n > last) wrong.push(own`${it.file}: item ${n} is keyed by a running number, a key that names no issue, where items after ${last} are keyed by their issue (#744). Mend: key it "#N" by the issue that carries the owner's word, or "#N.P" by the one point of it the item records, move it to a file of its own, ${REASONS}/issue-N.md or issue-N.P.md, and write that key for ${n} under "behind" in ${FILE_LIST}`);
+    if (/^\s*>/mu.test(it.text)) wrong.push(own`${it.file}: item ${n} quotes (a line opening with ">"). Mend: say in the core's own words what was decided; the owner's words stay on the issue`);
+    if (w.items.has(n) && !/\bDecided:/u.test(it.text)) wrong.push(own`${it.file}: item ${n} does not say what was decided. Mend: add "Decided:" and what the owner decided, in plain words`);
+    if (!w.items.has(n) && !/#\d+/u.test(it.text)) wrong.push(own`${it.file}: item ${n} names no issue. Mend: name the issue that holds the owner's word ("#N"), as \`archive/instructions.md\` says a new item does`);
   }
   return wrong;
 }

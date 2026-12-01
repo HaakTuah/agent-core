@@ -2,6 +2,7 @@
 // file's path to the lines of the fetches the entry audits there, each as the scan prints it (its whitespace
 // collapsed) and each standing for one fetch word for word, so that any other fetch in that file is read as in any
 // other file. Here: what fails in the map itself, the fetches no entry names, and the lines named that no fetch matches.
+import { own } from "./own-mend.mjs";
 
 /** Whether the entry `e`'s "fetches" is there and not a map of paths to lists of lines. */
 export const badFetches = (e) => e.fetches !== undefined && (!e.fetches || typeof e.fetches !== "object" || Array.isArray(e.fetches)
@@ -33,15 +34,15 @@ export const unnamed = (entries, f, found) => audited(entries, f, found).left;
  *  matches failing, saying its mend. */
 export function fetchesLeft(c, f, found) {
   const { left, stale } = audited(c.entries, f, found);
-  for (const line of stale) c.fail(`${c.auditPath}: "fetches" names, for ${f}, ${shown(line)}, which is no fetch the scan reads there. Mend: write it as the scan prints that fetch, or take it out where the fetch is gone`);
+  for (const line of stale) c.fail(own`${c.auditPath}: "fetches" names, for ${f}, ${shown(line)}, which is no fetch the scan reads there. Mend: write it as the scan prints that fetch, or take it out where the fetch is gone`);
   return left;
 }
 
 /** What fails in the audit entry `e`'s "fetches" in the scan `c`; false where it cannot be read at all. */
 export function fetchesHeld(c, e) {
   const { auditPath, fail } = c;
-  if (badFetches(e)) { fail(`${auditPath}: ${e.name}: "fetches" is not a map of paths to the fetches it audits there. Mend: write it as { "<a file's path>": ["<a fetch's line, as the scan prints it>"] }`); return false; }
-  if (e.fetches && e.kind === "own") fail(`${auditPath}: ${e.name}: the owner's own work audits no fetch. Mend: take "fetches" out, and audit what it fetches in an entry of its own`);
-  for (const p of Object.keys(e.fetches ?? {})) if (!c.tracked.includes(p)) fail(`${auditPath}: ${e.name}: "fetches" names ${p}, no tracked file. Mend: correct the path, or take it out`);
+  if (badFetches(e)) { fail(own`${auditPath}: ${e.name}: "fetches" is not a map of paths to the fetches it audits there. Mend: write it as { "<a file's path>": ["<a fetch's line, as the scan prints it>"] }`); return false; }
+  if (e.fetches && e.kind === "own") fail(own`${auditPath}: ${e.name}: the owner's own work audits no fetch. Mend: take "fetches" out, and audit what it fetches in an entry of its own`);
+  for (const p of Object.keys(e.fetches ?? {})) if (!c.tracked.includes(p)) fail(own`${auditPath}: ${e.name}: "fetches" names ${p}, no tracked file. Mend: correct the path, or take it out`);
   return true;
 }

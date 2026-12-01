@@ -25,6 +25,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { AGENT_FOLDERS, SHORT_NAME } from "./runs-by-itself.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 // Each agent tool's entry file, as the starter kit writes it (tasks/tools.md, "One door in").
 export const ENTRY_FILES = Object.freeze({ claude: "CLAUDE.md", kiro: ".kiro/steering/core.md", antigravity: ".agents/rules/core.md" });
@@ -198,9 +199,9 @@ export const ruleByName = name => RULES.test(name) || RULES.test(folded(name));
 
 export function ruleFiles(read = readHere, list = tracked, { tools = false } = {}) {
   const security = read("SECURITY.md");
-  if (security === null) throw new Error('the project has no SECURITY.md yet, where the checks read its rule files. Mend: write it from the starter kit\'s template (core/setup/template/SECURITY.md.tmpl), its rule 3 with the line "**the rule files:** ...;"');
+  if (security === null) throw new Error(ownMend`the project has no SECURITY.md yet, where the checks read its rule files. Mend: write it from the starter kit\'s template (core/setup/template/SECURITY.md.tmpl), its rule 3 with the line "**the rule files:** ...;"`);
   const rule = /\*\*the rule files:\*\*([^;]*);/.exec(security);
-  if (!rule) throw new Error('SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** `<each file>`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it');
+  if (!rule) throw new Error(ownMend`SECURITY.md, rule 3, has no "the rule files:" line, where the checks read the project\'s own. Mend: add to rule 3 the line "**the rule files:** \`<each file>\`, ...;" as the starter kit\'s template (core/setup/template/SECURITY.md.tmpl) writes it`);
   // (with the tools' files, a floor file that is a link is listed with the file it leads to and the links between, as a
   // tool's file is)
   const own = tools ? toolFiles(read, list).concat(FLOOR.flatMap(chained(read))).filter(f => f && read(f) !== null) : [];

@@ -11,6 +11,7 @@ import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // The config as the base held it, parsed, or null where it held none as a JSON object.
@@ -65,9 +66,9 @@ export function sortSources({ sources, marked }, { head, baseProject, baseList, 
   }
   // (each with its own mend: a setting no starter kit writes is taken out or moved, a hook rewritten in the kit's form)
   for (const [k, said, how, mark] of marked) {
-    if (core) fail.push(`${said}, and in the core's own repository none may stand. Mend: ${how}, and take "from" out of its entry, in this pull request`);
+    if (core) fail.push(own`${said}, and in the core's own repository none may stand. Mend: ${how}, and take "from" out of its entry, in this pull request`);
     else if (!baseProject || stood(k)) notes.push(`${said}: its entry lists it in the baseline ("from": ${show(mark)}), to be worked down`);
-    else fail.push(`${said}, and its entry says "from": ${show(mark)}, but the base held no such hook in that file, and the baseline lists only what stood before. Mend: ${how}, and take "from" out of its entry, in this pull request`);
+    else fail.push(own`${said}, and its entry says "from": ${show(mark)}, but the base held no such hook in that file, and the baseline lists only what stood before. Mend: ${how}, and take "from" out of its entry, in this pull request`);
   }
 }
 // The way the text `text` of the link `at` names from the checkout's root, read as a string and nothing followed: as
@@ -151,7 +152,7 @@ function behindOne(at, way, { was, now, raw, changed, holds }, fail, notes) {
   const odd = m => m === "120000" || m === "160000", reads = low => TOOL_FILES.includes(low) || READS.test(low);
   const said = `${show(at)} is a link where an agent tool reads its files, which the base held`;
   if (!way) { notes.push(`${said}, and its text leaves the checkout or names a whole path, so what this pull request changes where it leads is not read: reported, never failed. Replace the link with the file or folder it leads to, committed in the project`); return; }
-  if (raw === null) { fail.push(`${said}, and git cannot say what this pull request changes, so what changes behind the link is not read. Mend: run the check again; where it fails the same way, replace the link with the file or folder it leads to, committed in the project, in this pull request`); return; }
+  if (raw === null) { fail.push(own`${said}, and git cannot say what this pull request changes, so what changes behind the link is not read. Mend: run the check again; where it fails the same way, replace the link with the file or folder it leads to, committed in the project, in this pull request`); return; }
   const t = way.to === "." ? "" : fold(way.to), below = t ? `${t}/` : "", steps = [...way.via, ...(t ? t.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")) : [])];
   const unread = steps.some(p => was.linked.has(p) || now.linked.has(p));
   // (an entry changed on the way, at a step a ".." steps back out of, or where the way ends, a link put there among them,
@@ -164,7 +165,7 @@ function behindOne(at, way, { was, now, raw, changed, holds }, fail, notes) {
   // (and where the way ends where neither commit holds anything, an install fills it, from files no list here can name
   // in full, so what a tool reads there is reported, never failed)
   const filled = !!t && !holds.has(t);
-  if (hit) fail.push(`${said}, and this pull request changes ${show(hit.at)}, which an agent tool reads through it while this check follows no link. Mend: replace the link with the file or folder it leads to, committed in the project, in this pull request`);
+  if (hit) fail.push(own`${said}, and this pull request changes ${show(hit.at)}, which an agent tool reads through it while this check follows no link. Mend: replace the link with the file or folder it leads to, committed in the project, in this pull request`);
   else if (unread) notes.push(`${said}, and the way to what its text names passes a link, which this check does not follow, so what this pull request changes past it is not read: reported, never failed. Replace the link with the file or folder it leads to, committed in the project`);
   else if (filled) notes.push(`${said}, and its text names a path neither commit holds anything at: one an install fills (node_modules, a virtual environment), so what an install puts there, which this check cannot read, may change what an agent tool reads through it, or one where nothing stands at all: reported, never failed. Replace the link with the file or folder it leads to, committed in the project`);
 }
@@ -185,7 +186,7 @@ export function sortUnlisted(unlisted, { head, base, held, file }, fail, notes) 
   }
   for (const k of unlisted) {
     if (held(k)) continue;
-    fail.push(`${describe(k)}, configured in ${head.tools.get(k)}, is new in this pull request and listed nowhere. Mend: list it under "agentTools" in ${file}, with every tool the project configures, each with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`);
+    fail.push(own`${describe(k)}, configured in ${head.tools.get(k)}, is new in this pull request and listed nowhere. Mend: list it under "agentTools" in ${file}, with every tool the project configures, each with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`);
   }
   if (unlisted.some(held)) notes.push(`not listed, as the base held them: ${unlisted.filter(held).map(describe).join(", ")}. Write the list as the sync note of 16 November 2026 says`);
 }

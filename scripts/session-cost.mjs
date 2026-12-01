@@ -28,6 +28,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
@@ -239,14 +240,14 @@ if (started(import.meta.url)) {
     const file = tallyOf(home, process.env.CLAUDE_CODE_SESSION_ID);
     const at = process.argv.indexOf("--condenses"), given = process.argv[at + 1] ?? "";
     if (at >= 0 && !process.argv.includes("--context")) {
-      console.error("FAIL: --condenses is read only with --context. Mend: add --context, or leave --condenses out");
+      console.error(ownMend`FAIL: --condenses is read only with --context. Mend: add --context, or leave --condenses out`);
       process.exitCode = 2;
     } else if (process.argv.includes("--context")) {
       if (at >= 0 && !/^[1-9]\d{0,8}$/u.test(given)) {
-        console.error("FAIL: --condenses needs a whole number of tokens after it. Mend: give where the session's tool shows it condenses, or leave --condenses out for the mark of " + n(MARK));
+        console.error(ownMend`FAIL: --condenses needs a whole number of tokens after it. Mend: give where the session's tool shows it condenses, or leave --condenses out for the mark of ` + n(MARK));
         process.exitCode = 2;
       } else if (at >= 0 && Number(given) < MIN_MARK + MARGIN) {
-        console.error(`FAIL: --condenses ${given} leaves too little room for the hand-over mark, which sits ${n(MARGIN)} below it and may not fall under ${n(MIN_MARK)}. Mend: give where the session's tool shows it condenses, at ${n(MIN_MARK + MARGIN)} or more, or leave --condenses out for the mark of ${n(MARK)}`);
+        console.error(ownMend`FAIL: --condenses ${given} leaves too little room for the hand-over mark, which sits ${n(MARGIN)} below it and may not fall under ${n(MIN_MARK)}. Mend: give where the session's tool shows it condenses, at ${n(MIN_MARK + MARGIN)} or more, or leave --condenses out for the mark of ${n(MARK)}`);
         process.exitCode = 2;
       } else {
         const now = context(ownRecord(home, process.env.CLAUDE_CODE_SESSION_ID));

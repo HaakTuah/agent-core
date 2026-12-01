@@ -18,7 +18,7 @@ const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 // record of the install and the package itself, from the core's own install, which its tests' job runs)
 const carry = core => {
   fs.mkdirSync(path.join(core, "scripts"), { recursive: true });
-  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
+  for (const f of ["pointers.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "names.mjs"]) fs.copyFileSync(path.join(here, f), path.join(core, "scripts", f));
   for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(path.join(here, "../.packages", f), path.join(core, ".packages", f), { recursive: true });
 };
 const FILES = {
@@ -66,7 +66,7 @@ if (process.platform !== "win32") {
 // (a project's own job that runs the check with nothing installed has the copy install the core's packages first, and
 // where that fails, the sync never turns it red: #1093, point 1)
 r = run(broken, { installed: false });
-ok(r.code === 0 && /::warning::The pointer check did not run: the package marked could not be installed in \S+: npm could not be started\. Mend: install npm/.test(r.out), "in a project with the core's packages not installed, the check runs the copy's installer, and where it installs nothing says as a warning that it did not run, with its mend, and fails nothing", r.out);
+ok(r.code === 0 && /::warning::The pointer check did not run: the package marked could not be installed in \S+: npm could not be started\. "Mend": install npm/.test(r.out), "in a project with the core's packages not installed, the check runs the copy's installer, and where it installs nothing says as a warning that it did not run, with its mend, and fails nothing", r.out);
 // (a rule file nested deeper than the lexer follows fails, saying so, never in silence: the fallback reviewer's finding)
 r = run({ ...FILES, "docs/developing.md": `${FILES["docs/developing.md"]}${">".repeat(5000)} deep\n` });
 ok(r.code === 1 && mended(r.out) && /docs\/developing\.md could not be read as Markdown/.test(r.out), "a rule file nested deeper than the lexer can follow fails, naming the file, with its mend");

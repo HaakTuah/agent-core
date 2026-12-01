@@ -7,7 +7,8 @@
 // kiro-hook.json.tmpl and codex-hooks.json.tmpl, beside this copy) are the core's, listed by it at the core's pin; so is
 // each hook or setting a way of running sessions writes, as its part's line "*Installs:*" names it (tasks/ways.md,
 // beside this copy, read by ways.mjs; #397), printed as installed by that way, and a line in no form read fails. An
-// entry nothing configures fails too, so the list stays true.
+// entry nothing configures fails too, so the list stays true. So is each skill the kit writes for a module read on need
+// (kit-skills.mjs; #1116), only where it stands as the kit renders it from this copy (kitSkills, below).
 //
 // A hook the starter kit writes counts as the core's only where it is the kit's hook, of the same event and matcher and the
 // same in every field, in this copy or in the base's, so the sync that changes the kit's hooks fails nothing; a release that
@@ -36,6 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readCore, atCopy, hooksAt, manifestText, copyHeld } from "./core-path.mjs";
 import { waysOf } from "./ways.mjs";
+import { rendered } from "./kit-skills.mjs";
 import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
 import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
@@ -47,6 +49,7 @@ import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
 import { asNote, guard } from "./mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 const KITS = { ".claude/settings.json": "claude-settings.json.tmpl", ".kiro/hooks/work-saved.json": "kiro-hook.json.tmpl", ".codex/hooks.json": "codex-hooks.json.tmpl" };
 const KIT_DIR = fileURLToPath(new URL("../setup/template/", import.meta.url));
@@ -75,6 +78,18 @@ export function kitHooks(template = kitTemplate, core = null) {
   // the core reads the script from a path main's tree holds as a commit alone; #628)
   return copy === "core/" ? ids(read) : ids(swapped);
 }
+// The skills the kit writes for Claude Code, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
+// configured()'s id, only where its SKILL.md stands as the kit renders it from the copy at `root` (in the core's own
+// repository, from the core's own files), for any module of the copy, one the manifest now leaves out too, whose skill the
+// next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are, and only where its folder holds
+// that SKILL.md alone, since the folder is the skill: a file added beside it shows the skill as the project's. Any other
+// skill is the project's.
+export function kitSkills(root, place) {
+  const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
+  const own = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
+  const alone = f => { try { const names = fs.readdirSync(path.join(root, path.posix.dirname(f))); return names.length === 1 && names[0] === "SKILL.md"; } catch { return false; } };
+  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text && alone(to)).map(([to]) => `skill ${to.split("/")[2]}`);
+}
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no
 // list, so that a caller may hold them against a base), `missing` those of `problems` that are a tool configured and
@@ -93,17 +108,17 @@ export function check(head, list, kit, file, installs = new Map()) {
   const unlisted = [...tools.keys()].filter(k => ![...ids.get(k)].every(id => kit.includes(id)) && !list?.keys.has(k) && !installs.has(k));
   const missing = [], unconfigured = [];
   if (list) {
-    for (const k of unlisted) missing.push([k, `${describe(k)}, configured in ${tools.get(k)}, is not listed. Mend: list it under "agentTools" in ${file} with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`]);
+    for (const k of unlisted) missing.push([k, own`${describe(k)}, configured in ${tools.get(k)}, is not listed. Mend: list it under "agentTools" in ${file} with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`]);
     problems.push(...missing.map(([, problem]) => problem));
-    for (const k of list.keys) if (!tools.has(k) && !codexUnread(head, k)) unconfigured.push([k, `${file}: "agentTools" lists ${describe(k)}, which nothing configures. Mend: take its entry out of the list, in this pull request`]);
+    for (const k of list.keys) if (!tools.has(k) && !codexUnread(head, k)) unconfigured.push([k, own`${file}: "agentTools" lists ${describe(k)}, which nothing configures. Mend: take its entry out of the list, in this pull request`]);
     problems.push(...unconfigured.map(([, problem]) => problem));
   }
   const pins = [];
   for (const [k, p] of head.pins ?? []) {
     if (!list?.keys.has(k)) continue;
     const v = list.versions.get(k);
-    if (p.loose) pins.push([k, `${describe(k)} is fetched at no fixed version: ${p.where} ${p.loose}. Mend: ${p.mend}, and list that same version under "agentTools" in ${file}, in this pull request`]);
-    else if (p.pin !== v) pins.push([k, `${describe(k)} is listed at ${show(v)} in ${file}, but ${p.where} pins it at ${show(p.pin)}. Mend: make the two the same, the list's version or the pin, whichever is the one meant, in this pull request`]);
+    if (p.loose) pins.push([k, own`${describe(k)} is fetched at no fixed version: ${p.where} ${p.loose}. Mend: ${p.mend}, and list that same version under "agentTools" in ${file}, in this pull request`]);
+    else if (p.pin !== v) pins.push([k, own`${describe(k)} is listed at ${show(v)} in ${file}, but ${p.where} pins it at ${show(p.pin)}. Mend: make the two the same, the list's version or the pin, whichever is the one meant, in this pull request`]);
   }
   return { problems, unlisted: list ? [] : unlisted, missing, unconfigured, pins, installed, ...sourcesOf(head, list, file, problems) };
 }
@@ -125,13 +140,13 @@ function sourcesOf(head, list, file, problems) {
   for (const [k, { why, how }] of head.sources ?? []) {
     const said = `${describe(k)}, configured in ${head.tools.get(k)}, ${why}, so nothing shows that it runs its copy on main, where floor rule 3 has what an agent tool starts by itself run from its copy on main, and not the working tree's, which the branch it runs on can change`;
     if (list?.from?.has(k)) marked.push([k, said, how, list.from.get(k)]);
-    else sources.push([k, `${said}. Mend: ${how}, in this pull request`]);
+    else sources.push([k, own`${said}. Mend: ${how}, in this pull request`]);
   }
   for (const [k, mark] of list?.from ?? []) {
     if (!head.tools.has(k)) continue;
-    if (!head.sources?.has(k)) problems.push(`${file}: "agentTools" says of ${describe(k)} "from": ${show(mark)}, but its command is the starter kit's form, which runs its copy on main. Mend: take "from" out of its entry, in this pull request`);
+    if (!head.sources?.has(k)) problems.push(own`${file}: "agentTools" says of ${describe(k)} "from": ${show(mark)}, but its command is the starter kit's form, which runs its copy on main. Mend: take "from" out of its entry, in this pull request`);
     // (a hook marked as run from main whose command fetches no file from main: the mark fits not what it reads; #1273)
-    else if (mark === MAIN && !head.sources.get(k).main) problems.push(`${file}: "agentTools" says of ${describe(k)} "from": ${show(MAIN)}, but its command fetches no file from main (\`git show refs/remotes/origin/main:<the file>\`), so what it runs is read from the working tree. Mend: write "from": "the working tree" in its entry, in this pull request`);
+    else if (mark === MAIN && !head.sources.get(k).main) problems.push(own`${file}: "agentTools" says of ${describe(k)} "from": ${show(MAIN)}, but its command fetches no file from main (\`git show refs/remotes/origin/main:<the file>\`), so what it runs is read from the working tree. Mend: write "from": "the working tree" in its entry, in this pull request`);
   }
   return { sources, marked };
 }
@@ -148,17 +163,17 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   afresh();
   let config;
   try { config = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) {
-    return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
+    return { fail: [own`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
   }
   const head = readProject(root, null, base ? at => notFile(listing(root, base), at) || shownNotBlob(root, base, at) : undefined, undefined, base);
   const atBase = name => textAt(root, base, path.relative(root, path.join(KIT_DIR, name)).split(path.sep).join("/"));
-  const place = placeOf(root), kit = [...kitHooks(undefined, place), ...(base ? kitHooks(atBase, place) : [])];
+  const place = placeOf(root), kit = [...kitHooks(undefined, place), ...(base ? kitHooks(atBase, place) : []), ...kitSkills(root, place)];
   let list = listed(config, file);
   const baseConfig = configAtBase(root, base, file);
   // (a list the base held is no longer missing: taking it out does not bring back the time before it was written)
   if (!list && base) {
     if (baseConfig && Object.hasOwn(baseConfig, "agentTools")) {
-      return { fail: [`${file}: "agentTools" is gone, which the base held. Mend: put the list back as the base held it, changing only the entries this pull request's task names`], notes: [] };
+      return { fail: [own`${file}: "agentTools" is gone, which the base held. Mend: put the list back as the base held it, changing only the entries this pull request's task names`], notes: [] };
     }
   }
   if (!list && core) list = { keys: new Set(), versions: new Map(), from: new Set(), problems: [] };

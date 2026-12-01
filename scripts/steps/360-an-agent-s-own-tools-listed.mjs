@@ -1,6 +1,6 @@
 // The step of setup/sync-notes/360-an-agent-s-own-tools-listed.md, which steps.mjs, beside this folder, loads with the rest in the order
 // of their names.
-import { afresh, coreOf, kitHooks, check as toolsCheck } from "../agent-tools.mjs";
+import { afresh, coreOf, kitHooks, kitSkills, check as toolsCheck } from "../agent-tools.mjs";
 import { listed, markOf, show } from "../agent-tools-entries.mjs";
 import { NOT_KIT_WHY, NO_COMMAND_WHY } from "../agent-tools-read.mjs";
 import { listing } from "../agent-tools-listing.mjs";
@@ -27,7 +27,7 @@ function reading(p) {
   // (read as the commits stand now, as the check itself reads them, never as an earlier reading in this process saw "HEAD")
   afresh();
   const head = readProject(p.root), list = listed(config, file) ?? { keys: new Set(), problems: [] };
-  const { problems, missing, pins, sources } = toolsCheck(head, list, kitHooks(undefined, coreOf(p.manifest)), file);
+  const { problems, missing, pins, sources } = toolsCheck(head, list, [...kitHooks(undefined, coreOf(p.manifest)), ...kitSkills(p.root, coreOf(p.manifest))], file);
   // (a hook whose command is not the kit's form, or of a type that runs no command, is weighed, below; any other source, a
   // setting of a kind no kit writes or a file fetched that is no plain file, keeps the check's own mend, which only narrows
   // what runs with power)

@@ -151,9 +151,12 @@ jobs:
           # (GitHub's own signing key, from GitHub itself, in a keyring of this run's alone: a commit counts as GitHub's
           # only where its committer is GitHub and an OpenPGP signature on it is good by a key of that keyring, named
           # by its fingerprint; git's other signature formats, which may carry their own certificate, are read by no
-          # program, so one written by hand to look so does not)
+          # program, so one written by hand to look so does not. The key is tried again on any failed answer, a
+          # passing fault of the host's, its tries ending within 90 s, and is read from a file, which each try starts
+          # again; #1884)
           keys="$work/github-keys"; mkdir -p "$keys" 2> /dev/null
-          if ! curl -fsS --max-time 30 --retry 3 https://github.com/web-flow.gpg | GNUPGHOME="$keys" gpg -q --batch --import 2> /dev/null; then
+          if ! { curl -fsS --proto =https --connect-timeout 20 --max-time 30 --retry 4 --retry-all-errors --retry-max-time 60 -o "$work/web-flow.gpg" "https://github.com/web-flow.gpg" \
+              && GNUPGHOME="$keys" gpg -q --batch --import "$work/web-flow.gpg" 2> /dev/null; }; then
             echo "::notice::GitHub's signing key could not be fetched, so no commit is taken for one GitHub made: re-run the check"
           fi
           github=$(GNUPGHOME="$keys" gpg --batch --with-colons --list-keys 2> /dev/null \

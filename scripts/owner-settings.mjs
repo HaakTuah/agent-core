@@ -27,6 +27,7 @@ import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const SETTINGS = parseBounded(coreText("scripts/owner-settings.json"));
@@ -193,7 +194,7 @@ function main(argv) {
   const since = argv.indexOf("--since"), fetched = argv.indexOf("--fetched");
   let fresh = null;
   if (since >= 0) {
-    if (!/^[0-9a-f]{40}$/.test(argv[since + 1] ?? "") || fetched < 0 || !argv[fetched + 1]) { console.error("FAIL: give --since a full SHA of the core and --fetched the bare repository that holds it. Mend: run it as sync.mjs does, or with no argument for the checklist"); return 1; }
+    if (!/^[0-9a-f]{40}$/.test(argv[since + 1] ?? "") || fetched < 0 || !argv[fetched + 1]) { console.error(ownMend`FAIL: give --since a full SHA of the core and --fetched the bare repository that holds it. Mend: run it as sync.mjs does, or with no argument for the checklist`); return 1; }
     const old = idsAt(argv[since + 1], path.resolve(argv[fetched + 1]));
     fresh = SETTINGS.map(s => s.id).filter(id => !old.includes(id));
     if (!fresh.length) { console.log(`No setting only the owner gives is new since ${argv[since + 1].slice(0, 7)}: the sitting is not asked again (\`${script}\` prints the checklist).`); return 0; }

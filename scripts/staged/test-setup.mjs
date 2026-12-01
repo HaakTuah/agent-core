@@ -12,6 +12,7 @@ import { scratch } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
+import { own } from "../own-mend.mjs";
 
 let failed = 0, count = 0;
 export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -88,7 +89,7 @@ export const finish = () => {
     fs.appendFileSync(file, "x"); const caught = kitIntact(); fs.writeFileSync(file, was);
     ok(caught.length === 1 && caught[0].endsWith("core/README.md"), "a write in place into a file shared with the kept kit is read by the end check, naming the file", caught.join("; ")); }
   const changedKit = kitIntact();
-  ok(changedKit.length === 0, "no case wrote in place into a file of the kept starter kits, which the cases after the first share as hard links", `${changedKit.slice(0, 8).join("; ")}. Mend: make the writer replace the file (remove it, then write it) instead of writing into it, as git does`);
+  ok(changedKit.length === 0, "no case wrote in place into a file of the kept starter kits, which the cases after the first share as hard links", own`${changedKit.slice(0, 8).join("; ")}. Mend: make the writer replace the file (remove it, then write it) instead of writing into it, as git does`);
 
   console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
   process.exit(failed ? 1 : 0);
