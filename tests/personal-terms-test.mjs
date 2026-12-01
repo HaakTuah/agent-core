@@ -263,19 +263,26 @@ fails("a term right after a session link's id and a letter outside plain ASCII",
 const kept = check(pull([[{ "b.md": `${link(term)}\n`, "c.md": `x ${term}\n` }]]));
 ok(!kept.passed && /^c\.md$/m.test(kept.out) && !/^b\.md/m.test(kept.out), "a file whose term is only in a session link's id is left out, one beside it still named", kept.out);
 // where a term was found in a file, said only as far as the pull request wrote it and by no line's number: a file main
-// holds by its name alone, whether the pull request adds the line or main held it; a file it adds whole by its name
+// holds that the pull request changes by its name alone, whether it adds the line or main held it; one it does not
+// change by its top-level folder or the root alone, in a list of its own; a file it adds whole by its name
 // alone, and files under a folder it adds whole, one main holds as a file or a link included, by the outermost such
 // folder alone; a file in place of a folder or a link by its name alone; two files whose names hold a term by one
 // placeholder; on a push, every file by its name alone; never a count (the names printed between GitHub's marks, in
 // order)
-const listed = out => /^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/m.exec(out)?.[2].split("\n").filter(Boolean) ?? [];
+const listed = out => [...out.matchAll(/^::stop-commands::([0-9a-f]{32})\n([^]*?)^::\1::$/gm)].flatMap(m => m[2].split("\n").filter(Boolean));
 const shown = (what, repo, want, opts) => { const r = check(repo, opts); const got = listed(r.out); ok(!r.passed && mended(r.out) && JSON.stringify(got) === JSON.stringify(want) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), what, `${JSON.stringify(got)}\n${r.out}`); };
 // (a commit of the pull request's that first takes in what main holds, then changes the folder as `change` does)
 const afterMain = change => dir => { git(dir, ["merge", "-q", "--no-edit", "main"]); change(dir); };
 const write = (dir, name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
 const gone = (dir, name) => fs.rmSync(path.join(dir, name), { recursive: true });
 shown("a line the pull request adds to a file main holds is named by the file alone", pull([[{ "a.md": `one\n${term}\nthree\n` }]]), ["a.md"]);
-shown("a line main held before, in a file the pull request does not touch, is named by its file alone", pull([[{ "b.md": "x\n" }]], [[{ "a.md": `one\n${term}\nthree\n` }, {}, "on main"]]), ["a.md"]);
+// (a file the pull request does not change, held on main before it, by its top-level folder alone or "(the root)", in a
+// list of its own after the pull request's own, never by its name nor a count, each place once)
+shown("a line main held before, in a file at the root the pull request does not touch, is named by the root alone", pull([[{ "b.md": "x\n" }]], [[{ "a.md": `one\n${term}\nthree\n` }, {}, "on main"]]), ["(the root)"]);
+shown("files main held before in one folder, the pull request touching none, are named by their top-level folder alone, once", pull([[{ "b.md": "x\n" }]], [[{ "vendor/pkg/lib/x.js": `${term}\n`, "vendor/pkg/y.js": `${other}\n`, "vendor/z.md": `${wide}\n` }, {}, "on main"]]), ["vendor/"]);
+shown("a file the pull request changes is named, and one beside it that it does not touch only by its folder, in a list of its own", pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n", "docs/b.md": `${other}\n` }, {}, "on main"]]), ["docs/a.md", "docs/"]);
+shown("a file main held before whose name holds a term is named by the placeholder alone, untouched", pull([[{ "b.md": "x\n" }]], [[{ [`d/n-${term}.md`]: `x ${other}\n` }, {}, "on main"]]), ["(a file whose name holds a term)"]);
+shown("on a push, a file main held is named by its name alone", pull([[{ "b.md": "x\n" }]], [[{ "d/a.md": `${term}\n` }, {}, "on main"]]), ["d/a.md"], { push: true });
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);
 shown("files under a folder the pull request adds whole are named by that folder alone, once", pull([[{ "pkg/lib/x.d.ts": `a ${term}\nb ${term}\n`, "pkg/types/node/y.d.ts": `${other}\n`, "pkg/z.js": `${wide}\n` }]]), ["pkg/"]);
@@ -322,7 +329,7 @@ fails("a term in a line an octopus merge adds of its own, taken out again later"
 // what a project held before the check read more fails too, a listed term being the one exception to reporting it, and
 // each failure says how the session takes the term out (core archive 207)
 const mendedSays = (what, repo, opts, words) => { const r = check(repo, opts); ok(!r.passed && r.out.includes(words) && mended(r.out) && ![term, other, wide].some(t => r.out.toLowerCase().includes(t.toLowerCase())), `${what}: it fails, saying how to take the term out`, r.out); };
-mendedSays("a term main already held, in a file of text a .gitattributes marks binary, which the check reads only now", pull([[{ "b.md": "x\n" }]], [[{ ".gitattributes": "*.svg binary\n", "logo.svg": `<svg><title>${term}</title></svg>\n` }]]), {}, "find the term in each and take it out");
+mendedSays("a term main already held, in a file of text a .gitattributes marks binary, which the check reads only now", pull([[{ "b.md": "x\n" }]], [[{ ".gitattributes": "*.svg binary\n", "logo.svg": `<svg><title>${term}</title></svg>\n` }]]), {}, "finds it with a search on their own machine");
 mendedSays("a term added in one commit and taken out in the next", pull([[{ "b.md": `${term}\n` }], [{ "b.md": "gone\n" }]]), {}, "rewrite those commits without it");
 mendedSays("a term in a commit's message", pull([[{ "b.md": "x\n" }, {}, `fix for ${term}`]]), {}, "git rebase -i origin/main");
 mendedSays("a term in the title", pull([[{ "b.md": "x\n" }]]), { title: `About ${other}` }, "edit the title or the description");
@@ -394,9 +401,9 @@ passes("a term holding a dot, where only a pattern's dot would match it", pull([
 // before it: DICOM's at byte 128, tar's at byte 257)
 fails("a term beside a file whose name puts DICOM's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(127)}DICM`]: "x\n", "b.md": `x ${term}\n` }]]));
 fails("a term beside a file whose name puts tar's mark where Betterleaks reads one", pull([[{ [`${"!".repeat(200)}/${"!".repeat(55)}ustar`]: "x\n", "b.md": `x ${term}\n` }]]));
-// (every line the term alone, so that a chunk cut anywhere inside a line would lose that line; a file a line, held on
-// main, since a file is named by its name alone, so each file named proves its line read)
-const lines40k = 40000, dense = check(pull([[{ "b.md": "x\n" }]], [[dir => { for (let i = 0; i < lines40k; i++) fs.writeFileSync(path.join(dir, `d${i}.md`), `${term}\n`); }, {}, "on main"]]));
+// (every line the term alone, so that a chunk cut anywhere inside a line would lose that line; a file a line,
+// added by the pull request, since such a file is named by its name alone, so each file named proves its line read)
+const lines40k = 40000, dense = check(pull([[dir => { for (let i = 0; i < lines40k; i++) fs.writeFileSync(path.join(dir, `d${i}.md`), `${term}\n`); }]]));
 const namedLines = new Set([...dense.out.matchAll(/^d(\d+)\.md$/gmu)].map(m => Number(m[1])));
 ok(!dense.passed && namedLines.size === lines40k, "a term on every line of a run of 40,000 with no blank line, a file each, is named in every file", `${namedLines.size} of ${lines40k} named`);
 // (the longest term's bytes, by which the pieces of a long line overlap: a term starting on each side of the end of

@@ -16,9 +16,10 @@
 # (the owner's part)"). A file whose older name holds a term is deleted or renamed away freely; a commit that only edits
 # it fails, since the diff names it. It reads no file whose content is binary (a NUL byte, as git tells it:
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
-# never reads. It prints only where a term was found, never the term nor a line's number: a file by its name alone, or
-# the outermost folder the pull request adds where it adds the file under one (a file whose name holds a term never by
-# its name), or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
+# never reads. It prints only where a term was found, never the term nor a line's number: a file the pull request adds
+# or changes by its name alone, or the outermost folder it adds where it adds the file under one; a file it does not
+# change only by its top-level folder or as at the root, with no count, since its author cannot mend it by name there
+# (on a push, every file by its name); a file whose name holds a term never by its name; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
 # random id of a link to a Claude Code session (https://claude.ai/code/session_01 and 22 characters of base58, a whole link, a blank, the line's end or a
 # mark of punctuation after it), which a
@@ -407,11 +408,21 @@ jobs:
             $1 != "" { while (i < n && s[i + 1] <= $1) i++; if (i) print k[i] "\t" r[i] "\t" ($1 - s[i] + 1) }' "$parts" -)
           of() { printf '%s\n' "$hits" | awk -F'\t' -v k="$1" '$1 == k && !seen[$2]++ { printf " %s", $2 }'; }
           # (where a term was found in a file, said only as far as the pull request wrote it, never by a line's number nor
-          # a count: a file under folders the side it merges into holds, each as a folder, by its name alone; one under a
-          # folder the side does not hold as one, by the outermost such folder alone, with its "/"; on a push, every file
-          # by its name alone. A file whose name holds a term is named "(a file whose name holds a term)", and a name's
-          # control characters shown as "?")
+          # a count. A file the pull request adds or changes: under folders the side it merges into holds, each as a
+          # folder, by its name alone; under a folder the side does not hold as one, by the outermost such folder alone,
+          # with its "/". A file it does not change, as the side already holds it, by its top-level folder alone, with its
+          # "/", or "(the root)", in a list of its own, so that no file it did not write is named, since its author cannot
+          # mend it by name in this pull request. On a push, every file by its name alone. A file whose name holds a term is named "(a file whose name holds a term)", and a name's control
+          # characters shown as "?")
           hidden=" $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }' | tr '\n' ' ')"
+          # (the files the pull request adds or changes, as its merge differs from the side, or, on a checkout of its
+          # head, from where it left the base, a renamed file's new name included; a list git cannot give fails the job)
+          declare -A changed=()
+          if [ -n "$BASE" ]; then
+            if git diff --no-renames --name-only -z "$side...HEAD" > "$work/changed"; then
+              while IFS= read -r -d '' name; do changed[$name]=1; done < "$work/changed"
+            else echo "FAIL git could not list the files this pull request changes. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
+          fi
           # (the side is read here, since the commits' list above read it or failed the job)
           top() {
             local p= rest=$1
@@ -422,22 +433,30 @@ jobs:
             done
             printf '%s' "$1"
           }
-          files=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file" && !seen[$2]++ { print $2 }' | {
+          # (each place said once in its list, a line of the pull request's own files marked "c", one of the others "u")
+          where=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file" && !seen[$2]++ { print $2 }' | {
             declare -A said=()
             while read -r i; do
-              name=${names[i]} out=${names[i]}
-              case $hidden in *" $i "*) out='(a file whose name holds a term)' ;; *) if [ -n "$BASE" ] && [[ $name == */* ]]; then out=$(top "$name"); fi ;; esac
+              name=${names[i]} out=${names[i]} kind=c
+              if [ -n "$BASE" ] && [ -z "${changed[$name]+x}" ]; then
+                kind=u; if [[ $name == */* ]]; then out="${name%%/*}/"; else out='(the root)'; fi
+              elif [ -n "$BASE" ] && [[ $name == */* ]]; then out=$(top "$name"); fi
+              case $hidden in *" $i "*) out='(a file whose name holds a term)' ;; esac
               out=${out//[[:cntrl:]]/?}
-              if [ -z "${said[$out]+x}" ]; then said[$out]=1; printf '%s\n' "$out"; fi
+              if [ -z "${said[$kind$out]+x}" ]; then said[$kind$out]=1; printf '%s\t%s\n' "$kind" "$out"; fi
             done
           })
+          files=$(printf '%s\n' "$where" | sed -n 's/^c\t//p') held=$(printf '%s\n' "$where" | sed -n 's/^u\t//p')
+          # (the places between GitHub's own marks that stop its runner reading workflow commands, under a token of
+          # this run's alone, so that no name is read as one)
+          listing() { local token; token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$token"; printf '%s\n' "$1"; echo "::$token::"; }
           if [ -n "$files" ]; then
-            echo "FAIL A personal term is in these files (below), held before this pull request or added by it, each by its name alone, or by the outermost folder this pull request adds where it adds the file under one; no line is named. Mend: in this pull request, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. The check reads the files as they would merge, what main already held included. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
-            # (the names between GitHub's own marks that stop its runner reading workflow commands, under a token of
-            # this run's alone, so that no name is read as one)
-            token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$token"
-            printf '%s\n' "$files"; echo "::$token::"
-            found=1
+            echo "FAIL A personal term is in these files that this pull request adds or changes (below), each by its name alone, or by the outermost folder this pull request adds where it adds the file under one; no line is named. Mend: in this pull request, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. The check reads the files as they would merge, what main already held included. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
+            listing "$files"; found=1
+          fi
+          if [ -n "$held" ]; then
+            echo "FAIL A personal term is in files that this pull request does not change, held on main before it (below), each only by its top-level folder or \"(the root)\", never by its name nor a count, since its author cannot mend it here. Mend: the owner, or a session that knows the terms, finds it with a search on their own machine (git grep -i -I -F -f <a file of the terms, kept out of the repository>) and takes it out in a pull request of its own, LICENSE and NOTICE brought back to a known licence's text and copyright lines alone; any other session files an issue labelled needs-owner naming the folder, since the owner knows the terms."
+            listing "$held"; found=1
           fi
           bad=$(of message) people=$(of people) added=$(of added) written=$(of written)
           if [ -n "$bad" ]; then echo "FAIL A personal term is in these commits' messages (below). $rewrite"; echo "$bad"; found=1; fi
