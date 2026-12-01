@@ -8,7 +8,7 @@
 //   node tests/review-record-test.mjs
 import { fileURLToPath } from "node:url";
 import { FIVE as trialFive, blockingOf as trialBlocking, builderOf, changedOf, effortOf, findingsOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
-import { blockingOf, broughtBy, bugs, codexFind, foundTwice, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { blockingOf, broughtBy, bugs, codexFind, foundTwice, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -178,6 +178,20 @@ ok(/Named twice but no rule that stands, so no issue is filed for it: 1\n- agent
   "a key that names no rule that stands is listed apart, and where the rules could not be read every key is", listed);
 ok(/\nFound twice, a rule that stands which the findings of two pull requests or more name, one of them merged from 2026-11-01: 1\n- a\.md: one: #5, #9\n/.test(listed) && /Of the 2 pull requests read, 1 have a finding that names one\./.test(listed)
   && /Found twice, [^\n]*: 0 \(none\)/.test(none), "the count lists each rule found twice with its pull requests, and says how many pull requests named a rule", listed);
+
+// the findings by the reviewer's job (#1120)
+ok(same(jobsIn("1. A gap.\n   Job: asked\r\n- **Job:** `Next check`.\nJob: Unchecked  rule\n> Job: asked\nJob: something else\nThe Job: asked inside\nJob:\n<!-- Job: asked -->\n```\nJob: asked\n```\nJob: unforeseen"),
+  ["asked", "next check", "unchecked rule", "unforeseen"]),
+  "a job is named on a line of its own that opens Job:, one of the four, its case, bold, backticks, spaces and stop aside; a quoted line, another word, one inside a sentence, an empty one and one in a comment or a fence name none");
+const jobsOf = jobsNamed([posted("Code review: x\nBlocking findings: 1.\nOther findings: 1.\n1. A gap.\nJob: asked\n2. A new fault.\nJob: unforeseen"), posted("Design check: x\nBlocking findings: 2.\nJob: next check"),
+  posted("Thanks.\nJob: asked"), issue("someone-else", "Code review: x\nNo finding.\nJob: asked")],
+  [inline(CODEX, `${badge("P2")}\nJob: unchecked rule`), inline(CODEX, `${badge("P1")}\nJob: asked`, { in_reply_to_id: 4 }), inline("someone-else", `${badge("P1")}\nJob: asked`)], OWNER);
+ok(same(jobsOf, { jobs: ["unchecked rule", "asked", "unforeseen", "next check"], findings: 3, unread: 1 }),
+  "a pull request's jobs come from Codex's finds and the owner's posted reviews; the findings are Codex's finds and the counts each posted review declares, one whose counts cannot be read left out and said so; a reply, another account's comment and a comment that is no review count nothing", JSON.stringify(jobsOf));
+const byJob = print("some-one/x", null, [{ ...pull(9, "own"), jobs: jobsOf }, { ...pull(10, "own"), jobs: { jobs: ["next check", "next check"], findings: 4, unread: 0 } }, pull(11, "own")], tally([pull(9, "own"), pull(10, "own"), pull(11, "own")]), bugs([], [], new Map(), OWNER));
+ok(/\nBy job, the findings whose line "Job:" names one: asked 1, unforeseen 1, unchecked rule 1, next check 3; 6 of the 7 findings the reviews declare \(and 1 posted reviews whose counts were not read\)\. One with no such line is counted under no job, never guessed\.\nNamed a missing check \(tasks\/reviews\.md, point 8\): #9, #10$/.test(byJob)
+  && /By job[^\n]*: asked 0, unforeseen 0, unchecked rule 0, next check 0; 0 of the 0 findings the reviews declare\. [^\n]*\nNamed a missing check \(tasks\/reviews\.md, point 8\): none$/.test(none),
+  "the printout counts the findings by job against those declared, and lists the pull requests with a finding named a missing check", byJob);
 
 // the trial of #767 (builder-trial.mjs)
 const cost = families => `Session so far: 9 answers (${families}); tokens in 1, cache written 2, cache read 3, out 4.`;

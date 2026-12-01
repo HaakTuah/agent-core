@@ -25,7 +25,8 @@
 // #N" (the bug form's last line) stands in its body or in a comment of the owner's account (the newest wins), N is a
 // pull request that was read and merged before the bug was filed; any other bug is not read, never none. No prose is
 // guessed at. It lists each rule the findings of two pull requests or more name, on their line "Rule:" (rulesNamed,
-// review-comments.mjs). Last it counts the rounds of review each pull request took (#477; review-rounds.mjs, beside this file), from
+// review-comments.mjs), and the findings by the reviewer's job their line "Job:" names, with the pull requests that name
+// one a missing check (#1120; jobsNamed, review-comments.mjs). Last it counts the rounds of review each pull request took (#477; review-rounds.mjs, beside this file), from
 // the head each review was asked or posted on (reviewEvents, review-comments.mjs) and the pull request's commits, read for those it
 // counts, the last 30 merged and, given --since, the 30 merged before it, and how often the host's checks failed on a
 // head of the last 30 counted that was then changed (#900; review-checks.mjs, beside this file). It reads; it writes nothing and changes
@@ -35,7 +36,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
-import { broughtBy, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
+import { JOBS, broughtBy, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
 import { roundsLines, roundsOf, wanted } from "./review-rounds.mjs";
 import { started } from "./started.mjs";
@@ -48,7 +49,7 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
-export { blockingOf, broughtBy, codexFind, firstLine, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
+export { JOBS, blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
 
 export const REVIEWS = [
   ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the fallback's)"],
@@ -138,6 +139,17 @@ function twiceLines(pulls, since, twice, known) {
     `A finding names its rule on a line \"Rule: <file>: <bold lead>\" (the core's tasks/reviews.md, point 8); one without it names none. Of the ${pulls.length} pull requests read, ${naming} have a finding that names one.`];
 }
 
+// The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
+// findings by the job their line "Job:" names, of those the reviews declare, from each pull request's `jobs` (jobsNamed's
+// answer), and the pull requests with a finding named a missing check, which the monthly state report files (the
+// core's tasks/reviews.md, point 8).
+export function jobLines(pulls) {
+  const read = pulls.filter(p => p.jobs), all = read.flatMap(p => p.jobs.jobs), sum = key => read.reduce((s, p) => s + p.jobs[key], 0);
+  const next = read.filter(p => p.jobs.jobs.includes("next check")).map(p => `#${p.number}`), unread = sum("unread");
+  return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x === j).length}`).join(", ")}; ${all.length} of the ${sum("findings")} findings the reviews declare${unread ? ` (and ${unread} posted reviews whose counts were not read)` : ""}. One with no such line is counted under no job, never guessed.`,
+    `Named a missing check (tasks/reviews.md, point 8): ${next.length ? next.join(", ") : "none"}`];
+}
+
 // `known`: the rules that stand, as ruleOf keys them (standing, below), or null where they were not read; a rule found
 // twice that is none of them is listed apart, for no issue is filed for it.
 export function print(repo, since, pulls, t, bug, twice = [], known = null) {
@@ -160,6 +172,7 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
     + (bug.others ? `; filed by other accounts, left out: ${bug.others}` : ""));
   out.push("A bug is tied by a line \"Brought in by: #N\", alone on its line, in its body or in a comment of the owner's account; one without it is not read, never none.");
   out.push("", ...twiceLines(pulls, since, twice, known));
+  out.push("", ...jobLines(pulls));
   return out.join("\n");
 }
 
@@ -197,7 +210,7 @@ function main(args) {
   if (args.includes("--owner") && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(by ?? "")) fail("--owner needs the owner's account after it");
   const { repo, all, merged, owner, issueComments, issues, of, commitsOf, runsOf } = gather(since, by, fail);
   const named = new Map(all.map(m => [m.number, rulesNamed(...of(m))]));
-  const pulls = merged.map(m => ({ number: m.number, kind: m.kind, reviews: perPull(...of(m)), rules: named.get(m.number) }));
+  const pulls = merged.map(m => ({ number: m.number, kind: m.kind, reviews: perPull(...of(m)), rules: named.get(m.number), jobs: jobsNamed(...of(m)) }));
   const t = tally(pulls);
   const bug = bugs(issues, issueComments, new Map(merged.map(m => [m.number, m])), owner);
   const twice = foundTwice(all.map(m => ({ number: m.number, when: m.when, rules: named.get(m.number) })), since);

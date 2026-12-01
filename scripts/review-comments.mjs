@@ -2,7 +2,7 @@
 // posted review a comment is (postedKind), the counts and the score its lines declare (blockingOf, otherOf, scoreOf,
 // read by review-lines.mjs and given on from here) and the stance (stanceOf), what a find of Codex's is (codexFind), what each of the reviews did on one pull request
 // (perPull), the heads they were asked or posted on and the files their findings name (reviewEvents, findingPaths), the rules a pull request's findings name
-// (rulesNamed) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
+// (rulesNamed), the job each names (jobsNamed; #1120) and the pull request a bug names (broughtBy). Split from review-record.mjs, whose counts, report and reads
 // of GitHub it keeps; nothing here changed in the split. It reads; it writes nothing. Node's own modules.
 import { seen } from "./guards.mjs";
 import { blockingOf, lines, otherOf, scoreOf } from "./review-lines.mjs";
@@ -126,10 +126,28 @@ const RULE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Rule:(?:\*\*)?[ \t]+(\S.*)$/u;
 export const ruleOf = text => String(text).slice(0, 300).replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim()
   .replace(/[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
 export const rulesIn = body => lines(body).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
+// (the comments whose findings are read: Codex's finds, and the reviews the owner's account posted)
+const findsOf = (issueComments, inline) => [...inline, ...issueComments].filter(c => codexFind(c));
+const postedBy = (issueComments, owner) => issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["security", "code", "design"].includes(postedKind(c.body)));
 export function rulesNamed(issueComments, inline, owner) {
-  const finds = [...inline, ...issueComments].filter(c => codexFind(c));
-  const posted = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["security", "code", "design"].includes(postedKind(c.body)));
-  return [...new Set([...finds, ...posted].flatMap(c => rulesIn(c.body)))].sort();
+  return [...new Set([...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].flatMap(c => rulesIn(c.body)))].sort();
+}
+
+// The job a finding names (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): on a line of its own
+// that opens "Job:", as a rule is named on "Rule:", in the same comments, read as one of JOBS, its case, bold,
+// backticks, quotes and a closing stop aside; any other word, a quoted line and one in an HTML comment or a fence name
+// none.
+export const JOBS = ["asked", "unforeseen", "unchecked rule", "next check"];
+const JOB = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Job:(?:\*\*)?[ \t]+(\S.{0,60})$/u;
+export const jobsIn = body => lines(seen(body)).map(l => JOB.exec(l)?.[1]).filter(Boolean)
+  .map(j => j.replace(/[`*"“”]/gu, "").replace(/[.:,;]+$/u, "").replace(/\s+/gu, " ").trim().toLowerCase()).filter(j => JOBS.includes(j));
+// What a pull request's findings name by job: `jobs`, the job of each line that names one; `findings`, the findings its
+// reviews declare (each find of Codex's one, and each posted review's blocking and other points); `unread`, the posted
+// reviews whose counts are not read, their findings left out of `findings`, never counted as none.
+export function jobsNamed(issueComments, inline, owner) {
+  const finds = findsOf(issueComments, inline), posted = postedBy(issueComments, owner);
+  const counts = posted.map(c => [blockingOf(c.body), otherOf(c.body)]), read = counts.filter(([b, o]) => b !== null && o !== null);
+  return { jobs: [...finds, ...posted].flatMap(c => jobsIn(c.body)), findings: finds.length + read.reduce((s, [b, o]) => s + b + o, 0), unread: counts.length - read.length };
 }
 
 // The pull request a bug names as the one that brought it in ("Brought in by: #N" on a line of its own), or null.
