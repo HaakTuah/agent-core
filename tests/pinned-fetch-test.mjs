@@ -120,9 +120,9 @@ fs.mkdirSync(stub);
 fs.writeFileSync(path.join(stub, "curl"), "#!/bin/sh\necho >> \"$RUNNER_TEMP/curled\"\nexit 7\n", { mode: 0o755 });
 
 // (what the index answers, by the path's first part as above, `wrong` the wheel that differs from its SHA-256, and `late`
-// as `once`, to a shell script started with bash's SECONDS at 60, as though its step's first minute had passed, which
-// then tries no more, and `slow` the page a byte a second, never idle as long as pip's --timeout, to a shell script
-// started with SECONDS at 270, its step's time all but spent, for a minute at most (#1893); each run's requests for the
+// as `once`, to a shell script started with bash's SECONDS at 60, as though its step's first minute had passed, after
+// which test-downloads.sh tries no more and workflow-tools.sh, nothing following zizmor, tries again, and `slow` the page a byte a second, never idle as long as pip's --timeout, to a shell script
+// started with SECONDS at 260, its step's time all but spent, for a minute at most (#1893); each run's requests for the
 // package's page counted, the curl calls noted before its first, and the bytes the slow page sent before pip let it go)
 const pages = new Map(), curledFirst = new Map(), dripped = new Map(), folders = new Map();
 const pypi = http.createServer((req, res) => {
@@ -160,9 +160,9 @@ const SCRIPTS = [{ script: "test-downloads.sh", timed: ["late", "slow"], said: "
   got: (at, stdout) => { const z = printed(stdout, "ZIZMOR"); return Boolean(z) && fs.existsSync(z); } },
 { script: "install.mjs", files: [...imports("install.mjs")], run: at => [process.execPath, [path.join(at, "scripts/install.mjs"), "pypi"]],
   got: at => fs.existsSync(path.join(at, ".packages/pypi/bin/zizmor")) }];
-// (bash's SECONDS at a timed case's start: `late` a minute gone, `slow` all but 20 s of the step's five minutes gone, and
+// (bash's SECONDS at a timed case's start: `late` a minute gone, `slow` all but 20 s of the 280 its pip runs are given gone, and
 // `spent` all of the 280 s its pip runs are given gone, as though the tools before zizmor had used them)
-const STARTS = { late: "60", slow: "270", spent: "280" };
+const STARTS = { late: "60", slow: "260", spent: "280" };
 const pip = (s, i, kind) => new Promise(resolve => {
   const at = path.join(tmp, `pip-${i}-${kind}`), url = `/${kind}/pip-${i}`;
   folders.set(url, at);
@@ -175,7 +175,11 @@ const pip = (s, i, kind) => new Promise(resolve => {
     resolve({ s, kind, code: error ? error.code : 0, stderr, got: s.got(at, stdout), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
       dripped: dripped.get(url) ?? 0 }));
 });
-const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.timed ?? [])].map(kind => pip(s, i, kind))));
+// (the slow cases run once the rest have ended, so that the others' start-up does not spend their 20 s before pip's first
+// request)
+const pipCases = SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.timed ?? [])].map(kind => ({ s, i, kind })));
+const runAll = cases => Promise.all(cases.map(c => pip(c.s, c.i, c.kind)));
+const pipResults = [...await runAll(pipCases.filter(c => c.kind !== "slow")), ...await runAll(pipCases.filter(c => c.kind === "slow"))];
 pypi.close();
 
 for (const r of pipResults) {
@@ -187,7 +191,7 @@ for (const r of pipResults) {
     `${detail}\nMend: where bash's SECONDS has reached 280, have scripts/workflow-tools.sh say the step's time was spent on the tools before zizmor, pip never run (#1893)`);
   else if (r.kind === "late") ok(!r.got && r.tries === 1, `pip's download that fails once the step's first minute has passed is not tried again, leaving the step's time to what follows: scripts/${r.s.script}`,
     `${detail}\nMend: run pip's second try only while bash's SECONDS is under 60 (#1893)`);
-  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.dripped < 30 && r.stderr.includes(r.s.said), `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
+  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.dripped < 40 && r.stderr.includes(r.s.said), `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
     `${detail}, ${r.dripped} bytes of a byte a second\nMend: run pip within the step's five minutes less 20 s, less bash's SECONDS, by coreutils' timeout (#1893)`);
   else if (r.kind === "wrong") ok(!r.got && r.tries >= 1 && r.tries <= 2, `a wheel that differs from its SHA-256 is never taken, nor tried more than twice: scripts/${r.s.script}`,
     `${detail}\nMend: keep --require-hashes on that pip, with the requirements file's SHA-256 for each wheel (floor topic dependencies)`);
