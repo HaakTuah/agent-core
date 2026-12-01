@@ -29,6 +29,23 @@ const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
 }
 
+// a step that runs always() is run, as the host runs it, and one that asks a value this does not know still fails saying so (#1890)
+{
+  const dir = scratchDir("before-ready-always-");
+  const flow = steps => `jobs:\n  own-description:\n    steps:\n${steps}`;
+  fs.mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".github/workflows/own-description.yml"), flow("      - name: kept\n        if: ${{ always() }}\n        run: echo kept\n      - name: skipped\n        if: 'false'\n        run: echo skipped\n"));
+  fs.writeFileSync(path.join(dir, ".github/workflows/size.yml"), "jobs:\n  size:\n    steps: []\n");
+  const values = { body: "", created: "", base: "" };
+  let got;
+  try { got = stepsOf(dir, values).map(s => s.name); } catch (e) { got = e.message; }
+  ok(Array.isArray(got) && got.length === 1 && /: kept$/u.test(got[0]), "a step whose condition is always() is run, as the host runs it on a pull request", String(got));
+  fs.writeFileSync(path.join(dir, ".github/workflows/own-description.yml"), flow("      - name: odd\n        if: ${{ cancelled() }}\n        run: echo odd\n"));
+  let said = "";
+  try { stepsOf(dir, values); } catch (e) { said = e.message; }
+  ok(said.includes("cancelled()") && said.includes("does not know the value of"), "  and a condition this does not know still fails, naming it", said);
+}
+
 // a scratch repository in the core's form: its two workflows, whose steps stand in for the checks
 const tmp = scratchDir("before-ready-");
 // no case reaches a real service (#1751): the run's own GitHub sign-in and repository are left out, gh is pointed at a host

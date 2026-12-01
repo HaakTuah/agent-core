@@ -44,6 +44,7 @@ export const EXPRESSIONS = {
   "github.token": () => process.env.GH_TOKEN ?? "",
   "github.event_name == 'pull_request' && 'HEAD^1' || ''": () => "HEAD^1",
   "github.event_name == 'pull_request'": () => "true",
+  "always()": () => "true", // (the host runs a step that says so whatever came before, on a pull request too: #1890)
 };
 // A step the host alone can run: it reads the pull request's comments, through files its first step puts by, or
 // another job's result (own-description.yml's step on the job bugs, which runs a bug's tests on the base).
