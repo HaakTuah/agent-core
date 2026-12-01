@@ -117,8 +117,9 @@ const say = line => console.log(asText(line));
 
 // One test file run with Node, from the repository's root: its output passed on as it comes, each line read for one that
 // opens "not run:", the line a test prints where it cannot find what it needs (tasks/tests.md, "A test that did not run
-// is counted as not run"; #457, point 3). Gives { status, signal, error, notRun }, notRun the count of such lines.
-const NOT_RUN = "not run:";
+// is counted as not run"; #457, point 3). Gives { status, signal, error, notRun }, notRun the count of such lines. The
+// shape check lists each test that holds a string opening so (shape-survey.mjs).
+export const NOT_RUN = "not run:";
 function runOne(file, root) {
   return new Promise(done => {
     let notRun = 0, error = null;
