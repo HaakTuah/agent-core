@@ -33,7 +33,7 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
     if (dir !== "." && viaLink(dir)) return [];
     try { return fs.readdirSync(path.join(root, dir)); } catch { return []; }
   };
-  const skills = () => names(".claude/skills").filter(n => read(`.claude/skills/${n}/SKILL.md`) !== null);
+  const skills = folder => names(folder).filter(n => read(`${folder}/${n}/SKILL.md`) !== null);
   // (whether the project holds a path as a link: git's mode 120000 at a commit, a link in the working tree)
   // (or on main, as `linkedOnMain` says: the base, which a hook fetches from until the pull request merges)
   // (anything but a plain file: a link, a folder or a submodule, in the commit's listing; in the working tree, the

@@ -147,15 +147,21 @@ export function readMarkets(state, file, settings) {
 // writes, unless it is a plain mapping of simple keys at its top, none of them "hooks" or "mcpServers" in any case or
 // spelling, and no longer than FRONT_MAX: one in any other form may hold them in a way this check does not read.
 const FRONT = /^\uFEFF?---[^\S\n]*\n(?:[^\S\n]*\n)*(?![^\S\n]*\n)([\s\S]*?)---\s*\n?/u, FRONT_MAX = 1 << 16, SIMPLE = /^([A-Za-z0-9_-]+):(?:[ \t].*)?$/u;
+// A YAML text's lines at its top, and whether it is a plain mapping of simple keys there no longer than FRONT_MAX, with
+// each key folded (case, "_" and "-" aside), so one in any other form is read as holding what this check does not read.
+export function topKeys(yaml) {
+  // (split at every line break a YAML reader takes, a lone carriage return's among them; only a space or a tab indents, so
+  // a line led by any other blank is read at the top, where it is no simple key)
+  const lines = yaml.split(/\r\n?|\n/u), top = lines.filter(l => l.trim() && !/^[ \t]*#/u.test(l) && !/^[ \t]/u.test(l));
+  const plain = yaml.length <= FRONT_MAX && !/^[ \t]/u.test(lines.find(l => l.trim() && !/^[ \t]*#/u.test(l)) ?? "") && top.every(l => SIMPLE.test(l));
+  return { plain, top, keys: top.map(l => fold(SIMPLE.exec(l)?.[1] ?? "").replace(/[_-]/gu, "")) };
+}
 export function readFrontmatter(state, file, text) {
   const front = FRONT.exec(text ?? "")?.[1];
   if (front === undefined) return;
-  // (split at every line break a YAML reader takes, a lone carriage return's among them; only a space or a tab indents, so
-  // a line led by any other blank is read at the top, where it is no simple key)
-  const lines = front.split(/\r\n?|\n/u), top = lines.filter(l => l.trim() && !/^[ \t]*#/u.test(l) && !/^[ \t]/u.test(l));
-  const plain = front.length <= FRONT_MAX && !/^[ \t]/u.test(lines.find(l => l.trim() && !/^[ \t]*#/u.test(l)) ?? "") && top.every(l => SIMPLE.test(l));
+  const { plain, top, keys } = topKeys(front);
   // (its hooks, its tool servers, and the tools it lets run without asking, under any key that folds to theirs)
-  const runs = top.some(l => ["hooks", "mcpservers", "allowedtools"].includes(fold(SIMPLE.exec(l)?.[1] ?? "").replace(/[_-]/gu, "")));
+  const runs = keys.some(k => ["hooks", "mcpservers", "allowedtools"].includes(k));
   if (!plain || runs) addHook(state, file, { tool: "", event: `${file} frontmatter`, matcher: "", hook: front, runs: true, text: "what it may run", commands: [NO_KIT], setting: true });
   // (and a permission mode of a subagent's own but the default, which lets it run what it would ask about)
   // (each key that folds to it, whichever one a reader keeps: all must be exactly "permissionMode: default")

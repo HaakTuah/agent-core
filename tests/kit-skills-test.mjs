@@ -78,6 +78,10 @@ const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
 ok(kitSkills(p.dir).includes("skill core-tasks-reviews"), "the agent-tools check takes a skill the kit wrote as the core's");
+ok(FORMS.filter(f => f.folder !== ".claude/skills").every(f => kitSkills(p.dir).includes(`skill ${f.folder}/core-tasks-reviews`)), "  in each tool's folder of skills (#1888)", kitSkills(p.dir).filter(k => k.includes("core-tasks-reviews")));
+fs.writeFileSync(at(".agents/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
+ok(!kitSkills(p.dir).includes("skill .agents/skills/core-tasks-reviews") && kitSkills(p.dir).includes("skill .kiro/skills/core-tasks-reviews"), "  and not one of them whose folder holds a file beside its SKILL.md");
+fs.rmSync(at(".agents/skills/core-tasks-reviews/run.sh"));
 fs.writeFileSync(at(".claude/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
 ok(!kitSkills(p.dir).includes("skill core-tasks-reviews") && kitSkills(p.dir).includes("skill core-tasks-bugs"), "  and not one whose folder holds a file beside its SKILL.md");
 fs.rmSync(at(".claude/skills/core-tasks-reviews/run.sh"));

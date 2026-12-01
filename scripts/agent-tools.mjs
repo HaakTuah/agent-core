@@ -8,7 +8,8 @@
 // each hook or setting a way of running sessions writes, as its part's line "*Installs:*" names it (tasks/ways.md,
 // beside this copy, read by ways.mjs; #397), printed as installed by that way, and a line in no form read fails. An
 // entry nothing configures fails too, so the list stays true. So is each skill the kit writes for a module read on need
-// (kit-skills.mjs; #1116), only where it stands as the kit renders it from this copy (kitSkills, below).
+// (kit-skills.mjs; #1116), in each tool's folder of skills, only where it stands as the kit renders it from this copy
+// (kitSkills, below); every other skill, in any tool's folder of skills, is the project's (agent-tools-skills.mjs; #1888).
 //
 // A hook the starter kit writes counts as the core's only where it is the kit's hook, of the same event and matcher and the
 // same in every field, in this copy or in the base's, so the sync that changes the kit's hooks fails nothing; a release that
@@ -43,7 +44,7 @@ import { forget, textAt } from "./git-objects.mjs";
 import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
 import { notInstalled, unreached } from "./packages.mjs";
 import { configured } from "./agent-tools-configured.mjs";
-import { describe, show, MAIN, listed } from "./agent-tools-entries.mjs";
+import { describe, show, MAIN, listed, SKILL_FOLDERS, skillKey } from "./agent-tools-entries.mjs";
 import { listings, shown, modules, notFile, listing, shownNotBlob } from "./agent-tools-listing.mjs";
 import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
@@ -78,7 +79,7 @@ export function kitHooks(template = kitTemplate, core = null) {
   // the core reads the script from a path main's tree holds as a commit alone; #628)
   return copy === "core/" ? ids(read) : ids(swapped);
 }
-// The skills the kit writes for Claude Code, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
+// The skills the kit writes for each tool, in each folder of kit-skills.mjs's FORMS, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
 // configured()'s id, only where its SKILL.md stands as the kit renders it from the copy at `root` (in the core's own
 // repository, from the core's own files), for any module of the copy, one the manifest now leaves out too, whose skill the
 // next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are, and only where its folder holds
@@ -88,7 +89,8 @@ export function kitSkills(root, place) {
   const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
   const own = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
   const alone = f => { try { const names = fs.readdirSync(path.join(root, path.posix.dirname(f))); return names.length === 1 && names[0] === "SKILL.md"; } catch { return false; } };
-  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text && alone(to)).map(([to]) => `skill ${to.split("/")[2]}`);
+  const folderOf = to => SKILL_FOLDERS.find(d => to.startsWith(`${d}/`));
+  return [...rendered(root, copy)].filter(([to, text]) => folderOf(to) && own(to) === text && alone(to)).map(([to]) => skillKey(folderOf(to), to.split("/")[2]));
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no

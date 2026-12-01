@@ -43,6 +43,7 @@
     "tests/agent-tools-source-test.mjs": "tools",
     "tests/agent-tools-types-test.mjs": "tools",
     "tests/agent-tools-tree-test.mjs": "tools",
+    "tests/agent-tools-skills-test.mjs": "tools",
     "tests/agent-tools-case-test.mjs": "tools",
     "tests/git-objects-test.mjs": "tools",
     "tests/helper-call-test.mjs": "rest",
