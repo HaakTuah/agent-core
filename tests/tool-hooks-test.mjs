@@ -276,6 +276,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
   const wide = ["Z", "\u00f8", "rbel"].join(""); // (a term git would write as octal escapes, quoting the path)
   fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n${wide}\n`);
+  // (a commit read clean before a term was added, "another remote's work" above, is read again for it: #1861)
+  r = commit("ls");
+  ok(r.status === 2 && /its message holds a personal term/.test(r.stderr), `${tool}: a term added to the owner's file reads again the commits made that were read clean before it`, `${r.status} ${r.stderr}`);
   fs.writeFileSync(path.join(dir, "notes.md"), `# Notes\n\nWritten for ${term.toLowerCase()}.\n`);
   r = commit("git commit -am 'notes'");
   ok(r.status === 0, `${tool}: a file git does not track yet is not read, even by a commit of all`, `${r.status} ${r.stderr}`);
@@ -399,6 +402,29 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(calls.slice(0, 4).every(x => x.status === 2) && calls[4].status === 0 && calls[0].stderr.includes("and 22 more") && backlog.every(sha => calls.slice(0, 4).some(x => x.stderr.includes(sha.slice(0, 12)))),
     `${tool}: and more than a refusal shows or a call reads are named ten a call, the oldest too, before the call goes through`, calls.map(x => `${x.status} ${x.stderr.slice(0, 120)}`).join(" / "));
   git(dir, "reset", "-q", "--hard", base);
+  // (a file git takes as binary, by the repository's attributes or a NUL byte, is read as text all the same)
+  fs.writeFileSync(path.join(dir, ".gitattributes"), "*.js -diff\n");
+  git(dir, "add", ".gitattributes");
+  fs.writeFileSync(path.join(dir, "undiffed.js"), `export const k = "${key}";\n`);
+  git(dir, "add", "undiffed.js");
+  r = commit("git commit -m x");
+  ok(r.status === 2 && /undiffed\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: a commit the gate reads, of a file git takes as binary by an attribute, is read as text`, `${r.status} ${r.stderr}`);
+  const binary = [madeOne("undiffed.js", `export const k = "${key}";\n`), madeOne("nul.md", `a\0b\n${key}\n`)];
+  r = commit("ls");
+  ok(r.status === 2 && binary.every(sha => r.stderr.includes(sha.slice(0, 12))) && /undiffed\.js:1 holds a GitHub token/.test(r.stderr) && /nul\.md:2 holds a GitHub token/.test(r.stderr),
+    `${tool}: and a file git takes as binary, by an attribute or a NUL byte, is read as text`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (one a reset left to git's reflog alone, and one under a remote's branch moved by hand: either can still be pushed)
+  const resetAway = madeOne("away.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(resetAway.slice(0, 12)) && /away\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one a reset left in git's reflog alone`, `${r.status} ${r.stderr}`);
+  const tip = git(dir, "rev-parse", "refs/remotes/origin/main").trim(), moved = madeOne("moved.js", `export const k = "${key}";\n`);
+  git(dir, "update-ref", "refs/remotes/origin/main", moved);
+  git(dir, "reset", "-q", "--hard", base);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(moved.slice(0, 12)) && /moved\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one under a remote's branch moved over it by hand`, `${r.status} ${r.stderr}`);
+  git(dir, "update-ref", "refs/remotes/origin/main", tip);
   // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
   git(dir, "checkout", "-q", "-b", `side-${id}`);
   madeOne("side.js", `export const s = 1;\n`);

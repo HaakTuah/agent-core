@@ -637,7 +637,7 @@ const say = (code, text) => { if (text) (code ? process.stderr : process.stdout)
 // and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
 // working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
 // never a `.git` another handed over.)
-const git = (root, args, max = 64 * 1024 * 1024) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, stdio: ["ignore", "pipe", "ignore"] });
+const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"] });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
@@ -774,12 +774,12 @@ function edit(input) {
 }
 
 // The lines a commit may add: git's diff of what is staged and of the tracked changes not staged (a commit of all, or
-// of the paths it names, takes them), and, where the command does more than commit (a `git add -A` before it, say),
+// of the paths it names, takes them), every file read as text whatever git's attributes say of it, and, where the command does more than commit (a `git add -A` before it, say),
 // the files git does not track yet: { file, line, text } each; null where git cannot give it.
 function added(root, untracked) {
   const out = [];
   for (const args of [["diff", "--cached"], ["diff"]]) {
-    const d = git(root, [...args, "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
+    const d = git(root, [...args, "--text", "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
     if (d.status !== 0 || d.error) return null;
     for (const l of diffLines(d.stdout)) out.push(l); // (one by one: a large diff passes no limit on a call's arguments)
   }
@@ -977,29 +977,36 @@ function offOf(root, input, made) {
   return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
 }
 // The commits made, on whatever path reached git (#1861): before every shell command and at a stop, each commit of the
-// project's own repository that main does not hold (on any ref, HEAD, a branch, a remote's, a tag, a stash or a note, as
-// any of them can be pushed, the newest 1,024 looked at) and no earlier call read is read as made, as its own objects
-// are and never as a replace ref stands in for it, 32 at a call at most, the rest at the next: the lines it adds (a
+// project's own repository that the remote's branches did not hold when the hooks first looked (on any ref, HEAD, a
+// branch, a remote's, a tag, a stash or a note, in git's reflog, or left by a reset, a merge or a pick, as any of them can
+// be pushed, by its name or its hash) and no earlier call read is read as made, as its own objects are and never as a
+// replace ref stands in for it, every file as text, 32 at a call at most, the rest at the next: the lines it adds (a
 // merge's, those it adds against every parent), its message, and the names and addresses it holds as author and
 // committer. A program, a script or a form of command the gate on the command's text does not follow makes its commit
 // all the same, and it is read here before the next command runs, the gate an early line before it. One that holds a
 // secret or a personal term refuses that call, naming the commit, file and line, once a session, ten a call; one read
-// clean is marked and never read again; one whose diff cannot be read is asked once a session, as any call the hook
-// cannot read.
+// clean is marked, with the owner's terms it was read for, and never read again for them; one whose diff cannot be read
+// is asked once a session, as any call the hook cannot read.
+// The remote's branches are taken as they stood when first looked at, and again only once every commit since is read
+// clean, so a remote's branch moved by hand hides nothing.
 // Where no mark can be kept, none is read: refusing every command would trap the session, and the gate still asks.
 // A commit made and pushed in one command is read after its push: the pull request's checks hold that one.
-const LISTED = 1024, MADE = 32;
+const MADE = 32, SHA = /^[0-9a-f]{40,64}$/u, LEFT = ["ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
 function madeOf(root, input) {
-  const list = git(root, ["--no-replace-objects", "rev-list", `--max-count=${LISTED}`, "--all", "--not", "refs/remotes/origin/main"]);
   const dir = marks(root), session = sessionOf(input);
-  if (list.status !== 0 || list.error) return void askOnce(dir, [session, "made", root], "The core's commit hook could not list the commits this repository holds that main does not (git's rev-list failed), so it could not read them for a secret or a personal term (floor rules 1 and 11): read them yourself (git log -p origin/main..), then make the same call again, which goes through");
   if (dir === null) return; // (with no mark, nothing could be named once, and refusing every command would trap the session)
+  const base = baseOf(root, dir);
+  const list = base && git(root, ["--no-replace-objects", "rev-list", "--all", "--reflog", "--ignore-missing", "--stdin"], undefined, `${[...LEFT, "--not", ...base].join("\n")}\n`);
+  if (!list || list.status !== 0 || list.error) return void askOnce(dir, [session, "made", root, git(root, ["rev-parse", "HEAD"]).stdout ?? ""], "The core's commit hook could not list the commits this repository holds that the remote's branches do not (git's rev-list failed), so it could not read them for a secret or a personal term (floor rules 1 and 11): read them yourself (git log -p --all --not --remotes), then make the same call again, which goes through");
   // (a commit named, or read where it could not be read whole, is passed over for the rest of the session, so the 32 a
-  // call move on through the backlog; one read clean is passed over for good)
-  const seen = sha => `named-${hash(root, sha, session)}`, clean = sha => `made-${hash(root, sha)}`;
-  const unread = list.stdout.split("\n").filter(sha => /^[0-9a-f]{40,64}$/u.test(sha) && !marked(dir, clean(sha)) && !marked(dir, seen(sha))).slice(0, MADE);
+  // call move on through the backlog; one read clean is passed over for good, for the terms it was read for)
+  const terms = readTerms(), read = hash(...(terms ?? []));
+  const seen = sha => `named-${hash(root, sha, session)}`, clean = sha => `made-${hash(root, sha, read)}`;
+  const pending = list.stdout.split("\n").filter(sha => SHA.test(sha) && !marked(dir, clean(sha)));
+  if (!pending.length) return void baseOf(root, dir, true);
+  const unread = pending.filter(sha => !marked(dir, seen(sha))).slice(0, MADE);
   if (!unread.length) return;
-  const { terms, faults, blind } = readMade(root, dir, unread, seen, clean);
+  const { faults, blind } = readMade(root, dir, unread, seen, terms === null ? seen : clean, terms);
   if (faults.length) return void nameMade(dir, faults, seen);
   if (blind.length) {
     for (const sha of blind) mark(dir, seen(sha));
@@ -1007,30 +1014,41 @@ function madeOf(root, input) {
   }
   if (terms === null) askOnce(dir, [session, "made-terms", ...unread], `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it read the commits not yet on main for secrets alone (floor rule 11): mend the file, or read them yourself, then make the same call again, which goes through`);
 }
+// The tips of the remote's branches the commits made are read against: as first looked at, kept in a mark; taken
+// again, where `again` says every commit since is read clean; null where git cannot list them.
+function baseOf(root, dir, again = false) {
+  const name = `base-${hash(root)}`, had = recordOf(dir, name);
+  if (had !== null && !again) return had.split("\n").filter(sha => SHA.test(sha));
+  const tips = git(root, ["--no-replace-objects", "for-each-ref", "--format=%(objectname)", "refs/remotes"]);
+  if (tips.status !== 0 || tips.error) return null;
+  const now = tips.stdout.split("\n").filter(sha => SHA.test(sha));
+  if (had !== now.join("\n")) record(dir, name, now.join("\n"));
+  return now;
+}
 // Each commit not read yet read as made: those holding what may not be committed, with what; those that could not be
-// read; one read clean marked, for good, or for the session where the owner's terms could not be read.
-function readMade(root, dir, unread, seen, clean) {
-  const terms = readTerms(), core = copiesOf(mainFile(root, "core-manifest.md")).core, faults = [], blind = [];
+// read; one read clean marked, for good, or for the session where the owner's terms could not be read (`clean`).
+function readMade(root, dir, unread, seen, clean, terms) {
+  const core = copiesOf(mainFile(root, "core-manifest.md")).core, faults = [], blind = [];
   for (const sha of unread) {
     const own = madeFaults(root, sha, terms ?? [], core);
     if (own === null) blind.push(sha);
     else if (own.length) faults.push([sha, own]);
-    else mark(dir, terms === null ? seen(sha) : clean(sha));
+    else mark(dir, clean(sha));
   }
-  return { terms, faults, blind };
+  return { faults, blind };
 }
 // The refusal naming the commits made that hold what may not be committed, ten a call: only those named are marked,
 // so the rest are named at the next call.
 function nameMade(dir, faults, seen) {
   const shown = faults.slice(0, 10), more = faults.length - shown.length;
   for (const [sha] of shown) mark(dir, seen(sha));
-  say(2, `Not run: a commit not yet on main, made where the hooks had not read it (a script, a program, or a command whose form the commit hook does not follow), holds what may not be committed: ${shown.map(([sha, own]) => `${sha.slice(0, 12)}: ${own.join("; ")}`).join(" | ")}${more ? ` | and ${more} more, named at the next call` : ""} (floor rules 1 and 11). Rewrite it before it is pushed (git commit --amend, or git rebase), never by pushing a later commit over it; one already pushed that holds a secret is told to the owner at once, to revoke. It is named once a session: the same call made again goes through once every one is named.`);
+  say(2, `Not run: a commit not yet on main, made where the hooks had not read it (a script, a program, or a command whose form the commit hook does not follow), holds what may not be committed: ${shown.map(([sha, own]) => `${sha.slice(0, 12)}: ${own.join("; ")}`).join(" | ")}${more ? ` | and ${more} more, named at the next call` : ""} (floor rules 1 and 11). Rewrite it before it is pushed (git commit --amend, or git rebase), never by pushing a later commit over it; one already pushed that holds a secret is told to the owner at once, to revoke. It is named once a session: the same call made again goes through once every one is named. One rewritten away is still read in git's reflog, where it can still be pushed by its hash, so it is named once in each later session until that entry goes (git reflog expire).`);
 }
 // What a commit made holds that may not be committed, ten at most; null where it cannot be read. Its diff from git's
 // show, a merge's combined, so a line it takes from a parent is not read again; a copyright line of LICENSE or NOTICE
 // as faultsOf reads one, against the copy the commit holds.
 function madeFaults(root, sha, terms, core) {
-  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae> %cn <%ce>%x00%B%x00", sha]);
+  const shown = git(root, ["--no-replace-objects", "show", "--cc", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae> %cn <%ce>%x00%B%x00", sha]);
   if (shown.status !== 0 || shown.error) return null;
   const [parents, who, message, ...rest] = shown.stdout.split("\0"), faults = [];
   if (terms.length && found(who, terms)) faults.push("the name or address it holds as its author or committer holds a personal term");
