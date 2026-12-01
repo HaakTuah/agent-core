@@ -250,7 +250,7 @@ reads is the *shape check*'s config.
   failed for no reason, at the audit.
 - **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
   (a tool, a package, a host, a platform) fails, or says so in a line of its own that opens `not run:` with its reason;
-  it never passes. A suite's result gives three numbers, passed, failed and not run: the record gives them for each
+  it never passes. Nothing changes it. A suite's result gives three numbers, passed, failed and not run: the record gives them for each
   test file and in all, a case a JUnit report marks `<skipped>` counted as not run. The trigger is a test file that
   skips a case (the marks the check of a weakened test reads: `.skip`, `[Ignore]`, `t.Skip`, `#[ignore]`, pytest's
   skip and their kin) or holds the words `not run:`: the shape check lists each as an entry ("not run: <test> ->
