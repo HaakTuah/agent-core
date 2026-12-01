@@ -291,8 +291,8 @@ export function readMode(folder, { blind, seed, source, host, check }, fail) {
     let prs;
     try { prs = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
-      ...prs.map(pr => `Hand the judge: ${path.join(folder, "blind", String(pr))}`),
-      `Keep from the judge: ${path.join(folder, "blind-key")}. The judge writes its scores in verdict.md beside the diffs, a line "Score <letter>: S of 10." each.`].join("\n"));
+      ...prs.map(pr => `Copy to a folder of its own, outside this one, and hand the judge that copy: ${path.join(folder, "blind", String(pr))}`),
+      `Keep from the judge: ${path.join(folder, "blind-key")}, and this folder with it, since the key stands beside the packets. The judge writes its scores in verdict.md in its copy, a line "Score <letter>: S of 10." each; put that verdict.md back in the packet's folder here, where the reading takes it.`].join("\n"));
     return;
   }
   const { rows, unread } = readFolder(folder, source, host, checkRun, check);

@@ -52,13 +52,15 @@ export function issueOf(title, body) {
 }
 
 /** The points of its issue a pull request built, as its title names them ("(#1858, point 3)" gives "point 3"), else
- *  as its description does ("Point 3 of #1858", of `issue` where given), or null where neither names one: its rebuild
- *  is briefed with those alone, since the issue's other points are other lines. */
+ *  as a line of its description leads with them ("Point 3 of #1858", of `issue` where given), so a point named in
+ *  passing ("reads it as point 7 of #1492") is none; null where neither names one: its rebuild is briefed with those
+ *  alone, since the issue's other points are other lines. */
 export function pointOf(title, body = "", issue = null) {
   const titled = /\(#[1-9]\d{0,8}, (points? \d[\d, and]*?)\)/u.exec(String(title ?? ""))?.[1];
   if (titled) return titled;
-  const said = /\b(points? \d[\d, and]*?) of #([1-9]\d{0,8})\b/iu.exec(String(body ?? ""));
-  return said && (issue === null || Number(said[2]) === issue) ? said[1].toLowerCase() : null;
+  const lines = String(body ?? "").matchAll(/^[ \t]*(?:[-*][ \t]+)?(points? \d[\d, and]*?) of #([1-9]\d{0,8})\b/gimu);
+  const said = [...lines].find(m => issue === null || Number(m[2]) === issue);
+  return said ? said[1].toLowerCase() : null;
 }
 
 /** Why a merged pull request is left out of the pick, or null where it is kept: `pull` as { title, head, login, files }. */

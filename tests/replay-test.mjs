@@ -17,7 +17,7 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, pointOf } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, originalOf, overlapOf, pairLines, print, readFolder, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, originalOf, overlapOf, pairLines, print, readFolder, readMode, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
 import { keyFrom, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
@@ -31,6 +31,9 @@ ok(issueOf("Point 2 (#460, point 2)", "It does not close #460: the other points 
 ok(pointOf("A root fix (#1858, point 3)") === "point 3" && pointOf("Two at once (#1413, points 1 and 3)") === "points 1 and 3" && pointOf("A change (#12)") === null && pointOf("Notes (#12, as asked)") === null
   && pointOf("A change (#12)", "Builds it.\nPoint 2 of #12, the rest later.", 12) === "point 2" && pointOf("A change (#12)", "Point 2 of #99.", 12) === null,
   "the points a pull request built are its title's \"(#n, point p)\", else its description's \"Point p of #n\" of its own issue, else none");
+ok(pointOf("files: the ten points (#1492)", "Builds all ten.\n- A review's answer: the design check reads it as point 7 of #1492 words it.", 1492) === null
+  && pointOf("A change (#12)", "Notes.\n- Point 4 of #12, as asked.", 12) === "point 4",
+  "a point named in passing in the description is none; one that leads a line, alone or after a list's \"- \", is read");
 const pull = (files, more = {}) => ({ title: "A change (#1)", head: "builder/1-x", login: "owner", files, ...more });
 ok(leftOut(pull(["x.mjs"], { head: "dependabot/npm/x" })) === "Dependabot's" && leftOut(pull(["x.mjs"], { login: "dependabot[bot]" })) === "Dependabot's",
   "Dependabot's pull requests are left out, by its branch or its account");
@@ -222,6 +225,13 @@ ok(same(written, [7]) && same(files, ["V.diff", "W.diff"]) && same(Object.values
 ok(!/SECRET-MESSAGE|Read for it|Push nothing|replay\.json|"setup"|claude|opus/u.test(texts) && texts.includes("+++ b/c.txt") && texts.includes("+++ b/b.txt") && !/^\+\+\+ b\/(?:brief\.md|replay\.json|reviews\/)/mu.test(texts),
   "it holds the diffs alone: no commit message, brief, record, review, tool or model", texts.slice(0, 400));
 ok(!fs.existsSync(path.join(packet, "7.json")) && !texts.includes(JSON.stringify(key)), "the key stands apart from the packet");
+const blindLog = [], logWas = console.log;
+console.log = s => blindLog.push(String(s));
+try { readMode(folder, { blind: true, seed: "seed", source }, m => { throw new Error(m); }); } finally { console.log = logWas; }
+const blindSaid = blindLog.join("\n");
+ok(blindSaid.includes(`Copy to a folder of its own, outside this one, and hand the judge that copy: ${packet}`) && !blindSaid.includes("Hand the judge:")
+  && blindSaid.includes("put that verdict.md back in the packet's folder here"),
+  "the --blind printout tells its runner to copy each packet out before the judge sees it, the key beside it, and to put the verdict back where the reading takes it", blindSaid);
 ok(fs.existsSync(path.join(folder, "outside", "kept.txt")) && same(fs.readdirSync(path.join(folder, "blind")), ["7"]), "a record whose number names a folder outside the packets' writes and removes nothing");
 ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).V).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).V),
   "the letters are shuffled from the seed: the same seed gives the same, another may not");
