@@ -27,7 +27,7 @@ case $(uname -s)/$(uname -m) in
 esac
 a=$(mktemp -d "$temp/lychee.XXXXXX" 2> /dev/null) || { echo "lychee $version is not fetched: no temporary folder could be made." >&2; exit 0; }
 bin="lychee-$target/lychee$exe" got="archive.$ext"
-if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 120 --retry 4 --retry-all-errors --retry-max-time 120 -o "$got" \
+if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 120 --retry 4 --retry-all-errors --retry-max-time 170 -o "$got" \
     "https://github.com/lycheeverse/lychee/releases/download/lychee-v$version/lychee-$target.$ext" \
   && [ "$(digest "$got")" = "$archive" ] \
   && case $ext in

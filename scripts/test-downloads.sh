@@ -29,7 +29,7 @@ case "${1:-}" in
     version=1.10.1 sum=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
     file="betterleaks_${version}_linux_x64.tar.gz"
     dir=$(mktemp -d "$temp/archives.XXXXXX") &&
-      curl -fsSL --proto =https --proto-redir =https --connect-timeout 30 --max-time 120 --retry 4 --retry-all-errors --retry-max-time 120 -o "$dir/$file" "https://github.com/betterleaks/betterleaks/releases/download/v$version/$file" >&2 &&
+      curl -fsSL --proto =https --proto-redir =https --connect-timeout 30 --max-time 120 --retry 4 --retry-all-errors --retry-max-time 170 -o "$dir/$file" "https://github.com/betterleaks/betterleaks/releases/download/v$version/$file" >&2 &&
       echo "$sum  $dir/$file" | sha256sum -c - >&2 &&
       echo "CORE_ARCHIVES=$dir" ||
       echo "Betterleaks $version's archive was not fetched: the download failed or the archive differs from its SHA-256." >&2

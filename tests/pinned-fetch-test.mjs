@@ -3,7 +3,7 @@
 // scripts/lychee.sh and the step "Fetch Betterleaks" of .github/workflows/personal-terms.yml, is run with its own options
 // against a server on this machine's loopback that stands in for github.com. An answer 618 once and the file after is
 // fetched; the file at once is fetched; an answer 618 every time still fails, after the tries its options give, which
-// end inside the step's five minutes. The
+// end inside 300 s, a stalled try among them. The
 // SHA-256 each fetch then checks is the scripts' own and not tested here. On Linux (tests/parts.json), with curl and
 // OpenSSL, which makes the server's certificate as the test runs; no other network is reached.
 //
@@ -29,11 +29,15 @@ ok(fetches.length === 5, "five fetches of a pinned release are found: Betterleak
 const plain = fetches.filter(f => f.options.every(o => /^(?:-[A-Za-z]+|--[a-z-]+|=https|\d+)$/u.test(o)));
 ok(plain.length === fetches.length, "each fetch's options are curl's plain flags and numbers", JSON.stringify(fetches.map(f => f.options)));
 // (a try lasts at most --max-time, and none starts once --retry-max-time has passed, so the two together bound the fetch;
-// curl takes no other bound on its tries, and a fetch with neither keeps trying past its step's time)
+// curl takes no other bound on its tries, and a fetch with neither keeps trying past its step's time. A first try that
+// stalls until --max-time cuts it is tried again only where --retry-max-time is the longer: checked here from the
+// options, since a live stall would cost a whole --max-time a fetch)
 const option = (f, name) => Number(f.options[f.options.indexOf(name) + 1] || NaN);
 for (const f of plain) {
-  ok(option(f, "--max-time") + option(f, "--retry-max-time") < 300, `the fetch's tries end inside the five minutes its step is given: ${f.file} (${f.options.join(" ")})`,
+  ok(option(f, "--max-time") + option(f, "--retry-max-time") < 300, `this fetch's tries end inside 300 s: ${f.file} (${f.options.join(" ")})`,
     "Mend: give that fetch a --max-time and a --retry-max-time that add up to less than 300 seconds (#1881)");
+  ok(option(f, "--retry-max-time") > option(f, "--max-time"), `a try of this fetch that stalls until its --max-time is still tried again: ${f.file} (${f.options.join(" ")})`,
+    "Mend: give that fetch a --retry-max-time longer than its --max-time, the two still under 300 seconds together (#1881)");
 }
 
 const tools = ["curl", "openssl"].filter(t => { try { execFileSync(t, ["--version"], { stdio: "ignore" }); return false; } catch { try { execFileSync(t, ["version"], { stdio: "ignore" }); return false; } catch { return true; } } });
