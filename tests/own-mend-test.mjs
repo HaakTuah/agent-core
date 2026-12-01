@@ -177,6 +177,9 @@ export const untagged = (parse, src) => { const tree = parse("javascript", src);
   const files = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && !SKIP.has(path.basename(f)));
   const untagged = files.flatMap(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return src.includes("Mend: ") || /\bMEND\b/u.test(src) ? scan(src).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`) : []; });
   ok(files.length > 100 && untagged.length === 0, "every mend a script of the core writes is tagged with own (a new one: import { own } from \"./own-mend.mjs\" and write own`... Mend: ...`)", untagged.join("\n"));
+  // (a local named as the tag hides it: a tagged mend written below it would call whatever the local holds)
+  const hides = files.filter(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return /import \{[^}]*\bown\b(?! as)[^}]*\} from "\.\/own-mend\.mjs"/u.test(src) && /\b(?:const|let|var)\s+own\b/u.test(src); });
+  ok(hides.length === 0, "no script that imports the tag own declares a local of that name (import it under another name, as ownMend, or name the local otherwise)", hides.join("\n"));
   // (a caught message's mend passed on as a check's own is taken with ownParts, never split out of its words)
   const SPLIT = /\[\s*\w+\s*,\s*\w+\s*\]\s*=[^;\n]*\.split\(\s*["'`][^"'`]*Mend: /u;
   const resplit = files.filter(f => SPLIT.test(fs.readFileSync(path.join(SCRIPTS, f), "utf8")));

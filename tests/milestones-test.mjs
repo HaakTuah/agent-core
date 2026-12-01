@@ -6,6 +6,7 @@
 //   node tests/milestones-test.mjs
 import { MOST } from "../scripts/done-when.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 import { formFaults, milestoneMends, milestonesOf, under } from "../scripts/milestones.mjs";
 import { planAsked, PLAN_SINCE } from "../scripts/pr-description.mjs";
 
@@ -44,6 +45,9 @@ const last = file.replace("1. #21, the next\n", "");
 const empty = run(file, last);
 ok(empty.mends.length === 1 && /#20 has no line under its heading/.test(empty.mends[0]) && /Fixes #20/.test(empty.mends[0]) && /core\/tasks\/planning\.md/.test(empty.mends[0]),
   "taking out a milestone's last line and leaving its heading fails, saying that it reaches it", empty.mends);
+const emptyField = ownMendOf(empty.mends[0]);
+ok(emptyField?.startsWith('"where this pull request takes out') && emptyField.endsWith('planning.md)"') && empty.mends[0].endsWith("(core/tasks/planning.md)"),
+  "a form fault's mend that a pull request's text passes on keeps its field, the rule's place after it as quoted data", emptyField);
 const reached = last.replace("### **Milestone** #20: the second\n", "");
 const good = run(file, reached, "Fixes #21 and fixes #20.\n## What the owner can try\nThe second milestone, #20: use it from start to finish.\n## Readings taken\nNone\n");
 ok(good.mends.length === 0 && good.asked.length === 0, "the pull request that takes out the last line and the heading, closes the issue and names it under \"What the owner can try\" passes", good.mends);

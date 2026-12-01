@@ -13,7 +13,7 @@
 //                                     with its mend, exit 1 where one stands
 //   --page <path>                     the page of a feature planned from an outline, beside the project's own page
 import { entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem, section } from "./done-when.mjs";
-import { formFaults, milestonesOf, under } from "./milestones.mjs";
+import { faultText, formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
 import { ownText } from "./own-read.mjs";
@@ -84,7 +84,7 @@ export function outlineMends({ page, file = PAGE, queue, read, at = "" }) {
   if (page === null) return { mends, notes };
   const onPage = new Set(listed(page).map(m => m.item).filter(Boolean));
   const heads = milestonesOf(queue).filter(h => onPage.has(h.item));
-  mends.push(...formFaults(queue).filter(f => heads.some(h => f.key === `empty ${h.item}`)).map(f => `${f.what} ${where}`));
+  mends.push(...formFaults(queue).filter(f => heads.some(h => f.key === `empty ${h.item}`)).map(f => faultText(f, where)));
   if (!heads.length) return { mends: [...mends, own`the progress file holds no heading of a milestone the purpose page ${file} lists. Mend: cut the first milestone the page lists into tasks, each an issue with its "Done when" lines, under a heading "Milestone #<its issue>: <what the owner can use and try there>", whatever unit the *milestone* slot names ${where}`], notes };
   if (heads.length > 1) mends.push(own`the progress file holds the headings of ${heads.length} milestones the purpose page ${file} lists (${heads.map(h => h.item).join(", ")}), where only the first is cut into tasks. Mend: take out the later headings and their lines; each joins once the milestone before it is reached, cut from the outline as it then stands ${where}`);
   const tasks = [...new Set(heads[0].lines)];
@@ -112,9 +112,9 @@ function pageFile(manifest, page, at) {
 // tasks are read from (none: no issue is read, and it says so); `page` a feature's page, read in place of the
 // project's (--page).
 export function run({ repo = repoOf(), page } = {}) {
-  const own = coreItself();
-  const { text: manifest, unread } = own ? { text: ownText("AGENTS.md"), unread: null } : manifestRead("core-manifest.md");
-  const at = own ? "" : corePath(".");
+  const itself = coreItself();
+  const { text: manifest, unread } = itself ? { text: ownText("AGENTS.md"), unread: null } : manifestRead("core-manifest.md");
+  const at = itself ? "" : corePath(".");
   const { file, fail } = pageFile(manifest, page, at), progress = progressOf(manifest);
   if (unread) return { lines: [`FAIL: ${unread}`], code: 1 };
   if (fail) return { lines: [`FAIL: ${fail}`], code: 1 };

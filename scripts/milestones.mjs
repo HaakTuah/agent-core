@@ -16,7 +16,7 @@
 // file is read by steps of its own, with no pattern that backtracks: anyone who opens a pull request writes the file.
 // pr-description.mjs, beside this file, asks it; its own test, milestones-test.mjs. Node's own modules only.
 import { ITEM, MOST, closes, shown } from "./done-when.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 
 export const WORD = "Milestone", TRY = "What the owner can try";
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
@@ -55,6 +55,13 @@ export function milestonesOf(text) {
     if (item) open.lines.push(item);
   }
   return out.map(({ words, item, lines: under }) => ({ words, item, lines: under }));
+}
+
+// A form fault's text with `where` after its mend, the mend kept as a field of its own (own-mend.mjs, ownParts): the
+// words shown are the fault's, then " " and `where`.
+export function faultText(f, where) {
+  const { what, mend } = ownParts(f.what);
+  return mend === null ? `${f.what} ${where}` : own`${what}. Mend: ${mend} ${where}`;
 }
 
 // The faults of a file's milestones' form, each { key, what }: a heading that names no item, or has no line under it.
@@ -96,7 +103,7 @@ export function milestoneMends({ body, queue, read, at = "", already = new Set()
   const mends = [], notes = [], where = `(${at}tasks/planning.md)`;
   const before = milestonesOf(queue?.before), after = milestonesOf(queue?.after);
   const stood = new Set(formFaults(queue?.before).map(f => f.key));
-  for (const f of formFaults(queue?.after)) if (!stood.has(f.key)) mends.push(`${f.what} ${where}`);
+  for (const f of formFaults(queue?.after)) if (!stood.has(f.key)) mends.push(faultText(f, where));
   const had = new Set(before.map(m => m.item).filter(Boolean)), has = new Set(after.map(m => m.item).filter(Boolean));
   const closed = new Set(closes(body).filter(i => had.has(i) || has.has(i)));
   const added = [...has].filter(i => !had.has(i)), gone = [...had].filter(i => !has.has(i) && !closed.has(i));
