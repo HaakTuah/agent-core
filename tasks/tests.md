@@ -248,6 +248,16 @@ reads is the *shape check*'s config.
   test never waits for a program it starts. Reason: in one project's suite (#426), the one failure at random in many
   thousands of runs came from a test that asserted a duration on a real clock. Held by the record's list of tests that
   failed for no reason, at the audit.
+- **A test that did not run is counted as not run** (#457, point 3). By default a test that cannot find what it needs
+  (a tool, a package, a host, a platform) fails, or says so in a line of its own that opens `not run:` with its reason;
+  it never passes. A suite's result gives three numbers, passed, failed and not run: the record gives them for each
+  test file and in all, a case a JUnit report marks `<skipped>` counted as not run. The trigger is a test file that
+  skips a case (the marks the check of a weakened test reads: `.skip`, `[Ignore]`, `t.Skip`, `#[ignore]`, pytest's
+  skip and their kin) or holds the words `not run:`: the shape check lists each as an entry ("not run: <test> ->
+  <what>", found by the reader "skips"). What stood is held as the screens' is, above, so the tests that may not run do
+  not grow: a new one fails, and its builder makes it run, or fail where it cannot, or gives its reason under "grown".
+  It does not mean a test of one platform is forced onto another: it is listed, its platform its reason. Reason: a
+  test that finds nothing it needs and passes reads as a guard where none ran. Held by the shape check and the record.
 - **A tree that passed is not run again.** By default, where a pull request's head was up to date with the default
   branch and its whole suite passed on that tree, the run on the default branch for the same tree runs no test again:
   whoever writes a job of tests that a pull request and a push both run gives its selection, on a push, `--passed` with
