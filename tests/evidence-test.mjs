@@ -52,7 +52,7 @@ fails(written.replace("From `node scripts/staged-rates.mjs`, run on 2026-12-01."
 fails(written.replace("From `node scripts/staged-rates.mjs`, run on", "From `node scripts/staged-rates.mjsX.mjs`, run on"), /does not name its command/, "a command that only starts with the script's name fails");
 ok(/does not stand/.test(check(written, s => s !== "pruning.mjs") ?? ""), "a section whose script no longer stands fails");
 fails(written.replace(`## ${MEASURES[3].title}`, "## Something else"), /section "The effect of each rule pruned" does not stand next/, "a section renamed or lost fails");
-fails(written.replace(`\n${MEASURES.at(-1).note}`, "\nThe trials went well."), /lacks its note/, "a section's fixed note changed fails");
+fails(written.replace(`\n${MEASURES.findLast(m => m.note).note}`, "\nThe trials went well."), /lacks its note/, "a section's fixed note changed fails");
 fails(`${written.slice(0, written.lastIndexOf("\n````\n"))}\n`, /never closed/, "an output block left open fails");
 fails(written.replace("line two: 75%", "line two: 75% of /home/someone/x.json"), /names a path of the machine/, "a path of the machine put in a script's output by hand fails (floor rules 1 and 11)");
 

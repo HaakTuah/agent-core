@@ -1,0 +1,13 @@
+{
+  "rule": "floor/security.md: 11. Nothing personal, ever",
+  "question": "Do these lines hold personal information about an identifiable person: a person's name, a home or postal address, a private email address or telephone number, an age or a birth date, health, family, a profession, an employer or workplace, a membership, money they have or owe, or anything else about a person's life outside the project? Not personal information: a name used as a plain placeholder (such as Jane Doe), an address of a reserved example domain (such as example.com), the words 'the owner', a company's or a product's name that names no person, a tool's, a model's or a package's name, and a login that is part of a repository's address.",
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "cap": 200000,
+  "mark": {
+    "precision": 0.95,
+    "least": 15,
+    "why": "A wrong failure stops a pull request until its session files a bug on the check and waits on it (tasks/tests.md, \"A check that fires names its rule\"), a round's cost or more; a case the check misses is still read by the reviews and the personal terms (floor rule 11). So precision is what failing must earn: at most one wrong yes in twenty, measured on at least fifteen yes answers and fifteen cases that break the rule, so a few right yeses alone earn nothing. Its clean cases include parts as the runner cuts them from the core's own merged files, so a wrong yes is counted on what it reads in use; how often a clean part draws one in use, its advice on real pull requests shows while it advises."
+  },
+  "skip": ["scripts/model-checks/personal.cases.json", "LICENSE", "NOTICE"]
+}
