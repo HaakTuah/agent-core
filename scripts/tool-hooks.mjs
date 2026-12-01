@@ -449,9 +449,9 @@ function prefixIn(words, at) {
   for (const w of words) {
     const name = nameOf(w);
     p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd); p.runs.push(runsOf(run, w));
-    if (FEEDS.has(name)) [feed, replaces, run.want, run.value] = [true, name === "parallel", name === "xargs" ? "xargs" : "loose", null];
+    if (FEEDS.has(name)) [feed, replaces, run.want, run.value] = [true, name === "parallel", name === "xargs" ? "xargs" : "first", null];
     else if (REPLACES.test(w)) replaces = true;
-    if (EXECS.has(w) || FD_EXECS.has(w)) [exec, run.want, run.value] = [w, "loose", null];
+    if (EXECS.has(w) || FD_EXECS.has(w)) [exec, run.want, run.value] = [w, "first", null];
     fd ||= FD.has(name);
   }
   p.end = { feed, replaces, exec, fd, run };
@@ -460,10 +460,11 @@ function prefixIn(words, at) {
 // (whether a word may be the command an `xargs` or `parallel`, a find's `-exec` or `-ok` or an fd's `-x` or `-X`
 // runs, which it gives words of its own, or one a command they run may run in turn: any word after them but their
 // options, those options' values as `xargs` reads its own (xargsValued, a long one by any start of its name), and
-// redirections with their targets, up to a command that only touches data (dataOnly) standing as the command; a word
-// after any option of `parallel`'s or of a command they run may be its value, and so stands as no command. No list of
-// the commands that run the words after them is whole, as scriptsOf's reading says, so the reading fails toward naming
-// a shell.)
+// redirections with their targets, unless a command that only touches data (dataOnly, never an assignment) stands as
+// the command: the first word past those, a word after an option of `parallel`'s or of the find's or fd's that may be
+// its value standing as the command too where it is no such command. Past any other command every word is read to the
+// part's end, its arguments among them. No list of the commands that run the words after them is whole, as scriptsOf's
+// reading says, so the reading fails toward naming a shell.)
 const XARGS_LONG = ["arg-file", "delimiter", "max-args", "max-procs", "max-chars", "process-slot-var"];
 const xargsValued = w => /^-[^-adEIJLnPRsS]*[adEIJLnPRsS]$/u.test(w) || (/^--[^=]+$/u.test(w) && XARGS_LONG.some(o => o.startsWith(w.slice(2))));
 function runsOf(run, w) {
@@ -475,11 +476,13 @@ function runsOf(run, w) {
     if (r[0] === w) run.value = "sure";
     return false;
   }
+  if (run.want === "loose") return true;
   if (/^-./u.test(w)) {
     run.value = run.want === "xargs" ? (xargsValued(w) ? "sure" : null) : w.includes("=") ? null : "maybe";
     return false;
   }
-  run.want = value !== "maybe" && dataOnly(w) ? null : "loose";
+  if (!dataOnly(w) || ASSIGNS.test(w)) run.want = "loose";
+  else if (value !== "maybe") run.want = null;
   return true;
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with

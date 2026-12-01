@@ -698,12 +698,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "printf commit | xargs env bash", "printf commit | xargs timeout 5 bash", "printf commit | xargs sudo -u r bash", "parallel -k bash ::: commit",
     // (one a command they run may run in turn, up to a command that only touches data, read across a redirection's cut)
     "printf commit | xargs flock l bash s.sh", "fd commit -x flock l bash s.sh", "parallel flock l bash s.sh ::: commit", "printf commit | xargs --max-a 1 bash",
-    "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh"];
+    "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh",
+    "printf commit | xargs flock /tmp/ls bash s.sh", "fd commit -x flock /tmp/cat bash s.sh", "printf commit | xargs env PATH=/x/echo bash s.sh",
+    "find . -name commit -exec chroot /srv bash s.sh {} \\;"];
   const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
   // (a shell that is an argument of the command these run, not that command, is read as anywhere)
   const argument = ["printf commit | xargs grep bash", "printf commit | xargs -0 grep bash", "printf commit | xargs -n1 grep bash", "fd commit -x grep bash",
-    "find . -name commit -exec grep -l bash \\;", "printf commit | xargs -I{} grep bash {}", "printf commit | xargs env A=1 grep bash", "printf commit | xargs nice -n 5 grep bash",
-    "printf commit | xargs --null grep bash"].filter(c => commitOf(c)?.named != null);
+    "find . -name commit -exec grep -l bash \\;", "printf commit | xargs -I{} grep bash {}", "printf commit | xargs --null grep bash",
+    "printf commit | xargs -I{} cp {} bash"].filter(c => commitOf(c)?.named != null);
   wrong.push(...argument);
   ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
     && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
