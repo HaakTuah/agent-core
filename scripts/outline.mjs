@@ -81,11 +81,15 @@ export function pageFaults(text, file, at = "") {
   }
   const ms = listed(text);
   if (partOf(text, "Milestones") !== null && !ms.length) out.push(own`the purpose page ${file} lists no milestone under "Milestones". Mend: list each, in order, as an item naming its issue, the thinnest whole first, each later one in a line or two ${where}`);
+  // past SHOWN a fault is only counted, never built
+  let more = 0;
   ms.forEach((m, i) => {
-    if (!m.item) out.push(own`milestone ${i + 1} on the purpose page ${file} names no issue. Mend: file the milestone's issue, saying the state the owner can use and try there and what is judged there, and name it ("#<n>") ${where}`);
-    else if (!m.said) out.push(own`milestone ${m.item} on the purpose page ${file} says nothing beside its issue. Mend: say in a line or two what the owner can use and try there ${where}`);
+    if (m.item && m.said) return;
+    if (out.length >= SHOWN) more++;
+    else if (!m.item) out.push(own`milestone ${i + 1} on the purpose page ${file} names no issue. Mend: file the milestone's issue, saying the state the owner can use and try there and what is judged there, and name it ("#<n>") ${where}`);
+    else out.push(own`milestone ${m.item} on the purpose page ${file} says nothing beside its issue. Mend: say in a line or two what the owner can use and try there ${where}`);
   });
-  return out.length <= SHOWN ? out : [...out.slice(0, SHOWN), own`the purpose page ${file} has ${out.length - SHOWN} more faults of the kinds above, not printed. Mend: mend those above and run this again ${where}`];
+  return more ? [...out, own`the purpose page ${file} has ${more} more faults of the kinds above, not printed. Mend: mend those above and run this again ${where}`] : out;
 }
 
 // The most of a list a line names, the rest counted: "#1, #2 and 3 more".

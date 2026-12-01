@@ -21,7 +21,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      each task of the first milestone through gh; limits: 16 MB of git's answer, past which it fails, 1 MB of the page
      (`PAGE_MOST`), past which it is refused unread, 12 of the page's faults printed (`SHOWN`), the rest counted in one
      line, and 12 issues a run with those the check's other lines read (`MOST`), each one issue call and up to 3 pages
-     of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read in about 5 s; hostile tests:
+     of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
    - the comments and reviews on a pull request, their bodies and authors: read by the security-review check and the
      code-review wait (`scripts/security-review.mjs`, with the five parts beside it that one who changes one reads alone, `scripts/review-codex.mjs`, `scripts/review-writers.mjs`, `scripts/review-stands.mjs`, `scripts/review-two.mjs` and `scripts/review-status.mjs`, and `scripts/code-review-wait.mjs`) and the size check's reader of a
