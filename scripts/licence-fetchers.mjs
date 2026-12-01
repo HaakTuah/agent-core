@@ -247,7 +247,7 @@ const matches = (text) => [...new Map([OTHER_FETCHER, WINDOWS_FETCHER].flatMap((
 // program is curl or wget, at its start (a separator, then a quote or a path at most), is one: an option word of
 // another fetcher (git -c x=curl --version) never is.
 const PROBE = /^\s+(?:--help(?:\s+[a-z]+)?|--version)(?:\s+\d?>\s*(?:\/dev\/null|&\d))*\s*(?:$|[);|]|&&)/u;
-const PROBE_NAME = /^[\s;&|(`$'"/\\]?(?:\\?["'](?:[^"'\n]*[/\\])?|(?:[^\s"'`;&|()]*\/)?)(curl|wget)\\?["']?(?=\s)/u;
+const PROBE_NAME = /^[\s;&|(`'"/\\]?(?:\\?["'](?:[^"'\n]*[/\\])?|(?:[^\s"'`;&|()]*\/)?)(curl|wget)\\?["']?(?=\s)/u;
 function probe(text, m) {
   const name = PROBE_NAME.exec(m[0]);
   if (!name) return false;
