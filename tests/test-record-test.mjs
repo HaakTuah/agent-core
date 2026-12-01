@@ -63,12 +63,17 @@ const jobs = [
   { name: "suites (windows)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The a check", 0, 2, "failure"), step("The b check, timed", 2, 3, "skipped")] },
 ];
 const runs = fromJobs(jobs, steps);
-ok(runs.length === 5 && runs.every(r => tests.has(r.test)) && runs[0].seconds === 4 && runs[0].key === "s1 suites (linux)", "a run of each test is read from each job's steps, a step skipped or of no test left out", JSON.stringify(runs));
+ok(runs.length === 6 && runs.every(r => tests.has(r.test)) && runs[0].seconds === 4 && runs[0].key === "s1 suites (linux)" && same(runs.map(r => r.passed), [true, false, true, true, false, null]) && same(runs[5].cases, { passed: 0, failed: 0, notRun: 1 }),
+  "a run of each test is read from each job's steps, a step skipped counted as not run, never passed, and one of no test left out", JSON.stringify(runs));
 const junit = fromJunit({
-  "1.xml": '<testsuite><testcase classname="test/c-test.mjs" name="one" time="1.5"/><testcase file="test/c-test.mjs" name="two" time="0.5"></testcase><testcase classname="test/d-test.mjs" name="x" time="2"><failure message="no"/></testcase></testsuite>',
+  "1.xml": '<testsuite><testcase classname="test/c-test.mjs" name="one" time="1.5"/><testcase file="test/c-test.mjs" name="two" time="0.5"></testcase><testcase classname="test/c-test.mjs" name="three"><skipped/></testcase><testcase classname="test/d-test.mjs" name="x" time="2"><failure message="no"/></testcase></testsuite>',
   "2.xml": '<testsuite><testcase classname="test/d-test.mjs" name="x" time="3"><error/></testcase></testsuite>',
+  "3.xml": '<testsuite><testcase classname="test/e-test.mjs" name="y"><skipped message="no git"/></testcase></testsuite>',
 });
-ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs", JSON.stringify(junit));
+ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"], ["test/e-test.mjs", 0, null, "3.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs, and none passed where none ran", JSON.stringify(junit));
+ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 0, notRun: 1 }]), "a case a JUnit report marks <skipped> is counted as not run, never as passed (#457, point 3)", JSON.stringify(junit));
+const printed = fromJunit({ "4.xml": '<testcase file="tests/xml-test.mjs" time="0.5"><system-out><![CDATA[example: <skipped/> <failure/>]]></system-out></testcase><testcase file="tests/xml-test.mjs" time="0.5"><system-err>&lt;skipped/&gt;</system-err><skipped/></testcase>' });
+ok(same(printed.map(r => [r.cases, r.seconds]), [[{ passed: 1, failed: 0, notRun: 1 }, 1]]), "a case is read by its own elements: what it printed, <skipped/> or <failure/> in its output, counts for nothing", JSON.stringify(printed));
 
 const report = { files: { "src/a.mjs": { mutants: [{ killedBy: ["1"] }, { killedBy: ["1", "2"] }, { killedBy: ["2"] }, { killedBy: ["1", "1b"] }, { status: "Survived" }] } }, testFiles: { "test/a-test.mjs": { tests: [{ id: "1" }, { id: "1b" }] }, "test/b-test.mjs": { tests: [{ id: "2" }] } } };
 const caught = alone(report);
@@ -89,8 +94,10 @@ const said = table(rows).join("\n");
 ok(said.includes("| `test/b-test.mjs` |") && /Failed for no reason, each to be mended or removed, never retried in silence: `test\/b-test\.mjs` \(1\)/.test(said) && /Proposed for removal or merging.*`test\/b-test\.mjs`/.test(said) && /1 open a screen, 3 s of it/.test(said)
   && /1 reach a real clock, 4 s of it \(\d+%\); 2 start another process, 7 s of it \(\d+%\)/.test(said) && row("test/a-test.mjs").clock && row("test/d-test.mjs").process && !row("test/d-test.mjs").clock,
   "the table names each test, what fails for no reason, what is proposed, and the share of the time the tests that open a screen, reach a real clock or start another process take (#457)", said);
+ok(said.includes("| `test/b-test.mjs` | 2 | 1 | 1 | 1 |") && said.includes("| `test/e-test.mjs` | 0 | 0 | 0 | 1 |") && /their cases 5 passed, 4 failed, 3 not run\./.test(said),
+  "the table gives each test's cases passed, failed and not run, and the three in all; a run of which no case ran is no run (#457, point 3)", said);
 
-const short = (test, seconds, clock) => ({ test, runs: 1, seconds, real: 0, last: null, flaky: 0, alone: null, screen: false, clock, process: false, verdict: "kept: x" });
+const short = (test, seconds, clock) => ({ test, runs: 1, seconds, real: 0, last: null, flaky: 0, cases: { passed: 1, failed: 0, notRun: 0 }, alone: null, screen: false, clock, process: false, verdict: "kept: x" });
 ok(/1 reach a real clock, 1 s of it \(60%\)/.test(table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n")), "a share is taken from the times as they stand, rounded only as it is shown", table([short("a", 0.6, true), short("b", 0.4, false)]).join("\n"));
 
 // ---- a whole run, on JUnit reports in a scratch folder ----
@@ -100,7 +107,7 @@ execFileSync("git", ["init", "-q"], { cwd: dir });
 put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src", "test"], tests: ["test/"], screens: ["playwright"] }));
 put("src/a.mjs", "export const a = 1;\n"); put("test/a-test.mjs", "import '../src/a.mjs';\nimport { spawnSync } from 'node:child_process';\nconst t = Date.now();\n"); put("test/b-test.mjs", "// guards #12, the bug it caught\n"); put("test/e2e-test.mjs", "import 'playwright';\n");
 put("reports/1.xml", '<testcase classname="test/a-test.mjs" name="a" time="1"/><testcase classname="test/e2e-test.mjs" name="e" time="9"/>');
-put("reports/2.xml", '<testcase classname="test/a-test.mjs" name="a" time="3"><failure/></testcase><testcase classname="test/e2e-test.mjs" name="e" time="7"/>');
+put("reports/2.xml", '<testcase classname="test/a-test.mjs" name="a" time="3"><failure/></testcase><testcase classname="test/e2e-test.mjs" name="e" time="7"/><testcase classname="test/e2e-test.mjs" name="f"><skipped/></testcase>');
 put("mutation.json", JSON.stringify({ files: { "src/a.mjs": { mutants: [{ killedBy: ["test/a-test.mjs"] }] } } }));
 put("checks/broken.json", "{");
 // (a config that stands, outside the project: refused as outside, never read as none there)
@@ -110,7 +117,8 @@ const awayAt = path.relative(dir, path.join(away, "shape.json")).split(path.sep)
 const script = fileURLToPath(new URL("../scripts/test-record.mjs", import.meta.url));
 const run = args => { const r = spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 let r = run(["checks/shape.json", "--junit", "reports", "--mutation", "mutation.json"]);
-ok(r.status === 0 && /\| `test\/a-test\.mjs` \| 2 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
+ok(r.status === 0 && /\| `test\/a-test\.mjs` \| 2 \| 1 \| 1 \| 0 \| 2 \| 1 \(2\.xml\) \| 0 \| 1 \|  \| yes \| yes \|/.test(r.out) && /\| `test\/e2e-test\.mjs` \| 2 \| 2 \| 0 \| 1 \| 8 \| 0 \| 0 \| 0 \| yes \|  \|  \| proposed/.test(r.out) && /1 open a screen, 8 s of it/.test(r.out)
+  && /their cases 3 passed, 1 failed, 1 not run\./.test(r.out)
   && /1 reach a real clock, 2 s of it \(20%\); 1 start another process, 2 s of it \(20%\)/.test(r.out) && /\| `test\/b-test\.mjs` \| 0 .*kept: it guards a stated rule/.test(r.out),
   "a whole run reads the reports, the faults and the tests that open a screen, reach a real clock or start another process, and prints the table", r.out);
 for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a folder of reports that is not there"], [["checks/shape.json", "--mutation", "reports/1.xml"], "a mutation report that is no JSON"],

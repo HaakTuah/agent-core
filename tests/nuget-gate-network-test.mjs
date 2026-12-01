@@ -13,7 +13,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 const { ok, done } = tally();
 const { sdk, project, whole } = nugetScratch("nuget-gate-network-test-");
 ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK, so the whole job is run here as there");
-if (!sdk) console.log("skip the whole job: no .NET SDK here");
+if (!sdk) console.log("not run: the whole job: no .NET SDK here");
 else {
   const good = whole({ "src/App/App.csproj": project("").replace(/  <ItemGroup>[\s\S]*?<\/ItemGroup>\n/, "").replace("</Project>", "  <!-- a note -->\n</Project>") });
   ok(good.passed && good.ran.includes("Restore each project file from its lock file alone") && good.ran.includes("Every package one exact version, and under a licence on its list"), "the whole job: a project file changed, the restore runs from the lock file and the check passes", good.out.slice(-1400));

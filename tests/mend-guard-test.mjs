@@ -61,7 +61,7 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
     } finally { process.chdir(was); }
     ok(read && /^FAIL: scripts\/a\.mjs stopped on an error it does not know: FAIL: b\./u.test(named) && said === plain,
       "where the process's folder cannot be read, a mend naming a script to run is not read as mended and unknown() words it as an unknown error; one naming none is said as it stands");
-  } else console.log("skip where the process's folder cannot be read: a folder in use cannot be removed on Windows");
+  } else console.log("not run: where the process's folder cannot be read: a folder in use cannot be removed on Windows");
   const hostile = unknown("scripts/a.mjs", new Error("bad https://u:p@h.invalid/x\n::warning::x")), passed = unknown("scripts/a.mjs", new Error("FAIL: c. Mend: do it now.\n::error::y"));
   ok(mended(hostile) && mended(passed) && !/u:p@/u.test(hostile) && !/^\s*::/mu.test(hostile) && !/^\s*::/mu.test(passed),
     "an error's words are printed as the log reads text alone: no address's sign-in, and no workflow command at a line's start");

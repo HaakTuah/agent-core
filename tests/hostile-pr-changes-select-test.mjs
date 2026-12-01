@@ -31,7 +31,7 @@ if (NAMES) {
   branch("sel-newline", () => write("test/b\nX=1.test.mjs", 'import "../src/a.mjs";\n'));
   r = select();
   ok(r.status === 0 && said() === "RUN=all\n", "select: a test named with a line's end sets no variable of its own: the whole suite runs");
-} else console.log("skip select: a test named with a line's end: Windows holds no file name with a line's end or a control character");
+} else console.log("not run: select: a test named with a line's end: Windows holds no file name with a line's end or a control character");
 branch("sel-space", () => write("test/b c.test.mjs", 'import "../src/a.mjs";\n'));
 ok(select().status === 0 && said() === "RUN=all\n", "select: a test named with a space, which a list of names cannot hold, runs the whole suite");
 branch("sel-binary", () => fs.writeFileSync(path.join(p, "src/a.mjs"), Buffer.from([0, 0xff, 0x27, 0x22, 0x60, 10])));

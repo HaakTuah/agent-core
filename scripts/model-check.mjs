@@ -207,11 +207,13 @@ export function addedOf(diff) {
 }
 
 /** The lines HEAD adds against `base` (addedOf), each file's diff read on its own within `most` bytes and all of them
- *  within `total`; a file past either is { file, line: 0, tooLarge: true }, which no check reads. */
+ *  within `total`; a file past either is { file, line: 0, tooLarge: true }, which no check reads.
+ *  @param {string} base
+ *  @param {{ cwd?: string, most?: number, total?: number }} [options] */
 export function addedSince(base, { cwd, most = MOST_FILE, total = MOST_DIFF } = {}) {
   const run = (args, maxBuffer) => {
     const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer });
-    if (r.error?.code === "ENOBUFS") return null;
+    if (/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ENOBUFS") return null;
     if (r.error || r.status !== 0) throw new Error(own`git's diff of ${base} and HEAD failed: ${asText(String(r.stderr || r.error?.message || r.status).trim())}. Mend: give --base a revision of this repository, fetched`);
     return r.stdout;
   };
@@ -262,7 +264,7 @@ export function partsOf(added, skip) {
 const where = ({ part }) => `${part.file}, ${part.spans.map(([from, to]) => (from === to ? `line ${from}` : `lines ${from} to ${to}`)).join(", ")}`;
 
 /** Each check asked of `added`, all within one run's time: the lines it prints, and whether it fails. */
-export async function onAdded(all, added, { key, asking, until = Date.now() + RUN }) {
+export async function onAdded(all, added, { key, asking = ask, until = Date.now() + RUN }) {
   const out = [], { notText, tooLarge, lines } = textOf(added);
   let failed = false;
   for (const { name, check, cases, measure } of all) {

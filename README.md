@@ -101,7 +101,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    parser's packages, whose grammars carry far more than a reader runs, have a lock file of their own in
    `.packages/parser/`, installed only where a job names it (`install.mjs parser`, or `all`, as the sync runs it and
    the copies check's job, which runs the shape check; #719): a session's start installs the first alone, and a check
-   that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. Its
+   that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. The type
+   check's compiler and Node's types have one of their own too, in `.packages/types/`, installed only where a job names
+   it (`install.mjs types`, never by `all`, until a project's own run needs it; `scripts/types.mjs`, #1110). The first's
    devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
    is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
    `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the
@@ -256,7 +258,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      beside its mark, and the minutes GitHub bills a
      pull request, the median of the last 30 merged, each job rounded up, which the core's report carries for each
      project it reads. The shape check counts the tests that open a screen, reach a real clock or start another process,
-     and the record the share of the tests' time each takes; it measures each suite against its time mark, a warning
+     and those that may not run, and the record the share of the tests' time each takes and each test's cases passed,
+     failed and not run; it measures each suite against its time mark, a warning
      past it and never a failure, holds the marks and a push's never worse, and reads the selection's lists from its
      config.
    - **The description check:** `pr-description.mjs`, which fails a pull request, once it is no draft, whose
@@ -758,10 +761,10 @@ repository, the floor, the modules, the scripts and workflows, the starter kit a
 `words/` and `reports/`: the owner's decisions, own words and records, all rights reserved. Both files travel in each
 project's copy under `core/`, and they license the core alone: a project keeps the terms its own owner gives its own work, and nothing here
 adds or changes them (floor rule 10). Nor do they cover the packages of other publishers the scripts run, each under its
-own licence: none is carried, each an entry of `.packages/package-lock.json` or the parser's
-`.packages/parser/package-lock.json`, installed from npm's registry into the `node_modules/` beside it, which git does
-not track (`scripts/install.mjs`; #654, #719), and held to floor rule 10's list by the core's own licence check, which
-reads both lock files. Nothing of the core ships, so no project's audit or notices
+own licence: none is carried, each an entry of `.packages/package-lock.json`, the parser's
+`.packages/parser/package-lock.json` or the type check's `.packages/types/package-lock.json`, installed from npm's
+registry into the `node_modules/` beside it, which git does not track (`scripts/install.mjs`; #654, #719, #1110), and
+held to floor rule 10's list by the core's own licence check, which reads each lock file. Nothing of the core ships, so no project's audit or notices
 file asks for it.
 `NOTICE` names the work, with its other name, which renames nothing, and as the holder the account in the core's
 address, until the core's owner types another name there by hand (floor rule 11).

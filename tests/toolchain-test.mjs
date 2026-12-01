@@ -95,7 +95,7 @@ ok(read.every(([, got]) => typeof got?.wrong === "string"), "a global.json that 
 ok(read.every(([, got]) => !String(got?.wrong).includes("IGNORE") && !String(got?.wrong).includes("<") && String(got?.wrong).length < 120),
   "the line for a version out of form names its type alone, nothing of the project's text in it", read.map(([kind, got]) => `${kind}: ${String(got?.wrong).slice(0, 140)}`).join("; "));
 
-if (process.platform === "win32") { console.log("skip the fetches on Windows, where no trial machine runs them"); done("the toolchain a release's trial fetches"); }
+if (process.platform === "win32") { console.log("not run: the fetches on Windows, where no trial machine runs them"); done("the toolchain a release's trial fetches"); }
 else {
   // (an archive as the publisher gives one, a gzipped tar written here: a dotnet that says its version, and an SDK's
   // folder; each entry a ustar header and its content in blocks of 512 bytes, then two empty blocks)

@@ -52,8 +52,8 @@ if (process.platform !== "win32") {
     const out = `${r.stdout}${r.stderr}`;
     ok(r.error === undefined && r.status !== null && Date.now() - started < 5000, `reading.mjs --check: a rule file that is a link to a pipe, and the manifest too, is read as no file and never waited on, in ${Date.now() - started} ms`);
     ok(!raw(out) && !out.includes("The floor") && /tasks\/zero\.md/u.test(out) && /tasks\/out\.md/u.test(out) && mended(out), "reading.mjs --check: each link is named as a file that says no when it is read, with its mend, and none is read as the file it leads to");
-  } else console.log("skip reading.mjs: a rule file that is a link to a pipe: no pipe can be made here");
-} else console.log("skip reading.mjs: a rule file that is a link to a pipe: no pipe can be made here (Windows)");
+  } else console.log("not run: reading.mjs: a rule file that is a link to a pipe: no pipe can be made here");
+} else console.log("not run: reading.mjs: a rule file that is a link to a pipe: no pipe can be made here (Windows)");
 
 // ---- reading.mjs and rules.mjs: a rule folder that is a link, and a folder and a file link in a rule folder (#848) ----
 // (each is refused by name with its mend, a name that holds a line's end shown on one line, and nothing it leads to is
@@ -94,7 +94,7 @@ if (process.platform !== "win32") {
   const rp = spawnSync(process.execPath, [path.join(root, "scripts", "reading.mjs"), "--check"], { cwd: pj, env, encoding: "utf8", timeout: 5000 });
   const outp = `${rp.stdout}${rp.stderr}`;
   ok(rp.status === 1 && outp.includes("FAIL: core/floor/more.md is a symbolic link") && outp.includes("FAIL: core/AGENTS.md is a symbolic link") && !outp.includes("core/core/") && mended(outp), "reading.mjs --check in a project: each link is named by its path from the project's root, with its mend", outp);
-} else console.log("skip reading.mjs and rules.mjs: a link in a rule folder: links are not made here (Windows)");
+} else console.log("not run: reading.mjs and rules.mjs: a link in a rule folder: links are not made here (Windows)");
 // ---- reading.mjs: path patterns a fork's branch writes, tried on its changed paths (#673) ----
 // (a module of patterns that pass the one-pass check on a long changed path and fail its walk: the reading stops at its
 // budget within 5 s, each module a pattern names called, saying why, so the paths call for more reading, never less)

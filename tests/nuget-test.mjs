@@ -588,7 +588,7 @@ if (process.platform !== "win32") {
 inRepo(".gitattributes", "*.props working-tree-encoding=UTF-16LE-BOM eol=crlf\n"); inRepo("Directory.Build.props", "<Project />\n"); git("add", "-A"); git("commit", "-q", "-m", "a wide checkout");
 fs.rmSync(path.join(repo, "Directory.Build.props")); git("checkout", "--", "Directory.Build.props");
 const checkedOut = fs.readFileSync(path.join(repo, "Directory.Build.props"));
-if (checkedOut[0] !== 0xff || checkedOut[1] !== 0xfe) console.log("skip a checkout in another encoding: this machine's git writes none");
+if (checkedOut[0] !== 0xff || checkedOut[1] !== 0xfe) console.log("not run: a checkout in another encoding: this machine's git writes none");
 else {
   const wideOut = check({ ships: [], nuget: { tools: [L] } }, repo, restore(), ["src/App/App.csproj", L, ".gitattributes", "Directory.Build.props"], process.env, { base: "HEAD", baseConfig: null });
   ok(!wideOut.failures.some(x => x.includes("Directory.Build.props")) && wideOut.reports.some(x => x.startsWith("Directory.Build.props is not plain UTF-8") && x.includes("held before this check read it")), "a file the base's own attributes have git check out in UTF-16, unchanged: reported, and passes", JSON.stringify(wideOut));
