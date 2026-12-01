@@ -17,7 +17,7 @@ updates:
   # the parser's in .packages/parser/ (#719): each update's licence read from the lock by the core's licence check, its
   # arrival by the lookup.
   - package-ecosystem: "npm"
-    directories: ["/.packages", "/.packages/parser"]
+    directories: ["/.packages", "/.packages/parser", "/.packages/types"]
     schedule:
       interval: "weekly"
       day: "monday"
