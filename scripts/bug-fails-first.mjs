@@ -42,6 +42,8 @@ import { linkInstalled, run } from "./mutate.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
 export const LIMIT = 300;
