@@ -6,7 +6,7 @@ from its files, so every product is read as having users, save where the owner's
 touches none of these has nothing here to act on.
 
 - **A data map for each project.** By default a project whose product touches personal data, calls another server or
-  stores anything on a user's device keeps a data map in `docs/users-data.md`: every kind of personal data the product
+  stores anything on a user's device keeps a data map in docs/users-data.md: every kind of personal data the product
   touches, why, where it goes and how long it is kept, a network address and anything stored on a user's device
   counted; each address the product contacts, with its need; and each key or file it stores on a user's device, with
   its need. A private host is named by its role, never its name (floor rule 1). The trigger is a change that adds,
