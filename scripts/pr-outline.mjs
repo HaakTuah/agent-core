@@ -13,6 +13,9 @@ import { milestonesOf } from "./milestones.mjs";
 import { listed, outlineMends, pageOf } from "./outline.mjs";
 import { whole } from "./reading.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { guardProcess } from "./revision.mjs";
+
+guardProcess();
 
 // The issues of the milestones the page lists that headings of `queue` name.
 const headed = (queue, onPage) => milestonesOf(queue).map(h => h.item).filter(i => onPage.has(i));
