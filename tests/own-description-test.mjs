@@ -15,6 +15,8 @@ import path from "node:path";
 import { checkoutStandIn, loadedBy, projectOf, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { holds } from "../scripts/workflow-expressions.mjs";
 
 const { ok, done } = tally();
 const WORKFLOW = fs.readFileSync(path.join(root, ".github/workflows/own-description.yml"), "utf8");
@@ -140,6 +142,14 @@ for (const [head, parts] of [["floor", "+What holds it|What it asks of a project
 {
   const r = run({ head: "notes", draft: true, bugs: "#7", runExit: 1 });
   ok(!r.bugJob.ran && r.job.passed && r.bug.passed && !r.calls.some(([n]) => n === "bugs"), "a draft's runs no test on its base, and passes", detail(r));
+}
+{
+  // (a required check whose job is skipped passes: on a pull request's run cancelled whole, the job bugs cancelled, the
+  // check's job and its last step still run, and that step fails on the result it reads)
+  const job = parseYaml(WORKFLOW).jobs["own-description"], last = job.steps.find((s) => String(s.name).startsWith("A bug's test was seen to fail"));
+  const contexts = { github: { event_name: "pull_request", event: { pull_request: { draft: false, user: { login: "someone" } } } }, needs: { bugs: { result: "cancelled" } } };
+  const state = { cancelled: true, failed: true };
+  ok(holds(job.if, contexts, state) && holds(last.if, contexts, state), "on a pull request's run cancelled whole, the check's job and its step that reads the job bugs still run, so the check fails rather than stands skipped", `${job.if}\n${last.if}`);
 }
 
 // ---- a pull request Dependabot opened is not checked ----

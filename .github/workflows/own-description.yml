@@ -34,7 +34,7 @@ jobs:
   # one must fail (scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807).
   # In two steps: the first runs the pull request's own scripts, as every job on a pull request here does, with the
   # run's token, read only, to read the issues the description closes, and runs none of its tests; the second runs them,
-  # in a working copy of the base, with no token. A job of its own, so that the tests run with no token in reach, and
+  # in a working copy of the base, with no token. A job of its own, so that the tests run with no token in its env, and
   # here, not in the tests' workflow, so that an edit of the description runs it again without running the suites)
   bugs:
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
@@ -64,9 +64,11 @@ jobs:
           BUGS: ${{ steps.bugs.outputs.bugs }}
         run: node scripts/printer.mjs node scripts/bug-fails-first.mjs --run
 
+  # (always, as the tests' gate on a pull request: a required check whose job is skipped passes, so a run cancelled
+  # whole, by hand or by merge-line.mjs --cancel, would pass it; it runs and fails instead, at its last step)
   own-description:
     needs: [bugs]
-    if: ${{ !cancelled() && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: ${{ always() && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -109,7 +111,7 @@ jobs:
             echo "::notice::A draft: the FAIL above is reported, not failed; it fails once the pull request is marked ready unless mended."
           fi
       - name: A bug's test was seen to fail on its base, or no bug is closed (the job bugs)
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         env:
           BUGS: ${{ needs.bugs.result }}
           DRAFT: ${{ github.event.pull_request.draft }}
