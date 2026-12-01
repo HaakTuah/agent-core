@@ -79,6 +79,10 @@ const bare = scratchDir("plugin-bare-");
 spawnSync("git", ["init", "-q"], { cwd: bare });
 const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(editHook.command, bare, edit);
 ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
+const own = run(editHook.command, bare, JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: "src/app.js" } }));
+ok(own.status === 0 && !own.stderr, "  and lets the repository's own code be edited, asking nothing: it is not read as the core", `${own.status} ${own.stderr}`);
+const stops = ours.filter(h => h.at.startsWith("Stop ") && h.command.endsWith(" stop") && h.command.includes("tool-hooks.mjs")).map(h => run(h.command, bare, JSON.stringify({ session_id: session })));
+ok(stops.length === 1 && stops.every(r => r.status === 0), "  the Stop hook of the quick check runs there and lets the session stop, no quick check named", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
 
 // ---- the marketplace ----
 const entry = market.plugins?.[0];
@@ -87,7 +91,8 @@ ok(market.plugins.length === 1 && entry.name === plugin.name && entry.source ===
   "  it lists the one plugin, by the manifest's name, at its own root, its manifest the authority on what it holds", JSON.stringify(entry));
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 ok(readme.includes(`/plugin marketplace add ${CORE}#release-<n>`) && readme.includes(`/plugin install ${plugin.name}@${market.name}`), "the README names the lines that add the marketplace at a release's tag and install the plugin");
-ok(plugin.author.name === OWNER && market.owner.name === OWNER && plugin.homepage === `https://github.com/${CORE}` && plugin.repository === plugin.homepage,
-  "the plugin's author, the marketplace's owner and the links are the core's address (core-address.mjs)", JSON.stringify([plugin.author, market.owner, plugin.homepage]));
+ok(plugin.author.name === OWNER && market.owner.name === OWNER && [plugin.author.url, market.owner.url].every(u => u === `https://github.com/${OWNER}`)
+  && plugin.homepage === `https://github.com/${CORE}` && plugin.repository === plugin.homepage,
+  "the plugin's author, the marketplace's owner, their links and the plugin's are the core's address (core-address.mjs)", JSON.stringify([plugin.author, market.owner, plugin.homepage]));
 
 done("the core's Claude Code plugin");
