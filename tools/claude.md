@@ -3,7 +3,7 @@
 Read by the tool `claude` at the start of every task.
 
 Its map (`tasks/roles.md`, "The rules name tiers, never a model"; Anthropic's models, read on 18 November 2026):
-strongest, Opus; middle, Sonnet, which builds bug fixes too; light, Haiku; scarce top, Fable, at xhigh for escalation's
+strongest, Opus; middle, Sonnet, at medium for bug fixes and reworks of tests; light, Haiku; scarce top, Fable, at xhigh for escalation's
 last step if you run at high.
 
 - **Pass both model and effort** to each session or helper you start, save a helper whose
