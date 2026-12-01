@@ -65,10 +65,11 @@ export const CAPS = {
 // The core's *progress file*, read at every session's start here, held to a mark of its own, below the general mark a
 // project's size marks give each such file (roles/shared/inbox.md, "The progress file holds order only"; core archive 216):
 // set at its first trim, as each project sets its own, and raised one step on 17 November 2026 for #534's lines (#537),
-// its leanness check having found at most 220 bytes of room for 273 over. A raise of it is read by the reviews, as any
+// its leanness check having found at most 220 bytes of room for 273 over, and one step more on 30 November 2026 for the
+// lines the issues of #390 and seven owner-agreed designs bring (846 bytes net, for at most 280 of room). A raise of it is read by the reviews, as any
 // mark's is (roles/shared/review-guidelines.md, "A mark on what every session reads"); a pull request that grows the
 // queue past it, or lowers it below the queue, fails, and the default branch past it is a task (#750, point 6).
-export const QUEUE = { file: "QUEUE.md", mark: 5 * 1024 };
+export const QUEUE = { file: "QUEUE.md", mark: 6 * 1024 };
 // The core's own AGENTS.md, counted in every role's start here, and its share of every role's cap: each role's start is
 // held to its line in CAPS and this mark together, so that the file every session reads takes room once, in every start
 // alike (#1202). Its first mark, the whole KB next above the file once most of its rules moved to core-changes/, stands
