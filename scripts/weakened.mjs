@@ -13,7 +13,8 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { parseConfig, where } from "./shape.mjs";
+import { parseConfig } from "./shape-config.mjs";
+import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { whole } from "./reading.mjs";
@@ -37,7 +38,10 @@ export const SKIP = /#\[ignore\b|\bpytest\.skip\s*\(|\b(?:it|test|describe|conte
 
 // The longest line a pattern reads: a longer one is read by its first part, so that no line holds a check up.
 const LONG = 1000;
-const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => SKIP.test(l.slice(0, LONG));
+// The mark a line skips a case by, as SKIP matches it, or null; the shape check reads it in each test's code too (the
+// reader "skips", shape-survey.mjs).
+export const skipOf = l => SKIP.exec(l.slice(0, LONG))?.[0] ?? null;
+const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => skipOf(l) !== null;
 
 // What a diff (git diff -U0) does to the tests: [{ file, asserts, skips, weaker, deleted? }], `asserts` the lines that
 // assert it takes out or changes, `skips` the lines that skip it adds, `weaker` where the file is deleted, left with

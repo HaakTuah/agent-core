@@ -52,7 +52,7 @@ if (NAMES) {
   branch("control", () => write("core/\u001b[31mred.txt", "x\n"));
   r = pure();
   ok(notPure(r) && !r.out.includes("\u001b"), "pure-sync: a file in core/ named with a control character is refused, and the character is not printed");
-} else console.log("skip pure-sync: a file named with line ends or a control character: Windows holds no file name with a line's end or a control character");
+} else console.log("not run: pure-sync: a file named with line ends or a control character: Windows holds no file name with a line's end or a control character");
 const OFF = "f".repeat(40);
 branch("off-main", () => write("core-manifest.md", MANIFEST.replace(PIN, OFF)));
 ok(notPure(pure(), `${OFF} is not a commit of the core's main`), "pure-sync: a pin that is no commit of the core, a number out of range, is refused");

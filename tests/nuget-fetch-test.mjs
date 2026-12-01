@@ -237,7 +237,7 @@ fs.writeFileSync(path.join(root, "audit.json"), '{ "entries": [] }\n');
 
 // a real package from nuget.org, where it can be reached (through the proxy the machine names, if any)
 const reach = spawnSync(process.execPath, ["-e", "fetch(process.argv[1], { method: 'HEAD', signal: AbortSignal.timeout(15000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))", REGISTRY], { env: { ...process.env, NODE_USE_ENV_PROXY: "1" } }).status === 0;
-if (!reach) console.log("skip the real package: nuget.org cannot be reached from here");
+if (!reach) console.log("not run: the real package: nuget.org cannot be reached from here");
 else {
   const real = path.join(tmp, "real");
   fs.mkdirSync(path.join(real, "src/App"), { recursive: true });

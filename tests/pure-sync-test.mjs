@@ -330,7 +330,7 @@ const tries = [
   ["core/ made a submodule's pointer whose id is the copy's own tree", () => { const tree = git(p, "rev-parse", "HEAD:core"); removeCore(); git(p, "update-index", "--add", "--cacheinfo", `160000,${tree},core`); return "staged"; }, NOT_COPY, NO_FOLDER],
   ...(canLink ? [["a file of core/ made a link to an identical file outside the project", () => { fs.copyFileSync(path.join(p, "core/README.md"), outside); fs.rmSync(path.join(p, "core/README.md")); fs.symlinkSync(path.relative(path.join(p, "core"), outside), path.join(p, "core/README.md")); }, NOT_COPY, DIFFERS]] : []),
 ];
-if (!canLink) console.log("skip the link: this machine lets the test make none");
+if (!canLink) console.log("not run: the link: this machine lets the test make none");
 for (const [what, alter, refused, coreFails] of tries) {
   if (alter() !== "staged") git(p, "add", "-A"); // (a change made in the index alone is not undone by an add)
   git(p, "commit", "-q", "-m", what);

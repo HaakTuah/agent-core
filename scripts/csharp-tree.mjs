@@ -25,8 +25,9 @@
 //
 // A token: each word ("id", a keyword among them, an @ before it left out), number ("num"), string and character
 // ("str", one for each, an interpolated string's code in its { } read after it, its alignment and format passed over;
-// a raw string's code not read) and sign ("punct", one for each character but =>), as the lexer gave them; comments and
-// the preprocessor's lines are none, and each line of a comment is read apart, with its line, for a change's marks.
+// a raw string's code not read; its source's first HEAD characters its `head`) and sign ("punct", one for each
+// character but =>), as the lexer gave them; comments and the preprocessor's lines are none, and each line of a
+// comment is read apart, with its line, for a change's marks.
 //
 // A line of the preprocessor is one whose first word, outside a string or a comment, opens with # (csharp-text.mjs,
 // which also writes the word extension where the grammar misreads it as a keyword). Those lines are blank to the parser
@@ -35,7 +36,7 @@
 // its usings and declarations are those the grammar read whole, and the selection runs a test that reaches the file as
 // one that reaches every file, since the part lost may hold a using (shape.mjs, "unsure"). A file past LARGEST, or one
 // it cannot read in time, has none told. Proven old against new by tests/shape-readers-csharp-test.mjs, and against counts taken by hand.
-import { commentLines } from "./code-shape.mjs";
+import { HEAD, commentLines } from "./code-shape.mjs";
 import { asIdentifiers, leaves, preprocessor } from "./csharp-text.mjs";
 import { inParser } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
@@ -227,9 +228,9 @@ function tokensOf(root, text, comments) {
   while (stack.length) {
     const node = stack.pop(), line = node.startPosition.row + 1;
     if (node.type === "comment") { for (const c of commentOf(node, text, line)) comments.push(c); continue; } // (one at a time: a comment of many lines would pass the limit of a call's arguments)
-    if (STRINGS.has(node.type)) { toks.push({ t: "str", v: node.type === "character_literal" ? node.text.slice(1, -1) : "", line }); continue; }
+    if (STRINGS.has(node.type)) { toks.push({ t: "str", v: node.type === "character_literal" ? node.text.slice(1, -1) : "", line, head: node.text.slice(0, HEAD) }); continue; }
     if (node.type === "interpolated_string_expression") {
-      toks.push({ t: "str", v: "", line });
+      toks.push({ t: "str", v: "", line, head: node.text.slice(0, HEAD) });
       RAW.lastIndex = node.startIndex;
       const raw = RAW.test(text); // (the grammar's interpolation_start holds the $ signs alone, as many as they are)
       const holes = raw ? [] : node.namedChildren.filter(c => c.type === "interpolation");

@@ -40,6 +40,8 @@ const SAID = {
     "hand the time in, as the rules take it, and test beneath the clock; only where the clock itself is what the test guards, or the test runs under a fake clock it installs (which the check does not tell apart from the real one), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
   process: n => [`${plural(n, "test starts", "tests start")} another process, where no test of ${n === 1 ? "its" : "their"} file did before`,
     "call the code the process would run from the test itself, beneath the process; only where starting it is what the test guards (a command's own line, its exit code, what it prints), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
+  "not run": n => [`${plural(n, "test skips", "tests skip")} a case or ${n === 1 ? "says" : "say"} "not run:", so ${n === 1 ? "it" : "they"} may not run, where no test of ${n === 1 ? "its" : "their"} file did before`,
+    "make the test run, or fail where it cannot find what it needs (a tool, a package, a host, a platform), never pass; only where it cannot run everywhere, as a test of one platform or one that needs a tool or a host not every machine has, list the entry in the baseline with that reason under \"grown\" (what it needs), by its id, and in the pull request"],
   clock: n => [`${plural(n, "file", "files")} of the rules ${n === 1 ? "reads" : "read"} the clock or ${n === 1 ? "makes" : "make"} randomness of ${n === 1 ? "its" : "their"} own`, "pass the time and the source of randomness in as arguments, so that the same input gives the same result"],
 };
 
@@ -187,6 +189,7 @@ function notesOf(read) {
   if (read.screens) notes.push(`${plural(read.screens, "test file")} of ${read.tests} ${read.screens === 1 ? "opens" : "open"} a screen, a window or a device (tasks/tests.md): each is listed, and a new one fails`);
   if (read.timed) notes.push(`${plural(read.timed, "test file")} of ${read.tests} ${read.timed === 1 ? "reaches" : "reach"} a real clock (tasks/tests.md): each is listed, and a new one fails`);
   if (read.processes) notes.push(`${plural(read.processes, "test file")} of ${read.tests} ${read.processes === 1 ? "starts" : "start"} another process (tasks/tests.md): each is listed, and a new one fails`);
+  if (read.skips) notes.push(`${plural(read.skips, "test file")} of ${read.tests} may not run, skipping a case or saying "not run:" (tasks/tests.md): each is listed, and a new one fails`);
   if (read.noEntrance && read.systems > 1) notes.push(`${plural(read.noEntrance, "system names", "systems name")} no entrance: nothing holds what the others import from ${read.noEntrance === 1 ? "it" : "them"}`);
   return notes;
 }

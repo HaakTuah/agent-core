@@ -67,7 +67,7 @@ fs.symlinkSync(target, linked);
 ok(!firstTry(agent({ prompt: "link" }), path.dirname(linked)) && !there(linked) && firstTry(agent({ prompt: "link" }), path.dirname(linked)) && there(linked).isFile() && fs.readFileSync(target, "utf8") === "keep", "a link planted at a mark's name counts as the mark: it is removed, never followed or written through");
 const fifo = markFor(agent({ prompt: "fifo" }));
 fs.unlinkSync(fifo);
-if (WINDOWS) console.log("skip a pipe planted at a mark's name: Windows has no pipe that stands at a file's name");
+if (WINDOWS) console.log("not run: a pipe planted at a mark's name: Windows has no pipe that stands at a file's name");
 else {
   execFileSync("mkfifo", [fifo]);
   ok(!firstTry(agent({ prompt: "fifo" }), path.dirname(fifo)) && !there(fifo), "a pipe planted at a mark's name counts as the mark: it is removed, never opened");

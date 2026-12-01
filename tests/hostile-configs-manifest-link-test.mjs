@@ -33,7 +33,7 @@ if (process.platform !== "win32") {
   }
   ok(fs.readFileSync(away, "utf8") === was, "sync.mjs: the manifest outside, which a link named, is left as it was");
   fs.rmSync(away);
-} else console.log("skip sync.mjs and look.mjs: a manifest that is a link out: Windows makes no link here");
+} else console.log("not run: sync.mjs and look.mjs: a manifest that is a link out: Windows makes no link here");
 fs.rmSync(path.join(outside, "pipe"), { force: true });
 ok(confined(), "sync.mjs and look.mjs: nothing was written outside the project");
 done("sync.mjs and look.mjs's hostile manifests");

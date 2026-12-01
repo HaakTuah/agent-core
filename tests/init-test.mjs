@@ -569,7 +569,7 @@ fs.mkdirSync(outside);
 const link = (name, to, dir) => { const at = path.join(tmp, name); fs.mkdirSync(at); git(at, "init", "-q", "-b", "main"); dir(at, to); return at; };
 let canLink = true;
 try { fs.symlinkSync(outside, path.join(tmp, "probe"), "dir"); } catch { canLink = false; }
-if (!canLink) console.log("skip the links: this machine lets the test make none");
+if (!canLink) console.log("not run: the links: this machine lets the test make none");
 else {
   const a = link("linked-folder", outside, (at, to) => fs.symlinkSync(to, path.join(at, ".claude"), "dir"));
   ok(linked(a, ".claude/settings.json") === ".claude", "a link is found at the part of the path where it stands");

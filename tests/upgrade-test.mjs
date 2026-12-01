@@ -188,7 +188,7 @@ if (history) git(theCore, "fetch", "-q", "--no-tags", root, tip);
 const releases = history ? git(theCore, "tag", "--list", "release-*").split("\n").filter(t => /^release-\d+$/.test(t)) : [];
 if (!history || !releases.length) {
   ok(!process.env.GITHUB_ACTIONS, "on GitHub's runners the core's history and its release tags are here (fetch-depth 0)");
-  console.log(failed ? `${failed} of ${count} failed` : "skip the rest: this clone holds no history or no release of the core's, so no previous release to start from");
+  console.log(failed ? `${failed} of ${count} failed` : "not run: the rest: this clone holds no history or no release of the core's, so no previous release to start from");
   process.exit(failed ? 1 : 0);
 }
 git(theCore, "checkout", "-q", "-B", "main", tip);
@@ -204,7 +204,7 @@ const cut = releases.filter(t => isAncestor(`${t}^{commit}`, head)).sort((a, b) 
 const starts = cut.filter(t => git(theCore, "rev-parse", `${t}^{commit}`) !== head).slice(-2); // (the last two releases before it)
 if (!starts.length) {
   ok(!process.env.GITHUB_ACTIONS, "on GitHub's runners a release of the core's comes before the commit under test");
-  console.log(failed ? `${failed} of ${count} failed` : "skip the rest: no release of the core's comes before the commit under test, so none to start from");
+  console.log(failed ? `${failed} of ${count} failed` : "not run: the rest: no release of the core's comes before the commit under test, so none to start from");
   process.exit(failed ? 1 : 0);
 }
 const carrying = cut.find(t => git(theCore, "rev-parse", `${t}^{commit}`) === head) ?? `release-${number(cut.at(-1)) + 1}`;
