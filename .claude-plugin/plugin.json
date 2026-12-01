@@ -1,0 +1,77 @@
+{
+  "name": "agent-core",
+  "description": "The core's hooks, and a skill for each of its modules read on need, for Claude Code beyond a project that takes the core. Optional: such a project carries both itself, and each hook here steps aside where the project's .claude/settings.json already runs its script.",
+  "author": { "name": "HaakTuah", "url": "https://github.com/HaakTuah" },
+  "homepage": "https://github.com/HaakTuah/agent-core",
+  "repository": "https://github.com/HaakTuah/agent-core",
+  "license": "Apache-2.0",
+  "keywords": ["agent-core", "hooks", "skills"],
+  "skills": "./.claude/skills/",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/work-saved.sh \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/helper-call.mjs \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || node \"${CLAUDE_PLUGIN_ROOT}/scripts/helper-call.mjs\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/tool-hooks.mjs \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" edit",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/tool-hooks.mjs \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" commit",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/work-saved.sh \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" stop",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/merge-report.mjs \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || node \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-report.mjs\"",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "grep -qsF scripts/tool-hooks.mjs \"${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json\" || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" stop",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

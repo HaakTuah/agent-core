@@ -623,6 +623,14 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
 - An adviser (`roles/adviser.md`): its session started with every repository of the owner's it is to advise on, so it
   can read them, file in them and start each one's orchestrator, reading what another account can write only through
   that repository's orchestrator (`roles/adviser.md`); at the effort its tool's part advises (`tools/claude.md`).
+- The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
+  Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read
+  on need to a session in a repository that holds no copy of the core. The owner adds the marketplace at a release's
+  tag, from the first release that holds it (`/plugin marketplace add HaakTuah/agent-core#release-<n>`, the newest
+  release's number), so that it takes a commit a release was cut on (floor rule 12), then installs it
+  (`/plugin install agent-core@agent-core`). Each hook runs the core's script from the plugin's copy and steps aside where the project's
+  `.claude/settings.json` already runs that script, so a project that takes the core runs it once; its skills are
+  offered there beside the project's own, each named `agent-core:` and the module's skill. A project needs nothing of it.
 - Where Codex reviews: its GitHub app on the owner's repositories, its own automatic code review off (core archive 18);
   its security review on, for team PRs (Dependabot's own need none: floor rule 8), on PR open, reporting Medium and
   above, reading the project's threat model and `SECURITY.md` with the floor (core archive 51).

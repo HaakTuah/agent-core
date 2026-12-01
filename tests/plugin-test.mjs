@@ -1,0 +1,90 @@
+// Tests of the core's Claude Code plugin, kept in this repository as its own marketplace (.claude-plugin/; #1116,
+// point 2): its manifest held to what it names, as Claude Code's pages on plugins, the plugin manifest and marketplaces
+// (code.claude.com/docs/en/plugins, plugins-reference and plugin-marketplaces, read on 1 December 2026) give its form.
+// Its name and the marketplace's are no names those pages keep for Anthropic; it sets no version, so a session takes the
+// commit of the ref its marketplace was added at; each component path starts with "./", stays inside the repository,
+// passes through no link and stands; the skills it names are Claude Code's folder of the core's skills
+// (kit-skills.mjs), no second copy; no folder or file Claude Code would load by itself as a component stands at the
+// root unnamed; its hooks are the starter kit's (setup/template/claude-settings.json.tmpl), event by event, matcher,
+// timeout, script and argument alike, each running the core's script from the plugin's own copy and stepping aside
+// where the project's .claude/settings.json already runs it; run, they do so in a repository that runs them and work in
+// one that holds no core. The marketplace lists this one plugin at its own root, and the README names the lines that
+// install it. Git and Node's own modules.
+//
+//   node tests/plugin-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { FORMS } from "../scripts/kit-skills.mjs";
+import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const json = f => JSON.parse(fs.readFileSync(path.join(root, f), "utf8"));
+const plugin = json(".claude-plugin/plugin.json"), market = json(".claude-plugin/marketplace.json");
+
+// ---- names and fields ----
+// (the pages' reserved plugin names, and of the marketplace names theirs that a name like the core's could meet)
+const reservedPlugin = n => /^(?:claude|anthropics?|cc-plugin)-/u.test(n) || ["claude", "anthropic", "anthropics", "claude-code", "claude-mods"].includes(n) || /(?:^|-)(?:claude|anthropics?)(?:-|$)/u.test(n);
+const reservedMarket = n => /^claudeai-/u.test(n) || /claude|anthropic|official/u.test(n) || ["inline", "builtin", "skills-dir", "synced", "agent-skills"].includes(n);
+const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const FIELDS = ["name", "description", "author", "homepage", "repository", "license", "keywords", "skills", "hooks"];
+ok(KEBAB.test(plugin.name) && !reservedPlugin(plugin.name), "the plugin's name is kebab-case and none Claude Code keeps for Anthropic", plugin.name);
+ok(Object.keys(plugin).every(k => FIELDS.includes(k)), "  its manifest holds only the fields this test reads", Object.keys(plugin).join(", "));
+ok(!("version" in plugin) && !market.plugins.some(p => "version" in p), "  it sets no version, so a session takes the commit of the ref its marketplace was added at");
+ok(typeof plugin.author?.name === "string" && plugin.license === "Apache-2.0" && fs.readFileSync(path.join(root, "LICENSE"), "utf8").includes("Apache License"), "  its author named, its licence the repository's");
+
+// ---- what it names ----
+const inside = p => {
+  if (typeof p !== "string" || !p.startsWith("./") || p.split("/").includes("..")) return false;
+  const parts = p.slice(2).split("/").filter(Boolean);
+  for (let i = 1; i <= parts.length; i++) if (fs.lstatSync(path.join(root, ...parts.slice(0, i)), { throwIfNoEntry: false })?.isSymbolicLink() !== false) return false;
+  return true;
+};
+ok(inside(plugin.skills) && plugin.skills.replace(/^\.\/|\/$/gu, "") === FORMS[0].folder && FORMS[0].folder === ".claude/skills",
+  "its skills are Claude Code's folder of the core's skills, as kit-skills.mjs writes them: a path from the root, no link on its way", plugin.skills);
+const skills = fs.readdirSync(path.join(root, FORMS[0].folder)).filter(n => fs.existsSync(path.join(root, FORMS[0].folder, n, "SKILL.md")));
+ok(skills.length > 0 && skills.every(n => n.startsWith("core-")), "  where the core's own skills stand, each the core's", skills.length);
+const DEFAULTS = ["skills", "commands", "agents", "hooks", "monitors", "output-styles", "themes", "workflows", "bin", ".mcp.json", ".lsp.json", "settings.json", "SKILL.md"];
+ok(DEFAULTS.every(f => !fs.existsSync(path.join(root, f))), "no folder or file Claude Code loads by itself from a plugin's root stands here unnamed", DEFAULTS.filter(f => fs.existsSync(path.join(root, f))).join(", "));
+ok(typeof plugin.hooks === "object" && !Array.isArray(plugin.hooks), "  its hooks stand in its manifest itself, which floor rule 3 protects with the folder");
+
+// ---- the hooks: the starter kit's, from the plugin's copy ----
+const kit = json("setup/template/claude-settings.json.tmpl").hooks;
+const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f")((?: \w+)*)'$/u;
+const want = command => {
+  const m = FROM_MAIN.exec(command);
+  if (!m) return null;
+  const [, script, args] = m;
+  return `grep -qsF scripts/${script} "\${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json" || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}`;
+};
+const flat = hooks => Object.entries(hooks).flatMap(([event, entries]) => entries.flatMap((e, i) => e.hooks.map((h, j) => ({ at: `${event} ${i}.${j}`, matcher: e.matcher, ...h }))));
+const kits = flat(kit), ours = flat(plugin.hooks);
+ok(kits.length > 0 && kits.every(h => want(h.command) !== null), "the starter kit's hooks each run a script of the core's merged into main, as this test reads them", kits.filter(h => want(h.command) === null).map(h => h.at).join(", "));
+const differ = kits.filter((h, i) => { const o = ours[i]; return !o || o.at !== h.at || o.matcher !== h.matcher || o.timeout !== h.timeout || o.type !== "command" || o.command !== want(h.command); });
+ok(ours.length === kits.length && !differ.length, "  the plugin's are those, event by event: matcher, timeout, script and argument, from the plugin's copy, stepping aside where the project's settings run it", differ.map(h => h.at).join(", ") || `${ours.length} of ${kits.length}`);
+const scripts = [...new Set(ours.map(h => /\/scripts\/([\w.-]+)"/u.exec(h.command)?.[1]))];
+ok(scripts.every(s => s && fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
+
+// ---- run ----
+const run = (command, dir, input) => spawnSync("sh", ["-c", command], { cwd: dir, input, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PROJECT_DIR: dir } });
+const session = `plugin-test-${process.pid}-${Date.now()}`;
+const edit = JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: ".github/workflows/x.yml" } });
+const kept = scratchDir("plugin-kept-");
+fs.mkdirSync(path.join(kept, ".claude"));
+fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(kept, ".claude/settings.json"));
+const quiet = ours.map(h => ({ at: h.at, r: run(h.command, kept, edit) })).filter(({ r }) => r.status !== 0 || r.stdout || r.stderr);
+ok(!quiet.length, "where the project's .claude/settings.json runs the core's scripts, each hook steps aside, saying nothing", quiet.map(q => `${q.at}: ${q.r.status} ${q.r.stderr}`).join("; "));
+const bare = scratchDir("plugin-bare-");
+spawnSync("git", ["init", "-q"], { cwd: bare });
+const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(editHook.command, bare, edit);
+ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
+
+// ---- the marketplace ----
+const entry = market.plugins?.[0];
+ok(/^[a-z0-9][a-z0-9._-]*$/u.test(market.name) && !market.name.includes("..") && !reservedMarket(market.name) && typeof market.owner?.name === "string", "the marketplace is named as Claude Code takes one, with none kept for Anthropic, and its owner", market.name);
+ok(market.plugins.length === 1 && entry.name === plugin.name && entry.source === "./" && Object.keys(entry).every(k => ["name", "source", "description"].includes(k)),
+  "  it lists the one plugin, by the manifest's name, at its own root, its manifest the authority on what it holds", JSON.stringify(entry));
+const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+ok(readme.includes(`/plugin marketplace add HaakTuah/agent-core`) && readme.includes(`/plugin install ${plugin.name}@${market.name}`), "the README names the lines that add the marketplace and install the plugin");
+
+done("the core's Claude Code plugin");
