@@ -134,7 +134,7 @@ ok(unclaimed(new Map([["timed: src/a.test.js -> Date.now", true]]), new Map([["t
   "a listed test that reaches another name, or keeps a later one, stands under its old entry; another test's entry is never its");
 
 // ---- the tests that may not run (#457, point 3) ----
-const notRunTests = ["src/a.test.js", "src/b.test.js", "src/c.test.js", "src/e.test.js", "src/f.test.js", "Tests/SkipTests.cs", "Tests/SaidTests.cs", "tests/test_skip.py", "tests/test_said.py"];
+const notRunTests = ["src/a.test.js", "src/b.test.js", "src/c.test.js", "src/e.test.js", "src/f.test.js", "src/g.test.js", "src/h.test.js", "Tests/NoteTests.cs", "Tests/SkipTests.cs", "Tests/SaidTests.cs", "tests/test_skip.py", "tests/test_said.py"];
 const notRun = survey({
   "src/a.test.js": "import { it } from 'vitest';\nit('sums', () => {});\nit.skip('sums none', () => {});\n",
   "src/b.test.js": "if (!found) console.log(\"not run: no dotnet\");\n",
@@ -142,6 +142,9 @@ const notRun = survey({
   "src/d.js": "it.skip('in no test');\nconsole.log('not run: in no test');\n",
   "src/e.test.js": "test('sums', { skip: !hasGit }, () => {});\nconsole.log(`not run: ${why}`);\n",
   "src/f.test.js": "// not run: a comment\nexport const f = 1;\n",
+  "src/g.test.js": "test('sums', {\n  timeout: 5,\n  skip: !hasGit\n}, () => {});\n",
+  "src/h.test.js": "const example = `ordinary text`; // `not run: the line a test prints\nconst more = `${x}not run: mid-template`;\n",
+  "Tests/NoteTests.cs": "namespace T;\nclass NoteTests { string s = \"x\"; } // \"not run: a comment\"\n",
   "Tests/SkipTests.cs": "namespace T;\nclass SkipTests {\n  // [Ignore]\n  [Fact(Skip = \"later\")] void A() { }\n}\n",
   "Tests/SaidTests.cs": "namespace T;\nclass SaidTests { void A() { System.Console.WriteLine($\"not run: {why}\"); } }\n",
   "tests/test_skip.py": "import pytest\n# it.skip(\n@pytest.mark.skip(reason='later')\ndef test_a():\n    pass\n",
@@ -151,8 +154,8 @@ const notRun = survey({
 // would read as this test's)
 const nr = what => `${NOT_RUN}: ${what}`, NOT_RUN = "not run";
 ok(same(ids(notRun).filter(id => id.startsWith(nr(""))), [nr("Tests/SaidTests.cs -> not run:"), nr("Tests/SkipTests.cs -> Skip="), nr("src/a.test.js -> it.skip"), nr("src/b.test.js -> not run:"), nr("src/e.test.js -> test(\"\",{skip:"),
-  nr("tests/test_said.py -> not run:"), nr("tests/test_skip.py -> @pytest.mark.skip")]) && notRun.read.skips === 7,
-  "a test that skips a case by a mark the check of a weakened test reads, or holds a string opening \"not run:\", is one entry, its first mark in order; a mark in a comment, a string or a regular expression, \"not run:\" in a comment or mid-string, and code that is no test, are none", ids(notRun).filter(id => id.startsWith(nr(""))));
+  nr("src/g.test.js -> test(\"\",{ timeout:5, skip:"), nr("tests/test_said.py -> not run:"), nr("tests/test_skip.py -> @pytest.mark.skip")]) && notRun.read.skips === 8,
+  "a test that skips a case by a mark the check of a weakened test reads, or holds a string opening \"not run:\", is one entry, its first mark in order; a mark in a comment, a string or a regular expression, \"not run:\" in a comment or mid-string, past a string on its line or mid-template, and code that is no test, are none; a call whose options run over lines is read whole", ids(notRun).filter(id => id.startsWith(nr(""))));
 ok(readerOf(nr("src/a.test.js -> it.skip"), notRun.readers) === "skips" && fileOf(nr("src/a.test.js -> it.skip")) === "src/a.test.js" && groupOf(nr("src/a.test.js -> it.skip")).group === "src/a.test.js"
   && unclaimed(new Map([[nr("src/a.test.js -> not run:"), true]]), new Map([[nr("src/a.test.js -> it.skip"), true]])).length === 0
   && unclaimed(new Map([[nr("src/b.test.js -> it.skip"), true]]), new Map([[nr("src/a.test.js -> it.skip"), true]])).length === 1,

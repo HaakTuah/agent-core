@@ -72,6 +72,8 @@ const junit = fromJunit({
 });
 ok(same(junit.map(r => [r.test, r.seconds, r.passed, r.key]), [["test/c-test.mjs", 2, true, "1.xml"], ["test/d-test.mjs", 2, false, "1.xml"], ["test/d-test.mjs", 3, false, "2.xml"], ["test/e-test.mjs", 0, null, "3.xml"]]), "a JUnit report is a run: each file's cases summed, failed where one fails or errs, and none passed where none ran", JSON.stringify(junit));
 ok(same(junit.map(r => r.cases), [{ passed: 2, failed: 0, notRun: 1 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 1, notRun: 0 }, { passed: 0, failed: 0, notRun: 1 }]), "a case a JUnit report marks <skipped> is counted as not run, never as passed (#457, point 3)", JSON.stringify(junit));
+const printed = fromJunit({ "4.xml": '<testcase file="tests/xml-test.mjs" time="0.5"><system-out><![CDATA[example: <skipped/> <failure/>]]></system-out></testcase><testcase file="tests/xml-test.mjs" time="0.5"><system-err>&lt;skipped/&gt;</system-err><skipped/></testcase>' });
+ok(same(printed.map(r => [r.cases, r.seconds]), [[{ passed: 1, failed: 0, notRun: 1 }, 1]]), "a case is read by its own elements: what it printed, <skipped/> or <failure/> in its output, counts for nothing", JSON.stringify(printed));
 
 const report = { files: { "src/a.mjs": { mutants: [{ killedBy: ["1"] }, { killedBy: ["1", "2"] }, { killedBy: ["2"] }, { killedBy: ["1", "1b"] }, { status: "Survived" }] } }, testFiles: { "test/a-test.mjs": { tests: [{ id: "1" }, { id: "1b" }] }, "test/b-test.mjs": { tests: [{ id: "2" }] } } };
 const caught = alone(report);

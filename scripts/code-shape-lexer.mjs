@@ -12,7 +12,8 @@ const REGEX_AFTER = new Set(["return", "typeof", "instanceof", "in", "of", "new"
 // The tokens of a file's text: { t: "id" | "num" | "str" | "regex" | "punct", v, line, at }, `at` where it starts in the
 // text (for a template's runs, where the run ends). Comments and white space are dropped, each comment's lines kept in
 // the list's `comments` ({ line, text }; shape.mjs reads them for a change's mark); a template literal is a
-// "str" token for each run of its text, with the code of each ${ } between them. With
+// "str" token for each run of its text, with the code of each ${ } between them, the first holding as `head` the
+// text the template opens with (HEAD, below). With
 // `jsx` (jsxIn, below), an element of JSX is a "jsx" token at its <, with the code of each { } in it between ( and );
 // where one never closes, the list's `lost` is true, and the file is read again without JSX.
 export function tokens(src, jsx = false, { division = false } = {}) {
@@ -43,6 +44,9 @@ export const jsxIn = file => [".jsx", ".tsx", ".js", ".mjs", ".cjs"].includes(pa
 // How deep a template's code, an element or its code may nest before the reader stops: past it the file is lost, so
 // that no file overflows the reader's stack.
 export const NEST = 200;
+// How much of the text a string opens with its token keeps, as `head`, here and in the readers of C# and Python (the
+// shape check reads whether it opens "not run:").
+export const HEAD = 24;
 const TAG = /^<\s*(?:>|[A-Za-z_$])/u; // (a fragment, or a tag's name)
 const TYPE_PARAMETER = /^<\s*(?:const\s+)?[A-Za-z_$][\w$]*\s*(?:,|=|extends\b)/u; // (<T,> or <T extends U> in .tsx)
 
@@ -127,16 +131,18 @@ class Lexer {
   }
 
   // From just inside a template's text to its end, the code of each ${ } read between its runs.
+  // The first run's token holds the text the template opens with, its first HEAD characters, as `head`.
   template() {
     const { src, n } = this;
-    let from = this.line;
+    let from = this.line, first = this.i;
+    const run = () => { this.push("str", "`", from); if (first !== null) this.prev.head = src.slice(first, first + HEAD); first = null; };
     while (this.i < n) {
       const c = src[this.i];
       if (c === "\\") { this.lines(this.i, this.i + 2); this.i += 2; continue; }
-      if (c === "`") { this.i++; this.push("str", "`", from); return; }
+      if (c === "`") { this.i++; run(); return; }
       if (c === "$" && src[this.i + 1] === "{") {
         this.i += 2;
-        this.push("str", "`", from);
+        run();
         this.opened = true;
         if (!this.code(true)) return;
         from = this.line;
@@ -145,7 +151,7 @@ class Lexer {
       if (c === "\n") this.line++;
       this.i++;
     }
-    this.push("str", "`", from);
+    run();
   }
 
   // A / starts a regular expression where no value stands before it: at the start, just inside a template's ${

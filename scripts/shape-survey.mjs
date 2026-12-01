@@ -145,33 +145,37 @@ function reachEntries(ctx) {
 
 // The tests that may not run (tasks/tests.md, "A test that did not run is counted as not run"; #457, point 3): a test
 // file that skips a case, by the marks the check of a weakened test reads (weakened.mjs, skipOf), read in its code
-// alone, each line rebuilt from its tokens with every string and regular expression emptied and no comment; or that
-// holds a string opening "not run:", the line a test prints where it cannot find what it needs. A string's text is
-// read where its token holds it (JavaScript's quoted ones); else, a template's or a string of C# or Python, the line
-// that holds the token is read for its quote opening "not run:". A file its reader gave no tokens (its parser not
+// alone, each line rebuilt from its tokens with every string and regular expression emptied and no comment, and a call
+// of a test read with the CALL lines after it, so that options written over lines are seen; or that holds a string
+// opening "not run:", the line a test prints where it cannot find what it needs, read in the string's token alone (its
+// text, or the text it opens with, past its prefix and quotes). A file its reader gave no tokens (its parser not
 // installed) is read line by line as it stands. Each such file is one entry, "not run: <test> -> <what>", <what> the
 // first mark of its lines, or "not run:"; found by the reader "skips".
-const NOT_RUN = "not run:", QUOTED = { template: /`not run:/u, other: /["'`]not run:/u };
+const NOT_RUN = "not run:", QUOTED = /["'`]not run:/u, OPENING = /^[A-Za-z$@]*(["'`])\1*\r?\n?/u, CALLS = /\b(?:it|test|describe|suite)\s*\(/u, CALL = 5;
 const WORD = new Set(["id", "num"]);
-function codeLines(toks, lang) {
+// The text a string's token opens with: a quoted one's of JavaScript, its text; a template's first run, the text it
+// opens with; one of C# or Python, its source past its prefix and quotes.
+const textOf = tok => tok.head === undefined ? tok.v : tok.v === "`" ? tok.head : tok.head.replace(OPENING, "");
+function codeLines(toks) {
   const lines = new Map();
   for (const [k, tok] of toks.entries()) {
-    const at = lines.get(tok.line) ?? { code: "", said: false, quoted: null }, before = toks[k - 1];
+    const at = lines.get(tok.line) ?? { code: "", said: false }, before = toks[k - 1];
     const blank = WORD.has(tok.t) && before?.line === tok.line && WORD.has(before.t) ? " " : "";
     at.code += blank + (tok.t === "str" || tok.t === "regex" ? '""' : tok.t === "jsx" ? "<>" : tok.v);
-    if (tok.t === "str" && lang !== "javascript") at.quoted = QUOTED.other;
-    else if (tok.t === "str" && tok.v === "`") at.quoted ??= QUOTED.template;
-    else if (tok.t === "str") at.said ||= tok.v.startsWith(NOT_RUN);
+    if (tok.t === "str") at.said ||= textOf(tok).startsWith(NOT_RUN);
     lines.set(tok.line, at);
   }
   return lines;
 }
+const markOf = code => skipOf(code)?.replace(/\s+/gu, " ").trim().replace(/\s*\($/u, "") || null;
 function mayNotRun(ctx, file, r) {
   if (!ctx.tests.has(file)) return;
-  const raw = String(ctx.texts[file] ?? "").split(/\r\n|\r|\n/u), code = r.toks.length ? codeLines(r.toks, r.lang) : null;
+  const raw = String(ctx.texts[file] ?? "").split(/\r\n|\r|\n/u), code = r.toks.length ? codeLines(r.toks) : null;
   for (const [k, line] of raw.entries()) {
-    const at = code ? code.get(k + 1) : { code: line, said: false, quoted: QUOTED.other };
-    const what = (at && skipOf(at.code)?.trim().replace(/\s*\($/u, "")) || (at && (at.said || at.quoted?.test(line)) ? NOT_RUN : null);
+    const at = code ? code.get(k + 1) : { code: line, said: QUOTED.test(line) };
+    if (!at) continue;
+    const call = code && CALLS.test(at.code) ? Array.from({ length: CALL + 1 }, (_, d) => code.get(k + 1 + d)?.code ?? "").join("\n") : null;
+    const what = markOf(at.code) || (call && markOf(call)) || (at.said ? NOT_RUN : null);
     if (what) { add(ctx, "not run", `${file} -> ${what}`, file); return; }
   }
 }

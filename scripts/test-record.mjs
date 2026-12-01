@@ -86,6 +86,9 @@ export function fromJobs(jobs, steps) {
   return out;
 }
 
+// A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
+// whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
+const statusOf = body => String(body ?? "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/gu, "").replace(/<(system-out|system-err)\b[\s\S]*?(?:<\/\1>|\/>)/gu, "");
 const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
 
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
@@ -98,7 +101,8 @@ export function fromJunit(reports) {
     for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gu)) {
       const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
       f.seconds += Number(a.time) || 0;
-      f.cases[m[3] && /<(failure|error)\b/u.test(m[3]) ? "failed" : m[3] && /<skipped\b/u.test(m[3]) ? "notRun" : "passed"]++;
+      const status = statusOf(m[3]);
+      f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
       files.set(file, f);
     }
     for (const [test, f] of files) out.push({ test, key: name, at: name, ...f, passed: f.cases.failed ? false : f.cases.passed ? true : null });
