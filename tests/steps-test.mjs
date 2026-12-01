@@ -156,7 +156,17 @@ for (const lead of some) STAGES[lead].after?.(lockProject);
   for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
   ok(!notDone(lockProject).length, "and their mends make both done", report(notDone(lockProject)));
 }
-
+// (two whose stages both write the workflow that runs a bug's test on its base, taken out together: each still
+// reported, and their mends make both done, as the upgrade test's random draw takes them, #1894)
+{
+  const pair = ["19 November 2026, the project's tests at the pace of a release", "30 November 2026, a bug's test fails on its base"];
+  for (const lead of pair) STAGES[lead].stage(lockProject);
+  const together = notDone(lockProject);
+  ok(JSON.stringify(together.map(m => m.lead)) === JSON.stringify(pair), "the tests at the pace of a release and a bug's test on its base, taken out together, are each reported, exactly those", report(together));
+  for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
+  ok(!notDone(lockProject).length, "and their mends make both done", report(notDone(lockProject)));
+  for (const lead of pair) STAGES[lead].after?.(lockProject);
+}
 
 // ---- no step of the shape check asks for its config or baseline while the owner's `none` turns it off (#1107) ----
 // (370, 640, 690 and 720; a `none` with no reason turns nothing off, so 370 still asks)
