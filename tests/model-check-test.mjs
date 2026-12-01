@@ -51,6 +51,7 @@ ok(standing(other, cases, measured()).stale && !standing(other, cases, measured(
 ok(standing({ ...check, model: "another-model" }, cases, measured()).stale && standing(check, [...cases, { lines: ["b"], breaks: false, why: "" }], measured()).stale, "so does a measure of another model or another test set");
 ok(!standing(check, cases, measured({ precision: 0.89 })).fails && !standing(check, cases, measured({ breaking: 1 })).fails, "a measure below its mark, or of fewer breaking cases than its least, advises: a later measure below the mark sends it back");
 ok(!standing(check, cases, measured({ precision: "1" })).fails && !standing(check, cases, measured({ precision: null })).fails, "a measure whose precision is no number advises");
+ok(standing(check, cases.map((c, i) => (i === 2 ? { ...c, breaks: true } : c)), measured()).stale, "so does a measure of the same cases labelled otherwise");
 ok(standing({ ...check, cap: 5 }, cases, measured()).fails && standing({ ...check, mark: { ...check.mark, precision: 0.5 } }, cases, measured()).fails, "a change of the cap or the mark alone asks no new measure");
 
 // ---- the measure ----
@@ -100,6 +101,11 @@ asks = 0;
 const held = await within({ ...check, cap: ascii + 1000 }, wide, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}') }; } });
 ok(guess(request(check, wide[0].lines)) >= ascii + 2 * 2000 && held.unread === 1 && asks === 0, "text in another script is guessed by its bytes, so a part of it that would pass the cap is not sent",
   JSON.stringify({ wide: guess(request(check, wide[0].lines)), ascii, asks }));
+asks = 0;
+const late = await within(check, parts, { key: "k", until: 0, asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}') }; } });
+ok(late.unread === 10 && late.stopped === "time" && asks === 0, "a run past its time asks nothing more and says how many it left");
+const slow = await onAdded([{ name: "x", check, cases, measure: null }], [{ file: "a.md", line: 1, text: "a line" }], { key: "k", until: 0, asking: reply('{"answer":"yes"}') });
+ok(!slow.failed && /did not run on 1 parts: its run took its time/u.test(slow.out.join("\n")), "a run that took its time says so, and fails nothing", slow.out.join("\n"));
 const counted = await within(check, parts.slice(0, 2), { key: "k", asking: reply('{"answer":"no"}') });
 ok(counted.used === 210 && counted.unread === 0, "the tokens an answer counts are what the run has used");
 
@@ -111,8 +117,9 @@ const added = addedOf(diff);
 ok(JSON.stringify(added) === JSON.stringify([{ file: "x.md", line: 2, text: "one" }, { file: "x.md", line: 3, text: "  " }, { file: "x.md", line: 10, text: "changed" }, { file: "z z.md", line: 4, text: "+++ starts with pluses" }]),
   "the added lines are read with their files and lines, a line moved from elsewhere left out, a quoted name read whole", JSON.stringify(added));
 const ps = partsOf([...added, { file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
-ok(ps.length === 4 && ps[0].lines.length === 2 && ps[0].from === 2 && ps[0].to === 10 && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK),
-  "blank lines and the paths a check skips are left out, each part holds one file within its size, and a long line is cut to fit, the next line in a part of its own", JSON.stringify(ps.map(p => [p.file, p.lines.length])));
+const asked = ps.filter(p => p.file === "w.md").flatMap(p => p.lines).map(l => l.slice(l.indexOf(": ") + 2)).join("");
+ok(ps.length === 5 && ps[0].lines.length === 2 && ps[0].from === 2 && ps[0].to === 10 && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK) && asked === "a".repeat(CHUNK * 2) + "b",
+  "blank lines and the paths a check skips are left out, each part holds one file within its size, and a long line is split across parts, none of it left unasked", JSON.stringify(ps.map(p => [p.file, p.lines.length])));
 
 ok(DIFF.includes("--text") && DIFF.includes("--no-textconv") && DIFF.includes("--no-ext-diff") && DIFF.at(-1) === "--end-of-options",
   "git's diff reads every file as text, with no driver of the pull request's tree, so no attribute of it hides a line it adds");

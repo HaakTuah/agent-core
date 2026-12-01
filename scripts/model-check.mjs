@@ -4,10 +4,11 @@
 // model has a cap"), the paths it does not read, and the mark of precision at which it may fail a pull request, with why;
 // its test set stands beside it (<name>.cases.json: cases that break the rule and cases that do not, their names and
 // addresses invented, floor rule 8), and its measure (<name>.measure.json), which --measure writes. A check advises,
-// failing nothing, until a measure taken on the check as it stands (its fingerprint: every request its test set sends)
-// reaches its mark on at least its least count of breaking cases; a measure of an earlier check, model, question or
-// test set binds nothing, and tests/model-check-test.mjs fails it. Where it cannot ask (no key, its cap reached, an
-// answer it cannot read), it says what it left unread and fails nothing. The model's answer is data (floor rule 5): only
+// failing nothing, until a measure taken on the check as it stands (its fingerprint: every request its test set sends,
+// with each case's label) reaches its mark on at least its least count of breaking cases; a measure of an earlier
+// check, model, question or test set binds nothing, and tests/model-check-test.mjs fails it. Where it cannot ask (no
+// key, its cap or its time reached, a file that is not text, an answer it cannot read), it says what it left unread and
+// fails nothing. The model's answer is data (floor rule 5): only
 // a JSON object whose one field "answer" is "yes" or "no" is read. The key is MODEL_CHECK_KEY's, never written anywhere.
 // Git and Node's own modules (one POST to the model's API by Node's own fetch).
 //
@@ -35,6 +36,9 @@ export const CHUNK = 8000;
 // (`-diff`, `binary`) hides the lines it adds, and with no driver or filter of its own.
 export const DIFF = ["-c", "core.quotePath=false", "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--end-of-options"];
 const MOST_ANSWER = 1 << 20, OUTPUT = 2048, WAIT = 60_000;
+// The time a whole run may take, well under the job's timeout (own-model-checks.yml), so a slow API leaves parts said as
+// unread and never turns a pull request red.
+const RUN = 8 * 60_000;
 // (a request's tokens before it is sent: ASCII at three characters a token, which a token is rarely under, and any
 // other character by its UTF-8 bytes, which no token is under, so text in another script cannot slip past the cap)
 export function guess(body) {
@@ -112,12 +116,13 @@ export async function ask(body, key) {
 
 /** Asks `check` of each of `parts` (each { lines }) within its cap: { asked: [{ part, answer | unread }], unread, used },
  *  `unread` the parts left unasked once the next would pass the cap; an answer that gives no count is held to the guess. */
-export async function within(check, parts, { key, asking = ask }) {
+export async function within(check, parts, { key, asking = ask, until = Date.now() + RUN }) {
   const asked = [];
   let used = 0;
   for (const [i, part] of parts.entries()) {
     const body = request(check, part.lines);
-    if (used + guess(body) > check.cap) return { asked, unread: parts.length - i, used };
+    if (Date.now() >= until) return { asked, unread: parts.length - i, used, stopped: "time" };
+    if (used + guess(body) > check.cap) return { asked, unread: parts.length - i, used, stopped: "cap" };
     const { status, body: answer } = await asking(body, key), got = answerOf(status, answer);
     used += got.tokens ?? guess(body);
     asked.push({ part, ...got });
@@ -125,8 +130,8 @@ export async function within(check, parts, { key, asking = ask }) {
   return { asked, unread: 0, used };
 }
 
-/** Every request `check`'s test set sends, hashed: a measure taken on another binds nothing. */
-export const fingerprintOf = (check, cases) => crypto.createHash("sha256").update(JSON.stringify(cases.map(c => request(check, c.lines)))).digest("hex");
+/** Every request `check`'s test set sends, each with its case's label, hashed: a measure taken on another, or on the same cases labelled otherwise, binds nothing. */
+export const fingerprintOf = (check, cases) => crypto.createHash("sha256").update(JSON.stringify(cases.map(c => [c.breaks, request(check, c.lines)]))).digest("hex");
 
 /** A measure from the answers to a test set's cases, each { breaks, answer }: a case left unread counts as answered wrong. */
 export function measureOf(results) {
@@ -201,32 +206,35 @@ export function textOf(added) {
 
 const skipped = (file, skip) => skip.some(s => file === s || (s.endsWith("/") && file.startsWith(s)));
 /** The added lines a check reads, blank ones and those of the paths it skips left out, in parts of one file and at most
- *  CHUNK characters each, a longer line cut to fit. */
+ *  CHUNK characters each, a longer line split across parts, so no character of it goes unasked. */
 export function partsOf(added, skip) {
   const parts = [];
   for (const a of added) {
     if (!a.text.trim() || skipped(a.file, skip)) continue;
-    const shown = `${a.file}:${a.line}: ${a.text}`.slice(0, CHUNK), last = parts.at(-1);
-    if (last && last.file === a.file && last.size + shown.length + 1 <= CHUNK) { last.lines.push(shown); last.size += shown.length + 1; last.to = a.line; }
-    else parts.push({ file: a.file, from: a.line, to: a.line, lines: [shown], size: shown.length });
+    const at = `${a.file}:${a.line}: `, room = Math.max(CHUNK - at.length, 1);
+    for (let i = 0; i < a.text.length; i += room) {
+      const shown = at + a.text.slice(i, i + room), last = parts.at(-1);
+      if (last && last.file === a.file && last.size + shown.length + 1 <= CHUNK) { last.lines.push(shown); last.size += shown.length + 1; last.to = a.line; }
+      else parts.push({ file: a.file, from: a.line, to: a.line, lines: [shown], size: shown.length });
+    }
   }
   return parts;
 }
 
-/** Each check asked of `added`: the lines it prints, and whether it fails. */
-export async function onAdded(all, added, { key, asking }) {
+/** Each check asked of `added`, all within one run's time: the lines it prints, and whether it fails. */
+export async function onAdded(all, added, { key, asking, until = Date.now() + RUN }) {
   const out = [], { notText, lines } = textOf(added);
   let failed = false;
   for (const { name, check, cases, measure } of all) {
     const stand = standing(check, cases, measure), parts = partsOf(lines, check.skip);
     if (!key) { out.push(`${name}: did not run: no key is set (MODEL_CHECK_KEY), so its ${parts.length} parts of added lines are unread`); continue; }
-    const { asked, unread, used } = await within(check, parts, { key, asking });
+    const { asked, unread, used, stopped } = await within(check, parts, { key, asking, until });
     const yes = asked.filter(a => a.answer === "yes"), where = a => `${a.part.file}, lines ${a.part.from} to ${a.part.to}`;
     out.push(`${name} (${check.rule}), ${stand.says}: ${parts.length} parts of added lines, ${used} tokens of its cap of ${check.cap}`);
     for (const a of yes) out.push(asText(`  ${stand.fails ? "breaks it" : "advice"}: ${where(a)}: the model answers yes to: ${check.question}`));
     for (const a of asked.filter(a => a.unread)) out.push(asText(`  unread: ${where(a)}: ${a.unread}`));
     for (const file of notText.filter(f => !skipped(f, check.skip))) out.push(asText(`  unread: ${file}: not text, so no line of it is asked`));
-    if (unread) out.push(`  did not run on ${unread} parts: its cap of ${check.cap} tokens is reached`);
+    if (unread) out.push(`  did not run on ${unread} parts: ${stopped === "time" ? `its run took its time, ${RUN / 60_000} minutes` : `its cap of ${check.cap} tokens is reached`}`);
     if (stand.fails && yes.length) { failed = true; out.push(own`FAIL ${name}: the lines named above break ${check.rule}. Mend: take out what breaks it, or, where the model misread them, file a bug on the check (tasks/tests.md, "A check that fires names its rule")`); }
   }
   return { out, failed };
@@ -241,8 +249,8 @@ export const accuracy = all => all.map(({ name, check, cases, measure }) => {
 
 /** --measure: the check asked of each case of its test set, within its cap; its measure written where every case was asked. */
 async function measure(one, key) {
-  const { asked, unread, used } = await within(one.check, one.cases, { key });
-  if (unread) { console.error(own`The measure of ${one.name} stopped at its cap of ${one.check.cap} tokens with ${unread} cases unasked, and is not written. Mend: raise the check's cap, saying why in its pull request, or cut its test set`); return 1; }
+  const { asked, unread, used, stopped } = await within(one.check, one.cases, { key });
+  if (unread) { console.error(own`The measure of ${one.name} stopped with ${unread} cases unasked (${stopped === "time" ? `its run took its time, ${RUN / 60_000} minutes` : `its cap of ${one.check.cap} tokens is reached`}), and is not written. Mend: run it again once the API answers quickly, or raise the check's cap, saying why in its pull request, or cut its test set`); return 1; }
   const taken = { fingerprint: fingerprintOf(one.check, one.cases), model: one.check.model, day: new Date().toISOString().slice(0, 10), tokens: used, ...measureOf(asked.map(a => ({ breaks: a.part.breaks, answer: a.answer }))) };
   fs.writeFileSync(path.join(CORE_ROOT, FOLDER, `${one.name}.measure.json`), `${JSON.stringify(taken, null, 2)}\n`);
   console.log(accuracy(checks()).join("\n"));
