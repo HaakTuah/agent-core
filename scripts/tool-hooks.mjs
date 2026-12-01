@@ -180,14 +180,17 @@ function shellAt(words, i, name) {
 // (whether a shell, its options read up to `k`, reads a script the hook does not see, from its input (`-s`) or from a
 // file operand, and is given words after it, which may fill git's command word in that script as a `-c` script's may;
 // or reads it from a process substitution (`<(…)`), a `<` that ends the part, whose words stand in a later part; a
-// redirection is no operand, and one standing alone takes the word after it; #1861)
+// redirection is no operand, and one standing alone takes the word after it, read on into the next part where a
+// redirection's `&` or `|` cut the command (`then`, partsOf); #1861)
 const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
 function givenAt(words, k, input) {
   let operands = 0;
-  for (; k < words.length && !startsAt(words, k); k++) {
-    const r = REDIRECT.exec(words[k]);
-    if (r && r[0] === words[k] && k + 1 === words.length) return r[0] === "<";
-    if (r) k += r[0] === words[k] ? 1 : 0;
+  for (let w = words; ; k++) {
+    while (k >= w.length && w.then) [w, k] = [w.then, k - w.length];
+    if (k >= w.length || startsAt(w, k)) break;
+    const r = REDIRECT.exec(w[k]), alone = r?.[0] === w[k];
+    if (alone && k + 1 === w.length && !w.then) return r[0] === "<";
+    if (r) k += alone ? 1 : 0;
     else operands++;
   }
   return operands >= (input ? 1 : 2);
@@ -620,7 +623,13 @@ function piecesOf(command, continued) {
   return pieces;
 }
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
-// git could, and what filledOf finds in it)
+// git could, and what filledOf finds in it; one cut at the `&` or `|` of a redirection (`>&`, `<&`, `&>`, `>|`) is
+// given the next as `then`, its words read on by givenAt)
+const redirectCut = (piece, sep, next) => (sep === "&" && (/[<>]$/u.test(piece) || next.startsWith(">"))) || (sep === "|" && piece.endsWith(">"));
+function thenOf(parts, pieces) {
+  for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) parts[k / 2 - 1].then = parts[k / 2];
+  return parts;
+}
 function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, tick = null;
@@ -636,7 +645,7 @@ function partsOf(command, continued) {
     else if (sep === "`") tick = Boolean(said || ends);
     parts.push(words);
   }
-  return parts;
+  return thenOf(parts, pieces);
 }
 export function commitOf(text) {
   const command = joined(text);
