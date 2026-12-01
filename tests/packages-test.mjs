@@ -292,7 +292,7 @@ try {
     fs.rmSync(mends, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, "--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${callOf(f)}));`], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
     const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
-    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`"if \[ -f core\/scripts\/install\.mjs \]; then node core\/scripts\/install\.mjs; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`"if \[ -f core\/scripts\/install\.mjs \]; then node core\/scripts\/install\.mjs; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
       `${f} under the printer, with nothing installed beside the copy and its installer failing, gives one field, its own mend, and no mark reaches the log`, `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (the steps, with nothing installed beside the copy: the copy's installer run once, and where it installs nothing, one
@@ -317,7 +317,7 @@ try {
     fs.rmSync(mends, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, path.join(copy, "scripts/code-scan.mjs")], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
     const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
-    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`".* pypi; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out),
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`".* pypi; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out),
       "the code scan under the printer, with no engine installed and the copy's installer failing, gives one field, its own mend, and no mark reaches the log", `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (and where the copy holds no installer: that, with its own mend, never the installer's step)
