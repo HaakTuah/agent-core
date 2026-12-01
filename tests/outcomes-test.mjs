@@ -168,6 +168,16 @@ ok(deep === null && JSON.stringify(firstOf("o/r", tmp)) === JSON.stringify({ mis
 ok(!monthly({ repo: "o/r", month: "2026-10", manifest: "| *owner's account* | `o` |\n", root: tmp, gh }).join("\n").includes("At the first reading"), "a project's own file is never read as the first reading");
 fs.rmSync(tmp, { recursive: true, force: true });
 
+// (#1966: where the shape check is taken but its reading fails, the size line says why, never that the check is not taken)
+const taken = scratchDir("outcomes-taken-");
+fs.mkdirSync(path.join(taken, ".github"));
+fs.writeFileSync(path.join(taken, ".github", "shape.json"), '{"baseline":".github/none.json","code":["src/"]}');
+const sizeLine = manifest => monthly({ repo: "o/r", month: "2026-10", manifest, root: taken, gh }).find(l => /the code's size/.test(l));
+const unreadSize = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/shape.json` |\n"), notTaken = sizeLine("| *owner's account* | `o` |\n| *shape check* | `.github/absent.json` |\n");
+ok(/not read \(.*none\.json.* is not there\)/.test(unreadSize) && !/not taken/.test(unreadSize) && /not taken here\)/.test(notTaken), "a shape check taken whose reading fails gives why the size was not read, and one not taken says so", `${unreadSize}\n${notTaken}`);
+ok(/to read it: .*node scripts\/install\.mjs parser/.test(lines({ rows, grown: null, unread: "the parser could not be loaded; to read it: run `node scripts/install.mjs parser`" }).join("\n")), "and the mend it names is carried into the line");
+fs.rmSync(taken, { recursive: true, force: true });
+
 // ---- the command ----
 const run = args => spawnSync(process.execPath, [path.join(root, "scripts/outcomes-read.mjs"), ...args], { encoding: "utf8" });
 for (const args of [[], ["--repo", "o/r"], ["--repo", "../x", "--month", "2026-10"], ["--repo", "o/r", "--month", "2026-13"], ["--repo", "o/r", "--from", "2026-10-01"], ["--repo", "o/r", "--from", "2026-10-01", "--to", "2026-11-01", "--root", "/no/such/folder"]]) {
