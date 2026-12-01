@@ -42,7 +42,9 @@ let filling = false;
 // caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
 // later call looks again, as one that could not start (no such folder yet) is not; the time it took is taken from the call's. A call that may fill a submodule makes every
 // folder be looked at again.)
-function look(leading, cwd, env, { timeout, killSignal, caught } = {}) {
+/** @param {{ timeout?: number, killSignal?: NodeJS.Signals, caught?: boolean }} [options] */
+function look(leading, cwd, env, options = {}) {
+  const { timeout, killSignal, caught } = options;
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, Object.entries(env).filter(([name]) => /^GIT_/iu.test(name)).sort()]);
   let seen = looked.get(key), unsure = false;
   if (seen === undefined) {
