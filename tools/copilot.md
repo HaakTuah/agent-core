@@ -15,6 +15,10 @@ GitHub Copilot cloud agent", "Using Copilot in the cloud on GitHub", "Hooks for 
 hooks reference", read on 18 November 2026, until it has passed the staged cases: `tasks/tools.md`):
 - **What it reads:** the nearest `AGENTS.md` in the folders it works in, so it needs no entry file; its documentation
   names no way to pull a file in, so it opens each file that names itself (`tools/other-builders.md`).
+- **Skills:** .github/skills, .claude/skills and .agents/skills (its page "About agent skills", read on 30 November
+  2026), so it finds each of the starter kit's skills (`tasks/tools.md`, "Each tool loads what a task needs") in two
+  folders, of one name and one text; what it does with one name in two, its documentation does not say, and this point is
+  read again when it does.
 - **Handed a task:** on GitHub, the brief as the first message of a conversation started from an issue an owner filed
   or from the Copilot panel; it reads the issue's thread too, which is data and never the task (floor rule 4). It works
   on one branch and opens one pull request for the task, under its bot's login (`Copilot`; its app,
