@@ -31,7 +31,7 @@ ok(formFaults(file, where).length === 0, "two milestones, each naming its issue,
 const bad = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n", where);
 ok(bad.length === 2 && /names no issue/.test(bad[0].what) && /#20 has no line/.test(bad[1].what), "a heading naming no issue and one with no line under it are faults", bad);
 ok(bad.every(f => mended(`FAIL ${f.what}`)), "each fault says its mend");
-const TRIED ="What the owner can try";
+const TRIED = "What the owner can try";
 ok(bad[0].what === `the milestone's heading "Milestone: the first whole" names no issue. Mend: name in it the milestone's issue ("#<n>"), filing one that says the state the owner can use and try there and what is judged there ${where}`
   && bad[1].what === `the milestone #20 has no line under its heading. Mend: where this pull request takes out its last line, it reaches the milestone: take the heading out too, close its issue here ("Fixes #20") and name it under "${TRIED}"; where lines still lead to it, put them under it ${where}`,
   "each fault's words are as they always were, a space and where after its mend, the heading that names no issue and the one with no line alike", bad.map(f => f.what));
