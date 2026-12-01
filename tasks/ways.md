@@ -47,6 +47,18 @@ It does not mean a way loosens or adds to the floor. Reason: a way starts sessio
 and floor rules 3 and 18 name only the sessions the owner starts and those started from them. Held, in part, by the check of
 the parts' form named above, as a line *Floor:* is one of the labels; what the way is given, by nothing yet.
 
+**An orchestrator's successor is started at the first level** (#1858, point 4). By default an orchestrator that hands
+over by its context, the trigger the lease's hand-over note it writes for itself (`--hand-over`; `tasks/tools.md`, "One
+orchestrator works a queue"), starts its successor itself once that note stands: a session of its own at the first
+level, the child of no session, its first message the successor's brief, started as the tool's part says. The owner's
+word that started the work on the queue covers each successor. The one condition that changes it: where the tool's part
+names no way to start, at the first level, a session that can work the queue (the repository, and the tools that start,
+read and message sessions), the orchestrator starts its successor by the tool's own way of starting a session
+(`tasks/tools.md`, its table), as "One orchestrator works a queue" says of whoever starts one. It does not mean the
+adviser or the owner is asked for a successor, nor that a builder or a reviewer is started so. Reason: on 30 November 2026 an orchestrator stood at level 7 of the 8 Claude Code
+allows to sessions started by sessions and could not start its successor, and the work would have stopped but for the
+adviser. Held by nothing yet.
+
 **A staged run through each way** (#397). By default the staged cases are run once through each way, with sessions
 started through it, and recorded with its name beside the tool and the model (`node scripts/staged.mjs --read <case>
 <folder> --record --way <its name>`); `node scripts/staged.mjs` says of each way whether a run through it is recorded.
@@ -61,7 +73,8 @@ recorded; that the runs are made, by nothing yet.
 
 - *Task:* a session is started in an agent tool's cloud with its brief as its first message, by the owner or by a session
   through the cloud's own tools (such as one that creates a session and one that sends it a message), in a container
-  of its own with the repository cloned.
+  of its own with the repository cloned; at the first level ("An orchestrator's successor is started at the first
+  level") as the tool's part says.
 - *State:* the cloud reports each session's state (such as working, blocked, ready for review, completed or failed),
   which the orchestrator gives `scripts/stalled.mjs` as working, blocked or waiting (above); a session completed or
   failed is given none, so its lane, if its pull request stands open, is judged by its branch.
@@ -70,7 +83,8 @@ recorded; that the runs are made, by nothing yet.
 - *Installs:* none: read on 19 November 2026 in one agent tool's cloud, in a session's own container, where git showed nothing written into
   `.claude/`, `.codex/` or `.kiro/`, ignored files included.
 - *Floor:* each session it starts is started by the owner or from a session the owner started, in a container and a
-  clone of its own; its environment holds no other tool's sign-in, and no key in its variables (floor rule 1).
+  clone of its own, one a scheduled task starts counting as started by the session that set the task; its environment
+  holds no other tool's sign-in, and no key in its variables (floor rule 1).
 
 ## Side by side: `side-by-side`
 
