@@ -5,7 +5,7 @@ import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe } from "./agent-tools-entries.mjs";
 import { listing, LISTING_MAX } from "./agent-tools-listing.mjs";
-import { whereToolsRead, TOOL_FILES, READS } from "./agent-tools-links.mjs";
+import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SKILL_OF } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { parseBounded } from "./guards.mjs";
 import { asNote } from "./mend.mjs";
@@ -149,11 +149,16 @@ export function sortBehind(root, base, fail, notes) {
 }
 // One such link `at`, by the way `way` its text names, as sortBehind() reads it.
 function behindOne(at, way, { was, now, raw, changed, holds }, fail, notes) {
-  const odd = m => m === "120000" || m === "160000", reads = low => TOOL_FILES.includes(low) || READS.test(low);
+  const odd = m => m === "120000" || m === "160000";
   const said = `${show(at)} is a link where an agent tool reads its files, which the base held`;
   if (!way) { notes.push(`${said}, and its text leaves the checkout or names a whole path, so what this pull request changes where it leads is not read: reported, never failed. Replace the link with the file or folder it leads to, committed in the project`); return; }
   if (raw === null) { fail.push(own`${said}, and git cannot say what this pull request changes, so what changes behind the link is not read. Mend: run the check again; where it fails the same way, replace the link with the file or folder it leads to, committed in the project, in this pull request`); return; }
   const t = way.to === "." ? "" : fold(way.to), below = t ? `${t}/` : "", steps = [...way.via, ...(t ? t.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")) : [])];
+  // (each path folded as a tool reads it, where it stands and, below where the link leads, through the link; a skill's
+  // folder that holds a .claude-plugin in either commit, so read, is a plug-in's, all it holds read: agent-tools-skills.mjs)
+  const seen = low => (low.startsWith(below) ? `${fold(at)}/${low.slice(below.length)}` : low);
+  const plugins = new Set([was, now].flatMap(l => [...l.dirs, ...l.ids.keys()]).flatMap(p => [fold(p), seen(fold(p))]).map(p => PLUGIN_AT.exec(p)?.[1]).filter(Boolean));
+  const reads = low => TOOL_FILES.includes(low) || READS.test(low) || OPENAI.test(low) || plugins.has(SKILL_OF.exec(low)?.[1]);
   const unread = steps.some(p => was.linked.has(p) || now.linked.has(p));
   // (an entry changed on the way, at a step a ".." steps back out of, or where the way ends, a link put there among them,
   // fails; and below where it ends, a link or submodule, or a file a tool reads there through the link)

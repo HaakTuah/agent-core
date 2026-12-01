@@ -163,6 +163,11 @@ function through(at, want, holds, names, typeOf, below = () => null) {
 const MD_DIR = /^\.claude\/(?:agents|commands)\//u;
 const SKILLS_AT = `(?:${SKILL_FOLDERS.map(d => d.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")).join("|")})`;
 export const READS = new RegExp(`^(?:\\.kiro/hooks/[^/]+\\.json|\\.claude/(?:agents|commands)/(?:[^/]+/)*[^/]+\\.md|${SKILLS_AT}/[^/]+/skill\\.md)$`, "u"), SKILL_DIR = new RegExp(`^${SKILLS_AT}/[^/]+$`, "u");
+// What agent-tools-skills.mjs reads below a skill's folder beside its SKILL.md, folded: a Codex skill's agents/openai.yaml
+// (or .yml), and, of a skill's folder that holds a .claude-plugin (PLUGIN_AT, the skill's folder its first group), all
+// that folder holds (SKILL_OF), so a link the base held is read for them where the pull request changes what stands
+// behind it (agent-tools-base.mjs, sortBehind()).
+export const OPENAI = new RegExp(`^${SKILLS_AT}/[^/]+/agents/openai\\.ya?ml$`, "u"), PLUGIN_AT = new RegExp(`^(${SKILLS_AT}/[^/]+)/\\.claude-plugin(?:/|$)`, "u"), SKILL_OF = new RegExp(`^(${SKILLS_AT}/[^/]+)/`, "u");
 // Whether a path, folded, is looked at: a step of WAYS, and, in a tool folder, only what the tool reads there, a skill's
 // folder on its way, or a folder of agents or commands at any depth.
 const looked = (low, inFolder) => (inFolder ? READS.test(low) || SKILL_DIR.test(low) || MD_DIR.test(low) : WAYS.has(low));
