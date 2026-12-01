@@ -68,7 +68,7 @@ The calls from a cloud session: `tasks/github-calls.md`.
   the script printed none." It does not mean a thing left out is wrong. Reason: the cost line stood on 58% to 74% of
   PRs, and nothing told one left out by the rule from one forgotten.
 - **Nothing waits silently:** above that line stands one that says what the PR waits on, `Waits on:`
-  `nothing`, `a review`, `checks`, `#<n>` or `the owner: <the question, in one sentence>?`, with the label
+  `nothing`, `a review`, `checks`, `[<owner>/<repo>]#<n>` or `the owner: <the question, in one sentence>?`, with the label
   `needs-owner` on the PR where it is the owner; its builder edits it whenever that changes. Reason: a finished draft stood still and no one was shown it.
 - **A description is written in as few edits as the work allows** (#829). By default a builder opens its draft
   pull request with a short description (its first line and the line `Waits on:`), writes the full description in one
