@@ -157,7 +157,7 @@ jobs:
   # on Linux (#529), which keeps the name of the job that held it and so its mark, and steps and fresh in the fifth,
   # since the three in one job stood within a slow runner's time of its limit, no case failing (on main at 0eeea996,
   # the least Node's: rest 357, steps 224 and fresh 59 seconds, 654 of 900, and by the pull requests' runs of 1
-  # December 2026 after #1913 up to 663 on the least Node and 689 on the pin, where a runner a quarter to half again as
+  # December 2026 after #1922 up to 663 on the least Node and 689 on the pin, where a runner a quarter to half again as
   # slow, as cancelled #1913's four, would run past it; #1941); writes alone in the sixth, which keeps the name of the job
   # that held it and so its mark, and second and third in the seventh, since the six in one job ran past its limit on
   # pull requests (by main's run 45922171536 at c4db3ce, the least Node's: rest 176, steps 243, fresh 36, writes 254,
