@@ -205,7 +205,8 @@ ok(same(stray, { jobs: [by("posted", "asked"), by("posted", "next check")], unre
 const read9 = pull(9, "own", { codexCode: rv("no", 0, 1), postedCode: rv("yes", 1, 1), postedDesign: rv("no", 0, 0) }), read10 = pull(10, "own", { postedSecurity: rv("yes", 1, 1) }), unread11 = pull(11, "own", { postedSecurity: rv("unread", 0, 0, true) });
 const twoNext = print("o/x", null, [{ ...read10, jobs: { jobs: [by("posted", "next check", ["a.md: one"]), by("posted", "next check", ["a.md: one", "b.md: two"]), by("posted", "next check"), by("posted", "next check")], unread: 0 } }],
   tally([read10]), bugs([], [], new Map(), OWNER), [], new Set(["a.md: one", "b.md: two"]));
-ok(/point 8\): 1\n- #10: a\.md: one; b\.md: two\nNamed a missing check but no rule that stands, by a posted review, so filed as an idea: #10$/.test(twoNext),
+ok(/point 8\): 1\n- #10: a\.md: one; b\.md: two\nNamed a missing check but no rule that stands, by a posted review, so filed as an idea: #10$/.test(twoNext)
+  && /by Codex, so no issue is filed for it: #10$/.test(print("o/x", null, [{ ...read10, jobs: { jobs: [by("codex", "next check"), by("codex", "next check")], unread: 0 } }], tally([read10]), bugs([], [], new Map(), OWNER), [], new Set(["a.md: one"]))),
   "a pull request with two findings that name a missing check is listed once, its rules gathered without repeats, and the count is of pull requests", twoNext);
 const byJob = print("some-one/x", null, [{ ...read9, jobs: jobsOf }, { ...read10, jobs: { jobs: [by("posted", "next check", ["b.md: two"]), by("posted", null)], unread: 0 } }, { ...unread11, jobs: { jobs: [by("posted", "next check", ["a.md: one"])], unread: 0 } }, pull(12, "own")],
   tally([read9, read10, unread11, pull(12, "own")]), bugs([], [], new Map(), OWNER), [], new Set(["a.md: one"]));
@@ -213,7 +214,7 @@ ok(/\nBy job, the findings whose line "Job:" names one: asked 0, unforeseen 1, u
   && /no rule that stands, by Codex, so no issue is filed for it: #10$/.test(print("o/x", null, [{ ...read10, jobs: { jobs: [by("codex", "next check", ["b.md: two"])], unread: 0 } }], tally([read10]), bugs([], [], new Map(), OWNER), [], new Set(["a.md: one"])))
   && /By job[^\n]*: asked 0, unforeseen 0, unchecked rule 0, next check 0; 0 of the 0 findings the reviews declare\. [^\n]*\nNamed a missing check on a rule that stands \(tasks\/reviews\.md, point 8\): 0 \(none\)$/.test(none)
   && /: 0 \(none\)\nNamed a missing check, but the rules could not be read, so nothing is filed for it until they are: #10$/.test(print("o/x", null, [{ ...read10, jobs: { jobs: [by("posted", "next check", ["b.md: two"]), by("codex", "next check")], unread: 0 } }], tally([read10]), bugs([], [], new Map(), OWNER))),
-  "the printout counts the findings by job against those declared, a pull request whose findings are not read left out, and lists each finding named a missing check by its pull request and the rule that stands it names, apart those naming none: a posted review's to be filed as an idea, Codex's with no issue, and where the rules could not be read, all on one line with nothing filed", byJob);
+  "the printout counts the findings by job against those declared, a pull request whose findings are not read left out, and lists each pull request with a finding named a missing check, once, with the rules that stands it names, apart those naming none: a posted review's to be filed as an idea, Codex's with no issue, and where the rules could not be read, all on one line with nothing filed", byJob);
 
 // the trial of #767 (builder-trial.mjs)
 const cost = families => `Session so far: 9 answers (${families}); tokens in 1, cache written 2, cache read 3, out 4.`;

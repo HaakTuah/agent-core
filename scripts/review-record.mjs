@@ -150,7 +150,7 @@ function twiceLines(pulls, since, twice, known) {
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
 // findings by the job their line "Job:" names, of those the reviews declare (findingsOf), from each pull request's
 // `jobs` (jobsNamed's answer), a pull request whose findings are not read left out, its lines with those jobsNamed left
-// out; then each finding named a missing check by its pull request and the rule that stands its line "Rule:" names,
+// out; then each pull request with a finding named a missing check, once, and the rules that stand its lines "Rule:" names,
 // which the monthly state report files (the core's tasks/reviews.md, point 8), and apart those naming none that stands
 // (`known` as print takes it): a posted review's, which that session files as an idea, and
 // Codex's, for which no issue is filed; where the rules could not be read, all of them on one line, nothing filed.
