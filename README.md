@@ -159,7 +159,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    not name and its "Not taken:" line does, the tests of the core's own scripts (`tests/`, which the copy leaves out,
    and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
    reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
-   `own-look.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
+   `own-look.yml`, `own-model-checks.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
    (`OWN_FILES` in `scripts/releases.mjs`). In doubt it syncs: a change that cannot be read is a change, and a module is
    taken where the list forgot it or the line says "all" or cannot be read. One release at most is passed over, since
    the upgrade test proves a sync from each of the last two (`tests/upgrade-test.mjs`): at the next release the
@@ -249,7 +249,9 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    - **What the tests cost** (`tasks/tests.md`): `select.mjs`, a step of the same job before the tests, with
      `SELECT_BASE` the pull request's base, selects the tests the change can reach, with the project's proof, never
      selected out, and the whole suite where a changed file's reach cannot be told, the changed files, or the
-     project's all together, are too many to read in time or no base is told; the job runs those it names. At the audit, `test-record.mjs` reads each test's
+     project's all together, are too many to read in time or no base is told; the job runs those it names, and
+     `test-first.mjs`, which it runs, tries the pull request's new and changed tests on its base (`tasks/tests.md`,
+     "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
      time, its failures and what it alone catches; each month the state report gives what a push waits on (`wait.mjs`)
      beside its mark, and the minutes GitHub bills a
      pull request, the median of the last 30 merged, each job rounded up, which the core's report carries for each
@@ -548,6 +550,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *design-checked PRs* | which PRs get the design check | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
+| *releasable main* | `yes`, in backticks, where every merge is to leave `main` releasable, a line built in more than one pull request landing in steps that each work by themselves (`tasks/planning.md`, "Every merge leaves `main` releasable") | choice: left out, no |
 | *hard work* | what counts as the hard work | choice: left out, a task's hardest problems |
 | *major version checks* | the extra checks a new major version gets | choice: left out, the project's own tests |
 | *choice records* | the file that holds its records of the choices that are hard to undo, in backticks (`tasks/choices.md`; `scripts/choices.mjs` reads it) | choice: left out, `docs/choices.md`, which the starter kit writes |

@@ -31,7 +31,7 @@ const FENCE = "````text", END = "````";
 export const INTRO = [
   "# The core's evidence",
   "",
-  "What the core's own scripts read of its effect: the staged cases' pass rates by agent tool, what the reviews found and how many rounds they took, the bugs that reached `main` all the same, what a merged pull request cost, the effect of each rule pruned, and the trials of how its builders are run. The session that takes the core's monthly state report writes this page again with `node scripts/evidence.mjs --write`.",
+  "What the core's own scripts read of its effect: the staged cases' pass rates by agent tool, what the reviews found and how many rounds they took, the bugs that reached `main` all the same, what a merged pull request cost, the effect of each rule pruned, the trials of how its builders are run, and the precision and recall of each check that asks a small model. The session that takes the core's monthly state report writes this page again with `node scripts/evidence.mjs --write`.",
   "",
   "Each section gives what one script printed, under the command and the day it ran: run it again in a full clone of this repository, where `gh` answers, to check it. Nothing here is chosen: a number that got worse stands as plainly as one that got better, and a script that failed stands with its failure. `node scripts/evidence.mjs --check` fails the page where a line stands outside a script's output.",
 ];
@@ -48,6 +48,7 @@ export const MEASURES = [
   { title: "The first trial of how the builders are run: Sonnet beside Opus", script: "builder-trial.mjs", args: () => [] },
   { title: "The second trial: Sonnet at medium effort beside high", script: "builder-trial.mjs", args: () => ["--effort", "--since", "2026-11-20"],
     note: "The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them." },
+  { title: "The checks that ask a small model, and how often they are right", script: "model-check.mjs", args: () => ["--accuracy"] },
 ];
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u;

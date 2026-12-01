@@ -3,9 +3,10 @@
 // says a mend with the tag `own` (own`FAIL ${asShown(x)} is not listed. Mend: list it in y`): the tag alone knows which
 // parts of the text are the check's own words and which are a value put in, so it records the mend from its own last
 // literal "Mend: " to the text's end, each value put in there quoted as data (quotedValue), and returns the text as a
-// plain template would. Under the printer, which gives
+// plain template would, but that each line break a value holds is written as its escape. Under the printer, which gives
 // its program a mark of its own each run (MARK, printer.mjs), each line the program writes to its output or its errors,
-// where the printer reads them (no file it hands the program as its own), that ends with a mend so recorded has that
+// where the printer reads them (no file it hands the program as its own), that ends with the whole last line of a text
+// the tag wrote with a mend so recorded (as written, or in a form a caller shows it through: shownThrough) has that
 // mend's words, then its field, written between marks ("<mark>Mend: <its words><mark><its field><mark>"), and the
 // printer takes it apart: in a step's log the line shows "Mend: " and the words as written, and the field stands apart
 // (printer.mjs, "Mend" annotations and the file CORE_MENDS names). A project's text the line shows before the check's
@@ -17,19 +18,38 @@
 //
 //   import { own } from "./own-mend.mjs";
 //   console.error(own`FAIL ${asShown(file)} is not listed. Mend: list it in .github/copies.json`);
+import { randomInt } from "node:crypto";
 import fs from "node:fs";
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
-// with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own.
+// with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own. It is
+// read once, as this module loads, and taken out of the process's environment then, so no program a process that loads
+// this module starts holds it unless handed it (withMark): only the printer and the scripts of the core it runs are,
+// never a program that runs code the core did not write. A program the printer runs that does not load this module (a
+// shell script of the core's among them) passes it on to the tools it starts, such as git, gh, curl, tar and pip,
+// which run no project's code. What it proves: that a line's opener or mend was not made by text, a value a
+// script shows or the output of a program that only passes text on. What it does not: that code which runs in the job, a project's or a package's,
+// wrote no such line, since such code can reach the log by other ways too; so a marked line is trusted no further
+// than the code the job runs.
 export const MARK = "CORE_PRINTER_MARK";
-/** The mark this process was given, or "" where it was given none of the printer's form. */
-export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+/** The form of the mark, and of the opener of a workflow command a line opens with behind it (guards.mjs, opener). */
+export const MARK_FORM = "[0-9a-f]{32}", OPENER_FORM = "::[a-z-]+::";
+const GIVEN = new RegExp(`^${MARK_FORM}$`, "u").test(process.env[MARK] ?? "") ? process.env[MARK] : "";
+delete process.env[MARK];
+/** The mark this process was given as it started; "" where none of the printer's form. */
+export const markOf = () => GIVEN;
+/** An environment for a program of the core's own that writes for this process's printer: `env` with this process's
+ *  mark, where it was given one; else without any. */
+export const withMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return GIVEN ? { ...rest, [MARK]: GIVEN } : rest; };
 
 /** The marker a mend's words follow, in a failure's line and between the marks alike. */
 export const WORD = "Mend: ";
-// (each mend the tag recorded, as the text it returned ends with it, and its field: the check's own words, each value
-// put in among them quoted)
-const recorded = new Map();
+// (each mend the tag recorded, as an entry of an index (newIndex): its words, the last line of the text it returned, from
+// the check's own last line break, and the mend's field there, the check's own words with each value put in among
+// them quoted)
+const recorded = newIndex();
+// (a line's breaks in a value put into the text, each written as its escape, so only the check's own words break it)
+const unbroken = value => value.replace(/[\n\r\u0085\u2028\u2029]/gu, c => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`);
 /** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, every character but printable
  *  ASCII written as JSON's escape of each of its UTF-16 units, so its only quote marks are the field's own and it reads
  *  as data, never as the check's own words, whatever it holds (a quote, a line's end, a quote mark or format character
@@ -37,39 +57,115 @@ const recorded = new Map();
  *  check's words with it. */
 export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, c => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
 
-/** The tag a check writes a failure's text with: the text, as the template without the tag gives it, its mend recorded
- *  where a literal part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each
- *  value put in after it quoted (quotedValue). */
+/** The tag a check writes a failure's text with: the text, as the template without the tag gives it but that each line
+ *  break a value holds is written as its escape ("\u{A}"), so no value starts a line; its mend recorded where a literal
+ *  part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each value put in
+ *  after it quoted (quotedValue), and with the text's last line, which a line must end with whole for the field to be
+ *  its own. */
 export function own(strings, ...values) {
   let text = "", at = -1, field = "";
   strings.forEach((part, i) => {
     const word = part.lastIndexOf(WORD), value = i < values.length ? String(values[i]) : null;
     if (word >= 0) { at = text.length + word + WORD.length; field = part.slice(word + WORD.length); } else field += part;
-    text += part + (value ?? "");
+    text += part + (value === null ? "" : unbroken(value));
     if (value !== null) field += quotedValue(value);
   });
-  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend)
-  if (at >= 0 && at < text.length) recorded.set(text.slice(at), field);
+  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend; nor does one a line break of
+  // the check's own words follows, which no line ends with whole)
+  const line = text.lastIndexOf("\n") + 1;
+  if (at >= 0 && at < text.length && line <= at - WORD.length) {
+    // (an opener the text starts its line with, as guards.mjs's opener writes it, left out: marked() keeps it before the
+    // line it reads)
+    const entry = [text.slice(at), text.slice(line).replace(OPENED, ""), field];
+    keep(recorded, ...entry);
+    for (const [shape, index] of shaped) keepShaped(index, shape, entry);
+    entries.push(entry);
+  }
   return text;
 }
+// (an opener a line starts with, the mark before it or none; and the opener alone)
+const OPENED = new RegExp(`^(?:${MARK_FORM})?${OPENER_FORM}`, "u"), OPENER = new RegExp(`^${OPENER_FORM}`, "u");
 
-// (the words after a "Mend: " in a text, to its end, where the tag recorded them as a mend, read from the "Mend: "
-// nearest the text's start that leads to one; else null)
+// (an index of entries, each a mend's words, the last line a text ends with whole for its field, and the field, found by
+// that line: `lines`, by the line's length and a hash of it read from its end (fromEnd), the lines of that key, each
+// with its words and fields; `lengths`, the lines' lengths; `longest`, the longest. A text is read once from its end,
+// up to the longest line, so a lookup costs that at most, however many entries share a mend's words)
+function newIndex() { return { lines: new Map(), lengths: new Set(), longest: 0 }; }
+// (a polynomial hash of each end of `text` up to `most` characters, read from its last character, its base drawn each
+// run so that no text is made to share a line's hash; each passed to `each` with its length, until one returns a value)
+const PRIME = 2147483647, BASE = 65537 + randomInt(1 << 20);
+function fromEnd(text, most, each) {
+  for (let length = 1, hash = 0, pow = 1; length <= most; length++, pow = (pow * BASE) % PRIME) {
+    hash = (hash + text.charCodeAt(text.length - length) * pow) % PRIME;
+    const found = each(length, hash);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+function keep(index, words, line, field) {
+  const key = fromEnd(line, line.length, (length, hash) => (length === line.length ? `${length} ${hash}` : undefined)) ?? "0 0";
+  if (!index.lines.has(key)) index.lines.set(key, new Map());
+  const same = index.lines.get(key);
+  if (!same.has(line)) same.set(line, new Map());
+  same.get(line).set(words, field);
+  index.lengths.add(line.length);
+  index.longest = Math.max(index.longest, line.length);
+}
+// (the entry of `index` whose line `said` ends with whole, a "Mend: " right before its words there, the one with the
+// longest words, as read from the "Mend: " nearest the text's start; else null)
+function find(index, said) {
+  let best = null;
+  const better = (words, field) => {
+    if ((best === null || words.length > best.words.length) && said.startsWith(WORD, said.length - words.length - WORD.length)) best = { words, field };
+  };
+  fromEnd(said, Math.min(said.length, index.longest), (length, hash) => {
+    if (!index.lengths.has(length)) return;
+    for (const [line, mends] of index.lines.get(`${length} ${hash}`) ?? []) if (said.endsWith(line)) mends.forEach((field, words) => better(words, field));
+  });
+  return best;
+}
+
+// (the forms a caller may show a tagged text in, each a function of the text that shapes each character by itself or by
+// what follows it, so the form of a text ends with the form of its last line: guards.mjs registers its own, asText and
+// logged among them; each with its own index of the entries that form changes, in that form, kept as they are recorded)
+const shaped = new Map(), entries = [];
+/** Registers functions a caller shows a tagged text through (guards.mjs's asText, logged and their like), so a line
+ *  shown so still ends with its last line whole, in that form. */
+export const shownThrough = (...shapes) => {
+  for (const shape of shapes) {
+    if (shaped.has(shape)) continue;
+    const index = newIndex();
+    for (const entry of entries) keepShaped(index, shape, entry);
+    shaped.set(shape, index);
+  }
+};
+// (an entry kept in a form's index only where the form changes its words or its line: one it leaves as it stands, the
+// index of the text as written finds first (ownEnd), so it would be found there before this index was read)
+function keepShaped(index, shape, [words, line, field]) {
+  const inForm = [shape(words), shape(line)];
+  if (inForm[0] !== words || inForm[1] !== line) keep(index, ...inForm, field);
+}
+
+// (the mend a text ends with, its words and its field, where the tag recorded its words after a "Mend: " and the text
+// ends with the whole last line of a text the tag wrote with them, read from the "Mend: " nearest the text's start that
+// leads to one; else, where it ends with such a line in a form registered (shownThrough), that line's words in that
+// form; else null)
 function ownEnd(text) {
   const said = String(text ?? "");
-  for (let p = said.indexOf(WORD); p >= 0; p = said.indexOf(WORD, p + 1)) {
-    const end = said.slice(p + WORD.length);
-    if (recorded.has(end)) return end;
+  if (!said.includes(WORD)) return null;
+  for (const index of [recorded, ...shaped.values()]) {
+    const found = find(index, said);
+    if (found) return found;
   }
   return null;
 }
-/** The field of the check's own mend a text ends with (own: its words, each value in it quoted), where the tag
- *  recorded the words the text ends with after a "Mend: "; else null. What stands before them (the failure's words, a
- *  value shown, a prefix another script adds) is never read, so a project's text there changes nothing, and whatever
- *  words a text ends with, the field is one the check's own code wrote. */
+/** The field of the check's own mend a text ends with (own: its words, each value in it quoted), where the text ends
+ *  with the whole last line of a text the tag wrote with that mend, as written or in a form registered
+ *  (shownThrough); else null. What stands before that line (a prefix another script adds) is never read, so a
+ *  project's text there changes nothing, and whatever words a text ends with, the field is one the check's own code
+ *  wrote. */
 export function ownMendOf(text) {
-  const end = ownEnd(text);
-  return end === null ? null : recorded.get(end);
+  return ownEnd(text)?.field ?? null;
 }
 
 /** A caught message the tag wrote, taken apart where a caller passes its mend on as its own: `what`, its words before
@@ -77,7 +173,7 @@ export function ownMendOf(text) {
  *  shows them (passed on as a value, its field quotes them whole); where it ends with none, the whole text and null.
  *  Never a split of the words at a "Mend: ", which a value they show may hold. */
 export function ownParts(text) {
-  const said = String(text ?? ""), mend = ownEnd(said);
+  const said = String(text ?? ""), mend = ownEnd(said)?.words ?? null;
   return mend === null ? { what: said, mend } : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
 }
 
@@ -87,10 +183,10 @@ export function ownParts(text) {
 export function marked(line, mark = markOf()) {
   if (!mark) return line;
   // (the mark and the workflow command a line opens with, as opener() of guards.mjs writes them, stay before it)
-  const head = line.startsWith(mark) ? mark + (/^::[a-z-]+::/u.exec(line.slice(mark.length))?.[0] ?? "") : "";
+  const head = line.startsWith(mark) ? mark + (OPENER.exec(line.slice(mark.length))?.[0] ?? "") : "";
   const end = line.endsWith("\r") ? "\r" : "", text = line.slice(head.length, line.length - end.length);
   const said = text.includes(mark) ? null : ownEnd(text);
-  return said === null ? line : `${head}${text.slice(0, text.length - said.length - WORD.length)}${mark}${WORD}${said}${mark}${recorded.get(said)}${mark}${end}`;
+  return said === null ? line : `${head}${text.slice(0, text.length - said.words.length - WORD.length)}${mark}${WORD}${said.words}${mark}${said.field}${mark}${end}`;
 }
 
 /** Each mend's field a line holds as marked() writes it, in order, and the line with the marks and fields taken off,
