@@ -68,6 +68,13 @@ export const skillText = ({ file, name, description }) => ["---", `name: ${name}
 // Every file of each tool's form for these modules, as [path, text].
 export const skillFiles = modules => FORMS.flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
 
+// A skill's text as a repository whose copy stands at `copy` holds it: its pointer at the copy (atCopy), its front matter
+// as it stands, the description quoting the module's own words, which name the copy as core/ whatever its path.
+export const skillAt = (text, copy) => {
+  const end = text.indexOf("\n---\n", 3);
+  return end < 0 ? atCopy(text, copy) : text.slice(0, end + 5) + atCopy(text.slice(end + 5), copy);
+};
+
 // What the kit writes of these files in the repository at `root`, its copy of the core at `copy` ("core/" as a rule;
 // "" in the core's own repository, whose own files they point to), as a Map from path to text, the modules `out` names
 // (leftOut's file names) left out: the agent-tools check takes a skill as the core's, listed by it, only where it stands
@@ -77,7 +84,7 @@ export function rendered(root, copy, out = new Set()) {
   if (!fs.existsSync(at("floor/security.md"))) return new Map();
   const list = folder => { try { return fs.readdirSync(at(folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
   const read = f => { try { return fs.readFileSync(at(f), "utf8"); } catch { return null; } };
-  try { return new Map(skillFiles(onNeed(list, read, out)).map(([to, text]) => [to, atCopy(text, copy)])); } catch { return new Map(); }
+  try { return new Map(skillFiles(onNeed(list, read, out)).map(([to, text]) => [to, skillAt(text, copy)])); } catch { return new Map(); }
 }
 
 // What the one process (converge.mjs) takes out of the project `p` (steps.mjs's), [{ to }]: each tool's file of the

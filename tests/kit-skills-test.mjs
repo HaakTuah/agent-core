@@ -12,7 +12,7 @@ import path from "node:path";
 import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { project as held } from "../scripts/steps.mjs";
-import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillFiles } from "../scripts/kit-skills.mjs";
+import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillAt, skillFiles } from "../scripts/kit-skills.mjs";
 import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
 import { root, scratch, tally } from "../scripts/scratch-core.mjs";
 
@@ -49,6 +49,9 @@ ok(![".claude/skills/mine/SKILL.md", ".github/skills/core-tasks-reviews/SKILL.md
 const here = rendered(root, "");
 ok(here.size === modules.length * FORMS.length && here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.includes("Read `tasks/reviews.md` whole"),
   "rendered from the core's own files, each points to the module where the core stands", [...here.keys()].length);
+const quoting = here.get(".claude/skills/core-tasks-repositories/SKILL.md") ?? "", vendor = skillAt(written[0][1].replace("description: \"Read ", "description: \"Read under `core/` "), "vendor/core/");
+ok(/^description: .*names a path other than `core\/`/mu.test(quoting) && vendor.includes("under `core/`") && vendor.includes("Read `vendor/core/tasks/reviews.md` whole"),
+  "  its description quoting the module's words as they stand, the copy's path in its pointer alone", quoting.split("\n")[2]);
 ok(rendered(path.join(root, "tests"), "").size === 0, "  where no core stands, nothing is rendered");
 
 // ---- in a project ----

@@ -44,7 +44,8 @@ import { privateOf } from "./host-private.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
-import { BLOCKS, partIn, partOf, whole } from "./core-owned.mjs";
+import { BLOCKS, SKILLS, partIn, partOf, whole } from "./core-owned.mjs";
+import { skillAt } from "./kit-skills.mjs";
 import { readOwn } from "./own-read.mjs";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -233,6 +234,7 @@ export function mendOf(d) {
 function asHeld(p, to, text) {
   const core = readCore(p.manifest), copy = copyAt(p);
   if (to === ".claude/settings.json" && !core.wrong) return hooksAt(atCopy(text, copy), core);
+  if (SKILLS.test(to)) return skillAt(text, copy);
   if (to !== "core-manifest.md") return atCopy(text, copy);
   const own = core.form === "carried" ? /^Core: .*(?:\nFloor copy: .*)?$/m.exec(p.manifest)?.[0] : null;
   const bare = text.replace(/^## Differences\r?\n+None\.[ \t]*$/m, "## Differences");
