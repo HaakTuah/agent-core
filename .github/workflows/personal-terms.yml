@@ -421,7 +421,8 @@ jobs:
           # (what the pull request wrote, as its merge differs from the side, or, on a checkout of its head, from where it
           # left the base, renames off: each line of a file it adds whole or writes where the side holds none (a link, a
           # folder); of a file it changes in place, the lines it adds, read again, as text whatever git would take them
-          # for. A list git cannot give fails the job, every file then taken as main's)
+          # for. A list git cannot give fails the job, every file then taken as main's. On a checkout of its head, which
+          # this workflow never makes, checking out GitHub's merge, a file a merge of main into the branch brings in counts as its own)
           declare -A changed=() fresh=()
           if [ -n "$BASE" ]; then
             if git diff --no-renames --name-status -z "$side...HEAD" > "$work/changed"; then
