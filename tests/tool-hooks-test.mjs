@@ -368,6 +368,21 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("ls");
   ok(r.status === 2 && r.stderr.includes(said.slice(0, 12)) && /its message holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: and one whose message holds a personal term, never naming it`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "--hard", base);
+  // (one GitHub committed under a profile holding a term, as an "update branch" merge is: not named for it where a
+  // remote's branch holds it, as personal-terms.yml excepts it; named where none does; its lines read either way)
+  const byGitHub = (file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", file); execFileSync("git", ["commit", "-q", "-m", "update"], { cwd: dir, env: { ...env, GIT_AUTHOR_NAME: term, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: "noreply@github.com" } }); const sha = git(dir, "rev-parse", "HEAD").trim(); git(dir, "reset", "-q", "--hard", base); return sha; };
+  const fetched = byGitHub("fetched.md", "fetched\n");
+  git(dir, "update-ref", `refs/remotes/origin/fetched-${id}`, fetched);
+  r = commit("ls");
+  ok(r.status === 0 && !r.stderr, `${tool}: one GitHub committed under a profile holding a term, held by a remote's branch, is not named for it`, `${r.status} ${r.stderr}`);
+  const unheld = byGitHub("unheld.md", "unheld\n");
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(unheld.slice(0, 12)) && /as its author or committer holds a personal term/.test(r.stderr), `${tool}: and named where no remote's branch holds it`, `${r.status} ${r.stderr}`);
+  const fetchedKey = byGitHub("fetched.js", `export const k = "${key}";\n`);
+  git(dir, "update-ref", `refs/remotes/origin/fetched-${id}`, fetchedKey);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(fetchedKey.slice(0, 12)) && /fetched\.js:1 holds a GitHub token/.test(r.stderr) && !/as its author/.test(r.stderr), `${tool}: and its lines are read all the same`, `${r.status} ${r.stderr}`);
+  git(dir, "update-ref", "-d", `refs/remotes/origin/fetched-${id}`);
   // (one no branch holds, on a tag alone, which a push takes all the same)
   const tagged = madeOne("tagged.js", `export const k = "${key}";\n`);
   git(dir, "reset", "-q", "--hard", base);
@@ -423,7 +438,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "update-ref", "refs/remotes/origin/main", moved);
   git(dir, "reset", "-q", "--hard", base);
   r = commit("ls");
-  ok(r.status === 2 && r.stderr.includes(moved.slice(0, 12)) && /moved\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one under a remote's branch moved over it by hand`, `${r.status} ${r.stderr}`);
+  ok(r.status === 2 && r.stderr.includes(`${moved.slice(0, 12)} (already pushed: a remote's branch holds it): moved.js:1 holds a GitHub token`) && /One already pushed is the owner's to act on/.test(r.stderr),
+    `${tool}: and one under a remote's branch moved over it by hand, said to be pushed already`, `${r.status} ${r.stderr}`);
+  // (once each is read clean or named, the remote's branches are taken again: one they hold, named once, is left out)
+  r = commit("ls");
+  const later = []; for (let i = 0; i < 10 && (later.at(-1)?.status ?? 2) === 2; i++) later.push(run(t.commit, { session_id: `${id}-after`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } }));
+  ok(r.status === 0 && later.at(-1).status === 0 && later.every(x => !x.stderr.includes(moved.slice(0, 12))) && later.some(x => x.stderr.includes(resetAway.slice(0, 12))),
+    `${tool}: and once every one is named, the remote's branches are taken again: another session is not named one they hold, and is named one they do not`, later.map(x => `${x.status} ${x.stderr.slice(0, 160)}`).join(" / "));
   git(dir, "update-ref", "refs/remotes/origin/main", tip);
   // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
   git(dir, "checkout", "-q", "-b", `side-${id}`);
