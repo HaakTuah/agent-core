@@ -79,13 +79,16 @@ const eventsOf = wf => {
 // (a script's lines, its comments and line continuations taken out, one command a line)
 const commands = run => String(run ?? "").replace(/\\\r?\n/gu, " ").split(/\r?\n/u).map(l => l.trim()).filter(l => l && !l.startsWith("#"));
 const runsProject = c => RUNS_PROJECT.some(re => re.test(c));
+const strings = v => typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+const mergeKey = v => Boolean(v) && typeof v === "object" && (Object.hasOwn(v, "<<") || Object.values(v).some(mergeKey));
 
 // What a job holds: the secrets its expressions or its workflow's environment name (a call's too, `inherit` among them;
 // one named some other way, as toJSON(secrets), counted so) but the job's own token, and the permissions it is given
 // that write, its own or else its workflow's; none set anywhere is the host's default, which may write, save in a called
 // workflow, whose job is given its callers' (`granted`).
 export function holds(job, wf, granted = []) {
-  const exprs = [...JSON.stringify([job, wf.env ?? null]).matchAll(/\$\{\{(.*?)\}\}/gu)].map(m => m[1]);
+  // (each value from its first expression to its end, so that a quoted "}}" inside an expression hides no reference)
+  const exprs = strings([job, wf.env ?? null]).filter(s => s.includes("${{")).map(s => s.slice(s.indexOf("${{")));
   const refs = exprs.flatMap(e => [...e.matchAll(/\bsecrets\b(?:\.([A-Za-z_][A-Za-z0-9_]*))?/gu)]);
   const secrets = [...new Set(refs.map(m => m[1] ?? "secrets (indirect)").filter(s => s !== "GITHUB_TOKEN"))];
   if (job.secrets === "inherit") secrets.push("inherit");
@@ -197,9 +200,9 @@ function jobFaults(key, job, wf, granted, onChange, seen) {
 // The faults of one workflow's text, as faults() reads them.
 function workflowFaults(file, text, callers, grants, seen) {
   const found = [];
-  if (/^\s*(?:-\s+)?<<\s*:/mu.test(text)) found.push(own`${file} uses a merge key (<<), which the core's YAML reader does not resolve, so what a job holds cannot be read. Mend: write the keys out in full`);
   let wf;
   try { wf = parseYaml(text); } catch (e) { return [...found, own`${file} could not be read (${e.message}). Mend: write it as YAML the core's reader reads`]; }
+  if (mergeKey(wf)) found.push(own`${file} uses a merge key (<<), which the core's YAML reader does not resolve, so what a job holds cannot be read. Mend: write the keys out in full`);
   const on = eventsOf(wf), called = on.has("workflow_call");
   const events = called ? new Set([...on, ...(callers[file] ?? CHANGE_EVENTS)]) : on;
   const granted = called ? grants[file] ?? (callers[file] ? [] : ["the default token"]) : [];

@@ -88,7 +88,9 @@ const head = ref => `        with:\n          ref: ${ref}\n`;
 ok(of(wf("workflow_run", head("${{ github.event.workflow_run.head_sha }}"), secret)).length > 0 && of(wf("issue_comment", head("refs/pull/${{ github.event.issue.number }}/head"), secret)).length > 0
   && of(wf("pull_request_target", "        with:\n          repository: ${{ github.event.pull_request.head.repo.full_name }}\n          ref: ${{ github.event.repository.default_branch }}\n", secret)).length > 0,
   "a pull request's head checked out on any event, or from its own repository, is the change");
-ok(of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - <<: *co\n").some(f => f.includes("merge key")), "a merge key, which the reader does not resolve, fails");
+ok(of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - <<: *co\n").some(f => f.includes("merge key"))
+  && of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - {<<: *co}\n").some(f => f.includes("merge key")), "a merge key, which the reader does not resolve, fails, in a block or in a flow");
+ok(holds({ steps: [{ run: "echo ${{ format('}}', secrets.DEPLOY_KEY) }}" }] }, {}).secrets.includes("DEPLOY_KEY"), "a secret named after a quoted }} inside an expression is still read");
 ok(of(wf("pull_request", "", "        env:\n          T: ${{ secrets.GITHUB_TOKEN }}\n")).length === 0, "the job's own token, read only, is no secret it holds");
 
 // A called workflow, read on its callers' events.
