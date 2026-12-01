@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPRESSIONS, JOBS, stepsOf } from "../scripts/before-ready.mjs";
 import { copied } from "../scripts/core-path-scratch.mjs";
-import { mended } from "../scripts/mend.mjs";
+import { mendOf, mended } from "../scripts/mend.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -146,8 +146,8 @@ write(behindBase, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n
 write(behindBase, "scripts/before-ready.mjs", "// the base's, newer than the one run\n");
 git(behindBase, "add", "-A"); git(behindBase, "commit", "-q", "-m", "base");
 r = run(behindBase, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
-ok(r.status === 1 && /does not know the value of/u.test(r.out) && /up to date with the base, a merge made here is enough.*before adding it/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
-ok(!/up to date with the base, a merge made here is enough.*before adding it/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && /up to date with the base, a merge made here is enough.*if it fails the same: add it to EXPRESSIONS/u.test(r.out) && mended(r.out) && mendOf(r.out.split("\n").find(l => l.startsWith("FAIL the step")))?.startsWith("bring the branch up to date"),"a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
+ok(!/up to date with the base, a merge made here is enough/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
 const sameCopy = repo("same-copy");
 write(sameCopy, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
 write(sameCopy, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");

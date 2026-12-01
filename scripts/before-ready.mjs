@@ -31,7 +31,7 @@ import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 import { withoutMark } from "./guards.mjs";
 guardProcess();
 
@@ -115,13 +115,12 @@ function commits(baseName) {
 
 // Where a step asks what this script does not know, the script run here may be older than the merge's workflows: the
 // merge's own copy of it, which the host's run would use, differs from this one when the base moved past the branch
-// (#1890). Said after the failure, so that the builder brings the branch up to date before adding what the base knows.
+// (#1890). Then the failure's own mend is to bring the branch up to date before adding what the base knows.
 function behind(tree) {
   try {
-    const own = fileURLToPath(import.meta.url);
-    if (readOwn(path.join(tree, "scripts", "before-ready.mjs"), { root: tree }) === readOwn(own, { root: path.dirname(own) })) return "";
-  } catch { return ""; }
-  return " The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed): bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again, before adding it.";
+    const here = fileURLToPath(import.meta.url);
+    return readOwn(path.join(tree, "scripts", "before-ready.mjs"), { root: tree }) !== readOwn(here, { root: path.dirname(here) });
+  } catch { return false; }
 }
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
@@ -139,7 +138,7 @@ function checks({ tree, scratch, project, body, env }) {
     return failed;
   }
   let steps;
-  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}${behind(tree)}`); return ["the steps"]; }
+  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); return ["the steps"]; }
   if (!answers(env)) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
