@@ -974,7 +974,8 @@ function offOf(root, input, made) {
   return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
 }
 // The commits made, on whatever path reached git (#1861): before every shell command and at a stop, each commit of the
-// project's own repository that main does not hold (on its HEAD, a branch or a remote branch, the newest 1,024 looked
+// project's own repository that main does not hold (on any ref, HEAD, a branch, a remote's, a tag, a stash or a note, as
+// any of them can be pushed, the newest 1,024 looked
 // at) and no earlier call read is read as made, 32 at a call at most, the rest at the next: the lines it adds (a
 // merge's, those it adds against every parent), its message, and the names and addresses it holds as author and
 // committer. A program, a script or a form of command the gate on the command's text does not follow makes its commit
@@ -985,7 +986,7 @@ function offOf(root, input, made) {
 // A commit made and pushed in one command is read after its push: the pull request's checks hold that one.
 const LISTED = 1024, MADE = 32;
 function madeOf(root, input) {
-  const list = git(root, ["rev-list", `--max-count=${LISTED}`, "HEAD", "--branches", "--remotes", "--not", "refs/remotes/origin/main"]);
+  const list = git(root, ["rev-list", `--max-count=${LISTED}`, "--all", "--not", "refs/remotes/origin/main"]);
   const dir = marks(root), session = sessionOf(input);
   if (list.status !== 0 || list.error) return void askOnce(dir, [session, "made", root], "The core's commit hook could not list the commits this repository holds that main does not (git's rev-list failed), so it could not read them for a secret or a personal term (floor rules 1 and 11): read them yourself (git log -p origin/main..), then make the same call again, which goes through");
   if (dir === null) return; // (with no mark, nothing could be named once, and refusing every command would trap the session)

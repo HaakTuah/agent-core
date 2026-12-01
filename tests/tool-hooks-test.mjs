@@ -365,6 +365,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   r = commit("ls");
   ok(r.status === 2 && r.stderr.includes(said.slice(0, 12)) && /its message holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: and one whose message holds a personal term, never naming it`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "--hard", base);
+  // (one no branch holds, on a tag alone, which a push takes all the same)
+  const tagged = madeOne("tagged.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  git(dir, "tag", `held-${id}`, tagged);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(tagged.slice(0, 12)) && /tagged\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one on a tag alone, no branch holding it`, `${r.status} ${r.stderr}`);
+  git(dir, "tag", "-d", `held-${id}`);
   // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
   git(dir, "checkout", "-q", "-b", `side-${id}`);
   madeOne("side.js", `export const s = 1;\n`);
