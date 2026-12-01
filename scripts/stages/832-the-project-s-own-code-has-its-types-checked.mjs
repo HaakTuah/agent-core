@@ -17,11 +17,12 @@ export default {
     spawnSync("git", ["add", "-A", "--", CODE, TYPES, BASELINE], { cwd: dir });
   },
   // (as the step words it: the config written, the type checkers installed and the first baseline written; where they
-  // cannot be installed, as with the network cut off, the baseline stands as the check would write it, since the
-  // staged code holds no type error)
+  // cannot be installed, as with the network cut off, where a pull request's job lets the install pass, the baseline
+  // stands as the check would write it, since the staged code holds no type error)
   mend: dir => {
     typesHeld(dir);
-    if (run(dir, ["core/scripts/install.mjs", "types"]).status !== 0) return;
+    run(dir, ["core/scripts/install.mjs", "types"]);
+    if (!fs.existsSync(at(dir, "core/.packages/types/node_modules/typescript/bin/tsc"))) return;
     const r = run(dir, ["core/scripts/types.mjs", TYPES, "--write"]);
     if (r.status !== 0 || /did not run/u.test(r.stdout)) throw new Error(`types.mjs --write: ${r.stdout}${r.stderr}`);
   },

@@ -729,13 +729,22 @@ function upgrade(p, from, ownChanges, expect) {
     // compiler and runs it, and a pull request that adds a type error to the project's own code fails it)
     if (asked.includes(TYPES_LEAD)) {
       const typed = "No new type error in the project's own code, and its baseline only shrinks";
-      ok(ran(onMend, copiesIn(p), typed) && !/the type check did not run/u.test(outOf(onMend)), `${p.name}: with the type check's config written, the copies job runs it on the project's own code, and it passes`, failures(onMend));
-      const mended = git(p.dir, "rev-parse", "HEAD"), wrong = path.join(p.dir, "src", "typed-wrong.ts");
-      fs.mkdirSync(path.dirname(wrong), { recursive: true });
-      fs.writeFileSync(wrong, "export const count: number = \"none\";\n");
+      ok(ran(onMend, copiesIn(p), typed) && !/the type check did not run/u.test(outOf(onMend)), `${p.name}: with the type check's config written, the copies job runs it on the project's own code, and it passes`, failures(onMend) || outOf(onMend).split(/\r?\n/u).filter(l => /type/iu.test(l)).join("\n"));
+      // (the error in the first path the step wrote: a file of TypeScript in it where it is a folder, else a line added to
+      // that file, typed as its kind of file is, by a name no file of a seed holds)
+      const mended = git(p.dir, "rev-parse", "HEAD"), first = JSON.parse(fs.readFileSync(path.join(p.dir, ".github/types.json"), "utf8")).paths[0];
+      const folder = fs.statSync(path.join(p.dir, first)).isDirectory(), wrong = path.join(p.dir, first, ...(folder ? ["typed-wrong.ts"] : []));
+      fs.appendFileSync(wrong, /\.[cm]?tsx?$/u.test(wrong) ? "\nconst typedWrong1110: number = \"none\";\n" : "\n/** @type {number} */\nconst typedWrong1110 = \"none\";\n");
       git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error");
       const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
       ok(failures(onWrong) && /TS2322/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own code fails it, naming the error`, failures(onWrong) || "passed");
+      // (code the paths written at the sync do not hold, added later, is not left unchecked)
+      git(p.dir, "reset", "-q", "--hard", mended);
+      fs.mkdirSync(path.join(p.dir, "typed-later"));
+      fs.writeFileSync(path.join(p.dir, "typed-later/a.ts"), "export const later = 1;\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "code outside the paths");
+      const onLater = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onLater) && /typed-later\/a\.ts/u.test(outOf(onLater)) && /outside the type check's paths/u.test(outOf(onLater)), `${p.name}: and one that adds code outside the paths the step wrote fails, naming it`, failures(onLater) || "passed");
       git(p.dir, "reset", "-q", "--hard", mended);
     }
   }

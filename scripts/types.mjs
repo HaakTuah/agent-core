@@ -4,8 +4,8 @@
 // install script; floor rules 7 and 15), run as its own program with no output on the files of the config's paths,
 // JavaScript checked as written with types. What it finds is counted by file and error code and held as the linter's
 // findings are (lint.mjs, whose counting and baseline it takes), save a package a file imports that cannot be found,
-// which is not counted, since whether the project's own packages are installed where it runs (at a sync, by hand, in a
-// job that installs none) is no type error of its code:
+// which is not counted: the compiler is shown none of the project's own packages (types-hidden.mjs), so that the count
+// is the same whether they are installed where it runs (at a sync, by hand, in a job) or not:
 // - never worse: a count above the baseline's, or a code in a file the baseline does not hold it in, fails, naming each
 //   error and the mend, save where it moved with a file; `--write` lowers the baseline (refused where the errors stand
 //   above it, so it only shrinks); and, where the workflow gives the branch a pull request merges into (TYPES_BASE), a
@@ -13,7 +13,9 @@
 // - what would hide an error from the count fails: the files are given by name, with the options below, so no tsconfig,
 //   exclude or ignore file changes what is read or how strictly; a file given that the compiler did not list as read
 //   fails, and so does an error of the compiler's own setup (an option it refuses), and a comment that turns the checker
-//   off for a line or a file (ts- then ignore, expect-error or nocheck), in a file it reads, naming each;
+//   off for a line or a file (ts- then ignore, expect-error or nocheck), in a file it reads, naming each; and, in a
+//   copy, a file of code git tracks outside the paths and the copy that the branch a pull request merges into does not
+//   hold, since the paths, written at the sync, would leave new code unchecked (one that stands is named in a note);
 // - a run that read nothing (no config at .github/types.json where none is named, the compiler not installed, no file
 //   read) says so and why, and fails in the core, whose jobs name what they install; in a copy it says the check did
 //   not run and passes ("nothing locks a project"), save where TYPES_BASE's branch holds the config this one took out.
@@ -29,13 +31,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atCommit } from "./choices-check.mjs";
-import { inProject, logged, parseBounded } from "./guards.mjs";
+import { inProject, leadsOut, logged, parseBounded } from "./guards.mjs";
 import { above, baselineAt, baselineOf, counted, directives, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
 import { guard } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { installStep } from "./packages.mjs";
-import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
 import { started } from "./started.mjs";
 guardProcess();
 
@@ -45,6 +48,7 @@ const isCore = isCoreAt(import.meta.url);
 // (the compiler's install: the one beside this script, in the core or in the copy that runs it, so that no config, which
 // a pull request may change, names a program for the check to run; a config's "tool" names this one or fails)
 export const INSTALL = fileURLToPath(new URL("../.packages/types/", import.meta.url));
+const HIDDEN = new URL("./types-hidden.mjs", import.meta.url).href;
 const real_ = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
@@ -95,8 +99,10 @@ export function run(root, c, walked, install = INSTALL) {
   if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
   const { files } = walked();
   if (!files.length) return { none: "the paths the config names hold no file the compiler reads" };
-  // (each file by name, "./" before it so that none is taken as an option)
-  const r = spawnSync(process.execPath, [bin, ...OPTIONS, "--typeRoots", path.join(install, "node_modules", "@types"), ...files.map(f => `./${f}`)], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  // (each file by name, "./" before it so that none is taken as an option; every node_modules but the install's hidden
+  // from it, so that the count is the same whether the project's packages are installed or not: types-hidden.mjs)
+  const r = spawnSync(process.execPath, ["--import", HIDDEN, bin, ...OPTIONS, "--typeRoots", path.join(install, "node_modules", "@types"), ...files.map(f => `./${f}`)],
+    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, TYPES_INSTALL: install } });
   if (r.error || ![0, 1, 2].includes(r.status)) return { none: `the compiler gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
   const result = found(String(r.stdout), root);
   return result.listed.size ? { result } : { none: "the compiler listed no file as read" };
@@ -121,7 +127,10 @@ function unhidden(real, { files, hits }, { bare, listed }) {
 function written(real, c, by, then) {
   const now = counted(by), worse = then ? above(now, then) : [];
   if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those errors first (run without --write), since the baseline only shrinks`, ...lines(by, worse));
-  writeInside(real, path.resolve(real, c.baseline), c.baseline, now);
+  // (its folder made where none stands, as for a project's first in checks/, once its way is read as the project's own)
+  const file = path.resolve(real, c.baseline);
+  if (!leadsOut(real, file)) fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeInside(real, file, c.baseline, now);
   return [`${c.baseline} written: ${total(now)} errors in ${Object.keys(now).length} files`];
 }
 const total = now => Object.values(now).reduce((s, codes) => s + Object.values(codes).reduce((a, n) => a + n, 0), 0);
@@ -144,9 +153,25 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   if (worse.length) fail(ownMend`${worse.length} counts of type errors stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: mend each error the lines below name (errors that moved with a file pass where the code's total does not rise); never raise ${c.baseline}`, ...lines(by, worse));
   const base = from ? at(real, c, from) : null, raised = base ? above(then, base) : [];
   if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/types.mjs ${config} --write to lower it`);
-  const debt = paid(now, then);
+  const debt = paid(now, then), left = own ? [] : unpathed(real, c, install, from, config);
   return [`the compiler read ${walked.files.length} files: ${total(now)} errors, none above the baseline`,
+    ...(left.length ? [`the project's own code outside ${config}'s paths is not checked (${left.length} ${left.length === 1 ? "file" : "files"}): ${left.join(", ")}; add it to "paths" there`] : []),
     ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];
+}
+
+// In a copy, the files of code git tracks outside the config's paths and outside the copy (the folder two above the
+// install), which the paths written at the sync left out since they came later: a Failed where the branch a pull
+// request merges into (`from`) does not hold one, so that new code is never left unchecked; else their names, for a
+// note. Where git reads nothing, none.
+function unpathed(real, c, install, from, config) {
+  const copy = path.relative(real, path.resolve(real_(install), "..", "..")).split(path.sep).join("/");
+  const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+|\/+$/gu, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
+  let tracked;
+  try { tracked = gitExec([...SAFE, "ls-files", "-z"], { cwd: real, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0"); } catch { return []; }
+  const left = tracked.filter(f => f && CODE.test(f) && !under(f, copy) && !c.paths.some(p => under(f, p)));
+  const added = from ? left.filter(f => typeof atCommit(from, f, real) !== "string") : [];
+  if (added.length) fail(ownMend`${added.length} ${added.length === 1 ? "file" : "files"} of code this branch adds ${added.length === 1 ? "stands" : "stand"} outside the type check's paths, so ${added.length === 1 ? "it is" : "they are"} not checked: ${added.join(", ")}. Mend: add each, or a folder that holds it, to "paths" in ${config}, and mend the type errors the check then finds there`);
+  return left;
 }
 
 // Where no config is named and none stands at DEFAULT: in a copy, the check did not run, save where the branch a pull

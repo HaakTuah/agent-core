@@ -18,12 +18,12 @@ export const BASELINE = "checks/types-baseline.json";
 const own = p => { const copy = copyAt(p); return p.files.filter(f => CODE.test(f) && !f.startsWith(copy)).sort(); };
 
 // The paths the config names: the fewest files and folders that hold every file of the project's own code, a folder
-// taken whole where it holds neither the copy nor anything git ignores (an install's node_modules, a build's output),
-// which the check's walk would read too, else gone into.
+// taken whole where it holds neither the copy nor anything git ignores that the check's walk would read too (an
+// install's node_modules, a build's output, a generated file of code beside a tracked one), else gone into.
 export function pathsOf(p) {
   const files = own(p), copy = copyAt(p);
   let ignored = [];
-  try { ignored = gitExec([...SAFE, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f.endsWith("/")); } catch { /* (none read: each folder taken whole) */ }
+  try { ignored = gitExec([...SAFE, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f.endsWith("/") || CODE.test(f)); } catch { /* (none read: each folder taken whole) */ }
   const kept = [copy, ...ignored], out = [];
   const cover = (prefix, group) => {
     const by = new Map();
