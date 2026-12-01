@@ -700,7 +700,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "printf commit | xargs flock l bash s.sh", "fd commit -x flock l bash s.sh", "parallel flock l bash s.sh ::: commit", "printf commit | xargs --max-a 1 bash",
     "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh",
     "printf commit | xargs flock /tmp/ls bash s.sh", "fd commit -x flock /tmp/cat bash s.sh", "printf commit | xargs env PATH=/x/echo bash s.sh",
-    "find . -name commit -exec chroot /srv bash s.sh {} \\;"];
+    "find . -name commit -exec chroot /srv bash s.sh {} \\;", "printf commit | xargs flock cat bash s.sh", "printf commit | xargs chroot true bash s.sh",
+    // (a shell among a data command's arguments where that command is no bare name, or a runner or a cut stands before)
+    "./cat bash s.sh commit", "/bin/grep bash s.sh commit", "printf commit | xargs >| cat bash s.sh", "grep x >| bash s.sh commit"];
   const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
   // (a shell that is an argument of the command these run, not that command, is read as anywhere)
   const argument = ["printf commit | xargs grep bash", "printf commit | xargs -0 grep bash", "printf commit | xargs -n1 grep bash", "fd commit -x grep bash",
@@ -709,7 +711,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   wrong.push(...argument);
   ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
     && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
-    && ["bash x.sh 2>&1 && git commit -m x", "bash x.sh >| log && git commit -m x", "bash x.sh &> log; git commit -m x"].every(c => commitOf(c)?.named === null),
+    && ["bash x.sh 2>&1 && git commit -m x", "bash x.sh >| log && git commit -m x", "bash x.sh &> log; git commit -m x"].every(c => commitOf(c)?.named === null)
+    // (a shell's name among the arguments of a command that only touches data is no shell run)
+    && ["grep bash a.txt b.txt && git commit -m x", "X=1 grep -r bash a b && git commit -m x", "if grep bash a b; then git commit -m x; fi"].every(c => commitOf(c)?.named === null)
+    && !commits("echo bash s.sh commit"),
     "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",

@@ -217,13 +217,17 @@ function leadsIn(w, next) {
   }
   return leads;
 }
+// (a shell among the arguments of a command that only touches data, named bare as the command of a part no
+// redirection's cut starts, and that no runner may run, is no shell run: `grep bash a b`)
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
   const ahead = [];
   for (let k = words.length - 1, seen = false; k >= 0; k--) ahead[k] = seen = !isGit(words[k]) && (seen || CHDIR.test(words[k]));
-  for (let i = 0; i < words.length; i++) {
-    const name = words[i].slice(words[i].lastIndexOf("/") + 1);
-    const said = movesAt(words, i, name) ?? runsAt(words, i, name, ahead) ?? execAt(words, i, name);
+  for (let i = 0, started = false, data = false; i < words.length; i++) {
+    const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && !ASSIGNS.test(words[i]);
+    if (startsAt(words, i)) started = data = false;
+    else if (command) [started, data] = [true, !words.before && DATA.has(words[i])];
+    const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead)) ?? execAt(words, i, name);
     if (said) return said;
   }
   return words.filled;
