@@ -46,7 +46,8 @@
 # (#320), a project's only where its owner makes it so. Where every review is a posted comment (none starts by itself,
 # as through a plug-in), the repository's owner's counts with nothing to set, and the status proves that a review was
 # posted for the head, not who made it: builder and reviewer may post under one login (#187). Dependabot's own pull
-# request, every commit of it Dependabot's and signed by GitHub, passes it where no review of Codex's has begun on it
+# request, every commit of it Dependabot's and signed by GitHub or the host's update of the branch from the default
+# branch alone (#1858, point 1), passes it where no review of Codex's has begun on it
 # (floor rule 17) and the code-review status waits on nothing (#1339), and one that needs no security review and gets
 # none by itself (floor rule 8: it touches no way in) says so in a comment that opens "Security review:", naming the
 # head.
@@ -319,10 +320,18 @@ jobs:
           # GH_TOKEN taken from its environment too); where it
           # cannot, none is, and a review of the head is asked (a default branch whose core is older has no such
           # script, and its scripts read the parents alone, as before)
-          merges=()
+          # Of Dependabot's own pull request it proves too that each merge's second parent is the default branch's, fetched
+          # into that clone (#1858, point 1: the host's update of the branch brings in that branch and nothing else); where
+          # that branch cannot be fetched, none is proved
+          merges=() onto=() unfetched=
           if [ -f "$ROOT/scripts/clean-merges.mjs" ]; then echo '[]' > "$d/merges.json"; merges=("$d/merges.json"); fi
+          if [ -n "$merge" ] && [ -n "$cloned" ] && [ "$(jq -r '.user.login' "$d/pull.json")" = 'dependabot[bot]' ]; then
+            if env "${auth[@]}" timeout "$(proof_time 60)" git -C "$d/pr" fetch -q --no-tags origin "+refs/heads/$DEFAULT:refs/heads/default" \
+              && base=$(git -C "$d/pr" rev-parse --verify -q 'refs/heads/default^{commit}') && [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+            then onto=("$base"); else unfetched=1; fi
+          fi
           if [ -n "$merge" ]; then
-            if [ -n "$cloned" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" "${printed[@]}" node "$here/scripts/clean-merges.mjs" "$d/pull.json" "$d/commits.json" > "$d/proved.json") \
+            if [ -n "$cloned" ] && [ -z "$unfetched" ] && (cd "$d/pr" && env -u GH_TOKEN timeout "$(proof_time 60)" "${printed[@]}" node "$here/scripts/clean-merges.mjs" "$d/pull.json" "$d/commits.json" "${onto[@]}" > "$d/proved.json") \
               && jq -e 'type == "array"' "$d/proved.json" > /dev/null
             then mv "$d/proved.json" "$d/merges.json"; echo "Merges from main that are the ones git makes: $(jq -r 'length' "$d/merges.json")."
             else echo "The merges from main could not be proved the ones git makes: a review of the head is asked."; fi

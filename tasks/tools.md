@@ -86,8 +86,8 @@ host's (`core/scripts/lease.mjs` writes and reads it). Nothing changes it.
   merge, an order given): the lanes and their pull requests, what each waits on, the orders for now in force (a pace,
   an order of work, a hold), one given only by message among them, and what comes next.
 - A new orchestrator, of any tool or account, is started only where the script, read alone, says one may be: no
-  lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser) runs it first,
-  and the new one takes up from the hand-off alone.
+  lease is fresh, or its holder handed over by a note there. Whoever starts one (the owner, the adviser, its
+  predecessor: `tasks/ways.md`) runs it first, and the new one takes up from the hand-off alone.
 - A cold orchestrator is not woken: where the script says the holder's last wake is over an hour old and it had no
   builder running, so that its cache has lapsed, whoever resumes the work writes the hand-over note (`--hand-over any`,
   or the fresh session's name where it is known), which stops the old one whatever it names, and starts a fresh one

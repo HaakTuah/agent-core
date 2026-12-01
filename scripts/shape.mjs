@@ -81,6 +81,7 @@ import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt,
 import path from "node:path";
 import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
+import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
@@ -262,10 +263,17 @@ function manifestRefused(named) {
   if (unread) throw new Refused(unread);
 }
 
+// A repository that tracks both the core's own script and a manifest with a "Core:" line is said, and the check goes on (core-both.mjs, #1843).
+function noteBoth() {
+  const both = bothSignals();
+  if (both) console.log(`note ${both}`);
+}
+
 function main(argv) {
   const self = path.relative(process.cwd(), fileURLToPath(import.meta.url)).replace(/\\/gu, "/"); // (as a mend names it)
   const named = argv[0] && !argv[0].startsWith("--") ? argv[0] : null, rest = named ? argv.slice(1) : argv;
   manifestRefused(named);
+  noteBoth();
   const base = baseOf();
   pathKept(named, base);
   if (isOff(named, rest, base)) return 0;
