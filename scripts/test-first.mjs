@@ -35,6 +35,8 @@ import { takeAway } from "./mutate.mjs";
 import { gitIn, plain, testFiles } from "./weakened.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // The seconds one test file may run on the base, and all of them together: past either it is stopped, or not run, and
 // nothing is told of it. (BUDGET keeps the step of the core's own job that runs them within its job's time limit.)
