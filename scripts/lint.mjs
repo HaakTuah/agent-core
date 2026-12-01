@@ -113,11 +113,11 @@ function configOf(root, file) {
 }
 
 /** The files under the config's paths that oxlint reads by their endings, from the project's root, and the comments in
- *  them that turn a rule off, as { files: [path], hits: [{ file, line }] }: each path with "/" between its parts;
+ *  them that turn a rule off (another checker's endings and comments where `code` and `directive` name them: types.mjs), as { files: [path], hits: [{ file, line }] }: each path with "/" between its parts;
  *  links followed, each folder once, by the first path that reaches it. Failed where such a file is not read, or a
  *  name under the paths cannot be (a broken link, a name that is not UTF-8) (own-read.mjs: a link out
  *  of the project, past the bound), since a comment there could hide a finding unseen. */
-export function directives(root, c) {
+export function directives(root, c, { code = CODE, directive = DIRECTIVE } = {}) {
   const files = [], hits = [], seenDirs = new Set();
   // (`shown`, a name as escaped or bytes write it, so that it plants no line; through asShown, so that it plants no mend)
   const unreadable = (shown, why) => fail(ownMend`${asShown(shown)} under ${c.paths.join(", ")} cannot be read (${why}), so whether it holds a finding cannot be told. Mend: give it a name in UTF-8, and make any link there lead to a file or folder of the project, in a pull request of its own`);
@@ -140,11 +140,11 @@ export function directives(root, c) {
         return name;
       });
       for (const name of names.sort()) walk(path.posix.join(rel, name));
-    } else if (stat.isFile() && CODE.test(rel)) {
+    } else if (stat.isFile() && code.test(rel)) {
       files.push(rel);
       let text;
       try { text = readOwn(at, { root }); } catch (e) { if (e.code === "ENOENT") return; fail(e.message); }
-      text.split("\n").forEach((line, i) => { if (DIRECTIVE.test(line)) hits.push({ file: rel, line: i + 1 }); });
+      text.split("\n").forEach((line, i) => { if (directive.test(line)) hits.push({ file: rel, line: i + 1 }); });
     }
   };
   for (const p of c.paths) walk(p.replace(/\\/gu, "/"), true);

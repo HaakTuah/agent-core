@@ -88,7 +88,7 @@ try {
     const shut = at("shut", ".github", "workflows");
     fs.mkdirSync(shut, { recursive: true }); fs.chmodSync(shut, 0);
     try { ok(workflowsIn(shut).unlisted === true, "a folder that is there but cannot be listed is not read"); } finally { fs.chmodSync(shut, 0o755); }
-  } else console.log("skip a folder that cannot be listed: run as root or on Windows, where a folder's rights do not stop its listing");
+  } else console.log("not run: a folder that cannot be listed: run as root or on Windows, where a folder's rights do not stop its listing");
   ok(workflowsIn(flows({})).unlisted === undefined && !workflowsIn(at(".github", "workflows")).unlisted, "an empty folder, and one missing in a checkout's root, are read, holding no workflow");
   r = read({ repo: "o/n", dir: flows({ "ci.yml": ci }), manifest: rel, gh: host(null) });
   ok(r.billed && r.cadence === "nightly" && /was not read, so taken as billed/.test(r.said[1]), "a host that does not say whether the repository is private: taken as billed, and said so", r.said[1]);

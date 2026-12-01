@@ -67,7 +67,7 @@ const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${
 const body = description("## What the owner can try\nNone.\n");
 // (its stand-ins for gh are shell scripts, which Windows does not run by their name: the runner's own gh answers there,
 // and cannot read the invented repository)
-if (process.platform === "win32") console.log("skip where gh answers or cannot: its stand-ins for gh are shell scripts");
+if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
 else {
   let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
   ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);

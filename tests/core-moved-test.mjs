@@ -70,7 +70,7 @@ function program(pin, newest, issues, args = [], follows = undefined, core = "",
 }
 // (its stand-ins for git and gh are shell scripts, which Windows does not run by their name; the workflow that runs
 // the program, core-moved.yml, runs on Linux)
-if (process.platform === "win32") console.log("skip the program whole: its stand-ins for git and gh are shell scripts");
+if (process.platform === "win32") console.log("not run: the program whole: its stand-ins for git and gh are shell scripts");
 else {
   let r;
   for (const repository of ["../..", "someone/..", "someone"]) {

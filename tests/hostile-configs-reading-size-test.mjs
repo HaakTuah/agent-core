@@ -71,7 +71,7 @@ if (pipe(path.join(outside, "pipe"))) {
   gitP("rm", "-q", "--cached", "inner.md"); fs.rmSync(path.join(p, "inner.md"));
   gitP("rm", "-q", "--cached", "zero.md", "out.md", "folder.md/x");
   fs.rmSync(path.join(p, "zero.md")); fs.rmSync(path.join(p, "out.md")); fs.rmSync(path.join(p, "folder.md"), { recursive: true });
-} else console.log("skip reading-size.mjs: a file read that is a link to a pipe: no pipe can be made here (Windows)");
+} else console.log("not run: reading-size.mjs: a file read that is a link to a pipe: no pipe can be made here (Windows)");
 r = sizes(marks({ read: Object.fromEntries(Array.from({ length: BIG }, (_, i) => [`f${i}.md`, 5])) }));
 ok(fails(r) && r.ms < 5000, `reading-size.mjs: refuses with its mend ${BIG} files read that are not there, in ${r.ms} ms`);
 fs.rmSync(path.join(outside, "pipe"), { force: true });

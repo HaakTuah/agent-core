@@ -32,7 +32,7 @@ const engineHere = fs.existsSync(path.join(dir, `semgrep-core${process.platform 
 if (process.env.CORE_OFFLINE && (installed.status !== 0 || !engineHere)) {
   ok(false, "with the network cut off, the engine installs from the wheels the run's set-up fetched, and its cases run", `${installed.stderr || installed.stdout}\nMend: run \`bash scripts/test-downloads.sh wheels\` where the network is up and name the folder it prints in CORE_WHEELS (the tests workflow's step "The code scan's engine, its wheels fetched at their pins for its test" does)`);
 } else if (installed.status !== 0 || !engineHere) {
-  console.log(`skip the engine's own cases: ${(installed.stderr || installed.stdout).trim().split("\n").pop()}`);
+  console.log(`not run: the engine's own cases: ${(installed.stderr || installed.stdout).trim().split("\n").pop()}`);
   ok(installed.status !== 0 && /Mend: /u.test(installed.stderr), "where the engine cannot be installed, the install says why, and its mend", installed.stderr);
 } else {
   ok(/installed from \.packages\/requirements\.txt into \.packages\/pypi\//u.test(installed.stdout), `the engine is installed and runs here, on ${process.platform}-${process.arch}`, installed.stdout);

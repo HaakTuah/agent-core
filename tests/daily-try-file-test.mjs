@@ -105,7 +105,7 @@ case "$2" in
 esac
 `, { mode: 0o755 });
   // (the stand-in for gh is a shell script, which Windows cannot run)
-  if (process.platform === "win32") console.log("skip --file's reading through the gh on the path: its stand-in for gh is a shell script");
+  if (process.platform === "win32") console.log("not run: --file's reading through the gh on the path: its stand-in for gh is a shell script");
   else {
     const was = { PATH: process.env.PATH, GH_KIND: process.env.GH_KIND };
     process.env.PATH = `${bin}${path.delimiter}${was.PATH}`;
