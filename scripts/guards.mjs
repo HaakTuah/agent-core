@@ -13,7 +13,7 @@
 //   import { inProject, leadsOut, logged } from "./guards.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { MARK, markOf, own } from "./own-mend.mjs";
+import { MARK, markOf, own, shownThrough } from "./own-mend.mjs";
 
 /** Whether `p`, a path a project's file names, stays inside the project: a non-empty string with no control character,
  *  not rooted (no leading "/" or "\", no drive), and no ".." part that leads above where it starts. "./x" and "a/../b"
@@ -255,6 +255,8 @@ export const quotedAlone = value => JSON.stringify(value, (key, part) => {
  *  control character of ASCII or line separator shown as "?", every other control or format character as an escape, and
  *  a command's marks broken (asText). */
 export const logged = text => asText(noSignIn(text).replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A"));
+// (each a form a caller shows a tagged text in, so its line keeps its own mend: own-mend.mjs, shownThrough)
+shownThrough(oneLine, visible, asText, logged);
 /** A value printed to the log on its own (a failure's message, a name), its sign-in cut whole (noSignInWhole), then as
  *  logged. A sign-in may hold a mend's marker (". Mend: "), as a password may, and the URL standard reads one from an
  *  address to a later "@" all the same where the words between are a message's mend ("https://example.invalid. Mend:

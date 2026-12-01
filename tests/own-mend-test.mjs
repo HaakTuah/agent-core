@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fields, marked, own, ownMendOf, ownParts } from "../scripts/own-mend.mjs";
+import { asText, logged } from "../scripts/guards.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -60,6 +61,14 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const recordedMend = own`FAIL: e is not listed. Mend: list it in the config of the copies`;
   ok(ownMendOf(`FAIL: ${`f. ${word}list it in the config of the copies`}`) === null && ownMendOf(`  ${recordedMend}`) === "list it in the config of the copies",
     "a failure line's fields read whole: a line gives a field only where it ends with the whole last line of a text the tag wrote, a prefix before it");
+  // (a text a check opens with an opener, or shows through asText or logged, keeps its field: its line in that form)
+  const mark = randomBytes(16).toString("hex"), opened = own`${`${mark}::warning::`}the suite g took 3 s. Mend: make it faster`;
+  const openedBare = own`${"::warning::"}the suite h took 3 s. Mend: make it faster still`;
+  ok(fields(marked(opened, mark), mark).mends[0] === "make it faster" && fields(marked(openedBare, mark), mark).mends[0] === "make it faster still",
+    "a failure line's fields read whole: a text that opens with an opener, marked or bare, keeps its field under the printer", marked(opened, mark));
+  const shaped = own`FAIL ${"i\tj::k%"}:1: "l" is wrong. Mend: say ${"m::n"} instead`;
+  ok(ownMendOf(asText(shaped)) === `say "m::n" instead` && ownMendOf(logged(shaped)) === `say "m::n" instead` && ownMendOf(`FAIL o. ${word}say m::n instead`) === null,
+    "a failure line's fields read whole: a text shown through asText or logged keeps its field, and only its own line in that form gives it", JSON.stringify([asText(shaped), logged(shaped)]));
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }
