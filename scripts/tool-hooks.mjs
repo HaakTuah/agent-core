@@ -218,10 +218,20 @@ function leadsIn(w, next) {
   return leads;
 }
 // (a shell among the arguments of a command that only touches data, named bare as the command of a part no
-// redirection's cut starts, and that no runner may run, is no shell run: `grep bash a b`; save where the command
-// writes its words out, which a shell may then run as a script (`echo bash s.sh commit | sh`), or runs a program an
-// option names (`sort --compress-program bash`))
-const WRITES = new Set(["echo", "printf", "ls", "basename", "dirname", "realpath", "sort"]);
+// redirection's cut starts, and that no runner may run, is no shell run: `grep bash a b`; only for a command known to
+// write none of its words out as a line a shell may then run (not `echo bash s.sh commit | sh`, stat's `%n`, du's names
+// cut from their sizes, nor sort's `--compress-program bash`), and grep only where no option, by any start of its
+// name, lists its files' names (`grep -l x bash s.sh commit | paste -sd' ' | sh`))
+const QUIET = new Set(["cat", "head", "tail", "uniq", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "chmod", "ln", "test", "[", "true", "false"]);
+const LISTS = ["files-with-matches", "files-without-match", "count", "null", "label", "with-filename"];
+function quietAt(words, i) {
+  if (QUIET.has(words[i])) return true;
+  for (let j = i + 1; words[i] === "grep" && j < words.length && !startsAt(words, j); j++) {
+    const w = words[j], long = /^--./u.test(w) && w.slice(2).split("=")[0];
+    if (/^-[^-]*[lLcHZ]/u.test(w) || long !== false && LISTS.some(n => n.startsWith(long))) return false;
+  }
+  return words[i] === "grep";
+}
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
   const ahead = [];
@@ -229,7 +239,7 @@ function unsureOf(words) {
   for (let i = 0, started = false, data = false; i < words.length; i++) {
     const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && !ASSIGNS.test(words[i]);
     if (startsAt(words, i)) started = data = false;
-    else if (command) [started, data] = [true, !words.before && DATA.has(words[i]) && !WRITES.has(words[i])];
+    else if (command) [started, data] = [true, !words.before && quietAt(words, i)];
     const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead)) ?? execAt(words, i, name);
     if (said) return said;
   }
