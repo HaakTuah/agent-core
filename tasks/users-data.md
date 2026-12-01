@@ -57,5 +57,5 @@ touches none of these has nothing here to act on.
   Reason: a person is owed knowing that a model may answer them, and a notice that shouts distracts from the product.
   Held by the critique of `tasks/screens.md` where a project takes it; elsewhere, by nothing yet.
 
-A leak or loss of users' data is told to the owner at once, without the data itself: floor rule 1. None of this is a
-legal conclusion, and none of it has a session refuse a design of the owner's.
+What a leak or loss of users' data asks: floor rule 1. None of this is a legal conclusion, and none of it has a
+session refuse a design of the owner's.
