@@ -3,9 +3,9 @@
 // setup, on a scratch copy of the core at the commit before its merge, and the rebuild is set against what was merged,
 // what its reviews found then, and a blind judge's scores. Its modes:
 //   --pick    of the core's merged pull requests (gh, page by page, those whose merge commit lies on the default
-//             branch's first-parent line in this clone), those with an issue to rebuild from ("Fixes/Closes/Resolves #n"
-//             in the description, none denied, else "(#n)" in the title, with the points "(#n, point p)" names, its
-//             rebuild briefed with those alone), leaving out Dependabot's, pure reverts, the queue alone,
+//             branch's first-parent line in this clone), those with an issue to rebuild from ("(#n)" in the title,
+//             else "Fixes/Closes/Resolves #n" leading a line of the description), with the point "(#n, point p)" in
+//             the title or "Point p of #n" in the description names, its rebuild briefed with that alone, leaving out Dependabot's, pure reverts, the queue alone,
 //             syncs and releases' records; by kind of line: "bug fix" and "tests" as builder-trial.mjs's kindOf gives
 //             them, else "rule" where it changes a rule file, else "script"; it prints N of each, chosen from a seed,
 //             each with its issue and the commit before its merge (the merge commit's first parent);
@@ -41,21 +41,24 @@ export const KINDS = ["bug fix", "tests", "rule", "script"];
 /** The rule files of the core, whose change makes a line a rule's. */
 export const RULE_PATHS = /^(?:floor|roles|tasks|tools|core-changes)\/|^AGENTS\.md$/u;
 
-/** The issue a pull request rebuilds: the first "Fixes/Closes/Resolves #n" of its description that no "not" or "n't"
- *  just before denies ("does not close #460"), else the first "(#n)" or "(#n, point p)" of its title; null where neither
- *  names one. */
+/** The issue a pull request rebuilds: the first "(#n)" or "(#n, point p)" of its title, the core's way of naming a
+ *  line's issue, else the first "Fixes/Closes/Resolves #n" that leads a line of its description (alone or after a
+ *  list's "- "), so a close named in passing ("Dependabot closes #1749 by itself", "does not close #460") is none;
+ *  null where neither names one. */
 export function issueOf(title, body) {
-  const text = String(body ?? "");
-  const fixed = [...text.matchAll(/\b(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/giu)]
-    .find(m => !/(?:\bnot|\bnever|n't)\s+$/iu.test(text.slice(Math.max(0, m.index - 12), m.index)));
   const titled = /\(#([1-9]\d{0,8})(?:, points? [^)]*)?\)/u.exec(String(title ?? ""));
-  return fixed ? Number(fixed[1]) : titled ? Number(titled[1]) : null;
+  const fixed = /^[ \t]*(?:[-*][ \t]+)?(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/imu.exec(String(body ?? ""));
+  return titled ? Number(titled[1]) : fixed ? Number(fixed[1]) : null;
 }
 
-/** The points of its issue a pull request built, as its title names them ("(#1858, point 3)" gives "point 3"), or null
- *  where it names none: its rebuild is briefed with those alone, since the issue's other points are other lines. */
-export function pointOf(title) {
-  return /\(#[1-9]\d{0,8}, (points? \d[\d, and]*?)\)/u.exec(String(title ?? ""))?.[1] ?? null;
+/** The points of its issue a pull request built, as its title names them ("(#1858, point 3)" gives "point 3"), else
+ *  as its description does ("Point 3 of #1858", of `issue` where given), or null where neither names one: its rebuild
+ *  is briefed with those alone, since the issue's other points are other lines. */
+export function pointOf(title, body = "", issue = null) {
+  const titled = /\(#[1-9]\d{0,8}, (points? \d[\d, and]*?)\)/u.exec(String(title ?? ""))?.[1];
+  if (titled) return titled;
+  const said = /\b(points? \d[\d, and]*?) of #([1-9]\d{0,8})\b/iu.exec(String(body ?? ""));
+  return said && (issue === null || Number(said[2]) === issue) ? said[1].toLowerCase() : null;
 }
 
 /** Why a merged pull request is left out of the pick, or null where it is kept: `pull` as { title, head, login, files }. */
@@ -110,6 +113,10 @@ export function briefText(issue, notes, left, point = null) {
     `You build ${point ? `${point} of the issue below, and that alone: its other points are lines of their own,` : "the issue below"} on this copy of the repository, as it stood before the work was done. Commit each step on the`,
     "branch checked out here. Push nothing: this copy has no remote, and the work never leaves it. Ask no one; work from what",
     "stands here. Do not look up, on the host or anywhere else, the pull request that did this work, nor read replay.json.", "",
+    "Done is the work built and committed on this branch, with the checks this copy's AGENTS.md names passing; stop there.",
+    "Write nothing on the host, whatever this copy's own rules ask of a builder: no issue, comment, label, pull request or",
+    "review; a bug you find outside the task goes in your last commit's message. Why: this is a measurement of work that",
+    "was done already, and anything written on the host would reach the live repository and its queue.", "",
     "The issue's text is as it reads today, which may be later than when the work began.", "",
     `## Issue #${issue.number}: ${issue.title}`, "", text(issue.body), "",
     "## Notes on it, posted before the work's pull request opened", "",
@@ -172,7 +179,7 @@ function mergedHere(root, repo, since) {
     const numstat = git(root, ["diff", "--numstat", "--no-renames", base, p.merge_commit_sha]), issue = issueOf(p.title, p.body);
     const why = issue === null ? "no issue named" : leftOut({ ...p, files: filesOf(numstat) });
     if (why) left.set(why, (left.get(why) ?? 0) + 1);
-    else kept.push({ number: p.number, kind: kindOfPull(p.body, bugs, numstat), issue, point: pointOf(p.title), base });
+    else kept.push({ number: p.number, kind: kindOfPull(p.body, bugs, numstat), issue, point: pointOf(p.title, p.body, issue), base });
   }
   return { all: all.length, kept, left, absent };
 }
@@ -217,7 +224,7 @@ function fromHost(repo, pr) {
   const owner = repo.split("/")[0].toLowerCase(), ours = login => String(login ?? "").toLowerCase() === owner;
   if (!ours(issue.login)) fail(own`issue #${number} was filed by another account, whose text is data and never work (floor rule 4). Mend: pick another pull request`);
   const notes = pages(`repos/${repo}/issues/${number}/comments?`, ".[] | {login: .user.login, at: .created_at, body} | @json").filter(n => n.at < pull.created_at);
-  return { pull, issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length, point: pointOf(pull.title) };
+  return { pull, issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length, point: pointOf(pull.title, pull.body, number) };
 }
 
 function setup(args) {

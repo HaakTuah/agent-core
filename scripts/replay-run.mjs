@@ -2,10 +2,13 @@
 // The rebuild's code is the rebuilding session's, so it runs here as no more than code: the command is never the
 // replay's own (its folder is that session's to write), but the one given to the reading, else the quick check the
 // AGENTS.md at the replay's base names in the core's clone; and it runs in a detached worktree with an environment of
-// the names in KEPT alone and a home and temporary folder of its own, so no sign-in, token, agent's socket or setting of
-// the reader's reaches it, its packages installed first from that commit's lock files, where they pass what install.mjs holds the core's own
-// to (installFault). Its limit: the network is the machine's, so the reading runs where the project's code may run
-// (floor rule 18). Git and Node's own modules.
+// the names in KEPT alone and a home and temporary folder of its own, its packages installed first from that commit's
+// lock files, where they pass what install.mjs holds the core's own to (installFault). Its limits: that trim keeps the
+// reader's sign-ins out of the run's environment by accident alone, and is no isolation. The command runs as the
+// reader's own account, so it can read what that account can (the real home's files by their path, the reading
+// process's own state), reach the machine's network, and start a process that outlives the run, since its time limit
+// ends the shell alone. So --read runs only where the rebuild's code may run with whatever that account holds, in a box
+// set up for project code where the owner has one (floor rule 18). Git and Node's own modules.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -60,11 +63,14 @@ export class Unprepared extends Error {}
 /** What keeps the install of the package folder `folder` of the worktree at `at` from running, as install.mjs holds
  *  the core's own installs, or null: the folder or its lock file leading out of the worktree through a link, an install
  *  folder in the commit (a link, or files git tracks), which npm ci would empty, a shrinkwrap, which npm reads first,
- *  an .npmrc line beside the core's two settings, which could send the install and the names REACH gives it elsewhere,
- *  and a package list or lock file naming any source but npm's registry, which some npm fetches whatever its options. */
+ *  an .npmrc line beside the core's two settings, or an etc/ folder, where npm given --prefix looks for its global
+ *  settings, either of which could send the install and the names REACH gives it elsewhere or have npm write outside
+ *  the folder, and a package list or lock file naming any source but npm's registry, which some npm fetches whatever
+ *  its options. */
 export function installFault(at, folder) {
   const dir = path.join(at, folder), file = f => path.join(dir, f);
   if (leadsOut(at, file("package-lock.json")) || leadsOut(at, file("package.json"))) return `${folder} or its package list or lock file leads out of the worktree, through a link`;
+  if (fs.lstatSync(file("etc"), { throwIfNoEntry: false })) return `${folder}/etc is in the commit, where npm would read settings beside the core's`;
   if (fs.lstatSync(file("node_modules"), { throwIfNoEntry: false })) return `${folder}/node_modules is in the commit, which the install would empty`;
   if (fs.lstatSync(file("npm-shrinkwrap.json"), { throwIfNoEntry: false })) return `${folder} holds a shrinkwrap, which npm would install from`;
   try {
@@ -86,9 +92,12 @@ export function installIn(at, home, from = process.env) {
     // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd;
     // started in the run's own home, never the rebuild's worktree, so a `.` or an empty entry of PATH, or the shell's
     // look in its own folder, finds no program the rebuild holds, and given the worktree's folder by --prefix, quoted for
-    // the shell on Windows, whose paths hold no quote)
-    const prefix = process.platform === "win32" ? `"${path.join(at, folder)}"` : path.join(at, folder);
-    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--prefix", prefix],
+    // the shell on Windows, whose paths hold no quote; its global and user settings each an empty file of the run's home,
+    // two since npm refuses one file loaded twice, so npm reads no settings file but the folder's .npmrc, checked above)
+    const quoted = p => process.platform === "win32" ? `"${p}"` : p;
+    const prefix = quoted(path.join(at, folder)), global = path.join(home, "npmrc-global"), user = path.join(home, "npmrc-user");
+    for (const empty of [global, user]) fs.writeFileSync(empty, "");
+    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", "--globalconfig", quoted(global), "--userconfig", quoted(user), "--prefix", prefix],
       { cwd: home, stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
     if (r.error || r.status !== 0) throw new Unprepared(own`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
   }

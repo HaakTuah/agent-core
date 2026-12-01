@@ -72,6 +72,7 @@ const ELSEWHERE = {
   "daily-try.mjs": "its clones, logs and counts, in a folder of the runner's outside every repository",
   "replay.mjs": "a replay's copy, brief and record, in a folder outside every repository, read by replay-read.mjs alone",
   "replay-read.mjs": "the blind packets and their key, in the replays' folder outside every repository, read by itself alone",
+  "replay-run.mjs": "two empty settings files for npm, in a run's own home in the temporary folder, removed after the run",
 };
 // (and every staged case, which writes its scratch project: scripts/staged/)
 const STAGED = "staged/";

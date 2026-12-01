@@ -24,12 +24,13 @@ const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // --- the pick ---
-ok(issueOf("A title (#12)", "Some text.\nFixes #34") === 34 && issueOf("A title (#12)", "no line") === 12 && issueOf("No number", "Closes #5, resolves #6") === 5 && issueOf("Plain", "") === null,
-  "the issue is the description's Fixes/Closes/Resolves first, else the title's (#n), else none");
-ok(issueOf("Point 2 (#460, point 2)", "It does not close #460: the other points are lines of their own.") === 460 && issueOf("Plain", "this PR does not close #1598, and won't fix #7; it fixes #9") === 9 && issueOf("Plain", "It doesn't resolve #4.") === null,
-  "a close denied just before it (\"does not close #460\", \"won't fix\", \"doesn't resolve\") names no issue: the title's (#n, point p), a later close, or none");
-ok(pointOf("A root fix (#1858, point 3)") === "point 3" && pointOf("Two at once (#1413, points 1 and 3)") === "points 1 and 3" && pointOf("A change (#12)") === null && pointOf("Notes (#12, as asked)") === null,
-  "the points a pull request built are its title's \"(#n, point p)\", else none");
+ok(issueOf("A title (#12)", "Some text.\nFixes #34") === 12 && issueOf("No number", "Some text.\nCloses #5, resolves #6") === 5 && issueOf("No number", "- Fixes #8") === 8 && issueOf("Plain", "") === null,
+  "the issue is the title's (#n) first, else a Fixes/Closes/Resolves that leads a line of the description, else none");
+ok(issueOf("Point 2 (#460, point 2)", "It does not close #460: the other points are lines of their own.") === 460 && issueOf("Take zizmor 1.33.1", "Dependabot closes #1749 by itself.") === null && issueOf("Plain", "It doesn't resolve #4.\nthis PR does not close #1598") === null,
+  "a close named in passing (\"Dependabot closes #1749\", \"does not close #1598\", \"doesn't resolve\") names no issue: the title's (#n, point p), or none");
+ok(pointOf("A root fix (#1858, point 3)") === "point 3" && pointOf("Two at once (#1413, points 1 and 3)") === "points 1 and 3" && pointOf("A change (#12)") === null && pointOf("Notes (#12, as asked)") === null
+  && pointOf("A change (#12)", "Builds it.\nPoint 2 of #12, the rest later.", 12) === "point 2" && pointOf("A change (#12)", "Point 2 of #99.", 12) === null,
+  "the points a pull request built are its title's \"(#n, point p)\", else its description's \"Point p of #n\" of its own issue, else none");
 const pull = (files, more = {}) => ({ title: "A change (#1)", head: "builder/1-x", login: "owner", files, ...more });
 ok(leftOut(pull(["x.mjs"], { head: "dependabot/npm/x" })) === "Dependabot's" && leftOut(pull(["x.mjs"], { login: "dependabot[bot]" })) === "Dependabot's",
   "Dependabot's pull requests are left out, by its branch or its account");
@@ -102,6 +103,8 @@ write(dest, "brief.md", brief);
 write(dest, "replay.json", JSON.stringify({ ...recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", made: "2026-01-02T00:00:00Z" }), checks: `node -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(path.join(tmp, "planted.txt"))}` }));
 ok(git(dest, "status", "--porcelain") === "" && brief.includes("## Issue #3: The issue") && brief.includes("as it reads today") && brief.includes("Push nothing") && brief.includes("### owner, 2026-01-01T00:00:00Z") && brief.includes("1 notes by other accounts left out"),
   "brief.md and replay.json stay out of the copy's commits; the brief names the issue, says its text is today's, pushes nothing and gives the owner's notes");
+ok(brief.includes("Done is the work built and committed on this branch") && brief.includes("stop there") && brief.includes("Write nothing on the host") && brief.includes("no issue, comment, label, pull request or") && brief.includes("Why: this is a measurement"),
+  "the brief says what done is, where the rebuild stops, that it writes nothing on the host, and why");
 const pointed = briefText({ number: 3, title: "The issue", body: "1. One.\n2. Two." }, [], 0, "point 2");
 ok(pointed.startsWith("# Replay: build issue #3, point 2 on this copy") && pointed.includes("You build point 2 of the issue below, and that alone") && !brief.includes("and that alone"),
   "a pull request that built a point of its issue is rebuilt from a brief that asks that point alone");
@@ -132,6 +135,18 @@ ok(same(read.unread, ["Y-8 (its replay.json does not read)", "Z-9 (its replay.js
   && quick(() => replaysIn(folder).filter(r => !r.record).length === 2),
   "a record of another shape is named not read, and none of it reaches git or a row", JSON.stringify(read.unread));
 ok(row.twice === 1 && !fs.existsSync(path.join(tmp, "planted.txt")), "work done twice: of the two heads before the last, the one whose check (the base's quick check, never a command the replay's record holds) failed and was then changed counts, the last's passing", JSON.stringify(row));
+// (records the rebuilding session changed, a record put in another setup's folder and one whose base is not its merge's
+// first parent, and a folder named with a terminal's escape: each made, read, then removed)
+const recorded = { pr: 7, base, merged, setup: "A", tool: "claude", model: "opus" };
+const escaped = process.platform === "win32" ? null : "A-7\u001b]0;title\u0007";
+write(folder, "B-7/replay.json", JSON.stringify(recordOf(recorded)));
+write(folder, "A-6/replay.json", JSON.stringify(recordOf({ ...recorded, pr: 6, base: merged })));
+if (escaped) write(folder, `${escaped}/replay.json`, "{");
+const changed = readFolder(folder, source, null, () => [{ conclusion: "success" }]);
+ok(changed.unread.includes("B-7 (its replay.json names another setup or pull request than its folder)") && changed.unread.includes("A-6 (its base is not the first parent of its merge in the core's clone)")
+  && !changed.rows.some(r => r.pr === 6 || r.setup === "B") && !changed.unread.join("").includes("\u001b") && (!escaped || changed.unread.some(u => u.includes("\\u001b]0;title\\u0007"))),
+  "a record that names another setup or pull request than its folder, or a base not its merge's first parent, is not read, and a folder's name is printed with its control characters written out", JSON.stringify(changed.unread));
+for (const made of ["B-7", "A-6", ...(escaped ? [escaped] : [])]) fs.rmSync(path.join(folder, made), { recursive: true });
 ok(readFolder(folder, source, null, checkRun, "node -e 0").rows.find(r => r.setup === "A").twice === 0, "a command given to the reading runs in the quick check's place");
 const kept = { GH_TOKEN: process.env.GH_TOKEN, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK, GH_CONFIG_DIR: process.env.GH_CONFIG_DIR };
 Object.assign(process.env, { GH_TOKEN: ["fake", "token", "for", "the", "test"].join("-"), SSH_AUTH_SOCK: path.join(tmp, "agent"), GH_CONFIG_DIR: path.join(tmp, "gh") });
@@ -182,10 +197,11 @@ const refusals = {
   "an install folder in the commit": runOf("node_modules", () => write(lockRepo, ".packages/node_modules/x/index.js", "")),
   "a shrinkwrap": runOf("shrinkwrap", () => write(lockRepo, ".packages/npm-shrinkwrap.json", LOCK)),
   "an .npmrc line beside the core's two settings": runOf("npmrc", () => write(lockRepo, ".packages/.npmrc", "ignore-scripts=true\nregistry=https://registry.example.invalid/\n")),
+  "the global settings npm given --prefix reads": runOf("etc npmrc", () => write(lockRepo, ".packages/etc/npmrc", "registry=https://registry.example.invalid/\n")),
   "a source not of npm's registry": runOf("git spec", () => write(lockRepo, ".packages/package.json", JSON.stringify({ name: "made-up", private: true, dependencies: { x: "git+https://example.invalid/x.git" } }))),
 };
 const unrefused = Object.entries(refusals).filter(([, e]) => !(e instanceof Unprepared)).map(([what]) => what);
-ok(!unrefused.length && fs.existsSync(valuable), "an install is refused, npm never started, where the rebuild's package folder leads out, holds an install folder, a shrinkwrap, an .npmrc line beside the core's two settings or a source not of npm's registry, and nothing outside is emptied", JSON.stringify(unrefused));
+ok(!unrefused.length && fs.existsSync(valuable), "an install is refused, npm never started, where the rebuild's package folder leads out, holds an install folder, a shrinkwrap, an .npmrc line beside the core's two settings, the etc/npmrc npm would read as its global settings or a source not of npm's registry, and nothing outside is emptied", JSON.stringify(unrefused));
 const coreSettings = runOf("the core's .npmrc", () => write(lockRepo, ".packages/.npmrc", "# the core's own\nignore-scripts=true\nmin-release-age=7\n"));
 ok(!(coreSettings instanceof Error) && coreSettings[0]?.conclusion === "success", "the core's own .npmrc and a lock of npm's registry alone are installed", String(coreSettings?.message ?? ""));
 ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,

@@ -30,6 +30,7 @@ import { leadsOut, parseBounded } from "./guards.mjs";
 import { keyFrom, recordFrom } from "./replay-record.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
 import { readOwn } from "./own-read.mjs";
+import { shown } from "./reading.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -230,13 +231,17 @@ export function mergedRow(pr, lines, host) {
  *  unread }. */
 export function readFolder(folder, source, host, runsOf = checkRun, check = null) {
   const rows = [], unread = [], mergedOf = new Map();
+  // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
+  // session's to choose, and a control character would reach the reader's terminal)
   for (const { dir, name, record } of replaysIn(folder)) {
-    if (!record) { unread.push(`${name} (its replay.json does not read)`); continue; }
+    if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
+    if (name !== `${record.setup}-${record.pr}`) { unread.push(shown(`${name} (its replay.json names another setup or pull request than its folder)`)); continue; }
     try {
+      if (git(source, ["rev-parse", "--verify", "--quiet", `${record.merged}^1`]).trim() !== record.base) throw new Error("its base is not the first parent of its merge in the core's clone");
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check);
       rows.push(row);
       if (!mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
-    } catch (e) { unread.push(`${name} (${String(e.message).split("\n")[0]})`); }
+    } catch (e) { unread.push(shown(`${name} (${String(e.message).split("\n")[0]})`)); }
   }
   for (const [pr, lines] of mergedOf) rows.push(mergedRow(pr, lines, host));
   return { rows: withBlind(rows, blindIn(folder)), unread };
@@ -284,7 +289,7 @@ export function readMode(folder, { blind, seed, source, host, check }, fail) {
   if (!replaysIn(folder).length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup and this --dir, or give the folder they stand in`);
   if (blind) {
     let prs;
-    try { prs = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${String(e.message).split("\n")[0]}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
+    try { prs = writeBlind(folder, seed ?? crypto.randomBytes(16).toString("hex"), source); } catch (e) { return fail(own`a blind packet could not be written (${shown(String(e.message).split("\n")[0])}). Mend: run it in the core's clone that holds the merges replayed, \`git fetch --unshallow\` if it is shallow`); }
     console.log([`Blind packets written, one a pull request, each diff under a letter (${LETTERS.join(", ")}), the key apart.`,
       ...prs.map(pr => `Hand the judge: ${path.join(folder, "blind", String(pr))}`),
       `Keep from the judge: ${path.join(folder, "blind-key")}. The judge writes its scores in verdict.md beside the diffs, a line "Score <letter>: S of 10." each.`].join("\n"));
