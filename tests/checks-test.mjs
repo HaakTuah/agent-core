@@ -130,7 +130,7 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   const stamped = time => run(folded, ["--description", "body.md"], { PR_CREATED: time }).out.match(/^ran pr-description.*PR_CREATED=([^,\s]*)/mu)?.[1];
   ok(stamped("2026-11-30T23:19:12.200Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12.999Z") === "2026-11-30T23:19:12Z",
     "a PR_CREATED that holds milliseconds is given to the description check as the host's form of the same moment, as one without them is", stamped("2026-11-30T23:19:12.200Z"));
-  ok(["notatime", "2001", "12", "2026-11-30T23:19:12", "Nov302026"].every(t => stamped(t) === t), "  and any other form, a time with no zone and a year alone among them, is passed unchanged, for the check to say it is out of form", stamped("2001"));
+  ok(["notatime", "2001", "12", "2026-11-30T23:19:12", "Nov302026", "2026-13-45T99:99:99.123Z", "2026-02-30T10:00:00.5Z"].every(t => stamped(t) === t), "  and any other form, a time with no zone and a year alone among them, is passed unchanged, for the check to say it is out of form", stamped("2001"));
   const separate = project({ ".github/workflows/copies.yml": `name: copies\non: pull_request\njobs:\n  copies:\n    uses: ${CORE}/.github/workflows/copies.yml@${"a".repeat(40)}\n    with:\n      config: own/copies.json\n      sizes: own/sizes.json\n`,
     ".github/workflows/signatures.yml": `name: signatures\non: pull_request\njobs:\n  signatures:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: web\n` });
   const s = run(separate, []);
