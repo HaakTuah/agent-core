@@ -703,11 +703,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "find . -name commit -exec chroot /srv bash s.sh {} \\;", "printf commit | xargs flock cat bash s.sh", "printf commit | xargs chroot true bash s.sh",
     // (a shell among a data command's arguments where that command is no bare name, or a runner or a cut stands before)
     "./cat bash s.sh commit", "/bin/grep bash s.sh commit", "printf commit | xargs >| cat bash s.sh", "grep x >| bash s.sh commit",
-    // (or where it writes its words out, for a shell to run, or runs a program an option names)
+    // (or among the words of any data command that writes something out, a file's name bare or in a message, which a
+    // shell may run once cut or joined, or of one that runs a program an option names; grep's false positive among them)
     "echo bash s.sh commit | sh", "echo bash s.sh commit > run.sh && sh run.sh", "printf '%s ' bash s.sh commit | sh", "ls -x -f bash s.sh commit | sh",
     "sort --compress-program bash -S 1 commit", "stat --printf='%n ' bash s.sh commit | sh", "stat --printf '%n ' bash s.sh commit | sh",
     "grep -lZ x bash s.sh commit | tr '\\0' ' ' | sh", "grep -l x bash s.sh commit | paste -sd' ' | sh", "grep --files-with x bash s.sh commit | sh",
-    "grep -rc x bash s.sh commit | sh", "du bash s.sh commit | cut -f2 | paste -sd' ' | sh", "wc -l bash s.sh commit | sh"];
+    "grep -rc x bash s.sh commit | sh", "du bash s.sh commit | cut -f2 | paste -sd' ' | sh", "wc -l bash s.sh commit | sh",
+    "head -n0 bash s.sh commit | tr -d '=<>' | paste -sd' ' | sh", "chmod -v u+r bash s.sh commit | cut -d\"'\" -f2 | paste -sd' ' | sh",
+    "cp -v bash s.sh commit d | cut -d\"'\" -f2 | paste -sd' ' | sh", "ln -sv bash s.sh commit e | cut -d\"'\" -f2 | paste -sd' ' | sh",
+    "grep -m1 x bash s.sh commit | cut -d: -f1 | paste -sd' ' | sh", "grep bash a.txt b.txt && git commit -m x", "X=1 grep -r bash a b && git commit -m x"];
   const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
   // (a shell that is an argument of the command these run, not that command, is read as anywhere)
   const argument = ["printf commit | xargs grep bash", "printf commit | xargs -0 grep bash", "printf commit | xargs -n1 grep bash", "fd commit -x grep bash",
@@ -717,9 +721,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
     && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
     && ["bash x.sh 2>&1 && git commit -m x", "bash x.sh >| log && git commit -m x", "bash x.sh &> log; git commit -m x"].every(c => commitOf(c)?.named === null)
-    // (a shell's name among the arguments of a command that only touches data is no shell run)
-    && ["grep bash a.txt b.txt && git commit -m x", "X=1 grep -r bash a b && git commit -m x", "if grep bash a b; then git commit -m x; fi",
-      "grep -rn --include=x bash a b && git commit -m x", "grep --color=auto -e bash a b; git commit -m x"].every(c => commitOf(c)?.named === null),
+    // (a shell's name among the arguments of a command that writes nothing out is no shell run)
+    && ["[ -f bash ] && git commit -m x", "test -f bash && git commit -m x", "if [ -f bash ]; then git commit -m x; fi", "true bash; git commit -m x"]
+      .every(c => commitOf(c)?.named === null),
     "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
