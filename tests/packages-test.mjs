@@ -253,11 +253,12 @@ try {
   fs.writeFileSync(path.join(pp, "package.json"), JSON.stringify(parserList, null, 2));
   fs.writeFileSync(path.join(pp, "package-lock.json"), JSON.stringify({ name: parserList.name, lockfileVersion: 3, requires: true, packages: { "": { name: parserList.name, license: parserList.license, dependencies: parserList.dependencies }, "node_modules/node-addon-api": staged } }, null, 2));
   // (the copy's installer, which a script that needs a package runs before it reads (#1093, point 1), stands in for one
-  // that cannot install while `fails` is there, as npm that cannot be started does, and runs the real one, beside it,
+  // that cannot install while `fails` is there, as npm that cannot be started does, its failure tagged as the real one's
+  // is (own-mend.mjs), and runs the real one, beside it,
   // where it is not; each run is written in `asked`, by the installs it was given)
   const fails = path.join(tmp, "install-fails"), asked = path.join(tmp, "asked"), askedOf = () => (fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
   fs.renameSync(path.join(copy, "scripts/install.mjs"), path.join(copy, "scripts/install-real.mjs"));
-  fs.writeFileSync(path.join(copy, "scripts/install.mjs"), `import { spawnSync } from "node:child_process";\nimport fs from "node:fs";\nimport { fileURLToPath } from "node:url";\nfs.appendFileSync(${JSON.stringify(asked)}, \`\${process.argv.slice(2).join(" ") || "all"}\\n\`);\nif (fs.existsSync(${JSON.stringify(fails)})) { console.error("FAIL: the core's packages were not installed: npm could not be started. Mend: install npm beside Node, then run this again"); process.exit(1); }\nprocess.exit(spawnSync(process.execPath, [fileURLToPath(new URL("./install-real.mjs", import.meta.url)), ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1);\n`);
+  fs.writeFileSync(path.join(copy, "scripts/install.mjs"), `import { spawnSync } from "node:child_process";\nimport fs from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { own } from "./own-mend.mjs";\nfs.appendFileSync(${JSON.stringify(asked)}, \`\${process.argv.slice(2).join(" ") || "all"}\\n\`);\nif (fs.existsSync(${JSON.stringify(fails)})) { console.error(own\`FAIL: the core's packages were not installed: npm could not be started. Mend: install npm beside Node, then run this again\`); process.exit(1); }\nprocess.exit(spawnSync(process.execPath, [fileURLToPath(new URL("./install-real.mjs", import.meta.url)), ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1);\n`);
   fs.writeFileSync(fails, "");
   // (each script that loads a package, by the call that loads it; a script that loads one and has no case here fails)
   const CALLS = { "yaml-keys.mjs": `twice("a: 1\\n")`, "comment-only-yaml.mjs": `readYaml("a: 1\\n")`, "parse-yaml.mjs": `parseYaml("a: 1\\n")`, "markdown.mjs": "markdownReader()", "runners.mjs": `workflowsIn(".github/workflows")`, "toml.mjs": `parseToml("a = 1\\n")`, "schemas.mjs": `shapeFaults("copies", {})`, "workflows.mjs": `draftHoles("on: pull_request\\njobs: {}\\n")` };
@@ -282,6 +283,17 @@ try {
     const r = call(f, callOf(f)), out = `${r.stdout}${r.stderr}`;
     ok(r.status === (THROWS.has(f) ? 1 : 0) && /(?:did not run[^\n]*|^FAIL): the package \S+ could not be installed in \S+: npm could not be started\. "Mend": /mu.test(out) && (THROWS.has(f) || /^::warning::/mu.test(r.stderr)) && !r.stdout.trim() && askedOf() === "all\n" && told(out),
       `${f}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing says it did not run and why, ${THROWS.has(f) ? "to its caller" : "as a warning that fails nothing"}, and does not take the project's own package of the name`, `${r.status} ${out}${askedOf()}`);
+  }
+  // (and under the printer, as a project's job runs a copy's script: the installer, whose words are captured, runs with no
+  // mark, so its line reaches the log quoted, unmarked, and the one field is this check's own mend; #1825)
+  {
+    fs.rmSync(asked, { force: true });
+    const f = "yaml-keys.mjs", mends = path.join(tmp, "mends.jsonl");
+    fs.rmSync(mends, { force: true });
+    const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, "--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${callOf(f)}));`], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
+    const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
+    ok(r.status === 0 && taken.length === 1 && /^do what the installer's words say, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
+      `${f} under the printer, with nothing installed beside the copy and its installer failing, gives one field, its own mend, and no mark reaches the log`, `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (the steps, with nothing installed beside the copy: the copy's installer run once, and where it installs nothing, one
   // line in place of every step said unread, with why and the mend, failing nothing; #1095, point 2)

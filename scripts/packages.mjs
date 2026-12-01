@@ -25,7 +25,7 @@ import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { unmarked as quotedMarkers } from "./guards.mjs";
+import { unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
 guardProcess();
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
@@ -241,10 +241,11 @@ const lockOf = install => (install === "pypi" ? ".packages/requirements.txt" : `
 // core, whose jobs name what they install; not in a worker thread (the parser's), whose caller asks first on the main
 // one; not where the job was told its install could not reach the registry, which a second try would only wait on.
 // `done` reads, after it, whether it installed. The installer's own words are kept out of the script's output, which a
-// job may write to a file of its own: one line on stderr says it ran.
+// job may write to a file of its own: one line on stderr says it ran. They are captured, never the printer's to read, so it
+// runs with no mark (#1825): its mend reaches the log as words this script quotes, and the field is this script's own.
 function selfInstall(install, done) {
   if (own || !isMainThread || Object.hasOwn(tried, install) || process.env.CORE_PACKAGES_UNREACHED === "1") return;
-  const r = fs.existsSync(INSTALLER) ? spawnSync(process.execPath, [INSTALLER, ...(install === FIRST ? [] : [install])], { cwd: root, encoding: "utf8", timeout: 900000 }) : null;
+  const r = fs.existsSync(INSTALLER) ? spawnSync(process.execPath, [INSTALLER, ...(install === FIRST ? [] : [install])], { cwd: root, encoding: "utf8", env: withoutMark(), timeout: 900000 }) : null;
   for (const cache of [records, current, needs]) delete cache[install];
   tried[install] = done() ? null : r ? lastWords(r) : ownMend`the copy holds no ${shownPath(INSTALLER)}. Mend: take the core's copy back as the core holds it (node ${shownPath(path.join(root, "scripts", "sync.mjs"))})`;
   if (tried[install] === null) console.error(`note the core's packages of ${lockOf(install)} were not installed beside its copy, so this check installed them first`);
