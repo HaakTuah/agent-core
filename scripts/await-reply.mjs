@@ -6,7 +6,7 @@ import { receiveMessageOnPort } from "node:worker_threads";
 /** Waits up to `ms` for the thread's answer on `port`, which it signals by setting `signal` to 1 after it posts the
  *  reply; gives { reply } (undefined where the signal stood and no reply could be read) or { timedOut: true }. The
  *  value is read again after each wake, since the wake may be an earlier call's `notify` that came late (the thread
- *  sets the value, then notifies, so a wait that found the value set returned before the notify did). */
+ *  sets the value, then notifies, so a wait that found the value set returned before the notify did; #1915, #1920). */
 export function awaitReply(port, signal, ms) {
   const until = performance.now() + ms;
   while (Atomics.load(signal, 0) === 0) {
