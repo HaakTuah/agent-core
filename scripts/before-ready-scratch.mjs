@@ -1,16 +1,16 @@
-// Shared by the tests of the checks a builder runs before ready (before-ready-run-test.mjs, before-ready-forms-test.mjs): the
+// Shared by the tests of the checks a builder runs before ready (tests/before-ready-run-test.mjs, tests/before-ready-forms-test.mjs): the
 // counted `ok`, the script's path, and a scratch folder with git and a stand-in for gh that reaches no real service.
 // Split from before-ready-test.mjs (#1935); nothing here is a case.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { scratchDir } from "./scratch-core.mjs";
 
 let failed = 0, count = 0;
 export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 export const done = what => { console.log(failed ? `\n${failed} of ${count} failed` : `ok   ${count} assertions on ${what}`); process.exit(failed ? 1 : 0); };
-export const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.url));
+export const script = fileURLToPath(new URL("./before-ready.mjs", import.meta.url));
 
 export const tmp = scratchDir("before-ready-");
 // no case reaches a real service (#1751): the run's own GitHub sign-in and repository are left out, gh is pointed at a host

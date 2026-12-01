@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ok, done, script, fake, asked, standIn, env, git, write, repo, description, run, trees } from "./before-ready-scratch.mjs";
+import { ok, done, script, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
 let r;
 // a project: its copy's checks.mjs, naming no part, so that the project's calls give the parts and their inputs (#1785)

@@ -8,7 +8,7 @@ import path from "node:path";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { mendOf, mended } from "../scripts/mend.mjs";
 import { projectOf } from "../scripts/scratch-core.mjs";
-import { ok, done, script, tmp, fake, asked, standIn, env, git, write, repo, description, run, trees } from "./before-ready-scratch.mjs";
+import { ok, done, script, tmp, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
 const core = repo("core");
 write(core, ".github/workflows/own-description.yml", `name: own-description
