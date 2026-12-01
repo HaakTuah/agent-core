@@ -16,7 +16,10 @@
 //   - stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
 //     named, and nothing told of it.
 // Where the copy holds nothing the project installed and a test could not import a package there, a note says so with
-// its mend: the selection ran before the project's install, so every test that imports a package is told nothing of.
+// its mend where the project's root holds nothing installed either (no node_modules there, nor beside a package.json the
+// head tracks): the selection ran before the project's install, so every test that imports a package is told nothing
+// of. Where what it installed stands beside no package.json the base tracks (a pull request that adds the first), it is
+// said as what the change brings.
 // It reports and never fails: a test written for what already stood (a check of a rule that stands, a part that had no
 // test) passes on the base by right, and its builder says so in the description. Where a feature's "Done when" names a
 // test written first as its proof, or the pull request closes a bug, bug-fails-first.mjs asks the same run to show one
@@ -72,6 +75,20 @@ export function shown(r, at, dir = "") {
   return { kind: "fails", line: `ok   ${f} fails on the base ${at} (${r.took.toFixed(1)} s): it is seen to fail before the change, and its run on the head is the selection's` };
 }
 
+// Whether the project's root `root` holds what it installed: node_modules there, or beside a package.json the head
+// tracks (`git` run in the root).
+const installed = (root, git) => fs.existsSync(path.join(root, "node_modules")) || (git("ls-tree", "-r", "-z", "--name-only", "HEAD") ?? "").split("\0")
+  .some(f => (f === "package.json" || f.endsWith("/package.json")) && fs.existsSync(path.join(root, path.dirname(f), "node_modules")));
+
+// What is said where `packages` test files could not import a package on the base `at` and nothing installed was
+// linked into its copy: a note with its mend where the project's root `root` holds nothing installed, the selection
+// having run before the install; else what it installed stands beside no package.json the base tracks.
+function unlinked(root, git, at, packages) {
+  return installed(root, git)
+    ? `ok   what the project installed stands beside no package.json its base ${at} tracks, so none of it was linked into the copy: the ${packages} test file(s) that could not import a package there import what the change brings, and are not counted against it`
+    : own`note nothing the project installed was linked into the copy of its base ${at}, so ${packages} test file(s) that import a package could not be imported there, whatever the change: the step that runs the selection stands before the project's install. Mend: move that step after the one that installs the project's packages (${RULE})`;
+}
+
 // The lines a run on the base `base` gives, from the project's root `root`.
 export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, env = process.env } = {}) {
   const git = gitIn(root), sha = git("rev-parse", "--verify", "--quiet", `${base}^{commit}`)?.trim();
@@ -99,7 +116,7 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
       lines.push(s.line);
     }
   } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
-  if (packages && !links.length) lines.push(own`note nothing the project installed was linked into the copy of its base ${at}, so ${packages} test file(s) that import a package could not be imported there, whatever the change: the step that runs the selection stands before the project's install. Mend: move that step after the one that installs the project's packages (${RULE})`);
+  if (packages && !links.length) lines.push(unlinked(root, git, at, packages));
   lines.push(`The tests this pull request adds or changes, run on its base ${at}: ${kinds.fails} fail there, ${kinds.passes} pass there (proving nothing of the change), ${kinds.unimported} cannot be imported there, ${kinds.stopped + unrun} told nothing of.`);
   return lines;
 }

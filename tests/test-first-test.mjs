@@ -3,7 +3,8 @@
 // import, what each run is said as, the environment a test runs with there, and runs on a merge commit in a scratch
 // repository, through select.mjs as a project's job of tests runs it: a new test that fails on the base is seen to fail
 // first, one that passes there is a note with its mend, one the base cannot import (a file or an export the change
-// brings) is said as such and not counted against it, and none of them fails the step; --first off runs none, and a
+// brings) is said as such and not counted against it, a package it cannot import blamed on the install only where
+// nothing is installed, and none of them fails the step; --first off runs none, and a
 // word it does not know is refused. Node's own modules and git.
 //
 //   node tests/test-first-test.mjs
@@ -115,6 +116,17 @@ ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out) 
 merged("ruby", () => put("test/sum_test.rb", "exit 0\n"));
 r = runIt();
 ok(r.status === 0 && /not run on the base: test\/sum_test\.rb, which node does not run by itself/u.test(r.out), "a test file node does not run by itself is named and not run", r.out);
+
+// (a pull request that adds the project's first package.json, what it installs standing at the root: nothing is linked
+// into the base's copy, since the base tracks no package.json, and the install is not what is blamed)
+merged("first-package", () => {
+  put("package.json", "{\"name\": \"x\", \"type\": \"module\"}\n");
+  put("test/pad2.test.mjs", "import pad from \"left-pad\";\nif (pad(\"1\", 2) !== \" 1\") process.exit(1);\n");
+});
+put("node_modules/left-pad/index.js", "module.exports = (s, n) => String(s).padStart(n);\n");
+r = runIt();
+fs.rmSync(path.join(tmp, "node_modules"), { recursive: true, force: true });
+ok(r.status === 0 && /test\/pad2\.test\.mjs cannot be imported on the base/u.test(r.out) && !/note nothing the project installed/u.test(r.out) && /stands beside no package\.json its base [0-9a-f]{12} tracks/u.test(r.out), "where the base tracks no package.json beside what the project installed, the package is said as what the change brings, and no note blames the install", r.out);
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
