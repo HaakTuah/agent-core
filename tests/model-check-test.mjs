@@ -1,11 +1,13 @@
 // Tests of the checks that ask a small model (tasks/reviews.md, "A check that asks a small model is measured before it
 // binds"; #1119), with no model and no network: the model's answers are handed in. Each check of scripts/model-checks/
-// has a test set of both kinds and no measure of an earlier check, model, question or test set; a check advises until a
+// has a test set of both kinds and no measure of an earlier check, model, question or test set, and is named among its
+// rule's holders exactly while its measure lets it fail; a check advises until a
 // measure of it as it stands reaches its mark, and fails nothing where it did not run (no key, its cap, an answer it
 // could not read); the model's answer is read as data (floor rule 5), its hostile cases refused; a run stops at its cap
 // (floor rule 14). Node's own modules only.
 //
 //   node tests/model-check-test.mjs
+import fs from "node:fs";
 import { mended } from "../scripts/mend.mjs";
 import { accuracy, addedOf, answerOf, API, ask, checkOf, checks, CHUNK, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, within } from "../scripts/model-check.mjs";
 
@@ -21,6 +23,16 @@ for (const { name, check, cases, measure } of all) {
   ok(cases.filter(c => c.breaks).length >= check.mark.least, `${name}: its test set holds at least its least count of breaking cases, ${check.mark.least}`);
   ok(!standing(check, cases, measure).stale, `${name}: no measure stands of an earlier check, model, question or test set`,
     `Mend: run node scripts/model-check.mjs --measure ${name} with a key, or delete scripts/model-checks/${name}.measure.json, so the check advises until it is measured again`);
+}
+
+// (a check is named among its rule's holders once its measure lets it fail, and not while it advises, since a holder
+// is what fails a pull request where the rule is broken: core-changes/holders.md; its accuracy stands on the evidence page)
+const holders = fs.readdirSync(new URL("../scripts/holders/", import.meta.url)).map(f => JSON.parse(fs.readFileSync(new URL(`../scripts/holders/${f}`, import.meta.url), "utf8")));
+for (const { name, check, cases, measure } of all) {
+  const entry = holders.find(h => h.rule === check.rule), named = [entry?.holder ?? []].flat().includes("check: scripts/model-check.mjs, in part");
+  const fails = standing(check, cases, measure).fails;
+  ok(Boolean(entry) && named === fails, `${name}: its rule's entry in scripts/holders/ names the runner as a check exactly while its measure lets it fail`,
+    `Mend: ${fails ? "add" : "take out"} "check: scripts/model-check.mjs, in part" under "holder" in the entry whose rule is "${check.rule}"`);
 }
 
 // ---- a check of its own, for the cases below ----

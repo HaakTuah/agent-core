@@ -247,5 +247,6 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
     it could not read. It does not mean a model judges what a script can read exactly, that a check that guesses
     blocks before its accuracy is shown, nor that a key is set or money spent the owner has not set aside. Reason: some
     rules, floor rule 11's among them, are read by a reviewer alone, and a guess no one measured would block work on
-    its errors. Held by `tests/model-check-test.mjs`, which fails a check whose test set lacks either kind or whose
-    measure is of an earlier check, model, question or test set.
+    its errors. Held by `tests/model-check-test.mjs`, which fails a check whose test set lacks either kind, whose
+    measure is of an earlier check, model, question or test set, or that its rule's entry in `core/scripts/holders/`
+    names while it advises or leaves out once it may fail.
