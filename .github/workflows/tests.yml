@@ -304,6 +304,9 @@ jobs:
       - name: What the core offers one agent tool it offers each, a cell for each tool
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/tools-offer.mjs
+      - name: Each tool's skill of a module the core reads on need stands here as the starter kit writes it
+        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        run: node scripts/printer.mjs node scripts/own-skills.mjs
       - name: Every module and role of the core says when it is read, in words the reading script matches
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/reading.mjs --check

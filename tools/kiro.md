@@ -16,6 +16,10 @@ With none of these, a new chat in its editor is handed the brief.
   .kiro/steering, in which `#[[file:<path from the root>]]` pulls a file in. Its entry file from the starter kit,
   `.kiro/steering/core.md`, holds a line of that kind for each file `AGENTS.md` names, this part and
   `tools/other-builders.md`.
+- **Skills:** `.kiro/skills`, read by its editor and its command line, which from 3.7.1 reads `.agents/skills` too,
+  `.kiro/skills` winning for one name (its page on skills, kiro.dev, read on 30 November 2026). The starter kit writes
+  a skill there for each module read on need (`tasks/tools.md`, "Each tool loads what a task needs"), and no steering
+  file of `inclusion: auto` for one, which would offer the module twice.
 - **Handed a task:** in its editor, the brief as a chat's first message; from its command line,
   `kiro-cli chat --no-interactive "<the brief>"`, which reads its key from `KIRO_API_KEY`, set by the owner on the
   machine it runs on and never in a session's or a cloud environment's variables (floor rule 1).

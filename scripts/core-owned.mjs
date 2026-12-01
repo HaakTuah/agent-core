@@ -24,7 +24,7 @@ export const whole = to => /^\.github\/workflows\/[^/]+\.yml$/u.test(to) || WHOL
 // which names the module after "core-", and by its last line, the mark below (read by its opening, since the kit
 // writes each core/ as the copy's path), each tool's form opening with its own front matter. One of the core's that the
 // kit no longer writes (a module gone or left out) is taken out.
-export const SKILLS = /^\.(?:claude|agents)\/skills\/core-[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/u;
+export const SKILLS = /^\.(?:claude|agents|kiro)\/skills\/core-[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/u;
 export const SKILL_MARK = "<!-- The core's file: core/scripts/converge.mjs writes it from the core's copy at each sync. -->";
 const endsMarked = text => /(?:^|\n)<!-- The core's file: [^\n]*-->$/u.test(lf(text).trimEnd());
 

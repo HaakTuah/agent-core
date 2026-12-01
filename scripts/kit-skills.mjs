@@ -3,19 +3,24 @@
 // role's start, a small file in each tool's own form, whose description is the module's opening ("Read when ...") and
 // whose body points to the module in the copy, the rule text staying the core's own (#1116, point 3). Each tool reads
 // the description ahead of the work and the module once a task matches it (tasks/tools.md, "Each tool loads what a
-// task needs"). It reads the core's files only where `rendered` is asked, and writes none.
+// task needs"). It reads the core's files only where `rendered` is asked and a project's only where `gone` is, and
+// writes none.
 import fs from "node:fs";
 import path from "node:path";
-import { SKILL_MARK } from "./core-owned.mjs";
+import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
-import { HERE, UNITS, leftOut, whenOf } from "./reading.mjs";
+import { HERE, UNITS, whenOf } from "./reading.mjs";
 
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
-// Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read. The
-// paths stand in core-owned.mjs (`SKILLS`) too, which takes each as the core's whole file.
+// Claude Code's skills; the shared skill format, which Codex, Copilot, Antigravity and Kiro's command line read; and
+// Kiro's own skills, which its editor and command line read and which win over a shared one of the same name, so Kiro
+// is offered each module once. Kiro's steering and Antigravity's rules carry only what is read at the start: a module
+// offered there and as a skill would be offered twice. The paths stand in core-owned.mjs (`SKILLS`) too, which takes
+// each as the core's whole file.
 export const FORMS = [
   { folder: ".claude/skills", to: name => `.claude/skills/${name}/SKILL.md` },
   { folder: ".agents/skills", to: name => `.agents/skills/${name}/SKILL.md` },
+  { folder: ".kiro/skills", to: name => `.kiro/skills/${name}/SKILL.md` },
 ];
 
 // The shared format's name: lowercase letters and digits in runs joined by one hyphen, at most 64 (agentskills.io);
@@ -64,13 +69,36 @@ export const skillText = ({ file, name, description }) => ["---", `name: ${name}
 export const skillFiles = modules => FORMS.flatMap(f => modules.map(m => [f.to(m.name), skillText(m)]));
 
 // What the kit writes of these files in the repository at `root`, its copy of the core at `copy` ("core/" as a rule;
-// "" in the core's own repository, whose own files they point to), as a Map from path to text, the modules the
-// manifest's text `manifest` leaves out left out: the agent-tools check takes a skill as the core's, listed by it, only
-// where it stands so, as it takes the kit's hooks. Empty where no floor stands at the copy.
-export function rendered(root, copy, manifest = null) {
+// "" in the core's own repository, whose own files they point to), as a Map from path to text, the modules `out` names
+// (leftOut's file names) left out: the agent-tools check takes a skill as the core's, listed by it, only where it stands
+// so, as it takes the kit's hooks, and own-skills.mjs holds the core's own to it. Empty where no floor stands at the copy.
+export function rendered(root, copy, out = new Set()) {
   const at = f => path.join(root, `${copy}${f}`);
   if (!fs.existsSync(at("floor/security.md"))) return new Map();
   const list = folder => { try { return fs.readdirSync(at(folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
   const read = f => { try { return fs.readFileSync(at(f), "utf8"); } catch { return null; } };
-  try { return new Map(skillFiles(onNeed(list, read, leftOut(manifest))).map(([to, text]) => [to, atCopy(text, copy)])); } catch { return new Map(); }
+  try { return new Map(skillFiles(onNeed(list, read, out)).map(([to, text]) => [to, atCopy(text, copy)])); } catch { return new Map(); }
+}
+
+// What the one process (converge.mjs) takes out of the project `p` (steps.mjs's), [{ to }]: each tool's file of the
+// core's for a module this `kit` ([path, text]) no longer writes (a module gone, or one the manifest now leaves out),
+// one of the core's form (SKILLS) that ends with the core's mark or is an earlier kit's text (`older`, its kits), and
+// is neither one this kit writes nor named in "Differences" nor under a link (`linked(root, path)`, init.mjs's). Only
+// where this kit writes such files at all, so that a kit rendered without the core's modules takes none out.
+export function gone(p, kit, older, linked) {
+  if (!kit.some(([to]) => SKILLS.test(to))) return [];
+  const kept = new Set(kit.map(([to]) => to)), remove = [];
+  for (const { folder } of FORMS) {
+    if (linked(p.root, folder)) continue;
+    let names = [];
+    try { names = fs.readdirSync(path.join(p.root, folder)); } catch { /* (no such folder) */ }
+    for (const to of names.map(n => `${folder}/${n}/SKILL.md`).filter(f => SKILLS.test(f) && !kept.has(f)).sort()) {
+      if (p.differences.some(l => l.includes(`"${to}"`)) || linked(p.root, to)) continue;
+      let file = false;
+      try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
+      const now = file ? p.read(to, true) : null;
+      if (now !== null && dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
+    }
+  }
+  return remove;
 }

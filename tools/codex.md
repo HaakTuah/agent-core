@@ -33,6 +33,10 @@ owner's to accept: floor rule 18):
   it works in, and pulls in no file those name, so it opens each itself (`tools/other-builders.md`); it needs no
   entry file.
 - Handed a task: the brief as its first message, or `codex exec "<the brief>"`.
+- Its skills: `.agents/skills` in each folder from the one it works in up to the repository's root, each skill's name
+  and description offered ahead of the work and its file opened when a task matches (its page on skills,
+  learn.chatgpt.com, read on 30 November 2026); the starter kit writes one there for each module read on need
+  (`tasks/tools.md`, "Each tool loads what a task needs").
 - Its hooks run at a session's start and at its stop, Claude Code's way (exit 2 and a reason keep it going), from a
   repository's `.codex/hooks.json` once the owner trusts that folder in Codex: the starter kit's runs the work-saved
   hook's copy merged into `main` at both (its documentation on hooks, read on 15 November 2026), and `tool-hooks.mjs`'s

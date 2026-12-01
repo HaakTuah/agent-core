@@ -36,9 +36,10 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   `scripts/converge.mjs` (the kit by the same `converged` of `scripts/core-owned.mjs`), which writes what the core owns
   from the kit's templates at the copy's commit and what the project holds, its kind read from the host (#1095), so both
   end in the same state, and run again changes nothing. The core owns each workflow, Dependabot
-  config, issue form, hooks' settings and tool entry file the kit writes, whole, where it is not there, carries the
-  core's mark or is what a kit writes for the project; and its part of `AGENTS.md` and `CLAUDE.md`, between its marks.
-  A workflow of the core's whose check the one job of the `core.yml` it ends with runs, it takes out (#1083, point 1).
+  config, issue form, hooks' settings, tool entry file and skill of a module read on need (#1116) the kit writes, whole,
+  where it is not there, carries the core's mark or is what a kit writes for the project; and its part of `AGENTS.md`
+  and `CLAUDE.md`, between its marks. A workflow of the core's whose check the one job of the `core.yml` it ends with
+  runs, it takes out (#1083, point 1), and a skill of the core's whose module the kit no longer writes.
   Each value of the project's that lands in a file it writes is held to its form first (floor topic 5), and where one is
   not, it writes nothing and says the mend. The one condition that changes it: a file the project holds that is not
   the core's, or one the manifest's "Differences" names: the process writes nothing of it and names it as a

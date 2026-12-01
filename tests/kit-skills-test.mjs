@@ -1,0 +1,78 @@
+// Tests of each tool's file for a module read on need (scripts/kit-skills.mjs; #1116, point 1): one skill a module the
+// core reads on need, never one read at a role's start, one of the core's own rules or one the manifest leaves out (a
+// topic of the floor never is), in Claude Code's, the shared and Kiro's folders, each named as the shared format asks,
+// its description the module's opening within the format's 1,024 characters and its body a pointer to the module in the
+// copy; the core's whole files by their path; and, in a project the starter kit writes from a scratch copy of the core,
+// the skills written, the one process with nothing more to write, and a skill whose module the manifest then leaves out
+// taken out, a project's own skill and one it changed kept. Git and Node's own modules.
+//
+//   node tests/kit-skills-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
+import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillFiles } from "../scripts/kit-skills.mjs";
+import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
+import { root, scratch, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const list = folder => fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`);
+const read = f => fs.readFileSync(path.join(root, f), "utf8");
+
+// ---- which modules ----
+const modules = onNeed(list, read), files = modules.map(m => m.file);
+ok(files.includes("tasks/reviews.md") && files.includes("floor/topics/dependencies.md"), "a module and a topic of the floor read on need each get a skill", files.join(", "));
+ok(!files.includes("roles/shared/how-to-work.md") && !files.some(f => f.startsWith(`${HERE}/`)), "  none for a module read at a role's start, nor for one of the core's own rules", files.join(", "));
+const all = UNITS.filter(u => u !== HERE).flatMap(list);
+ok(all.filter(f => !files.includes(f)).every(f => { const w = whenOf(read(f)); return !w || w.start || w.core; }), "  every other module is read at a start, in the core alone, or says no time");
+ok(modules.every(m => named(m.name) && m.name === nameOf(m.file)) && new Set(modules.map(m => m.name)).size === modules.length, "  each named in the shared format, \"core-\" and its path, no two alike", modules.map(m => m.name).join(", "));
+ok(modules.every(m => m.description.length >= 1 && m.description.length <= 1024 && m.description.startsWith("Read ")), "  each described by its opening, within 1,024 characters");
+const out = onNeed(list, read, new Set(["reviews.md", "dependencies.md"])).map(m => m.file);
+ok(!out.includes("tasks/reviews.md") && out.includes("floor/topics/dependencies.md"), "a module the manifest leaves out gets none; a topic of the floor is never left out", out.join(", "));
+let said = "";
+onNeed(() => ["tasks/Two_Words.md"], () => "# A module\n\nRead when a task calls for it.\n", new Set(), msg => { said = msg; });
+ok(/Mend: /u.test(said), "a module whose name the shared format cannot carry fails, with its mend", said);
+
+// ---- the description ----
+const long = `# A module\n\nRead when ${"a task of one kind or another calls for it. ".repeat(40)}\n\nThe rest.\n`;
+const cut = describedBy(long);
+ok(cut.length <= 1024 && cut.endsWith(".") && cut.startsWith("Read when"), "an opening past 1,024 characters is cut at a sentence's end", `${cut.length}: …${cut.slice(-40)}`);
+ok(describedBy("# A module\n\nRead when it is asked.\n\n- **A point.** Text.\n") === "Read when it is asked.", "  the opening ends at its paragraph, never taking in a point");
+
+// ---- the files ----
+const one = modules.find(m => m.file === "tasks/reviews.md"), written = skillFiles([one]);
+ok(written.length === FORMS.length && FORMS.every(f => written.some(([to]) => to === `${f.folder}/core-tasks-reviews/SKILL.md`)), "a module's skill stands in each tool's folder: Claude Code's, the shared and Kiro's", written.map(([to]) => to).join(", "));
+ok(written.every(([to, text]) => SKILLS.test(to) && whole(to) && text.startsWith("---\nname: core-tasks-reviews\ndescription: \"Read ") && text.endsWith(`${SKILL_MARK}\n`) && text.includes("`core/tasks/reviews.md`")),
+  "  each the core's whole file, its name the folder's, its body pointing to the module in the copy, its last line the core's mark", written[0][1]);
+ok(![".claude/skills/mine/SKILL.md", ".github/skills/core-tasks-reviews/SKILL.md", ".claude/skills/core-tasks-reviews/other.md"].some(f => SKILLS.test(f) || whole(f)), "  a project's own skill, a folder no form writes and another file of a skill's folder are not the core's");
+const here = rendered(root, "");
+ok(here.size === modules.length * FORMS.length && here.get(".claude/skills/core-tasks-reviews/SKILL.md")?.includes("Read `tasks/reviews.md` whole"),
+  "rendered from the core's own files, each points to the module where the core stands", [...here.keys()].length);
+ok(rendered(path.join(root, "tests"), "").size === 0, "  where no core stands, nothing is rendered");
+
+// ---- in a project ----
+const { env, git, project } = scratch("kit-skills-test-");
+const converge = dir => { const r = spawnSync(process.execPath, ["core/scripts/converge.mjs", "--write"], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
+const p = project("a-project", "--owner", "the-owner");
+const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
+ok(p.status === 0 && FORMS.every(f => has(`${f.folder}/core-tasks-reviews/SKILL.md`) && has(`${f.folder}/core-floor-topics-dependencies/SKILL.md`)), "the starter kit writes each tool's skills", p.out.slice(-800));
+ok(!FORMS.some(f => has(`${f.folder}/core-tasks-game-design/SKILL.md`) || has(`${f.folder}/core-roles-shared-how-to-work/SKILL.md`)), "  none for a module the project leaves out or reads at its start");
+const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest.md"), "utf8")));
+ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
+  "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
+commit(p.dir, "the kit");
+const first = converge(p.dir);
+ok(first.status === 0 && first.out.includes("nothing to write"), "the one process finds them as the kit writes them", first.out);
+fs.mkdirSync(at(".claude/skills/mine"), { recursive: true });
+fs.writeFileSync(at(".claude/skills/mine/SKILL.md"), "---\nname: mine\ndescription: \"The project's own.\"\n---\nIts own.\n");
+fs.writeFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "---\nname: core-tasks-bugs\ndescription: \"Changed by the project.\"\n---\nIts own words.\n");
+const manifest = fs.readFileSync(at("core-manifest.md"), "utf8");
+fs.writeFileSync(at("core-manifest.md"), manifest.replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
+commit(p.dir, "the project leaves a module out, and has a skill of its own");
+const second = converge(p.dir);
+ok(second.status === 0 && !has(".claude/skills/core-tasks-bugs/SKILL.md") && !has(".kiro/skills/core-tasks-bugs/SKILL.md") && has("core/tasks/bugs.md"), "a module the manifest leaves out: the process takes out its skills", second.out);
+ok(has(".claude/skills/mine/SKILL.md") && fs.readFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "utf8").includes("Its own words."), "  a skill of the project's own, and one it changed, stay", second.out);
+ok(has(".claude/skills/core-tasks-reviews/SKILL.md"), "  the skills of the modules it takes stay");
+
+done("each tool's file for a module read on need");

@@ -17,6 +17,9 @@ With none of these, a project asks in its editor, a new conversation given the r
   `@[<name>](<path from the rule's folder>)` pulls a file in, and `trigger: always_on` loads the rule on every turn.
   The starter kit writes `.agents/rules/core.md` for it, one such line for each file named on an `@` line of
   `AGENTS.md`, with this part and the part for a session of another tool.
+- **Skills:** `.agents/skills` (its page on skills, antigravity.google, read on 30 November 2026), where the starter
+  kit writes one for each module read on need (`tasks/tools.md`, "Each tool loads what a task needs"); a rule of
+  `trigger: model_decision` for one would put its path and description in the prompt a second time, so none is written.
 - **Handed a task:** in its editor, the brief as a new conversation's first message; the core knows no command line of
   its.
 - **Hooks:** its documentation names none.

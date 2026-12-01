@@ -15,7 +15,7 @@
 // run on a push to main and on a pull request of its own, its own workflows among them, one of which runs a check of
 // its copy with no install step (the case of
 // #1079), and no job that passed before fails after (release-trial.mjs, compared); in a new repository of each kind, as the
-// kit at the commit under test writes it, every job passes (#1084). CodeQL is not run here, the
+// kit at the commit under test writes it, every job passes (#1084), and each tool's skills stand in it (#1116). CodeQL is not run here, the
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
 // one completed review. The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
 // both projects. Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
@@ -55,7 +55,8 @@ import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-
 import { where } from "../scripts/shape.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
-import { BLOCKS, blockOf, whole } from "../scripts/core-owned.mjs";
+import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
+import { FORMS } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -536,6 +537,10 @@ function upgrade(p, from, ownChanges, expect) {
     `${p.name}: the sync run again at the new pin, as its step asks, takes it through the one process, which then writes nothing and leaves nothing`, `${again.out}\n---\n${after.out}`);
   const unlike = unlikeNew(p);
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
+  // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
+  // folder at all is asked here; #1116, "What holds it")
+  const bare = FORMS.map(f => f.folder).filter(folder => !git(p.newDir, "ls-files", "--", folder).split("\n").some(f => SKILLS.test(f)));
+  ok(!bare.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, bare.join(", "));
   git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-m", `Sync the core to ${carrying}`);
   git(p.dir, "push", "-q", "origin", "sync");

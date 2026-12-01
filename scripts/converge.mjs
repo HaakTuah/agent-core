@@ -13,7 +13,8 @@
 //     records, the checks' configs): the project's own from its first commit, written only where it is not there, and
 //     only at the first copy (--first): later, each is a step's to ask, with the baseline a config needs beside it.
 // A workflow of the core's whose check the one job of the core.yml it ends with runs (a private project's copies,
-// description, signature and NuGet calls an earlier kit wrote) is taken out, so it runs once (core-owned.mjs, FOLDED).
+// description, signature and NuGet calls an earlier kit wrote) is taken out, so it runs once (core-owned.mjs, FOLDED);
+// so is each tool's file of the core's for a module read on need that the kit no longer writes (kit-skills.mjs, gone).
 // A file named in the manifest's "Differences" (a line that quotes its path) is the project's, and never written or
 // taken out. A
 // value the project gives that lands in a file written (the owner's login, the project's name, the folders of npm and
@@ -38,10 +39,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
+import { BLOCKS, CORE_YML, FOLDED, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
-import { FORMS } from "./kit-skills.mjs";
+import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
 import { where as shapeAt } from "./shape.mjs";
 import { Unwritten, writable } from "./step-writers.mjs";
@@ -99,29 +100,7 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }
-  return { write, remove: [...dropping(p, kit, older, write, left), ...skillsGone(p, kit, older)], left };
-}
-
-// Each tool's file of the core's for a module this kit no longer writes (a module gone, or one the manifest now leaves
-// out), [{ to }]: a skill of the core's (core-owned.mjs, SKILLS) that stands in the project, ends with the core's mark
-// or is an earlier kit's text, and is neither one this kit writes nor named in "Differences" nor under a link. Only
-// where this kit writes such files at all, so that a kit rendered without the core's modules takes none out.
-function skillsGone(p, kit, older) {
-  if (!kit.some(([to]) => SKILLS.test(to))) return [];
-  const kept = new Set(kit.map(([to]) => to)), remove = [];
-  for (const { folder } of FORMS) {
-    if (linked(p.root, folder)) continue;
-    let names = [];
-    try { names = fs.readdirSync(path.join(p.root, folder)); } catch { /* (no such folder) */ }
-    for (const to of names.map(n => `${folder}/${n}/SKILL.md`).filter(f => SKILLS.test(f) && !kept.has(f)).sort()) {
-      if (p.differences.some(l => l.includes(`"${to}"`)) || linked(p.root, to)) continue;
-      let file = false;
-      try { file = fs.lstatSync(path.join(p.root, to)).isFile(); } catch { /* (not there) */ }
-      const now = file ? p.read(to, true) : null;
-      if (now !== null && dropped(to, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined))) remove.push({ to });
-    }
-  }
-  return remove;
+  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked)], left };
 }
 
 // The workflows of the core's that the one job of core.yml now runs and the project holds as the core's, [{ to }]:
