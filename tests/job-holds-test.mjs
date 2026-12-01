@@ -82,12 +82,13 @@ ok(said(look(CLONE, `run: |\n          printf %s "$GH_TOKEN" > /srv/daily-try/t\
 ok(["${{ steps.clone.outputs.t }}", "${{ env.T }}"].every(v => said(look("          LEG: ${{ matrix.leg }}\n        run: |\n          sudo useradd", `          LEG: ${v}\n        run: |\n          sudo useradd`), "other than a matrix's value")),
   "a step value the switch reads from a step's output or another environment fails");
 ok(looked.length > 30 && looked.every(([, f]) => pinned(f)), "each change to the try's job above fails through its pin too", looked.filter(([, f]) => !pinned(f)).map(([t]) => t).join("\n"));
-// (every word of the job outside its comments, changed alone, save an action's version, which its update moves)
+// (every word of the job outside its comments, changed alone)
 const JOB = LOOK.slice(LOOK.indexOf("\n  try:\n") + 1, LOOK.indexOf("\n  try-file:"));
-ok(/uses: \S+@/u.test(JOB) && of(LOOK.replace(JOB, JOB.replace(/(uses: \S+@)\w+/gu, "$1f00d")), "own-look.yml").length === 0, "a new version of an action the try's job uses keeps its pin");
+const moved = to => of(LOOK.replace(JOB, JOB.replace(/(uses: \S+@)\w+/gu, `$1${to}`)), "own-look.yml");
+ok(/uses: \S+@/u.test(JOB) && moved("f".repeat(40)).length === 0 && pinned(moved("v7")), "a new commit of an action the try's job uses keeps its pin, and a tag in its place fails");
 const edits = JOB.split("\n").flatMap((line, n) => {
   const code = line.trimStart().startsWith("#") ? "" : line.split(" # ")[0];
-  return [...code.matchAll(/\S+/gu)].filter(m => !/^\S+\/\S+@/u.test(m[0])).map(m => { const ls = JOB.split("\n"); ls[n] = line.slice(0, m.index + m[0].length) + "z" + line.slice(m.index + m[0].length); return LOOK.replace(JOB, ls.join("\n")); });
+  return [...code.matchAll(/\S+/gu)].map(m => { const ls = JOB.split("\n"); ls[n] = line.slice(0, m.index + m[0].length) + "z" + line.slice(m.index + m[0].length); return LOOK.replace(JOB, ls.join("\n")); });
 });
 const passed = edits.filter(t => of(t, "own-look.yml").length === 0);
 ok(edits.length > 200 && passed.length === 0, `each of the ${edits.length} one-word edits of the try's job fails`, passed.length);

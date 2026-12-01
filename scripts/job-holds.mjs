@@ -206,8 +206,9 @@ function pinnedFaults(job) {
 }
 
 // The sha256 of a job's form as read, with what its workflow gives every job: the job a pin of RUNS_PROJECT_IN holds.
-// A step's action is read without its version, whose update is reviewed as floor rule 17 says, so the routine update passes.
-const unversioned = job => (Array.isArray(job?.steps) ? { ...job, steps: job.steps.map(s => (typeof s?.uses === "string" ? { ...s, uses: s.uses.replace(/@.*$/su, "") } : s)) } : job);
+// A step's action is read without its commit, whose update is reviewed as floor rule 17 says, so the routine update
+// passes; a tag or branch in its place is read as written.
+const unversioned = job => (Array.isArray(job?.steps) ? { ...job, steps: job.steps.map(s => (typeof s?.uses === "string" ? { ...s, uses: s.uses.replace(/@[0-9a-f]{40}$/u, "") } : s)) } : job);
 export const pinOf = (job, wf) => createHash("sha256").update(JSON.stringify({ job: unversioned(job), env: wf.env, permissions: wf.permissions, defaults: wf.defaults })).digest("hex");
 
 // The faults of one job, given its workflow, what its callers give it and whether it runs on a pull request's events;
