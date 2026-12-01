@@ -297,6 +297,13 @@ if (process.platform !== "win32") {
   const unlisted = check(besideHeld, { more: noList });
   ok(!unlisted.passed && unlisted.out.includes("could not list the files this pull request changes") && unlisted.out.includes(keptSays) && listed(unlisted.out).length === 0 && !unlisted.out.includes("docs/"),
     "where git cannot list the files the pull request changes, the job fails, saying so, and no file is placed", unlisted.out);
+  // (so too where git cannot show the lines the pull request adds to a file it changes: that file is taken as main's)
+  const noPatch = path.join(tmp, "no-patch");
+  fs.mkdirSync(noPatch);
+  fs.writeFileSync(path.join(noPatch, "git"), `#!/bin/sh\ncase "$*" in *--no-textconv*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unshown = check(pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n" }, {}, "on main"]]), { more: noPatch });
+  ok(!unshown.passed && unshown.out.includes("could not show the lines this pull request adds") && unshown.out.includes(keptSays) && listed(unshown.out).length === 0 && !unshown.out.includes("docs/"),
+    "where git cannot show the lines the pull request adds to a file it changes, the job fails, saying so, and that file is placed nowhere", unshown.out);
 }
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);

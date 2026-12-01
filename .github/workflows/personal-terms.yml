@@ -436,9 +436,10 @@ jobs:
               A | T) fresh[$i]=1 ;;
               M) if patch=$(g diff --no-renames --text --no-ext-diff --no-textconv --no-color "$side...HEAD" -- ":(top,literal)${names[i]}"); then
                 printf '%s\n' "$patch" | awk 'hunk && /^[+]/ { print substr($0, 2) } /^@@/ { hunk = 1 }' | unlinked | add fresh "$i"
-              fi ;;
+              else unshown=1; fi ;;
             esac
           done
+          if [ -n "${unshown-}" ]; then echo "FAIL git could not show the lines this pull request adds to a file it changes, so that file is taken as main's and placed nowhere. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
           if [ -s "$parts" ]; then scanned; for i in $(printf '%s\n' "$found_at" | taken | awk -F'\t' '$1 == "fresh" { print $2 }'); do fresh[$i]=1; done; fi
           # (the side is read here, since the commits' list above read it or failed the job)
           top() {
