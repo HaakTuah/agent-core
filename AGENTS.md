@@ -113,16 +113,16 @@ one says it does, and its conditions stand there. The main lane is the lines in 
 - **A bug fix and a rework of tests are built on Sonnet** (#767). By default, where "The builders" of
   `roles/orchestrator.md` picks Claude for a line that fixes a bug or reworks tests, the orchestrator starts its builder
   on Sonnet at medium effort, as Claude's part (`tools/claude.md`) gives it; a line that writes or changes a rule,
-  touches security or reads a format another publisher defines stays on Opus at high. It does not mean the order of
-  "The builders" changes; nor that a Sonnet builder decides what needs judgement (`tools/claude.md`, "Who to call");
-  nor that it reaches another tool's part. Reason: on 19 November 2026 all eleven of the core's builders ran on Opus at
-  high, three bug fixes among them, and the earlier rework of the tests (#715) on Opus too, where the tier table gives
-  routine work to the middle tier, Sonnet in Claude's map; two trials, each changing one thing, then read the findings,
-  rounds of review and bugs that reached `main` "no worse within noise" by `node scripts/builder-trial.mjs`: Sonnet
-  against Opus for bug fixes, read on 20 November 2026 (#1023), and Sonnet at medium against Sonnet at high for both
-  kinds, read on 1 December 2026, as #767's note of that day gives in numbers. Held, in part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what
-  `scripts/review-record.mjs` reads and from the session-cost lines; which model and effort the orchestrator starts, by
-  nothing yet.
+  touches security or reads a format another publisher defines stays on Opus at high. Nothing changes it. It does not
+  mean the order of "The builders" changes; nor that a Sonnet builder decides what needs judgement (`tools/claude.md`,
+  "Who to call"); nor that it reaches another tool's part. Reason: on 19 November 2026 all eleven of the core's builders
+  ran on Opus at high, three bug fixes among them, and the earlier rework of the tests (#715) on Opus too, where the
+  tier table gives routine work to the middle tier, Sonnet in Claude's map; two trials, each changing one thing, then
+  read the findings, rounds of review and bugs that reached `main` "no worse within noise" by
+  `scripts/builder-trial.mjs`: Sonnet against Opus for bug fixes, read on 20 November 2026 (#1023), and Sonnet at medium
+  against Sonnet at high for both kinds, read on 1 December 2026, as #767's note of that day gives in numbers. Held, in
+  part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what `scripts/review-record.mjs`
+  reads and from the session-cost lines; which model and effort the orchestrator starts, by nothing yet.
 - **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
   owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
   wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
