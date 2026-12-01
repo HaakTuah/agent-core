@@ -38,7 +38,6 @@ import path from "node:path";
 import { readCore, atCopy, hooksAt, manifestText, copyHeld } from "./core-path.mjs";
 import { waysOf } from "./ways.mjs";
 import { rendered } from "./kit-skills.mjs";
-import { leftOut } from "./reading.mjs";
 import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
 import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
@@ -80,11 +79,12 @@ export function kitHooks(template = kitTemplate, core = null) {
 }
 // The skills the kit writes for Claude Code, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
 // configured()'s id, only where its SKILL.md stands as the kit renders it from the copy at `root` (in the core's own
-// repository, from the core's own files): the core's, listed by it, as its hooks are. Any other skill is the project's.
+// repository, from the core's own files), for any module of the copy, one the manifest now leaves out too, whose skill the
+// next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are. Any other skill is the project's.
 export function kitSkills(root, place) {
   const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
   const own = f => { try { return fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/gu, "\n"); } catch { return null; } };
-  return [...rendered(root, copy, leftOut(manifestText(path.join(root, "core-manifest.md"))))].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text).map(([to]) => `skill ${to.split("/")[2]}`);
+  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text).map(([to]) => `skill ${to.split("/")[2]}`);
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no
