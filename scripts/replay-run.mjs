@@ -46,7 +46,6 @@ export const PACKAGES = [".packages", ".packages/parser"];
 export const REACH = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"];
 /** One install, at most. */
 export const INSTALL_LIMIT = 10 * 60 * 1000;
-const NPM_CI = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"];
 
 /** Thrown where a commit's packages cannot be installed: the replay is not read, since its checks would fail for that. */
 export class Unprepared extends Error {}
@@ -55,9 +54,9 @@ export class Unprepared extends Error {}
 export function installIn(at, home, from = process.env) {
   const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
   for (const folder of PACKAGES.filter(f => fs.existsSync(path.join(at, f, "package-lock.json")))) {
-    const r = process.platform === "win32"
-      ? spawnSync(from.COMSPEC ?? "cmd.exe", ["/d", "/s", "/c", `npm ${NPM_CI.join(" ")}`], { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env })
-      : spawnSync("npm", NPM_CI, { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env });
+    // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd)
+    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"],
+      { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
     if (r.error || r.status !== 0) throw new Unprepared(`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
   }
 }
