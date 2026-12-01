@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { at, mutationReasonTold, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
 
 const FILE = ".github/workflows/bugs-staged.yml", TEST = "test/staged.test.mjs";
+const SELECT = "      - run: node core/scripts/select.mjs --env RUN\n        env:\n          SELECT_BASE: HEAD^1\n";
 
 export default {
   // (a job of the project's own that starts a suite through the shape check, as the tests at the pace of a release read
@@ -11,9 +12,13 @@ export default {
   // the kit's mutation row told a reason other than "no tests yet", as step 440's stage does, so that the test leaves
   // step 810 as it was; and the workflow that step 680's stage writes beside its own job, which runs a bug's test on
   // its base and would read this step done where both are taken out at once, gone, as the stages run in the order of
-  // their names, this one after 680's)
+  // their names, this one after 680's; and, so that the test file, tracked once a sync's commit holds it, leaves step 440
+  // as it was, its job selects the tests a change can reach, unless step 440's stage, before this one, wrote that file
+  // to be asked)
   stage: dir => {
-    write(dir, FILE, READY_DONE); write(dir, TEST, "export {};\n");
+    const asked = fs.existsSync(at(dir, TEST));
+    write(dir, FILE, asked ? READY_DONE : READY_DONE.replace("      - run: node core/scripts/shape.mjs", `${SELECT}      - run: node core/scripts/shape.mjs`));
+    write(dir, TEST, "export {};\n");
     fs.rmSync(at(dir, BUG_FILE), { force: true });
     mutationReasonTold(dir);
   },
