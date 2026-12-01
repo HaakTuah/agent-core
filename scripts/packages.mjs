@@ -25,6 +25,7 @@ import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { unmarked as quotedMarkers } from "./guards.mjs";
 guardProcess();
 // (guards.mjs's mark and opener, written here again, since scripts/work-saved.sh runs this file alone, with none of the
 // core's beside it; tests/printer-test.mjs holds the two alike)
@@ -282,7 +283,9 @@ export function unreached(name) {
 export function notInstalled(name, rel) {
   const install = installOf(name) ?? FIRST, at = shownPath(path.join(dirOf(install), "node_modules"));
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
-  if (tried[install]) return `the package ${name} could not be installed in ${at}: ${tried[install]}${/ Mend: /u.test(tried[install]) ? "" : ownMend`. Mend: run this again; if it fails again, file it as a fault`}`;
+  // (the installer's words, a child's, shown with each marker in them quoted, so the line's one mend is this check's
+  // own, recorded here: own-mend.mjs)
+  if (tried[install]) return ownMend`the package ${name} could not be installed in ${at}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: do what the installer's words say, then run this again; if it fails again, file it as a fault`;
   return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
 }
 

@@ -66,7 +66,7 @@ if (process.platform !== "win32") {
 // (a project's own job that runs the check with nothing installed has the copy install the core's packages first, and
 // where that fails, the sync never turns it red: #1093, point 1)
 r = run(broken, { installed: false });
-ok(r.code === 0 && /::warning::The pointer check did not run: the package marked could not be installed in \S+: npm could not be started\. Mend: install npm/.test(r.out), "in a project with the core's packages not installed, the check runs the copy's installer, and where it installs nothing says as a warning that it did not run, with its mend, and fails nothing", r.out);
+ok(r.code === 0 && /::warning::The pointer check did not run: the package marked could not be installed in \S+: npm could not be started\. "Mend": install npm/.test(r.out), "in a project with the core's packages not installed, the check runs the copy's installer, and where it installs nothing says as a warning that it did not run, with its mend, and fails nothing", r.out);
 // (a rule file nested deeper than the lexer follows fails, saying so, never in silence: the fallback reviewer's finding)
 r = run({ ...FILES, "docs/developing.md": `${FILES["docs/developing.md"]}${">".repeat(5000)} deep\n` });
 ok(r.code === 1 && mended(r.out) && /docs\/developing\.md could not be read as Markdown/.test(r.out), "a rule file nested deeper than the lexer can follow fails, naming the file, with its mend");

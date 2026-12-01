@@ -280,7 +280,7 @@ try {
   for (const f of loads.filter(x => !ANSWERS_NULL.has(x))) {
     fs.rmSync(asked, { force: true });
     const r = call(f, callOf(f)), out = `${r.stdout}${r.stderr}`;
-    ok(r.status === (THROWS.has(f) ? 1 : 0) && /(?:did not run[^\n]*|^FAIL): the package \S+ could not be installed in \S+: npm could not be started\. Mend: /mu.test(out) && (THROWS.has(f) || /^::warning::/mu.test(r.stderr)) && !r.stdout.trim() && askedOf() === "all\n" && told(out),
+    ok(r.status === (THROWS.has(f) ? 1 : 0) && /(?:did not run[^\n]*|^FAIL): the package \S+ could not be installed in \S+: npm could not be started\. "Mend": /mu.test(out) && (THROWS.has(f) || /^::warning::/mu.test(r.stderr)) && !r.stdout.trim() && askedOf() === "all\n" && told(out),
       `${f}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing says it did not run and why, ${THROWS.has(f) ? "to its caller" : "as a warning that fails nothing"}, and does not take the project's own package of the name`, `${r.status} ${out}${askedOf()}`);
   }
   // (the steps, with nothing installed beside the copy: the copy's installer run once, and where it installs nothing, one
@@ -289,7 +289,7 @@ try {
     fs.rmSync(asked, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/steps.mjs"), ...args], { cwd: project, encoding: "utf8", timeout: 60000, env });
     const lines = r.stdout.trim().split("\n"), aside = args.includes("--aside");
-    ok(r.status === 0 && (aside ? !r.stdout.trim() && !r.stderr.trim() : lines.length === 1 && /^The steps were not read: the package \S+ could not be installed in \S+: npm could not be started\. Mend: .*\.$/u.test(lines[0]) && !/\.\.$/u.test(lines[0])) && askedOf() === "all\n",
+    ok(r.status === 0 && (aside ? !r.stdout.trim() && !r.stderr.trim() : lines.length === 1 && /^The steps were not read: the package \S+ could not be installed in \S+: npm could not be started\. "Mend": .*\.$/u.test(lines[0]) && !/\.\.$/u.test(lines[0])) && askedOf() === "all\n",
       `steps.mjs${args.length ? ` ${args.join(" ")}` : ""}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing ${aside ? "runs no writer and says nothing, the sync having said it" : "says so in one line with its mend"}, and fails nothing`, `${r.status} ${r.stdout}${r.stderr}${askedOf()}`);
   }
   // (the code scan, with its engine not installed, on a change it would read: it did not run, and says how to install)
@@ -326,7 +326,7 @@ try {
   fs.writeFileSync(path.join(project, ".mcp.json"), JSON.stringify({ mcpServers: { files: { command: "files-server" } } }));
   const others = tools({ CORE_PACKAGES_UNREACHED: "1" });
   fs.rmSync(path.join(project, ".mcp.json"));
-  ok(absent.status === 0 && /^::warning::The agent-tools check did not read \.codex\/config\.toml, and ran every other part: the package smol-toml could not be installed in \S+: npm could not be started\. Mend: /mu.test(absent.stdout) && !/docs/u.test(absent.stderr) && told(absent.stdout), "the agent-tools check with a Codex config, where the copy's installer installs nothing, leaves that file unread, saying why, and fails none of its entries", `${absent.status} ${absent.stdout}${absent.stderr}`);
+  ok(absent.status === 0 && /^::warning::The agent-tools check did not read \.codex\/config\.toml, and ran every other part: the package smol-toml could not be installed in \S+: npm could not be started\. "Mend": /mu.test(absent.stdout) && !/docs/u.test(absent.stderr) && told(absent.stdout), "the agent-tools check with a Codex config, where the copy's installer installs nothing, leaves that file unread, saying why, and fails none of its entries", `${absent.status} ${absent.stdout}${absent.stderr}`);
   ok(skipped.status === 0 && /^::warning::The agent-tools check did not read \.codex\/config\.toml, and ran every other part: .*smol-toml.*Mend: run this job again/mu.test(skipped.stdout) && !/docs/u.test(skipped.stderr), "and where the registry did not answer, it says as a warning that it left the Codex config unread, failing none of its entries", `${skipped.status} ${skipped.stdout}${skipped.stderr}`);
   ok(others.status === 1 && /server "files", configured in \.mcp\.json, is not listed/u.test(others.stderr) && !/docs/u.test(others.stderr), "while every other part of the check runs, and fails what it finds", `${others.status} ${others.stdout}${others.stderr}`);
   fs.rmSync(path.join(project, ".codex"), { recursive: true, force: true });
@@ -474,7 +474,7 @@ try {
   const loadParser = () => spawnSync(process.execPath, ["--input-type=module", "-e", `const { loadSync } = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts/packages.mjs")).href)}); console.log(typeof loadSync("node-addon-api").include === "string");`], { cwd: project, encoding: "utf8", env });
   fs.rmSync(asked, { force: true });
   const notNamed = loadParser();
-  ok(!fs.existsSync(path.join(pp, "node_modules")) && notNamed.status === 0 && askedOf() === "parser\n" && /^::warning::the check did not run: the package node-addon-api could not be installed in \S*parser\S*node_modules: npm could not be started\. Mend: /mu.test(notNamed.stderr) && !notNamed.stdout.trim() && told(notNamed.stderr),
+  ok(!fs.existsSync(path.join(pp, "node_modules")) && notNamed.status === 0 && askedOf() === "parser\n" && /^::warning::the check did not run: the package node-addon-api could not be installed in \S*parser\S*node_modules: npm could not be started\. "Mend": /mu.test(notNamed.stderr) && !notNamed.stdout.trim() && told(notNamed.stderr),
     "the parser's install is not installed where no job names it, and what loads one of its packages runs the copy's installer for it alone, saying it did not run and why where that installs nothing", `${notNamed.stdout}${notNamed.stderr}${askedOf()}`);
   // (a project's own job that installs the core's first install alone, written before the parser's came: a package of the
   // parser's the copy could not install reads as unreached, so the reader that needs it warns and fails nothing; in the
@@ -484,7 +484,7 @@ try {
   // (a file of a package that is no module, as the parser reads its grammar, with the same words as a load: where the
   // copy's installer installs nothing, what it said, and its mend)
   const fileAsked = spawnSync(process.execPath, ["--input-type=module", "-e", `const p = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts/packages.mjs")).href)}); try { p.installedFile("node-addon-api", "index.js"); } catch (e) { console.log("FAIL: " + e.message); }`], { cwd: project, encoding: "utf8", env });
-  ok(/^FAIL: the check did not run: the package node-addon-api could not be installed in \S*parser\S*node_modules: npm could not be started\. Mend: /mu.test(fileAsked.stdout) && told(fileAsked.stdout),
+  ok(/^FAIL: the check did not run: the package node-addon-api could not be installed in \S*parser\S*node_modules: npm could not be started\. "Mend": /mu.test(fileAsked.stdout) && told(fileAsked.stdout),
     "a file of a package not installed says it did not run, and why", `${fileAsked.stdout}${fileAsked.stderr}`);
   fs.mkdirSync(path.join(copy, "tests"));
   fs.rmSync(asked, { force: true });
@@ -508,7 +508,7 @@ try {
     execFileSync("git", ["init", "-q"], { cwd: cs });
     execFileSync("git", ["add", "-A"], { cwd: cs });
     const r = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json"], { cwd: cs, encoding: "utf8", timeout: 120000, env: { ...env, SHAPE_BASE: "" } }), out = `${r.stdout}${r.stderr}`;
-    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started, .*Mend: install npm beside Node/mu.test(out),
+    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started\. "Mend": install npm beside Node, then run this again, so what .*Mend: do what the installer's words say/mu.test(out),
       "and the shape check there reads nothing of C#, failing nothing, and its warning says why, with its mend", out);
   }
   // (and where the copy's installer installs, a script that loads a package of the parser's installs it itself, before it
