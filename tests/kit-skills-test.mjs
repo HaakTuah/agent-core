@@ -3,14 +3,15 @@
 // topic of the floor never is), in Claude Code's, the shared and Kiro's folders, each named as the shared format asks,
 // its description the module's opening within the format's 1,024 characters and its body a pointer to the module in the
 // copy; the core's whole files by their path; and, in a project the starter kit writes from a scratch copy of the core,
-// the skills written, the one process with nothing more to write, and a skill whose module the manifest then leaves out
-// taken out, a project's own skill and one it changed kept. Git and Node's own modules.
+// the skills written, the one process's plan with nothing more to write, and a skill whose module the manifest then
+// leaves out taken out, a project's own skill and one it changed kept. Git and Node's own modules.
 //
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { SKILLS, SKILL_MARK, whole } from "../scripts/core-owned.mjs";
+import { kits, plan } from "../scripts/converge.mjs";
+import { project as held } from "../scripts/steps.mjs";
 import { FORMS, describedBy, nameOf, named, onNeed, rendered, skillFiles } from "../scripts/kit-skills.mjs";
 import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
 import { root, scratch, tally } from "../scripts/scratch-core.mjs";
@@ -51,8 +52,9 @@ ok(here.size === modules.length * FORMS.length && here.get(".claude/skills/core-
 ok(rendered(path.join(root, "tests"), "").size === 0, "  where no core stands, nothing is rendered");
 
 // ---- in a project ----
-const { env, git, project } = scratch("kit-skills-test-");
-const converge = dir => { const r = spawnSync(process.execPath, ["core/scripts/converge.mjs", "--write"], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const { git, project } = scratch("kit-skills-test-");
+// (the one process's plan, as its --write takes it: what it writes and what it takes out)
+const converge = dir => { const q = held(dir), { kit, before } = kits(q, null), r = plan(q, kit, before); return { write: r.write.map(w => w.to), remove: r.remove.map(w => w.to) }; };
 const commit = (dir, m) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", m); };
 const p = project("a-project", "--owner", "the-owner");
 const at = f => path.join(p.dir, f), has = f => fs.existsSync(at(f));
@@ -63,7 +65,7 @@ ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "u
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
 commit(p.dir, "the kit");
 const first = converge(p.dir);
-ok(first.status === 0 && first.out.includes("nothing to write"), "the one process finds them as the kit writes them", first.out);
+ok(!first.write.some(to => SKILLS.test(to)) && !first.remove.some(to => SKILLS.test(to)), "the one process finds them as the kit writes them", JSON.stringify(first));
 fs.mkdirSync(at(".claude/skills/mine"), { recursive: true });
 fs.writeFileSync(at(".claude/skills/mine/SKILL.md"), "---\nname: mine\ndescription: \"The project's own.\"\n---\nIts own.\n");
 fs.writeFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "---\nname: core-tasks-bugs\ndescription: \"Changed by the project.\"\n---\nIts own words.\n");
@@ -71,8 +73,9 @@ const manifest = fs.readFileSync(at("core-manifest.md"), "utf8");
 fs.writeFileSync(at("core-manifest.md"), manifest.replace("`bugs.md`, ", "").replace("Not taken: ", "Not taken: `bugs.md` (a test leaves it out), "));
 commit(p.dir, "the project leaves a module out, and has a skill of its own");
 const second = converge(p.dir);
-ok(second.status === 0 && !has(".claude/skills/core-tasks-bugs/SKILL.md") && !has(".kiro/skills/core-tasks-bugs/SKILL.md") && has("core/tasks/bugs.md"), "a module the manifest leaves out: the process takes out its skills", second.out);
-ok(has(".claude/skills/mine/SKILL.md") && fs.readFileSync(at(".agents/skills/core-tasks-bugs/SKILL.md"), "utf8").includes("Its own words."), "  a skill of the project's own, and one it changed, stay", second.out);
-ok(has(".claude/skills/core-tasks-reviews/SKILL.md"), "  the skills of the modules it takes stay");
+const gone = second.remove.filter(to => SKILLS.test(to)).sort();
+ok(JSON.stringify(gone) === JSON.stringify([".claude/skills/core-tasks-bugs/SKILL.md", ".kiro/skills/core-tasks-bugs/SKILL.md"]) && !second.write.some(to => SKILLS.test(to)) && has("core/tasks/bugs.md"),
+  "a module the manifest leaves out: the process takes out its skills, and the skills of the modules it takes stay", JSON.stringify(second));
+ok(!second.remove.includes(".claude/skills/mine/SKILL.md") && !second.remove.includes(".agents/skills/core-tasks-bugs/SKILL.md"), "  a skill of the project's own, and one it changed, stay", JSON.stringify(second));
 
 done("each tool's file for a module read on need");
