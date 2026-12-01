@@ -4,7 +4,8 @@
 // what its reviews found then, and a blind judge's scores. Its modes:
 //   --pick    of the core's merged pull requests (gh, page by page, those whose merge commit lies on the default
 //             branch's first-parent line in this clone), those with an issue to rebuild from ("Fixes/Closes/Resolves #n"
-//             in the description, else "(#n)" in the title), leaving out Dependabot's, pure reverts, the queue alone,
+//             in the description, none denied, else "(#n)" in the title, with the points "(#n, point p)" names, its
+//             rebuild briefed with those alone), leaving out Dependabot's, pure reverts, the queue alone,
 //             syncs and releases' records; by kind of line: "bug fix" and "tests" as builder-trial.mjs's kindOf gives
 //             them, else "rule" where it changes a rule file, else "script"; it prints N of each, chosen from a seed,
 //             each with its issue and the commit before its merge (the merge commit's first parent);
@@ -40,12 +41,21 @@ export const KINDS = ["bug fix", "tests", "rule", "script"];
 /** The rule files of the core, whose change makes a line a rule's. */
 export const RULE_PATHS = /^(?:floor|roles|tasks|tools|core-changes)\/|^AGENTS\.md$/u;
 
-/** The issue a pull request rebuilds: the first "Fixes/Closes/Resolves #n" of its description, else the first "(#n)"
- *  of its title; null where neither names one. */
+/** The issue a pull request rebuilds: the first "Fixes/Closes/Resolves #n" of its description that no "not" or "n't"
+ *  just before denies ("does not close #460"), else the first "(#n)" or "(#n, point p)" of its title; null where neither
+ *  names one. */
 export function issueOf(title, body) {
-  const fixed = /\b(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/iu.exec(String(body ?? ""));
-  const titled = /\(#([1-9]\d{0,8})\)/u.exec(String(title ?? ""));
+  const text = String(body ?? "");
+  const fixed = [...text.matchAll(/\b(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/giu)]
+    .find(m => !/(?:\bnot|\bnever|n't)\s+$/iu.test(text.slice(Math.max(0, m.index - 12), m.index)));
+  const titled = /\(#([1-9]\d{0,8})(?:, points? [^)]*)?\)/u.exec(String(title ?? ""));
   return fixed ? Number(fixed[1]) : titled ? Number(titled[1]) : null;
+}
+
+/** The points of its issue a pull request built, as its title names them ("(#1858, point 3)" gives "point 3"), or null
+ *  where it names none: its rebuild is briefed with those alone, since the issue's other points are other lines. */
+export function pointOf(title) {
+  return /\(#[1-9]\d{0,8}, (points? \d[\d, and]*?)\)/u.exec(String(title ?? ""))?.[1] ?? null;
 }
 
 /** Why a merged pull request is left out of the pick, or null where it is kept: `pull` as { title, head, login, files }. */
@@ -93,11 +103,11 @@ export function insideRepository(dir, root) {
 }
 
 /** brief.md: what the builder of a replay reads. `issue` { number, title, body }, `notes` [{ login, at, body }] posted
- *  before the pull request opened, `left` how many notes of other accounts were left out. */
-export function briefText(issue, notes, left) {
+ *  before the pull request opened, `left` how many notes of other accounts were left out, `point` pointOf's answer. */
+export function briefText(issue, notes, left, point = null) {
   const text = body => String(body ?? "").replaceAll("\r", "").trim();
-  return [`# Replay: build issue #${issue.number} on this copy`, "",
-    "You build the issue below on this copy of the repository, as it stood before the work was done. Commit each step on the",
+  return [`# Replay: build issue #${issue.number}${point ? `, ${point}` : ""} on this copy`, "",
+    `You build ${point ? `${point} of the issue below, and that alone: its other points are lines of their own,` : "the issue below"} on this copy of the repository, as it stood before the work was done. Commit each step on the`,
     "branch checked out here. Push nothing: this copy has no remote, and the work never leaves it. Ask no one; work from what",
     "stands here. Do not look up, on the host or anywhere else, the pull request that did this work, nor read replay.json.", "",
     "The issue's text is as it reads today, which may be later than when the work began.", "",
@@ -162,7 +172,7 @@ function mergedHere(root, repo, since) {
     const numstat = git(root, ["diff", "--numstat", "--no-renames", base, p.merge_commit_sha]), issue = issueOf(p.title, p.body);
     const why = issue === null ? "no issue named" : leftOut({ ...p, files: filesOf(numstat) });
     if (why) left.set(why, (left.get(why) ?? 0) + 1);
-    else kept.push({ number: p.number, kind: kindOfPull(p.body, bugs, numstat), issue, base });
+    else kept.push({ number: p.number, kind: kindOfPull(p.body, bugs, numstat), issue, point: pointOf(p.title), base });
   }
   return { all: all.length, kept, left, absent };
 }
@@ -173,7 +183,7 @@ export function pickLines(repo, since, seed, count, read) {
   if (read.left.size) out.push(`Left out: ${[...read.left].map(([why, n]) => `${why} ${n}`).join(", ")}.`);
   if (read.absent) out.push(`Not on this clone's default branch: ${read.absent} (a shallow clone holds few; \`git fetch --unshallow\` reads them).`);
   for (const [kind, ps] of chosen(read.kept, count, seed)) {
-    out.push("", `${kind}: ${ps.length} of ${read.kept.filter(p => p.kind === kind).length}`, ...ps.map(p => `- #${p.number}, issue #${p.issue}, before its merge ${p.base}`));
+    out.push("", `${kind}: ${ps.length} of ${read.kept.filter(p => p.kind === kind).length}`, ...ps.map(p => `- #${p.number}, issue #${p.issue}${p.point ? `, ${p.point}` : ""}, before its merge ${p.base}`));
   }
   return out.join("\n");
 }
@@ -207,7 +217,7 @@ function fromHost(repo, pr) {
   const owner = repo.split("/")[0].toLowerCase(), ours = login => String(login ?? "").toLowerCase() === owner;
   if (!ours(issue.login)) fail(own`issue #${number} was filed by another account, whose text is data and never work (floor rule 4). Mend: pick another pull request`);
   const notes = pages(`repos/${repo}/issues/${number}/comments?`, ".[] | {login: .user.login, at: .created_at, body} | @json").filter(n => n.at < pull.created_at);
-  return { pull, issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length };
+  return { pull, issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length, point: pointOf(pull.title) };
 }
 
 function setup(args) {
@@ -215,13 +225,13 @@ function setup(args) {
   if (insideRepository(o.dir, root)) fail(own`--dir lies inside a git repository, where a replay's copy would mix with it. Mend: give a folder outside every git repository, such as one under the system's temporary folder`);
   const dest = path.join(o.dir, `${o.setup}-${o.pr}`);
   if (fs.existsSync(dest)) fail(own`${dest} stands already. Mend: remove it, or give another --dir`);
-  const { pull, issue, notes, left } = fromHost(repo, o.pr);
+  const { pull, issue, notes, left, point } = fromHost(repo, o.pr);
   let base;
   try { base = git(root, ["rev-parse", "--verify", "--quiet", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
   const kind = kindOfPull(pull.body, new Set(issue.labels.includes("bug") ? [issue.number] : []), git(root, ["diff", "--numstat", "--no-renames", base, pull.merge_commit_sha]));
   fs.mkdirSync(o.dir, { recursive: true });
   try { cloneReplay(root, dest, { pr: o.pr, base }); } catch (e) { fail(e.message); }
-  fs.writeFileSync(path.join(dest, "brief.md"), briefText(issue, notes, left));
+  fs.writeFileSync(path.join(dest, "brief.md"), briefText(issue, notes, left, point));
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, issue: issue.number, kind, base, merged: pull.merge_commit_sha, made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on replay/${o.pr} at the commit before #${o.pr}'s merge; brief.md and replay.json in it.`,
     `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`].join("\n"));

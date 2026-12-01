@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines } from "../scripts/replay.mjs";
+import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, pointOf } from "../scripts/replay.mjs";
 import { checkRun, quickCheckOf, runEnv, Unprepared } from "../scripts/replay-run.mjs";
 import { quick } from "../scripts/hostile.mjs";
 import { LETTERS, blindIn, groupLines, hostReader, lettersFor, numstatOf, originalOf, overlapOf, pairLines, print, readFolder, replaysIn, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
@@ -26,6 +26,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // --- the pick ---
 ok(issueOf("A title (#12)", "Some text.\nFixes #34") === 34 && issueOf("A title (#12)", "no line") === 12 && issueOf("No number", "Closes #5, resolves #6") === 5 && issueOf("Plain", "") === null,
   "the issue is the description's Fixes/Closes/Resolves first, else the title's (#n), else none");
+ok(issueOf("Point 2 (#460, point 2)", "It does not close #460: the other points are lines of their own.") === 460 && issueOf("Plain", "this PR does not close #1598, and won't fix #7; it fixes #9") === 9 && issueOf("Plain", "It doesn't resolve #4.") === null,
+  "a close denied just before it (\"does not close #460\", \"won't fix\", \"doesn't resolve\") names no issue: the title's (#n, point p), a later close, or none");
+ok(pointOf("A root fix (#1858, point 3)") === "point 3" && pointOf("Two at once (#1413, points 1 and 3)") === "points 1 and 3" && pointOf("A change (#12)") === null && pointOf("Notes (#12, as asked)") === null,
+  "the points a pull request built are its title's \"(#n, point p)\", else none");
 const pull = (files, more = {}) => ({ title: "A change (#1)", head: "builder/1-x", login: "owner", files, ...more });
 ok(leftOut(pull(["x.mjs"], { head: "dependabot/npm/x" })) === "Dependabot's" && leftOut(pull(["x.mjs"], { login: "dependabot[bot]" })) === "Dependabot's",
   "Dependabot's pull requests are left out, by its branch or its account");
@@ -98,6 +102,9 @@ write(dest, "brief.md", brief);
 write(dest, "replay.json", JSON.stringify({ ...recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", made: "2026-01-02T00:00:00Z" }), checks: `node -e "require('fs').writeFileSync(process.argv[1], '')" ${JSON.stringify(path.join(tmp, "planted.txt"))}` }));
 ok(git(dest, "status", "--porcelain") === "" && brief.includes("## Issue #3: The issue") && brief.includes("as it reads today") && brief.includes("Push nothing") && brief.includes("### owner, 2026-01-01T00:00:00Z") && brief.includes("1 notes by other accounts left out"),
   "brief.md and replay.json stay out of the copy's commits; the brief names the issue, says its text is today's, pushes nothing and gives the owner's notes");
+const pointed = briefText({ number: 3, title: "The issue", body: "1. One.\n2. Two." }, [], 0, "point 2");
+ok(pointed.startsWith("# Replay: build issue #3, point 2 on this copy") && pointed.includes("You build point 2 of the issue below, and that alone") && !brief.includes("and that alone"),
+  "a pull request that built a point of its issue is rebuilt from a brief that asks that point alone");
 // beside it, two records of another shape: a number that names a folder out of the blind packets', a base read as an option
 write(folder, "outside/kept.txt", "kept\n");
 const optionFile = path.join(source, "written.txt");
