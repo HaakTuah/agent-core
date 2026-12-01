@@ -319,15 +319,17 @@ ok(byRun.ran && byRun.passed && byRun.security?.state === "success" && byRun.cod
 const draftRun = run({ reviewed: HEAD, run: {}, draft: true });
 ok(draftRun.ran && draftRun.passed && draftRun.posts === 0 && draftRun.gets.length === 1 && draftRun.gets[0].startsWith("repos/someone/project/pulls/7"),
   "on workflow_run of a draft's push it reads the pull request alone and posts nothing", show(draftRun) + draftRun.gets.join("\n"));
-// (where the run's head is that of a pull request into another branch too, only the one into the default branch is read,
-// whichever the event lists first; where it names none into it, nothing is read or posted: #1858, point 2)
-const intoOther = { number: 8, base: { ref: "other" } };
-const bothRun = run({ reviewed: HEAD, run: { pull_requests: [intoOther, { number: 7, base: { ref: "main" } }] } });
+// (where the run's head is that of a pull request into another branch too, the first the event lists is read, and only
+// where it is into the default branch, as the job's condition and its group read it; else the job does not run, and a
+// comment's run writes the status: #1858, point 2)
+const intoOther = { number: 8, base: { ref: "other" } }, intoMain = { number: 7, base: { ref: "main" } };
+const mainFirst = run({ reviewed: HEAD, run: { pull_requests: [intoMain, intoOther] } });
+const otherFirst = run({ reviewed: HEAD, run: { pull_requests: [intoOther, intoMain] } });
 const otherRun = run({ reviewed: HEAD, run: { pull_requests: [intoOther] } });
-ok(bothRun.ran && bothRun.passed && bothRun.security?.state === "success" && !bothRun.gets.some((g) => g.includes("/pulls/8") || g.includes("/issues/8"))
-  && otherRun.ran && otherRun.passed && otherRun.posts === 0 && otherRun.gets.length === 0,
-  "on workflow_run it reads only the pull request the run names into the default branch, and where it names none, reads and posts nothing",
-  show(bothRun) + bothRun.gets.join("\n") + show(otherRun) + otherRun.gets.join("\n"));
+ok(mainFirst.ran && mainFirst.passed && mainFirst.security?.state === "success" && !mainFirst.gets.some((g) => g.includes("/pulls/8") || g.includes("/issues/8"))
+  && !otherFirst.ran && otherFirst.posts === 0 && !otherRun.ran && otherRun.posts === 0,
+  "on workflow_run it reads the first pull request the run names where it is into the default branch, and where it is not, does not run",
+  show(mainFirst) + mainFirst.gets.join("\n") + show(otherFirst) + show(otherRun));
 
 // ---- the rights' time spent (W12), from the run beside ----
 const code = await spentExit;
