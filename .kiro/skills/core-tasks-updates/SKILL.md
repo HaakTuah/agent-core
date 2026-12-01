@@ -4,6 +4,6 @@ description: "Read when a task takes an update: the kind `update`, which a chang
 ---
 # The core's `tasks/updates.md`
 
-Read `tasks/updates.md` whole, from the project's root, and follow it: the rule stands there alone, and this file only says when it is read.
+Read `tasks/updates.md` whole, from the core's root, three folders above the one this file stands in, and follow it: the rule stands there alone, and this file only says when it is read.
 
 <!-- The core's file: scripts/converge.mjs writes it from the core's copy at each sync. -->
