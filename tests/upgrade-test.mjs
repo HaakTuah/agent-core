@@ -782,9 +782,11 @@ function upgrade(p, from, ownChanges, expect) {
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "steps taken out");
   const undone = reported(r.out), rules = ruleTexts(p.dir), w = node(p.dir, "core/scripts/steps.mjs", "--write");
   const wrote = STEP_LEADS.filter(l => w.out.split("\n").some(line => line.startsWith(`- ${l}: wrote `) && line.endsWith("; the step is done.")));
+  // (a step's writer that wrote and left something to the project is no whole write, but what it wrote can still make another step asked: STAGES[l].written)
+  const touched = STEP_LEADS.filter(l => w.out.split("\n").some(line => line.startsWith(`- ${l}: wrote `)));
   r = stepsIn(p.dir);
   const left = reported(r.out);
-  ok(w.status === 0 && wrote.every(l => !left.includes(l)) && left.every(l => undone.includes(l) || wrote.some(m => STAGES[l].written?.includes(m))) && wordsKept(rules, ruleTexts(p.dir)),
+  ok(w.status === 0 && wrote.every(l => !left.includes(l)) && left.every(l => undone.includes(l) || touched.some(m => STAGES[l].written?.includes(m))) && wordsKept(rules, ruleTexts(p.dir)),
     `${p.name}: --write on them writes ${wrote.length} whole, each reading done after it, no other step undone and no rule file's words changed`, `${w.out}\n---\n${r.out}`);
   git(p.dir, "reset", "-q", "--hard", "HEAD~1");
   clean();
