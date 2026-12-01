@@ -233,11 +233,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     [`cd ${home} && git -C ${dir} commit -m x`, /names a folder outside/], ["cd sub; cd ..; git commit -m x", /names moves before a commit/], ["cd sub & cd .. && git commit -m x", /names moves before a commit/],
     [`sudo -D ${home} git commit -m x`, /names sudo --chdir/], ["find . -execdir git commit -m x \;", /names -execdir/], ["git submodule foreach git commit -am x", /names submodule foreach/],
     ["CDPATH=/x; cd sub && git commit -m x", /names CDPATH/],
-    [`git -C ${home}/a\\ b commit -m x`, /names a folder outside/], ['git -C "sub;x" commit -m x', /names a quote or a backslash/],
+    [`git -C ${home}/a\\ b commit -m x`, /names a folder outside/], ['git -C "sub;x" commit -m x', /names a folder outside/], ['git -C "sub;x commit -m x', /names a quote or a backslash/],
     ["pushd sub; popd; git commit -m x", /names popd/], ["cd -P - && git commit -m x", /names a move to the folder before/], ["pushd +1 && git commit -m x", /names a move to the folder before or to one of pushd's stack/], ["git {commit,-m,x}", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["$'gi\\x74' commit -m x", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["if true; then {git,commit} -m x; fi", /the shell builds/], ["env {git,commit,-m,x}", /the shell builds/], ["sudo -u root {git,commit,-m,x}", /the shell builds/], ["A=1 {git,commit,-m,x}", /the shell builds/], ["/usr/bin/gi[t] commit -m x", /the shell builds/], ["nohup /usr/bin/g?t commit -m x", /the shell builds/], ["cd - && git commit -m x", /names a move to the folder before/], [`env -C ${home} git commit -m x`, /names env --chdir/],
-    ['bash -lc "git commit -m x"', /names bash -c/], ["sh -c 'git commit -am x'", /names sh -c/], [`watch 'cd ${home}; git commit -m x'`, /names a quote or a backslash/],
+    ['bash -lc "git commit -m x"', /names bash -c/], ["sh -c 'git commit -am x'", /names sh -c/], [`watch 'cd ${home}; git commit -m x'`, /names a folder outside/],
     [`\\cd ${home} && \\git commit -m x`, /names a folder outside/], ["GIT_DIR+=x git commit -m x", /names GIT_DIR,/], ["git $'\\x63ommit' -m x", /names a command, git's own command word or option, or a folder a move takes, that the shell builds/], ["git -C {sub,elsewhere} commit -m x", /the shell builds/], ["cd $'\\x2e\\x2e/\\x2e\\x2e' && git commit -m x", /or a folder a move takes, that the shell builds/], ["pushd {sub,..} && git commit -m x", /the shell builds/],
-    [`cd ${home} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd elsewhere && git commit -m x"', /names a quote or a backslash/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],
+    [`cd ${home} && watch "git commit -m x"`, /names a folder outside/], ['/bin/sh -c "cd elsewhere && git commit -m x"', /names sh -c/], ['/bin/sh -c "git -C elsewhere status && git commit -m x"', /names sh -c/], ["eval 'git commit -m x'", /names eval/],
     [`source <(echo 'cd ${home}'); git commit -m x`, /names source/], [`if true; then . <(echo 'cd ${home}'); fi; git commit -m x`, /names \./],
     ["git -c alias.ci=commit ci -m x", /names an alias set in the command/], ["git --config-env=Alias.ci=WHERE ci -m x", /names an alias/]];
   const refused = away.map(([c, why]) => commit(c)).filter((r, i) => !(r.status === 2 && away[i][1].test(r.stderr) && /Commit from the project's own folder/.test(r.stderr)));
@@ -493,6 +493,34 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
   && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
+{
+  // (a command is cut into parts where the shell cuts it, never at a `|`, `(`, `;` or backtick inside quotes, so a
+  // quoted `[…]` after one is no command word the shell builds (#1870); the cuts outside quotes, and a `$(…)` or a
+  // backtick's command inside double quotes, still read)
+  const none = ["echo '`a.md`' | grep -oE '`[a-z.]+`'", `gh api repos/o/r/issues/1116 --jq '"\\(.title) [\\(.state)] labels=\\([.labels[].name]|join(","))"'`,
+    `gh api repos/o/r/issues/1116 --jq '"\\(.title) [\\(.state)]"'`, "echo '[a-z]' | grep -oE '[a-z]+'", 'grep -E "a|[b]" x', "jq '.[] | [.a]' f", "printf '%s\\n' \"x; [y]\" 'a (b) [c]'",
+    "echo \"it's (see [a])\" $'x|[y]'", 'echo "a\\" | [b]"', "cat <<'EOF'\nsee 'a | [b]', \"c (d) [e]\"\nEOF", "cat <<-EOF\n\tsee 'x | [a]'\n\tEOF\necho done",
+    'echo "$(date) | [x]"', "echo $((1 + 2)) '|[a]'", "cat <<< 'a | [b]'", "echo a#'|[b]'", "python3 - <<'EOF'\nx = [1, 2]\nprint(x[1] * 2)  # it's\nEOF",
+    "node -e 'console.log(l[k])'", "echo 'x | a*' \"(b?)\"", "ruby <<'EOF' > a.txt\nputs [1, 2][0]\nEOF"];
+  const made = ["echo 'a|b' | git commit -F -", 'echo "a;b"; git commit -m x', 'echo "$(git commit -m x)"', 'echo "`git commit -m x`"', "echo '[a]'; {git,commit} -m x",
+    "cat <<'EOF'\nx | [a]\nEOF\ngit commit -m x", "bash <<'EOF'\necho 'a | [b]'; git commit -m x\nEOF", "x=1 # note\ngit commit -m x", 'echo "${x:-$(git commit -m x)}"',
+    "echo \"$(echo ')'; git commit -m x)\"", "echo $'\\''\ngit commit -m x\necho '", "echo x #'\ngit commit -m x\n'", "x=$(cat <<'E'\na\nE); git commit -m x",
+    "cat <<E\nit's $(git commit -m x)\nE", 'echo "$(case x in a) echo;git commit -m x;; esac)"', 'echo "${x:-"$(echo;git commit -m x)"}"', "echo `echo ';';git commit -m x`",
+    "cat <<E\nx\nE\\\n;git commit -m x", "echo $(( 1 '))';git commit -m x;'(( ))", "echo `printf '|[a]'`", "echo $(( '|[a]' ))",
+    "cat <<'EOF' | bash\ngi[t] co[m]mit -m x\nEOF", "cat <<'EOF' > x.sh\ngi[t] co[m]mit -m x\nEOF\nbash x.sh", "python3 - <<'EOF'\nimport os; os.system('git commit -m x')\nEOF",
+    "python3 - \"$f\" <<'EOF'\nprint(x[1])\nEOF", "tee x <<'EOF' | sh\n{git,x} commit -m x\nEOF", "perl <<'EOF'\nprint (x[1])\nEOF\n. ./x", "tee x.sh <<'EOF'\ngi''t co''mmit -m x\nEOF\n./x.sh",
+    "python3 - <<'E' > x.sh\nprint(\"\"\"\ngi''t co\\mmit -m x\n\"\"\")\nE\n./x.sh", "echo `echo \\`git commit -m x\\``", "echo \"$(echo ${x%)};git commit -m x)\"",
+    "echo \"$(: ${x#)};git commit -m x)\"", "echo \"$(echo $((1)) ${x%)};git commit -m x)\"", "echo \"$(echo ${x%(})\";git commit -m x",
+    `cat <<'${"A".repeat(300)}'\nx\n${"A".repeat(300)}\ngit commit -m x`, "python3 <<'E' > x.sh\nprint(\"\"\"\n/usr/bin/gi[t] co${x}mmit -m x\n\"\"\")\nE\n./x.sh",
+    "python3 <<'E' | ./run\nprint(\"\"\"\n/usr/bin/gi[t] co${x}mmit -m x\n\"\"\")\nE", "perl <<'EOF'\n`git co${x}mmit -m x`;\nEOF",
+    "python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE\nchmod +x x.sh; ./x.sh",
+    "python3 <<'E' && sh x.sh\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE", "echo ${ :;git commit -m x; }", "echo ${| :;git commit -m x; }", "echo \"${\t:;git commit -m x; }\"", "echo \"${|:;git commit -m x;}\"",
+    "trap './x.sh' EXIT\npython3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE",
+    "./x.sh & python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE", "PYTHONPATH=. python3 <<EOF\nprint(sys.argv[0])\nEOF",
+    ["BASH", "ENV=./x.sh python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nimport os; os.system('bash -c true')\nE"].join("_")];
+  const wrong = [...none.filter(c => commits(c)), ...made.filter(c => !commits(c))];
+  ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
+}
 {
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
   // or where it could not be git, it is no commit)
