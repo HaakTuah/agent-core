@@ -89,14 +89,18 @@ export function nestedSkill(at) {
   const k = parts.findIndex((n, i) => i > 3 && (["skill.md", ".claude-plugin"].includes(fold(n)) || (fold(n) === "agents" && ["openai.yaml", "openai.yml"].includes(fold(parts[i + 1] ?? "")))));
   return k > 0 ? parts.slice(0, k).join("/") : null;
 }
-// Each entry a listing holds below the folder `dir` ("" the root), from the listing's names sorted once, by a binary
-// search for where they begin, so a folder's entries cost what they are, not the whole listing.
+// Each entry a listing holds below the folder `dir` ("" the root), from the listing's names sorted once.
 function entriesBelow(l, dir) {
   l.sorted ??= [...l.ids.keys()].sort();
-  const prefix = dir ? `${dir}/` : "", out = [];
-  let lo = 0, hi = l.sorted.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (l.sorted[mid] < prefix) lo = mid + 1; else hi = mid; }
-  for (let i = lo; i < l.sorted.length && l.sorted[i].startsWith(prefix); i++) out.push(l.sorted[i]);
+  return startingWith(l.sorted, dir ? `${dir}/` : "");
+}
+// Each name of the sorted list `sorted` that starts with `start`, by a binary search for where they begin, so they cost
+// what they are, not the whole list.
+export function startingWith(sorted, start) {
+  const out = [];
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < start) lo = mid + 1; else hi = mid; }
+  for (let i = lo; i < sorted.length && sorted[i].startsWith(start); i++) out.push(sorted[i]);
   return out;
 }
 // What the commit holds below the folder `p`, each entry but a folder, from its one listing, where `p` is a folder the
