@@ -57,8 +57,8 @@ function project({ tests = true, installed = true } = {}) {
   return dir;
 }
 const give = (dir, ...lines) => fs.writeFileSync(path.join(dir, "out.txt"), lines.join("\n"));
-const run = (dir, args = [".github/types.json"]) => {
-  const r = types(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")) });
+const run = (dir, args = [".github/types.json"], install = path.join(dir, ".packages/types")) => {
+  const r = types(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")), install });
   return { code: r.code, text: [...r.out, ...r.err].join("\n") };
 };
 const baseline = dir => JSON.parse(fs.readFileSync(path.join(dir, ".github/types-baseline.json"), "utf8"));
@@ -82,7 +82,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   give(dir, two[0]);
   r = run(dir);
   ok(r.code === 0 && /the baseline stands 1 errors above what is left/u.test(r.text), "fewer errors pass, saying the baseline stands above them", r.text);
-  const against = base => { try { return check(dir, CONFIG, { from: "origin/main", at: () => base, own: true }).join("\n"); } catch (e) { return `FAIL: ${e.message}`; } };
+  const against = base => { try { return check(dir, CONFIG, { from: "origin/main", at: () => base, own: true, install: path.join(dir, ".packages/types") }).join("\n"); } catch (e) { return `FAIL: ${e.message}`; } };
   ok(!/FAIL/u.test(against({ "scripts/a.mjs": { TS2339: 2 } })), "a baseline no larger than the branch it merges into passes");
   fs.writeFileSync(path.join(dir, ".github/types-baseline.json"), JSON.stringify({ "scripts/a.mjs": { TS2339: 2 }, "scripts/b.mjs": { TS2339: 1 } }));
   const failure = against({ "scripts/a.mjs": { TS2339: 2 } });
@@ -122,6 +122,15 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "/x" }));
   r = run(dir);
   ok(r.code === 1 && /does not name tool, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config that names a path outside the project fails", r.text);
+  // (a "tool" inside the project that is not the install beside the script, a compiler there or not, fails before
+  // anything runs: the stand-in there would write ran.txt)
+  fs.mkdirSync(path.join(dir, "elsewhere/node_modules/typescript/bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "elsewhere/node_modules/typescript/bin/tsc"), `require("node:fs").writeFileSync("ran.txt", "");\n${STAND_IN}`);
+  fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "export const a = 1;\n");
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "elsewhere" }));
+  r = run(dir);
+  ok(r.code === 1 && /"tool" names elsewhere, not the install beside the script that runs the check \(\.packages\/types\)/u.test(r.text) && mended(r.text, { from: root }) && !fs.existsSync(path.join(dir, "ran.txt")),
+    "a config whose tool names another compiler than the install beside the script fails, and runs none", r.text);
 }
 
 // A package imported by its name that the compiler cannot find is not counted, and the lines under it are no other
@@ -142,10 +151,11 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ tool: "core/.packages/types", baseline: "checks/types-baseline.json", paths: ["scripts"] }));
   fs.mkdirSync(path.join(dir, "checks"));
   give(dir, two[0]);
-  let r = run(dir, ["--write"]);
+  const copy = path.join(dir, "core/.packages/types");
+  let r = run(dir, ["--write"], copy);
   ok(r.code === 0 && JSON.parse(fs.readFileSync(path.join(dir, "checks/types-baseline.json"), "utf8"))["scripts/a.mjs"].TS2339 === 1, "in a project, with no config named, .github/types.json is read and its baseline written", r.text);
   give(dir, ...two);
-  r = run(dir, []);
+  r = run(dir, [], copy);
   ok(r.code === 1 && /scripts\/a\.mjs TS2339 2 \(baseline 1\)/u.test(r.text) && mended(r.text, { from: root }), "and an error above it fails there, as in the core", r.text);
   fs.rmSync(path.join(dir, ".github/types.json"));
   r = run(dir, []);

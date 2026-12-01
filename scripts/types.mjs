@@ -27,6 +27,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { atCommit } from "./choices-check.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
 import { above, baselineAt, baselineOf, counted, directives, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
@@ -41,6 +42,10 @@ guardProcess();
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
 
 const isCore = isCoreAt(import.meta.url);
+// (the compiler's install: the one beside this script, in the core or in the copy that runs it, so that no config, which
+// a pull request may change, names a program for the check to run; a config's "tool" names this one or fails)
+export const INSTALL = fileURLToPath(new URL("../.packages/types/", import.meta.url));
+const real_ = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
 // file holds none itself)
@@ -83,15 +88,15 @@ function configOf(root, file) {
   return c;
 }
 
-/** One run of the compiler over the files `walked()` gives, from the project's root (its real path, from which the
- *  compiler names what it read): { result } as found() reads it, or { none } with why it read nothing. */
-export function run(root, c, walked) {
-  const bin = path.resolve(root, c.tool, "node_modules", "typescript", "bin", "tsc");
+/** One run of the compiler of `install` over the files `walked()` gives, from the project's root (its real path, from
+ *  which the compiler names what it read): { result } as found() reads it, or { none } with why it read nothing. */
+export function run(root, c, walked, install = INSTALL) {
+  const bin = path.join(install, "node_modules", "typescript", "bin", "tsc");
   if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
   const { files } = walked();
   if (!files.length) return { none: "the paths the config names hold no file the compiler reads" };
   // (each file by name, "./" before it so that none is taken as an option)
-  const r = spawnSync(process.execPath, [bin, ...OPTIONS, "--typeRoots", path.posix.join(c.tool, "node_modules", "@types"), ...files.map(f => `./${f}`)], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = spawnSync(process.execPath, [bin, ...OPTIONS, "--typeRoots", path.join(install, "node_modules", "@types"), ...files.map(f => `./${f}`)], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   if (r.error || ![0, 1, 2].includes(r.status)) return { none: `the compiler gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
   const result = found(String(r.stdout), root);
   return result.listed.size ? { result } : { none: "the compiler listed no file as read" };
@@ -123,10 +128,12 @@ const total = now => Object.values(now).reduce((s, codes) => s + Object.values(c
 
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
-export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL } = {}) {
   const real = fs.realpathSync(root);
+  const ours = path.relative(real, real_(install)).split(path.sep).join("/");
+  if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
   let walked = { files: [], hits: [] };
-  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })));
+  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })), install);
   if (ran.none) return readNothing(own, ran);
   unhidden(real, walked, ran.result);
   const { by } = ran.result, then = baselineOf(real, path.resolve(real, c.baseline));
@@ -152,12 +159,12 @@ function unwritten(root, from, own) {
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of
  *  lines. With no config named, DEFAULT. */
-export function types(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
+export function types(argv, { root = process.cwd(), env = process.env, own = isCore, install = INSTALL } = {}) {
   const write = argv.includes("--write"), named = argv.find(a => !a.startsWith("--")), file = named ?? DEFAULT, from = env.TYPES_BASE ?? "";
   try {
     if (!inProject(file)) fail(ownMend`${file} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);
     if (named === undefined && !fs.existsSync(path.resolve(root, file))) return { code: 0, out: unwritten(root, from, own), err: [] };
-    return { code: 0, out: check(root, configOf(root, file), { write, from, config: file, own }), err: [] };
+    return { code: 0, out: check(root, configOf(root, file), { write, from, config: file, own, install }), err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
     return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };
