@@ -344,6 +344,41 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "rm", "-q", "--cached", "big.js");
   fs.rmSync(path.join(dir, "big.js"));
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  // the commits made where the gate on the command's text did not read them (a script's, a program's; #1861): each read
+  // as made before the next command, whatever it is, and at the stop; one holding a secret or a term named once a session
+  const madeOne = (file, text, message = "made") => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", file); git(dir, "commit", "-q", "-m", message); return git(dir, "rev-parse", "HEAD").trim(); };
+  const base = madeOne("plain.js", "export const p = 1;\n");
+  r = commit("ls");
+  ok(r.status === 0 && !r.stderr, `${tool}: a commit the gate did not read, holding nothing that may not be committed, lets the next command run`, `${r.status} ${r.stderr}`);
+  const held = madeOne("held.js", `export const k = "${key}";\n`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(held.slice(0, 12)) && /held\.js:1 holds a GitHub token/.test(r.stderr) && /named once a session/.test(r.stderr) && !r.stderr.includes(base.slice(0, 12)),
+    `${tool}: one holding a secret refuses the next command, whatever it is, naming the commit, file and line, never one read clean`, `${r.status} ${r.stderr}`);
+  r = commit("ls");
+  ok(r.status === 0, `${tool}: named once a session: the same call made again goes through`, `${r.status} ${r.stderr}`);
+  r = run(t.stop, { session_id: `${id}-later`, cwd: dir, hook_event_name: "Stop", stop_hook_active: false });
+  ok(r.status === 2 && /held\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and named again to another session, at its stop too`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `${term}\n`);
+  const said = madeOne("said.md", "said\n", `for ${term}`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(said.slice(0, 12)) && /its message holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: and one whose message holds a personal term, never naming it`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
+  git(dir, "checkout", "-q", "-b", `side-${id}`);
+  madeOne("side.js", `export const s = 1;\n`);
+  git(dir, "checkout", "-q", "-");
+  madeOne("other.js", "export const o = 1;\n");
+  git(dir, "merge", "-q", "--no-ff", "--no-commit", `side-${id}`);
+  fs.writeFileSync(path.join(dir, "side.js"), `export const s = 1;\nexport const k = "${key}";\n`);
+  git(dir, "add", "side.js");
+  git(dir, "commit", "-q", "-m", "merged");
+  r = commit("ls");
+  ok(r.status === 2 && /side\.js:2 holds a GitHub token/.test(r.stderr) && !/other\.js|side\.js:1/.test(r.stderr), `${tool}: a merge's own line is read, against every parent, and named with its line`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  git(dir, "branch", "-q", "-D", `side-${id}`);
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 
 // How each hook fails, the same for every tool's command (Claude Code's run here): a safety hook refuses once what it
@@ -554,6 +589,20 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     && !commits("env $G 'commi?'") && !commits("env $G <(echo commit)") && !commits("echo `env $G`; git status; echo commit")
     && !commits("echo `git`; echo commit") && !commits("echo `env $G x`; echo commit"),
     "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
+}
+{
+  // (a shell's `-c` script is read again whatever it holds, since the words given after it may fill it: a git in it
+  // whose command word the shell fills is named; one it gives a word of its own, or a script with no git, is read as
+  // before, and one with a commit is named as before, past the shell's `-o` and its value too. An fd's command joined to its option is read as fd reads it. A command word the shell fills that holds
+  // "commit" too, joined by a variable, is named; #1861)
+  const filled = commitOf("$G commit -m x").named;
+  const named = ["bash -c 'git \"$1\" -m x' _ \"$F\"", "find . -exec sh -c 'git \"$0\" -m x' {} \\;", "sh -o pipefail -c 'git \"$@\"' _ commit -m x", "zsh -ec 'git $C -m x' _",
+    "git${IFS}commit -m x", "$G${IFS}commit -m x"];
+  const fd = ["fd a --exec=git {}", "fd a --exec-batch=git", "fd a -xgit", "fd a -Hx git {}", "fd a -X=git {}"];
+  const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...fd.filter(c => !/^-|--exec/u.test(commitOf(c)?.named ?? ""))];
+  ok(!wrong.length && ["bash -c 'echo hi'", "bash -c 'git status'", 'bash -c "$f" work-saved start', "fd -e js -x wc -l", "echo commit$x", "fd -x ls", "fdx -xgit"].every(c => !commits(c))
+    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c",
+    "a shell's -c script is read again whatever it holds, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",

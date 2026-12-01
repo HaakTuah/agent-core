@@ -16,6 +16,9 @@
 //   project's repository (the shell's own, or one a `cd`, a `pushd` or a `-C` moves to), or that moves the folder in a
 //   way the hook does not follow, is refused, since the hook reads the project's own; so is a commit in a command
 //   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
+//   That reading of the command's text is the early line; behind it, before every shell command and at a stop, each
+//   commit the repository holds that main does not and no call read yet is read as made (madeOf), on whatever path
+//   git was reached: a script, a program, a form of command the text gate does not follow.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -70,8 +73,9 @@ export const SECRETS = [
 // hook lets be only where each, taken in turn from the shell's own, lies in the project's own repository, so a move
 // that may not run (after `||`, in a subshell) leads nowhere else. Read word by word, never by one pattern, so no
 // command can make the reading slow: the command cut into parts where the shell cuts it, never inside quotes (cutsOf),
-// a part's words as the shell splits them, quotes and backslashes read, and a quoted word that holds "commit" read
-// again as a command of its own, from the folder reached (`bash -c '…'`). Where it cannot follow the folder, it says so
+// a part's words as the shell splits them, quotes and backslashes read, and a quoted word that holds "commit", or a
+// shell's `-c` script whatever it holds, read again as a command of its own, from the folder reached (`bash -c '…'`);
+// an fd's command joined to its option (`--exec=git`, `-xgit`) read as fd reads it. Where it cannot follow the folder, it says so
 // (`named`): what unsureOf lists, in a command with a word that holds "commit", that the shell builds into it, or that
 // holds a find's `-exec` or `-ok`, or an fd's `-x` or `-X`, giving git the path found; two moves or more before a
 // commit where anything but `&&` joins the parts; git's options running into a quote or backslash a part leaves open
@@ -83,8 +87,9 @@ export const SECRETS = [
 // of git's config, or a sourced script's own moves, is not read: the pull request's checks hold those. A word the shell
 // fills from a variable or a substitution (a `$`, a backtick) is not read either: where it may be git's command word,
 // or stands where git could before a word that is "commit" or the shell builds into it, or after `xargs` or `parallel`,
-// it is named; where nothing shows it may be git and its commit both (`$G $C`, with both set elsewhere), the pull
-// request's checks hold it.
+// or is a command word that holds "commit" too (`git${IFS}commit`), it is named; where nothing shows it may be git and
+// its commit both (`$G $C`, with both set elsewhere), the reading of the commits made (madeOf) holds it, and the pull
+// request's checks.
 // The variables a session's environment already holds are kept: the session's own git takes them too, so the commit
 // read is the one made.
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
@@ -96,14 +101,20 @@ const PARTS = /[;&|()`\n]/u;
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
 // read, or a {…} outside quotes holding a `,` or a `..`)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
+// (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
+// its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
+const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-Za-z]*?([xX])=?(.*)$/su;
 const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, built = false, braced = false;
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false;
   words.built = new Set();
   const end = () => {
-    if (built || (braced && BRACES.test(word))) words.built.add(words.length);
-    if (word || quoted) words.push(word);
+    const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word;
+    if (joins) words.push(joins[1] ?? `-${joins[3]}`);
+    if ((built || (braced && BRACES.test(word))) && (rest || (quoted && !joins))) words.built.add(words.length);
+    if (rest || (quoted && !joins)) words.push(rest);
+    fd ||= FD.has(nameOf(word));
     word = "";
     quoted = built = braced = false;
   };
@@ -153,7 +164,7 @@ function execAt(words, i, name) {
 function runsAt(words, i, name, ahead) {
   if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
   if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
-  for (let j = i + 1; SHELLS.has(name) && j < words.length && words[j].startsWith("-"); j++) {
+  for (let j = i + 1; SHELLS.has(name) && j < words.length && /^[-+]/u.test(words[j]); j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) {
     if (/^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
   }
   return null;
@@ -183,6 +194,7 @@ function filledOf(words, joined) {
     before = filled;
     if (startsAt(words, i)) command = -1;
     else if (command < 0 && ASSIGNS.test(w)) continue;
+    else if (command < 0 && w.includes("$") && w.includes("commit")) return { said: FILLED };
     else if (command < 0) [command, data, own] = [i, dataOnly(w), own || w.includes("$")];
     filled = (filled || (!data && w.includes("$"))) && !isGit(w);
   }
@@ -246,8 +258,10 @@ const BUILT = "a command, git's own command word or option, or a folder a move t
 const FED = "a git that `xargs` or `parallel` may give its command";
 const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves before a commit that may not all run";
 function readPart(words, got) {
+  const scripts = scriptsOf(words);
   for (let i = 0, end = -1; i < words.length; i++) {
     const w = words[i];
+    if (scripts.has(i) && !isGit(w)) { quotedAt(w, got); continue; }
     if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
     else if (isGit(w) && i >= end) end = gitAt(words, i, got);
     else if (GIT_COMMIT.test(w)) place(got, []);
@@ -255,6 +269,19 @@ function readPart(words, got) {
   }
   builtAt(words, got);
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+// (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
+// next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
+// fill it)
+function scriptsOf(words) {
+  const at = new Set();
+  for (let i = 0; i < words.length; i++) {
+    if (!SHELLS.has(nameOf(words[i]))) continue;
+    let j = i + 1, given = false;
+    for (; j < words.length && /^[-+]/u.test(words[j]); j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) given ||= /^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j]);
+    if (given && j < words.length) at.add(j);
+  }
+  return at;
 }
 // (a word the shell builds where a command starts, after any NAME=value, is read as a commit the hook cannot follow;
 // so is one that could be git after any command but git itself, whose own words gitAt reads, and those that only touch
@@ -759,14 +786,16 @@ function added(root, untracked) {
   const others = untracked ? untrackedLines(root) : [];
   return others === null ? null : out.concat(others);
 }
-// The lines a diff adds, each with its file and its line there.
-function diffLines(diff) {
-  const out = [];
+// The lines a diff adds, each with its file and its line there; in a merge's combined diff, of `columns` parents, those
+// it adds against every parent, a line it keeps from one counted but not read.
+function diffLines(diff, columns = 1) {
+  const out = [], every = "+".repeat(columns);
   let file = null, line = 0;
   for (const l of diff.split("\n")) {
     if (l.startsWith("+++ ")) file = unquoted(l.slice(4).replace(/\t$/u, "")).replace(/^b\//u, "");
     else if (l.startsWith("@@")) line = Number(/\+(\d+)/u.exec(l)?.[1] ?? 0);
-    else if (l.startsWith("+")) out.push({ file, line: line++, text: l.slice(1) });
+    else if (l.startsWith(every)) out.push({ file, line: line++, text: l.slice(columns) });
+    else if (columns > 1 && /^[ +]+$/u.test(l.slice(0, columns))) line++;
   }
   return out;
 }
@@ -944,14 +973,65 @@ function offOf(root, input, made) {
   const off = made.named ?? (folders === LINKED ? LINKED : [...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
   return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
 }
+// The commits made, on whatever path reached git (#1861): before every shell command and at a stop, each commit of the
+// project's own repository that main does not hold (on its HEAD, a branch or a remote branch, the newest 1,024 looked
+// at) and no earlier call read is read as made, 32 at a call at most, the rest at the next: the lines it adds (a
+// merge's, those it adds against every parent), its message, and the names and addresses it holds as author and
+// committer. A program, a script or a form of command the gate on the command's text does not follow makes its commit
+// all the same, and it is read here before the next command runs, the gate an early line before it. One that holds a
+// secret or a personal term refuses that call, naming the commit, file and line, once a session; one read clean is
+// marked and never read again; one whose terms or diff cannot be read is asked once, as any call the hook cannot read.
+// Where no mark can be kept, none is read: refusing every command would trap the session, and the gate still asks.
+// A commit made and pushed in one command is read after its push: the pull request's checks hold that one.
+const LISTED = 1024, MADE = 32;
+function madeOf(root, input) {
+  const list = git(root, ["rev-list", `--max-count=${LISTED}`, "HEAD", "--branches", "--remotes", "--not", "refs/remotes/origin/main"]);
+  const dir = marks(root), session = sessionOf(input);
+  if (list.status !== 0 || list.error) return void askOnce(dir, [session, "made", root], "The core's commit hook could not list the commits this repository holds that main does not (git's rev-list failed), so it could not read them for a secret or a personal term (floor rules 1 and 11): read them yourself (git log -p origin/main..), then make the same call again, which goes through");
+  if (dir === null) return; // (with no mark, nothing could be named once, and refusing every command would trap the session)
+  const unread = list.stdout.split("\n").filter(sha => /^[0-9a-f]{40,64}$/u.test(sha) && !marked(dir, `made-${hash(root, sha)}`)).slice(0, MADE);
+  if (!unread.length) return;
+  const terms = readTerms(), core = copiesOf(mainFile(root, "core-manifest.md")).core, faults = [], blind = [];
+  for (const sha of unread) {
+    const own = madeFaults(root, sha, terms ?? [], core), named = `named-${hash(root, sha, session)}`;
+    if (own === null) blind.push(sha);
+    else if (own.length && !marked(dir, named)) { mark(dir, named); faults.push(`${sha.slice(0, 12)}: ${own.join("; ")}`); }
+    else if (!own.length && terms !== null) mark(dir, `made-${hash(root, sha)}`);
+  }
+  if (faults.length) return void say(2, `Not run: a commit not yet on main, made where the hooks had not read it (a script, a program, or a command whose form the commit hook does not follow), holds what may not be committed: ${faults.slice(0, 10).join(" | ")} (floor rules 1 and 11). Rewrite it before it is pushed (git commit --amend, or git rebase), never by pushing a later commit over it; one already pushed that holds a secret is told to the owner at once, to revoke. It is named once a session: the same call made again goes through.`);
+  if (blind.length) return void askOnce(dir, [session, "made", ...blind], `The core's commit hook could not read what ${blind.length} commit(s) not yet on main add (${blind.slice(0, 3).map(s => s.slice(0, 12)).join(", ")}: git's show failed), so it could not look for a secret or a personal term (floor rules 1 and 11): read them yourself, then make the same call again, which goes through`);
+  if (terms === null) askOnce(dir, [session, "made-terms", ...unread], `The core's commit hook could not read the owner's file of personal terms (${shownTerms()}: it is there but is no file it can read), so it read the commits not yet on main for secrets alone (floor rule 11): mend the file, or read them yourself, then make the same call again, which goes through`);
+}
+// What a commit made holds that may not be committed, ten at most; null where it cannot be read. Its diff from git's
+// show, a merge's combined, so a line it takes from a parent is not read again; a copyright line of LICENSE or NOTICE
+// as faultsOf reads one, against the copy the commit holds.
+function madeFaults(root, sha, terms, core) {
+  const shown = git(root, ["show", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=%P%x00%an <%ae> %cn <%ce>%x00%B%x00", sha]);
+  if (shown.status !== 0 || shown.error) return null;
+  const [parents, who, message, ...rest] = shown.stdout.split("\0"), faults = [];
+  if (terms.length && found(who, terms)) faults.push("the name or address it holds as its author or committer holds a personal term");
+  const said = found(message, terms);
+  if (said) faults.push(`its message holds ${said}`);
+  const copies = new Map(), held = file => copies.get(file) ?? copies.set(file, [blobAt(root, sha, file)]).get(file);
+  for (const l of diffLines(rest.join("\0"), Math.max(1, parents.trim().split(/\s+/u).filter(Boolean).length))) {
+    const kind = found(l.text, heldLine(l.file, l.text, core, holderFile(l.file, core) && HELD.test(l.text.trim()) ? held(l.file) : [""]) ? [] : terms);
+    if (kind) faults.push(`${found(String(l.file), terms) ? "a file whose path holds one too, not named here," : l.file}:${l.line} holds ${kind}`);
+    if (faults.length >= 10) break;
+  }
+  return faults;
+}
+const blobAt = (root, sha, file) => { const r = git(root, ["show", `${sha}:${file}`], 4 * 1024 * 1024); return r.status === 0 ? r.stdout : null; };
+
 function commit(input) {
+  const early = rootOf(input);
+  if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
   const command = input.tool_input?.command;
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
   const made = typeof command === "string" ? commitOf(command) : null;
   if (made === null) return;
-  const root = rootOf(input);
+  const root = early;
   if (root === null) return;
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)
@@ -1060,7 +1140,7 @@ function answer(root, dir, ids, command, run, kept) {
 
 function stop(input) {
   const root = rootOf(input);
-  if (root === null) return;
+  if (root === null || (madeOf(root, input), process.exitCode === 2)) return;
   const session = sessionOf(input), dir = marks(root);
   if (dir === null || !marked(dir, `edited-${hash(root, session)}`)) return; // (no edit of this session's: nothing of its to check)
   if (!ownWork(root)) return say(0, "Not run: what is checked out is no branch of this repository's own, as the hook can tell (a detached head, a branch of another remote's or one made from a fetched head, a fork's read as data; or a branch pushed where origin's fetch mapping is wider than its branches, or its refs keep no log), whose code the stop hook never runs by itself (floor rule 4); run the quick check yourself where the work is yours.");
