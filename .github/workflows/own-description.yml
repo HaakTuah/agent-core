@@ -10,9 +10,10 @@
 # at all, by such accounts alone, which the script reads with this run's token (scripts/owner-yes.mjs; floor rule 3;
 # #549). One that changes QUEUE.md leaves no line of a closed issue there (scripts/queue.mjs; AGENTS.md, "The queue";
 # #750, point 1). On a draft it reports what it would fail and passes, so a draft's builder sees it early and is stopped
-# by nothing (#750, point 4). One that closes an issue labelled bug has the test files it adds or changes run on its
-# base, where at least one must fail (the job bugs; scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen
-# before it is mended"; #1807), here so that a "Fixes #n" put in by an edit is read too, and the check fails unless that
+# by nothing (#750, point 4). One that closes an issue labelled bug, or a feature's whose "Done when" names a test
+# written first as its proof, has the test files it adds or changes run on its base, where at least one must fail (the
+# job bugs; scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807;
+# tasks/done-when.md; #1109), here so that a "Fixes #n" put in by an edit is read too, and the check fails unless that
 # job passed (skipped on a draft). This repository only;
 # no project calls it. Reads only, with no secret: the description reaches the script through env and is never
 # written into a run line (floor rule 2).
@@ -30,8 +31,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # (a pull request that closes an issue labelled bug: the test files it adds or changes run on its base, where at least
-  # one must fail (scripts/bug-fails-first.mjs; tasks/bugs.md, "A bug is made to happen before it is mended"; #1807).
+  # (a pull request that closes an issue labelled bug, or a feature's whose "Done when" names a test written first: the
+  # test files it adds or changes run on its base, where at least one must fail (scripts/bug-fails-first.mjs;
+  # tasks/bugs.md, "A bug is made to happen before it is mended"; #1807; tasks/done-when.md; #1109).
   # In two steps: the first runs the pull request's own scripts, as every job on a pull request here does, with the
   # run's token, read only, to read the issues the description closes, and runs none of its tests; the second runs them,
   # in a working copy of the base, with no token. A job of its own, so that the tests run with no token in their
@@ -50,7 +52,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: The issues the description closes, read for a bug's
+      - name: The issues the description closes, read for a bug's or a feature's whose proof is a test written first
         id: bugs
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -59,7 +61,7 @@ jobs:
       - name: The core's packages, installed from its lock files for the tests run on the base (#654, #719)
         if: ${{ steps.bugs.outputs.bugs != '' }}
         run: node scripts/printer.mjs node scripts/install.mjs all
-      - name: The test files a bug's pull request adds or changes, run on its base, where one must fail
+      - name: The test files a bug's or such a feature's pull request adds or changes, run on its base, where one must fail
         if: ${{ steps.bugs.outputs.bugs != '' }}
         env:
           BUGS: ${{ steps.bugs.outputs.bugs }}

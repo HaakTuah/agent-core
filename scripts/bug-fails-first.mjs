@@ -3,21 +3,25 @@
 // adds or changes, as the *shape check*'s config at its base names them (weakened.mjs's testFiles, a deleted one not
 // counted), are run on its base, the commit it started from as weakened.mjs's baseOf reads it (where HEAD left
 // origin/main; in a checkout of a pull request's merge, the merge's first parent), and at least one must fail there.
-// A test seen to pass on the code it was written to mend may not test the bug at all.
+// A test seen to pass on the code it was written to mend may not test the bug at all. The same is asked where it closes
+// a feature's issue whose "Done when" (its current text's, or, where that has none in the form, the description's, as
+// done-when.mjs reads them) names, after "Proof:", a test (a test written first and seen to fail): that proof is read
+// against the run (tasks/done-when.md, "An entry says how done will be judged"; #1109).
 //
 // It runs in two steps, so that the step that runs the pull request's tests holds no token:
-//   --bugs   reads the description (PR_BODY, data: only the issues it closes are taken from it, as done-when.mjs's
-//            closes() reads them) and each issue's labels through GitHub's API (gh, GH_TOKEN, GITHUB_REPOSITORY), as
-//            pr-bugs.mjs does: an issue it cannot read is asked nothing and named, and one GitHub's rate limit refused
-//            fails, since an outsider can spend the limit to pass a bug unasked. Where the manifest at the base leaves
-//            bugs.md out, nothing is asked. With --output <file>, it adds the line bugs=<the bugs it closes> to it, as
-//            GitHub reads a step's outputs.
+//   --bugs   reads the description (PR_BODY, data: only the issues it closes and its own "Done when" are taken from
+//            it, as done-when.mjs reads them) and each issue's labels and current text through GitHub's API (gh,
+//            GH_TOKEN, GITHUB_REPOSITORY), as pr-bugs.mjs does: an issue it cannot read is asked nothing and named, and
+//            one GitHub's rate limit refused fails, since an outsider can spend the limit to pass a bug unasked. Where
+//            the manifest at the base leaves bugs.md out, no bug is asked, and where it leaves done-when.md out, no
+//            feature. With --output <file>, it adds the line bugs=<the bugs and such features it closes> to it, as
+//            GitHub reads a step's outputs (the name a project's own workflow already reads).
 //   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
 //            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
 //            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
 //            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
 //            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
-//            and not run. BUGS, the line --bugs wrote, names the bugs in what it says.
+//            and not run. BUGS, the line --bugs wrote, names the issues in what it says.
 // How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
 // from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
 // *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
@@ -34,11 +38,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { closes, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
+import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
 import { KIND, MOST } from "./pr-bugs.mjs";
 import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
+import { withoutMark } from "./guards.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -52,18 +57,28 @@ export const LIMIT = 300;
 export const NODE_RUNS = [".js", ".mjs", ".cjs"];
 const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
 
-// { bugs, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem does
-// ({ labels }, { limited }, or null).
-export function bugsOf({ body, read }) {
-  const items = closes(body), notes = [], mends = [], bugs = [];
-  if (items.length > MOST) return { bugs, notes, mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
+// Whether a "Done when" entry (done-when.mjs's entryOf) names a test as the proof of one of its lines: a test written
+// first and seen to fail, which a run on the base shows.
+export const testFirst = e => Boolean(e?.lines?.some(l => /^a test\b/iu.test(l.proof ?? "")));
+
+// { bugs, features, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem
+// does ({ labels, body }, { limited }, or null): `bugs` the issues it closes labelled `bug` (where `asks.bugs`), and
+// `features` the feature's issues it closes whose "Done when" names a test as a proof (where `asks.features`), the
+// issue's entry read where it is in the form, else the description's.
+export function bugsOf({ body, read, asks = { bugs: true, features: true } }) {
+  const items = closes(body), notes = [], mends = [], bugs = [], features = [], mine = entryOf(body);
+  if (items.length > MOST) return { bugs, features, notes, mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug or a feature's test written first. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
   for (const item of items) {
     const got = read(item);
     if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
-    else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
-    else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
+    else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug, or a feature whose proof is a test written first, is not asked`);
+    else if ((got.labels ?? []).includes(KIND)) { if (asks.bugs) bugs.push(item); }
+    else if (asks.features && isFeature(got)) {
+      const e = entryOf(got.body);
+      if (testFirst(e && !entryFaults(e, item).length ? e : mine)) features.push(item);
+    }
   }
-  return { bugs, notes, mends };
+  return { bugs, features, notes, mends };
 }
 
 // Of the test files `files`, as the base's package.json (its text, `packageJson`) runs them: { run, left, why }, `run`
@@ -85,11 +100,12 @@ export function readsNone(packageJson, tests) {
   return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
 }
 
-// The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }.
+// The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }. `bugs` names the issues closed,
+// bugs and features whose proof is a test written first alike.
 export function verdict(results, { base, bugs = "the bug it closes" }) {
   const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
-  if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test makes ${bugs} happen there` };
-  return { failed, mend: own`it closes ${bugs}, labelled \`${KIND}\`, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to make the bug happen (tasks/bugs.md, "A bug is made to happen before it is mended"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the fix; where the bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time` };
+  if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test is seen to fail where ${bugs} is not yet mended or built` };
+  return { failed, mend: own`it closes ${bugs}, a bug labelled \`${KIND}\` or a feature whose "Done when" names a test written first as its proof, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to fail before the change (tasks/bugs.md, "A bug is made to happen before it is mended"; tasks/done-when.md, "An entry says how done will be judged"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the change; where a bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time; where a feature's proof is no test written first, its "Done when" line names the proof it has` };
 }
 
 const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
@@ -127,15 +143,18 @@ export function copyAt(root, base, files, scratch, links) {
   return { dir, skipped };
 }
 
-// The environment a test runs with: this one's, without a token.
-const tokenless = env => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/iu.test(k)));
+// The environment a test runs with on the base, here and in test-first.mjs: this one's, without a variable that holds a
+// token, a secret, a key or the printer's mark or names a file a step's commands write. It is no wall: the steps that
+// run it hold no more power than those that run the tests.
+export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).filter(([k]) =>
+  !/(?:^|_)(?:TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIALS?)(?:_|$)/iu.test(k) && !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) && !/^ACTIONS_/iu.test(k)));
 
 // The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
 // not run: each may take its limit): [{ file, result, took }].
 async function runEach(copy, wanted) {
   const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
   for (const file of wanted.filter(f => !skipped.has(f))) {
-    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
+    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, bare(process.env));
     console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
     results.push({ file, ...r });
     if (r.result === "failed") break;
@@ -144,7 +163,7 @@ async function runEach(copy, wanted) {
 }
 
 async function runAll(root) {
-  const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the bug it closes";
+  const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the issue it closes";
   const base = baseOf(root);
   const files = base ? testFiles(root, base, { kept: true }) : null;
   if (files === null) return console.log("ok   the test files it changes could not be read against a base, so none is run there");
@@ -167,19 +186,29 @@ async function runAll(root) {
   } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
 }
 
+// What the manifest at `at` (its `queue`, null where there is none) asks a run on the base of: { bugs, features },
+// each said where it is left out.
+function asksOf(queue, at) {
+  const asks = { bugs: !queue || takesIt(queue.manifest, at, "bugs.md"), features: !queue || takesIt(queue.manifest, at, "done-when.md") };
+  if (!asks.bugs) console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out");
+  if (!asks.features) console.log("ok   a feature's test written first is not run on the base here: the manifest leaves done-when.md out");
+  return asks;
+}
+
 function readBugs(root, output) {
   const repo = String(process.env.GITHUB_REPOSITORY ?? ""), write = bugs => { if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`); };
   const here = coreHere(root);
   if (here.mend) { console.log(`FAIL ${here.mend}`); return 1; }
-  const queue = queueAt(root, here.at ?? "");
-  if (queue && !takesIt(queue.manifest, here.at ?? "", "bugs.md")) { write([]); return console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out"); }
+  const queue = queueAt(root, here.at ?? ""), asks = asksOf(queue, here.at ?? "");
+  if (!asks.bugs && !asks.features) { write([]); return 0; }
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
   const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
-  const { bugs, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner) });
+  const { bugs, features, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner), asks });
   for (const n of notes) console.log(`ok   ${n}`);
   for (const m of mends) console.log(`FAIL ${m}`);
-  write(bugs);
+  write([...bugs, ...features]);
   console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
+  if (features.length) console.log(`ok   it closes ${features.join(", ")}, a feature whose "Done when" names a test written first as its proof: its new or changed tests are run on its base next`);
   return mends.length ? 1 : 0;
 }
 

@@ -15,3 +15,4 @@ The index, and how an item is written: `archive/instructions.md`.
      fixing each case alone leaves the cause to let in the next one, and counting needs no private detail, since
      whoever fixes a second case has the details from its own work. It stands behind "A weakness fixed twice is fixed
      at its root" in `floor/topics/weaknesses.md` and "A fix of a weakness is read for its root" in `tasks/reviews.md`.
+     Changed by: #1858.3.

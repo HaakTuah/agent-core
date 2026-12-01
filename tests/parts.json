@@ -100,6 +100,8 @@
     "tests/lease-test.mjs": "rest",
     "tests/built-itself-test.mjs": "rest",
     "tests/before-ready-test.mjs": "rest",
+    "tests/before-ready-run-test.mjs": "rest",
+    "tests/before-ready-forms-test.mjs": "rest",
     "tests/issue-terms-test.mjs": "rest",
     "tests/pruning-test.mjs": "rest",
     "tests/pruning-unheld-test.mjs": "rest",

@@ -12,6 +12,7 @@ import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
 export const git = (args, cwd = ROOT) => gitExec(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
@@ -28,7 +29,7 @@ export function joinedIn(r, root = ROOT) {
   } catch { return null; }
   const gap = shallowGap(dayOf(first), root, `the day the rule joined (${dayOf(first)})`);
   if (gap) throw new Error(gap);
-  try { return git(["log", "--first-parent", "--format=%s", `--since=${first}`, "HEAD"], root).split("\n").filter(s => /^Merge pull request #\d+|\(#\d+\)$/u.test(s)).length; } catch { return null; }
+  try { return git(["log", "--first-parent", "--format=%P%x09%s", `--since=${first}`, "HEAD"], root).split("\n").filter(l => pullNumberOf(l.split("\t").slice(1).join("\t"), l.split("\t")[0]) !== null).length; } catch { return null; }
 }
 
 // `joinedIn` for a whole list of rules: { joined: (r) => count or null, gap: () => the first reason a count was refused, or null }.
