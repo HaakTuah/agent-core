@@ -12,7 +12,7 @@
 #
 # It prints ZIZMOR=<path>, ACTIONLINT=<path> and SHELLCHECK=<path> for each tool it fetched, which the check reads; for one it could not,
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
-# nothing by it. Each download is bounded (pip's and curl's limits below), and each tool's line is printed as soon as it is fetched,
+# nothing by it. Each download is bounded (pip's and curl's limits below; curl's tries again on any failed answer, #1881), and each tool's line is printed as soon as it is fetched,
 # so a step that stalls past the five minutes the jobs give it, and which they let fail without failing them, only leaves
 # the tool that stalled, and those after it, unfetched.
 # A new pin moves the version and every sum at once (zizmor's in requirements.txt; ShellCheck's two for each system, below). Always exits 0.
@@ -49,7 +49,7 @@ case $(uname -s)/$(uname -m) in
 esac
 a=$(mktemp -d "$temp/actionlint.XXXXXX" 2> /dev/null) || { echo "actionlint $version is not fetched: no temporary folder could be made." >&2; exit 0; }
 bin="actionlint$exe" got="archive.${file#*.}"
-if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 1 -o "$got" \
+if (cd "$a" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 4 --retry-all-errors --retry-max-time 120 -o "$got" \
     "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_$file" \
   && [ "$(digest "$got")" = "$archive" ] \
   && case $file in
@@ -79,7 +79,7 @@ case $(uname -s)/$(uname -m) in
 esac
 s=$(mktemp -d "$temp/shellcheck.XXXXXX" 2> /dev/null) || { echo "ShellCheck $sc is not fetched: no temporary folder could be made." >&2; exit 0; }
 got="archive.${file#*.*.}" bin="shellcheck-v$sc/shellcheck"
-if (cd "$s" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 1 -o "$got" \
+if (cd "$s" && curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 90 --retry 4 --retry-all-errors --retry-max-time 120 -o "$got" \
     "https://github.com/koalaman/shellcheck/releases/download/v$sc/shellcheck-v$sc.$file" \
   && [ "$(digest "$got")" = "$archive" ] && tar -xJf "$got" "$bin" \
   && [ "$(digest "$bin")" = "$sum" ] && chmod 755 "$bin") > "$s/log" 2>&1; then
