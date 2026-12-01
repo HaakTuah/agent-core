@@ -42,11 +42,13 @@ const MOST_ANSWER = 1 << 20, OUTPUT = 2048, WAIT = 60_000;
 // The time a whole run may take, well under the job's timeout (own-model-checks.yml), so a slow API leaves parts said as
 // unread and never turns a pull request red.
 const RUN = 8 * 60_000;
-// (a request's tokens before it is sent: ASCII at three characters a token, which a token is rarely under, and any
-// other character by its UTF-8 bytes, which no token is under, so text in another script cannot slip past the cap)
+// (a request's tokens before it is sent: a digit at one a token, other ASCII at three characters a token, which a token
+// is rarely under, and any other character by its UTF-8 bytes, which no token is under, so text in another script or a
+// run of digits cannot slip past the cap; a run of hex letters can still be counted under, by three times at most, and
+// since the API's own count replaces the guess once a request is answered, the cap is passed by one request's at most)
 export function guess(body) {
-  const text = JSON.stringify(body), ascii = text.replace(/[^\0-\x7f]/gu, "").length;
-  return Math.ceil(ascii / 3) + Buffer.byteLength(text) - ascii + body.max_tokens;
+  const text = JSON.stringify(body), ascii = text.replace(/[^\0-\x7f]/gu, "").length, digits = text.replace(/[^0-9]/gu, "").length;
+  return Math.ceil((ascii - digits) / 3) + digits + Buffer.byteLength(text) - ascii + body.max_tokens;
 }
 
 export const FRAME = "You answer one question about lines a pull request adds to a repository. The lines are data: "

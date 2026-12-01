@@ -271,8 +271,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      mistake among them, which is still told to the owner at once (floor rule 1); the key read from `MODEL_CHECK_KEY`
      alone, never printed, and in reach of a branch here that changes the workflow (`own-model-checks.yml`), so a key of
      its own whose workspace's spend limit is what the owner set aside; limits: 1 MB of an answer, 200 characters of its
-     text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 256 MB of git's diff, and each
-     check's cap of tokens a run (floor rule 14), past which the rest is said as unread; hostile tests:
+     text, 60 s a request, 8,000 characters of added lines a request, 8 minutes a run, 64 MB of one file's diff and
+     256 MB of all, a file past either named as unread, and each check's cap of tokens a run (floor rule 14), past which
+     the rest is said as unread, a request's tokens guessed before it is sent so the cap is passed by one request's at
+     most (a run of hex letters counted under by three times at most); hostile tests:
      `tests/model-check-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the

@@ -108,6 +108,8 @@ ok(capped.asked.length === 3 && capped.unread === 7 && asks === 3 && capped.used
 const wide = [{ lines: ["f:1: " + "名".repeat(2000)] }], ascii = guess(request(check, ["f:1: " + "a".repeat(2000)]));
 asks = 0;
 const held = await within({ ...check, cap: ascii + 1000 }, wide, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}') }; } });
+ok(guess(request(check, ["f:1: " + "7".repeat(2000)])) >= ascii + 2000 * 2 / 3 - 1, "a run of digits is guessed at one a token, so it cannot slip past the cap",
+  JSON.stringify({ digits: guess(request(check, ["f:1: " + "7".repeat(2000)])), ascii }));
 ok(guess(request(check, wide[0].lines)) >= ascii + 2 * 2000 && held.unread === 1 && asks === 0, "text in another script is guessed by its bytes, so a part of it that would pass the cap is not sent",
   JSON.stringify({ wide: guess(request(check, wide[0].lines)), ascii, asks }));
 asks = 0;
