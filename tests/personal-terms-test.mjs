@@ -109,15 +109,15 @@ function pull(commits, onMain = []) {
   return { dir, first };
 }
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
-// `eventBase`, the tip itself unless an older base is given; `atHead`, the branch's own head checked out, with no merge.
-function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false } = {}) {
+// `eventBase`, the tip itself unless an older base is given, or a newer one (`newBase`, a commit of the branch's); `atHead`, the branch's own head checked out, with no merge.
+function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false } = {}) {
   const tip = git(dir, ["rev-parse", "main"]);
   git(dir, ["checkout", "-q", "--detach", atHead ? "change" : "main"]);
   if (!atHead) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
   // (on a push, the merge stands in for the branch's newest commit, and the event names no pull request)
   const github = push
     ? { event_name: "push", repository: "someone/project", ref: "refs/heads/main", event: { repository: { private: isPrivate } } }
-    : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: stale ? first : tip } }, repository: { private: isPrivate } } };
+    : { event_name: "pull_request", repository: "someone/project", ref: "refs/pull/1/merge", event: { pull_request: { title, body, head: { ref: branch }, base: { sha: newBase ? git(dir, ["rev-parse", newBase]) : stale ? first : tip } }, repository: { private: isPrivate } } };
   const PATH = env.PATH ?? env.Path ?? "";
   const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
   const [job] = runWorkflow(workflow, { github, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
@@ -305,6 +305,11 @@ shown("so too where the pull request edits it, its new line clean", pull([[after
 shown("a file main held whose name holds a term, the pull request adding a line with a term to it, is named by the placeholder alone", pull([[afterMain(dir => write(dir, `held-dir/nm-${term}.md`, `clean\n${other}\n`))]], heldNames), ["(a file whose name holds a term)"], {}, { kept: true, unnamed: hidesHeld.slice(0, -1) });
 shown("a file main held that the pull request renames to a name holding a term fails by the commit, held nowhere", pull([[afterMain(dir => git(dir, ["mv", "held-dir/nm-qa.md", `held-dir/nm-${other}.md`]))]], [[{ "held-dir/nm-qa.md": "clean\n" }, {}, "on main"]]), [], {}, { unnamed: hidesHeld });
 shown("a file the pull request adds whose name holds a term fails by the commit, held nowhere", pull([[{ [`new-dir/nm-${term}.md`]: "clean\n" }]]), [], {}, { unnamed: ["new-dir", "nm-"] });
+shown("so too where the event names a base newer than the side the pull request merges into, which wrote the name", pull([[{ [`ahead-dir/nm-${term}.md`]: "clean\n" }, {}, "ahead"], [{ "b.md": "x\n" }]]), [], { newBase: "change~1" }, { kept: true, unnamed: ["ahead-dir", "nm-"] });
+// (a name a branch's merge brings back, which no commit's list of written names holds, is held all the same; a name
+// with a line break inside a term fails by the commit that writes it, as the files' names read it)
+shown("a name main held and deleted, an empty file a merge on the branch brings back, is held, placed nowhere", pull([[dir => { git(dir, ["merge", "-q", "--no-ff", "--no-edit", "main~1"]); git(dir, ["merge", "-q", "-s", "ours", "--no-edit", "main"]); }]], [[{ [`gone-dir/nm-${term}.md`]: "" }, {}, "on main"], [{ [`gone-dir/nm-${term}.md`]: null, "kept.md": "k\n" }, {}, "deleted on main"]]), [], {}, { kept: true, unnamed: ["gone-dir", "nm-"] });
+if (process.platform !== "win32") shown("a file the pull request adds whose name breaks a line inside a term fails by the commit, held nowhere", pull([[{ ["nl-dir/nm-ab\ncd.md"]: "clean\n" }]]), [], { terms: "ab cd\n" }, { unnamed: ["nl-dir", "nm-"] });
 passes("a pull request that renames away every file main held whose name holds a term", pull([[afterMain(dir => { git(dir, ["rm", "-q", "-r", `${term}-dir`, "void-dir"]); git(dir, ["mv", `held-dir/nm-${term}.md`, "held-dir/nm-qc.md"]); git(dir, ["mv", `bin-dir/${other}.bin`, "bin-dir/plain.bin"]); })]], heldNames));
 // (where git cannot list the files the pull request changes, the job fails, saying so, and every file is taken as
 // main's, placed nowhere; a git of the test's own stands in for one that fails at that list alone)
@@ -322,6 +327,13 @@ if (process.platform !== "win32") {
   const unshown = check(pull([[afterMain(dir => write(dir, "docs/a.md", `${term}\n`))]], [[{ "docs/a.md": "y\n" }, {}, "on main"]]), { more: noPatch });
   ok(!unshown.passed && unshown.out.includes("could not show the lines this pull request adds") && unshown.out.includes(keptSays) && listed(unshown.out).length === 0 && !unshown.out.includes("docs/"),
     "where git cannot show the lines the pull request adds to a file it changes, the job fails, saying so, and that file is placed nowhere", unshown.out);
+  // (so too where git cannot list the files' names: the job fails, saying so, and prints no name)
+  const noNames = path.join(tmp, "no-names");
+  fs.mkdirSync(noNames);
+  fs.writeFileSync(path.join(noNames, "git"), `#!/bin/sh\ncase "$*" in *ls-files*) exit 128 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const unnamed = check(pull([[{ "b.md": "x\n" }]], [[{ [`held-dir/nm-${term}.md`]: "clean\n" }, {}, "on main"]]), { more: noNames });
+  ok(!unnamed.passed && unnamed.out.includes("could not list the files' names") && mended(unnamed.out) && !["held-dir", "nm-", term].some(u => unnamed.out.includes(u)),
+    "where git cannot list the files' names, the job fails, saying so, and no name is printed", unnamed.out);
 }
 shown("in a file main holds, a line the pull request adds and one held before are named by the file alone, once", pull([[afterMain(dir => write(dir, "h.md", `${term}\nx\n${other}\n`))]], [[{ "h.md": `${term}\nx\n` }, {}, "on main"]]), ["h.md"]);
 shown("a file the pull request adds whole in a folder main holds is named alone", pull([[{ "docs/new.md": `x\n${term}\n${term}\n` }]], [[{ "docs/held.md": "y\n" }, {}, "on main"]]), ["docs/new.md"]);

@@ -399,8 +399,10 @@ jobs:
               else printf '%s\n' "$patch" | grep -a -E "$plus" | sed -E "s/$plus//" | unlinked | add added "$short"; fi
               # (the names of every file it writes, not of one it deletes, so that an older name is taken out freely, as
               # git holds them: empty, renamed or binary ones too, none quoted; a merge's,
-              # those its own resolution writes)
-              git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" | tr '\0' '\n' | add written "$short"
+              # those its own resolution writes; each a line, its line breaks blanks, as in the part of the files' names,
+              # and kept, so that a line found is taken back to its name)
+              git diff-tree --root --no-commit-id -r --cc --name-only --no-renames --diff-filter=d -z "$c" > "$work/wrote-$short"
+              tr '\n\0' ' \n' < "$work/wrote-$short" | add written "$short"
             done
           fi
           printf '%s\n' "$TITLE" "$BODY" "$BRANCH" | unlinked | add text -
@@ -475,10 +477,14 @@ jobs:
             done
           )
           for i in $filed; do [ -n "${fresh[$i]+x}" ] || kept=1; done
-          # (a file whose name holds a term, save one the pull request adds or renames to, whose name its commits write
-          # and the failure of their names says: what main held, or, on a push, every one, held and placed nowhere, so
-          # that it fails whatever the file holds)
-          for name in "${!hidden[@]}"; do case ${changed[$name]-} in A | R) ;; *) kept=1 ;; esac; done
+          # (a file whose name holds a term, save one whose name a commit read above writes and where the term was found
+          # in that very name, which the failure of their names says: what main held, or, on a push, every one, held and
+          # placed nowhere, so that it fails whatever the file holds)
+          declare -A wrote=()
+          printf '%s\n' "$hits" | awk -F'\t' '$1 == "written" { print $2 "\t" $3 }' | while IFS=$'\t' read -r short at; do
+            mapfile -d '' -t one < "$work/wrote-$short"; if [ -n "${one[at - 1]-}" ]; then wrote[${one[at - 1]}]=1; fi
+          done
+          for name in "${!hidden[@]}"; do [ -n "${wrote[$name]+x}" ] || kept=1; done
           if [ -n "$files" ]; then
             echo "FAIL A personal term is in these files, in what this pull request wrote (below), each by its name alone, or by the outermost folder this pull request adds where it adds the file under one; no line is named. Mend: in this pull request, find the term in each and take it out, and rename or delete a file whose name holds the term; take out a file or folder it adds that was copied in from elsewhere (a package, a vendored or generated folder); in your own writing, look for a name, address, path or other detail of the owner's life (floor rule 11) and take it out, and where you find none, file an issue labelled needs-owner naming the file, since the owner knows the terms. LICENSE and NOTICE, at the root or in the copy of the core, go unread only while they hold a known licence's standard text, or a work's name, and copyright lines alone (floor rule 11): bring one named here back to that."
             # (the names between GitHub's own marks that stop its runner reading workflow commands, under a token of
