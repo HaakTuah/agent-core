@@ -5,7 +5,8 @@
 # output "head" is the head it proved, or empty, which the caller hands to security-review.yml (its input "queue"); that
 # workflow honours it only where the pull request's files are one Markdown file and nothing that runs by itself, so a
 # caller changed in the pull request itself waves through nothing more. It runs where the security-review job runs, and
-# on a pull request only where it changes one file; in a private repository, where each run is a billed job, only where
+# on a pull request only where it changes one file (on workflow_run of a run its push started, as security-review.yml
+# says, at each such push, its step stopping where the answer counts more than one file); in a private repository, where each run is a billed job, only where
 # the caller passes "private", the owner's choice, so it adds no billed job to a project that changes nothing (core-changes/projects.md,
 # "Nothing locks a project"), whose queue-only pull requests are then reviewed as any other. It checks out the default
 # branch, never the pull request, reads only, and writes nothing. No secret: untrusted text (the pull request's, its
@@ -48,6 +49,10 @@ jobs:
       ${{ (!github.event.repository.private || inputs.private)
       && ((github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.changed_files == 1
       && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.pull_requests[0].number
+      && github.event.workflow_run.pull_requests[0].base.ref == github.event.repository.default_branch
+      && github.actor != 'dependabot[bot]' && github.event.workflow_run.actor.login != 'dependabot[bot]')
       || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.issue.state == 'open'
       && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
       || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))) }}
@@ -71,13 +76,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
           ROOT: ${{ inputs.root }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          PULLS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
           set -uo pipefail
           # (any answer that cannot be read proves nothing: the pull request is reviewed as any other)
           d=$(mktemp -d)
           [ -f "$ROOT/scripts/queue-only.mjs" ] || { echo "The default branch holds no queue-only.mjs yet."; exit 0; }
+          # (on workflow_run, the first pull request the run names, only where it is into the default branch, as
+          # security-review.yml reads)
+          if [ "$PULLS" != null ]; then
+            NUMBER=$(jq -r --arg b "$DEFAULT" '.[0] | select(.base.ref == $b) | .number | numbers' <<< "$PULLS")
+            [ -n "$NUMBER" ] || { echo "The first pull request the run names is not into the default branch: not queue-only."; exit 0; }
+          fi
           # (its words through the default branch's printer, once it holds one: scripts/printer.mjs)
           printed=(); [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs")
           gh api "repos/$REPO/pulls/$NUMBER" > "$d/pull.json" || exit 0

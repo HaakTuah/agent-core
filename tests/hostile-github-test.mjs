@@ -76,7 +76,7 @@ for (const v of [null, {}, [], "1", true]) {
   ok(waited([{ started_at: v, completed_at: at(2), conclusion: "success" }, { started_at: at(1), completed_at: v, conclusion: "success" }]) === null, `checks whose start or end is ${what} wait no time that can be read`);
   ok(!/^(?:green|red|waiting|none)$/u.test(checksOf([run("x")], { total_count: v, state: "failure" })), `a status whose count is ${what} is not read, so no check is called green or none by it`);
   ok(readings([[1, v, "Session so far: 1 answers"]], repo, 1).length === 0 && reading(v) === null, `a description from a branch that is ${what}, or that is ${what} itself, is not read`);
-  ok(proved(v, v, scratch).length === 0 && proved({ head: { sha: v } }, [], scratch).length === 0, `a pull request or its commits as ${what} prove no merge`);
+  ok(proved(v, v, scratch, A).length === 0 && proved({ head: { sha: v } }, [], scratch, A).length === 0 && proved({ head: { sha: A } }, [], scratch, v).length === 0, `a pull request or its commits as ${what} prove no merge`);
 }
 ok(held(runs([null, run("tests")])).join() === "a check: unreadable", "a run that is null holds the release");
 
@@ -93,7 +93,7 @@ ok(checksOf([run("x", "completed", "failure")], { total_count: 1, state: "<scrip
 // ---- a file path ----
 ok(openIssue(issueLine("../../etc/passwd", BOT, TITLE)) === null && ["release-../../etc/passwd", "/etc/passwd", "C:\\Windows", "refs/tags/release-1"].every(n => !RELEASE.test(n)),
   "a path for an issue's number or a tag's name is neither");
-ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch).length === 0 && !isGits("../../etc/passwd", [A, B], scratch) && !isGits(A, ["/etc/passwd", "C:\\Windows"], scratch),
+ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch, A).length === 0 && !isGits("../../etc/passwd", [A, B], scratch, A) && !isGits(A, ["/etc/passwd", "C:\\Windows"], scratch, A) && !isGits(A, [A, B], scratch, "../../etc/passwd"),
   "a path in place of a commit is never handed to git");
 {
   const asked = [], rows = [issueLine(1, "t", "a", "../../etc/passwd", repo, false, "", []), issueLine(2, "t", "b", "C:\\Windows", repo, false, "", [])].join("\n");
@@ -204,7 +204,7 @@ if (process.platform !== "win32") {
 // ---- nothing at all ----
 for (const v of [undefined, null, "", [], {}]) {
   const what = JSON.stringify(v) ?? "undefined";
-  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && sessionOf(v) === "" && proved(v, v, scratch).length === 0,
+  ok(held(v).join() === UNREAD && !RELEASE.test(v) && reading(v) === null && sessionOf(v) === "" && proved(v, v, scratch, A).length === 0,
     `an answer of ${what} holds the release, and proves and reads nothing`);
 }
 ok(held(runs([])).join() === NONE && held(runs([run("release", "completed", "success", OWN)])).join() === NONE, "no run, or only the release's own: none passed");
