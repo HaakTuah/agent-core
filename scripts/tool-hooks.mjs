@@ -184,19 +184,19 @@ function shellAt(words, i, name) {
 // file operand, and is given words after it, which may fill git's command word in that script as a `-c` script's may;
 // or reads it from a process substitution (`<(…)`), a `<` that ends the part, whose words stand in a later part; a
 // redirection is no operand, and one standing alone takes the word after it, read on into the next part where a
-// redirection's `&` or `|` cut the command (`then`, partsOf); #1861)
+// redirection's `&` or `|` cut the command (`then`, partsOf), up to the operand that settles it, so a long chain of
+// such parts is read in one pass; #1861)
 const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
 function givenAt(words, k, input) {
   let operands = 0;
   for (let w = words; ; k++) {
     while (k >= w.length && w.then) [w, k] = [w.then, k - w.length];
-    if (k >= w.length || startsAt(w, k)) break;
+    if (k >= w.length || startsAt(w, k)) return false;
     const r = REDIRECT.exec(w[k]), alone = r?.[0] === w[k];
     if (alone && k + 1 === w.length && !w.then) return r[0] === "<";
     if (r) k += alone ? 1 : 0;
-    else operands++;
+    else if (++operands >= (input ? 1 : 2)) return true;
   }
-  return operands >= (input ? 1 : 2);
 }
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
