@@ -104,8 +104,30 @@ ok(ranked.length === 1 && ranked[0][0] === "tasks/screens.md" && JSON.stringify(
 // (the core's own: its history gives tasks with their paths, and the script runs on its tree)
 const own = tasks("HEAD", 3);
 ok(own.every(t => /^[0-9a-f]{7}$/.test(t.id) && Array.isArray(t.paths)), "the core's merged pull requests read as tasks, each with the paths it changed");
+// (a squash-merged pull request is one commit of one parent on the first-parent line, its subject ending (#N): a task as a
+// merge commit is, and the last `n` are of both kinds, not the last `n` commits; #1928)
+{
+  const dir = scratchDir("read-total-squash-");
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const commit = (subject, name) => { fs.writeFileSync(path.join(dir, name), "x\n"); run("add", "-A"); run("commit", "-q", "-m", subject); return run("rev-parse", "HEAD").trim(); };
+  try {
+    run("init", "-q", "-b", "main");
+    commit("root", "root.txt");
+    const a = commit("Own work (#5)", "a.txt");
+    commit("Fix (#9) properly", "plain.txt");
+    commit("a commit with no number", "plain2.txt");
+    run("switch", "-q", "-c", "side"); commit("side", "side.txt"); run("switch", "-q", "main");
+    run("merge", "-q", "--no-ff", "side", "-m", "Merge pull request #11 from o/side");
+    const m = run("rev-parse", "HEAD").trim();
+    const c = commit("Another (#12)", "c.txt");
+    const got = tasks("HEAD", 10, dir);
+    ok(got.map(t => t.id).join(" ") === [c, m, a].map(s => s.slice(0, 7)).join(" "), "squash commits and merge commits are the tasks, newest first; a commit with its number not at its end, one with none and the root are none", got.map(t => t.id).join(" "));
+    ok(JSON.stringify(got.map(t => t.paths)) === JSON.stringify([["c.txt"], ["side.txt"], ["a.txt"]]), "each task's paths are what it changed against its first parent", JSON.stringify(got.map(t => t.paths)));
+    ok(tasks("HEAD", 2, dir).map(t => t.id).join(" ") === [c, m].map(s => s.slice(0, 7)).join(" "), "the last n tasks are n pull requests, not n commits");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 const script = fileURLToPath(new URL("../scripts/read-total.mjs", import.meta.url));
-const line = spawnSync(process.execPath, [script, "--line"], { encoding: "utf8" });
+const line =spawnSync(process.execPath, [script, "--line"], { encoding: "utf8" });
 ok(line.status === 0 && /^The total read: [\d.]+ KB, over each role's start, each kind of task and the last \d+ merged pull requests/.test(line.stdout), "the state report's line is printed", line.stdout + line.stderr);
 const same = spawnSync(process.execPath, [script, "--compare", "HEAD"], { encoding: "utf8" });
 ok(same.status === 0 && /no cut or join/.test(same.stdout), "against its own head, nothing is cut", same.stdout + same.stderr);
