@@ -26,7 +26,7 @@ import { grid } from "./core-cost.mjs";
 import { blockingOf as pullBlocking, findingsOf, verdict } from "./builder-trial.mjs";
 import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
-import { parseBounded } from "./guards.mjs";
+import { leadsOut, parseBounded } from "./guards.mjs";
 import { keyFrom, recordFrom } from "./replay-record.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -240,6 +240,10 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
   return { rows: withBlind(rows, blindIn(folder)), unread };
 }
 
+// (the folder is the rebuilding sessions' to write, so a path on its way may be a link out of it: none is removed or
+// written through, each checked again as it is made)
+const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
+
 /** The blind packets: for each pull request replayed in `folder`, <folder>/blind/<pr>/<letter>.diff for the merged
  *  change (read in `source`, the core's clone) and each setup's rebuild, `git diff` alone, and the key in
  *  <folder>/blind-key/<pr>.json, the letters shuffled from `seed`. The numbers written. */
@@ -251,12 +255,12 @@ export function writeBlind(folder, seed, source) {
     const { record } = replays[0];
     const diffs = { merged: git(source, ["diff", "--no-color", "--no-renames", record.base, record.merged]) };
     for (const r of replays) { const tip = tipOf(r.dir, pr); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.base, tip, "--", ".", ...EXCLUDED]) : ""; }
-    const key = lettersFor(seed, pr, Object.keys(diffs)), at = path.join(folder, "blind", String(pr));
+    const key = lettersFor(seed, pr, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", String(pr)));
     fs.rmSync(at, { recursive: true, force: true });
-    fs.mkdirSync(at, { recursive: true });
-    for (const [letter, label] of Object.entries(key)) fs.writeFileSync(path.join(at, `${letter}.diff`), diffs[label]);
-    fs.mkdirSync(path.join(folder, "blind-key"), { recursive: true });
-    fs.writeFileSync(path.join(folder, "blind-key", `${pr}.json`), `${JSON.stringify(key, null, 2)}\n`);
+    fs.mkdirSync(inside(folder, at), { recursive: true });
+    for (const [letter, label] of Object.entries(key)) fs.writeFileSync(inside(folder, path.join(at, `${letter}.diff`)), diffs[label]);
+    fs.mkdirSync(inside(folder, path.join(folder, "blind-key")), { recursive: true });
+    fs.writeFileSync(inside(folder, path.join(folder, "blind-key", `${pr}.json`)), `${JSON.stringify(key, null, 2)}\n`);
     written.push(pr);
   }
   return written;

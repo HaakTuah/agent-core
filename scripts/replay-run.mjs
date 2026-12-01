@@ -54,9 +54,13 @@ export class Unprepared extends Error {}
 export function installIn(at, home, from = process.env) {
   const env = { ...runEnv(home, from), ...Object.fromEntries(REACH.filter(name => from[name] !== undefined).map(name => [name, from[name]])) };
   for (const folder of PACKAGES.filter(f => fs.existsSync(path.join(at, f, "package-lock.json")))) {
-    // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd)
-    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none"],
-      { cwd: path.join(at, folder), stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
+    // (its arguments written out, so the licence scan reads what it runs; through the shell on Windows, as npm is npm.cmd;
+    // started in the run's own home, never the rebuild's worktree, so a `.` or an empty entry of PATH, or the shell's
+    // look in its own folder, finds no program the rebuild holds, and given the worktree's folder by --prefix, quoted for
+    // the shell on Windows, whose paths hold no quote)
+    const prefix = process.platform === "win32" ? `"${path.join(at, folder)}"` : path.join(at, folder);
+    const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--prefix", prefix],
+      { cwd: home, stdio: "ignore", timeout: INSTALL_LIMIT, env, shell: process.platform === "win32" });
     if (r.error || r.status !== 0) throw new Unprepared(`the packages of ${folder} could not be installed for a commit of the rebuild (npm ci failed). Mend: run --read where npm's registry can be reached, or mend the lock file the rebuild changed`);
   }
 }

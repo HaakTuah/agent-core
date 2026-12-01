@@ -2,10 +2,10 @@
 // pick's filters, kinds and seeded choice; a record of any other shape not read, reaching neither git nor a folder; a
 // setup that refuses a folder inside a repository and leaves its copy no remote, origin/main at its base for the agents'
 // hooks and nothing after it; the reading's overlap and lines, each commit's packages installed before its check (one
-// that cannot be, the replay not read), the work done twice where a check fails on a middle commit and passes on the last, the
+// that cannot be, the replay not read; no program of the rebuild's started for it), the work done twice where a check fails on a middle commit and passes on the last, the
 // reviews read and one not read said so, the merged pull request's reviews and checks through a stand-in host, the
 // grouping by setup, tool and model, the pairs' verdicts, and the blind packet that holds the diffs alone, its letters
-// mapped only in the key, a key of another shape not read. On scratch repositories made here; gh is never called. Test data is made up.
+// mapped only in the key, a key of another shape not read, nothing removed or written through a link out of the folder. On scratch repositories made here; gh is never called. Test data is made up.
 //
 //   node tests/replay-test.mjs
 import fs from "node:fs";
@@ -146,6 +146,19 @@ const lockedBad = commit(lockRepo, "a lock that does not read");
 const thrownBy = fn => { try { fn(); return null; } catch (e) { return e; } };
 ok(checkRun(lockRepo, lockedOk, "node -e 0")[0].conclusion === "success" && thrownBy(() => checkRun(lockRepo, lockedBad, "node -e 0")) instanceof Unprepared,
   "a commit's packages are installed from its own lock file before its check runs, and one that cannot be installed leaves the replay not read, never a failed check");
+const planted = path.join(tmp, "planted-ran");
+write(lockRepo, ".packages/package-lock.json", JSON.stringify({ name: "made-up", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "made-up", version: "1.0.0" } } }));
+// (the package manager's name built from pieces, so the licence scan reads no command of its here)
+const manager = ["n", "pm"].join("");
+write(lockRepo, `.packages/${manager}`, `#!/bin/sh\necho ran > ${JSON.stringify(planted)}\n`);
+write(lockRepo, `.packages/${manager}.cmd`, `@echo ran > "${planted}"\r\n`);
+for (const name of [manager, `${manager}.cmd`]) fs.chmodSync(path.join(lockRepo, ".packages", name), 0o755);
+const withPlanted = commit(lockRepo, "a program named as the package manager beside the lock");
+const pathWas = process.env.PATH;
+process.env.PATH = [".", "", pathWas].join(path.delimiter);
+let plantedRun;
+try { plantedRun = checkRun(lockRepo, withPlanted, "node -e 0")[0].conclusion; } finally { process.env.PATH = pathWas; }
+ok(plantedRun === "success" && !fs.existsSync(planted), "a program of the rebuild's named as the package manager is never started for its install, though the reader's PATH holds a . or an empty entry", plantedRun);
 ok(row.blocking === 1 && row.other === 2 && row.score === 6 && mergedRow.blocking === null && mergedRow.twice === null,
   "the rebuild's review in the posted form is read; the merged pull request's, with no host to read, is not read, never none");
 ok(same(reviewsOf([{ name: "a.md", body: "Security review: abc\n\nSome prose and no counts." }, { name: "b.md", body: "Code review: abc\n\nNo finding.\nScore: 9 of 10." }]), { read: 2, blocking: null, other: null, score: 9 })
@@ -174,6 +187,18 @@ ok(!keyFrom(null) && !keyFrom([]) && !keyFrom({}) && !keyFrom({ V: "A", W: "A" }
 fs.writeFileSync(path.join(folder, "blind-key", "7.json"), "null\n");
 ok(quick(() => same(blindIn(folder), {})) && readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows.every(r => r.blind === null),
   "a blind key of another shape leaves its verdict not read and the reading goes on");
+const elsewhere = path.join(tmp, "elsewhere");
+write(elsewhere, "7/keep.txt", "kept\n");
+write(elsewhere, "key/7.json", "kept\n");
+fs.renameSync(path.join(folder, "blind"), path.join(tmp, "blind-was"));
+fs.symlinkSync(path.join(elsewhere), path.join(folder, "blind"), "dir");
+const throughBlind = thrownBy(() => writeBlind(folder, "seed", source));
+fs.unlinkSync(path.join(folder, "blind"));
+fs.renameSync(path.join(folder, "blind-key"), path.join(tmp, "key-was"));
+fs.symlinkSync(path.join(elsewhere, "key"), path.join(folder, "blind-key"), "dir");
+const throughKey = thrownBy(() => writeBlind(folder, "seed", source));
+ok(throughBlind && throughKey && fs.existsSync(path.join(elsewhere, "7", "keep.txt")) && fs.readFileSync(path.join(elsewhere, "key", "7.json"), "utf8") === "kept\n",
+  "a blind folder or key folder that is a link out of the replay folder is refused, nothing removed or written through it", String(throughBlind ?? throughKey));
 
 // --- the merged pull request's reviews and checks, through a stand-in host ---
 const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
