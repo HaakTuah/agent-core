@@ -1,7 +1,8 @@
 // Tests that a rule is given whole (core-changes/holders.md, "A rule is given whole, never the check"; #692, point 9):
 // scripts/rule.mjs gives a rule's text with its items, each bracket that holds only citations and the sentence naming
 // what holds it taken out, a bracket that says something kept, its slots filled from the manifest, else the core's
-// default, the manifest's names beside it and each rule its running text names given whole after it; and that, over every
+// default, the manifest's names beside it and each rule its running text names given whole after it; that a check that
+// fired gives each rule it holds and what the session it stopped does (fired; #692, point 12); and that, over every
 // rule of the core, it leaves no holder, no bracket of citations alone, no slot it could fill and no rule named and not given. Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/rule-test.mjs
@@ -9,8 +10,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
+import { named } from "../scripts/holders.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { citation, context, coreSlots, filled, find, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
+import { citation, context, coreSlots, filled, find, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, slotDefaults, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -131,6 +133,21 @@ const dir = scratchDir("rule-");
   const below = run(["core/roles/shared/inbox.md: The progress file holds order only"], path.join(dir, "docs"));
   ok(below.code === 1 && /Mend: run it from the project's root/u.test(below.out) && !below.out.includes(dir), "run from a folder that is neither a project's root nor the core's, it fails rather than fill the core's slots, naming no absolute path", below.out);
   ok(none.code === 1 && /^FAIL: .*Mend: /mu.test(none.out) && bare.code === 1 && /^FAIL: .*Mend: /mu.test(bare.out), "a rule it cannot find, or no rule asked, fails with its mend");
+}
+
+// ---- a check that fired (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly") ----
+{
+  const own = fired("scripts/size.mjs", root), size = ofCheck(ctx.all, named(root).named, "scripts/size.mjs");
+  ok(size.length > 0 && own.startsWith(`The check scripts/size.mjs holds `) && size.every(r => own.includes(`From \`${r.file}\`:\n${whole(r, ctx)}`)),
+    "a check of the core's that fired gives each rule it holds, whole, under the file it stands in", own.slice(0, 300));
+  ok(/Fired wrongly: <the workflow's path>#<the step's name>/u.test(own) && /never switch the check off, narrow it or work round it in this pull request/u.test(own) && /"Readings taken", naming scripts\/size\.mjs\.$/u.test(own),
+    "then what the session it stopped does: mend, or file the bug that says it fired wrongly and wait on it, never weakening the check, saying which", own.slice(-600));
+  ok(fired(path.join(root, "scripts/size.mjs"), root) === own && fired("scripts/rule.mjs", root) === "" && fired("no/such.mjs", root) === "",
+    "a whole path gives the same, and a script no entry names as its check gives nothing");
+  const inProject = fired("core/scripts/size.mjs", dir);
+  ok(inProject.startsWith("The check core/scripts/size.mjs holds ") && inProject.includes("From `core/core-changes/") && fired("scripts/size.mjs", dir) === "",
+    "in a project, a check of its copy gives its rules with the copy's paths, and a script of the project's own of the same name gives none", inProject.slice(0, 300));
+  ok(fired("core/scripts/size.mjs", path.join(dir, "docs")) === "", "run from a folder that is neither a project's root nor the core's, it gives none rather than fill the core's slots");
 }
 
 console.log(`${count - failed} of ${count} passed`);

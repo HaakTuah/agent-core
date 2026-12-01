@@ -188,10 +188,13 @@ reads is the *shape check*'s config.
   never switches the check off, narrows it or works round it in that pull request: whether the check was wrong is
   judged by whoever takes the bug, never by the session it stopped. A check is a floor, not the rule: passing it does
   not make a change right, and a session that notices a case a check misses files it as a `bug` on that check, a gap
-  in it, which counts as good work. Nothing changes it. It does not mean a check that guards against harm lets anything through meanwhile
-  (floor rule 14), nor that a project's own checks are asked to name their rule. Reason: a session told only that a
+  in it, which counts as good work. Nothing changes it. It does not mean a check that guards against harm lets
+  anything through meanwhile (floor rule 14), nor that a project's own checks are asked to name their rule. Reason: a session told only that a
   check failed cannot tell a rule broken from a check mistaken, and nothing counted the second; the bugs filed so are
-  how often each check fired wrongly. Held by nothing yet.
+  how often each check fired wrongly. Held, in part, by `tests/printer-test.mjs` and `tests/rule-test.mjs`, which fail
+  where the printer (`core/scripts/printer.mjs`) no longer gives, after the output of a check of the core's that failed,
+  the rules it holds and what the session does, as `core/scripts/rule.mjs` gives them; a workflow's own step that runs
+  no script gives none, and that the session mends or files, by nothing yet.
 - **A new test says what it guards.** By default a test file opens with a line that names the rule it holds or the
   fault it catches (a module's rule, an issue, a bug's number), and sets up only what that needs (`roles/shared/how-to-work.md`,
   "The smallest setup that tests the rule"). The trigger is a test file a pull request adds: its builder writes that

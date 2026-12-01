@@ -133,11 +133,29 @@ function main(argv) {
   if (child.stderr) lines(child.stderr, process.stderr, mark, given);
   child.on("close", (code, signal) => {
     if (unstarted) return; // (said above)
-    process.stdout.write("", () => process.stderr.write("", () => {
+    process.stdout.write("", () => process.stderr.write("", async () => {
       if (signal) { process.removeAllListeners(signal); process.kill(process.pid, signal); }
+      // (a check of the core's that failed gives the rule it holds after its output, on its errors where no file holds them)
+      const rule = code && !outside && !isFile(2) ? await ruleOf(cmd, args) : "";
+      if (rule) process.stderr.write(`${rule}\n`);
       process.exitCode = code ?? 1;
     }));
   });
+}
+
+/** What the printer writes after a program that exited failed (#692, point 12; tasks/tests.md, "A check that fires
+ *  names its rule, and the session it stopped says whether it fired rightly"): where the program, or the first of its
+ *  arguments that names a script (as `node <path>` or `bash <path>` runs one), is a check of the core's that
+ *  scripts/holders/ names, the rules it holds and what the session it stopped does (rule.mjs, fired), each line as the
+ *  log reads text alone (asLogLine, with no mark), since a slot a project's manifest fills is the project's text; else
+ *  "". A lookup that fails says so on a line of its own and fails nothing more: the program's status still stands. A
+ *  workflow's own step that runs no script, and a project's own check, give none. */
+export async function ruleOf(cmd, args, cwd = process.cwd()) {
+  const script = [cmd, ...args].find(a => /\.(?:mjs|cjs|js|sh)$/u.test(String(a)));
+  if (!script) return "";
+  let text;
+  try { text = (await import("./rule.mjs")).fired(script, cwd); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }
+  return text && text.split("\n").map(l => asLogLine(l, "")).join("\n");
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

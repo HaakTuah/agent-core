@@ -2,7 +2,8 @@
 // a program's output and errors reads there as text alone, the core's own openers kept behind the run's mark alone; a file the step writes is left
 // as the program wrote it; the program's status, signal and a start that failed are passed on; checks.mjs's programs
 // and check.mjs's lines go through it; and every step of the core's workflows that runs a script of the core directly
-// runs it through the printer, as the bash grammar reads the step. Node's own modules, git, and the parser's packages
+// runs it through the printer, as the bash grammar reads the step; and that a check of the core's that fails is followed
+// by the rules it holds (#692, point 12). Node's own modules, git, and the parser's packages
 // (node scripts/install.mjs parser).
 //
 //   node tests/printer-test.mjs
@@ -14,7 +15,7 @@ import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { MARK, opener } from "../scripts/guards.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
-import { asLog, asLogLine, printedSync } from "../scripts/printer.mjs";
+import { asLog, asLogLine, printedSync, ruleOf } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -168,6 +169,24 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     "each step of the core's workflows that runs a script of the core runs it through the printer (or a job that sets up no Node says why it cannot)", [...steps.unread, ...found].join("\n"));
   const preview = fs.readFileSync(path.join(root, ".github/workflows/preview.yml"), "utf8");
   ok(!/setup-node/u.test(preview), "the one workflow left out sets up no Node, as it says");
+}
+
+// a check of the core's that fails is followed by the rules it holds and what the session it stopped does; nothing else
+// is (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly")
+{
+  const r = printed([process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  const fail = r.stderr.indexOf("FAIL"), rule = r.stderr.indexOf("The check scripts/size.mjs holds ");
+  ok(r.status === 1 && fail >= 0 && rule > fail && /Fired wrongly: <the workflow's path>#<the step's name>/u.test(r.stderr.slice(rule)),
+    "a check of the core's that fails gives, after its failure, the rules it holds and what the session it stopped does, its status kept", r.stderr.slice(0, 600));
+  const file = path.join(tmp, "errors.txt"), fd = fs.openSync(file, "w");
+  const toFile = spawnSync(process.execPath, [PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root, stdio: ["ignore", "ignore", fd] });
+  fs.closeSync(fd);
+  ok(toFile.status === 1 && /FAIL/u.test(fs.readFileSync(file, "utf8")) && !fs.readFileSync(file, "utf8").includes("The check "), "errors a file holds get no rule: the file is the program's own");
+  const other = printed([process.execPath, HOSTILE, "3"], { cwd: root }), outside = printed(["--outside", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
+  ok(other.status === 3 && !other.stderr.includes("The check ") && outside.status === 1 && !outside.stderr.includes("The check "),
+    "a program that is no check of the core's, and one run as code the core did not write, give no rule");
+  ok(await ruleOf("git", ["status"], root) === "" && (await ruleOf(process.execPath, ["scripts/size.mjs"], root)).split("\n").every(l => l === asLogLine(l, "")),
+    "a step that runs no script gives none, and each line given reads as text alone");
 }
 
 done("the printer");

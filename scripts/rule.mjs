@@ -5,8 +5,8 @@
 // the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
 // core's own named as its copy holds it; each slot filled, from the manifest's row (in the core, from its AGENTS.md's
 // "The slots here:"), else from the default the core's README gives, and each word the manifest's "Names" gives beside
-// it. A check that fires gives it with what in the change breaks the rule and the mend; whoever builds that gives the
-// rule by this script. Reads only. Node's own modules and the scripts beside it.
+// it. A check that fires gives it with what in the change breaks the rule and the mend: the printer gives, after a
+// failed check's output, what fired() here gives (#692, point 12). Reads only. Node's own modules and the scripts beside it.
 //
 //   node scripts/rule.mjs "<file>: <lead>"   the rule scripts/holders/ names so (a lead alone, where one rule has it)
 //   node scripts/rule.mjs --check <path>     each rule whose entry in scripts/holders/ names that check
@@ -257,6 +257,26 @@ export function context(cwd = process.cwd(), root = ROOT) {
   for (const [n, v] of values) if (v) values.set(n, uncited(v, titles));
   const copy = manifest === null ? "" : corePath(cwd);
   return { all, titles, values, names: namesOf(manifest), copy };
+}
+
+/** What a check that failed gives after its failures (tasks/tests.md, "A check that fires names its rule, and the
+ *  session it stopped says whether it fired rightly"; #692, point 12), as the printer writes it once the program it ran
+ *  exits failed: each rule whose entry in scripts/holders/ names the script at `script` (a path from `cwd`, or a whole
+ *  one) as its check, whole, under the file it stands in, then what the session it stopped does about it. "" where the
+ *  script is none of the core's (in a project, one outside its copy, so that a project's own check is never given the
+ *  core's rule of a script of the same name), where no entry names it, or where `cwd` holds no manifest and is not the
+ *  core's own, since then the slots could not be filled. */
+export function fired(script, cwd = process.cwd()) {
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return "";
+  const ctx = context(cwd);
+  const rel = path.relative(cwd, path.resolve(cwd, String(script))).replace(/\\/gu, "/");
+  if (ctx.copy && !rel.startsWith(ctx.copy)) return "";
+  const found = ofCheck(ctx.all, named(ROOT).named, ctx.copy ? rel.slice(ctx.copy.length) : rel);
+  if (!found.length) return "";
+  const one = found.length === 1, these = one ? "the rule" : `the ${found.length} rules`;
+  return [`The check ${rel} holds ${these} below, given whole: judge each failure above against what ${one ? "it is" : "they are"} for.`,
+    ...found.map(r => `\nFrom \`${ctx.copy}${r.file}\`:\n${whole(r, ctx)}`), "",
+    `Where the check read ${these} rightly, mend each failure above. Where it read ${one ? "it" : "them"} wrongly for this change (a case ${one ? "the rule does" : "they do"} not mean, a file the check should not read), file a \`bug\` on the check where it comes from (one of the core's in the core, as "Reporting to the core" in its README says), naming the rule and the case, with a line \`Fired wrongly: <the workflow's path>#<the step's name>\` as this run names them, and let the pull request wait on that bug (\`Waits on: #<n>\`): never switch the check off, narrow it or work round it in this pull request. Either way, say which under "Readings taken", naming ${rel}.`].join("\n");
 }
 
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
