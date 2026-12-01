@@ -506,16 +506,17 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "a pull request's run and a push's are on Linux alone, the hourly run on Windows but for the network's jobs, every job named whole, and a start by hand runs them all, on both Nodes (points 3, 4 and 6)", String(tests.jobs.suites.strategy.matrix.include).slice(0, 300));
   // (#1446: on Linux, a pull request's run and a push's take each part once on each Node, the two longest of the steps'
   // parts, steps and writes, in jobs apart, since together with the rest they ran past the job's limit, and writes, the
-  // longest, in a job of its own, in a start by hand's run too, since with second and third it did too, #1903; and each job's suite has its time mark
-  // on its system)
+  // longest, in a job of its own, in a start by hand's run too, since with second and third it did too, #1903, and so
+  // projects, since with sync, converge and hostile it stood near its limit, #1913; and each job's suite has its time
+  // mark on its system)
   const linuxParts = suites ? [".node-version", ".node-least"].map(n => suites[0].filter(x => x.node === n).flatMap(x => x.parts.split(" ")).sort().join()) : [];
   const jobOf = part => suites[0].filter(x => x.node === ".node-version" && x.parts.split(" ").includes(part)).map(x => x.suite);
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
-    && [suites[0], suites[2]].every(l => l.filter(x => x.os === "ubuntu-latest" && x.parts.split(" ").includes("writes")).every(x => x.parts === "writes"))
+    && ["writes", "projects"].every(p => [suites[0], suites[2]].every(l => l.filter(x => x.os === "ubuntu-latest" && x.parts.split(" ").includes(p)).every(x => x.parts === p)))
     && suites.flat().every(x => shapeMarks[x.suite]?.[x.os === "windows-latest" ? "win32" : "linux"] > 0),
-    "on Linux each part runs once on each Node, the steps' and the writers' parts in jobs apart, the writers' alone, so that no job runs past its limit, and each job's suite has a time mark on its system (#1446, #1903)",
+    "on Linux each part runs once on each Node, the steps' and the writers' parts in jobs apart, the writers' alone and projects alone, so that no job runs past its limit, and each job's suite has a time mark on its system (#1446, #1903, #1913)",
     JSON.stringify({ linuxParts, steps: suites && jobOf("steps"), writes: suites && jobOf("writes") }));
   // (the tests that reach the network, in the part of that name: in no pull request's run nor a push's, and once an hour
   // and by hand on both systems and both Nodes; #733, point 9)

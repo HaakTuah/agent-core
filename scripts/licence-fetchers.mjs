@@ -237,7 +237,24 @@ function otherCommand(text, m) {
 }
 // Each fetch in text by a fetcher the scan cannot read, as the two readers above find them: their matches, each place
 // once, in the order they stand, but a git clone of a local source (localClone) and git's array of another subcommand.
-const matches = (text) => [...new Map([OTHER_FETCHER, WINDOWS_FETCHER].flatMap((re) => [...text.matchAll(new RegExp(re.source, `${re.flags}g`))]).map((m) => [m.index, m])).values()].filter((m) => !localClone(text, m) && !otherCommand(text, m)).sort((a, b) => a.index - b.index);
+const matches = (text) => [...new Map([OTHER_FETCHER, WINDOWS_FETCHER].flatMap((re) => [...text.matchAll(new RegExp(re.source, `${re.flags}g`))]).map((m) => [m.index, m])).values()].filter((m) => !localClone(text, m) && !otherCommand(text, m) && !probe(text, m)).sort((a, b) => a.index - b.index);
+// Whether the match m is curl or wget asked only for its help or version by the long forms (`curl --help all`,
+// `wget --version`), with nothing but redirections after it before its command ends, on a line that runs on to none
+// and none to it, with nothing piped into it: what such a run prints is the tool's own text, and it fetches nothing.
+// Where curl and wget are Invoke-WebRequest's aliases (Windows PowerShell), a short form is a prefix of one of its own
+// parameters (-V, -Verbose; -h, -Headers), its address perhaps set elsewhere, so -V and -h, a line that runs on (after
+// a "\\" or PowerShell's "`"), input piped in, or any other word keeps it a fetch (#1893). Only a match whose own
+// program is curl or wget, at its start (a separator, then a quote or a path at most), is one: an option word of
+// another fetcher (git -c x=curl --version) never is.
+const PROBE = /^\s+(?:--help(?:\s+[a-z]+)?|--version)(?:\s+\d?>\s*(?:\/dev\/null|&\d))*\s*(?:$|[);|]|&&)/u;
+const PROBE_NAME = /^[\s;&|(`'"/\\]?(?:\\?["'](?:[^"'\n]*[/\\])?|(?:[^\s"'`;&|()]*\/)?)(curl|wget)\\?["']?(?=\s)/u;
+function probe(text, m) {
+  const name = PROBE_NAME.exec(m[0]);
+  if (!name) return false;
+  const at = m.index + name[0].lastIndexOf(name[1]), end = m.index + name[0].length;
+  if (runOn(text, at).includes("\n") || /\|[^;|]*$/u.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))) return false;
+  return PROBE.test(text.slice(end).split("\n", 1)[0].replace(/\r$/u, ""));
+}
 // The line in text that holds the place i, with the lines that run on to it and those it runs on to (after a "\\" or
 // PowerShell's "`" at a line's end).
 export function runOn(text, i) {

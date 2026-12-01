@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPRESSIONS, JOBS, stepsOf } from "../scripts/before-ready.mjs";
 import { copied } from "../scripts/core-path-scratch.mjs";
-import { mended } from "../scripts/mend.mjs";
+import { mendOf, mended } from "../scripts/mend.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -27,6 +27,23 @@ const script = fileURLToPath(new URL("../scripts/before-ready.mjs", import.meta.
     && steps.filter(s => s.host).length === 4 && named(/^own-description\.yml: A bug's test was seen to fail/u)?.host && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
     "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments and the one that reads the job bugs' result left to the host", JSON.stringify(steps.map(s => s.name)));
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
+}
+
+// a step that runs always() is run, as the host runs it, and one that asks a value this does not know still fails saying so (#1890)
+{
+  const dir = scratchDir("before-ready-always-");
+  const flow = steps => `jobs:\n  own-description:\n    steps:\n${steps}`;
+  fs.mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".github/workflows/own-description.yml"), flow("      - name: kept\n        if: ${{ always() }}\n        run: echo kept\n      - name: skipped\n        if: 'false'\n        run: echo skipped\n"));
+  fs.writeFileSync(path.join(dir, ".github/workflows/size.yml"), "jobs:\n  size:\n    steps: []\n");
+  const values = { body: "", created: "", base: "" };
+  let got;
+  try { got = stepsOf(dir, values).map(s => s.name); } catch (e) { got = e.message; }
+  ok(Array.isArray(got) && got.length === 1 && /: kept$/u.test(got[0]), "a step whose condition is always() is run, as the host runs it on a pull request", String(got));
+  fs.writeFileSync(path.join(dir, ".github/workflows/own-description.yml"), flow("      - name: odd\n        if: ${{ cancelled() }}\n        run: echo odd\n"));
+  let said = "";
+  try { stepsOf(dir, values); } catch (e) { said = e.message; }
+  ok(said.includes("cancelled()") && said.includes("does not know the value of"), "  and a condition this does not know still fails, naming it", said);
 }
 
 // a scratch repository in the core's form: its two workflows, whose steps stand in for the checks
@@ -122,6 +139,22 @@ write(odd, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
 git(odd, "add", "-A"); git(odd, "commit", "-q", "-m", "base");
 r = run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
 ok(r.status === 1 && /holds \$\{\{ github\.event\.pull_request\.title \}\}, which this script does not know the value of/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know fails, saying to add it", r.out);
+// (the same, where the merge holds its own copy of the script, which is not the one run: the branch is behind its base, #1890)
+const behindBase = repo("behind");
+write(behindBase, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(behindBase, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+write(behindBase, "scripts/before-ready.mjs", "// the base's, newer than the one run\n");
+git(behindBase, "add", "-A"); git(behindBase, "commit", "-q", "-m", "base");
+r = run(behindBase, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && /up to date with the base, a merge made here is enough.*if it fails the same: add it to EXPRESSIONS/u.test(r.out) && mended(r.out) && mendOf(r.out.split("\n").find(l => l.startsWith("FAIL the step")))?.startsWith("bring the branch up to date"),"a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
+ok(!/up to date with the base, a merge made here is enough/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
+const sameCopy = repo("same-copy");
+write(sameCopy, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(sameCopy, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+fs.mkdirSync(path.join(sameCopy, "scripts")); fs.copyFileSync(script, path.join(sameCopy, "scripts", "before-ready.mjs"));
+git(sameCopy, "add", "-A"); git(sameCopy, "commit", "-q", "-m", "base");
+r = run(sameCopy, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && !/before adding it/u.test(r.out), "  and one where the merge's copy is the very one run does not either, the script being the merge's own", r.out);
 ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
   "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
 
