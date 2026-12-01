@@ -39,7 +39,8 @@ const bytes = (name, rel) => { const file = installedFile(name, rel); return rea
 const WAIT = 120000;
 
 /** A call the parser's thread could not answer: `kind` "load" where the parser or a grammar could not be loaded from
- *  the core's install, "read" where the file at hand could not be read with it (an error, or no answer in WAIT). */
+ *  the core's install, "read" where the file at hand could not be read with it (an error, no answer in WAIT, or a
+ *  signal with no reply to read). */
 export class ParserFailed extends Error {
   constructor(message, kind) { super(message); this.kind = kind; }
 }
@@ -91,20 +92,34 @@ function start() {
   return { port: port1, signal, worker };
 }
 
+/** Waits up to `ms` for the thread's answer on `port`, which it signals by setting `signal` to 1 after it posts the
+ *  reply; gives { reply } (undefined where the signal stood and no reply could be read) or { timedOut: true }. The
+ *  value is read again after each wake, since the wake may be an earlier call's `notify` that came late (the thread
+ *  sets the value, then notifies, so a wait that found the value set returned before the notify did; #1915). */
+export function awaitReply(port, signal, ms) {
+  const until = performance.now() + ms;
+  while (Atomics.load(signal, 0) === 0) {
+    const left = until - performance.now();
+    if (left <= 0) return { timedOut: true };
+    Atomics.wait(signal, 0, 0, left);
+  }
+  return { reply: receiveMessageOnPort(port)?.message };
+}
+
 /** The export `name` of the module at `url` (a reader's own, beside this file), called in the parser's thread as
  *  name(parse, ...args), and its result, which must be data that can be copied; the call waits for it. */
 export function inParser(url, name, ...args) {
   bridge ??= start();
   Atomics.store(bridge.signal, 0, 0);
   bridge.port.postMessage({ url, name, args });
-  if (Atomics.wait(bridge.signal, 0, 0, WAIT) === "timed-out") {
-    // (the thread still works on it: it goes, and the next call starts another, so that no answer reaches a later call)
+  const { reply, timedOut } = awaitReply(bridge.port, bridge.signal, WAIT);
+  if (timedOut || !reply) {
+    // (the thread still works on it, or its answer is lost: it goes, and the next call starts another, so that no answer
+    // reaches a later call)
     bridge.worker.terminate();
     bridge = null;
-    throw new ParserFailed(`the parser gave no answer in ${WAIT / 1000} s`, "read");
+    throw new ParserFailed(timedOut ? `the parser gave no answer in ${WAIT / 1000} s` : "the parser's thread signalled an answer and none could be read", "read");
   }
-  const reply = receiveMessageOnPort(bridge.port)?.message;
-  if (!reply) throw new ParserFailed("the parser's thread answered nothing", "load");
   if (reply.broken) { bridge.worker.terminate(); bridge = null; }
   if (reply.error !== undefined) throw new ParserFailed(reply.error, reply.kind);
   return reply.result;
