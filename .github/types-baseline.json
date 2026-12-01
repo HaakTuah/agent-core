@@ -1,7 +1,4 @@
 {
-  "scripts/agent-tools-links.mjs": {
-    "TS2554": 3
-  },
   "scripts/agent-tools-project.mjs": {
     "TS2339": 1,
     "TS2554": 1
@@ -20,6 +17,9 @@
   "scripts/attached.mjs": {
     "TS2339": 6,
     "TS2349": 1
+  },
+  "scripts/await-reply.mjs": {
+    "TS2367": 1
   },
   "scripts/bug-fails-first.mjs": {
     "TS2322": 1
@@ -211,8 +211,7 @@
     "TS2339": 2
   },
   "scripts/parser.mjs": {
-    "TS2345": 1,
-    "TS2367": 1
+    "TS2345": 1
   },
   "scripts/pointers.mjs": {
     "TS2339": 17,
