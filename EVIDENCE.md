@@ -1,6 +1,6 @@
 # The core's evidence
 
-What the core's own scripts read of its effect: the staged cases' pass rates by agent tool, what the reviews found and how many rounds they took, the bugs that reached `main` all the same, what a merged pull request cost, the effect of each rule pruned, and the trials of how its builders are run. The session that takes the core's monthly state report writes this page again with `node scripts/evidence.mjs --write`.
+What the core's own scripts read of its effect: the staged cases' pass rates by agent tool, what the reviews found and how many rounds they took, the bugs that reached `main` all the same, what a merged pull request cost, the effect of each rule pruned, the trials of how its builders are run, and the precision and recall of each check that asks a small model. The session that takes the core's monthly state report writes this page again with `node scripts/evidence.mjs --write`.
 
 Each section gives what one script printed, under the command and the day it ran: run it again in a full clone of this repository, where `gh` answers, to check it. Nothing here is chosen: a number that got worse stands as plainly as one that got better, and a script that failed stands with its failure. `node scripts/evidence.mjs --check` fails the page where a line stands outside a script's output.
 
@@ -159,3 +159,11 @@ In neither group (no first line naming Sonnet and one effort): #1726, #1717, #17
 ````
 
 The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them.
+
+## The checks that ask a small model, and how often they are right
+
+From `node scripts/model-check.mjs --accuracy`, run on 2026-12-01.
+
+````text
+personal (floor/security.md: 11. Nothing personal, ever): advises: not measured yet; 32 cases, 16 that break the rule; its mark: precision 0.95 on 15 breaking cases
+````

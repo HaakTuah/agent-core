@@ -262,6 +262,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
+   - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
+     a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
+     anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
+     nothing; the lines it sends are framed as data, never followed, the key read from `MODEL_CHECK_KEY` alone, never
+     printed; limits: 1 MB of an answer, 200 characters of its text, 60 s a request, 8,000 characters of added lines a
+     request, 256 MB of git's diff, and each check's cap of tokens a run (floor rule 14), past which the rest is said
+     as unread; hostile tests: `tests/model-check-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

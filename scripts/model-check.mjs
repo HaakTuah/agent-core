@@ -21,8 +21,8 @@ import { gitExec } from "./git-entry.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
+import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
-import { started } from "./started.mjs";
 
 export const FOLDER = "scripts/model-checks";
 export const API = "https://api.anthropic.com/v1/messages";
@@ -51,19 +51,36 @@ const count = n => (Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000 ? n : n
 /** What an answer of the API says, read as data: { answer: "yes"|"no", tokens } or { unread: why, tokens }, tokens
  *  null where the answer gives no count it can be held to. */
 export function answerOf(status, body) {
-  const usage = body && typeof body === "object" && body.usage && typeof body.usage === "object" ? [count(body.usage.input_tokens), count(body.usage.output_tokens)] : [null, null];
-  const tokens = usage.includes(null) ? null : usage[0] + usage[1];
-  const unread = why => ({ unread: why, tokens });
-  if (status !== 200) return unread(`the API answered ${Number.isSafeInteger(status) ? status : "with no status"}`);
-  if (!body || typeof body !== "object" || Array.isArray(body)) return unread("the API's answer is no object");
-  if (body.stop_reason === "refusal") return unread("the model declined to answer");
-  if (body.stop_reason !== "end_turn") return unread("the model's answer did not end as a finished one");
-  const texts = Array.isArray(body.content) ? body.content.filter(b => b && b.type === "text" && typeof b.text === "string").map(b => b.text) : [];
-  if (texts.length !== 1 || texts[0].length > 200) return unread("the model's answer is not one short text");
+  const tokens = tokensOf(body), why = unfinished(status, body);
+  if (why) return { unread: why, tokens };
+  const got = choiceOf(body.content);
+  return got.why ? { unread: got.why, tokens } : { answer: got.answer, tokens };
+}
+
+const isObject = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+// (the tokens an answer counts, or null where either count is missing or out of range)
+function tokensOf(body) {
+  const usage = isObject(body) && isObject(body.usage) ? [count(body.usage.input_tokens), count(body.usage.output_tokens)] : [null, null];
+  return usage.includes(null) ? null : usage[0] + usage[1];
+}
+
+// (why an answer is no finished one, or null)
+function unfinished(status, body) {
+  if (status !== 200) return `the API answered ${Number.isSafeInteger(status) ? status : "with no status"}`;
+  if (!isObject(body)) return "the API's answer is no object";
+  if (body.stop_reason === "refusal") return "the model declined to answer";
+  return body.stop_reason === "end_turn" ? null : "the model's answer did not end as a finished one";
+}
+
+// (the yes or no of a finished answer's content, { answer }, or why it holds none, { why })
+function choiceOf(content) {
+  const texts = Array.isArray(content) ? content.filter(b => isObject(b) && b.type === "text" && typeof b.text === "string").map(b => b.text) : [];
+  if (texts.length !== 1 || texts[0].length > 200) return { why: "the model's answer is not one short text" };
   let parsed;
-  try { parsed = parseBounded(texts[0]); } catch { return unread("the model's answer is no JSON"); }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length !== 1 || !["yes", "no"].includes(parsed.answer)) return unread("the model's answer is neither yes nor no");
-  return { answer: parsed.answer, tokens };
+  try { parsed = parseBounded(texts[0]); } catch { return { why: "the model's answer is no JSON" }; }
+  const one = isObject(parsed) && Object.keys(parsed).length === 1 && ["yes", "no"].includes(parsed.answer);
+  return one ? { answer: parsed.answer } : { why: "the model's answer is neither yes nor no" };
 }
 
 /** One request to the model's API, by Node's own fetch: { status, body }, the body null where it is no JSON. */
@@ -71,8 +88,16 @@ export async function ask(body, key) {
   try {
     const r = await fetch(API, { method: "POST", signal: AbortSignal.timeout(WAIT), body: JSON.stringify(body),
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": VERSION } });
-    const text = await r.text();
-    if (text.length > MOST_ANSWER) return { status: r.status, body: null };
+    // (read in pieces, the rest left unread past the bound, so an endless answer holds no more than it: leaving the
+    // loop cancels the stream)
+    const pieces = [];
+    let size = 0;
+    for await (const piece of r.body ?? []) {
+      size += piece.length;
+      if (size > MOST_ANSWER) return { status: r.status, body: null };
+      pieces.push(piece);
+    }
+    const text = Buffer.concat(pieces).toString("utf8");
     try { return { status: r.status, body: parseBounded(text) }; } catch { return { status: r.status, body: null }; }
   } catch { return { status: null, body: null }; }
 }
@@ -181,10 +206,10 @@ export async function onAdded(all, added, { key, asking }) {
     const { asked, unread, used } = await within(check, parts, { key, asking });
     const yes = asked.filter(a => a.answer === "yes"), where = a => `${a.part.file}, lines ${a.part.from} to ${a.part.to}`;
     out.push(`${name} (${check.rule}), ${stand.says}: ${parts.length} parts of added lines, ${used} tokens of its cap of ${check.cap}`);
-    for (const a of yes) out.push(asText(`  ${stand.fails ? "FAIL" : "advice"}: ${where(a)}: the model answers yes to: ${check.question}`));
+    for (const a of yes) out.push(asText(`  ${stand.fails ? "breaks it" : "advice"}: ${where(a)}: the model answers yes to: ${check.question}`));
     for (const a of asked.filter(a => a.unread)) out.push(asText(`  unread: ${where(a)}: ${a.unread}`));
     if (unread) out.push(`  did not run on ${unread} parts: its cap of ${check.cap} tokens is reached`);
-    if (stand.fails && yes.length) { failed = true; out.push(own`  FAIL ${name}: the lines named above break ${check.rule}. Mend: take out what breaks it, or, where the model misread them, file a bug on the check (tasks/tests.md, "A check that fires names its rule")`); }
+    if (stand.fails && yes.length) { failed = true; out.push(own`FAIL ${name}: the lines named above break ${check.rule}. Mend: take out what breaks it, or, where the model misread them, file a bug on the check (tasks/tests.md, "A check that fires names its rule")`); }
   }
   return { out, failed };
 }
@@ -226,4 +251,4 @@ async function main(argv) {
   return 2;
 }
 
-if (started(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (guard(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

@@ -1,0 +1,51 @@
+# The core's own checks that ask a small model (tasks/reviews.md, "A check that asks a small model is measured before it
+# binds"; #1119), run on every pull request here: each check of scripts/model-checks/ asks its question of the lines the
+# pull request adds, within its cap of tokens (floor rule 14), and advises, failing nothing, until its measure earns it a
+# failure. This repository only; no project calls it yet. It holds a secret, MODEL_CHECK_KEY, the owner's to set; where
+# it is not set (and on a fork's pull request, which GitHub gives no secret) the check says it did not run and passes.
+# No code of the pull request's runs in this job: the runner and the checks are the base's, taken from git into a folder
+# of their own and run from there, and the pull request's tree is only read, by git's diff, with no driver of its own.
+# Where the base holds no runner yet (the pull request that adds it), the job says so and passes.
+name: model checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# (a superseded pull request's run gives way, as tests.yml says; #388)
+concurrency:
+  group: model-checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here writes to the host
+          fetch-depth: 2 # the merge commit and its first parent, the base
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
+      - name: The base's runner and checks, in a folder of their own
+        run: |
+          d="$RUNNER_TEMP/base"
+          mkdir -p "$d"
+          git archive -o "$RUNNER_TEMP/base.tar" HEAD^1 scripts
+          tar -x -f "$RUNNER_TEMP/base.tar" -C "$d"
+      - name: Each check asked of the lines the pull request adds
+        env:
+          MODEL_CHECK_KEY: ${{ secrets.MODEL_CHECK_KEY }}
+        run: |
+          runner="$RUNNER_TEMP/base/scripts/model-check.mjs"
+          if [ ! -f "$runner" ]; then
+            echo "The base holds no scripts/model-check.mjs yet: no check ran."
+            exit 0
+          fi
+          node "$RUNNER_TEMP/base/scripts/printer.mjs" node "$runner" --base HEAD^1

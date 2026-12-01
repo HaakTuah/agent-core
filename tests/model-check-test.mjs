@@ -6,7 +6,8 @@
 // (floor rule 14). Node's own modules only.
 //
 //   node tests/model-check-test.mjs
-import { accuracy, addedOf, answerOf, checkOf, checks, CHUNK, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, within } from "../scripts/model-check.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { accuracy, addedOf, answerOf, API, ask, checkOf, checks, CHUNK, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, within } from "../scripts/model-check.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -61,6 +62,19 @@ for (const [what, status, body] of hostile) ok(answerOf(status, body).unread && 
 ok(answerOf(200, answer('{"answer":"yes"}', { usage: { input_tokens: -5, output_tokens: 1e12 } })).tokens === null && answerOf(200, answer('{"answer":"yes"}', { usage: "many" })).tokens === null,
   "a count of tokens out of range, or of the wrong type, is no count");
 
+// ---- one request, its answer read within its bound (Node's fetch handed in, no network) ----
+const realFetch = globalThis.fetch;
+const answering = async (respond, key = "k") => { globalThis.fetch = respond; try { return await ask({ max_tokens: 1 }, key); } finally { globalThis.fetch = realFetch; } };
+let sent = null, pulled = 0;
+const small = await answering(async (url, init) => { sent = { url, init }; return new Response('{"answer":"no"}', { status: 200 }); }, "a-made-up-key");
+ok(small.status === 200 && small.body?.answer === "no" && sent.url === API && sent.init.headers["x-api-key"] === "a-made-up-key" && sent.init.signal instanceof AbortSignal,
+  "a request goes to the API with its key in its header and a time limit, and its JSON is read");
+const endless = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(1 << 16).fill(32)); } });
+const flood = await answering(async () => new Response(endless, { status: 200 }));
+ok(flood.status === 200 && flood.body === null && pulled < 40, "an endless answer is read no further than its bound, and is no answer", `${pulled} pieces read`);
+ok((await answering(async () => new Response("<html>", { status: 502 }))).body === null && (await answering(async () => { throw new Error("down"); })).status === null,
+  "an answer that is no JSON, or no answer at all, is read as none");
+
 // ---- a run within its cap (floor rule 14) ----
 const reply = text => async () => ({ status: 200, body: answer(text) });
 const parts = Array.from({ length: 10 }, (_, i) => ({ lines: [`f:${i}: line`] }));
@@ -91,7 +105,7 @@ ok(!noKey.failed && /did not run: no key is set/u.test(noKey.out.join("\n")), "w
 const advising = await onAdded([entry()], lines, { key: "k", asking: reply('{"answer":"yes"}') });
 ok(!advising.failed && /advice: a\.md, lines 1 to 1/u.test(advising.out.join("\n")), "a check that advises reports a yes and fails nothing", advising.out.join("\n"));
 const binding = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"yes"}') });
-ok(binding.failed && /FAIL x: .*Mend: /u.test(binding.out.join("\n")), "a check whose measure earns it fails on a yes, saying its mend", binding.out.join("\n"));
+ok(binding.failed && mended(binding.out.join("\n")), "a check whose measure earns it fails on a yes, saying its mend", binding.out.join("\n"));
 const clean = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"no"}') });
 ok(!clean.failed, "a check whose measure earns it passes on a no");
 const unanswered = await onAdded([entry(measured())], lines, { key: "k", asking: async () => ({ status: 529, body: null }) });

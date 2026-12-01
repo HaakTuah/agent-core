@@ -165,8 +165,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   --write`, in a full clone, and commits it in a pull request of its own: the staged cases' pass rates by agent tool
   (`scripts/staged-rates.mjs`), what the reviews found, the rounds they took and the bugs that reached `main` all the
   same (`scripts/review-record.mjs`), what a merged pull request cost (`scripts/core-cost.mjs`), the effect of each
-  rule pruned (`scripts/pruning.mjs --effect`) and the trials' results (`scripts/builder-trial.mjs`, #767; #1052's
-  once a script reads them), each under the command that printed it and the day it ran, so anyone can run it again.
+  rule pruned (`scripts/pruning.mjs --effect`), the trials' results (`scripts/builder-trial.mjs`, #767; #1052's
+  once a script reads them) and the precision and recall of each check that asks a small model
+  (`scripts/model-check.mjs --accuracy`, #1119), each under the command that printed it and the day it ran, so anyone can run it again.
   Nothing changes it. The trigger is the monthly state report, whose step names it. It does not mean the page chooses
   among the numbers: each stands as its script printed it, one that got worse as plainly as one that got better, and
   a script that failed with its failure; nor that a project writes one. Reason: no public project for agent-built
