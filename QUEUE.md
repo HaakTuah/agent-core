@@ -79,7 +79,7 @@ They read and change no rule.
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
 | #1861 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1883, #1885 | builder on Opus at high; two security reviews (floor rule 3); one PR each; #1885 a PR a runner, vitest first | |
-| #1965 to #1967, #1969 to #1991, #1993 to #2018 | builder; one PR each; bugs on Sonnet (#767) | |
+| #1965 to #1967, #1969 to #1991, #1993 to #2020 | builder; one PR each; bugs on Sonnet (#767) | |
 | #1900 | builder; on Sonnet (#767); two security reviews (floor rule 3) | |
 | #1889 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1880 | builder on Opus at high; two security reviews (floor rule 3); one PR an item | |
