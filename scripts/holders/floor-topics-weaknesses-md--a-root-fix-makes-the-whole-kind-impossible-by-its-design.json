@@ -1,0 +1,5 @@
+{
+  "rule": "floor/topics/weaknesses.md: A root fix makes the whole kind impossible by its design",
+  "behind": ["#1858.3"],
+  "number": "findings; outcome: robust; rare harm"
+}
