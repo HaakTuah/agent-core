@@ -49,7 +49,7 @@ import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // (how a comment is read as a review stands in review-comments.mjs; the names stay importable from here)
-export { JOBS, blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
+export { blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
 
 export const REVIEWS = [
   ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the fallback's)"],
@@ -143,7 +143,7 @@ function twiceLines(pulls, since, twice, known) {
 // findings by the job their line "Job:" names, of those the reviews declare, from each pull request's `jobs` (jobsNamed's
 // answer), and the pull requests with a finding named a missing check, which the monthly state report files (the
 // core's tasks/reviews.md, point 8).
-export function jobLines(pulls) {
+function jobLines(pulls) {
   const read = pulls.filter(p => p.jobs), all = read.flatMap(p => p.jobs.jobs), sum = key => read.reduce((s, p) => s + p.jobs[key], 0);
   const next = read.filter(p => p.jobs.jobs.includes("next check")).map(p => `#${p.number}`), unread = sum("unread");
   return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x === j).length}`).join(", ")}; ${all.length} of the ${sum("findings")} findings the reviews declare${unread ? ` (and ${unread} posted reviews whose counts were not read)` : ""}. One with no such line is counted under no job, never guessed.`,
