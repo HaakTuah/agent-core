@@ -8,7 +8,7 @@
 // *Starts a session:* with its day (#492), and a file of a tool's own that no cell names: each part under tools/, each
 // template of the starter kit (kit-files.mjs, beside this file) written into a tool's folder or as a tool's entry file, each
 // hook script (holders.mjs's HOOKS), and each file the core holds in a tool's folder, named by itself or by the template
-// that writes it; and a part a column's heading names that does not say how the tool is asked for a review by each way,
+// that writes it, a skill of a module (core-owned.mjs, SKILLS) by kit-skills.mjs; and a part a column's heading names that does not say how the tool is asked for a review by each way,
 // in the order of tasks/reviews.md, point 1 (WAYS; #397); and a part of tasks/ways.md, a way of running sessions, out
 // of the form ways.mjs reads (tasks/ways.md, "A way of running sessions has a part of its own"). With --open it asks gh, as the account it answers for,
 // whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The core's own repository
@@ -19,6 +19,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SKILLS } from "./core-owned.mjs";
 import { HOOKS } from "./holders.mjs";
 import { FILES, TEMPLATES } from "./kit-files.mjs";
 import { ENTRY_FILES } from "./rule-files.mjs";
@@ -37,6 +38,7 @@ export const TABLE = "tasks/tools.md";
 export const TOOL_DIRS = [".claude", ".codex", ".kiro", ".agents", ".agent"];
 const TOOL_ROOT = ["GEMINI.md", ...Object.values(ENTRY_FILES)];
 const ofTool = f => TOOL_DIRS.some(d => f.startsWith(`${d}/`)) || TOOL_ROOT.includes(f);
+const SKILLS_BY = "scripts/kit-skills.mjs";
 const DAY = String.raw`\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}`;
 const FORMS = [/^carried: \S.*$/u, new RegExp(String.raw`^cannot: \S.*, read ${DAY}$`, "u"), /^not yet(?:: #\d+)?$/u];
 const ISSUES = /^Its issue for what is not yet carried$/u;
@@ -83,7 +85,8 @@ export function table(text) {
 export function toolFiles(root, tracked) {
   const parts = fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md")).map(f => ({ file: `tools/${f}`, by: [`tools/${f}`] }));
   const templates = FILES.filter(([, to]) => ofTool(to)).map(([from, to]) => ({ file: `${TEMPLATES}/${from}`, by: [`${TEMPLATES}/${from}`], to }));
-  const own = tracked.filter(ofTool).map(f => ({ file: f, by: [f, ...templates.filter(t => t.to === f).map(t => t.file)] }));
+  // (a skill of the core's own is named by the script that writes each from its module, as a file is by its template)
+  const own = tracked.filter(ofTool).map(f => ({ file: f, by: [f, ...templates.filter(t => t.to === f).map(t => t.file), ...(SKILLS.test(f) ? [SKILLS_BY] : [])] }));
   const hooks = [...HOOKS].map(f => ({ file: f, by: [f] }));
   return [...parts, ...templates.map(({ file, by }) => ({ file, by })), ...hooks, ...own];
 }

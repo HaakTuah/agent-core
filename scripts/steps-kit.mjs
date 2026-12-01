@@ -6,11 +6,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "./core-address.mjs";
-import { differences, fresh, kind, report as freshReport } from "./fresh.mjs";
+import { coreBeside, differences, fresh, kind, report as freshReport } from "./fresh.mjs";
 import { notes as manifestNotes } from "./manifest-reads.mjs";
 import { STEPS, configs, notDone, project, report } from "./steps.mjs";
 import { moved } from "./step-checks-moved.mjs";
 import { hooksAt, readCore } from "./core-path.mjs";
+import { SKILLS } from "./core-owned.mjs";
+import { skillAt } from "./kit-skills.mjs";
 import { READ, TEMPLATES, files, licences, sizes } from "./kit-files.mjs";
 import { READERS } from "./shape-readers.mjs";
 import { linksIn, ruleFiles } from "./rule-files.mjs";
@@ -38,9 +40,10 @@ export function kitIn(tmp) {
     hostSays(dir, o.private);
     const there = text => at === "core/" ? text : text.replace(/(?<![\w-])core\//gu, at);
     const readAt = f => at === "core/" ? f : f.replace(/^core\//u, at);
-    for (const [to, text] of files({ owner: "someone-else", name, ...o }, PIN, modules, n => coreText(path.join(TEMPLATES, n)))) {
+    for (const [to, text] of files({ owner: "someone-else", name, ...o }, PIN, modules, n => coreText(path.join(TEMPLATES, n)), coreBeside(path.join(root, TEMPLATES)))) {
       fs.mkdirSync(path.dirname(path.join(dir, there(to))), { recursive: true });
-      fs.writeFileSync(path.join(dir, there(to)), there(text));
+      // (a skill's pointer alone names the copy's path, its description the module's words: kit-skills.mjs, skillAt)
+      fs.writeFileSync(path.join(dir, there(to)), SKILLS.test(to) && at !== "core/" ? skillAt(text, at) : there(text));
     }
     if (library) {
       const manifest = path.join(dir, "core-manifest.md"), text = readOwn(manifest, { root: dir }), own = /^Core: .*$/m.exec(text)[0];
