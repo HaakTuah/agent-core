@@ -110,7 +110,8 @@ export const asText = text => visible(oneLine(text)).replace(/:(?=[^\u0000-\u007
 
 // The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks, and
 // what it proves): a script writes each of the core's own workflow commands behind it (opener); with no printer above
-// it, there is none, and the command is written bare. No program a script starts holds it unless handed it (withMark).
+// it, there is none, and the command is written bare. No program a script that loads own-mend.mjs starts holds it unless
+// handed it (withMark); where it does not hold, own-mend.mjs says.
 export { MARK, markOf, withMark } from "./own-mend.mjs";
 /** An environment without the mark, for a program that runs code the core did not write (a restore, an install), where
  *  the environment given is not this process's own, which never holds it. */

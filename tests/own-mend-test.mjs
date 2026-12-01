@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fields, marked, own, ownMendOf, ownParts, shownThrough } from "../scripts/own-mend.mjs";
-import { asText, logged } from "../scripts/guards.mjs";
+import { asText, logged, oneLine, visible } from "../scripts/guards.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -76,6 +76,22 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const indexed = shapedCount;
   const read = many.filter(t => ownMendOf(t.replace(/~/gu, "-")) !== null).length + Array.from({ length: 300 }, (_, i) => ownMendOf(`q ${i}. ${word}rename r${i}`)).filter(f => f === null).length;
   ok(read === 4300 && indexed >= 8000 && shapedCount === indexed, "a failure line's fields read whole: a form registered late indexes the texts already recorded, and a line in it is looked up, never compared with every text, so reading 4,300 lines shapes no text", `${read} read, ${indexed} shaped to index, ${shapedCount - indexed} more to read`);
+  // (5,000 texts that share one mend's words, as a check writes one a project's file or tool, each read as written and
+  // through a form, and texts of 500 lengths: a line is compared whole with about one text, never with each text that
+  // shares its words, which the check's 5 s could not hold; the comparisons counted, not timed)
+  const N = 5000, files = Array.from({ length: N }, (_, i) => own`FAIL: dir/file-${i}.txt is not listed. Mend: list it in .github/copies.json`);
+  const tools = Array.from({ length: N }, (_, i) => asText(own`a tool server "srv::${i}", configured in .mcp.json, is not listed. Mend: list it under "agentTools" in the config`));
+  const lengths = Array.from({ length: 500 }, (_, i) => own`FAIL: ${"s/".repeat(i + 1)} is not listed. Mend: list it in .github/copies.json`);
+  const endsWith = String.prototype.endsWith;
+  let compared = 0;
+  String.prototype.endsWith = function (...args) { compared++; return endsWith.apply(this, args); };
+  let found;
+  try { found = [...files, ...tools, ...lengths].filter(t => ownMendOf(t) !== null).length; } finally { String.prototype.endsWith = endsWith; }
+  ok(found === 2 * N + 500 && compared <= 2 * found && ownMendOf(tools[7]) === `list it under "agentTools" in the config`,
+    "a failure line's fields read whole: of 10,500 lines whose texts share one mend's words, each is compared whole with about one text, never with each that shares them", `${found} read, ${compared} comparisons`);
+  const bell = own`FAIL ${"a\u0007b"} is bad. Mend: rename ${"c\u0007d"}`;
+  ok(ownMendOf(oneLine(bell)) === `rename "c\\u0007d"` && ownMendOf(visible(bell)) === `rename "c\\u0007d"` && ownMendOf(`FAIL e. ${word}rename c?d`) === null,
+    "a failure line's fields read whole: a text shown through oneLine or visible keeps its field too", JSON.stringify([oneLine(bell), visible(bell)]));
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }

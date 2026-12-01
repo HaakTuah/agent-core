@@ -24,11 +24,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { coreText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { own as ownMend } from "./own-mend.mjs";
+import { MARK_FORM, own as ownMend } from "./own-mend.mjs";
 import { opener, unmarked as quotedMarkers, withoutMark } from "./guards.mjs";
 guardProcess();
 export { opener };
-const MARK_FORM = "[0-9a-f]{32}";
 /** A line of a script's output with the printer's mark taken off an opener at its start, where one stands. */
 export const unmarked = line => line.replace(new RegExp(`^${MARK_FORM}(?=::)`, "u"), "");
 
