@@ -120,7 +120,7 @@ function behind(tree) {
     const own = fileURLToPath(import.meta.url);
     if (readOwn(path.join(tree, "scripts", "before-ready.mjs"), { root: tree }) === readOwn(own, { root: path.dirname(own) })) return "";
   } catch { return ""; }
-  return " The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already: bring the branch up to date with the base, and run this again, before adding it.";
+  return " The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed): bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again, before adding it.";
 }
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.

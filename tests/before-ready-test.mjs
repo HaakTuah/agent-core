@@ -146,8 +146,15 @@ write(behindBase, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n
 write(behindBase, "scripts/before-ready.mjs", "// the base's, newer than the one run\n");
 git(behindBase, "add", "-A"); git(behindBase, "commit", "-q", "-m", "base");
 r = run(behindBase, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
-ok(r.status === 1 && /does not know the value of/u.test(r.out) && /bring the branch up to date with the base, and run this again, before adding it/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
-ok(!/bring the branch up to date with the base, and run this again, before adding it/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && /up to date with the base, a merge made here is enough.*before adding it/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
+ok(!/up to date with the base, a merge made here is enough.*before adding it/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
+const sameCopy = repo("same-copy");
+write(sameCopy, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(sameCopy, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+fs.mkdirSync(path.join(sameCopy, "scripts")); fs.copyFileSync(script, path.join(sameCopy, "scripts", "before-ready.mjs"));
+git(sameCopy, "add", "-A"); git(sameCopy, "commit", "-q", "-m", "base");
+r = run(sameCopy, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && !/before adding it/u.test(r.out), "  and one where the merge's copy is the very one run does not either, the script being the merge's own", r.out);
 ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
   "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
 
