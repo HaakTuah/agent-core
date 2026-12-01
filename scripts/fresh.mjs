@@ -45,7 +45,7 @@ import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
 import { BLOCKS, SKILLS, partIn, partOf, whole } from "./core-owned.mjs";
-import { skillAt } from "./kit-skills.mjs";
+import { coreFiles, skillAt } from "./kit-skills.mjs";
 import { readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -246,10 +246,8 @@ function asHeld(p, to, text) {
 // with the modules the project's manifest leaves out (with none given, those of the manifest the kit writes); null where
 // no floor stands there, as in an earlier kit's folder that holds its templates alone.
 export function coreBeside(templates, manifest = null) {
-  const root = path.resolve(templates, "..", "..");
-  if (!fs.existsSync(path.join(root, "floor", "security.md"))) return null;
-  const list = folder => { try { return fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
-  return { list, read: f => readOwn(path.join(root, f), { root }), ...(manifest === null ? {} : { out: leftOut(manifest) }) };
+  const core = coreFiles(path.resolve(templates, "..", ".."));
+  return core && { ...core, ...(manifest === null ? {} : { out: leftOut(manifest) }) };
 }
 
 // What the kit of this copy would write for the project `p`; with `templates`, the folder of an earlier kit's

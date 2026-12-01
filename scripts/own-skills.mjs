@@ -84,7 +84,8 @@ function main(argv) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   let got;
   try { got = read(root); } catch (e) {
-    console.error(asText(own`FAIL: the core's AGENTS.md could not be read (${e.message}). Mend: run it from a clone of the core, where it stands`));
+    // (readOwn's refusal of AGENTS.md has a code; a module's name the shared format does not take, its own mend)
+    console.error(asText(e.code ? own`FAIL: the core's AGENTS.md could not be read (${e.message}). Mend: run it from a clone of the core, where it stands` : `FAIL: ${e.message}`));
     return 1;
   }
   if (!got.want.size) { console.error(own`FAIL: no module read on need could be rendered from the core's files. Mend: run it from a clone of the core, where they stand`); return 1; }

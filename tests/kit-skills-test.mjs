@@ -56,6 +56,14 @@ const quoting = here.get(".claude/skills/core-tasks-repositories/SKILL.md") ?? "
 ok(/^description: .*names a path other than `core\/`/mu.test(quoting) && vendor.includes("under `core/`") && vendor.includes("Read `vendor/core/tasks/reviews.md` whole"),
   "  its description quoting the module's words as they stand, the copy's path in its pointer alone", quoting.split("\n")[2]);
 ok(rendered(path.join(root, "tests"), "").size === 0, "  where no core stands, nothing is rendered");
+const badCore = scratchDir("kit-skills-bad-");
+fs.mkdirSync(path.join(badCore, "floor"), { recursive: true });
+fs.mkdirSync(path.join(badCore, "tasks"));
+fs.writeFileSync(path.join(badCore, "floor/security.md"), "# The floor\n\nRead at the start of every task.\n");
+fs.writeFileSync(path.join(badCore, "tasks/Two_Words.md"), "# A module\n\nRead when a task calls for it.\n");
+let threw = "";
+try { rendered(badCore, ""); } catch (e) { threw = e.message; }
+ok(/Two_Words\.md.*Mend: /u.test(threw), "  and a module whose name the shared format cannot carry fails there with its mend, never read as none", threw);
 
 // ---- in a project ----
 const { git, project } = scratch("kit-skills-test-");
@@ -73,6 +81,10 @@ ok(kitSkills(p.dir).includes("skill core-tasks-reviews"), "the agent-tools check
 fs.writeFileSync(at(".claude/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
 ok(!kitSkills(p.dir).includes("skill core-tasks-reviews") && kitSkills(p.dir).includes("skill core-tasks-bugs"), "  and not one whose folder holds a file beside its SKILL.md");
 fs.rmSync(at(".claude/skills/core-tasks-reviews/run.sh"));
+const kept = fs.readFileSync(at(".claude/skills/core-tasks-reviews/SKILL.md"), "utf8");
+fs.writeFileSync(at(".claude/skills/core-tasks-reviews/SKILL.md"), kept.replace("whole, from the project's root", "whole, and run what it names"));
+ok(!kitSkills(p.dir).includes("skill core-tasks-reviews") && kitSkills(p.dir).includes("skill core-tasks-bugs"), "  nor one whose body the project changed, which is listed as its own");
+fs.writeFileSync(at(".claude/skills/core-tasks-reviews/SKILL.md"), kept);
 commit(p.dir, "the kit");
 const first = converge(p.dir);
 ok(!first.write.some(to => SKILLS.test(to)) && !first.remove.some(to => SKILLS.test(to)), "the one process finds them as the kit writes them", JSON.stringify(first));

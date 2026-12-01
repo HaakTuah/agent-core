@@ -10,7 +10,7 @@ import path from "node:path";
 import { SKILLS, SKILL_MARK, dropped } from "./core-owned.mjs";
 import { atCopy } from "./core-path.mjs";
 import { own } from "./own-mend.mjs";
-import { ownText } from "./own-read.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { HERE, UNITS, whenOf } from "./reading.mjs";
 
 // Each tool's form, by the folder it reads (its documentation, read on 30 November 2026: tools/<its part>.md):
@@ -81,12 +81,22 @@ export const skillAt = (text, copy) => {
 // "" in the core's own repository, whose own files they point to), as a Map from path to text, the modules `out` names
 // (leftOut's file names) left out: the agent-tools check takes a skill as the core's, listed by it, only where it stands
 // so, as it takes the kit's hooks, and own-skills.mjs holds the core's own to it. Empty where no floor stands at the copy.
+// A module whose name the shared format does not take fails, with onNeed's mend.
 export function rendered(root, copy, out = new Set()) {
-  const at = f => path.join(root, `${copy}${f}`);
-  if (!fs.existsSync(at("floor/security.md"))) return new Map();
-  const list = folder => { try { return fs.readdirSync(at(folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
-  const read = f => ownText(at(f), { root: path.join(root, copy) });
-  try { return new Map(skillFiles(onNeed(list, read, out)).map(([to, text]) => [to, skillAt(text, copy)])); } catch { return new Map(); }
+  const core = coreFiles(path.join(root, copy), ownText);
+  return core ? new Map(skillFiles(onNeed(core.list, core.read, out)).map(([to, text]) => [to, skillAt(text, copy)])) : new Map();
+}
+
+// The core's folders these files are rendered from: the floor and the first folder of each unit onNeed reads.
+export const FOLDERS = [...new Set(["floor", ...UNITS.filter(u => u !== HERE).map(u => u.split("/")[0])])];
+
+// The core's files where its copy stands at `root`, as onNeed takes them: `list(folder)`, a folder's Markdown files by
+// their paths in the core ([] where none stands), and `read(file)` by `reader` (own-read.mjs's readOwn, which throws
+// where a file is not read, or ownText, null); null where no floor stands there.
+export function coreFiles(root, reader = readOwn) {
+  if (!fs.existsSync(path.join(root, "floor", "security.md"))) return null;
+  const list = folder => { try { return fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
+  return { list, read: f => reader(path.join(root, f), { root }) };
 }
 
 // What the one process (converge.mjs) takes out of the project `p` (steps.mjs's), [{ to }]: each tool's file of the
