@@ -219,9 +219,10 @@ function startOf(role, roles) {
 const notFile = (files, what) => own`${what} cannot be counted: ${files.join(", ")} ${files.length === 1 ? "is" : "are"} no regular file of the checkout's own. Mend: put the file itself in its place, and run the check again`;
 
 const TRIM = {
-  role: "say the rules this\npull request changes in fewer words and trim what is said twice; raise the role's cap by one KB only once a fresh session\n"
+  // (on one line, so the failure, written as text alone, still ends with the mend the tag recorded: own-mend.mjs)
+  role: "say the rules this pull request changes in fewer words and trim what is said twice; raise the role's cap by one KB only once a fresh session "
     + "has read all the rules for room and found too little, its answer posted in a comment that opens \"Leanness check:\".",
-  queue: "take out each finished line, and any\nnote, which belongs in the description of its line's pull request: the file holds what is next and nothing done.",
+  queue: "take out each finished line, and any note, which belongs in the description of its line's pull request: the file holds what is next and nothing done.",
 };
 
 // What is past its cap, each { what, total, cap, kind }: kind "role" or "queue". `wrong` gathers what cannot be counted.

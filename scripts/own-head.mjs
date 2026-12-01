@@ -30,7 +30,7 @@ export function headFrom(sha, cwd, ask = gh) {
   let origin = "";
   try { origin = gitExec(["config", "--get", "remote.origin.url"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (no origin) */ }
   const repo = repoOf(origin), unread = (why, mend = MEND) => ({ own: false, foreign: false, why: `whether this head comes from a branch of the repository could not be read: ${why}, so nothing was run. ${mend}` });
-  if (!repo) return unread("the clone's origin names no repository on github.com", `${MEND}, in a clone whose origin is the repository's address there`);
+  if (!repo) return unread("the clone's origin names no repository on github.com", own`Mend: a sync is opened from a branch of the repository: open its pull request so, and run this on its head, in a clone whose origin is the repository's address there`);
   const { pulls, why, mend } = openPulls(repo, ask);
   if (!pulls) return unread(why, mend);
   const its = pulls.filter(p => p.head.sha === sha);

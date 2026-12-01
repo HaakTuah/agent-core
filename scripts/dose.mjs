@@ -33,7 +33,7 @@ import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { saysMend } from "./mend.mjs";
-import { own } from "./own-mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 guardProcess();
 
 export const STATES = ["in debt", "paying down", "in standard"];
@@ -227,5 +227,11 @@ function main(args) {
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length > 1 || (args[0] && args[0] !== "--audited")) { console.error(own`FAIL: the dose does not know that. Mend: run it with no option, or with --audited`); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) { console.error(`FAIL: the dose could not be read here (${String(e.message).replace(/^FAIL: /u, "")})${saysMend(e.message) ? "" : own`. Mend: run it from the project's root, a git repository, once the shape check passes there`}`); process.exitCode = 1; }
+  else try { console.log(main(args)); } catch (e) {
+    // (a cause's own mend, the tag's, is passed on last, so the printer gives it as the line's field: own-mend.mjs)
+    const { what, mend } = ownParts(String(e.message).replace(/^FAIL: /u, ""));
+    console.error(mend !== null ? own`FAIL: the dose could not be read here (${what}). Mend: ${mend}`
+      : `FAIL: the dose could not be read here (${what})${saysMend(what) ? "" : own`. Mend: run it from the project's root, a git repository, once the shape check passes there`}`);
+    process.exitCode = 1;
+  }
 }

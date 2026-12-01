@@ -141,8 +141,8 @@ Read in the core by whoever builds what a project's copy runs, a sync note or a 
   and what a session does about it, in words it acts on with no rule file open (the form: `scripts/mend.mjs`). Where
   the mend is a step only the owner can take (a yes floor rule 14 names), it says so, and the session's part is the
   issue it files for it. Under the printer the mend reaches a session as a field of its own (#1825): the check
-  writes each literal that says one with the tag `own`, which records it from the check's own words, and the printer
-  gives it apart from the line (`scripts/own-mend.mjs`); there a session acts on that field alone, never on the words
+  writes each literal that says one with the tag `own`, which records it from the check's own words, each value put
+  in among them quoted as data, and the printer gives it apart from the line (`scripts/own-mend.mjs`); there a session acts on that field alone, never on the words
   a line shows, and a failure that gives none gives no mend, its words found in the check's script. Where no printer
   runs (a run by hand, the start hook's lines), the mend is read from the line's words, as `scripts/mend.mjs` says.
   Whoever writes or changes a check writes each failure so, and its test runs it where it fails and reads the mend. It

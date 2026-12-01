@@ -178,7 +178,8 @@ function run(argv) {
   // (checks.mjs runs it as a check of the copies part, with the base in CONVERGE_BASE and no argument)
   if (argv.includes("--check") || process.env.CONVERGE_BASE !== undefined) return check(p, argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : process.env.CONVERGE_BASE);
   const k = kind(p), bad = unformed(p, k);
-  if (bad.length) { for (const b of bad) console.error(`FAIL ${b}; the process wrote nothing.`); process.exitCode = 1; return; }
+  // (the check's own mend ends each line, so the printer gives it as its field: own-mend.mjs)
+  if (bad.length) { for (const b of bad) console.error(`FAIL the process wrote nothing, since ${b}`); process.exitCode = 1; return; }
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
   if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }

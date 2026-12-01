@@ -49,7 +49,8 @@ export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) =
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
   const said = own === undefined ? rest : rest.slice(own.length);
   let text;
-  if (out) text = defused(mark ? said.split(mark).join(out) : said);
+  // (passed on below another printer, its markers counted with each field left out, its marks kept: own-mend.mjs, marked)
+  if (out) text = defused(mark ? said.split(mark).join(out) : said, undefined, fields(said, mark).mends.reduce((l, m) => l.replace(`${mark}${m}${mark}`, mark), said));
   else { const taken = fields(said, mark), mend = asField(taken.mends.at(-1)); text = defused(taken.text); if (mend !== null) field(mend, text); }
   return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
 };
