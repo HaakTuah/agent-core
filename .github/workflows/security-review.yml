@@ -18,8 +18,8 @@
 # owner: roles/shared/teams.md; the job reads each such commenter's rights from GitHub, #412), or an account the caller
 # names (the input "reviewers"), which is how the fallback reviewer's or another reviewer's is posted
 # (tasks/reviews.md, point 3); a review of an
-# earlier commit than the head only where updates from main alone follow it, each the merge git makes of its parents
-# (scripts/clean-merges.mjs proves which, #323), or, of a review that found nothing blocking, light commits too, which
+# earlier commit than the head only where updates from main alone follow it, each the merge git makes of its parents,
+# the second a commit of the default branch (scripts/clean-merges.mjs proves which, #323; #1858, point 2), or, of a review that found nothing blocking, light commits too, which
 # touch nothing that runs with power (scripts/power.mjs reads which, #1134), so that any other later commit needs such
 # a comment naming the head, or the merge where that stops, by its whole SHA; while Codex's own is running, only such a comment posted after it began,
 # as Codex's summary shows; where Codex marks a finding of its security review open, only such a comment settles it,
@@ -320,12 +320,12 @@ jobs:
           # GH_TOKEN taken from its environment too); where it
           # cannot, none is, and a review of the head is asked (a default branch whose core is older has no such
           # script, and its scripts read the parents alone, as before)
-          # Of Dependabot's own pull request it proves too that each merge's second parent is the default branch's, fetched
-          # into that clone (#1858, point 1: the host's update of the branch brings in that branch and nothing else); where
-          # that branch cannot be fetched, none is proved
+          # Of every pull request it proves too that each merge's second parent is the default branch's, fetched into that
+          # clone (#1858, points 1 and 2: an update from main brings in that branch and nothing else); where that branch
+          # cannot be fetched, none is proved
           merges=() onto=() unfetched=
           if [ -f "$ROOT/scripts/clean-merges.mjs" ]; then echo '[]' > "$d/merges.json"; merges=("$d/merges.json"); fi
-          if [ -n "$merge" ] && [ -n "$cloned" ] && [ "$(jq -r '.user.login' "$d/pull.json")" = 'dependabot[bot]' ]; then
+          if [ -n "$merge" ] && [ -n "$cloned" ]; then
             if env "${auth[@]}" timeout "$(proof_time 60)" git -C "$d/pr" fetch -q --no-tags origin "+refs/heads/$DEFAULT:refs/heads/default" \
               && base=$(git -C "$d/pr" rev-parse --verify -q 'refs/heads/default^{commit}') && [[ "$base" =~ ^[0-9a-f]{40}$ ]]
             then onto=("$base"); else unfetched=1; fi

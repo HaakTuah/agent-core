@@ -241,8 +241,8 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
 }
 // whether a pull request is Dependabot's own: opened by it from a branch of the repository, every commit written by
 // it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
-// clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (the workflow gives it
-// that branch for Dependabot's own), so that nothing but the default branch enters it; at least one commit
+// clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
+// merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
 // Dependabot's, the head among them
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
