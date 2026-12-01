@@ -12,7 +12,7 @@
 #
 # It prints ZIZMOR=<path>, ACTIONLINT=<path> and SHELLCHECK=<path> for each tool it fetched, which the check reads; for one it could not,
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
-# nothing by it. Each download is bounded (pip's and curl's limits below; curl's tries again on any failed answer, #1881, and pip's install is run once more where it fails, #1884), and each tool's line is printed as soon as it is fetched,
+# nothing by it. Each download is bounded (pip's and curl's limits below; curl's tries again on any failed answer, #1881, and pip's install is run once more where it fails within the step's first minute, #1884, #1893, so that the tools after it keep the rest), and each tool's line is printed as soon as it is fetched,
 # so a step that stalls past the five minutes the jobs give it, and which they let fail without failing them, only leaves
 # the tool that stalled, and those after it, unfetched.
 # A new pin moves the version and every sum at once (zizmor's in requirements.txt; ShellCheck's two for each system, below). Always exits 0.
@@ -24,7 +24,8 @@ digest() { { sha256sum < "$1" || shasum -a 256 < "$1"; } 2> /dev/null | cut -c1-
 
 # (zizmor: its lines alone of the lock file, so that the code scan's engine beside it is not installed for this; pip
 # tries again on a few answers alone, so its install is run once more, into a fresh folder, where it fails, a passing
-# fault of PyPI's, the hashes still required; #1884)
+# fault of PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as
+# bash's SECONDS counts it, so that actionlint's and ShellCheck's fetches keep the rest of the step's time; #1893)
 zizmor() { "$python" -I -m pip install --require-hashes --no-deps --only-binary=:all: --no-compile --no-input --disable-pip-version-check --timeout 30 --retries 1 \
   --target "$z/pypi" -r "$z/zizmor.txt"; }
 z=$(mktemp -d "$temp/zizmor.XXXXXX" 2> /dev/null) || z=
@@ -32,7 +33,7 @@ python=$(command -v python3 || command -v python)
 if [ -z "$z" ] || [ -z "$python" ]; then echo "zizmor is not fetched: ${python:+no temporary folder could be made}${python:-no Python here to run pip}." >&2
 elif ! awk '/^zizmor==/ { on = 1 } on { print; if ($0 !~ /\\$/) exit }' "$core/.packages/requirements.txt" > "$z/zizmor.txt" 2> /dev/null || [ ! -s "$z/zizmor.txt" ]; then
   echo "zizmor is not fetched: the core's .packages/requirements.txt names no version of it." >&2
-elif ! { zizmor > "$z/log" 2>&1 || { sleep 5; rm -rf "$z/pypi"; zizmor >> "$z/log" 2>&1; }; }; then
+elif ! { zizmor > "$z/log" 2>&1 || { [ "$SECONDS" -lt 60 ] && sleep 5 && rm -rf "$z/pypi" && zizmor >> "$z/log" 2>&1; }; }; then
   echo "zizmor is not fetched: pip could not install it from PyPI by the sums the core names. Of the install:" >&2; tail -n 5 "$z/log" | unnamed "$temp" >&2
 else
   for bin in "$z/pypi/bin/zizmor" "$z/pypi/bin/zizmor.exe"; do [ -f "$bin" ] && { echo "ZIZMOR=$bin"; break; }; done

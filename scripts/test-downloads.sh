@@ -17,15 +17,17 @@
 # need it fail saying their own mend where the run's network is cut off (they name the step), never passing unread. As
 # scripts/lychee.sh does, it tries a download again on any failed answer, a passing fault of the host's (#1881), and
 # bounds its tries by curl's limits, inside the five minutes the step is given; pip's download, which tries again on a few
-# answers alone, it runs once more where it fails (#1884; both held by tests/pinned-fetch-test.mjs). Each fetch goes into a folder of its own.
+# answers alone, it runs once more where it fails within the step's first minute, so the second try has the rest of the
+# five (#1884, #1893; both held by tests/pinned-fetch-test.mjs). Each fetch goes into a folder of its own.
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 case "${1:-}" in
   wheels)
     # (pip tries again on a few answers alone, so its download is run once more where it fails, a passing fault of
-    # PyPI's, the hashes still required; #1884)
+    # PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as bash's
+    # SECONDS counts it, so that the second never starts with too little of the step's time left; #1893)
     wheels() { python3 -I -m pip download --require-hashes --no-deps --only-binary=:all: --no-input --disable-pip-version-check --timeout 30 --retries 2 -r .packages/requirements.txt -d "$dir" >&2; }
     dir=$(mktemp -d "$temp/wheels.XXXXXX") &&
-      { wheels || { sleep 5; wheels; }; } &&
+      { wheels || { [ "$SECONDS" -lt 60 ] && sleep 5 && wheels; }; } &&
       echo "CORE_WHEELS=$dir" ||
       echo "The wheels of .packages/requirements.txt were not fetched: pip's download failed or a wheel differs from its SHA-256." >&2
     ;;
