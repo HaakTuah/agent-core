@@ -17,7 +17,7 @@
 # it fails, since the diff names it. It reads no file whose content is binary (a NUL byte, as git tells it:
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
 # never reads. It prints only where a term was found, never the term nor a line's number: a file whose term stands in
-# what the pull request wrote (a file it adds whole, or a line it adds) by its name alone, or the outermost folder it
+# what the pull request wrote (a file it adds whole, or a line it adds, a file it moves adding none of its own) by its name alone, or the outermost folder it
 # adds where it adds the file under one; a file whose name holds a term never by its name; any other file, one whose
 # term only main held, and on a push every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
@@ -419,23 +419,29 @@ jobs:
           hidden=" $(printf '%s\n' "$hits" | awk -F'\t' '$1 == "names" { print $3 - 1 }' | tr '\n' ' ')"
           filed=$(printf '%s\n' "$hits" | awk -F'\t' '$1 == "file" && !seen[$2]++ { print $2 }')
           # (what the pull request wrote, as its merge differs from the side, or, on a checkout of its head, from where it
-          # left the base, renames off: each line of a file it adds whole or writes where the side holds none (a link, a
-          # folder); of a file it changes in place, the lines it adds, read again, as text whatever git would take them
-          # for. A list git cannot give fails the job, every file then taken as main's. On a checkout of its head, which
-          # this workflow never makes, checking out GitHub's merge, a file a merge of main into the branch brings in counts as its own)
-          declare -A changed=() fresh=()
+          # left the base, renames found: each line of a file it adds whole or writes where the side holds none (a link, a
+          # folder); of a file it changes in place, or moves from where the side held it, the lines it adds, read again, as
+          # text whatever git would take them for, so a file moved whole adds none. A list git cannot give fails the job,
+          # every file then taken as main's. On a checkout of its head, which this workflow never makes, checking out
+          # GitHub's merge, a file a merge of main into the branch brings in counts as its own)
+          declare -A changed=() moved=() fresh=()
           if [ -n "$BASE" ]; then
-            if git diff --no-renames --name-status -z "$side...HEAD" > "$work/changed"; then
-              while IFS= read -r -d '' status && IFS= read -r -d '' name; do changed[$name]=${status:0:1}; done < "$work/changed"
+            if git diff --find-renames --name-status -z "$side...HEAD" > "$work/changed"; then
+              while IFS= read -r -d '' status && IFS= read -r -d '' name; do
+                case $status in R*) IFS= read -r -d '' to || break; moved[$to]=$name; name=$to ;; esac
+                changed[$name]=${status:0:1}
+              done < "$work/changed"
             else echo "FAIL git could not list the files this pull request changes. Mend: run the check again; where it fails again, report it to the core (core/README.md, \"Reporting to the core\")."; found=1; fi
           fi
           read="$work/fresh" parts="$work/fresh-parts" lines=0
           : > "$read"; : > "$parts"
           for i in $filed; do
+            spec=(":(top,literal)${names[i]}")
             case ${changed[${names[i]}]-} in
               A | T) fresh[$i]=1 ;;
-              M) if patch=$(g diff --no-renames --text --no-ext-diff --no-textconv --no-color "$side...HEAD" -- ":(top,literal)${names[i]}"); then
-                printf '%s\n' "$patch" | awk 'hunk && /^[+]/ { print substr($0, 2) } /^@@/ { hunk = 1 }' | unlinked | add fresh "$i"
+              M | R) if [ "${changed[${names[i]}]}" = R ]; then spec+=(":(top,literal)${moved[${names[i]}]}"); fi
+                if patch=$(g diff --find-renames --text --no-ext-diff --no-textconv --no-color "$side...HEAD" -- "${spec[@]}"); then
+                printf '%s\n' "$patch" | awk '/^diff --git / { hunk = 0 } hunk && /^[+]/ { print substr($0, 2) } /^@@/ { hunk = 1 }' | unlinked | add fresh "$i"
               else unshown=1; fi ;;
             esac
           done
