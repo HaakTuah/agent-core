@@ -117,7 +117,8 @@ const pypi = http.createServer((req, res) => {
   const n = (pages.get(at) ?? 0) + (page ? 1 : 0);
   pages.set(at, n);
   if (kind === "never" || (kind === "once" && n === 1)) { res.writeHead(618); res.end(); return; }
-  if (page) { res.writeHead(200, { "content-type": "text/html" }); res.end(`<a href="${at}/files/${WHEEL}#sha256=${wheelSum}">${WHEEL}</a>\n`); return; }
+  // (the link is relative to the page, so nothing of the request is written into it)
+  if (page) { res.writeHead(200, { "content-type": "text/html" }); res.end(`<a href="../../files/${WHEEL}#sha256=${wheelSum}">${WHEEL}</a>\n`); return; }
   if (req.url === `${at}/files/${WHEEL}`) { res.writeHead(200, { "content-type": "application/octet-stream" }); res.end(wheelBytes); return; }
   res.writeHead(404); res.end();
 });
