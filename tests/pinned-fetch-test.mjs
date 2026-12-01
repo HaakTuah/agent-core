@@ -11,9 +11,9 @@
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 let failed = 0;
@@ -33,7 +33,7 @@ ok(plain.length === fetches.length, "each fetch's options are curl's plain flags
 const option = (f, name) => Number(f.options[f.options.indexOf(name) + 1] || NaN);
 for (const f of plain) {
   ok(option(f, "--max-time") + option(f, "--retry-max-time") < 300, `the fetch's tries end inside the five minutes its step is given: ${f.file} (${f.options.join(" ")})`,
-    "Mend: give its curl --max-time and --retry-max-time that add up to less than 300 seconds (#1881)");
+    "Mend: give that fetch a --max-time and a --retry-max-time that add up to less than 300 seconds (#1881)");
 }
 
 const tools = ["curl", "openssl"].filter(t => { try { execFileSync(t, ["--version"], { stdio: "ignore" }); return false; } catch { try { execFileSync(t, ["version"], { stdio: "ignore" }); return false; } catch { return true; } } });
@@ -42,7 +42,7 @@ if (tools.length) {
   process.exit(1);
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pinned-fetch-"));
+const tmp = scratchDir("pinned-fetch-");
 const key = path.join(tmp, "key.pem"), cert = path.join(tmp, "cert.pem");
 // (a certificate for github.com made for this run alone, trusted only by the curl this test starts, and removed with it)
 execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert,
@@ -68,7 +68,6 @@ const run = (fetch, i, kind) => new Promise(resolve => {
 });
 const results = await Promise.all(plain.flatMap((f, i) => ["once", "at-once", "never"].map(kind => run(f, i, kind))));
 server.close();
-fs.rmSync(tmp, { recursive: true, force: true });
 
 const where = r => `${r.fetch.file} (${r.fetch.options.join(" ")})`;
 for (const r of results) {
@@ -78,7 +77,7 @@ for (const r of results) {
       `exit ${r.code}, ${r.tries} requests\n${r.stderr}`);
   } else {
     ok(r.code === 0 && r.got === BODY, `${r.kind === "once" ? "an answer 618 once, then the file," : "the file at once"} is fetched: ${where(r)}`,
-      `exit ${r.code}, ${r.tries} requests\n${r.stderr}\nMend: give the fetch's curl --retry-all-errors beside --retry, so that any failed answer is tried again, bounded by --retry-max-time inside its step's time (#1881)`);
+      `exit ${r.code}, ${r.tries} requests\n${r.stderr}\nMend: give that fetch --retry-all-errors beside --retry, so that any failed answer is tried again, bounded by --retry-max-time inside its step's time (#1881)`);
   }
 }
 
