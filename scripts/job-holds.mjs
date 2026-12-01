@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
+import { BARE } from "./daily-try.mjs"; // (the names of a sign-in, which the daily try keeps out of a project's environment)
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -55,8 +56,6 @@ const CHANGE_EVENTS = new Set(["pull_request", "pull_request_target", "merge_gro
 const DEFAULT_BRANCH = /^\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}$/u;
 // A reference or repository that names a pull request's head, on whatever event.
 const HEAD = /pull_request|workflow_run|head_sha|head\.sha|head_ref|head\.ref|head\.repo|merge_commit_sha|issue\.number|refs\/pull\/|(?:^|\/)pull\//u;
-// A variable that names a sign-in, which the user switch never passes on.
-const SIGN_IN = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL|^GH_|^GITHUB_|^ACTIONS_|^GIT_CONFIG|^PROJECTS_READ$|^PERSONAL_TERMS$/iu;
 const CALL = /uses:\s*(?:\{\{core\}\}|\.)\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu;
 const CALLED = /\.github\/workflows\/([\w.-]+\.ya?ml)/u;
 // The runner's home closed, and a later command that may open it again.
@@ -135,7 +134,7 @@ export function isolation(job, i, wf = {}, granted = []) {
     const m = /^sudo\s+(?:-[A-Za-z]+\s+)*-u\s+([a-z_][a-z0-9_-]*)\s.*?--\s+env\s+-i\s+(.*)$/u.exec(c);
     if (!m) { found.push("it runs as the runner's own user, or without an empty environment (a line that starts sudo -u <a user of its own> ... -- env -i)"); return; }
     const [, user, rest] = m;
-    const passed = [...rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/gu)].map(v => v[1]).filter(n => SIGN_IN.test(n));
+    const passed = [...rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/gu)].map(v => v[1]).filter(n => BARE.test(n));
     if (passed.length) found.push(`it passes ${passed.join(", ")} on to the code`);
     const read = [...new Set([...c.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/gu)].map(v => v[1]))].filter(n => n !== "PATH" && !stepVars.includes(n));
     if (read.length) found.push(`it reads ${read.map(n => `$${n}`).join(", ")}, which neither is PATH nor is set by its own step`);
