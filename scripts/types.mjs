@@ -39,7 +39,7 @@ const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
 // file holds none itself)
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
-const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)/u;
+const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)/iu; // (in any case, as the compiler reads a pragma)
 // (JavaScript checked as written with types, not strict, so that the scripts are held from where they stand; Node's
 // types read from the install alone; each option one the compiler, at its pin, takes without a warning)
 const OPTIONS = ["--noEmit", "--pretty", "false", "--listFiles", "--allowJs", "--checkJs", "--strict", "false",

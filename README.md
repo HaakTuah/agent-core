@@ -102,8 +102,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    `.packages/parser/`, installed only where a job names it (`install.mjs parser`, or `all`, as the sync runs it and
    the copies check's job, which runs the shape check; #719): a session's start installs the first alone, and a check
    that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. The type
-   check's compiler and Node's types have one of their own too, in `.packages/types/`, installed the same way
-   (`install.mjs types`; `scripts/types.mjs`, #1110). The first's
+   check's compiler and Node's types have one of their own too, in `.packages/types/`, installed only where a job names
+   it (`install.mjs types`, never by `all`, until a project's own run needs it; `scripts/types.mjs`, #1110). The first's
    devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
    is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
    `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the

@@ -13,9 +13,9 @@ updates:
       actions:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-  # The packages of other publishers the core's scripts run, in its package.json and lock file in .packages/ (#654), and
-  # the parser's in .packages/parser/ (#719): each update's licence read from the lock by the core's licence check, its
-  # arrival by the lookup.
+  # The packages of other publishers the core's scripts run, in its package.json and lock file in .packages/ (#654), the
+  # parser's in .packages/parser/ (#719) and the type check's in .packages/types/ (#1110): each update's licence read
+  # from the lock by the core's licence check, its arrival by the lookup.
   - package-ecosystem: "npm"
     directories: ["/.packages", "/.packages/parser", "/.packages/types"]
     schedule:

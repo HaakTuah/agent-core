@@ -91,6 +91,9 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(dir, "scripts/b.mjs"), `const b = 1; // @ts-${"ignore"}\n`);
   let r = run(dir);
   ok(r.code === 1 && /1 comment turns the type checker off/u.test(r.text) && /scripts\/b\.mjs:1/u.test(r.text) && mended(r.text, { from: root }), "a comment that turns the checker off fails, naming where it stands", r.text);
+  fs.writeFileSync(path.join(dir, "scripts/b.mjs"), `// @Ts-${"NoCheck"}\nexport const b = 1;\n`);
+  r = run(dir);
+  ok(r.code === 1 && /1 comment turns the type checker off/u.test(r.text) && /scripts\/b\.mjs:1/u.test(r.text), "one written in another case fails too, as the compiler reads a pragma in any case", r.text);
   fs.writeFileSync(path.join(dir, "scripts/b.mjs"), "export const b = 1;\n");
   fs.writeFileSync(path.join(dir, "scripts/skip.mjs"), "export const c = 1;\n");
   r = run(dir);
