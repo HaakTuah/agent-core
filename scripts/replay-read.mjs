@@ -1,10 +1,9 @@
 // The reading of replays (#1121; replay.mjs, beside this file, picks and sets them up): for each replay folder in the
 // folder given that holds a replay.json, what was merged set against the rebuild, the work it did twice, its reviews
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads. Per replay it reads
-//   paths and lines  of the merged change (base to the merge commit, `git diff --numstat` in the core's clone this
-//                    runs in, since the replay's copy holds nothing after its base) and of the rebuild (base to the tip
-//                    of its branch `replay/<pr>`, in the replay's copy), the replay's own files (brief.md, replay.json,
-//                    reviews/) left out; the overlap is the paths both changed over those either changed;
+//   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
+//                    (base to `replay/<pr>`, in its copy), OWN_FILES left out; the overlap is the paths both changed
+//                    over those either changed;
 //   work done twice  the rebuild's commits after its base, as review-checks.mjs's checksOn reads the host's checks: its
 //                    replay.json's `checks` run in a detached worktree of each commit but the last (exit code 0 passes,
 //                    else, or where it cannot start, it fails), a head that failed and was then changed counted;
