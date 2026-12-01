@@ -13,7 +13,9 @@ might attack: `floor/threat-model.md`.
   password, environment id, personal path or address.
 - No key or secret goes into a session's or a cloud environment's variables.
 - A secret pushed by mistake is told to the owner at once, to revoke and replace: a later commit does not remove it
-  from history. So is a leak or loss of users' data.
+  from history.
+- A leak or loss of users' data, wherever found, is told to the owner at once, without the data itself. Reason: only
+  the owner can act on it for the users.
 
 **3. The protected files.**
 - A session the owner starts, or one started from it at any depth, of any agent tool, may change them (which tool is

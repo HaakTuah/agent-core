@@ -157,9 +157,10 @@ rows above stand as measured; these three take the place of the two they change.
 
 ## Added with #1878 (30 November 2026)
 
-Floor rule 1's line on users' data (#314), merged after this record, changes the block `a876d3be11`: its new key, put
-to the same test as the blocks above, read the same way. The row above stands as measured; this one takes its place.
+Floor rule 1's line on users' data (#314), merged after this record, adds a block of its own after `a876d3be11`, which
+it leaves as measured: its key, put to the same test as the blocks above, read the same way. Any task that finds a
+leak or loss can leave it untold, or tell it with the data in an issue, and no check reads either.
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `794973c083` | 170 | A secret pushed by mistake is told to the owner at once,… | yes | none | stays |
+| `7068f7922f` | 159 | A leak or loss of users' data, wherever found, is told t… | yes | none | stays |
