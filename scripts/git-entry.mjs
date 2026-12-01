@@ -38,7 +38,7 @@ let filling = false;
 // caller's time where it gives one: a look that runs out of it refuses, as a failed one does, and is not kept, so a
 // later call looks again, as one that could not start (no such folder yet) is not; the time it took is taken from the call's. A call that may fill a submodule makes every
 // folder be looked at again.)
-function look(leading, cwd, env, { timeout, killSignal } = {}) {
+function look(leading, cwd, env, { timeout, killSignal, caught } = {}) {
   const key = JSON.stringify([path.resolve(cwd ?? "."), leading, Object.entries(env).filter(([name]) => /^GIT_/iu.test(name)).sort()]);
   let said = looked.get(key), unsure = false;
   if (said === undefined) {
@@ -49,8 +49,9 @@ function look(leading, cwd, env, { timeout, killSignal } = {}) {
       return r;
     };
     said = settingsSaid(leading.filter(a => !PATHSPECS.test(a)), path.resolve(cwd ?? "."), Object.fromEntries(Object.entries(env).filter(([name]) => !PATHSPEC_VARIABLES.test(name))), run, new Set());
-    // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen)
-    if (said) console.error(`FAIL ${said}`);
+    // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen, save one that says it catches
+    // the refusal and answers for it itself (`caught`), whose answer is then what a reader sees #1949)
+    if (said && !caught) console.error(`FAIL ${said}`);
     if (!unsure) looked.set(key, said);
   }
   if (said) throw Object.assign(new Error(said), { refused: true });
@@ -115,8 +116,9 @@ export function gitCall(args = [], options = {}) {
   // gitEnv gives running nothing, and a look, which follows each include, would open a file that reading does not)
   const at = Date.now(), timed = options.timeout > 0;
   refill(command, args);
-  if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env, timed ? options : {});
-  return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...options, env, ...timed ? { timeout: Math.max(1, options.timeout - (Date.now() - at)) } : {} }];
+  if (command !== "version" && !(command === "config" && args.includes("--no-includes"))) look(leading.filter((a, j) => a !== "-C" && leading[j - 1] !== "-C"), cwd, env, timed ? options : { caught: options.caught });
+  const { caught, ...spawnOptions } = options;
+  return ["git", [...leading, command, ...OFF[command] ?? [], ...args.slice(i + 1)].filter(a => a !== undefined), { ...spawnOptions, env, ...timed ? { timeout: Math.max(1, options.timeout - (Date.now() - at)) } : {} }];
 }
 
 export const gitExec = (args, options) => execFileSync(...gitCall(args, options));

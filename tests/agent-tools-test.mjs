@@ -118,15 +118,14 @@ passes(run(project()), "a project as the starter kit writes it, with no list, pa
     git(asLink, "checkout", "-q", "-B", "change"); git(asLink, "rm", "-q", "-f", "lib");
     change(asLink, { lib: link("../elsewhere") });
     git(asLink, "add", "-A", "-f"); git(asLink, "commit", "-q", "-m", "lib as a link"); git(asLink, "checkout", "-q", "main"); git(asLink, "merge", "-q", "--no-ff", "-m", "merge", "change");
-    // (git is asked in the base's module repository for the library, whose work tree is now a link to a folder that is not there: it refuses,
-    // as the entry's look prints on its own line for a caller that takes a failed git for "none"; the run takes it as "not read" and still fails
-    // on the link. That line is expected here, so it is kept to the test and read, never left in its output among the failures #1949)
-    const refused = [], printedBy = console.error;
-    console.error = (...said) => { refused.push(said.join(" ")); };
+    // (the base's module repository for the library, whose work tree is now a link to a folder that is not there, is read for its objects
+    // alone: git is never sent into that work tree, so it refuses nothing and the run prints no line of git's failing among the failures #1949)
+    const printedByRun = [], printedBy = console.error;
+    console.error = (...said) => { printedByRun.push(said.join(" ")); };
     let asLinkRun;
     try { asLinkRun = run(asLink); } finally { console.error = printedBy; }
     fails(asLinkRun, "a carried core whose library's folder is committed as a link fails", 'reads "core/scripts/work-saved.sh" from the library "lib", which this project commits as a link', 'commit "lib" as the submodule that carries the core');
-    ok(refused.length === 1 && refused[0].startsWith("FAIL git was not started in ") && refused[0].includes("(it ended with 128)"), "and git's own refusal in the library's module repository, whose work tree the link leaves nowhere, is the one line it prints, which the test holds", refused.join("\n"));
+    ok(printedByRun.length === 0, "and git, never sent into the work tree the link leaves nowhere, refuses nothing: the run prints no line of its own", printedByRun.join("\n"));
   }
 }
 passes(run(project({ "checks/licences.json": { lockfiles: [], agentTools: [] } })), "and with an empty list");

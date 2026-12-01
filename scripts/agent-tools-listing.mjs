@@ -63,7 +63,7 @@ export function libraryHolds(root, rev, library, rest) {
   if (l.linked.has(library)) return "link";
   if (commit === undefined) return null;
   const dir = once(`${root}\0${library}`, () => { try { return path.resolve(root, gitExec(["rev-parse", "--git-path", `modules/${library}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } });
-  if (dir === null || !once(`${dir}\0${commit}`, () => { try { gitExec(["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore" }); return true; } catch { return false; } })) return "unread";
+  if (dir === null || !once(`${dir}\0${commit}`, () => { try { gitExec(["--git-dir", dir, "--no-replace-objects", "cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore", caught: true }); return true; } catch { return false; } })) return "unread";
   return shownNotBlob(root, commit, rest, dir) ? "other" : "file";
 }
 // (each library's module repository, and whether it holds a commit, git asked once a run for each hook that reads there)
