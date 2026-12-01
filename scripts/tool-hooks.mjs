@@ -263,7 +263,7 @@ const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH)(\+?)=(.*)$/su, TABLES
 const FOLDER_VARS = /^(?:PATH|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME)$/u;
 // (a folder git reads its settings from set to any but itself: a `.gitconfig` there may set a program, as
 // `GIT_CONFIG_GLOBAL` may)
-const homed = w => /^(?:HOME|XDG_CONFIG_HOME)\+?=/u.test(w) && !/^(?:HOME=(?:\$HOME|\$\{HOME\}|~)|XDG_CONFIG_HOME=(?:\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\}))$/u.test(w);
+const homed = w => /^(?:HOME|XDG_CONFIG_HOME)\+?=/u.test(w) && !/^(?:HOME=(?:\$HOME|\$\{HOME\}|~)|XDG_CONFIG_HOME=(?:\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\}))\/?$/u.test(w);
 // (whether a PATH's value, or a loader's folder (`LD_LIBRARY_PATH`), has an entry that may lead to a file of the
 // session's: one empty, relative or from the working folder or one before it (`~+`, `~-`, `~1`, `$OLDPWD`); what `+=`
 // adds is joined to the entry before it)
@@ -337,10 +337,12 @@ function systemShells() {
 const bareName = n => n.replace(/\.exe$/iu, "").replace(/-?[\d.]+$/u, "");
 const shellNamed = w => (shellNames ??= new Set([...SHELL_NAMES, ...systemShells()].map(n => n.toLowerCase())))
   .has(bareName(nameOf(w.replace(/^!/u, ""))).toLowerCase());
-// (a word the shell fills: one holding a variable or a substitution, `${S:-bash}` and `$S$T` among them, never a path
-// built from one (a `/` outside them), nor a `$` alone, a substitution's start whose rest partsOf parts; at a command's
-// word, one before git is a wrapper's value instead (`sudo -u "$U" git push`))
-const bareFilled = w => /\$[{\w@*]|`/u.test(w) && !w.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`/gu, "").includes("/");
+// (a word the shell fills: one whose last part, past its last `/` outside them, holds a variable or a substitution,
+// `${S:-bash}`, `$S$T` and `/usr/bin/$S` among them; never a path whose last part is written out (`"$X"/scripts/c.sh`),
+// nor a `$` alone, a substitution's start whose rest partsOf parts; at a command's word, one before git is a wrapper's
+// value instead (`sudo -u "$U" git push`))
+const FILLS = /\$[{\w@*]|`/u;
+const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
 const shellAtWord = (words, i, command) => shellNamed(words[i]) || (command && bareFilled(words[i]) && !isGit(words[i + 1] ?? ""))
   || (/^cmd(?:\.exe)?$/iu.test(nameOf(words[i])) && /^\/[ck]$/iu.test(words[i + 1] ?? ""));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
@@ -368,7 +370,7 @@ function gitRuns(words, i, sub) {
   const w = words[i], opt = /^--[^=]+/u.exec(w)?.[0];
   if (textAt(words, i, sub)) return false;
   return settingAt(words, i) || (opt !== undefined && PACKS.some(p => p.startsWith(opt))) || (RUNS_OF.get(sub)?.test(w) ?? false)
-    || (sub === "config" && !w.startsWith("-") && SETTING.test(w));
+    || (sub === "config" && !w.startsWith("-") && SETTING.test(w)) || sub === "config, renames";
 }
 // (whether a word is an option's text (a message, a trailer, an author): one after such an option that is no option
 // itself, or any where the command's `-m` takes text; rebase's `-m` takes none)
@@ -381,12 +383,20 @@ function valueRuns(w) {
   return (PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w) || /^LD_LIBRARY_PATH\+?=/u.test(w) || (value !== undefined && shellNamed(programOf(value)));
 }
 // (git's command word after the git at `i`, `config` only where it may write: never where its first word or an option
-// reads, lists or takes a setting out (`--get`, `list`, `--unset`))
+// before it reads, lists or takes a setting out (`--get`, `list`, `--unset`), git reading no option once a setting's
+// name is given (`git config alias.x v --get` writes); and one that renames a section, which may move a setting that
+// runs a program into place, as `config, renames`)
 const CONFIG_READS = /^(?:--(?:get(?:-all|-regexp|-urlmatch|-color(?:bool)?)?|list|unset(?:-all)?|remove-section)|-l)$/u;
-const CONFIG_GETS = new Set(["get", "list", "unset", "remove-section"]);
+const CONFIG_GETS = new Set(["get", "list", "unset", "remove-section"]), CONFIG_VALUED = /^(?:-[A-Za-z]*f|--(?:file|blob|type|default|comment|value|url))$/u;
 function subOf(words, heads, i) {
-  const { next, end } = optionsOf(words, i + 1), own = words.filter((w, j) => heads[j] === i && j > end);
-  return next === "config" && (CONFIG_GETS.has(own.find(w => !w.startsWith("-")) ?? "") || own.some(w => CONFIG_READS.test(w))) ? "config, read" : next;
+  const { next, end } = optionsOf(words, i + 1);
+  if (next !== "config") return next;
+  const own = words.filter((w, j) => heads[j] === i && j > end), opts = [];
+  let k = 0;
+  for (; own[k]?.startsWith("-") && own[k] !== "--"; k++) opts.push(own[CONFIG_VALUED.test(own[k]) ? k++ : k]);
+  const first = own[k] === "--" ? undefined : own[k];
+  if (first === "rename-section" || opts.includes("--rename-section")) return "config, renames";
+  return CONFIG_GETS.has(first) || opts.some(w => CONFIG_READS.test(w)) ? "config, read" : next;
 }
 function hiddenOf(words) {
   const heads = headsOf(words);

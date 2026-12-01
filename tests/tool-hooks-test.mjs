@@ -845,7 +845,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "xargs env PATH=. grep x && git push", "find . -exec env PATH=. grep x {} \\; && git push", "flock f env PATH=. grep x && git push",
     "LD_LIBRARY_PATH=/tmp/l git push", "${S:-bash} s.sh && git push", "$S$T s.sh && git push", "${S%x} s.sh && git push", "\"${S:-bash}\" s.sh && git push",
     "bash s.sh && git lfs x", "bash s.sh && git filter-repo", "bash s.sh && git backfill", "bash s.sh && git replay", "bash s.sh && git gui",
-    "bash s.sh && git lfs pull", "git lfs pull && bash s.sh"]
+    "bash s.sh && git lfs pull", "git lfs pull && bash s.sh",
+    // (a filled command word's last part; a read-shaped word after a setting's name, which git takes as a value; a
+    // section renamed into one that holds a program's setting)
+    "/bin/$S s.sh && git push", "bash s.sh && /usr/bin/$G push", "bash s.sh && \"$D\"/${G:-git} push",
+    "git config alias.up '!sh s.sh' --get && git push", "git config core.sshCommand 'sh s.sh' -l && git push",
+    "git config --rename-section x core && git push", "git config --local --rename-section x core && git push", "git config rename-section x core && git push",
+    "git config core.sshCommand 'sh s.sh' --unset && git push", "git config core.hooksPath -- --get && git push", "git config --local core.hooksPath h -l && git push",
+    "git config --comment --get core.hooksPath h && git push", "git config -f get core.hooksPath h && git push", "git config --file get core.sshCommand 'sh s.sh' && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "npm test && git push", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -869,9 +876,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "\"$CLAUDE_PROJECT_DIR\"/scripts/x.sh && git push", "git push -u origin \"$(git branch --show-current)\"", "HOME=$HOME git push", "git config user.name x && git push",
     "export PATH; git push", "sudo -u \"$U\" git push",
     // (a home named as itself; git config reading, listing or taking a setting out)
-    "HOME=${HOME} git push", "HOME=~ git push", "git config --get core.sshCommand && git push", "git config --unset core.hooksPath && git push",
+    "HOME=${HOME} git push", "HOME=~ git push", "HOME=$HOME/ git push", "HOME=~/ git push","git config --get core.sshCommand && git push", "git config --unset core.hooksPath && git push",
     "git config --get-regexp alias && git push", "git config -l && git push", "git config get core.sshCommand && git push", "git config list && git push",
-    "git config unset core.hooksPath && git push", "git config --local --unset-all credential.helper && git push"].filter(c => commitOf(c)?.pushed);
+    "git config unset core.hooksPath && git push", "git config --local --unset-all credential.helper && git push",
+    "git config -f c --get core.sshCommand && git push", "git config --type bool --get core.bare && git push", "git config --file=c -l && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
