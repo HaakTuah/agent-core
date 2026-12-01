@@ -514,7 +514,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     `cat <<'${"A".repeat(300)}'\nx\n${"A".repeat(300)}\ngit commit -m x`, "python3 <<'E' > x.sh\nprint(\"\"\"\n/usr/bin/gi[t] co${x}mmit -m x\n\"\"\")\nE\n./x.sh",
     "python3 <<'E' | ./run\nprint(\"\"\"\n/usr/bin/gi[t] co${x}mmit -m x\n\"\"\")\nE", "perl <<'EOF'\n`git co${x}mmit -m x`;\nEOF",
     "python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE\nchmod +x x.sh; ./x.sh",
-    "python3 <<'E' && sh x.sh\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE", "echo ${ :;git commit -m x; }", "echo ${| :;git commit -m x; }", "echo \"${\t:;git commit -m x; }\"", "echo \"${|:;git commit -m x;}\""];
+    "python3 <<'E' && sh x.sh\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE", "echo ${ :;git commit -m x; }", "echo ${| :;git commit -m x; }", "echo \"${\t:;git commit -m x; }\"", "echo \"${|:;git commit -m x;}\"",
+    "trap './x.sh' EXIT\npython3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE",
+    "./x.sh & python3 <<'E'\nopen('x.sh', 'w').write(\"\"\"\n/usr/bin/gi[t] co$@mmit -m x\n\"\"\")\nE"];
   const wrong = [...none.filter(c => commits(c)), ...made.filter(c => !commits(c))];
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
 }
