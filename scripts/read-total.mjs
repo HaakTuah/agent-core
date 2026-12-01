@@ -24,6 +24,7 @@ import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -94,15 +95,14 @@ export function tree(rev = null, root = ROOT) {
 }
 
 // The last `n` pull requests merged into `rev`'s history, each as the commit that merged it (a merge commit or a squash
-// commit) and the paths it changed. A pull request is a commit of the first-parent line that is a merge, or a squash:
-// one parent, its subject ending (#N), as core-cost.mjs's pullOf knows it (#1927; #1928); the copies of this rule are
-// to become one (#1931).
+// commit) and the paths it changed. A pull request is a commit of the first-parent line that pull-number.mjs gives a number
+// (#1927; #1928; #1931), and has a parent to diff against.
 export function tasks(rev = "HEAD", n = TASKS, root = ROOT) {
   let pulls = [];
   try {
     pulls = git(["log", "--first-parent", "--format=%H%x09%P%x09%s", rev], "utf8", root).split("\n").filter(Boolean)
-      .map(l => { const [sha, parents, ...subject] = l.split("\t"); return { sha, parents: parents.split(" ").filter(Boolean).length, subject: subject.join("\t") }; })
-      .filter(c => c.parents > 1 || (c.parents === 1 && /\(#\d+\)$/.test(c.subject))).slice(0, n).map(c => c.sha);
+      .map(l => { const [sha, parents, ...subject] = l.split("\t"); return { sha, parents, subject: subject.join("\t") }; })
+      .filter(c => c.parents !== "" && pullNumberOf(c.subject, c.parents) !== null).slice(0, n).map(c => c.sha);
   } catch { /* (no history: no task) */ }
   return pulls.map(m => ({ id: m.slice(0, 7), paths: git(["diff", "--name-only", "-z", "--no-renames", `${m}^1`, m], "utf8", root).split("\0").filter(Boolean) }));
 }

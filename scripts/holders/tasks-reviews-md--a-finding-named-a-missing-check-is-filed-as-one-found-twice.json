@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/reviews.md: A finding named a missing check is filed as one found twice",
+  "behind": ["#1120"],
+  "number": "findings; outcome: fast"
+}

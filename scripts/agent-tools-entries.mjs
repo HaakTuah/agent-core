@@ -49,6 +49,12 @@ function entryProblems(entry) {
 }
 // A value as JSON with every object's keys in order, so that a hook is the same whichever order its keys are written in.
 export const canonical = value => JSON.stringify(value, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v));
+// The folders of skills at the project's root each tool reads, as its part in tools/ names them: Claude Code's, the
+// shared format's (Codex, Copilot, Antigravity and Kiro's command line), Antigravity's older name for it, Kiro's own and
+// Copilot's own; each skill a folder of one of them. Claude Code's are named by the folder's name alone, as the list
+// named them before the others were read; any other by its folder's path, so one name in two folders is two skills.
+export const SKILL_FOLDERS = [".claude/skills", ".agents/skills", ".agent/skills", ".kiro/skills", ".github/skills"];
+export const skillKey = (folder, name) => `skill ${folder === ".claude/skills" ? name : `${folder}/${name}`}`;
 export const describe = key => { const at = key.indexOf(" "); return `${KINDS[key.slice(0, at)]} ${show(key.slice(at + 1))}`; };
 // A name as a file system that folds case compares it: wholly, so a letter whose upper case is another's ("\u017f" and
 // "s") is the same, which lower case alone does not make it; and in one of Unicode's normal forms, NFC, as macOS's

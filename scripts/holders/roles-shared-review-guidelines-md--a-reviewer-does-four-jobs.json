@@ -1,0 +1,5 @@
+{
+  "rule": "roles/shared/review-guidelines.md: A reviewer does four jobs",
+  "behind": ["#1120"],
+  "number": "correction: does not work; outcome: robust"
+}

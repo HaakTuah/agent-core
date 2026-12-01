@@ -35,7 +35,7 @@ guardProcess();
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const TABLE = "tasks/tools.md";
 // The folders a tool keeps its own files in, and the files at a project's root a tool reads first.
-export const TOOL_DIRS = [".claude", ".codex", ".kiro", ".agents", ".agent"];
+export const TOOL_DIRS = [".claude", ".claude-plugin", ".codex", ".kiro", ".agents", ".agent"];
 const TOOL_ROOT = ["GEMINI.md", ...Object.values(ENTRY_FILES)];
 const ofTool = f => TOOL_DIRS.some(d => f.startsWith(`${d}/`)) || TOOL_ROOT.includes(f);
 const SKILLS_BY = "scripts/kit-skills.mjs";
