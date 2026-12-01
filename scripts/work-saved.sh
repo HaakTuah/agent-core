@@ -9,6 +9,9 @@
 # origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
 mode=$1
+# (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
+# the repository holds is run: neither its packages' install nor its reading script, below; #1116, point 2)
+plugin=; [ "${2:-}" = --plugin ] && plugin=1
 input=$(cat 2>/dev/null || true)
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
@@ -36,7 +39,7 @@ fi
 # of the copy's .packages/node_modules/, only where .packages/ is a folder of the checkout's own and node_modules/ in it
 # no link and nothing git tracks. No install script runs, and it gives up after 20 seconds, inside the hook's 30. A
 # note, never a block: a check that needs a package says so, with its mend.
-if [ "$mode" = start ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 \
+if [ "$mode" = start ] && [ -z "$plugin" ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 \
   && g cat-file -e "refs/remotes/origin/main:${at}.packages/package-lock.json" 2>/dev/null; then
   w=$(mktemp -d 2>/dev/null) || w=""
   # (main's three npm files at the folder's top, where npm runs, and its scripts/packages.mjs beside them, with the
@@ -77,7 +80,7 @@ fi
 # working tree's), the core's own where main holds no manifest and the project's copy of it where it does. The script
 # reads the roles and modules from main's own tree too; on a branch that has changed nothing that calls for a file,
 # without Node, or before main holds the script, nothing is said.
-if [ "$mode" = start ] && command -v node >/dev/null 2>&1; then
+if [ "$mode" = start ] && [ -z "$plugin" ] && command -v node >/dev/null 2>&1; then
   reading=scripts/reading.mjs
   # (neither read fetches what a clone made without its files lacks, nor asks for a sign-in)
   [ -n "$at" ] && reading=${at}scripts/reading.mjs

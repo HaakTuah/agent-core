@@ -5,11 +5,12 @@
 // commit of the ref its marketplace was added at; each component path starts with "./", stays inside the repository,
 // passes through no link and stands; the skills it names are Claude Code's folder of the core's skills
 // (kit-skills.mjs), no second copy; no folder or file Claude Code would load by itself as a component stands at the
-// root unnamed; its hooks are the starter kit's (setup/template/claude-settings.json.tmpl), event by event, matcher,
-// timeout, script and argument alike, each running the core's script from the plugin's own copy and stepping aside
-// where the project's .claude/settings.json already runs it; run, they do so in a repository that runs them and work in
-// one that holds no core. The marketplace lists this one plugin at its own root, and the README names the lines that
-// install it. Git and Node's own modules.
+// root unnamed; its hooks are the starter kit's (setup/template/claude-settings.json.tmpl) but the quick check's stop
+// hook, event by event, matcher, timeout, script and argument alike, each running the core's script from the plugin's
+// own copy and stepping aside where the project's .claude/settings.json already runs it at that event with that
+// argument (scripts/plugin-aside.mjs), a mention elsewhere in the file none; run, they do so in a repository that runs
+// them and work in one that holds no core, running nothing it holds. The marketplace lists this one plugin at its own
+// root, and the README names the lines that install it. Git and Node's own modules.
 //
 //   node tests/plugin-test.mjs
 import { spawnSync } from "node:child_process";
@@ -17,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
+import { runs } from "../scripts/plugin-aside.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -52,17 +54,34 @@ ok(typeof plugin.hooks === "object" && !Array.isArray(plugin.hooks), "  its hook
 // ---- the hooks: the starter kit's, from the plugin's copy ----
 const kit = json("setup/template/claude-settings.json.tmpl").hooks;
 const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f")((?: \w+)*)'$/u;
-const want = command => {
+// (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
+// repository holds)
+const want = (command, event) => {
   const m = FROM_MAIN.exec(command);
   if (!m) return null;
   const [, script, args] = m;
-  return `grep -qsF scripts/${script} "\${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json" || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}`;
+  return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
-const flat = hooks => Object.entries(hooks).flatMap(([event, entries]) => entries.flatMap((e, i) => e.hooks.map((h, j) => ({ at: `${event} ${i}.${j}`, matcher: e.matcher, ...h }))));
+// (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
+const quickCheck = h => h.event === "Stop" && / -e "\$f" stop'$/u.test(h.command) && h.command.includes("/scripts/tool-hooks.mjs ");
+const flat = hooks => Object.entries(hooks).flatMap(([event, entries]) => entries.flatMap((e, i) => e.hooks.filter(h => !quickCheck({ event, ...h })).map((h, j) => ({ at: `${event} ${i}.${j}`, event, matcher: e.matcher, ...h }))));
 const kits = flat(kit), ours = flat(plugin.hooks);
-ok(kits.length > 0 && kits.every(h => want(h.command) !== null), "the starter kit's hooks each run a script of the core's merged into main, as this test reads them", kits.filter(h => want(h.command) === null).map(h => h.at).join(", "));
-const differ = kits.filter((h, i) => { const o = ours[i]; return !o || o.at !== h.at || o.matcher !== h.matcher || o.timeout !== h.timeout || o.type !== "command" || o.command !== want(h.command); });
-ok(ours.length === kits.length && !differ.length, "  the plugin's are those, event by event: matcher, timeout, script and argument, from the plugin's copy, stepping aside where the project's settings run it", differ.map(h => h.at).join(", ") || `${ours.length} of ${kits.length}`);
+ok(kits.length > 0 && kits.every(h => want(h.command, h.event) !== null), "the starter kit's hooks each run a script of the core's merged into main, as this test reads them", kits.filter(h => want(h.command, h.event) === null).map(h => h.at).join(", "));
+ok(flat(kit).length === Object.values(kit).flat().flatMap(e => e.hooks).length - 1, "  of them the quick check's stop hook alone is left out of the plugin, which runs nothing the repository names");
+const differ = kits.filter((h, i) => { const o = ours[i]; return !o || o.at !== h.at || o.matcher !== h.matcher || o.timeout !== h.timeout || o.type !== "command" || o.command !== want(h.command, h.event); });
+ok(ours.length === kits.length && !differ.length, "  the plugin's are the others, event by event: matcher, timeout, script and argument, from the plugin's copy, stepping aside where the project's settings run it", differ.map(h => h.at).join(", ") || `${ours.length} of ${kits.length}`);
+ok(!Object.values(plugin.hooks).flat().flatMap(e => e.hooks).some(h => h.command.includes("tool-hooks.mjs\" stop")), "  and the plugin holds no quick check's stop hook");
+
+// ---- stepping aside: only where the project's settings run the same script at the same event, with the same argument ----
+const settingsOf = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+const core = settingsOf(".claude/settings.json");
+ok(ours.every(h => runs(core, ...h.command.split(" || ")[0].split(" ").slice(2))), "the core's own settings run each script the plugin's hooks run, so each steps aside there");
+const mentioned = { permissions: { deny: ["Read(scripts/tool-hooks.mjs)", "Read(scripts/work-saved.sh)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } };
+ok(!runs(mentioned, "PreToolUse", "tool-hooks.mjs", "commit") && !runs(mentioned, "SessionStart", "work-saved.sh", "start"), "  a script named in a permission, or run at another event, does not step the plugin's hook aside");
+const editOnly = { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => / edit'$/u.test(h.command)).command }] }] } };
+ok(runs(editOnly, "PreToolUse", "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
+ok(!runs({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "merge-report.mjs"),
+  "  nor does a script of another folder's, a hook that runs no command, or settings that cannot be read");
 const scripts = [...new Set(ours.map(h => /\/scripts\/([\w.-]+)"/u.exec(h.command)?.[1]))];
 ok(scripts.every(s => s && fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
 
@@ -81,8 +100,21 @@ const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(edit
 ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
 const own = run(editHook.command, bare, JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: "src/app.js" } }));
 ok(own.status === 0 && !own.stderr, "  and lets the repository's own code be edited, asking nothing: it is not read as the core", `${own.status} ${own.stderr}`);
-const stops = ours.filter(h => h.at.startsWith("Stop ") && h.command.endsWith(" stop") && h.command.includes("tool-hooks.mjs")).map(h => run(h.command, bare, JSON.stringify({ session_id: session })));
-ok(stops.length === 1 && stops.every(r => r.status === 0), "  the Stop hook of the quick check runs there and lets the session stop, no quick check named", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
+// (a repository whose main holds a reading script, which the starter kit's start hook runs from a project's main: the
+// plugin's runs it not, from anyone's repository; the kit's form, given the same copy of work-saved.sh, does, so the
+// case reads what it should)
+const held = scratchDir("plugin-held-");
+const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: held, encoding: "utf8" });
+fs.mkdirSync(path.join(held, "scripts"));
+fs.writeFileSync(path.join(held, "scripts/reading.mjs"), `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(path.join(held, "ran"))}, "");\n`);
+git("init", "-q"); git("add", "scripts"); git("commit", "-q", "-m", "a reading script"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+const start = ours.find(h => h.event === "SessionStart");
+const started = run(start.command, held, JSON.stringify({ session_id: session }));
+ok(started.status === 0 && !fs.existsSync(path.join(held, "ran")), "  the start hook runs nothing the repository's main holds", `${started.status} ${started.stderr}`);
+spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "start"], { cwd: held, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: held } });
+ok(fs.existsSync(path.join(held, "ran")), "  which, run as a project's own hook (no --plugin), it would");
+const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare, JSON.stringify({ session_id: session, stop_hook_active: true })));
+ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
 
 // ---- the marketplace ----
 const entry = market.plugins?.[0];
