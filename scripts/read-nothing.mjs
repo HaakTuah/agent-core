@@ -7,7 +7,9 @@
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
-// run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807). Each comes with the rules it holds, as scripts/holders/ says (one fact,
+// run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807); and the type check
+// (types.mjs), where the project holds TypeScript or JavaScript of its own, outside its copy, and no config at
+// .github/types.json (DEFAULT) names it (#1110). Each comes with the rules it holds, as scripts/holders/ says (one fact,
 // one place), so that a report can say those rules are held by nothing there: a check that passes on nothing makes its
 // rule look held. A check that holds no rule of the modules the project takes is not named. It fails nothing (core-changes/projects.md
 // of the core, "Nothing locks a project"); the sync's report (steps.mjs) and a project's state report
@@ -27,6 +29,7 @@ import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
 import { readsNone } from "./bug-fails-first.mjs";
 import { testsListed } from "./shape-files.mjs";
+import { CODE, DEFAULT as TYPES } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
 // modules a project takes alone, its manifest's text `manifest` (rules.mjs, takenRules).
@@ -108,6 +111,14 @@ function bugWhy(root, read, { at, text, config }) {
   return readsNone(read("package.json"), tests);
 }
 
+// Why the type check reads nothing, or null where it reads something or the project holds no code it reads: code of the
+// project's own (TypeScript or JavaScript outside its copy) and no config that names it, which the sync's step 832 writes.
+function typesWhy(root, read) {
+  const tracked = trackedIn(root), copy = copyOf(root);
+  if (tracked === null || !tracked.some(f => CODE.test(f) && !f.startsWith(copy)) || read(TYPES) !== null) return null;
+  return `the project holds TypeScript or JavaScript of its own and no \`${TYPES}\`, the type check's config, which names it`;
+}
+
 // The same, of the project at `root` whose manifest's text is `manifest` (the sync's step 831 asks nothing where it
 // reads nothing).
 export const bugReadsNothing = (root, manifest, read) => bugWhy(root, read, seenOf(manifest, read));
@@ -117,7 +128,7 @@ export const bugReadsNothing = (root, manifest, read) => bugWhy(root, read, seen
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
 export function readNothing(root, manifest, read) {
   const seen = seenOf(manifest, read);
-  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, read, seen)]]
+  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
