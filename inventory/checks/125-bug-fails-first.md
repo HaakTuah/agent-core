@@ -8,6 +8,6 @@
   its base are. *Else:* nothing found on 30 November 2026 that runs a pull request's own new tests on its base and asks
   one to fail: the base-comparing actions found compare results or reports of the whole suite, dropped on fact; the
   research tools that find such tests in a project's history run outside a pull request, dropped on fact. *Bugs:* 0.
-  *Limits:* only test files node runs by themselves; for a bug's, one that fails on its base only because what it
+  *Limits:* only test files node runs by themselves; for a bug's or a feature's, one that fails on its base only because what it
   imports is absent passes, where the run of every new test says it as one the base cannot import. **Keep:** nothing
   fits.

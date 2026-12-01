@@ -5,15 +5,18 @@
 // not counted), those node runs by itself as the base's package.json reads it (bug-fails-first.mjs's runnable) are run
 // in a working copy of the base (bug-fails-first.mjs's copyAt: a git worktree, the test files written in from HEAD, what
 // the project installed linked in), each a run of its own, `node <the file>` from the copy's root, at most LIMIT seconds
-// each and BUDGET in all, with an environment that holds no token, no printer's mark and none of the files a step's
-// commands write (GITHUB_ENV and its like), so that nothing a test does on the base reaches the steps after it. Each
-// file is said, and the whole counted on the job's summary:
+// each and BUDGET in all, what a run left running stopped as it ends (mutate.mjs's run), with an environment in which
+// no variable holds a token, a secret or the printer's mark or names a file a step's commands write (bug-fails-first.mjs's
+// bare). That is no wall: the step holds no more power than the steps that run the tests themselves, and none that holds
+// more is put after it. Each file is said, and the whole counted on the job's summary:
 //   - fails on the base: it is seen to fail before the change; its run on the head is the selection's, which takes it;
 //   - passes on the base: it proves nothing of the change, said as a note with its mend;
 //   - cannot be imported on the base (a file or an export the change brings, or a package not installed yet, as node's
 //     error names it): said as such, and not counted against it;
 //   - stopped at its limit, past the budget, a link in the pull request, or of a kind node does not run by itself:
 //     named, and nothing told of it.
+// Where the copy holds nothing the project installed and a test could not import a package there, a note says so with
+// its mend: the selection ran before the project's install, so every test that imports a package is told nothing of.
 // It reports and never fails: a test written for what already stood (a check of a rule that stands, a part that had no
 // test) passes on the base by right, and its builder says so in the description. Where a feature's "Done when" names a
 // test written first as its proof, or the pull request closes a bug, bug-fails-first.mjs asks the same run to show one
@@ -25,13 +28,12 @@
 //       and runs this in a step of its own (the core's, whose tests run with the network cut off). Run from the
 //       project's root; its working copy stands under the system's temporary folder and is taken away. git and Node's
 //       own modules.
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { copyAt, runnable } from "./bug-fails-first.mjs";
-import { asText, withoutMark } from "./guards.mjs";
-import { takeAway } from "./mutate.mjs";
+import { bare, copyAt, runnable } from "./bug-fails-first.mjs";
+import { asText } from "./guards.mjs";
+import { run, takeAway } from "./mutate.mjs";
 import { gitIn, plain, testFiles } from "./weakened.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
@@ -57,6 +59,9 @@ export function unimported(err, dir = "") {
   return found ? `${cut(found[1])}, which is not there` : null;
 }
 
+// Whether a run's errors say node could not find a package, a name that is no path (and so what the project installs).
+export const aPackage = err => /Cannot find (?:module|package) '(?![./\\]|[A-Za-z]:|file:)[^'\n]{1,300}'/u.test(String(err ?? ""));
+
 // What one run showed, as { kind, line }: `r` { file, result, took, err }, `at` the base's short commit, `dir` the copy.
 export function shown(r, at, dir = "") {
   const f = plain(r.file);
@@ -65,28 +70,6 @@ export function shown(r, at, dir = "") {
   const what = unimported(r.err, dir);
   if (what) return { kind: "unimported", line: `ok   ${f} cannot be imported on the base ${at} (${plain(what)}): it guards what the change brings, and is not counted against it` };
   return { kind: "fails", line: `ok   ${f} fails on the base ${at} (${r.took.toFixed(1)} s): it is seen to fail before the change, and its run on the head is the selection's` };
-}
-
-// The environment a test runs with on the base: this one's, without a token, a secret, the printer's mark or a file a
-// step's commands write.
-export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).filter(([k]) =>
-  !/(?:^|_)(?:TOKEN|SECRET|PASSWORD)(?:_|$)/iu.test(k) && !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) && !/^ACTIONS_/iu.test(k)));
-
-// A run of node on `file` in `cwd`, at most `limit` seconds, its errors' end kept: { result, took, err }.
-export function runOn(file, cwd, limit, env) {
-  return new Promise(done => {
-    const start = Date.now(), group = process.platform !== "win32";
-    let err = "", over = false, timer = null;
-    const end = result => { if (over) return; over = true; clearTimeout(timer); done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, err }); };
-    const child = spawn(process.execPath, [file], { cwd, env, stdio: ["ignore", "ignore", "pipe"], detached: group });
-    const stop = () => { try { if (group) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* (it ended) */ } };
-    timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
-    child.stderr.on("data", d => { err = (err + d).slice(-TAIL); });
-    child.on("error", () => end("failed"));
-    // (its errors read to their end, or, where something it started holds them open, a second after it exits)
-    child.on("close", code => end(code === 0 ? "passed" : "failed"));
-    child.on("exit", code => setTimeout(() => end(code === 0 ? "passed" : "failed"), 1000));
-  });
 }
 
 // The lines a run on the base `base` gives, from the project's root `root`.
@@ -100,7 +83,7 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
   const lines = left.map(f => `ok   not run on the base: ${plain(f)}${why ? `: ${why}` : ", which node does not run by itself"}`);
   if (!wanted.length) return lines;
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-first-")), links = [], kinds = { fails: 0, passes: 0, unimported: 0, stopped: 0 };
-  let spent = 0, unrun = left.length;
+  let spent = 0, unrun = left.length, packages = 0;
   try {
     const copy = copyAt(root, sha, wanted, scratch, links);
     if (!copy) return [...lines, `ok   a working copy of the base ${at} could not be made, so no test is run on it`];
@@ -108,13 +91,15 @@ export async function firstRuns(root, base, { limit = LIMIT, budget = BUDGET, en
     for (const file of wanted) {
       if (skipped.has(file)) { lines.push(`ok   not run on the base: ${plain(file)}, ${skipped.get(file)}`); unrun++; continue; }
       if (spent >= budget) { lines.push(`ok   not run on the base: ${plain(file)}, since the ${budget} s the base's runs may take were spent`); unrun++; continue; }
-      const r = await runOn(path.join(copy.dir, file), copy.dir, Math.min(limit, budget - spent), bare(env));
+      const r = await run(path.join(copy.dir, file), copy.dir, Math.min(limit, budget - spent), bare(env), undefined, TAIL);
       spent += r.took;
       const s = shown({ file, ...r }, at, copy.dir);
       kinds[s.kind]++;
+      if (s.kind === "unimported" && aPackage(r.err)) packages++;
       lines.push(s.line);
     }
   } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+  if (packages && !links.length) lines.push(own`note nothing the project installed was linked into the copy of its base ${at}, so ${packages} test file(s) that import a package could not be imported there, whatever the change: the step that runs the selection stands before the project's install. Mend: move that step after the one that installs the project's packages (${RULE})`);
   lines.push(`The tests this pull request adds or changes, run on its base ${at}: ${kinds.fails} fail there, ${kinds.passes} pass there (proving nothing of the change), ${kinds.unimported} cannot be imported there, ${kinds.stopped + unrun} told nothing of.`);
   return lines;
 }

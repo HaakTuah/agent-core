@@ -12,7 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { bare, shown, unimported } from "../scripts/test-first.mjs";
+import { bare } from "../scripts/bug-fails-first.mjs";
+import { aPackage, shown, unimported } from "../scripts/test-first.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -23,6 +24,7 @@ const dir = "/tmp/test-first-x/base";
 ok(unimported(`Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${dir}/src/new.mjs' imported from ${dir}/test/a.test.mjs`, dir) === "src/new.mjs, which is not there", "a module ESM cannot find is named, the copy's folder cut from its path");
 ok(unimported("SyntaxError: The requested module '../src/sum.mjs' does not provide an export named 'product'") === "product, which ../src/sum.mjs does not export there", "an export a module does not provide is named with its module");
 ok(unimported("Error: Cannot find module 'left-pad'\nRequire stack:\n  code: 'MODULE_NOT_FOUND'") === "left-pad, which is not there", "a package CommonJS cannot find is named");
+ok(aPackage("Error: Cannot find module 'left-pad'") && aPackage("Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@scope/pkg' imported from /x/t.mjs") && !aPackage(`Cannot find module '${dir}/src/new.mjs'`) && !aPackage("Cannot find module './new.mjs'") && !aPackage("Cannot find module 'C:\\x\\new.mjs'"), "a package is told from a path node could not find");
 ok(unimported("AssertionError: 1 !== 2") === null && unimported("") === null, "a failure that names nothing it could not import is none");
 
 // ---- what each run is said as ----
@@ -35,8 +37,8 @@ ok(cannot.kind === "unimported" && /cannot be imported on the base .*src\/new\.m
 ok(shown({ file: "t.mjs", result: "timeout", took: 300 }, "x").kind === "stopped", "a test stopped at its limit is told nothing of");
 
 // ---- the environment a test runs with on the base ----
-const env = bare({ PATH: "/bin", GH_TOKEN: "t", GITHUB_TOKEN: "t", NPM_TOKEN: "t", MY_SECRET: "s", GITHUB_ENV: "/f", GITHUB_OUTPUT: "/f", GITHUB_STEP_SUMMARY: "/f", GITHUB_PATH: "/f", ACTIONS_RUNTIME_TOKEN: "t", CORE_PRINTER_MARK: "0".repeat(32), GITHUB_SHA: "abc" });
-ok(Object.keys(env).sort().join() === "GITHUB_SHA,PATH", "it holds no token, secret, printer's mark or file a step's commands write, and keeps the rest", Object.keys(env).join());
+const env = bare({ PATH: "/bin", GH_TOKEN: "t", GITHUB_TOKEN: "t", NPM_TOKEN: "t", MY_SECRET: "s", OPENAI_API_KEY: "k", DEPLOY_KEY: "k", GH_PAT: "p", NODE_PATH: "/n", GITHUB_ENV: "/f", GITHUB_OUTPUT: "/f", GITHUB_STEP_SUMMARY: "/f", GITHUB_PATH: "/f", ACTIONS_RUNTIME_TOKEN: "t", CORE_PRINTER_MARK: "0".repeat(32), GITHUB_SHA: "abc" });
+ok(Object.keys(env).sort().join() === "GITHUB_SHA,NODE_PATH,PATH", "it holds no variable with a token, secret, key or the printer's mark or naming a file a step's commands write, and keeps the rest", Object.keys(env).join());
 
 // ---- runs on a merge commit, through select.mjs, in a scratch repository ----
 const select = fileURLToPath(new URL("../scripts/select.mjs", import.meta.url));
@@ -79,7 +81,7 @@ ok(/note test\/after\.test\.mjs, a test file this pull request adds or changes, 
 ok(/test\/file\.test\.mjs cannot be imported on the base [0-9a-f]+ \(src\/new\.mjs, which is not there\)/u.test(r.out), "one that imports a file the change brings is said as one the base cannot import", r.out);
 ok(/test\/export\.test\.mjs cannot be imported on the base [0-9a-f]+ \(twice, which /u.test(r.out), "one that imports an export the change brings is said so too", r.out);
 ok(/run on its base [0-9a-f]{12}: 2 fail there, 1 pass there \(proving nothing of the change\), 2 cannot be imported there, 0 told nothing of\./u.test(r.out), "the runs are counted, those the base cannot import apart from the rest", r.out);
-ok(written.split("\n").filter(Boolean).length === 1 && /^RUN=/u.test(written) && !written.includes("RUN=none"), "a test on the base writes nothing the steps after it read, and the selection's line stands alone", written);
+ok(written.split("\n").filter(Boolean).length === 1 && /^RUN=/u.test(written) && !written.includes("RUN=none"), "a test on the base is given no variable naming a file a step's commands write, and the selection's line stands alone", written);
 ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length === 1, "its working copy of the base is taken away");
 
 // (run in a step of its own, as the core's job with the network cut off runs it: the same lines, on the job's summary)
@@ -97,6 +99,18 @@ ok(r.status === 1 && /neither on nor off/u.test(r.out), "a word --first does not
 merged("no-test", () => put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"));
 r = runIt();
 ok(r.status === 0 && /adds or changes no test file, so none is run on its base/u.test(r.out), "a change with no test runs none on the base", r.out);
+
+merged("a-package", () => put("test/pad.test.mjs", "import pad from \"left-pad\";\nif (pad(\"1\", 2) !== \" 1\") process.exit(1);\n"));
+r = runIt();
+ok(r.status === 0 && /test\/pad\.test\.mjs cannot be imported on the base/u.test(r.out) && mended((r.out.split("\n").find(l => l.startsWith("note nothing the project installed")) ?? "").replace(/^note /u, "FAIL "), { from: projectOf() }), "where nothing installed was linked and a package could not be imported, a note says the selection runs before the install, with its mend", r.out);
+
+// (a test that fails on the base and leaves behind a process that holds its errors open, which marks a file if it lives
+// on a few seconds: stopped as the run ends, so the step neither waits for it nor leaves it running)
+const alive = path.join(tmp, "alive");
+const leftover = `(fs => setTimeout(() => fs.writeFileSync(${JSON.stringify(alive)}, "alive"), 5000))(require("fs"))`;
+merged("a-leftover", () => put("test/leftover.test.mjs", `import { spawn } from "node:child_process";\nspawn(process.execPath, ["-e", ${JSON.stringify(leftover)}], { stdio: "inherit" });\nprocess.exit(1);\n`));
+r = runIt();
+ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out) && !fs.existsSync(alive), "a test that leaves a process holding its errors open is stopped with it as its run ends, so the step does not wait for it", r.out);
 
 merged("ruby", () => put("test/sum_test.rb", "exit 0\n"));
 r = runIt();

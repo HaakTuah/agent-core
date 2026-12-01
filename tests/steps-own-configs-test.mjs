@@ -107,10 +107,6 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   ok(/run by `vitest`/u.test(bugOf(vitest)?.why ?? "") && bugOf(vitest).check === "core/scripts/bug-fails-first.mjs" && !bugOf(nodeTest)
     && /names under "tests" no file node runs by itself/u.test(bugOf(goTests)?.why ?? ""),
     "the run of a bug's test on its base reads nothing where package.json's tests run by vitest or the shape check's \"tests\" hold no file node runs by itself, and something where node runs one", JSON.stringify({ vitest: bugOf(vitest), nodeTest: bugOf(nodeTest), goTests: bugOf(goTests) }));
-  // (and the run on its base of every test a pull request adds or changes, which runs the same tests; #1109)
-  const firstOf = list => list.find(n => n.script === "scripts/test-first.mjs");
-  ok(/run by `vitest`/u.test(firstOf(vitest)?.why ?? "") && firstOf(vitest).check === "core/scripts/test-first.mjs" && !firstOf(nodeTest) && /no file node runs by itself/u.test(firstOf(goTests)?.why ?? ""),
-    "the run on its base of the tests a pull request adds reads nothing where a bug's does, and something where node runs one", JSON.stringify({ vitest: firstOf(vitest), nodeTest: firstOf(nodeTest) }));
   execFileSync("git", ["rm", "-q", "-r", "-f", "--", "go", "bin", "t"], { cwd: bare });
   // (a file of code the shape check does not read, a link or one listed and gone from the disk, makes it read nothing)
   fs.mkdirSync(path.join(bare, "ln"), { recursive: true });

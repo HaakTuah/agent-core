@@ -45,7 +45,7 @@ reads is the *shape check*'s config.
   tests the pull request adds; nor that a file node does not run by itself is run, which it names; nor that it runs past
   its budget of 300 s. Reason: "a test written first and seen to fail" was taken on trust, never shown by a run. Held
   by `tests/test-first-test.mjs`, with a new test that fails on the base, one that passes there and one the base cannot
-  import.
+  import, and, in the core, by `tests/workflows-test.mjs`, which fails where its job runs none.
 - **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each

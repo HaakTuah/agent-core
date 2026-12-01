@@ -551,6 +551,14 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && shells.every(s => s.shell === "bash") && online.length === Object.keys(ONLINE).length && online.every(r => r in ONLINE),
     "on Linux, but in the part network, each step of the suites runs with the network cut off, and only those listed with why name their own shell to reach it (#770)",
     JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
+  // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
+  // the tests run, in one job alone, with a limit of its own past the runs' budget of 300 s, before the suites' time mark
+  // starts; #1109)
+  const firsts = tests.jobs.suites.steps.filter(s => /scripts\/test-first\.mjs/u.test(String(s.run)));
+  const startAt = tests.jobs.suites.steps.findIndex(s => /SUITES_START=/u.test(String(s.run)));
+  ok(firsts.length === 1 && /github\.event_name == 'pull_request'/u.test(String(firsts[0].if)) && /matrix\.parts == '[^']+'/u.test(String(firsts[0].if)) && firsts[0].env?.SELECT_BASE === "HEAD^1" && firsts[0]["timeout-minutes"] > 5 && firsts[0]["timeout-minutes"] < 15
+    && !("shell" in firsts[0]) && startAt > tests.jobs.suites.steps.indexOf(firsts[0]),
+    "the core runs each test file a pull request adds or changes on its base, in a step of its own on pull requests, in one job, with the network cut off, a limit of its own past the runs' budget and short of the job's, before the suites' time mark (#1109)", JSON.stringify(firsts));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);

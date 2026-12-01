@@ -43,6 +43,7 @@ import { KIND, MOST } from "./pr-bugs.mjs";
 import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
 import { linkInstalled, run, takeAway } from "./mutate.mjs";
+import { withoutMark } from "./guards.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -142,15 +143,18 @@ export function copyAt(root, base, files, scratch, links) {
   return { dir, skipped };
 }
 
-// The environment a test runs with: this one's, without a token.
-const tokenless = env => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/iu.test(k)));
+// The environment a test runs with on the base, here and in test-first.mjs: this one's, without a variable that holds a
+// token, a secret, a key or the printer's mark or names a file a step's commands write. It is no wall: the steps that
+// run it hold no more power than those that run the tests.
+export const bare = env => Object.fromEntries(Object.entries(withoutMark(env)).filter(([k]) =>
+  !/(?:^|_)(?:TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIALS?)(?:_|$)/iu.test(k) && !/^GITHUB_(?:ENV|OUTPUT|PATH|STATE|STEP_SUMMARY)$/iu.test(k) && !/^ACTIONS_/iu.test(k)));
 
 // The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
 // not run: each may take its limit): [{ file, result, took }].
 async function runEach(copy, wanted) {
   const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
   for (const file of wanted.filter(f => !skipped.has(f))) {
-    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
+    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, bare(process.env));
     console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
     results.push({ file, ...r });
     if (r.result === "failed") break;

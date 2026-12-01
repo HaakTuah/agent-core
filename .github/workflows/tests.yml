@@ -258,10 +258,11 @@ jobs:
       # (each test file a pull request adds or changes, run on its base and said, never failing the step: with the network
       # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, second and third on
       # the pin, the most room under its limit of the jobs on Linux (330 of 900 s by #1903's numbers), which the runs'
-      # budget, 300 s, keeps within it; and before the suites' time mark starts, which it is no part of;
-      # scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
+      # budget, 300 s, keeps within it, with a limit of its own past that budget as a backstop; and before the suites' time
+      # mark starts, which it is no part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
       - name: The tests this pull request adds or changes, run on its base, each said as failing there or proving nothing of the change
         if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.node == '.node-version' && matrix.parts == 'second third' }}
+        timeout-minutes: 7
         env:
           SELECT_BASE: HEAD^1
         run: node scripts/printer.mjs node scripts/test-first.mjs
