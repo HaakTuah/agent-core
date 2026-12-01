@@ -1,5 +1,5 @@
 // Checks what the description check asks of a queue planned from an outline (scripts/pr-outline.mjs; tasks/planning.md,
-// "From an outline to a queue, one procedure"; #1551, point 1): outline.mjs's reading, asked only of a pull request that
+// "From an outline to a queue, one procedure"; #1867, point 1): outline.mjs's reading, asked only of a pull request that
 // adds the first heading of a milestone the purpose page at its head lists, the page's path read from the base's
 // manifest. Run by the core's tests workflow (.github/workflows/tests.yml).
 //

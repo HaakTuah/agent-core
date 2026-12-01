@@ -1,5 +1,5 @@
 // What the description check asks of a queue planned from an outline (tasks/planning.md, "From an outline to a queue,
-// one procedure"; #325; #1551, point 1): of a pull request that adds the first milestone's heading to the *progress
+// one procedure"; #325; #1867, point 1): of a pull request that adds the first milestone's heading to the *progress
 // file*, outline.mjs's reading, beside this file, so that the form the session that plans and the design check read
 // is held on the runners too. Such a pull request is one whose head's progress file holds the heading of a milestone
 // the *purpose page* at its head lists, where its base's held none of them: the page's path is read from the base's
