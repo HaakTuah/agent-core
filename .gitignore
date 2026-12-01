@@ -13,6 +13,7 @@
 /tests/lint/node_modules
 /tests/unused/node_modules
 /.packages/parser/node_modules
+/.packages/types/node_modules
 /.packages/pypi
 /node_modules
 !/.packages/.npmrc

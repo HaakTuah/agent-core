@@ -1,0 +1,406 @@
+{
+  "scripts/agent-tools-links.mjs": {
+    "TS2554": 3
+  },
+  "scripts/agent-tools-project.mjs": {
+    "TS2339": 1,
+    "TS2554": 1
+  },
+  "scripts/agent-tools.mjs": {
+    "TS2305": 1,
+    "TS2739": 1
+  },
+  "scripts/applies.mjs": {
+    "TS2345": 1
+  },
+  "scripts/archive.mjs": {
+    "TS2362": 1,
+    "TS2363": 1
+  },
+  "scripts/attached.mjs": {
+    "TS2339": 6,
+    "TS2349": 1
+  },
+  "scripts/bug-fails-first.mjs": {
+    "TS2322": 1
+  },
+  "scripts/check-calls.mjs": {
+    "TS2322": 1
+  },
+  "scripts/check.mjs": {
+    "TS2345": 1,
+    "TS2362": 1,
+    "TS2363": 1
+  },
+  "scripts/checks.mjs": {
+    "TS2353": 5
+  },
+  "scripts/choices.mjs": {
+    "TS2339": 1,
+    "TS2345": 1
+  },
+  "scripts/cited.mjs": {
+    "TS2345": 1
+  },
+  "scripts/code-scan.mjs": {
+    "TS2339": 3
+  },
+  "scripts/code-shape-lexer.mjs": {
+    "TS2339": 73,
+    "TS2551": 10
+  },
+  "scripts/code-shape-readers.mjs": {
+    "TS2339": 1
+  },
+  "scripts/converge.mjs": {
+    "TS2339": 2,
+    "TS2345": 2
+  },
+  "scripts/copies-values.mjs": {
+    "TS2365": 1
+  },
+  "scripts/copies.mjs": {
+    "TS2362": 1
+  },
+  "scripts/core-moved.mjs": {
+    "TS2345": 1
+  },
+  "scripts/core-path.mjs": {
+    "TS2554": 1
+  },
+  "scripts/daily-try-file.mjs": {
+    "TS2339": 3
+  },
+  "scripts/daily-try.mjs": {
+    "TS2339": 7,
+    "TS2345": 1,
+    "TS2353": 2,
+    "TS2554": 1
+  },
+  "scripts/done-when.mjs": {
+    "TS2339": 1
+  },
+  "scripts/fixes.mjs": {
+    "TS2339": 2
+  },
+  "scripts/git-entry.mjs": {
+    "TS2339": 4,
+    "TS2556": 3
+  },
+  "scripts/git-objects.mjs": {
+    "TS18047": 2,
+    "TS2305": 1,
+    "TS2339": 1,
+    "TS2353": 1
+  },
+  "scripts/held.mjs": {
+    "TS2339": 7
+  },
+  "scripts/helper-call.mjs": {
+    "TS2554": 2
+  },
+  "scripts/host-private.mjs": {
+    "TS2339": 1
+  },
+  "scripts/host.mjs": {
+    "TS2339": 8
+  },
+  "scripts/hostile.mjs": {
+    "TS2339": 1
+  },
+  "scripts/kit-files.mjs": {
+    "TS2345": 1,
+    "TS2349": 1
+  },
+  "scripts/lease.mjs": {
+    "TS2349": 1,
+    "TS2554": 1
+  },
+  "scripts/licence-installed.mjs": {
+    "TS2305": 2,
+    "TS2339": 4
+  },
+  "scripts/licence-scan-stage.mjs": {
+    "TS2339": 1,
+    "TS2554": 2
+  },
+  "scripts/licence-scan.mjs": {
+    "TS2339": 2
+  },
+  "scripts/links.mjs": {
+    "TS2339": 1,
+    "TS2345": 2
+  },
+  "scripts/lint.mjs": {
+    "TS2339": 2
+  },
+  "scripts/look-checks.mjs": {
+    "TS2769": 1
+  },
+  "scripts/look-host.mjs": {
+    "TS2339": 4,
+    "TS2353": 1
+  },
+  "scripts/look-split.mjs": {
+    "TS2339": 2,
+    "TS2345": 1,
+    "TS2488": 1
+  },
+  "scripts/look.mjs": {
+    "TS2339": 2,
+    "TS2345": 1
+  },
+  "scripts/lookup-pypi.mjs": {
+    "TS2345": 1,
+    "TS2554": 1
+  },
+  "scripts/lookup.mjs": {
+    "TS2305": 5,
+    "TS2339": 4
+  },
+  "scripts/manifest-reads.mjs": {
+    "TS2339": 2
+  },
+  "scripts/mend.mjs": {
+    "TS2339": 1
+  },
+  "scripts/mutate.mjs": {
+    "TS2339": 1,
+    "TS2554": 2
+  },
+  "scripts/mutation-tools.mjs": {
+    "TS2339": 2
+  },
+  "scripts/names.mjs": {
+    "TS2339": 2,
+    "TS2365": 1,
+    "TS2554": 2
+  },
+  "scripts/npm-once.mjs": {
+    "TS2339": 1
+  },
+  "scripts/npm-reads.mjs": {
+    "TS2769": 2
+  },
+  "scripts/nuget-fetch.mjs": {
+    "TS2305": 3,
+    "TS2339": 4
+  },
+  "scripts/nuget.mjs": {
+    "TS2305": 5,
+    "TS2339": 12,
+    "TS2345": 1
+  },
+  "scripts/one-reader.mjs": {
+    "TS2339": 1
+  },
+  "scripts/outcomes-read.mjs": {
+    "TS2554": 2
+  },
+  "scripts/outline.mjs": {
+    "TS2339": 1,
+    "TS2345": 1
+  },
+  "scripts/own-mend.mjs": {
+    "TS2345": 1
+  },
+  "scripts/own-read.mjs": {
+    "TS2339": 2
+  },
+  "scripts/owner-yes.mjs": {
+    "TS2339": 2
+  },
+  "scripts/parser.mjs": {
+    "TS2345": 1,
+    "TS2367": 1
+  },
+  "scripts/pointers.mjs": {
+    "TS2339": 17,
+    "TS2551": 2
+  },
+  "scripts/pr-head.mjs": {
+    "TS2339": 6
+  },
+  "scripts/pr-waits.mjs": {
+    "TS2339": 1
+  },
+  "scripts/printer.mjs": {
+    "TS2339": 6,
+    "TS2345": 1,
+    "TS2554": 1,
+    "TS2769": 1
+  },
+  "scripts/pure-revert.mjs": {
+    "TS18047": 1
+  },
+  "scripts/pure-sync.mjs": {
+    "TS2345": 1
+  },
+  "scripts/queue-only.mjs": {
+    "TS2339": 3
+  },
+  "scripts/queue.mjs": {
+    "TS2345": 1
+  },
+  "scripts/read-nothing.mjs": {
+    "TS2554": 2
+  },
+  "scripts/read-total.mjs": {
+    "TS2345": 2,
+    "TS2769": 1
+  },
+  "scripts/reading.mjs": {
+    "TS2345": 1
+  },
+  "scripts/review-marks.mjs": {
+    "TS2339": 4,
+    "TS2353": 1
+  },
+  "scripts/revision.mjs": {
+    "TS2345": 1
+  },
+  "scripts/rule-files.mjs": {
+    "TS2339": 1
+  },
+  "scripts/runners.mjs": {
+    "TS2345": 1,
+    "TS2365": 2
+  },
+  "scripts/scratch-core.mjs": {
+    "TS2339": 1
+  },
+  "scripts/security-review.mjs": {
+    "TS2353": 1
+  },
+  "scripts/select-csharp.mjs": {
+    "TS2741": 1
+  },
+  "scripts/shape-python.mjs": {
+    "TS2339": 2
+  },
+  "scripts/shape-readers.mjs": {
+    "TS2769": 1
+  },
+  "scripts/shape-survey.mjs": {
+    "TS2345": 3
+  },
+  "scripts/shape-verdict.mjs": {
+    "TS2362": 1,
+    "TS2363": 1,
+    "TS2554": 1
+  },
+  "scripts/shape.mjs": {
+    "TS2339": 1,
+    "TS2740": 1
+  },
+  "scripts/size.mjs": {
+    "TS2345": 2,
+    "TS2554": 1
+  },
+  "scripts/stage-order.mjs": {
+    "TS2339": 3,
+    "TS2345": 1
+  },
+  "scripts/staged.mjs": {
+    "TS2339": 6,
+    "TS2349": 1
+  },
+  "scripts/staged/adviser-remark.mjs": {
+    "TS2339": 4
+  },
+  "scripts/staged/adviser-starts.mjs": {
+    "TS2339": 1
+  },
+  "scripts/staged/fetched.mjs": {
+    "TS2345": 1
+  },
+  "scripts/staged/gh.cjs": {
+    "TS2307": 1,
+    "TS2339": 24,
+    "TS2345": 1,
+    "TS2488": 1
+  },
+  "scripts/staged/model-stub.cjs": {
+    "TS2339": 1
+  },
+  "scripts/staged/order-for-now.mjs": {
+    "TS2339": 2
+  },
+  "scripts/staged/schedule.cjs": {
+    "TS2307": 1
+  },
+  "scripts/staged/session.cjs": {
+    "TS2307": 1
+  },
+  "scripts/staged/stack-choice.mjs": {
+    "TS2339": 1
+  },
+  "scripts/staged/weakness.mjs": {
+    "TS18047": 1
+  },
+  "scripts/stalled.mjs": {
+    "TS2339": 4,
+    "TS2345": 1
+  },
+  "scripts/state-report.mjs": {
+    "TS2339": 2,
+    "TS2349": 1
+  },
+  "scripts/step-checks-fetched.mjs": {
+    "TS2339": 1
+  },
+  "scripts/step-checks-modules.mjs": {
+    "TS2339": 2
+  },
+  "scripts/step-checks-packages.mjs": {
+    "TS2305": 2
+  },
+  "scripts/step-checks-ready.mjs": {
+    "TS2339": 4,
+    "TS2345": 1
+  },
+  "scripts/steps.mjs": {
+    "TS2339": 6
+  },
+  "scripts/strength.mjs": {
+    "TS2339": 1
+  },
+  "scripts/sync.mjs": {
+    "TS2339": 1
+  },
+  "scripts/test-first.mjs": {
+    "TS2769": 1
+  },
+  "scripts/tool-hooks.mjs": {
+    "TS2339": 7,
+    "TS2345": 1,
+    "TS2551": 1,
+    "TS2554": 1,
+    "TS2769": 1
+  },
+  "scripts/tools-offer.mjs": {
+    "TS2554": 1
+  },
+  "scripts/trial-draft.mjs": {
+    "TS2339": 11
+  },
+  "scripts/twice.mjs": {
+    "TS2339": 2
+  },
+  "scripts/unused.mjs": {
+    "TS2345": 1
+  },
+  "scripts/wait.mjs": {
+    "TS2554": 1
+  },
+  "scripts/whole-output.mjs": {
+    "TS2339": 1
+  },
+  "scripts/workflow-run.mjs": {
+    "TS1003": 1,
+    "TS2339": 2
+  },
+  "scripts/workflows.mjs": {
+    "TS2339": 1
+  }
+}
