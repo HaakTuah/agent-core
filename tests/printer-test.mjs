@@ -47,6 +47,9 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   ok(openers.join("|") === `::warning::|${M}::warning::|::warning::|::warning::|::warning::`, "an opener stands behind the mark the process was given as it started, where it is of the printer's form", openers.join("|"));
   ok(packagesOpener === opener && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
     "packages.mjs writes an opener as guards.mjs does, and takes the mark off a line's opener alone");
+  ok(asLogLine(`${ABOVE}::warning::x`, "", ABOVE) === ": :warning: :x" && asLogLine(`a ${ABOVE}Mend: w${ABOVE}"f"${ABOVE}`, "", ABOVE) === 'a Mend: w"f"'
+    && asLogLine(`${M}::warning::${ABOVE}x`, M, ABOVE) === `${ABOVE}::warning::x`,
+    "the mark kept from project code: below another printer, the words a program writes lose the mark above too, which it was never handed", asLogLine(`${ABOVE}::warning::x`, "", ABOVE));
   const once = asLog(`a\tb::c\r\n${M}::notice::d\n`, M, ABOVE), twice = asLog(once, ABOVE, ABOVE);
   ok(once === `a\tb: :c\n${ABOVE}::notice::d\n` && twice === once, "a tab is kept, a line's carriage return dropped, a kept opener passed on behind the mark above, and a script that prints it again changes nothing", JSON.stringify(once));
 }
