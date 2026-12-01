@@ -39,7 +39,8 @@ const SAID = /^\S+\s+\S/u;
  *  field through it alone. */
 export const asField = mend => (mend === null || mend === undefined || markers(mend).length ? null : mend);
 /** The mend a line says. Under the printer (a mark given: own-mend.mjs), the check's own field alone (asField): the last mend the
- *  line holds between two marks, or else the mend the tag `own` recorded that the line ends with; null where it holds
+ *  line holds between two marks, or else the mend of a text the tag `own` wrote whose whole last line the line ends with
+ *  (own-mend.mjs, ownMendOf); null where it holds
  *  neither, whatever its words say. With no mark (a test, a run by hand), read from its words: the words after its
  *  marker, where the line holds that one marker and nothing else that reads as one (guards.mjs, markers: "mend:" in any
  *  case, spacing or written form, a word of its own), read where that one is the check's; null where it holds none or

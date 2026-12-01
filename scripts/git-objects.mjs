@@ -11,7 +11,8 @@
 // revision range ("b..main", "..") or a path filter ("*"), which the batch answers as the file or as nothing.
 import fs from "node:fs";
 import path from "node:path";
-import { MessageChannel, SHARE_ENV, Worker, isMainThread, receiveMessageOnPort, workerData } from "node:worker_threads";
+import { MessageChannel, SHARE_ENV, Worker, isMainThread, workerData } from "node:worker_threads";
+import { awaitReply } from "./await-reply.mjs";
 import { textAt as showAt } from "./licences.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSpawn } from "./git-entry.mjs";
@@ -117,14 +118,21 @@ function ask(key, args, line, batch, { cwd, ignore = false } = {}) {
   }
   return channel ? exchange({ key, args, line, batch, cwd, ignore }) : { failed: true };
 }
-// A message to the worker and its answer, waited for: { failed } where none comes.
+// A message to the worker on `channel` and its answer, waited for up to `ms`: the reply, or null where none comes. The
+// flag is read again after each wake (awaitReply), since the worker sets it and then notifies, so that a wait that found
+// it set returned before the notify did, and that notify may wake the next call's wait with no reply yet (#1920).
+export function talk({ port, flag }, message, ms = 120000) {
+  port.postMessage(message);
+  const { reply } = awaitReply(port, flag, ms);
+  Atomics.store(flag, 0, 0);
+  return reply ?? null;
+}
+// A message to the worker and its answer: { failed } where none comes, the worker then given up, and git is asked one
+// call at a time (it did not answer in two minutes, or signalled with no answer to read: one that came later would be read as a later call's).
 function exchange(message) {
-  channel.port.postMessage(message);
-  // (a worker that does not answer in two minutes is given up, and git is asked one call at a time)
-  const waited = Atomics.wait(channel.flag, 0, 0, 120000);
-  Atomics.store(channel.flag, 0, 0);
-  if (waited === "timed-out") { channel = false; return { failed: true }; }
-  return receiveMessageOnPort(channel.port)?.message ?? { failed: true };
+  const reply = talk(channel, message);
+  if (reply === null) { channel = false; return { failed: true }; }
+  return reply;
 }
 
 // (git's variables that name a place, some relative to the folder git runs in, which is not the root's here)

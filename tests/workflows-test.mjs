@@ -507,16 +507,16 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // (#1446: on Linux, a pull request's run and a push's take each part once on each Node, the two longest of the steps'
   // parts, steps and writes, in jobs apart, since together with the rest they ran past the job's limit, and writes, the
   // longest, in a job of its own, in a start by hand's run too, since with second and third it did too, #1903, and so
-  // projects, since with sync, converge and hostile it stood near its limit, #1913; and each job's suite has its time
-  // mark on its system)
+  // projects, since with sync, converge and hostile it stood near its limit, #1913, and rest, since with steps and fresh
+  // it stood within a slow runner's time of it, #1941; and each job's suite has its time mark on its system)
   const linuxParts = suites ? [".node-version", ".node-least"].map(n => suites[0].filter(x => x.node === n).flatMap(x => x.parts.split(" ")).sort().join()) : [];
   const jobOf = part => suites[0].filter(x => x.node === ".node-version" && x.parts.split(" ").includes(part)).map(x => x.suite);
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
-    && ["writes", "projects"].every(p => [suites[0], suites[2]].every(l => l.filter(x => x.os === "ubuntu-latest" && x.parts.split(" ").includes(p)).every(x => x.parts === p)))
+    && ["writes", "projects", "rest"].every(p => [suites[0], suites[2]].every(l => l.filter(x => x.os === "ubuntu-latest" && x.parts.split(" ").includes(p)).every(x => x.parts === p)))
     && suites.flat().every(x => shapeMarks[x.suite]?.[x.os === "windows-latest" ? "win32" : "linux"] > 0),
-    "on Linux each part runs once on each Node, the steps' and the writers' parts in jobs apart, the writers' alone and projects alone, so that no job runs past its limit, and each job's suite has a time mark on its system (#1446, #1903, #1913)",
+    "on Linux each part runs once on each Node, the steps' and the writers' parts in jobs apart, the writers' alone, projects alone and the rest alone, so that no job runs past its limit, and each job's suite has a time mark on its system (#1446, #1903, #1913, #1941)",
     JSON.stringify({ linuxParts, steps: suites && jobOf("steps"), writes: suites && jobOf("writes") }));
   // (the tests that reach the network, in the part of that name: in no pull request's run nor a push's, and once an hour
   // and by hand on both systems and both Nodes; #733, point 9)
@@ -533,7 +533,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     'bash scripts/lychee.sh >> "$GITHUB_ENV"': "fetches lychee at its pin",
     'bash scripts/test-downloads.sh wheels >> "$GITHUB_ENV"': "fetches the code scan's engine's wheels at their pins, for its test",
     'bash scripts/test-downloads.sh archives >> "$GITHUB_ENV"': "fetches Betterleaks' archive at the personal-terms check's pin, for its tests",
-    'node scripts/select.mjs .github/shape.json --env RUN ${SELECT_PASSED:+--passed "$SELECT_PASSED"}': "asks GitHub, on a push, whether the merged head passed",
+    'node scripts/select.mjs .github/shape.json --env RUN --first off ${SELECT_PASSED:+--passed "$SELECT_PASSED"}': "asks GitHub, on a push, whether the merged head passed, and runs no test on the base, which a step of its own does offline (#1109)",
     "node scripts/week-wait.mjs": "asks npm's registry for the date of each package a change brings",
     "node scripts/lookup.mjs .github/licences.json": "looks each new package up in npm's registry",
     'for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done': "reads the registry's signatures",
@@ -552,6 +552,14 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && shells.every(s => s.shell === "bash") && online.length === Object.keys(ONLINE).length && online.every(r => r in ONLINE),
     "on Linux, but in the part network, each step of the suites runs with the network cut off, and only those listed with why name their own shell to reach it (#770)",
     JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
+  // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
+  // the tests run, in one job alone, with a limit of its own past the runs' budget of 300 s, before the suites' time mark
+  // starts; #1109)
+  const firsts = tests.jobs.suites.steps.filter(s => /scripts\/test-first\.mjs/u.test(String(s.run)));
+  const startAt = tests.jobs.suites.steps.findIndex(s => /SUITES_START=/u.test(String(s.run)));
+  ok(firsts.length === 1 && /github\.event_name == 'pull_request'/u.test(String(firsts[0].if)) && /matrix\.parts == '[^']+'/u.test(String(firsts[0].if)) && firsts[0].env?.SELECT_BASE === "HEAD^1" && firsts[0]["timeout-minutes"] > 5 && firsts[0]["timeout-minutes"] < 15
+    && !("shell" in firsts[0]) && startAt > tests.jobs.suites.steps.indexOf(firsts[0]),
+    "the core runs each test file a pull request adds or changes on its base, in a step of its own on pull requests, in one job, with the network cut off, a limit of its own past the runs' budget and short of the job's, before the suites' time mark (#1109)", JSON.stringify(firsts));
   // (the archive the tests' set-up fetches for the personal-terms check's tests is the one that check pins: its version and
   // the SHA-256 of its Linux x64 archive, written in both, so a new pin there fails here until the script follows)
   const pinned = fs.readFileSync(path.join(wfDir, "personal-terms.yml"), "utf8").match(/version=(\S+) exe=[\s\S]*?Linux\/x86_64\) file=linux_x64\.tar\.gz archive=([0-9a-f]{64}) /u);
