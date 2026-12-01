@@ -4,11 +4,12 @@
 // writes them, so a project that takes the core runs each once. A mention of the script anywhere else in the file (a
 // permission, a hook of another event, the edit hook's line where the commit hook's is asked) is none, and the
 // plugin's hook runs. Exits 0 to step aside, 1 for the plugin's hook to run, and prints nothing; it reads no input, so
-// the hook that runs after it gets the tool's. Node's own modules.
+// the hook that runs after it gets the tool's. The file is read through the one reader, so one that leads out of the
+// project, or is no regular file, is none. Node's own modules and own-read.mjs and started.mjs beside it.
 //   node scripts/plugin-aside.mjs <event> <script> [<argument>]
-import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { ownText } from "./own-read.mjs";
+import { started } from "./started.mjs";
 
 // Whether settings (the parsed file) run `script` (a file name under scripts/) at `event`, its command's last word
 // `arg` where one is given.
@@ -22,10 +23,10 @@ export function runs(settings, event, script, arg = "") {
   }));
 }
 
-const direct = () => { try { return [process.argv[1], fs.realpathSync(process.argv[1])].some(p => import.meta.url === pathToFileURL(p).href); } catch { return false; } };
-if (direct()) {
+if (started(import.meta.url)) {
   const [event, script, arg] = process.argv.slice(2);
+  const project = process.env.CLAUDE_PROJECT_DIR || ".";
   let settings = null;
-  try { settings = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_PROJECT_DIR || ".", ".claude", "settings.json"), "utf8")); } catch {}
+  try { settings = JSON.parse(ownText(path.join(project, ".claude", "settings.json"), { root: project }) ?? "null"); } catch {}
   process.exitCode = event && script && runs(settings, event, script, arg) ? 0 : 1;
 }

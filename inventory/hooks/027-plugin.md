@@ -1,4 +1,4 @@
-- `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `tests/plugin-test.mjs`: the core's hooks and its
+- `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `scripts/plugin-aside.mjs`, `tests/plugin-test.mjs`: the core's hooks and its
   skills of the modules read on need, as a Claude Code plugin kept here, its own marketplace, for a session in a
   repository that holds no copy of the core; optional (#1116, point 2). Each hook runs the script of the hooks above
   from the plugin's copy, stepping aside where the project's settings already run it at that event
