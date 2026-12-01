@@ -9,7 +9,7 @@
 //   node tests/model-check-test.mjs
 import fs from "node:fs";
 import { mended } from "../scripts/mend.mjs";
-import { accuracy, addedOf, answerOf, API, ask, checkOf, checks, CHUNK, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, within } from "../scripts/model-check.mjs";
+import { accuracy, addedOf, answerOf, API, ask, checkOf, checks, CHUNK, DIFF, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, textOf, within } from "../scripts/model-check.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -95,6 +95,11 @@ let asks = 0;
 const capped = await within({ ...check, cap: one * 3 }, parts, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}', { usage: {} }) }; } });
 ok(capped.asked.length === 3 && capped.unread === 7 && asks === 3 && capped.used <= one * 3, "a run stops before the request that would pass its cap, held to the guess where an answer gives no count, and says how many it left",
   JSON.stringify({ asks, unread: capped.unread, used: capped.used, cap: one * 3 }));
+const wide = [{ lines: ["f:1: " + "名".repeat(2000)] }], ascii = guess(request(check, ["f:1: " + "a".repeat(2000)]));
+asks = 0;
+const held = await within({ ...check, cap: ascii + 1000 }, wide, { key: "k", asking: async () => { asks++; return { status: 200, body: answer('{"answer":"no"}') }; } });
+ok(guess(request(check, wide[0].lines)) >= ascii + 2 * 2000 && held.unread === 1 && asks === 0, "text in another script is guessed by its bytes, so a part of it that would pass the cap is not sent",
+  JSON.stringify({ wide: guess(request(check, wide[0].lines)), ascii, asks }));
 const counted = await within(check, parts.slice(0, 2), { key: "k", asking: reply('{"answer":"no"}') });
 ok(counted.used === 210 && counted.unread === 0, "the tokens an answer counts are what the run has used");
 
@@ -108,6 +113,17 @@ ok(JSON.stringify(added) === JSON.stringify([{ file: "x.md", line: 2, text: "one
 const ps = partsOf([...added, { file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
 ok(ps.length === 4 && ps[0].lines.length === 2 && ps[0].from === 2 && ps[0].to === 10 && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK),
   "blank lines and the paths a check skips are left out, each part holds one file within its size, and a long line is cut to fit, the next line in a part of its own", JSON.stringify(ps.map(p => [p.file, p.lines.length])));
+
+ok(DIFF.includes("--text") && DIFF.includes("--no-textconv") && DIFF.includes("--no-ext-diff") && DIFF.at(-1) === "--end-of-options",
+  "git's diff reads every file as text, with no driver of the pull request's tree, so no attribute of it hides a line it adds");
+const hidden = addedOf(["diff --git a/p.dat b/p.dat", "Binary files a/p.dat and b/p.dat differ", "diff --git a/n.txt b/n.txt", "+++ b/n.txt", "@@ -0,0 +1,2 @@", "+x\0y", "+plain",
+  "diff --git a/t.md b/t.md", "+++ b/t.md", "@@ -0,0 +1 @@", "+kept"].join("\n"));
+const split = textOf(hidden);
+ok(JSON.stringify(split) === JSON.stringify({ notText: ["p.dat", "n.txt"], lines: [{ file: "t.md", line: 1, text: "kept" }] }),
+  "a file git calls binary, or one with a NUL byte in a line it adds, is set apart whole as not text", JSON.stringify(split));
+const named = await onAdded([{ name: "x", check, cases, measure: null }], hidden, { key: "k", asking: reply('{"answer":"no"}') });
+ok(/unread: p\.dat: not text/u.test(named.out.join("\n")) && /unread: n\.txt: not text/u.test(named.out.join("\n")) && !named.failed,
+  "each file that is not text is named as unread, and fails nothing", named.out.join("\n"));
 
 // ---- what a run prints, and when it fails ----
 const lines = [{ file: "a.md", line: 1, text: "a line" }];

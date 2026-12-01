@@ -3,8 +3,11 @@
 # pull request adds, within its cap of tokens (floor rule 14), and advises, failing nothing, until its measure earns it a
 # failure. This repository only; no project calls it yet. It holds a secret, MODEL_CHECK_KEY, the owner's to set; where
 # it is not set (and on a fork's pull request, which GitHub gives no secret) the check says it did not run and passes.
-# No code of the pull request's runs in this job: the runner and the checks are the base's, taken from git into a folder
-# of their own and run from there, and the pull request's tree is only read, by git's diff, with no driver of its own.
+# No script of the pull request's runs in this job: the runner and the checks are the base's, taken from git into a
+# folder of their own and run from there, and the pull request's tree is only read, by git's diff, as text, with no
+# driver or attribute of its own. The workflow's own text is the pull request's, as every pull_request workflow's is: a
+# branch of this repository that changes it has the key in reach before a review reads it (a fork's gets no secret), so
+# the key is one of its own, in a workspace whose spend limit is no more than the owner set aside for it.
 # Where the base holds no runner yet (the pull request that adds it), the job says so and passes.
 name: model checks
 

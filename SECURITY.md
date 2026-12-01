@@ -265,8 +265,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
-     nothing; the lines it sends are framed as data, never followed, the key read from `MODEL_CHECK_KEY` alone, never
-     printed; limits: 1 MB of an answer, 200 characters of its text, 60 s a request, 8,000 characters of added lines a
+     nothing; the lines it sends are framed as data, never followed, read from git's diff as text whatever the pull
+     request's attributes say, a file that is not text named as unread; the key read from `MODEL_CHECK_KEY` alone,
+     never printed, and in reach of a branch here that changes the workflow (`own-model-checks.yml`), so a key of its
+     own whose workspace's spend limit is what the owner set aside; limits: 1 MB of an answer, 200 characters of its text, 60 s a request, 8,000 characters of added lines a
      request, 256 MB of git's diff, and each check's cap of tokens a run (floor rule 14), past which the rest is said
      as unread; hostile tests: `tests/model-check-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
