@@ -20,6 +20,7 @@ import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { evaluate } from "../scripts/workflow-run.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { BLOB_MAX, readBlobs } from "../scripts/blobs.mjs";
+import { PAGE, PARTS, pageFaults } from "../scripts/outline.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -28,7 +29,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const A = "a".repeat(40);
 
 // the command line
-ok(options(["--owner", "some-one"]).owner === "some-one" && options(["--owner", "x", "--private", "--game"]).private && options(["--owner", "x", "--game"]).game, "an owner, and the two flags");
+ok(options(["--owner", "some-one"]).owner === "some-one" && options(["--owner", "x", "--private", "--game"]).private && options(["--owner", "x", "--game"]).game && options(["--owner", "x", "--outline"]).outline && !options(["--owner", "x"]).outline, "an owner, and the flags");
 ok(throws(() => options([])) && throws(() => options(["--owner"])) && throws(() => options(["--owner", "a b"])) && throws(() => options(["--owner", "-x"])) && throws(() => options(["--owner", "x`; rm -rf y`"])), "an owner is one GitHub login, and is asked for");
 ok(throws(() => options(["--owner", "x", "--force"])) && throws(() => options(["--owner", "x", "y"])), "an argument it does not know stops it");
 ok(options(["--owner", "x", "--at", A]).at === A && throws(() => options(["--owner", "x", "--at", "main"])) && throws(() => options(["--owner", "x", "--at", A.slice(1)])), "a commit is 40 hex characters");
@@ -118,7 +119,16 @@ const both = dependabot({ packages: "web", nuget: "." });
 ok(ecosystems(both) === 3 && both.indexOf('directory: "/web"') > 0 && both.indexOf('directory: "/web"') < both.indexOf('"nuget"') && (both.match(/^version: 2$/gm) ?? []).length === 1, "a project with both installers gets both, in one config");
 ok(JSON.parse(fromFolder("claude-settings.json.tmpl")).hooks.PreToolUse[0].hooks[0].command === COMMAND, "the helper hook's command in the settings template is, letter for letter, the one helper-call.mjs holds and its test runs");
 ok(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8") === fromFolder("claude-settings.json.tmpl").replaceAll(":core/scripts/", ":scripts/"), "the core's own settings are the kit's, its hooks reading main's scripts/ where a project's read core/scripts/ (floor rule 3)");
-ok(!/\{\{[a-z]+\}\}/.test(whole) && whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
+// (the *purpose page* of a project that starts from an outline: its headings are outline.mjs's parts, in order and no
+// other, and its reading finds each with nothing under it, so the session that plans writes each; a heading a template
+// wrote by hand that parts from them fails here: #1867, point 2)
+const purpose = new Map(files({ owner: "someone", name: "P", outline: true }, A, ["git.md"], fromFolder)).get(PAGE) ?? "";
+const headings = purpose.split("\n").filter(l => /^ {0,3}#{2,6} /u.test(l)).map(l => l.replace(/^ {0,3}#+ /u, ""));
+const pageSaid = pageFaults(purpose, PAGE);
+ok(JSON.stringify(headings) === JSON.stringify(PARTS) && PARTS.every(part => pageSaid.some(f => f.includes(`has nothing under "${part}"`))) && !pageSaid.some(f => f.includes("has no heading")),
+  "a project that starts from an outline gets its purpose page, its headings outline.mjs's parts in order, each found with nothing under it", [...headings, ...pageSaid].join("\n     "));
+ok(!files({ owner: "someone", name: "P" }, A, ["git.md"], fromFolder).some(([to]) => to === PAGE), "a project that does not gets no purpose page");
+ok(!/\{\{[a-z]+\}\}/.test(whole) &&whole.includes("${{ secrets.PERSONAL_TERMS }}") && whole.includes(`uses: ${CORE}/.github/workflows/core.yml@${A}`) && whole.includes(`dependency-name: "${CORE}*"`), "filled in, no template word is left and GitHub's own expressions stand as written, each call is to the core's own address at the pin, and Dependabot leaves those calls alone");
 
 // (and every program but git the kit starts, the copy's scripts and the sync it hands over to, is given git's settings
 // that run a command off, as the kit's own calls of git are: each call of child_process's is read whole, over as many
@@ -134,11 +144,12 @@ ok(starts.length >= 5 && starts.every(c => /\benv: (guarded\(\)|guardedEnv\()/u.
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
 const { tmp, env, git, run, core, pin, script, fresh, project } = scratch("init-test-");
 
-const p = project("a-project", "--owner", "someone-else", "--npm", "tools");
+const p = project("a-project", "--owner", "someone-else", "--npm", "tools", "--outline");
 const has = f => fs.existsSync(path.join(p.dir, f)), read = f => fs.readFileSync(path.join(p.dir, f), "utf8");
 ok(p.status === 0 && p.out.includes("The starter kit is written") && p.out.includes("FILL IN"), "it writes a project and says what is left", p.out.slice(0, 600));
 if (p.status === 0) {
-  ok(FILES.every(([, to, when]) => has(to) === (!when || !!when({ packages: "tools" }))) && has("checks/sizes.json") && has("checks/licences.json") && has("checks/copies-baseline.json") && has("checks/shape-baseline.json") && has("core/floor/security.md") && !has("core/reports"), "every file its options ask for is there and no other of the kit's, with the copy of the core, without what the core keeps to itself");
+  ok(FILES.every(([, to, when]) => has(to) === (!when || !!when({ packages: "tools", outline: true }))) && has("checks/sizes.json") && has("checks/licences.json") && has("checks/copies-baseline.json") && has("checks/shape-baseline.json") && has("core/floor/security.md") && !has("core/reports"), "every file its options ask for is there and no other of the kit's, with the copy of the core, without what the core keeps to itself");
+  ok(has(PAGE) && new RegExp(`^  ${PAGE}:[0-9]+: under each heading`, "mu").test(p.out), "with --outline, its purpose page is written and named in what is left (#1867, point 2)", p.out.slice(0, 1500));
   const manifest = read("core-manifest.md");
   ok(new RegExp(`^Core: ${CORE_SOURCE} at ${pin}, copied whole under core/`, "m").test(manifest) && /^\| \*owner's account\* \| `someone-else` \|$/m.test(manifest), "the manifest pins the commit and names the owner's account, as core.yml reads them");
   ok(read("AGENTS.md").startsWith("# a-project\n") && read(".github/workflows/signatures.yml").includes('directory: "tools"') && read(".github/dependabot.yml").includes('directory: "/tools"') && read(".github/ISSUE_TEMPLATE/bug_report.md").includes("assignees: someone-else"), "the project's name is its folder's, and the npm folder and the owner are where they belong");
@@ -525,6 +536,7 @@ git(core, "reset", "-q", "--hard", pin); // (the copies cases are over: the proj
 const q = project("private-game", "--owner", "x", "--private", "--game", "--name", "A private game", "--pages", "Build", "--versions");
 ok(q.status === 0 && fs.readFileSync(path.join(q.dir, ".github/workflows/preview.yml"), "utf8").includes('workflows: ["Build"]') && fs.readFileSync(path.join(q.dir, ".github/workflows/versions.yml"), "utf8").includes("config: checks/versions.json") && JSON.stringify(JSON.parse(fs.readFileSync(path.join(q.dir, "checks/versions.json"), "utf8")).entries) === "[]",
   "a game served by the host's pages gets its preview.yml, and a project with versions Dependabot cannot see its versions.yml and the config it names, with no entry yet (#1095, point 6)", q.out.slice(0, 400));
+ok(q.status === 0 && !fs.existsSync(path.join(q.dir, PAGE)), "a project not started from an outline gets no purpose page (#1867, point 2)");
 ok(q.status === 0 && !fs.existsSync(path.join(q.dir, ".github/workflows/codeql.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/licences.yml")) && !fs.existsSync(path.join(q.dir, ".github/workflows/signatures.yml")) && fs.existsSync(path.join(q.dir, "checks/licences.json")), "a private project without npm gets no call to CodeQL, the licence workflow or the signature check, and still its licence config", q.out.slice(0, 400));
 // (every kind the program writes: the core's manifest check, run in the project, gives no note on its first day, #329)
 for (const [what, r] of [["an npm project", p], ["a private game", q]]) {
