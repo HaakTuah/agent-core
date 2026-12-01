@@ -2,11 +2,15 @@
 // scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
 import { at, mutationReasonTold, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
+import shapeStep from "../steps/370-how-code-is-put-together.mjs";
 
 const FILE = ".github/workflows/bugs-staged.yml", TEST = "test/staged.test.mjs";
 const SELECT = "      - run: node core/scripts/select.mjs --env RUN\n        env:\n          SELECT_BASE: HEAD^1\n";
 
 export default {
+  // (the step whose stage takes out the shape check's config, with which the check reads nothing: taken out beside this
+  // one, this one is not asked)
+  hiddenBy: [shapeStep.lead],
   // (a job of the project's own that starts a suite through the shape check, as the tests at the pace of a release read
   // done, a test file node runs by itself, which the check would run, and no workflow that runs a bug's test on its base;
   // the kit's mutation row told a reason other than "no tests yet", as step 440's stage does, so that the test leaves
