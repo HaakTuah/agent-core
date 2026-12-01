@@ -17,6 +17,7 @@
     "suites-rest-steps": { "linux": 240 },
     "suites-rest-writes": { "linux": 240 },
     "suites-rest-two-three": { "linux": 450 },
+    "suites-sync-converge-hostile": { "linux": 600 },
     "suites-projects": { "win32": 600 },
     "suites-sync": { "win32": 300 },
     "suites-converge": { "win32": 450 },
