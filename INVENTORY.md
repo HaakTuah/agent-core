@@ -82,7 +82,8 @@ Its parts stand in `inventory/lacks/`, a file each, read in the order of their n
 What is no part of the core, each with why; every other tracked file is claimed by a line above (#593, point 2).
 
 - `floor/`, `roles/`, `tasks/`, `tools/`, `core-changes/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`,
-  `.agents/rules/core.md`, `.kiro/steering/core.md`: the rule text, and the entry files that pull it into each tool, read as content; weighed as
+  `.agents/rules/core.md`, `.kiro/steering/core.md`, `.claude/skills/`, `.agents/skills/`, `.kiro/skills/`: the rule
+  text, and the entry files and skills that pull it into each tool, read as content; weighed as
   one mechanism above, "The rule text", whose form is #534's.
 - `modules/`: the pointers left at the rules' old paths, each naming where its file now stands, until the second release
   after 16 November 2026 (`README.md`).

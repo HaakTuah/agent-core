@@ -308,7 +308,11 @@ const RUN = {
     if (o.description !== undefined) {
       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
-    const env = { PR_BODY: body, PR_CREATED: process.env.PR_CREATED || hostTime(Date.now()), BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
+    // (a time given with milliseconds is the same moment in the host's form; any other form goes on as it is, for the check to say it is out of form: #1887)
+    // (and one of that shape that is no real moment, such as a 13th month, which Date would throw on or roll forward, the same)
+    const given = process.env.PR_CREATED, whole = given?.replace(/\.\d+Z$/u, "Z");
+    const opened = !given ? hostTime(Date.now()) : whole !== given && Number.isFinite(Date.parse(given)) && hostTime(given) === whole ? whole : given;
+    const env = { PR_BODY: body, PR_CREATED: opened, BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
   },
 

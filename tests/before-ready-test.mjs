@@ -210,7 +210,9 @@ jobs:
   ok(quiet.status === 1 && /FAIL the description has no line "Waits on:"/u.test(quiet.out), "run with no --created, a description that lacks a line the host asks fails on it, as the host's check does", quiet.out);
   const given = at(description(text), "--base", "main", "--created", "2026-11-30T20:00:00.123Z");
   ok(given.status === 1 && /FAIL the description has no line "Waits on:"/u.test(given.out), "  and so does one given a --created time that holds milliseconds, taken in the host's form", given.out);
-  ok(at(description(`${text}\nWaits on: nothing\n`), "--base", "main").status === 0, "  and one with the line passes");
+  const lined = at(description(`${text}\nWaits on: nothing\n`), "--base", "main");
+  // (the last line the asking block prints; the silent skip of before #1876, a time with milliseconds read as none, printed none of the block)
+  ok(lined.status === 0 && /ok {3}each line ".*" links a comment and takes no yes/u.test(lined.out), "  and one with the line passes, the lines asked of a recent pull request being asked", lined.out);
 }
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all

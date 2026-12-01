@@ -13,7 +13,8 @@
 //     records, the checks' configs): the project's own from its first commit, written only where it is not there, and
 //     only at the first copy (--first): later, each is a step's to ask, with the baseline a config needs beside it.
 // A workflow of the core's whose check the one job of the core.yml it ends with runs (a private project's copies,
-// description, signature and NuGet calls an earlier kit wrote) is taken out, so it runs once (core-owned.mjs, FOLDED).
+// description, signature and NuGet calls an earlier kit wrote) is taken out, so it runs once (core-owned.mjs, FOLDED);
+// so is each tool's file of the core's for a module read on need that the kit no longer writes (kit-skills.mjs, gone).
 // A file named in the manifest's "Differences" (a line that quotes its path) is the project's, and never written or
 // taken out. A
 // value the project gives that lands in a file written (the owner's login, the project's name, the folders of npm and
@@ -38,9 +39,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
 import { fresh, kind } from "./fresh.mjs";
-import { BLOCKS, CORE_YML, FOLDED, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
+import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, stubOf, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
+import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
 import { where as shapeAt } from "./shape.mjs";
 import { Unwritten, writable } from "./step-writers.mjs";
@@ -99,7 +101,7 @@ export function plan(p, kit, older = [], { first = false, exists = f => fs.exist
     if (r.text !== undefined) write.push({ to, text: r.text });
     if (r.left) left.push({ to, why: r.left });
   }
-  return { write, remove: dropping(p, kit, older, write, left), left };
+  return { write, remove: [...dropping(p, kit, older, write, left), ...gone(p, kit, older, linked)], left };
 }
 
 // The workflows of the core's that the one job of core.yml now runs and the project holds as the core's, [{ to }]:
@@ -201,8 +203,9 @@ function applied(root, write, remove) {
 }
 
 // core.yml's check: of the paths the pull request changed against `base`, each the core marks (a whole file whose first
-// line is the core's mark, a rule file holding the core's part) must be as this copy writes it. What the pull request
-// did not change is never read, so nothing that stood fails here (core-changes/projects.md, "Nothing locks a project").
+// line is the core's mark, a rule file holding the core's part, a skill of the kit's whatever it holds) must be as this
+// copy writes it. What the pull request did not change is never read, so nothing that stood fails here
+// (core-changes/projects.md, "Nothing locks a project").
 function check(p, base) {
   if (!base) { console.log("the core's files and parts are read on a pull request alone: nothing to read"); return; }
   const changed = gitExec(["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
@@ -213,7 +216,7 @@ function check(p, base) {
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
   for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
-  for (const to of wrong) console.log(own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : "take out its first line, the core's mark, and name the file in core-manifest.md's \"Differences\" on the owner's word"}.`);
+  for (const to of wrong) console.log(own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`);
   if (wrong.length) process.exitCode = 1;
   else console.log("the core's files and parts the pull request changed are as the core writes them");
 }
@@ -222,7 +225,7 @@ function check(p, base) {
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
 function judged(p, base, to, want) {
-  const now = p.read(to, true), block = BLOCKS.includes(to), ours = t => block ? blockOf(t) !== null : marked(to) && /^# The core's file:/u.test(t);
+  const now = p.read(to, true), block = BLOCKS.includes(to), ours = t => block ? blockOf(t) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(t));
   if (now === null || !ours(now)) return null;
   if (block ? lf(blockOf(now)) === blockOf(want) : lf(now) === lf(want)) return null;
   const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
