@@ -156,7 +156,9 @@ jobs:
   # pull requests (by main's run 45922171536 at c4db3ce, the least Node's: rest 176, steps 243, fresh 36, writes 254,
   # second 94 and third 77 seconds, 892 in all of 900; #1446), and then writes, second and third in one did too, no case
   # failing (on main at 1c322eeb, the pin's, writes 549, second 147 and third 183 seconds, cancelled at 907 of 900, and
-  # at adc680ef 865 of 889; #1903). Each part is sized
+  # at adc680ef the parts 865 s of a job of 889; #1903). That split on Linux is sized by the job's limit, each job
+  # about a third under it on the slow runner, writes standing past the mark it kept, its speed taken to #812, and
+  # second with third under a mark of its own set with room above its time. Each other part is sized
   # by its steps' times on the slow runner, which takes half as long again as another, so that it ends within its mark
   # there too, no mark raised, and well within the job's limit (since outgrown on Windows, past the marks and near the
   # limit, taken to #812 by #1577): on Windows, by a run of every part on both Nodes (run 45339915083, #1213),
