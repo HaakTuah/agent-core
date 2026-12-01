@@ -87,6 +87,10 @@ ok(!runs(commitUnder("Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit") 
   "  the commit guard registered under another tool's matcher, or one that only overlaps the plugin's, steps nothing aside; under the plugin's own, or one of every call, it does");
 ok(!runs({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "*", "merge-report.mjs"),
   "  nor does a script of another folder's, a hook that runs no command, or settings that cannot be read");
+// (a command with a long run of blanks inside it, read in a process of its own, so that time growing as its square stops it)
+const blanks = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runs } from ${JSON.stringify(new URL("../scripts/plugin-aside.mjs", import.meta.url).href)};
+process.exitCode = runs({ hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs" + " ".repeat(400000) + "x stop" }] }] } }, "Stop", "*", "tool-hooks.mjs", "stop") ? 0 : 3;`], { encoding: "utf8", timeout: 20_000 });
+ok(blanks.status === 0, "  a command holding a long run of blanks is read in time that grows with its length alone", `${blanks.status} ${blanks.signal ?? ""} ${blanks.stderr}`);
 const scripts = [...new Set(ours.flatMap(h => [...h.command.matchAll(/\/scripts\/([\w.-]+)"/gu)].map(m => m[1])))];
 ok(scripts.length > 1 && scripts.every(s => fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
 
@@ -97,11 +101,20 @@ const edit = JSON.stringify({ session_id: session, tool_name: "Edit", tool_input
 const kept = scratchDir("plugin-kept-");
 fs.mkdirSync(path.join(kept, ".claude"));
 fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(kept, ".claude/settings.json"));
+const gitIn = (dir, ...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: dir, encoding: "utf8" });
+gitIn(kept, "init", "-q"); gitIn(kept, "add", ".claude"); gitIn(kept, "commit", "-q", "-m", "the core's settings"); gitIn(kept, "update-ref", "refs/remotes/origin/main", "HEAD");
 const quiet = ours.map(h => ({ at: h.at, r: run(h.command, kept, edit) })).filter(({ r }) => r.status !== 0 || r.stdout || r.stderr);
-ok(!quiet.length, "where the project's .claude/settings.json runs the core's scripts, each hook steps aside, saying nothing", quiet.map(q => `${q.at}: ${q.r.status} ${q.r.stderr}`).join("; "));
+ok(!quiet.length, "where the project's .claude/settings.json runs the core's scripts, on main and in the working tree, each hook steps aside, saying nothing", quiet.map(q => `${q.at}: ${q.r.status} ${q.r.stderr}`).join("; "));
 const bare = scratchDir("plugin-bare-");
 spawnSync("git", ["init", "-q"], { cwd: bare });
 const editHook = ours.find(h => h.command.endsWith(" edit")), refused = run(editHook.command, bare, edit);
+// (the same settings in the working tree alone, unreviewed, as a session could write them, and main's with none)
+const unmerged = scratchDir("plugin-unmerged-");
+fs.mkdirSync(path.join(unmerged, ".claude"));
+gitIn(unmerged, "init", "-q"); gitIn(unmerged, "commit", "-q", "--allow-empty", "-m", "no settings"); gitIn(unmerged, "update-ref", "refs/remotes/origin/main", "HEAD");
+fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(unmerged, ".claude/settings.json"));
+const loose = run(editHook.command, unmerged, edit);
+ok(loose.status === 2 && /is a protected file \(floor rule 3\)/u.test(loose.stderr), "  nor where they stand in the working tree alone and main's settings run none: the hook runs", `${loose.status} ${loose.stderr}`);
 ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
 const own = run(editHook.command, bare, JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: "src/app.js" } }));
 ok(own.status === 0 && !own.stderr, "  and lets the repository's own code be edited, asking nothing: it is not read as the core", `${own.status} ${own.stderr}`);
@@ -116,12 +129,14 @@ fs.writeFileSync(path.join(held, "core/floor/security.md"), "# The floor\n");
 fs.writeFileSync(path.join(held, "core/scripts/reading.mjs"), `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(path.join(held, "ran"))}, "");\n`);
 fs.writeFileSync(path.join(held, "core-manifest.md"), "| *quick check* | node held-quick.mjs |\n");
 git("init", "-q"); git("add", "core", "core-manifest.md"); git("commit", "-q", "-m", "a reading script"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+// (and an origin whose way to ssh, in the repository's own config, leaves a mark: the stop switch's read would run it)
+git("remote", "add", "origin", "ssh://example.invalid/held.git"); git("config", "core.sshCommand", `touch ${JSON.stringify(path.join(held, "ssh-ran"))} && false`);
 const start = ours.find(h => h.event === "SessionStart");
 const started = run(start.command, held, JSON.stringify({ session_id: session }));
-ok(started.status === 0 && !fs.existsSync(path.join(held, "ran")) && /run the quick check \(the \*quick check\*/u.test(started.stdout) && !started.stdout.includes("held-quick"),
-  "  the start hook runs nothing the repository's main holds, and names its quick check by the slot, passing on no command main names", `${started.status} ${started.stderr}`);
+ok(started.status === 0 && !fs.existsSync(path.join(held, "ran")) && !fs.existsSync(path.join(held, "ssh-ran")) && /run the quick check \(the \*quick check\*/u.test(started.stdout) && !started.stdout.includes("held-quick"),
+  "  the start hook runs nothing the repository's main holds or its config names (no stop switch read), and names its quick check by the slot, passing on no command main names", `${started.status} ${started.stderr}`);
 const asKit = spawnSync("bash", [path.join(root, "scripts/work-saved.sh"), "start"], { cwd: held, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PROJECT_DIR: held } });
-ok(fs.existsSync(path.join(held, "ran")) && asKit.stdout.includes("run the quick check (node held-quick.mjs)"), "  both of which, run as a project's own hook (no --plugin), it does");
+ok(fs.existsSync(path.join(held, "ran")) && fs.existsSync(path.join(held, "ssh-ran")) && asKit.stdout.includes("run the quick check (node held-quick.mjs)"), "  all of which, run as a project's own hook (no --plugin), it does");
 const stops = ours.filter(h => h.event === "Stop").map(h => run(h.command, bare, JSON.stringify({ session_id: session, stop_hook_active: true })));
 ok(stops.length === 2 && stops.every(r => r.status === 0), "  the Stop hooks run there and let the session stop at a second stop in a row", stops.map(r => `${r.status} ${r.stderr}`).join("; "));
 

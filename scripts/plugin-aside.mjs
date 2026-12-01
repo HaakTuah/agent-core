@@ -1,20 +1,26 @@
 // Whether a hook of the core's Claude Code plugin (.claude-plugin/plugin.json; #1116, point 2) steps aside: it does
-// where the project's own .claude/settings.json, as Claude Code loads it from the working tree, registers under the
-// same event, in a group whose matcher is the plugin hook's own or matches every call, a command hook that runs the
+// where the project's own .claude/settings.json, both as Claude Code loads it from the working tree and as main holds
+// it (the copy fetched last), registers under the same event, in a group whose matcher is the plugin hook's own or matches every call, a command hook that runs the
 // same script of the core's with the same last argument, as the starter kit writes them, so a project that takes the
 // core runs each once. A mention of the script anywhere else in the file (a permission, a hook of another event or of
 // another matcher, the edit hook's line where the commit hook's is asked) is none, and the plugin's hook runs: a
 // matcher that only overlaps the plugin's runs a check twice, never none. Exits 0 to step aside, 1 for the plugin's
-// hook to run, and prints nothing; it reads no input, so the hook that runs after it gets the tool's. The file is read
-// through the one reader, so one that leads out of the project, or is no regular file, is none. Node's own modules and
-// own-read.mjs and started.mjs beside it.
+// hook to run, and prints nothing; it reads no input, so the hook that runs after it gets the tool's. The working tree's
+// file is read through the one reader, so one that leads out of the project, or is no regular file, is none. Main's is
+// asked too, since the working tree is unreviewed: a session could write the entry there, or a hook that does nothing,
+// and the kit's hooks it names run only from main, once a session restarts; so a check runs twice at worst, never none.
+// Node's own modules and own-read.mjs and started.mjs beside it.
 //   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument>]
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { ownText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 
 // (a matcher Claude Code reads as every call)
 const everyCall = m => m === undefined || m === "" || m === "*";
+// (a command with the blanks and quotes at its end taken off, by a loop: an anchored pattern backtracks on a long run of
+// blanks, in time that grows as its square)
+const trimEnd = c => { let end = c.length; while (end > 0 && /['"\s]/u.test(c[end - 1])) end--; return c.slice(0, end); };
 
 // Whether settings (the parsed file) run `script` (a file name under scripts/) at `event`, in a group matched as
 // `matcher` is or on every call, its command's last word `arg` where one is given.
@@ -24,14 +30,19 @@ export function runs(settings, event, matcher, script, arg = "") {
   const named = new RegExp(`(?:^|[\\s'"/:])scripts/${script.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[\\s'"]|$)`, "u");
   return groups.some(g => (everyCall(g?.matcher) || g.matcher === matcher) && Array.isArray(g?.hooks) && g.hooks.some(h => {
     if (h?.type !== "command" || typeof h.command !== "string" || !named.test(h.command)) return false;
-    return !arg || h.command.replace(/['"\s]+$/u, "").split(/\s+/u).at(-1) === arg;
+    return !arg || trimEnd(h.command).split(/\s+/u).at(-1) === arg;
   }));
 }
 
 if (started(import.meta.url)) {
   const [event, matcher, script, arg] = process.argv.slice(2);
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
-  let settings = null;
-  try { settings = JSON.parse(ownText(path.join(project, ".claude", "settings.json"), { root: project }) ?? "null"); } catch {}
-  process.exitCode = event && matcher && runs(settings, event, matcher, script, arg) ? 0 : 1;
+  const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };
+  const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
+  // (main's copy, by git hardened as the hooks' other calls are; none where main or the file is missing)
+  const main = parsed(() => {
+    const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return r.status === 0 ? r.stdout : null;
+  });
+  process.exitCode = event && matcher && [working, main].every(s => runs(s, event, matcher, script, arg)) ? 0 : 1;
 }

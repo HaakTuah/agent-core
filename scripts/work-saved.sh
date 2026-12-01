@@ -11,7 +11,8 @@
 mode=$1
 # (--plugin: run by the core's Claude Code plugin from its own copy, in a repository that may be anyone's, so nothing
 # the repository holds is run: neither its packages' install nor its reading script, below, and the quick check is named
-# by its slot alone, not by the command main's manifest gives; #1116, point 2)
+# by its slot alone, not by the command main's manifest gives, and the stop switch, a project's own, is not read; #1116,
+# point 2)
 plugin=; [ "${2:-}" = --plugin ] && plugin=1
 input=$(cat 2>/dev/null || true)
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
@@ -133,7 +134,9 @@ if [ ${#issues[@]} -gt 0 ]; then
   fi
   echo "$msg"
 fi
-[ "$mode" = start ] || exit 0
+# Under --plugin it is not read: the switch is a project's own, read there by the kit's own start hook, and origin's
+# settings in a repository that may be anyone's (its way to ssh, its credential helper) are not run.
+[ "$mode" = start ] && [ -z "$plugin" ] || exit 0
 # The owner's stop switch (the core's roles/shared/work-flow.md): the branch agents-stop on origin, by that name alone, asked
 # last, so that nothing above waits on it, and for eight seconds at most: no prompt for a sign-in or a host's key, and
 # origin's settings that run commands (an ext:: address, an upload-pack of its own) set aside; the user's own way to

@@ -1,6 +1,6 @@
 {
   "name": "agent-core",
-  "description": "The core's hooks, and a skill for each of its modules read on need, for Claude Code beyond a project that takes the core. Optional: such a project carries both itself, and each hook here steps aside where the project's .claude/settings.json already runs its script at the same event and matcher. They run nothing the repository holds or names, so the quick check's stop hook is not among them.",
+  "description": "The core's hooks, and a skill for each of its modules read on need, for Claude Code beyond a project that takes the core. Optional: such a project carries both itself, and each hook here steps aside where the project's .claude/settings.json, on main and in the working tree, already runs its script at the same event and matcher. They run nothing the repository holds or names, so the quick check's stop hook is not among them.",
   "author": { "name": "HaakTuah", "url": "https://github.com/HaakTuah" },
   "homepage": "https://github.com/HaakTuah/agent-core",
   "repository": "https://github.com/HaakTuah/agent-core",
