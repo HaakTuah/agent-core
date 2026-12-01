@@ -78,7 +78,7 @@ They read and change no rule.
 | #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018 | builder on Opus at high; two security reviews (floor rule 3); one PR each | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
 | #1883, #1885 | builder on Opus at high; two security reviews (floor rule 3); one PR each; #1885 a PR a runner, vitest first | |
-| #1965 to #1967, #1970, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2019, #2020 | builder; one PR each; bugs on Sonnet (#767) | |
+| #1966, #1967, #1970, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2019, #2020, #2034 | builder; one PR each; bugs on Sonnet (#767) | |
 | #1900 | builder; on Sonnet (#767); two security reviews (floor rule 3) | |
 | #1880 | builder on Opus at high; two security reviews (floor rule 3); one PR an item | |
 
