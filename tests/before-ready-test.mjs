@@ -139,6 +139,15 @@ write(odd, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
 git(odd, "add", "-A"); git(odd, "commit", "-q", "-m", "base");
 r = run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
 ok(r.status === 1 && /holds \$\{\{ github\.event\.pull_request\.title \}\}, which this script does not know the value of/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know fails, saying to add it", r.out);
+// (the same, where the merge holds its own copy of the script, which is not the one run: the branch is behind its base, #1890)
+const behindBase = repo("behind");
+write(behindBase, ".github/workflows/own-description.yml", "jobs:\n  own-description:\n    steps:\n      - name: odd\n        run: echo \"${{ github.event.pull_request.title }}\"\n");
+write(behindBase, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+write(behindBase, "scripts/before-ready.mjs", "// the base's, newer than the one run\n");
+git(behindBase, "add", "-A"); git(behindBase, "commit", "-q", "-m", "base");
+r = run(behindBase, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
+ok(r.status === 1 && /does not know the value of/u.test(r.out) && /bring the branch up to date with the base, and run this again, before adding it/u.test(r.out) && mended(r.out), "a step that asks a value the script does not know, where the merge's own copy of the script differs from the one run, says the branch may be behind its base", r.out);
+ok(!/bring the branch up to date with the base, and run this again, before adding it/u.test(run(odd, description("## What the owner can try\nNone.\n"), "--base", "HEAD").out), "  and one where the merge holds no other copy does not");
 ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
   "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
 

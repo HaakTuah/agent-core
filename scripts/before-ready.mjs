@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { MEND } from "./mend.mjs";
@@ -111,6 +112,16 @@ function commits(baseName) {
   try { return { top, name, base: git(top, "rev-parse", "--verify", "-q", `${name}^{commit}`).trim(), head: git(top, "rev-parse", "HEAD").trim() }; } catch { fail(`${name} is no commit here.`, "fetch the branch the pull request merges into (git fetch origin main), or give its commit with --base."); }
 }
 
+// Where a step asks what this script does not know, the script run here may be older than the merge's workflows: the
+// merge's own copy of it, which the host's run would use, differs from this one when the base moved past the branch
+// (#1890). Said after the failure, so that the builder brings the branch up to date before adding what the base knows.
+function behind(tree) {
+  try {
+    if (fs.readFileSync(path.join(tree, "scripts", "before-ready.mjs"), "utf8") === fs.readFileSync(fileURLToPath(import.meta.url), "utf8")) return "";
+  } catch { return ""; }
+  return " The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already: bring the branch up to date with the base, and run this again, before adding it.";
+}
+
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
 function checks({ tree, scratch, project, body, env }) {
   const failed = [];
@@ -125,7 +136,7 @@ function checks({ tree, scratch, project, body, env }) {
     return failed;
   }
   let steps;
-  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}`); return ["the steps"]; }
+  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}${behind(tree)}`); return ["the steps"]; }
   if (!answers(env)) console.log("note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again");
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
