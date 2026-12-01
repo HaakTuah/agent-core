@@ -1,18 +1,19 @@
-// Guards the replays of the core's own history (#1121; scripts/replay.mjs and scripts/replay-read.mjs): the pick's
-// filters, kinds and seeded choice; a setup that refuses a folder inside a repository and leaves its copy no remote and
-// nothing after its base; the
+// Guards the replays of the core's own history (#1121; scripts/replay.mjs, replay-read.mjs and replay-record.mjs): the
+// pick's filters, kinds and seeded choice; a record of any other shape not read, reaching neither git nor a folder; a
+// setup that refuses a folder inside a repository and leaves its copy no remote and nothing after its base; the
 // reading's overlap and lines, the work done twice where a check fails on a middle commit and passes on the last, the
-// reviews read and one not read said so, the grouping by setup, tool and model, the pairs' verdicts, and the blind
-// packet that holds the diffs alone, its letters mapped only in the key. On scratch repositories made here; the calls
-// to gh are the program's own and are not made here. Test data is made up.
+// reviews read and one not read said so, the merged pull request's reviews and checks through a stand-in host, the
+// grouping by setup, tool and model, the pairs' verdicts, and the blind packet that holds the diffs alone, its letters
+// mapped only in the key. On scratch repositories made here; gh is never called. Test data is made up.
 //
 //   node tests/replay-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, quickCheckOf, recordOf } from "../scripts/replay.mjs";
-import { LETTERS, checkRun, groupLines, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { briefText, chosen, cloneReplay, insideRepository, issueOf, kindOfPull, leftOut, pickLines, quickCheckOf } from "../scripts/replay.mjs";
+import { LETTERS, checkRun, groupLines, hostReader, lettersFor, numstatOf, overlapOf, pairLines, print, readFolder, reviewsOf, verdictsOf, writeBlind } from "../scripts/replay-read.mjs";
+import { recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -47,6 +48,20 @@ ok(listed.startsWith("Merged pull requests of o/r from 2026-01-01: 50; with an i
 ok(quickCheckOf("the *quick check*: `node a.mjs && node b.mjs`; the rest") === "node a.mjs && node b.mjs" && quickCheckOf("no such line") === null,
   "the quick check is read from AGENTS.md's slot");
 
+// --- the record, read from a folder the rebuilding session can write in ---
+const good = { pr: 7, issue: 3, kind: "script", base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high", checks: "node -e 0", made: "x" };
+ok(same(recordFrom(good), { pr: 7, base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high", checks: "node -e 0" })
+  && recordFrom({ ...good, effort: undefined }).effort === null && recordFrom({ ...good, effort: null }).effort === null,
+  "a record of the right shape gives the fields the reader reads, and nothing else");
+const refused = {
+  "a number held as text": { pr: "7" }, "a number with a path": { pr: "../7" }, "a path": { pr: "../../outside" }, "no number": { pr: 0 }, "a number below none": { pr: -7 }, "a fraction": { pr: 7.5 }, "a number past nine digits": { pr: 1e10 },
+  "a base read as an option": { base: "--output=written" }, "a short base": { base: "abc1234" }, "a base in capitals": { base: "A".repeat(40) }, "a merge named by a ref": { merged: "HEAD" }, "a merge read as an option": { merged: `-${"b".repeat(39)}` },
+  "a setup past D": { setup: "E" }, "a setup of two letters": { setup: "AB" }, "a tool that is no word": { tool: "-x" }, "a model with a space": { model: "o pus" }, "an effort read as an option": { effort: "--x" },
+  "a command over two lines": { checks: "node -e 0\nrm -rf x" }, "no command": { checks: "" }, "a command that is no text": { checks: ["node"] },
+};
+const through = Object.entries(refused).filter(([, change]) => recordFrom({ ...good, ...change }) !== null).map(([name]) => name);
+ok(!through.length && [null, [], "text", 7].every(r => recordFrom(r) === null), "a record with any field the reader reads of another shape is not read", through.join(", "));
+
 // --- a scratch core and the setup ---
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
 const tmp = scratchDir("replay-");
@@ -79,6 +94,11 @@ write(dest, "brief.md", brief);
 write(dest, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, kind: "script", base, merged, setup: "A", tool: "claude", model: "opus", effort: "high", checks: "node -e \"process.exit(require('fs').existsSync('ok') ? 0 : 1)\"", made: "2026-01-02T00:00:00Z" })));
 ok(git(dest, "status", "--porcelain") === "" && brief.includes("## Issue #3: The issue") && brief.includes("as it reads today") && brief.includes("Push nothing") && brief.includes("### owner, 2026-01-01T00:00:00Z") && brief.includes("1 notes by other accounts left out"),
   "brief.md and replay.json stay out of the copy's commits; the brief names the issue, says its text is today's, pushes nothing and gives the owner's notes");
+// beside it, two records of another shape: a number that names a folder out of the blind packets', a base read as an option
+write(folder, "outside/kept.txt", "kept\n");
+const optionFile = path.join(source, "written.txt");
+write(folder, "Y-8/replay.json", JSON.stringify({ ...recordOf({ pr: 8, base, merged, setup: "B", tool: "claude", model: "opus", checks: "node -e 0" }), base: `--output=${optionFile}` }));
+write(folder, "Z-9/replay.json", JSON.stringify(recordOf({ pr: "../outside", base, merged, setup: "C", tool: "claude", model: "opus", checks: "node -e 0" })));
 
 // the rebuild: a check that passes, fails on the middle commit, and passes on the last
 write(dest, "ok", "");
@@ -97,6 +117,8 @@ const read = readFolder(folder, source, null, checkRun);
 const row = read.rows.find(r => r.setup === "A"), mergedRow = read.rows.find(r => r.setup === "merged");
 ok(row && row.overlap === 1 / 4 && row.added === 3 && row.removed === 1 && mergedRow.added === 3 && mergedRow.removed === 1,
   "the rebuild is set against what was merged: the paths shared (a.txt of a.txt, b.txt, c.txt and ok), its lines, and the merged change's", JSON.stringify(read));
+ok(same(read.unread, ["Y-8 (its replay.json does not read)", "Z-9 (its replay.json does not read)"]) && !fs.existsSync(optionFile) && !read.rows.some(r => r.pr !== 7),
+  "a record of another shape is named not read, and none of it reaches git or a row", JSON.stringify(read.unread));
 ok(row.twice === 1, "work done twice: of the two heads before the last, the one whose check failed and was then changed counts, the last's passing", JSON.stringify(row));
 process.env.GH_TOKEN = ["fake", "token", "for", "the", "test"].join("-");
 ok(checkRun(dest, base, "node -e \"process.exit(process.env.GH_TOKEN ? 1 : 0)\"")[0].conclusion === "success", "the rebuild's checks run with no token of the environment");
@@ -117,12 +139,30 @@ ok(same(written, [7]) && same(files, ["V.diff", "W.diff"]) && same(Object.values
 ok(!/SECRET-MESSAGE|Read for it|Push nothing|replay\.json|"setup"|claude|opus/u.test(texts) && texts.includes("+++ b/c.txt") && texts.includes("+++ b/b.txt") && !/^\+\+\+ b\/(?:brief\.md|replay\.json|reviews\/)/mu.test(texts),
   "it holds the diffs alone: no commit message, brief, record, review, tool or model", texts.slice(0, 400));
 ok(!fs.existsSync(path.join(packet, "7.json")) && !texts.includes(JSON.stringify(key)), "the key stands apart from the packet");
+ok(fs.existsSync(path.join(folder, "outside", "kept.txt")) && same(fs.readdirSync(path.join(folder, "blind")), ["7"]), "a record whose number names a folder outside the packets' writes and removes nothing");
 ok(same(lettersFor("s", 7, ["merged", "A", "B"]), lettersFor("s", 7, ["B", "A", "merged"])) && Array.from({ length: 20 }, (_, i) => lettersFor(`seed${i}`, 7, ["merged", "A", "B"]).V).some(v => v !== lettersFor("seed0", 7, ["merged", "A", "B"]).V),
   "the letters are shuffled from the seed: the same seed gives the same, another may not");
 write(packet, "verdict.md", `Score ${Object.keys(key).find(l => key[l] === "A")}: 4 of 10.\nScore ${Object.keys(key).find(l => key[l] === "merged")}: 8 of 10.\n`);
 const scored = readFolder(folder, source, null, () => [{ conclusion: "success" }]).rows;
 ok(scored.find(r => r.setup === "A").blind === 4 && scored.find(r => r.setup === "merged").blind === 8 && same(verdictsOf("Score V: 3 of 10.\nScore V: 9 of 10.\n**Score W:** 10 of 10.\nScore X: 11 of 10."), { V: 3, W: 10 }),
   "the blind scores are read through the key, each letter once, a score past 10 not read");
+
+// --- the merged pull request's reviews and checks, through a stand-in host ---
+const note = (login, body) => ({ at: "2026-01-03T00:00:00Z", user: { login, type: "User" }, body });
+const answers = {
+  "repos/owner/core/issues/7/comments?": [note("owner", "Code review: abc1234\nStance: regular.\n\nBlocking findings: 2.\nOther findings: 1.\nScore: 7 of 10.\n"),
+    note("someone", "Code review: abc1234\n\nBlocking findings: 9.\nOther findings: 9.\nScore: 1 of 10.\n")],
+  "repos/owner/core/pulls/7/comments?": [],
+  "repos/owner/core/pulls/7/commits?": [{ sha: "c1", parents: [{ sha: "c0" }] }, { sha: "c2", parents: [{ sha: "c1" }] }],
+};
+const pagesOf = p => { if (!(p in answers)) throw new Error(`no answer for ${p}`); return answers[p]; };
+const host = hostReader("owner/core", pagesOf, sha => [{ conclusion: sha === "c1" ? "failure" : "success" }]);
+const mergedOn = h => readFolder(folder, source, h, () => [{ conclusion: "success" }]).rows.find(r => r.setup === "merged");
+const hosted = mergedOn(host);
+ok(hosted.blocking === 2 && hosted.other === 1 && hosted.score === 7 && hosted.twice === 1,
+  "the merged pull request's row reads its reviews on the host, the owner's account's alone, and the work its checks found twice", JSON.stringify(hosted));
+const silent = mergedOn({ ...host, comments: () => { throw new Error("no answer"); } });
+ok(silent.blocking === null && silent.other === null && silent.score === null && silent.twice === 1, "a host that does not answer on the reviews leaves them not read, never none", JSON.stringify(silent));
 
 // --- the grouping and the pairs ---
 const rows = [

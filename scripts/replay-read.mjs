@@ -14,9 +14,8 @@
 //                    <folder>/blind-key/<pr>.json.
 // It prints, for each group of setup, tool and model, then each tool and each model, the mean of each measure over the
 // replays it was read for, with their count, and for each pair of setups builder-trial.mjs's verdict on overlap, work
-// done twice, blocking findings and blind score. It writes nothing but what --blind writes: <folder>/blind/<pr>/, a
-// diff a letter, the merged change's and each setup's (`git diff` alone), the letters shuffled from --seed, and the key
-// apart in <folder>/blind-key/<pr>.json. Git, gh (for the merged pull request's reviews alone) and Node's own modules.
+// done twice, blocking findings and blind score. It writes nothing but the blind packets (writeBlind). Git, gh (for the
+// merged pull request's reviews alone) and Node's own modules.
 //
 //   node scripts/replay.mjs --read <folder> [--blind [--seed S]]
 import { spawnSync } from "node:child_process";
@@ -29,6 +28,7 @@ import { blockingOf as pullBlocking, findingsOf, verdict } from "./builder-trial
 import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { parseBounded } from "./guards.mjs";
+import { recordFrom } from "./replay-record.mjs";
 import { readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -205,11 +205,11 @@ export function readReplay(dir, record, source, runsOf = checkRun) {
 }
 
 /** The replay folders in `folder`: [{ dir, name, record }], each a folder holding a replay.json (record null where it
- *  does not read). */
+ *  does not read or a field has another shape: replay-record.mjs). */
 export function replaysIn(folder) {
   return fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(folder, e.name, "replay.json")))
     .map(e => { const dir = path.join(folder, e.name);
-      try { return { dir, name: e.name, record: parseBounded(readOwn(path.join(dir, "replay.json"), { root: dir })) }; } catch { return { dir, name: e.name, record: null }; } })
+      try { return { dir, name: e.name, record: recordFrom(parseBounded(readOwn(path.join(dir, "replay.json"), { root: dir }))) }; } catch { return { dir, name: e.name, record: null }; } })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -241,7 +241,7 @@ export function mergedRow(pr, lines, host) {
 export function readFolder(folder, source, host, runsOf = checkRun) {
   const rows = [], unread = [], mergedOf = new Map();
   for (const { dir, name, record } of replaysIn(folder)) {
-    if (!record?.pr || !record.base || !record.merged) { unread.push(`${name} (its replay.json does not read)`); continue; }
+    if (!record) { unread.push(`${name} (its replay.json does not read)`); continue; }
     try {
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf);
       rows.push(row);
@@ -254,10 +254,10 @@ export function readFolder(folder, source, host, runsOf = checkRun) {
 
 /** The blind packets: for each pull request replayed in `folder`, <folder>/blind/<pr>/<letter>.diff for the merged
  *  change (read in `source`, the core's clone) and each setup's rebuild, `git diff` alone, and the key in
- *  <folder>/blind-key/<pr>.json. The numbers written. */
+ *  <folder>/blind-key/<pr>.json, the letters shuffled from `seed`. The numbers written. */
 export function writeBlind(folder, seed, source) {
   const byPr = new Map();
-  for (const r of replaysIn(folder).filter(r => r.record?.pr)) byPr.set(r.record.pr, [...(byPr.get(r.record.pr) ?? []), r]);
+  for (const r of replaysIn(folder).filter(r => r.record)) byPr.set(r.record.pr, [...(byPr.get(r.record.pr) ?? []), r]);
   const written = [];
   for (const [pr, replays] of byPr) {
     const { record } = replays[0];
