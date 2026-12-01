@@ -1,7 +1,7 @@
 // Tests outcomes.mjs and outcomes-read.mjs, the outcomes the monthly state report leads with (#302): how a correction
 // is read (its label, its kind, the pull request it names, the owner's account alone), each measure over a span, the
 // months added where a count is small, the report's form under the five outcomes, what is read through a gh that
-// answers from fixtures, the line a project's report gives the core's, and the command's failure with its mend; the blind
+// answers from fixtures, the line a project's report gives the core's, why the code's size was not read where the shape check is taken and its reading fails (#1966), and the command's failure with its mend; the blind
 // sample's are blind-sample-test.mjs's. Its tests workflow runs it on every pull request here. Node's own modules.
 //
 //   node tests/outcomes-test.mjs

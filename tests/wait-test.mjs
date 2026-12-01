@@ -2,7 +2,7 @@
 // first one's start to the last one's end, a check skipped or not ended counting nothing; the median; the last merged
 // pull requests read through a stand-in for gh, a head that is no commit's whole name left out; the line the state
 // report gives, against the mark or with none; the minutes GitHub bills a push, each job and attempt of its runners
-// rounded up, a ceiling where a workflow names a self-hosted runner, their median beside the wait, and both carried into a project's row of the core's report (#460, point 6); and a run told no repository, or one named by dots, refused with its
+// rounded up, a ceiling where a workflow names a self-hosted runner, their median beside the wait, and both carried into a project's row of the core's report (#460, point 6); the mark read from the config alone, so a config whose whole shape reading fails still gives it (#1966); and a run told no repository, or one named by dots, refused with its
 // mend (mend.mjs). Run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/wait-test.mjs
