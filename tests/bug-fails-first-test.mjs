@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { MOST } from "../scripts/pr-bugs.mjs";
-import { bugsOf, readsNone, runnable, takeAway, verdict } from "../scripts/bug-fails-first.mjs";
+import { bugsOf, readsNone, runnable, verdict } from "../scripts/bug-fails-first.mjs";
+import { takeAway } from "../scripts/mutate.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -128,7 +129,7 @@ ok(spawnSync(process.execPath, [script, "--bugs", "--output", "--run"], { cwd: t
   fs.mkdirSync(path.join(scratch, "base"), { recursive: true }); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, "f"), "x");
   const link = path.join(scratch, "base", "node_modules");
   fs.symlinkSync(outside, link, "junction");
-  takeAway(tmp, [link], scratch);
+  takeAway([path.join(scratch, "base")], scratch, [link], tmp);
   ok(!fs.existsSync(scratch) && fs.existsSync(path.join(outside, "f")), "the links a copy made are taken away before it, though the copy was never finished, and what they lead to is left");
 }
 

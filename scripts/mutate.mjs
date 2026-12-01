@@ -290,12 +290,13 @@ export function report(texts, jobs) {
   return { schemaVersion: "1", thresholds: { high: 80, low: 60 }, files, ...(named.length ? { testFiles: Object.fromEntries(named.map(t => [t, { tests: [{ id: t, name: t }] }])) } : {}) };
 }
 
-// The working copies taken away, as the run ends or is stopped.
-export function takeAway(copies, scratch) {
-  for (const to of linked.splice(0)) unlink(to);
-  for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir]); } catch { /* (taken away below) */ }
+// The working copies taken away, as the run ends or is stopped: the links first (`links`, as linkInstalled gathered
+// them), then each copy, worktrees of the repository at `root`, whether or not it was finished.
+export function takeAway(copies, scratch, links = linked, root = ".") {
+  for (const to of links.splice(0)) unlink(to);
+  for (const dir of copies.splice(0)) try { git(["worktree", "remove", "--force", dir], root); } catch { /* (taken away below) */ }
   fs.rmSync(scratch, { recursive: true, force: true });
-  try { git(["worktree", "prune"]); } catch { /* (nothing to prune) */ }
+  try { git(["worktree", "prune"], root); } catch { /* (nothing to prune) */ }
 }
 
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each

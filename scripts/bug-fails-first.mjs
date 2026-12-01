@@ -38,7 +38,7 @@ import { closes, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.
 import { KIND, MOST } from "./pr-bugs.mjs";
 import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
-import { linkInstalled, run } from "./mutate.mjs";
+import { linkInstalled, run, takeAway } from "./mutate.mjs";
 import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -76,7 +76,8 @@ export function runnable(files, packageJson) {
 
 // Why this check reads nothing in a project, or null where it runs something: its base's package.json (`packageJson`, its
 // text, null where none) names another runner, or `tests`, the files the *shape check*'s config names under "tests" (as
-// read-nothing.mjs and the sync's step list them), holds none node runs by itself (C#, Python, TypeScript's .ts).
+// read-nothing.mjs and the sync's step list them), holds none of NODE_RUNS, the only files it runs (a C# or Python
+// project's tests, or TypeScript's .ts, which it leaves out though newer node runs them).
 export function readsNone(packageJson, tests) {
   const { run: runs, why } = runnable(tests, packageJson);
   if (why) return why;
@@ -125,15 +126,6 @@ export function copyAt(root, base, files, scratch, links) {
   return { dir, skipped };
 }
 
-// The copy at `scratch` taken away: its `links` first, the link alone, so that nothing they lead to is removed, then
-// the worktree, whether or not copyAt finished.
-export function takeAway(root, links, scratch) {
-  for (const to of links) try { fs.unlinkSync(to); } catch { try { fs.rmdirSync(to); } catch { /* (gone) */ } }
-  if (fs.existsSync(path.join(scratch, "base"))) gitIn(root)("worktree", "remove", "--force", path.join(scratch, "base"));
-  fs.rmSync(scratch, { recursive: true, force: true });
-  gitIn(root)("worktree", "prune");
-}
-
 // The environment a test runs with: this one's, without a token.
 const tokenless = env => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/iu.test(k)));
 
@@ -171,7 +163,7 @@ async function runAll(root) {
     if (v.line) return console.log(`ok   ${v.line}`);
     console.log(`FAIL ${v.mend}`);
     return 1;
-  } finally { takeAway(root, links, scratch); }
+  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
 }
 
 function readBugs(root, output) {
