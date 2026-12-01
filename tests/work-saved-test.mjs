@@ -155,7 +155,7 @@ git(project, "push", "-q", "origin", "--delete", "claude/agents-stop");
 git(project, "remote", "set-url", "origin", path.join(tmp, "nowhere.git"));
 let unread = hook("start", project);
 ok(unread.status === 0 && /could not be read/.test(unread.stdout) && /not committed/.test(unread.stdout) && unread.stdout.indexOf("not committed") < unread.stdout.indexOf("could not be read"), "where origin cannot be asked, the start says the switch could not be read, after its report", unread.stdout);
-if (process.platform === "win32") console.log("skip an origin that hangs and one that runs a command: run on Linux, as the hook's sh and ssh are Git Bash's here");
+if (process.platform === "win32") console.log("not run: an origin that hangs and one that runs a command: run on Linux, as the hook's sh and ssh are Git Bash's here");
 else {
   // (an origin that never answers, as an ssh asking for a host's key or a passphrase: the start ends in seconds, its
   // report said, well inside Claude Code's 30 seconds for the hook)

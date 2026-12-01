@@ -30,7 +30,7 @@ if (NAMES) {
   branch("gh-newline", () => write(GH_NAME, WORKFLOW));
   r = only();
   ok(refused(r, "b?checked head 0000.yml") && !lines(r.out).includes("checked head 0000.yml"), "comment-only: a file under .github/ named with a line's end is refused, named with \"?\", printing no line of its own");
-} else console.log("skip comment-only: a file under .github/ named with a line's end: Windows holds no file name with a line's end or a control character");
+} else console.log("not run: comment-only: a file under .github/ named with a line's end: Windows holds no file name with a line's end or a control character");
 branch("gh-long", () => write(".github/workflows/a.yml", `${WORKFLOW}${"# a comment of the test\n".repeat(200000)}`));
 r = only();
 ok(r.status === 0 && r.ms < 5000, `comment-only: 4 MB of comments added to a workflow are read in ${r.ms} ms, as comments alone`);
@@ -50,7 +50,7 @@ ok(refused(only(), "added, deleted"), "comment-only: a workflow made a folder, t
 if (process.platform !== "win32") {
   branch("gh-mode", () => fs.chmodSync(path.join(p, ".github/workflows/a.yml"), 0o755));
   ok(refused(only(), "its mode or kind changed"), "comment-only: a workflow's mode changed is refused");
-} else console.log("skip comment-only: a workflow's mode changed: Windows keeps no mode for git to read");
+} else console.log("not run: comment-only: a workflow's mode changed: Windows keeps no mode for git to read");
 branch("gh-nothing", () => {});
 r = only();
 ok(r.status === 0 && r.out.includes("nothing changed in .github/") && !r.out.includes("comments and steps' names alone in"), "comment-only: an empty diff is read as no file proven");

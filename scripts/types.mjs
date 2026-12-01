@@ -1,0 +1,151 @@
+// The type check on the core's own scripts (#1110): TypeScript's compiler, a tool that only runs, with Node's types,
+// from their own lock file in .packages/types/ (installed by `install.mjs types`, never with an install script; floor
+// rules 7 and 15), run as its own program with no output on the files of the config's paths, JavaScript checked as
+// written with types. What it finds is counted by file and error code and held as the linter's findings are (lint.mjs,
+// whose counting and baseline it takes):
+// - never worse: a count above the baseline's, or a code in a file the baseline does not hold it in, fails, naming each
+//   error and the mend, save where it moved with a file; `--write` lowers the baseline (refused where the errors stand
+//   above it, so it only shrinks); and, where the workflow gives the branch a pull request merges into (TYPES_BASE), a
+//   baseline that holds more than that branch's fails;
+// - what would hide an error from the count fails: the files are given by name, with the options below, so no tsconfig,
+//   exclude or ignore file changes what is read or how strictly; a file given that the compiler did not list as read
+//   fails, and so does an error of the compiler's own setup (an option it refuses), and a comment that turns the checker
+//   off for a line or a file (ts- then ignore, expect-error or nocheck), in a file it reads, naming each;
+// - a run that read nothing (the compiler not installed, no file read) says so and why, and fails in the core, whose
+//   jobs name what they install; in a copy it says the check did not run and passes ("nothing locks a project").
+//
+//   node scripts/types.mjs .github/types.json [--write]
+//
+// The config: { "tool": the folder of the install, "baseline": the baseline's path, "paths": the folders and files it
+// reads }, each a path inside the project. Reads the project; writes the baseline where told. Node's own modules, git
+// and the compiler.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { inProject, logged, parseBounded } from "./guards.mjs";
+import { above, baselineAt, baselineOf, counted, directives, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
+import { guard } from "./mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
+import { readOwn } from "./own-read.mjs";
+import { installStep } from "./packages.mjs";
+import { guardProcess } from "./revision.mjs";
+import { started } from "./started.mjs";
+guardProcess();
+
+guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
+
+const isCore = isCoreAt(import.meta.url);
+const FIELDS = ["tool", "baseline", "paths"];
+// (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
+// file holds none itself)
+const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)/iu; // (in any case, as the compiler reads a pragma)
+// (JavaScript checked as written with types, not strict, so that the scripts are held from where they stand; Node's
+// types read from the install alone; each option one the compiler, at its pin, takes without a warning)
+const OPTIONS = ["--noEmit", "--pretty", "false", "--listFiles", "--allowJs", "--checkJs", "--strict", "false",
+  "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2024", "--skipLibCheck", "--types", "node"];
+
+const AT = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u, BARE = /^error (TS\d+): (.*)$/u;
+
+/** The compiler's output read: its errors as { file: { code: [{ line, message }] } }, each file's path from `root` with
+ *  "/" between its parts; the errors of no file (its setup's); and the files it listed as read, as whole paths. A line
+ *  indented under an error carries on its message. */
+export function found(out, root) {
+  const by = {}, bare = [], listed = new Set();
+  let last = null;
+  for (const line of out.split(/\r?\n/u)) {
+    const at = AT.exec(line), none = BARE.exec(line);
+    if (at) ((by[shown(root, at[1])] ??= {})[at[4]] ??= []).push(last = { line: Number(at[2]), message: at[5] });
+    else if (none) bare.push(last = { message: `${none[1]}: ${none[2]}` });
+    else if (/^\s/u.test(line) && last) last.message += ` ${line.trim()}`;
+    else if (line.trim()) { listed.add(path.resolve(root, line.trim())); last = null; }
+  }
+  return { by, bare, listed };
+}
+const shown = (root, file) => path.relative(root, path.resolve(root, file)).split(path.sep).join("/");
+
+function configOf(root, file) {
+  let c;
+  try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the type check. Mend: write it as .github/types.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
+  const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(c.paths) && c.paths.length > 0 && c.paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
+  if (!ok) fail(ownMend`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/types.json stands`);
+  return c;
+}
+
+/** One run of the compiler over the files `walked()` gives, from the project's root (its real path, from which the
+ *  compiler names what it read): { result } as found() reads it, or { none } with why it read nothing. */
+export function run(root, c, walked) {
+  const bin = path.resolve(root, c.tool, "node_modules", "typescript", "bin", "tsc");
+  if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
+  const { files } = walked();
+  if (!files.length) return { none: "the paths the config names hold no file the compiler reads" };
+  // (each file by name, "./" before it so that none is taken as an option)
+  const r = spawnSync(process.execPath, [bin, ...OPTIONS, "--typeRoots", path.posix.join(c.tool, "node_modules", "@types"), ...files.map(f => `./${f}`)], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.error || ![0, 1, 2].includes(r.status)) return { none: `the compiler gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
+  const result = found(String(r.stdout), root);
+  return result.listed.size ? { result } : { none: "the compiler listed no file as read" };
+}
+
+function readNothing(own, ran) {
+  if (own) fail(ownMend`the type check read nothing: ${ran.none}. Mend: run ${installStep("types")}, then this check again`);
+  return [`the type check did not run, and decides nothing: ${ran.none} (nothing locks a project)`];
+}
+
+const lines = (by, worse) => worse.flatMap(w => by[w.file][w.rule].map(e => `  ${w.file}:${e.line} ${w.rule}: ${e.message}`));
+
+// A Failed where something kept errors out of the count: an error of the compiler's setup, a file it was given and did
+// not list as read, or a comment that turns it off.
+function unhidden(real, { files, hits }, { bare, listed }) {
+  if (bare.length) fail(ownMend`the compiler refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend OPTIONS in scripts/types.mjs to what the pinned compiler takes, in a pull request of its own`);
+  const unread = files.filter(f => !listed.has(path.resolve(real, f)));
+  if (unread.length) fail(ownMend`the compiler did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text the compiler reads, in a pull request of its own`);
+  if (hits.length) fail(ownMend`${hits.length} ${hits.length === 1 ? "comment turns" : "comments turn"} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the error it hid, in a pull request of its own`);
+}
+
+function written(real, c, by, then) {
+  const now = counted(by), worse = then ? above(now, then) : [];
+  if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those errors first (run without --write), since the baseline only shrinks`, ...lines(by, worse));
+  writeInside(real, path.resolve(real, c.baseline), c.baseline, now);
+  return [`${c.baseline} written: ${total(now)} errors in ${Object.keys(now).length} files`];
+}
+const total = now => Object.values(now).reduce((s, codes) => s + Object.values(codes).reduce((a, n) => a + n, 0), 0);
+
+/** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
+ *  into, whose baseline the project's may not exceed; `at` reads it. */
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore } = {}) {
+  const real = fs.realpathSync(root);
+  let walked = { files: [], hits: [] };
+  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })));
+  if (ran.none) return readNothing(own, ran);
+  unhidden(real, walked, ran.result);
+  const { by } = ran.result, then = baselineOf(real, path.resolve(real, c.baseline));
+  if (write) return written(real, c, by, then);
+  const now = counted(by);
+  if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to codes to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/types.mjs ${config} --write`);
+  const worse = above(now, then);
+  if (worse.length) fail(ownMend`${worse.length} counts of type errors stand above the baseline: ${worse.map(w => `${w.file} ${w.rule} ${w.n} (baseline ${w.was})`).join("; ")}. Mend: mend each error the lines below name (errors that moved with a file pass where the code's total does not rise); never raise ${c.baseline}`, ...lines(by, worse));
+  const base = from ? at(real, c, from) : null, raised = base ? above(then, base) : [];
+  if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/types.mjs ${config} --write to lower it`);
+  const debt = paid(now, then);
+  return [`the compiler read ${walked.files.length} files: ${total(now)} errors, none above the baseline`,
+    ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];
+}
+
+/** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of lines. */
+export function types(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
+  const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
+  try {
+    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/types.mjs .github/types.json`);
+    return { code: 0, out: check(root, configOf(root, file), { write, from: env.TYPES_BASE ?? "", config: file, own }), err: [] };
+  } catch (e) {
+    if (!(e instanceof Failed)) throw e;
+    return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };
+  }
+}
+
+if (started(import.meta.url)) {
+  const r = types(process.argv.slice(2));
+  for (const l of r.out) console.log(logged(l));
+  for (const l of r.err) console.error(logged(l));
+  process.exit(r.code);
+}

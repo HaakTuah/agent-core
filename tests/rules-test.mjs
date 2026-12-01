@@ -136,7 +136,7 @@ const commits = {
   fs.rmSync(path.join(here, RECORD));
   let canLink = true;
   try { fs.symlinkSync(outside, path.join(here, RECORD)); } catch { canLink = false; }
-  if (!canLink) console.log("skip the links: this machine lets the test make none");
+  if (!canLink) console.log("not run: the links: this machine lets the test make none");
   else {
   let refused = "";
   try { main(["--recorded"], here); } catch (e) { refused = e.message; }

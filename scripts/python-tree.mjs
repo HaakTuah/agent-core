@@ -21,7 +21,8 @@
 // `typing.TYPE_CHECKING`) it takes types alone; neither makes a cycle.
 //
 // A token: each word ("id", a keyword among them), number ("num"), string ("str", one for each literal, an f-string's
-// code in its { } read after it, its format and conversion passed over) and sign ("punct", one for each character but
+// code in its { } read after it, its format and conversion passed over; its source's first HEAD characters its
+// `head`) and sign ("punct", one for each character but
 // :=), as the lexer gave them; comments are none, and are read apart, each with its line, for a change's marks.
 //
 // Where the lexer misread, the grammar reads as the definition says (tests/shape-readers-python-test.mjs holds each such case),
@@ -31,7 +32,7 @@
 // it could not, and the selection runs a test that reaches the file as one that reaches every file, since the part lost
 // may import (shape.mjs, "unsure"). A file it cannot read within its time, or past LARGEST, has none of the three told.
 import { inParser } from "./parser.mjs";
-import { COMMENT_READ } from "./code-shape.mjs";
+import { COMMENT_READ, HEAD } from "./code-shape.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 import { own } from "./own-mend.mjs";
 
@@ -153,9 +154,14 @@ function statementImports(node) {
 // ---- tokens ----
 
 // (the tokens sent from the parser's thread as three lists, which cost far less to copy than an object for each)
-const packed = toks => ({ t: toks.map(x => x.t[0]).join(""), v: toks.map(x => x.v), line: Int32Array.from(toks, x => x.line) });
+// (and a string's `head`, the text it opens with, as pairs of its place and its text)
+const packed = toks => ({ t: toks.map(x => x.t[0]).join(""), v: toks.map(x => x.v), line: Int32Array.from(toks, x => x.line), heads: toks.flatMap((x, k) => x.head === undefined ? [] : [[k, x.head]]) });
 const KINDS = { i: "id", n: "num", s: "str", p: "punct" };
-const unpacked = ({ t, v, line }) => v.map((value, k) => ({ t: KINDS[t[k]], v: value, line: line[k] }));
+const unpacked = ({ t, v, line, heads = [] }) => {
+  const out = v.map((value, k) => ({ t: KINDS[t[k]], v: value, line: line[k] }));
+  for (const [k, head] of heads) out[k].head = head;
+  return out;
+};
 
 // The file's tokens, in the order they stand. A string is one token, and an f-string's code in its { } follows it; the
 // leaves of the tree are the rest, a comment none of them: each comment goes to `comments` instead, its text after the
@@ -188,7 +194,7 @@ function nodeTokens(start, toks, comments) {
     if (node.type === "comment") { comments.push({ line, text: node.text.slice(1, 1 + COMMENT_READ) }); continue; }
     if (node.type === "line_continuation") continue;
     if (node.type === "string") {
-      toks.push({ t: "str", v: "", line });
+      toks.push({ t: "str", v: "", line, head: node.text.slice(0, HEAD) });
       const holes = node.namedChildren.filter(c => c.type === "interpolation");
       for (let k = holes.length - 1; k >= 0; k--) for (const c of codeOf(holes[k]).reverse()) stack.push(c);
       continue;

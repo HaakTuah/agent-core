@@ -1,0 +1,5 @@
+{
+  "tool": ".packages/types",
+  "baseline": ".github/types-baseline.json",
+  "paths": ["scripts"]
+}

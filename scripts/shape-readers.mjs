@@ -36,6 +36,7 @@ export const READERS = {
   screens: "the tests that open a screen, a window or a device",
   clocks: "the tests that reach a real clock",
   processes: "the tests that start another process",
+  skips: "the tests that may not run",
   changes: "the comments that mark a change",
 };
 // The readers that read on the parser and could not run, its packages not installed (parser.mjs, unreachedFor): the
