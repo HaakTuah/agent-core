@@ -691,9 +691,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // with no commit, is read as before; #1861)
   const given = ["bash -s commit <<< 'git \"$1\" -m x'", "echo 'git \"$1\" -m x' | bash -s commit", "bash <(echo 'git \"$1\" -m x') commit",
     "sh -es commit < x.sh", "bash -s -- commit", "bash -- x.sh commit", "zsh 2>/dev/null x.sh commit", "bash x.sh 2>&1 commit",
-    "bash x.sh >&2 commit", "bash x.sh 2>&1 >&2 commit", "bash x.sh &> log commit", "bash x.sh >| log commit", "bash &>log x.sh commit"];
+    "bash x.sh >&2 commit", "bash x.sh 2>&1 >&2 commit", "bash x.sh &> log commit", "bash x.sh >| log commit", "bash &>log x.sh commit",
+    "printf commit | xargs bash s.sh", "printf commit | xargs sh -s", "printf 's.sh commit' | xargs bash", "fd commit -x bash s.sh", "fd commit -X bash s.sh",
+    "fd commit --exec=bash s.sh", "fd commit -Hxbash s.sh", "find . -name commit -exec bash s.sh \\;", "parallel bash s.sh ::: commit"];
   const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
-  ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a"].every(c => !commits(c))
+  ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
     && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
     && ["bash x.sh 2>&1 && git commit -m x", "bash x.sh >| log && git commit -m x", "bash x.sh &> log; git commit -m x"].every(c => commitOf(c)?.named === null),
     "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));

@@ -168,14 +168,17 @@ function runsAt(words, i, name, ahead) {
   return SHELLS.has(name) ? shellAt(words, i, name) : null;
 }
 // (a shell given `-c` among its leading options, `-o` and `+o` taking the next word, or one given arguments for a
-// script it reads from its input or a file, past a `--` that ends its options)
+// script it reads from its input or a file, past a `--` that ends its options: whatever words are written, where an
+// `xargs` or `parallel`, a find's `-exec` or `-ok` or an fd's `-x` or `-X` runs it, which gives it words of its own,
+// as they may give git its command, prefixOf)
 function shellAt(words, i, name) {
   let j = i + 1, input = false;
   for (; j < words.length && /^[-+]/u.test(words[j]) && words[j] !== "--"; j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) {
     if (/^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
     input ||= /^-[A-Za-rt-z]*s[A-Za-z]*$/u.test(words[j]);
   }
-  return givenAt(words, j + (words[j] === "--" ? 1 : 0), input) ? `${name}'s script given arguments` : null;
+  const p = prefixOf(words), fed = p.feed[i] || p.exec[i] !== undefined;
+  return fed || givenAt(words, j + (words[j] === "--" ? 1 : 0), input) ? `${name}'s script given arguments` : null;
 }
 // (whether a shell, its options read up to `k`, reads a script the hook does not see, from its input (`-s`) or from a
 // file operand, and is given words after it, which may fill git's command word in that script as a `-c` script's may;
