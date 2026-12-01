@@ -136,6 +136,7 @@ function misnamed(paths) {
 // of a tool folder under it with its text (and a skill's SKILL.md), so one the base held is noted only while that stands.
 // Each step below `at` is found among its folder's own names, in whatever case they stand, as a file system that
 // ignores case finds it, every one that matches.
+/** @param {(p: string) => string[] | null} [below] */
 function through(at, want, holds, names, typeOf, below = () => null) {
   const under = f => f === want || f.startsWith(`${want}/`);
   // (an entry on the way that is neither a folder nor a file, a link out or a submodule's among them, stops the walk
@@ -163,7 +164,7 @@ function through(at, want, holds, names, typeOf, below = () => null) {
     // (of a skill, all its folder holds, which a tool may read or run as the skill's, its SKILL.md, a Codex skill's
     // agents/openai.yaml or what a plug-in's folder loads: agent-tools-skills.mjs)
     const skill = p => (typeOf(p) === "tree" ? below(p) ?? [...found(p, "SKILL.md")] : typeOf(p) === "blob" ? [] : [p]);
-    const reads = d === ".kiro/hooks/" ? (/\.json$/iu.test(n) ? [`${dir}/${n}`] : []) : !skillFolder(d) ? md(`${dir}/${n}`, 0) : skill(`${dir}/${n}`);
+    const reads = d === ".kiro/hooks/" ? (/\.json$/iu.test(n) ? [`${dir}/${n}`] : []) : !skillFolder(d) ? md(`${dir}/${n}`) : skill(`${dir}/${n}`);
     return reads.flatMap(a => text(`${d}${n}`, a));
   })));
   return [at, holds(at), ...files, ...folders, ...[...stops].sort().flatMap(a => text("on the way", a)), ...[...plain].sort().map(a => `a file on the way\0${a}`)].join("\0\0");
@@ -182,6 +183,7 @@ export const OPENAI = new RegExp(`^${SKILLS_AT}/[^/]+/agents/openai\\.ya?ml$`, "
 // Whether a path, folded, is looked at: a step of WAYS, and, in a tool folder, only what the tool reads there, a skill's
 // folder on its way, or a folder of agents or commands at any depth.
 const looked = (low, inFolder) => (inFolder ? READS.test(low) || SKILL_DIR.test(low) || MD_DIR.test(low) : WAYS.has(low));
+/** @param {(p: string) => string[] | null} [below] */
 function toolPaths(names, typeOf, below = () => null) {
   const out = [], folders = TOOL_FOLDERS.map(d => d.slice(0, -1));
   const visit = (at, depth) => {
