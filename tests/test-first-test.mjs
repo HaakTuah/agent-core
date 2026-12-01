@@ -1,0 +1,99 @@
+// Tests of the run of each test a pull request adds or changes on its base (scripts/test-first.mjs, run by
+// scripts/select.mjs; tasks/tests.md, "A test is seen to fail first"; #1109): what node's errors say it could not
+// import, what each run is said as, the environment a test runs with there, and runs on a merge commit in a scratch
+// repository, through select.mjs as a project's job of tests runs it: a new test that fails on the base is seen to fail
+// first, one that passes there is a note with its mend, one the base cannot import (a file or an export the change
+// brings) is said as such and not counted against it, and none of them fails the step; --first off runs none, and a
+// word it does not know is refused. Node's own modules and git.
+//
+//   node tests/test-first-test.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { mended } from "../scripts/mend.mjs";
+import { bare, shown, unimported } from "../scripts/test-first.mjs";
+import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
+
+// ---- what node's errors say it could not import ----
+const dir = "/tmp/test-first-x/base";
+ok(unimported(`Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${dir}/src/new.mjs' imported from ${dir}/test/a.test.mjs`, dir) === "src/new.mjs, which is not there", "a module ESM cannot find is named, the copy's folder cut from its path");
+ok(unimported("SyntaxError: The requested module '../src/sum.mjs' does not provide an export named 'product'") === "product, which ../src/sum.mjs does not export there", "an export a module does not provide is named with its module");
+ok(unimported("Error: Cannot find module 'left-pad'\nRequire stack:\n  code: 'MODULE_NOT_FOUND'") === "left-pad, which is not there", "a package CommonJS cannot find is named");
+ok(unimported("AssertionError: 1 !== 2") === null && unimported("") === null, "a failure that names nothing it could not import is none");
+
+// ---- what each run is said as ----
+const passes = shown({ file: "test/a.test.mjs", result: "passed", took: 0.2 }, "0123456789ab");
+ok(passes.kind === "passes" && passes.line.startsWith("note ") && mended(passes.line.replace(/^note /u, "FAIL "), { from: projectOf() }) && /proves nothing of the change/u.test(passes.line), "a test that passes on the base is a note that it proves nothing of the change, with its mend", passes.line);
+const fails = shown({ file: "test/a.test.mjs", result: "failed", took: 0.2, err: "AssertionError" }, "0123456789ab");
+ok(fails.kind === "fails" && /fails on the base 0123456789ab/u.test(fails.line), "a test that fails on the base is seen to fail first", fails.line);
+const cannot = shown({ file: "test/a.test.mjs", result: "failed", took: 0.2, err: `Cannot find module '${dir}/src/new.mjs'` }, "0123456789ab", dir);
+ok(cannot.kind === "unimported" && /cannot be imported on the base .*src\/new\.mjs.*not counted against it/u.test(cannot.line), "a test the base cannot import is said as such, and not counted against it", cannot.line);
+ok(shown({ file: "t.mjs", result: "timeout", took: 300 }, "x").kind === "stopped", "a test stopped at its limit is told nothing of");
+
+// ---- the environment a test runs with on the base ----
+const env = bare({ PATH: "/bin", GH_TOKEN: "t", GITHUB_TOKEN: "t", NPM_TOKEN: "t", MY_SECRET: "s", GITHUB_ENV: "/f", GITHUB_OUTPUT: "/f", GITHUB_STEP_SUMMARY: "/f", GITHUB_PATH: "/f", ACTIONS_RUNTIME_TOKEN: "t", CORE_PRINTER_MARK: "0".repeat(32), GITHUB_SHA: "abc" });
+ok(Object.keys(env).sort().join() === "GITHUB_SHA,PATH", "it holds no token, secret, printer's mark or file a step's commands write, and keeps the rest", Object.keys(env).join());
+
+// ---- runs on a merge commit, through select.mjs, in a scratch repository ----
+const select = fileURLToPath(new URL("../scripts/select.mjs", import.meta.url));
+const tmp = scratchDir("test-first-test-");
+const genv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+delete genv.GITHUB_STEP_SUMMARY; delete genv.GITHUB_ENV;
+const git = (...a) => execFileSync("git", a, { cwd: tmp, env: genv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), t); };
+const runIt = (args = [], extra = {}) => { const r = spawnSync(process.execPath, [select, ...args], { cwd: tmp, env: { ...genv, SELECT_BASE: "HEAD^1", ...extra }, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+// (a pull request's branch merged into the base, as GitHub checks one out: HEAD^1 the base, HEAD^2 its head)
+const merged = (branch, change) => {
+  git("checkout", "-q", "main"); git("checkout", "-q", "-b", branch); change(); git("add", "-A"); git("commit", "-q", "-m", branch);
+  git("checkout", "-q", "main"); git("checkout", "-q", "--detach"); git("merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch);
+};
+const test = (from, body) => `import { sum } from "${from}";\nif (${body}) process.exit(1);\n`;
+git("init", "-q", "-b", "main");
+put("core-manifest.md", "# Core manifest\n\n| *shape check* | `checks/shape.json` |\n");
+put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: ["test/"] }));
+put("src/sum.mjs", "export const sum = xs => xs.slice(1).reduce((a, b) => a + b, 0);\n"); // (the first is dropped)
+put("test/old.test.mjs", test("../src/sum.mjs", "sum([]) !== 0"));
+git("add", "-A"); git("commit", "-q", "-m", "base");
+
+merged("three-kinds", () => {
+  put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\nexport const twice = x => 2 * x;\n");
+  put("src/new.mjs", "export const one = 1;\n");
+  put("test/first.test.mjs", test("../src/sum.mjs", "sum([1, 2]) !== 3")); // (fails on the base)
+  put("test/after.test.mjs", test("../src/sum.mjs", "sum([]) !== 0")); // (passes there)
+  put("test/file.test.mjs", "import { one } from \"../src/new.mjs\";\nif (one !== 1) process.exit(1);\n"); // (a new file)
+  put("test/export.test.mjs", "import { twice } from \"../src/sum.mjs\";\nif (twice(2) !== 4) process.exit(1);\n"); // (a new export)
+  // (one that would set a variable for the steps after it, and fails)
+  put("test/env.test.mjs", "import fs from \"node:fs\";\nif (process.env.GITHUB_ENV) fs.appendFileSync(process.env.GITHUB_ENV, \"RUN=none\\n\");\nprocess.exit(1);\n");
+});
+const envFile = path.join(tmp, "github-env");
+fs.writeFileSync(envFile, "");
+let r = runIt(["--env", "RUN"], { GITHUB_ENV: envFile });
+const written = fs.readFileSync(envFile, "utf8");
+ok(r.status === 0, "what the base's runs show never fails the step", r.out);
+ok(/test\/first\.test\.mjs fails on the base/u.test(r.out), "a new test that fails on the base is seen to fail first", r.out);
+ok(/note test\/after\.test\.mjs, a test file this pull request adds or changes, passes on its base/u.test(r.out) && mended((r.out.split("\n").find(l => l.startsWith("note ")) ?? "").replace(/^note /u, "FAIL "), { from: projectOf() }), "one that passes on the base is a note that it proves nothing of the change, with its mend", r.out);
+ok(/test\/file\.test\.mjs cannot be imported on the base [0-9a-f]+ \(src\/new\.mjs, which is not there\)/u.test(r.out), "one that imports a file the change brings is said as one the base cannot import", r.out);
+ok(/test\/export\.test\.mjs cannot be imported on the base [0-9a-f]+ \(twice, which /u.test(r.out), "one that imports an export the change brings is said so too", r.out);
+ok(/run on its base [0-9a-f]{12}: 2 fail there, 1 pass there \(proving nothing of the change\), 2 cannot be imported there, 0 told nothing of\./u.test(r.out), "the runs are counted, those the base cannot import apart from the rest", r.out);
+ok(written.split("\n").filter(Boolean).length === 1 && /^RUN=/u.test(written) && !written.includes("RUN=none"), "a test on the base writes nothing the steps after it read, and the selection's line stands alone", written);
+ok(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length === 1, "its working copy of the base is taken away");
+
+r = runIt(["--first", "off"]);
+ok(r.status === 0 && !/ on (?:the|its) base /u.test(r.out), "--first off runs no test on the base", r.out);
+r = runIt(["--first", "maybe"]);
+ok(r.status === 1 && /neither on nor off/u.test(r.out), "a word --first does not know is refused", r.out);
+
+merged("no-test", () => put("src/sum.mjs", "export const sum = xs => xs.reduce((a, b) => a + b, 0);\n"));
+r = runIt();
+ok(r.status === 0 && /adds or changes no test file, so none is run on its base/u.test(r.out), "a change with no test runs none on the base", r.out);
+
+merged("ruby", () => put("test/sum_test.rb", "exit 0\n"));
+r = runIt();
+ok(r.status === 0 && /not run on the base: test\/sum_test\.rb, which node does not run by itself/u.test(r.out), "a test file node does not run by itself is named and not run", r.out);
+
+console.log(`\n${count - failed} of ${count} passed`);
+if (failed) process.exit(1);
