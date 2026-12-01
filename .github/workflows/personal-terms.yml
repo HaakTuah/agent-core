@@ -17,9 +17,9 @@
 # it fails, since the diff names it. It reads no file whose content is binary (a NUL byte, as git tells it:
 # `git grep -I`, a diff's "Binary files differ"), pictures included, whatever a .gitattributes says, which the check
 # never reads. It prints only where a term was found, never the term nor a line's number: a file whose term stands in
-# what the pull request wrote (a file it adds whole, or a line it adds, a file it moves adding none of its own) by its name alone, or the outermost folder it
+# a line the pull request wrote (in a file it adds whole, or among the lines it adds to one it changes or moves) by its name alone, or the outermost folder it
 # adds where it adds the file under one; a file whose name holds a term never by its name; any other file, one whose
-# term only main held, and on a push every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
+# term only main held, one it only moves among them, and on a push every file, by no place at all, only that one exists; or the commit. Of all it reads, it leaves unread only LICENSE and NOTICE while they keep the shape
 # described below, at the root and in the copy of the core (core/, or where the manifest names it), which floor rule 11 lets hold a copyright holder's name (#257), and the
 # random id of a link to a Claude Code session (https://claude.ai/code/session_01 and 22 characters of base58, a whole link, a blank, the line's end or a
 # mark of punctuation after it), which a
