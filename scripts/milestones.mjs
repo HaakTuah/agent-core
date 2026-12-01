@@ -16,7 +16,7 @@
 // file is read by steps of its own, with no pattern that backtracks: anyone who opens a pull request writes the file.
 // pr-description.mjs, beside this file, asks it; its own test, milestones-test.mjs. Node's own modules only.
 import { ITEM, MOST, closes, shown } from "./done-when.mjs";
-import { own, ownParts } from "./own-mend.mjs";
+import { own } from "./own-mend.mjs";
 
 export const WORD = "Milestone", TRY = "What the owner can try";
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
@@ -57,18 +57,14 @@ export function milestonesOf(text) {
   return out.map(({ words, item, lines: under }) => ({ words, item, lines: under }));
 }
 
-// A form fault's text with `where` after its mend, the mend kept as a field of its own (own-mend.mjs, ownParts): the
-// words shown are the fault's, then " " and `where`.
-export function faultText(f, where) {
-  const { what, mend } = ownParts(f.what);
-  return mend === null ? `${f.what} ${where}` : own`${what}. Mend: ${mend} ${where}`;
-}
-
 // The faults of a file's milestones' form, each { key, what }: a heading that names no item, or has no line under it.
-export function formFaults(text) {
+// `what` ends with the check's own mend and, where `where` (the rule's place) is given, a space and it: a value put in
+// after the mend, so the mend's field (own-mend.mjs) holds the check's words and quotes `where` as data.
+export function formFaults(text, where = "") {
+  const tail = where ? ` ${where}` : "";
   return milestonesOf(text).flatMap(m => [
-    ...(m.item ? [] : [{ key: `none ${m.words}`, what: own`the milestone's heading "${shown(m.words)}" names no issue. Mend: name in it the milestone's issue ("#<n>"), filing one that says the state the owner can use and try there and what is judged there` }]),
-    ...(m.item && !m.lines.length ? [{ key: `empty ${m.item}`, what: own`the milestone ${m.item} has no line under its heading. Mend: where this pull request takes out its last line, it reaches the milestone: take the heading out too, close its issue here ("Fixes ${m.item}") and name it under "${TRY}"; where lines still lead to it, put them under it` }] : []),
+    ...(m.item ? [] : [{ key: `none ${m.words}`, what: own`the milestone's heading "${shown(m.words)}" names no issue. Mend: name in it the milestone's issue ("#<n>"), filing one that says the state the owner can use and try there and what is judged there${tail}` }]),
+    ...(m.item && !m.lines.length ? [{ key: `empty ${m.item}`, what: own`the milestone ${m.item} has no line under its heading. Mend: where this pull request takes out its last line, it reaches the milestone: take the heading out too, close its issue here ("Fixes ${m.item}") and name it under "${TRY}"; where lines still lead to it, put them under it${tail}` }] : []),
   ]);
 }
 
@@ -103,7 +99,7 @@ export function milestoneMends({ body, queue, read, at = "", already = new Set()
   const mends = [], notes = [], where = `(${at}tasks/planning.md)`;
   const before = milestonesOf(queue?.before), after = milestonesOf(queue?.after);
   const stood = new Set(formFaults(queue?.before).map(f => f.key));
-  for (const f of formFaults(queue?.after)) if (!stood.has(f.key)) mends.push(faultText(f, where));
+  for (const f of formFaults(queue?.after, where)) if (!stood.has(f.key)) mends.push(f.what);
   const had = new Set(before.map(m => m.item).filter(Boolean)), has = new Set(after.map(m => m.item).filter(Boolean));
   const closed = new Set(closes(body).filter(i => had.has(i) || has.has(i)));
   const added = [...has].filter(i => !had.has(i)), gone = [...had].filter(i => !has.has(i) && !closed.has(i));

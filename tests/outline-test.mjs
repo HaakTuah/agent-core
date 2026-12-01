@@ -61,7 +61,7 @@ ok(ownEmpty.mends.length === 0, "a fault of the project's own milestone is not t
 const empty = run(page, "## The queue\n### Milestone #10: one round\n## Beside\n- #30\n");
 ok(empty.mends.some(m => /#10 has no line under its heading/.test(m)), "a milestone with no line under it fails, as milestones.mjs reads it", empty.mends);
 const emptyField = ownMendOf(empty.mends.find(m => /#10 has no line under its heading/.test(m)));
-ok(emptyField?.startsWith('"where this pull request takes out') && emptyField.endsWith('planning.md, \\"From an outline to a queue, one procedure\\")"'),
+ok(emptyField?.startsWith("where this pull request takes out") && emptyField.endsWith('planning.md, \\"From an outline to a queue, one procedure\\")"'),
   "a milestone's mend that outline.mjs passes on keeps its field, the rule's place after it as quoted data", emptyField);
 
 // the tasks

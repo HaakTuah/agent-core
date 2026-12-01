@@ -30,6 +30,13 @@ ok(formFaults(file).length === 0, "two milestones, each naming its issue, each w
 const bad = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n");
 ok(bad.length === 2 && /names no issue/.test(bad[0].what) && /#20 has no line/.test(bad[1].what), "a heading naming no issue and one with no line under it are faults", bad);
 ok(bad.every(f => mended(`FAIL ${f.what}`)), "each fault says its mend");
+const where = "(core/tasks/planning.md)", placed = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n", where);
+ok(placed.length === 2 && placed.every((f, i) => f.key === bad[i].key && f.what === `${bad[i].what} ${where}`) && bad.every(f => !f.what.endsWith(" ")),
+  "a fault given where ends with a space and it after the words it has with none, a heading that names no issue and one with no line alike", placed.map(f => f.what.slice(-50)));
+ok(placed.every(f => ownMendOf(f.what)?.endsWith(JSON.stringify(` ${where}`))) && ownMendOf(placed[0].what)?.startsWith("name in it the milestone's issue") && ownMendOf(placed[1].what)?.startsWith("where this pull request takes out"),
+  "each keeps its field: the check's own words, then where quoted as data, whatever the heading holds", placed.map(f => ownMendOf(f.what)));
+const nameless = formFaults("## Milestone \u0000a ::set-env ##[group]x\n- #1\n", where)[0];
+ok(!ownMendOf(nameless.what).includes("set-env") && ownMendOf(nameless.what)?.endsWith(JSON.stringify(` ${where}`)), "the heading an outsider wrote is never in the field", ownMendOf(nameless.what));
 const hostile = formFaults("## Milestone \u0000a\u2028::set-env ##[group]x\n- #1\n").map(f => f.what).join("\n");
 ok(!/[\u0000\u2028]/u.test(hostile) && !hostile.includes("##[") && hostile.split("\n").every(l => !l.startsWith("::")), "a heading an outsider wrote is shown with no control character and no command to the runner", hostile);
 
@@ -46,8 +53,11 @@ const empty = run(file, last);
 ok(empty.mends.length === 1 && /#20 has no line under its heading/.test(empty.mends[0]) && /Fixes #20/.test(empty.mends[0]) && /core\/tasks\/planning\.md/.test(empty.mends[0]),
   "taking out a milestone's last line and leaving its heading fails, saying that it reaches it", empty.mends);
 const emptyField = ownMendOf(empty.mends[0]);
-ok(emptyField?.startsWith('"where this pull request takes out') && emptyField.endsWith('planning.md)"') && empty.mends[0].endsWith("(core/tasks/planning.md)"),
+ok(emptyField?.startsWith("where this pull request takes out") && emptyField.endsWith('planning.md)"') && empty.mends[0].endsWith("(core/tasks/planning.md)"),
   "a form fault's mend that a pull request's text passes on keeps its field, the rule's place after it as quoted data", emptyField);
+const unnamed2 = run(file, `${file}### Milestone: nameless\n- #40\n`), nameField = ownMendOf(unnamed2.mends[0]);
+ok(unnamed2.mends.length === 1 && /names no issue/.test(unnamed2.mends[0]) && unnamed2.mends[0].endsWith("(core/tasks/planning.md)") && nameField?.startsWith("name in it the milestone's issue") && nameField.endsWith('planning.md)"'),
+  "the fault of a heading that names no issue is passed on the same way, its field kept", unnamed2.mends);
 const reached = last.replace("### **Milestone** #20: the second\n", "");
 const good = run(file, reached, "Fixes #21 and fixes #20.\n## What the owner can try\nThe second milestone, #20: use it from start to finish.\n## Readings taken\nNone\n");
 ok(good.mends.length === 0 && good.asked.length === 0, "the pull request that takes out the last line and the heading, closes the issue and names it under \"What the owner can try\" passes", good.mends);

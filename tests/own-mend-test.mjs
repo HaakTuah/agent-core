@@ -178,8 +178,32 @@ export const untagged = (parse, src) => { const tree = parse("javascript", src);
   const untagged = files.flatMap(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return src.includes("Mend: ") || /\bMEND\b/u.test(src) ? scan(src).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`) : []; });
   ok(files.length > 100 && untagged.length === 0, "every mend a script of the core writes is tagged with own (a new one: import { own } from \"./own-mend.mjs\" and write own`... Mend: ...`)", untagged.join("\n"));
   // (a local named as the tag hides it: a tagged mend written below it would call whatever the local holds)
-  const hides = files.filter(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return /import \{[^}]*\bown\b(?! as)[^}]*\} from "\.\/own-mend\.mjs"/u.test(src) && /\b(?:const|let|var)\s+own\b/u.test(src); });
-  ok(hides.length === 0, "no script that imports the tag own declares a local of that name (import it under another name, as ownMend, or name the local otherwise)", hides.join("\n"));
+  // read on the parser too: every script that imports the tag unaliased, from whatever path ends own-mend.mjs and
+  // whichever the literal scan leaves out, and every binding of the name in it, a parameter or a destructured name among them
+  const finder = `data:text/javascript,${encodeURIComponent(`
+const OF = { variable_declarator: "name", function_declaration: "name", function_expression: "name", generator_function: "name", generator_function_declaration: "name",
+  class_declaration: "name", class: "name", catch_clause: "parameter", arrow_function: "parameter", assignment_pattern: "left", object_assignment_pattern: "left", for_in_statement: "left", pair_pattern: "value" };
+const LISTS = new Set(["formal_parameters", "rest_pattern", "array_pattern", "object_pattern"]);
+export const hiding = (parse, src) => { const tree = parse("javascript", src); try {
+  const root = tree.rootNode, found = [];
+  const imports = root.children.some(n => n.type === "import_statement" && /own-mend\\.mjs.$/u.test(n.childForFieldName("source")?.text ?? "")
+    && n.descendantsOfType("import_specifier").some(s => s.childForFieldName("name")?.text === "own" && !s.childForFieldName("alias")));
+  if (!imports) return found;
+  const stack = [root];
+  while (stack.length) { const n = stack.pop(); stack.push(...n.children); const p = n.parent;
+    if (!p || n.text !== "own" || !["identifier", "shorthand_property_identifier_pattern"].includes(n.type)) continue;
+    if (n.type === "shorthand_property_identifier_pattern" || LISTS.has(p.type) || (OF[p.type] && p.childForFieldName(OF[p.type])?.startIndex === n.startIndex)) found.push(n.startPosition.row + 1);
+  }
+  return found; } finally { tree.delete(); } };`)}`;
+  const hiding = src => inParser(finder, "hiding", src);
+  const kept = `import { own as ownMend } from "./own-mend.mjs";\nconst own = 1;\n`, tag = `import { own } from "../own-mend.mjs";\nconst a = own\`x. Mend: \${y}\`, b = { own: 1 }, c = x.own, d = (own\`z\`);\n`;
+  ok(hiding(kept).length === 0 && hiding(tag).length === 0, "the scan passes a local own beside an import of the tag under another name, and a use of the tag, a key and a property of that name");
+  const bindings = ["const own = 1;", "let { own } = x;", "const { a: own } = x;", "const [own] = x;", "const { a = 1, ...own } = x;", "function f(own) {}", "const g = (own) => 1;", "const h = own => 1;", "const i = (a, own = 2) => 1;", "const j = ({ own }) => 1;", "function own() {}", "try {} catch (own) {}", "for (const own of x) {}", "class own {}"];
+  const missed = bindings.filter(b => hiding(`import { own } from "./own-mend.mjs";\n${b}\n`).length !== 1);
+  ok(missed.length === 0, "the scan finds a binding of the name own of each kind: a variable, a destructured name, a parameter, an arrow's parameter, a function, a catch and a loop name, a class", missed.join("\n"));
+  const reading = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && path.basename(f) !== "own-mend.mjs" && fs.readFileSync(path.join(SCRIPTS, f), "utf8").includes("own-mend.mjs"));
+  const hides = reading.flatMap(f => hiding(fs.readFileSync(path.join(SCRIPTS, f), "utf8")).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`));
+  ok(reading.length > 30 && reading.some(f => SKIP.has(path.basename(f))) && reading.some(f => f.includes(`staged${path.sep}`)) && hides.length === 0, "no script that imports the tag own, from whatever path and the skipped ones too, binds a name own of its own (import it under another name, as ownMend, or name the binding otherwise)", hides.join("\n"));
   // (a caught message's mend passed on as a check's own is taken with ownParts, never split out of its words)
   const SPLIT = /\[\s*\w+\s*,\s*\w+\s*\]\s*=[^;\n]*\.split\(\s*["'`][^"'`]*Mend: /u;
   const resplit = files.filter(f => SPLIT.test(fs.readFileSync(path.join(SCRIPTS, f), "utf8")));
