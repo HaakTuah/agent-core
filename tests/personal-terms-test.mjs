@@ -61,11 +61,11 @@ const bash = (script, extra = {}) => spawnSync("bash", ["-c", script], { env: { 
 const signer = path.join(tmp, "signer"), stranger = path.join(tmp, "other-signer"), stubs = path.join(tmp, "stubs");
 const keyFile = path.join(tmp, "web-flow.gpg");
 fs.mkdirSync(stubs);
-// (the stand-in serves GitHub's key, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
+// (the stand-in serves GitHub's key, into the file the check names, and Betterleaks' release from the folder CORE_ARCHIVES names where it holds the
 // archive, and hands any other fetch to the machine's own curl, save where a case has it fail)
 const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const realCurl = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean).flatMap(d => ["curl", "curl.exe"].map(c => path.join(d, c))).find(isFile);
-fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; cat "$STAND_IN_KEY"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(stubs, "curl"), `#!/bin/sh\ncase "$*" in *web-flow.gpg*) [ -f "$STAND_IN_KEY" ] || exit 22; o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; cp "$STAND_IN_KEY" "$o"; exit 0 ;; esac\n[ -z "$FETCH_FAILS" ] || { o=; for a; do [ "$o" = -o ] && o=$a && break; o=$a; done; echo "curl: (23) Failed writing to the file $o" >&2; exit 22; }\n${ARCHIVE_SERVER}exec '${(realCurl ?? "curl").replace(/\\/g, "/")}' "$@"\n`, { mode: 0o755 });
 const makeKey = (home, who) => { fs.mkdirSync(home, { mode: 0o700 }); return bash(`gpg -q --batch --pinentry-mode loopback --passphrase '' --quick-gen-key '${who}' ed25519 sign never`, { GNUPGHOME: home }).status === 0; };
 const signedBy = (home, key) => ({ GNUPGHOME: home, GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "commit.gpgSign", GIT_CONFIG_VALUE_0: "true", GIT_CONFIG_KEY_1: "gpg.program", GIT_CONFIG_VALUE_1: "gpg", GIT_CONFIG_KEY_2: "user.signingKey", GIT_CONFIG_VALUE_2: key });
 process.on("exit", () => { for (const home of [signer, stranger]) bash("gpgconf --kill all", { GNUPGHOME: home }); });

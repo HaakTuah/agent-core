@@ -1,11 +1,13 @@
-// Checks that each fetch of a pinned release from github.com tries again on a passing fault of the host's, whatever the
-// answer (#1881): the curl of each such fetch, read from scripts/test-downloads.sh, scripts/workflow-tools.sh,
-// scripts/lychee.sh and the step "Fetch Betterleaks" of .github/workflows/personal-terms.yml, is run with its own options
+// Checks that each fetch of a pinned release from github.com, and of GitHub's signing key, tries again on a passing fault
+// of the host's, whatever the answer (#1881, #1884): the curl of each such fetch, read from scripts/test-downloads.sh,
+// scripts/workflow-tools.sh, scripts/lychee.sh and the steps "Fetch Betterleaks" and "Look for personal addresses in
+// commits" of .github/workflows/personal-terms.yml, is run with its own options
 // against a server on this machine's loopback that stands in for github.com. An answer 618 once and the file after is
 // fetched; the file at once is fetched; an answer 618 every time still fails, after the tries its options give, which
 // end inside 300 s, a stalled try among them. The
-// SHA-256 each fetch then checks is the scripts' own and not tested here. On Linux (tests/parts.json), with curl and
-// OpenSSL, which makes the server's certificate as the test runs; no other network is reached.
+// SHA-256 each fetch then checks is the scripts' own and not tested here. Then pip's downloads, as said below. On Linux
+// (tests/parts.json), with curl, OpenSSL, which makes the server's certificate as the test runs, and Python's pip; no
+// other network is reached.
 //
 //   node tests/pinned-fetch-test.mjs
 import { execFile, execFileSync } from "node:child_process";
