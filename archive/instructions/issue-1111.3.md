@@ -10,4 +10,5 @@ The index, and how an item is written: `archive/instructions.md`.
      release worse than the one before, with smaller, more frequent releases. Built after #1413's point 4 had made
      releases come every ten lines or seven days, and after the owner's word of 28 November 2026 on #692 had settled
      the issue's points 1 and 2; its point 4, a valve between releases 6 and 7, was used on 25 November 2026 and closed
-     (the stand-in's verdict on #1111). It stands behind "Every merge leaves `main` releasable" in `AGENTS.md`.
+     (the stand-in's verdict on #1111). It stands behind "Every merge leaves `main` releasable" in `tasks/planning.md`,
+     which the core takes by its *releasable main*.

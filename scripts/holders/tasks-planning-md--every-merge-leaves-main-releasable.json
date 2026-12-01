@@ -1,5 +1,5 @@
 {
-  "rule": "AGENTS.md: Every merge leaves `main` releasable",
+  "rule": "tasks/planning.md: Every merge leaves `main` releasable",
   "behind": ["#1111.3"],
   "number": "correction: does not work; outcome: robust"
 }

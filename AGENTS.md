@@ -49,18 +49,17 @@ those written before 12 November 2026, the staged cases' record and the trial's)
 the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {report} {lines}`, Stryker at the version
 `tests/mutation/`'s lock file pins (#581), in `tests.yml`;
 the archive is `archive/instructions.md`, the items behind each rule listed in `scripts/holders/`; the *settling references* and the *descriptions*:
-`README.md`; the *large file*: past about 50 KB; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
+`README.md`; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
 `tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *users get*:
 `releases`, its users taking the core from a release or, following `main`, from its newest commit whose checks all
 passed (#733); *one at a time*: the queue's lines
 that change the same file, and all that add to what a role reads at its start, whose caps they share; the
-*design-checked PRs*: those that add or change a rule of the floor or the modules, and each of a line built in several
-(#1111, point 3); the *review reference*: the line's
+*design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
 issue, with the owner's words quoted on it; the *tools* and the *pace*: the core's defaults (`tasks/roles.md`,
 `roles/orchestrator.md`); the *hard work*: a new or changed rule; the *size marks*: the caps of
 `scripts/size.mjs`, one for each role, and its own mark for `QUEUE.md`, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
-the suites of `.github/workflows/tests.yml`; *planning design*: none; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*: those suites, which any tool's
+the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*: those suites, which any tool's
 session here runs before it finishes, every file here being protected (`SECURITY.md`).
 
 ## The queue
@@ -170,13 +169,6 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
-- **Every merge leaves `main` releasable** (#1111, point 3). By default whoever builds a line lands it on `main` whole
-  in one pull request or in steps that each work by themselves (the new way added, then used, then the old taken out),
-  a step that cannot work alone waiting on a branch, as #692's change to what sessions read does, so any green commit
-  of `main` can be released. Nothing changes it. The trigger is a line built in more than one pull request, whose
-  design check reads each step for it ("Review guidelines"). It does not mean a large change must be split into steps,
-  nor that a project's `main` must be so. Reason: a release is cut from any commit its trial tried (#1413, points 3 and
-  4), and no project should take half a rewrite. Held by nothing yet; the design check reads it.
 - **Every PR gets Codex's code and security reviews,** save one `queue-only.mjs` or `pure-revert.mjs`
   proves (floor rule 8; `tasks/reviews.md`, point 3).
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
@@ -194,5 +186,4 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
 Every reviewer reads `roles/shared/review-guidelines.md` whole and judges the change by it, with the floor. Here, a rule that
 changes what any project must do without saying so in the PR is a departure from the PR's description, and blocks; so
 does one that reads true only for some of the kinds of project "Rules are written for any project" (`core-changes/rules.md`) names, and a raise of
-a size cap in a PR with no "Leanness check:" comment that found too little room, and a step that does not work by itself
-of a line built in several PRs.
+a size cap in a PR with no "Leanness check:" comment that found too little room.
