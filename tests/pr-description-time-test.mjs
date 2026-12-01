@@ -1,7 +1,7 @@
 // Checks that the description check says where the time of the pull request's opening, the base or the repository it is
 // given is out of the form the host gives it, never skipping its lines in silence (outOfForm and hostTime of
 // scripts/pr-waits.mjs, which scripts/pr-description.mjs runs; #1855). Run by the core's tests workflow
-// (.github/workflows/tests.yml); the run of before-ready.mjs on it is in tests/before-ready-test.mjs.
+// (.github/workflows/tests.yml); the run of before-ready.mjs on it is in tests/before-ready-run-test.mjs.
 //
 //   node tests/pr-description-time-test.mjs
 import { mended } from "../scripts/mend.mjs";
