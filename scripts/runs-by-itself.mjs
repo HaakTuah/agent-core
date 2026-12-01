@@ -12,9 +12,10 @@ export const RUNS = /(?:^|\/)(?:\.(?:github|claude)(?:\/|$)|action\.ya?ml$)/iu; 
 // git's own attributes and submodules; a container's build; and a name Windows can read as another folder's short name
 // (SHORT_NAME). It is asked first: a file of the copy of the core is refused even
 // where it is one the proof reads.
-// Another agent tool's own folder, by its name after the dot (floor rule 3): RUNS_TOO refuses it, and rule-files.mjs,
-// beside this file, reads a file in it as a rule file (RULES).
-export const AGENT_FOLDERS = /kiro|codex|agents?|gemini|cursor|windsurf|amazonq|continue|roo/u;
+// Another agent tool's own folder, by its name after the dot (floor rule 3), Claude Code's plugin folder among them,
+// whose manifest names the hooks a plugin runs (the core's own: .claude-plugin/; #1116, point 2): RUNS_TOO refuses it,
+// and rule-files.mjs, beside this file, reads a file in it as a rule file (RULES).
+export const AGENT_FOLDERS = /claude-plugin|kiro|codex|agents?|gemini|cursor|windsurf|amazonq|continue|roo/u;
 // A name with "~" and a digit, which Windows can read as another folder's short name: RUNS_TOO
 // refuses it, and rule-files.mjs reads it as a rule file (RULES), both from this one piece, so the two cannot drift.
 export const SHORT_NAME = /(?:^|\/)[^/]*~\d/u;

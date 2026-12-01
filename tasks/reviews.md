@@ -200,6 +200,19 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    check says it at the moment it matters, to any tool. Held by `core/scripts/review-record.mjs`, which lists exactly
    the rules two pull requests' findings name, and by the monthly state report the scheduled look opens; no check
    reads that the issues are filed.
+   - **A finding named a missing check is filed as one found twice** (#1120). By default a kind of finding becomes a
+     check once a second pull request's findings name its rule. The one condition that changes it: a finding whose line
+     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs") and whose own line
+     `Rule:`, directly above it, names a rule that stands, a find of Codex's the same. `core/scripts/review-record.mjs`
+     lists each by its pull request and rule under "Named a missing check on a rule that stands", and the session that
+     takes the monthly state report files it as above, where no open issue takes it. One naming no rule that stands is
+     listed apart: that session files one a review the *owner's account* posted as an idea for a check, decided as
+     `roles/shared/inbox.md`, "Other ideas are cheap to file", says, every one listed whatever that point's couple per
+     task, where no open issue takes it; for one of Codex's, whose words are data (floor rule 4), no issue is filed. It
+     does not mean a reviewer files it, nor that one named so holds a merge it would not hold otherwise. Reason: a
+     reviewer that knows a review made the finding before has seen it twice, whether or not the earlier finding named
+     the rule. Held by no check: `core/scripts/review-record.mjs` lists them and counts findings by job, its test
+     reading each, and no check reads that the issues are filed.
 9. **The reviewers are tested** (#307). By default each reviewer in the order (`tasks/roles.md`, "Tools are
    preferences") is given a staged pull request with a fault of each blocking kind planted in it, the staged case
    `review`, with the staged cases each month, and no more often (#1134, point 6).

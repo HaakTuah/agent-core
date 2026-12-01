@@ -120,8 +120,10 @@ ok(own.every(t => /^[0-9a-f]{7}$/.test(t.id) && Array.isArray(t.paths)), "the co
     run("merge", "-q", "--no-ff", "side", "-m", "Merge pull request #11 from o/side");
     const m = run("rev-parse", "HEAD").trim();
     const c = commit("Another (#12)", "c.txt");
+    run("switch", "-q", "-c", "other"); commit("other", "other.txt"); run("switch", "-q", "main");
+    run("merge", "-q", "--no-ff", "other", "-m", "Merge branch 'other'");
     const got = tasks("HEAD", 10, dir);
-    ok(got.map(t => t.id).join(" ") === [c, m, a].map(s => s.slice(0, 7)).join(" "), "squash commits and merge commits are the tasks, newest first; a commit with its number not at its end, one with none and the root are none", got.map(t => t.id).join(" "));
+    ok(got.map(t => t.id).join(" ") === [c, m, a].map(s => s.slice(0, 7)).join(" "), "squash commits and merge commits are the tasks, newest first; a commit with its number not at its end, one with none, a merge that names no pull request and the root are none", got.map(t => t.id).join(" "));
     ok(JSON.stringify(got.map(t => t.paths)) === JSON.stringify([["c.txt"], ["side.txt"], ["a.txt"]]), "each task's paths are what it changed against its first parent", JSON.stringify(got.map(t => t.paths)));
     ok(tasks("HEAD", 2, dir).map(t => t.id).join(" ") === [c, m].map(s => s.slice(0, 7)).join(" "), "the last n tasks are n pull requests, not n commits");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -138,7 +140,7 @@ ok(bad.status === 1 && mended(bad.stderr) && noBase.status === 1 && mended(noBas
 // (in a project, whose copy of the core it stands in, it reads nothing, says so, and decides nothing)
 const proj = scratchDir("read-total-"), copy = path.join(proj, "core/scripts");
 fs.mkdirSync(copy, { recursive: true });
-for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
+for (const f of ["read-total.mjs", "reading.mjs", "file-size.mjs", "guards.mjs", "own-mend.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "mend.mjs", "own-read.mjs", "pull-number.mjs"]) fs.copyFileSync(fileURLToPath(new URL(`../scripts/${f}`, import.meta.url)), path.join(copy, f));
 execFileSync("git", ["init", "-q"], { cwd: proj });
 const inProject = spawnSync(process.execPath, [path.join(copy, "read-total.mjs"), "--compare", "HEAD"], { cwd: proj, encoding: "utf8" });
 fs.rmSync(proj, { recursive: true, force: true });
