@@ -1,7 +1,7 @@
 // The stage of scripts/steps/831-a-bug-s-test-fails-on-its-base.mjs: how a project that missed that step holds it, and its mend as the step words it.
 // scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
-import { at, read, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
+import { at, mutationReasonTold, write, BUG_FILE, BUG_WORKFLOW, READY_DONE } from "../stage-helpers.mjs";
 
 const FILE = ".github/workflows/bugs-staged.yml", TEST = "test/staged.test.mjs";
 
@@ -12,7 +12,7 @@ export default {
   // step 810 as it was)
   stage: dir => {
     write(dir, FILE, READY_DONE); write(dir, TEST, "export {};\n");
-    write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
+    mutationReasonTold(dir);
   },
   // (the mutation row stays as the stage wrote it, which no step reads as undone)
   after: dir => { for (const f of [FILE, BUG_FILE, TEST]) fs.rmSync(at(dir, f), { force: true }); },

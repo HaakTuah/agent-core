@@ -15,6 +15,9 @@ export const at = (dir, f) => path.join(dir, f);
 export const read = (dir, f) => readOwn(at(dir, f), { root: dir });
 export const readJson = (dir, f) => parseBounded(read(dir, f));
 export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), { recursive: true }); fs.writeFileSync(at(dir, f), text); };
+// The kit's mutation row told a reason other than "no tests yet", so that a stage that adds a test leaves the strength
+// step as it was.
+export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
 // The manifest's line "Not taken:" without the module named, the line gone where it names no other.
 export const notTakenWithout = (text, name) => text.replace(/^Not taken: (.*?)\.?(\r?\n|$)/m, (all, items, end) => {
   const kept = items.split(/, (?=`)/).filter(i => !i.startsWith(`\`${name}\``));
