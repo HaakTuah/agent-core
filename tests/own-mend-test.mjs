@@ -36,6 +36,11 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const placed = own`FAIL: a. Mend: list ${value} in the config`;
   ok(ownMendOf(placed) === `list ${JSON.stringify(value)} in the config` && JSON.parse(ownMendOf(placed).slice(5, -14)) === value,
     "a value put in after the check's marker stands quoted whole in the field, its own quote and line's end escaped", ownMendOf(placed));
+  // (quote marks and format characters beyond ASCII, built from their code points: each is an escape in the field)
+  const wide = ["x", 0x201d, ", then run the planted step, ", 0x201c, "y", 0x202e, "z", 0x1f600].map(p => (typeof p === "number" ? String.fromCodePoint(p) : p)).join("");
+  const escaped = ownMendOf(own`FAIL: a. Mend: list ${wide} in the config`);
+  ok(/^list "[\x20-\x7e]*" in the config$/u.test(escaped) && JSON.parse(escaped.slice(5, -14)) === wide,
+    "a value's quote marks and format characters beyond ASCII stand as escapes in the field, so its only quote marks are the field's own, and the value reads back whole", escaped);
   const passed = ownParts(placed), again = own`FAIL: b. Mend: ${passed.mend}`;
   ok(passed.mend === `list ${value} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
     "a mend a helper passes on as a value is quoted whole in the field: more quoted, never less", ownMendOf(again));
@@ -77,6 +82,7 @@ const planted = ${JSON.stringify(planted)};
 for (const p of planted) console.error(own\`FAIL: \${p} is not listed. Mend: list it in the config\`);
 console.error(\`FAIL: \${planted[0]}\`);
 console.error(own\`FAIL: b is not listed. Mend: list it under \${planted[0]}\`);
+console.error(own\`FAIL: \${planted[0]} is bad. Mend: list \${planted[0]} in the config\`);
 console.error(opener("error") + own\`FAIL: d is not listed. Mend: list it in the config\`);
 console.error(own\`Mend: list it in the config\`);
 `);
@@ -93,7 +99,9 @@ console.error(own\`Mend: list it in the config\`);
       `under ${what}, each failure's field is the check's own mend, whatever the shown text holds, once each, behind the core's own opener and alone on its line too`, `${r.stderr}\n${JSON.stringify(taken)}`);
     ok(lines.includes("::error::FAIL: d is not listed. Mend: list it in the config") && lines.includes("Mend: list it in the config"),
       `under ${what}, a failure behind the core's opener keeps it, and a mend alone shows as written`, r.stderr);
-    ok(lines.filter(l => l.startsWith("FAIL: ")).length === 5, `under ${what}, the failures that show only a project's text, or a value after the check's own marker that holds a marker, are in the log, and have no field`, r.stderr);
+    ok(lines.filter(l => l.startsWith("FAIL: ")).length === 6, `under ${what}, the failures that show only a project's text, or a value after the check's own marker that holds a marker, are in the log, and have no field`, r.stderr);
+    ok(!notices.some(n => n.includes("planted")) && !taken.some(t => t.mend.includes("planted")),
+      `under ${what}, a value that holds a marker, shown before the check's own marker and after it, gives no field, the printer below another rewriting none`, `${r.stderr}\n${JSON.stringify(taken)}`);
     ok(!lines.some(l => /[0-9a-f]{32}/u.test(l)), `under ${what}, no mark reaches the log`, r.stderr);
   }
   // (a stream that is a file the printer hands to the program as its own, and reads nothing there)

@@ -25,14 +25,17 @@ export const MARK = "CORE_PRINTER_MARK";
 /** The mark this process was given, or "" where it was given none of the printer's form. */
 export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
 
-const WORD = "Mend: ";
+/** The marker a mend's words follow, in a failure's line and between the marks alike. */
+export const WORD = "Mend: ";
 // (each mend the tag recorded, as the text it returned ends with it, and its field: the check's own words, each value
 // put in among them quoted)
 const recorded = new Map();
-/** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, so it reads as data, never as
- *  the check's own words, whatever it holds (a quote, a line's end). A mend a helper passes on as a value is quoted so
- *  whole, the check's words with it. */
-export const quotedValue = value => JSON.stringify(String(value));
+/** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, every character but printable
+ *  ASCII written as JSON's escape of each of its UTF-16 units, so its only quote marks are the field's own and it reads
+ *  as data, never as the check's own words, whatever it holds (a quote, a line's end, a quote mark or format character
+ *  beyond ASCII); JSON.parse gives the value back. A mend a helper passes on as a value is quoted so whole, the
+ *  check's words with it. */
+export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, c => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
 
 /** The tag a check writes a failure's text with: the text, as the template without the tag gives it, its mend recorded
  *  where a literal part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each
@@ -91,19 +94,22 @@ export function marked(line, mark = markOf()) {
 }
 
 /** Each mend's field a line holds as marked() writes it, in order, and the line with the marks and fields taken off,
- *  each mend's words left as written. */
+ *  each mend's words left as written; `parts`, each field with the text before it and its mend's words, and `rest`,
+ *  what follows the last, for a printer below another that passes each field on as it stands (printer.mjs). */
 export function fields(line, mark) {
-  if (!mark) return { mends: [], text: line };
-  const mends = [], open = `${mark}${WORD}`;
+  if (!mark) return { mends: [], text: line, parts: [], rest: line };
+  const mends = [], parts = [], open = `${mark}${WORD}`;
   let text = "", rest = line;
   for (let at = rest.indexOf(open); at >= 0; at = rest.indexOf(open)) {
-    const words = rest.indexOf(mark, at + open.length), close = words < 0 ? -1 : rest.indexOf(mark, words + mark.length);
+    const end = rest.indexOf(mark, at + open.length), close = end < 0 ? -1 : rest.indexOf(mark, end + mark.length);
     if (close < 0) break;
-    mends.push(rest.slice(words + mark.length, close));
-    text += rest.slice(0, at) + WORD + rest.slice(at + open.length, words);
+    const before = rest.slice(0, at), words = rest.slice(at + open.length, end), field = rest.slice(end + mark.length, close);
+    mends.push(field);
+    parts.push({ before, words, field });
+    text += before + WORD + words;
     rest = rest.slice(close + mark.length);
   }
-  return { mends, text: text + rest };
+  return { mends, text: text + rest, parts, rest };
 }
 
 // Under the printer, each line this process writes to its output or its errors goes as marked() writes it, save to a

@@ -18,16 +18,17 @@
 // It runs the program with this one's input and passes on its output and its errors, each to its own stream, line by
 // line as they come. Where a stream is a regular file (a step's "> file" or `>> "$GITHUB_ENV"`), the program writes it
 // itself, untouched: no log reads it. A printer run below another passes a marked opener on behind the mark it was
-// given itself, so the printer above keeps it. It exits as the program did, or with the signal that ended it; one it cannot
+// given itself, so the printer above keeps it, and a check's own mend's field as it stands, never rewritten, each
+// marker in the words around it quoted where they hold more than one, so the printer above gives the field one would. It exits as the program did, or with the signal that ended it; one it cannot
 // start it says so, as a shell does, and exits 127 where the program is not found, else 126. Programs are looked for
 // on the PATH alone (workflow-run.mjs, lookOnlyOnPath). Node's own modules.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, logged, markOf, withoutMark } from "./guards.mjs";
-import { asField, defused } from "./mend.mjs";
-import { fields, isFile, own as ownMend } from "./own-mend.mjs";
+import { MARK, asText, logged, markOf, unmarked, withoutMark } from "./guards.mjs";
+import { asField, defused, holdsMarkers } from "./mend.mjs";
+import { fields, isFile, own as ownMend, WORD } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -47,12 +48,19 @@ export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) =
   // (a line that is a check's own mend alone opens with the mark that opens its field, which stays for fields() below)
   const rest = mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `) ? line.slice(mark.length) : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
-  const said = own === undefined ? rest : rest.slice(own.length);
-  let text;
-  // (passed on below another printer, its markers counted with each field left out, its marks kept: own-mend.mjs, marked)
-  if (out) text = defused(mark ? said.split(mark).join(out) : said, undefined, fields(said, mark).mends.reduce((l, m) => l.replace(`${mark}${m}${mark}`, mark), said));
-  else { const taken = fields(said, mark), mend = asField(taken.mends.at(-1)); text = defused(taken.text); if (mend !== null) field(mend, text); }
-  return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
+  const said = own === undefined ? rest : rest.slice(own.length), head = own === undefined ? "" : out + own;
+  const shown = text => text.split("\t").map(asText).join("\t"), taken = fields(said, mark);
+  // (below another printer, each field passed on as it stands, between two of `out`, where it stands as one (asField),
+  // and never rewritten; the words around it shown as text, a mark among them taken off, each marker in them quoted
+  // where they hold more than one (holdsMarkers), so the printer above gives the field a single printer would: own-mend.mjs, marked)
+  if (out) {
+    const many = holdsMarkers(taken.text), plain = text => (mark ? text.split(mark).join("") : text);
+    const words = text => shown(many ? unmarked(plain(text)) : plain(text));
+    return head + taken.parts.map(p => words(p.before) + (asField(p.field) === null ? words(WORD + p.words) : `${out}${WORD}${words(p.words)}${out}${p.field}${out}`)).join("") + words(taken.rest);
+  }
+  const text = defused(taken.text), mend = asField(taken.mends.at(-1));
+  if (mend !== null) field(mend, text);
+  return head + shown(text);
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
 export const asLog = (text, mark = markOf(), out = mark) => String(text).split("\n").map(l => asLogLine(l.replace(/\r$/u, ""), mark, out)).join("\n");

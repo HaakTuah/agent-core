@@ -59,14 +59,14 @@ export const saysMend = text => SAID.test(mendOf(text) ?? "");
 export const asShown = text => unmarkedEnd(logged(text));
 /** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
  *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the
- *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. Its
- *  markers are counted in `counted` where one is given: the line with the fields a printer passes on left out, since a
- *  field repeats a value its words show (own-mend.mjs, marked). */
-export function defused(line, script = "the script that printed it", counted = undefined) {
+ *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
+/** Whether a line is a failure's that holds more than one mend's marker, which defused() quotes. */
+export const holdsMarkers = line => FAILURE.test(String(line)) && markers(visible(String(line))).length >= 2;
+export function defused(line, script = "the script that printed it") {
   const said = String(line);
   if (!FAILURE.test(said)) return said;
   const end = said.endsWith("\r") ? "\r" : "", text = visible(said.slice(0, said.length - end.length)) + end; // (a line's end kept as it came)
-  if (markers(counted === undefined ? text : visible(String(counted))).length < 2) return text;
+  if (!holdsMarkers(said)) return text;
   return own`${unmarked(text)}. Mend: find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 
