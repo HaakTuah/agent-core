@@ -15,8 +15,10 @@ The index, and how an item is written: `archive/instructions.md`.
      `tasks/tests.md`, beside the owner of a check that fails on the default branch, since it binds every session a
      check stops in every project and no start file has room; that the bug carries the line `Fired wrongly:
      <workflow>#<step>` point 10 reads, and is filed where the check comes from, a project's pull request waiting on
-     one in the core by the core's address; that the session says which it did under "Readings taken", naming the
-     check; that it is given at the check's firing, by the check's own output, rather than read before, where a check
+     one in the core by the core's address, and names the case by its file and line only in the repository the check
+     fired in, a bug a project files in the core naming the kind of file and what the check read, since the core's
+     README keeps a project's file names out of it; that the session says which it did under "Readings taken", naming
+     the check; that it is given at the check's firing, by the check's own output, rather than read before, where a check
      fails a job, a check run in a session by hand or by a hook not yet (#1911); and that a session a project's own
      check stops mends or files the same, are this builder's readings.
      It stands behind "A check that fires names its rule, and the session it stopped says whether it fired rightly" in

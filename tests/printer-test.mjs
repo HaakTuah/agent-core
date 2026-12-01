@@ -144,7 +144,7 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
    *  (`printed=(node .../scripts/printer.mjs)`). */
   const unprinted = (run, env = {}) => {
     const commands = bashCommands(run);
-    const arrays = new Set(commands.flat().map(w => /^(\w+)=\(node\s*"?(\S+?)"?(?:\s*--[\w-]+)*\)$/u.exec(w.text)).filter(m => m && THE_PRINTER.test(m[2])).map(m => `\${${m[1]}[@]}`));
+    const arrays = new Set(commands.flat().map(w => /^(\w+)=\(node\s*"?(\S+?)"?(?:\s*--\w+(?:-\w+)*)*\)$/u.exec(w.text)).filter(m => m && THE_PRINTER.test(m[2])).map(m => `\${${m[1]}[@]}`));
     const program = (words, i) => named(words.slice(i + 1).find(x => !x.text.startsWith("-"))?.text ?? "", env);
     return commands.filter(words => words.some((w, i) => /^(?:node|bash|sh)$/u.test(w.text) && SCRIPT.test(program(words, i))
       && !THE_PRINTER.test(program(words, i))
@@ -193,6 +193,13 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   const passed = printed([process.execPath, "scripts/size.mjs"], { cwd: root }), read = printed(["--read-status", process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root });
   ok(passed.status === 0 && !passed.stderr.includes("The check ") && read.status === 1 && /FAIL/u.test(read.stderr) && !read.stderr.includes("The check "),
     "a check that passes gives no rule, nor one whose status the step reads itself (--read-status)", `${passed.stderr.slice(0, 300)}\n${read.stderr.slice(-300)}`);
+  const nested = printed([process.execPath, PRINTER, process.execPath, "scripts/size.mjs", "--no-such-option"], { cwd: root }), end = nested.stderr.trimEnd().split("\n").at(-1);
+  ok(nested.status === 1 && nested.stderr.includes("The check scripts/size.mjs holds ") && /^The check's failures stand above: 1 line said a mend, the first: FAIL\b/u.test(end),
+    "a printer below another counts its check's mends too, so its last line still repeats the failure", end);
+  const wrapped = printed([process.execPath, "scripts/shape.mjs", ".github/shape.json", "--suite", "staged", "--", process.execPath, HOSTILE, "3"], { cwd: root });
+  ok(wrapped.status !== 0 && !wrapped.stderr.includes("The check ")
+    && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--suite", "b", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/size.mjs"], root),
+    "a command a wrapper runs after \"--\" is read in the wrapper's place: a test gives none, a check of the core's its own rules", wrapped.stderr.slice(-400));
   // (a reader of the errors that has gone before the rule is given: the program's status stands, not the broken pipe's)
   const gone = path.join(tmp, "gone.mjs");
   fs.writeFileSync(gone, `console.error("FAIL one line. Mend: none");\nprocess.exitCode = 3;\n`);
@@ -215,10 +222,13 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
 // a step that reads a printed check's status itself passes --read-status, so no rule follows a failure that fails no
 // pull request; save those listed, whose failure is one (#692, point 12)
 {
-  // (the workflows whose steps test a printed check's status where its failure fails the pull request, each with how)
+  // (the steps, by workflow and name, that test a printed check's status where its failure fails the pull request, each
+  // with how)
+  const DRAFT = "in a draft its failure is reported in the log and on the pull request, which it fails once marked ready";
   const FAILS = {
-    "own-description.yml": "in a draft its failure is reported in the log and on the pull request, which it fails once marked ready",
-    "tests.yml": "a staged case's failure is counted and fails the job at its end",
+    "own-description.yml#The description has its parts, and where the rules change, what holds the change and what it asks": DRAFT,
+    "own-description.yml#A pull request that changes the queue takes out the lines of closed issues (scripts/queue.mjs)": DRAFT,
+    "tests.yml#The staged cases, each read as set, kept and broken; what is due, and when they hold a release": "a staged case's failure is counted and fails the job at its end",
   };
   const AT = String.raw`(?:node\s+\S*?scripts/printer\.mjs"?|"\$\{(\w+)\[@\]\}")((?:\s+--[\w-]+)*)\s+(?:node|bash)\s+\S*?scripts/[\w.-]+\.(?:mjs|sh)`;
   /** Each line of a step's run, its lines joined where a backslash ends one, that runs a script of the core through the
@@ -247,11 +257,36 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     const workflow = parseYaml(fs.readFileSync(path.join(root, ".github/workflows", file), "utf8"));
     for (const [id, job] of Object.entries(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
       if (typeof step.run !== "string") continue;
-      for (const line of unread(step.run)) if (FAILS[file]) seen.add(file); else found.push(`${file} ${id}: ${line.slice(0, 200)}`);
+      const key = `${file}#${step.name}`;
+      for (const line of unread(step.run)) if (FAILS[key]) seen.add(key); else found.push(`${key} (${id}): ${line.slice(0, 200)}`);
     }
   }
   ok(!found.length && Object.keys(FAILS).every(f => seen.has(f)),
     "each step of the core's workflows that tests a printed check's status passes --read-status, save those listed, whose failure fails the pull request, each of which still has one", [...found, ...Object.keys(FAILS).filter(f => !seen.has(f)).map(f => `${f}: listed, but none found`)].join("\n"));
+  // (a printer from before the flag, as a project's copy is until the sync that brings it, reads it as the program to
+  // run: each step that fills an array with it drops it there, run here against both printers)
+  const old = path.join(tmp, "old-root"), now = path.join(tmp, "new-root");
+  for (const [dir, text] of [[old, "// a printer that takes no flags\n"], [now, "// takes --read-status\n"]]) {
+    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "scripts/printer.mjs"), text);
+  }
+  const unguarded = [];
+  let arrays = 0;
+  for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter(f => /\.ya?ml$/u.test(f)).sort()) {
+    const workflow = parseYaml(fs.readFileSync(path.join(root, ".github/workflows", file), "utf8"));
+    for (const [id, job] of Object.entries(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
+      if (typeof step.run !== "string") continue;
+      const lines = step.run.split("\n");
+      for (const line of lines) for (const m of line.matchAll(/(\w+)=\(node\s+\S*?scripts\/printer\.mjs"?\s+--read-status\)/gu)) {
+        arrays++;
+        const guard = lines.find(l => l.trim() === `grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset '${m[1]}[2]'`);
+        const got = [old, now].map(dir => spawnSync("bash", ["-c", `set -euo pipefail; here="$ROOT" printed=() answered=()\n${line}\n${guard ?? ""}\nprintf '%s\\n' "\${${m[1]}[@]}"`],
+          { env: { ...process.env, ROOT: dir }, encoding: "utf8" }).stdout.trim().split("\n"));
+        if (!guard || got[0].length !== 2 || got[1].at(-1) !== "--read-status") unguarded.push(`${file} ${id}: ${m[1]}: ${JSON.stringify(got)}`);
+      }
+    }
+  }
+  ok(arrays >= 3 && !unguarded.length, "each step drops --read-status where the default branch's printer does not take it, and keeps it where it does", unguarded.join("\n"));
 }
 
 done("the printer");

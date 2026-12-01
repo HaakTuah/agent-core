@@ -284,9 +284,11 @@ jobs:
           shape= merge= revert= cloned= pure= reverted=
           # (the default branch's scripts by their whole path, since the proofs run in the clone, and the words of each
           # through its printer, once it holds one: scripts/printer.mjs; the proofs' and code-review-wait.mjs's through
-          # answered, since this step reads their status itself, --read-status)
+          # answered, since this step reads their status itself, --read-status, where the printer takes it: one from before
+          # #692's point 12, as a project's copy is until the sync that brings it, takes no flag and gives no rule)
           here="$PWD/$ROOT" printed=() answered=()
           [ ! -f "$ROOT/scripts/printer.mjs" ] || { printed=(node "$here/scripts/printer.mjs"); answered=(node "$here/scripts/printer.mjs" --read-status); }
+          grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset 'answered[2]'
           if [ -f "$ROOT/scripts/pure-sync.mjs" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] \
             && [ "$(jq '[.[][]] | length' "$d/files.json")" = "$(jq '.changed_files' "$d/pull.json")" ] \
             && jq -e '([.[][] | select(.filename == "core-manifest.md") | .patch // "" | capture("(?<l>^|\n)-Core: \\S+ at [0-9a-f]{40}, copied whole under (?<p>([A-Za-z0-9_][A-Za-z0-9._-]*/)+)( |\n|$)")? | .p] | first // "core/") as $at
@@ -478,8 +480,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -f "$ROOT/scripts/pure-revert.mjs" ] || exit 0
+          # (pure-revert.mjs --stale through the default branch's printer, its status read here, --read-status, where the
+          # printer takes it, as above)
           d=$(mktemp -d) printed=()
           [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs" --read-status)
+          grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset 'printed[2]'
           : > "$d/heads"; page=1 missed=
           while :; do
             timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"

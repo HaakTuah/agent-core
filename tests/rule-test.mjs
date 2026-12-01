@@ -143,8 +143,8 @@ const dir = scratchDir("rule-");
   const ask = find(ctx.all, FIRED);
   ok(!ask.wrong && own.endsWith(`\nWhat the session scripts/size.mjs stopped does, from \`tasks/tests.md\`:\n${whole(ask, ctx)}`),
     "then what the session it stopped does, as the rule that says so gives it, whole: no copy of it in the script", own.slice(-600));
-  ok(/never the text it matched where that is a secret or personal/u.test(own) && /nor that the owner is not told it failed/u.test(own),
-    "  which tells it to name a case by its file and line, never a secret or anything personal it matched, and that the owner is still told of a check against harm that failed", own.slice(-1200));
+  ok(/never the text\s+it matched where that is a secret or personal/u.test(own) && /from a project in the core only by the kind of file/u.test(own) && /nor that the owner is not told it failed/u.test(own),
+    "  which tells it to name a case by its file and line where the check fired, by its kind of file in a project's bug in the core, never a secret or anything personal it matched, and that the owner is still told of a check against harm that failed", own.slice(-1200));
   ok(fired(path.join(root, "scripts/size.mjs"), root) === own && fired("scripts/rule.mjs", root) === "" && fired("no/such.mjs", root) === "",
     "a whole path gives the same, and a script no entry names as its check gives nothing");
   const inProject = fired("core/scripts/size.mjs", dir);

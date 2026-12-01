@@ -97,9 +97,13 @@ function lines(from, to, mark, out, mended) {
   let held = "";
   const field = mendField();
   // (a line as the log reads it, and after it, at the printer that writes the log, its mend's notice where there is one)
+  const count = shown => { mended.count++; mended.first ||= shown; };
   const log = l => {
+    const text = l.replace(/\r$/u, "");
     let notice = "";
-    const line = asLogLine(l.replace(/\r$/u, ""), mark, out, (mend, shown) => { notice = field(mend, shown); mended.count++; mended.first ||= shown; });
+    const line = asLogLine(text, mark, out, (mend, shown) => { notice = field(mend, shown); count(shown); });
+    // (below another printer a mend is passed on, never shown here: counted as the line would show it, with no mark)
+    if (out) asLogLine(text, mark, "", (mend, shown) => count(shown));
     return notice ? `${line}\n${notice}` : line;
   };
   from.setEncoding("utf8");
@@ -157,8 +161,15 @@ function main(argv) {
  *  scripts/holders/ names, the rules it holds and what the session it stopped does (rule.mjs, fired), each line as the
  *  log reads text alone (asLogLine, with no mark), since a slot a project's manifest fills is the project's text; else
  *  "". A lookup that fails says so on a line of its own and fails nothing more: the program's status still stands. A
- *  workflow's own step that runs no script, and a project's own check, give none. The printer ends it with failedAbove. */
+ *  workflow's own step that runs no script, and a project's own check, give none. Where the arguments hold "--", the
+ *  program after it is read in place of the one before, which only wraps it (shape.mjs's --suite): a test or a
+ *  project's command it runs gives none, and the wrapper's own failure gives none either, since the status does not
+ *  say which failed. The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd()) {
+  // (what follows "--" is the program a wrapper runs, `shape.mjs <config> --suite <name> -- <command>`, whose status is
+  // the step's: its rule, never the wrapper's)
+  const at = args.indexOf("--");
+  if (at >= 0) return at + 1 < args.length ? ruleOf(args[at + 1], args.slice(at + 2), cwd) : "";
   const script = [cmd, ...args].find(a => /\.(?:mjs|cjs|js|sh)$/u.test(String(a)));
   if (!script) return "";
   let text;

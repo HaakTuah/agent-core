@@ -92,8 +92,10 @@ jobs:
             [ -n "$NUMBER" ] || { echo "The first pull request the run names is not into the default branch: not queue-only."; exit 0; }
           fi
           # (its words through the default branch's printer, once it holds one: scripts/printer.mjs; its status an answer
-          # this step reads, --read-status)
+          # this step reads, --read-status, where the printer takes it: one from before #692's point 12, as a project's copy
+          # is until the sync that brings it, takes no flag and gives no rule)
           printed=(); [ ! -f "$ROOT/scripts/printer.mjs" ] || printed=(node "$ROOT/scripts/printer.mjs" --read-status)
+          grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset 'printed[2]'
           gh api "repos/$REPO/pulls/$NUMBER" > "$d/pull.json" || exit 0
           [ "$(jq '.changed_files' "$d/pull.json")" = 1 ] || { echo "It changes more than one file: not queue-only."; exit 0; }
           # (from the default branch's commit checked out here, whose progress file the form is read from, as GitHub lists

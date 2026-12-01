@@ -183,10 +183,11 @@ reads is the *shape check*'s config.
   session it stopped then does one of two things, and says which under "Readings taken", naming the check: it mends;
   or, where it finds the check read the rule wrongly (a case the rule does not mean, a file the check should not read),
   it files a `bug` on the check where the check comes from (one of the core's in the core, as "Reporting to the core"
-  in its README says), naming the rule and the case by its file and line, never the text it matched where that is a
-  secret or personal (floor rules 1 and 11), with a line `Fired wrongly: <the workflow's path>#<the step's name>` as
-  the failed run names them, and its pull request waits on that bug as on any other (`Waits on: #<n>`, or `<the core's
-  address>#<n>` for a bug filed in the core). It never switches the check off, narrows it or works round it in that
+  in its README says), naming the rule and the case: by its file and line in the repository the check fired in, and
+  from a project in the core only by the kind of file and what the check read, as that section allows; never the text
+  it matched where that is a secret or personal (floor rules 1 and 11); with a line
+  `Fired wrongly: <the workflow's path>#<the step's name>` as the failed run names them; and its pull request waits on
+  that bug as on any other (`Waits on: #<n>`, or `<the core's address>#<n>` for a bug filed in the core). It never switches the check off, narrows it or works round it in that
   pull request: whether the check was wrong is judged by whoever takes the bug, never by the session it stopped. A
   failure that says the check did not run (an argument it does not take, a package not installed, its time run out) is
   mended as it says, and is no firing. A check is a floor, not the rule: passing it does not make a change right, and a
