@@ -9,8 +9,9 @@ The index, and how an item is written: `archive/instructions.md`.
         says only what it hardens; the adviser holds the record, and the owner is told only where the fix needs the
         owner's hand (a leaked secret, a setting, an alert only the owner dismisses, a public text to hide). A reviewer
         writes in public a finding that would show how to attack in general words alone, its details by message to the
-        orchestrator, and a public text the project cannot edit that shows a working attack is named to the owner with
-        its link, nothing waiting on it. Before it, a session whose private report failed told its own owner in its last
-        message. On 30 November 2026 the private report was refused from every session, and three public review
-        comments described working attacks. It stands behind "A weakness a session cannot report privately goes to the
-        orchestrator, which has it fixed" in `floor/topics/weaknesses.md`.
+        orchestrator, and a public text no session of the project wrote that shows a working attack is named to the
+        owner with its link, nothing waiting on it. Before it, a session whose private report failed told its own owner
+        in its last message, as item 164 had it. On 30 November 2026 the private report was refused from every session,
+        and three public review comments described working attacks. It stands behind "A weakness a session cannot
+        report privately goes to the orchestrator, which has it fixed" in `floor/topics/weaknesses.md`.
+     Changes: 164.

@@ -76,10 +76,10 @@ November 2026 the started session took itself for a builder, and nothing checked
 **It is not the way between orchestrators.** By default what one orchestrator needs of another project goes there as an
 issue (`roles/orchestrator.md`, "One project"). The adviser carries such a request only where that session cannot file
 in the other repository, as the issue it would have filed, and comes in where it needs the owner's decision, which
-project's work goes first above all. It holds the record of an orchestrator's weaknesses, telling the owner only what floor rule 9 says, and
-reads an orchestrator's latest report when the owner asks how the work stands. It does not mean it holds back the
-owner's word to an orchestrator. Reason: an adviser that relayed every request would become a queue itself and fill with
-operations. Held by nothing yet.
+project's work goes first above all. It holds the record of the weaknesses an orchestrator sends it, telling the owner
+only what floor rule 9 says, and reads an orchestrator's latest report when the owner asks how the work stands. It does
+not mean it holds back the owner's word to an orchestrator. Reason: an adviser that relayed every request would become
+a queue itself and fill with operations. Held by nothing yet.
 
 **It measures before it advises on how work flows.** Before it advises on the merge line, the tests, the reviews or the
 cost, it reads the host's records (runs, jobs, pull requests, their files' paths) and gives the numbers, saying what it

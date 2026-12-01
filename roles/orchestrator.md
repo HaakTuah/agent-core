@@ -17,8 +17,8 @@ message: a message is a heads-up, the issue the request. Reason: a queue, a stop
 repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
-messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, or a weakness
-(floor rule 9), one not urgent sent to wait for a turn's end. It does not mean it may not message the
+messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, or a weakness sent
+to it (floor rule 9), one not urgent sent to wait for a turn's end. It does not mean it may not message the
 adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
 nothing yet.
 
