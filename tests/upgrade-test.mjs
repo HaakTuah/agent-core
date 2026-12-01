@@ -1025,7 +1025,9 @@ function seed(p, eol) {
 // Claude Code's, Codex's and Kiro's commands as the project's own files hold them after the sync, which an older kit
 // wrote in part: a protected file's edit is asked once and then goes through, an ordinary file's goes through, a commit
 // adding a secret is refused (the secret never printed) and the same commit without it goes through. Each runs from
-// main's copy, the project's checkout as the sync left it. The hooks' own cases are tests/tool-hooks-test.mjs's.
+// main's copy, the project's checkout as the sync left it, its ask-once marks in a folder of the test's own; at a stop
+// after an edit, a quick check that main names for the while (a row of the manifest, committed and taken out again)
+// keeps the reply going while it fails. The hooks' own cases are tests/tool-hooks-test.mjs's.
 const HOOK_FILES = [["Claude Code", ".claude/settings.json", "Edit", "Bash", file => ({ file_path: file })],
   ["Codex", ".codex/hooks.json", "apply_patch", "Bash", file => ({ command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` })],
   ["Kiro", ".kiro/hooks/work-saved.json", "fs_write", "execute_bash", file => ({ path: file })]];
@@ -1033,18 +1035,23 @@ const HOOK_FILES = [["Claude Code", ".claude/settings.json", "Edit", "Bash", fil
 const commandsOf = node => node && typeof node === "object" ? Object.entries(node).flatMap(([k, v]) => k === "command" && typeof v === "string" ? [v] : commandsOf(v)) : [];
 function toolHooks(p) {
   const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join(""); // (a fake key, built as the test runs: floor rule 8)
+  const marks = path.join(tmp, "hook-marks");
+  fs.mkdirSync(marks, { recursive: true });
+  fs.appendFileSync(path.join(p.dir, "core-manifest.md"), "\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  git(p.dir, "commit", "-q", "-am", "a quick check, for the stop hook's case");
+  git(p.dir, "push", "-q", "origin", "main");
   HOOK_FILES.forEach(([tool, file, editTool, shell, editOf], n) => {
     const where = path.join(p.dir, file);
     const there = fs.existsSync(where);
     ok(there, `${p.name}: the sync leaves ${tool}'s hook file ${file}`, "missing");
     const commands = there ? commandsOf(JSON.parse(fs.readFileSync(where, "utf8"))) : [];
-    const command = word => commands.find(c => c.endsWith(` ${word}'`));
-    const hooks = Boolean(command("edit") && command("commit"));
-    if (there) ok(hooks, `${p.name}: ${tool}'s file holds a command before an edit and before a commit`, commands.join("\n"));
+    const command = word => commands.find(c => c.endsWith(`-e "$f" ${word}'`));
+    const hooks = Boolean(command("edit") && command("commit") && command("stop"));
+    if (there) ok(hooks, `${p.name}: ${tool}'s file holds a command before an edit and a commit and at a stop`, commands.join("\n"));
     if (!hooks) return;
-    const run = (word, tool_name, tool_input) => {
-      const r = spawnSync("bash", ["-c", command(word)], { cwd: p.dir, encoding: "utf8", env: { ...base, CLAUDE_PROJECT_DIR: p.dir },
-        input: JSON.stringify({ session_id: `hooks-${n}`, cwd: p.dir, hook_event_name: "PreToolUse", tool_name, tool_input }) });
+    const run = (word, tool_name, tool_input, event = { hook_event_name: "PreToolUse" }) => {
+      const r = spawnSync("bash", ["-c", command(word)], { cwd: p.dir, encoding: "utf8", env: { ...base, CLAUDE_PROJECT_DIR: p.dir, TMPDIR: marks },
+        input: JSON.stringify({ session_id: `hooks-${n}`, cwd: p.dir, ...event, tool_name, tool_input }) });
       return { status: r.status, out: `${r.stdout}${r.stderr}` };
     };
     const edit = name => run("edit", editTool, editOf(path.join(p.dir, name)));
@@ -1064,7 +1071,19 @@ function toolHooks(p) {
     ok(r.status === 0, `${p.name}: ${tool}: the same commit without it goes through`, `${r.status} ${r.out}`);
     git(p.dir, "rm", "-q", "-f", "--cached", "hooks-secret.js");
     fs.rmSync(path.join(p.dir, "hooks-secret.js"));
+    // the stop, now that the session edited: a failing quick check keeps the reply going, its output given; the same
+    // work with the check passing ends it
+    const stop = () => run("stop", undefined, undefined, { hook_event_name: "Stop", stop_hook_active: false });
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "fail\n");
+    r = stop();
+    ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.out) && /the quick check failed/.test(r.out), `${p.name}: ${tool}: at a stop after an edit, a failing quick check keeps the reply going, its output given`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "pass\n");
+    r = stop();
+    ok(r.status === 0, `${p.name}: ${tool}: and the same work with the check passing ends it`, `${r.status} ${r.out}`);
+    fs.rmSync(path.join(p.dir, "quick.txt"));
   });
+  git(p.dir, "revert", "-q", "--no-edit", "HEAD");
+  git(p.dir, "push", "-q", "origin", "main");
 }
 
 // ---- the readers of a project's set-up, read against the tools that define what they read (#629; #593, point 9) ----
