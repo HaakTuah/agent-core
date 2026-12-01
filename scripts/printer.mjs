@@ -161,17 +161,18 @@ function main(argv) {
  *  scripts/holders/ names, the rules it holds and what the session it stopped does (rule.mjs, fired), each line as the
  *  log reads text alone (asLogLine, with no mark), since a slot a project's manifest fills is the project's text; else
  *  "". A lookup that fails says so on a line of its own and fails nothing more: the program's status still stands. A
- *  workflow's own step that runs no script, and a project's own check, give none. Where the arguments hold "--", the
- *  program after it is read in place of the one before, which only wraps it (shape.mjs's --suite): a test or a
- *  project's command it runs gives none, and the wrapper's own failure gives none either, since the status does not
- *  say which failed. The printer ends it with failedAbove. */
+ *  workflow's own step that runs no script, and a project's own check, give none. Where the script is the one wrapper,
+ *  shape.mjs with --suite, the program after its "--" is read in its place: a test or a project's command it runs
+ *  gives none, and the wrapper's own failure gives none either, since the status does not say which failed. A check
+ *  that takes "--" of its own keeps its rules. The printer ends it with failedAbove. */
 export async function ruleOf(cmd, args, cwd = process.cwd()) {
-  // (what follows "--" is the program a wrapper runs, `shape.mjs <config> --suite <name> -- <command>`, whose status is
-  // the step's: its rule, never the wrapper's)
-  const at = args.indexOf("--");
-  if (at >= 0) return at + 1 < args.length ? ruleOf(args[at + 1], args.slice(at + 2), cwd) : "";
-  const script = [cmd, ...args].find(a => /\.(?:mjs|cjs|js|sh)$/u.test(String(a)));
+  const all = [cmd, ...args].map(String), script = all.find(a => /\.(?:mjs|cjs|js|sh)$/u.test(a));
   if (!script) return "";
+  // (what follows "--" is the program the wrapper runs, `shape.mjs <config> --suite <name> -- <command>`, whose status
+  // is the step's: its rule, never the wrapper's)
+  const at = all.indexOf("--", all.indexOf(script));
+  if (at >= 0 && /(?:^|[\\/])shape\.mjs$/u.test(script) && all.slice(0, at).includes("--suite"))
+    return at + 1 < all.length ? ruleOf(all[at + 1], all.slice(at + 2), cwd) : "";
   let text;
   try { text = (await import("./rule.mjs")).fired(script, cwd); } catch (e) { text = `The rule this check holds could not be given (${e instanceof Error ? e.message : e}); rule.mjs beside the printer, run with --check and the check's path, gives it.`; }
   return text && text.split("\n").map(l => asLogLine(l, "")).join("\n");

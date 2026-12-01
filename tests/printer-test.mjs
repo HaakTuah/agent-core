@@ -200,6 +200,9 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   ok(wrapped.status !== 0 && !wrapped.stderr.includes("The check ")
     && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--suite", "b", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/size.mjs"], root),
     "a command a wrapper runs after \"--\" is read in the wrapper's place: a test gives none, a check of the core's its own rules", wrapped.stderr.slice(-400));
+  const own = await ruleOf(process.execPath, ["scripts/size.mjs", "--base", "b", "--", "a.md"], root);
+  ok(own !== "" && own === await ruleOf(process.execPath, ["scripts/size.mjs"], root) && await ruleOf(process.execPath, ["scripts/shape.mjs", "a.json", "--", process.execPath, "scripts/size.mjs"], root) === await ruleOf(process.execPath, ["scripts/shape.mjs"], root),
+    "a check that takes \"--\" of its own keeps its rules, and only shape.mjs with --suite is read past its \"--\"");
   // (a reader of the errors that has gone before the rule is given: the program's status stands, not the broken pipe's)
   const gone = path.join(tmp, "gone.mjs");
   fs.writeFileSync(gone, `console.error("FAIL one line. Mend: none");\nprocess.exitCode = 3;\n`);
