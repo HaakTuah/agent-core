@@ -28,6 +28,8 @@ export const PARTS = ["Who uses it", "What it does", "What it is not", "What is 
 export const READ = 50;
 // The most bytes of a purpose page read: past them it is refused unread, a failure with its mend.
 export const PAGE_MOST = 1 << 20;
+// the page's faults a run prints, the rest counted in one line (SECURITY.md, 5)
+export const SHOWN = 12;
 const tooBig = text => text !== null && Buffer.byteLength(text) > PAGE_MOST;
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
 
@@ -83,8 +85,11 @@ export function pageFaults(text, file, at = "") {
     if (!m.item) out.push(own`milestone ${i + 1} on the purpose page ${file} names no issue. Mend: file the milestone's issue, saying the state the owner can use and try there and what is judged there, and name it ("#<n>") ${where}`);
     else if (!m.said) out.push(own`milestone ${m.item} on the purpose page ${file} says nothing beside its issue. Mend: say in a line or two what the owner can use and try there ${where}`);
   });
-  return out;
+  return out.length <= SHOWN ? out : [...out.slice(0, SHOWN), own`the purpose page ${file} has ${out.length - SHOWN} more faults of the kinds above, not printed. Mend: mend those above and run this again ${where}`];
 }
+
+// The most of a list a line names, the rest counted: "#1, #2 and 3 more".
+const named = list => list.length <= SHOWN ? list.join(", ") : `${list.slice(0, SHOWN).join(", ")} and ${list.length - SHOWN} more`;
 
 // The headings of the progress file `queue` that name a milestone the purpose page `page` lists, as milestones.mjs's
 // milestonesOf gives them ({ item, lines }); the one reading of which milestones were planned from the outline.
@@ -109,7 +114,7 @@ export function outlineMends({ page, file = PAGE, queue, read, at = "", most = R
   const tasks = [...new Set(heads[0].lines)];
   let left = most - already.size;
   const reads = tasks.filter(i => already.has(i) || left-- > 0);
-  if (reads.length < tasks.length) notes.push(`the first milestone has ${tasks.length} tasks; the first ${reads.length} were read${already.size ? `, with the ${already.size} items this run read before, ${most} at most` : ""}, and the rest asked nothing`);
+  if (reads.length < tasks.length) notes.push(`the first milestone has ${tasks.length} tasks; ${reads.length} were read${already.size ? `, with the ${already.size} items this run read before, ${most} at most` : ""}, and ${named(tasks.filter(i => !reads.includes(i)))} asked nothing`);
   for (const item of reads) {
     const got = read(item);
     if (got?.limited) { mends.push(own`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }

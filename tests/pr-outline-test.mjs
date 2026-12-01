@@ -6,7 +6,7 @@
 //   node tests/pr-outline-test.mjs
 import { addsFirst, outlineCheck, pageAtHead } from "../scripts/pr-outline.mjs";
 import { root } from "../scripts/scratch-core.mjs";
-import { PAGE_MOST } from "../scripts/outline.mjs";
+import { PAGE_MOST, SHOWN } from "../scripts/outline.mjs";
 import { timed } from "../scripts/hostile.mjs";
 import { OUTLINE_SINCE, outlineAsked } from "../scripts/pr-description.mjs";
 
@@ -58,7 +58,7 @@ ok(outlineCheck({ asked: false, why: "opened before", queue: null, read, pageAt 
 const asked = [], counted = item => { asked.push(item); return { body: done }; };
 const before11 = new Set(Array.from({ length: 11 }, (_, i) => `#${200 + i}`));
 const capped = check({}, { read: counted, already: before11 });
-ok(asked.join() === "#12" && capped.notes.some(n => /the first 1 were read, with the 11 items this run read before, 12 at most/u.test(n)), "past the check's dozen with the items the run read before, a task is not read, and it says so", { asked, notes: capped.notes });
+ok(asked.join() === "#12" && capped.notes.some(n => /; 1 were read, with the 11 items this run read before, 12 at most, and #13 asked nothing/u.test(n)), "past the check's dozen with the items the run read before, a task is not read, and it says so", { asked, notes: capped.notes });
 asked.length = 0;
 const twelve = new Set([...before11, "#13"]);
 check({}, { read: counted, already: twelve });
@@ -80,6 +80,8 @@ hostile("<script>alert(1)</script>\n## Milestones\n1. #10 <b>x</b>\n", "markup i
   r => Array.isArray(r.mends) && r.mends.some(m => m.includes("Who uses it")));
 hostile("../../etc/passwd\n## Milestones\n1. #10: ../../x\n", "a path in the page is text, no file read from it",
   r => Array.isArray(r.mends) && r.mends.some(m => m.includes("What it does")));
+hostile(`${page}${"   - x\n".repeat((PAGE_MOST - page.length) / 7 - 1)}`, "a page that lists many milestones prints a dozen of their faults and counts the rest",
+  r => r.mends?.length === SHOWN + 1 && /has \d+ more faults of the kinds above, not printed\. Mend:/u.test(r.mends[SHOWN]));
 hostile("", "an empty page lists no milestone, so asks nothing", r => Boolean(r.line?.includes("adds no first heading")));
 
 // (the page at the head of a checkout, read in the core's own: one there is text, one not there is null)
