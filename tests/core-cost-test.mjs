@@ -132,5 +132,33 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
   } finally { process.chdir(here); }
 }
 
+// A squash-merged pull request is one commit on the first-parent line, its subject ending (#N) (#1927): counted as a merge is.
+{
+  const dir = scratchDir("squash-"), here = process.cwd();
+  const run = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const commit = (day, subject, files, email = "t@example.invalid") => {
+    for (const [f, text] of Object.entries(files)) { execFileSync("mkdir", ["-p", join(dir, f, "..")]); execFileSync("node", ["-e", "require('fs').writeFileSync(process.argv[1], process.argv[2])", join(dir, f), text]); }
+    run("add", "-A");
+    const env = { ...process.env, GIT_COMMITTER_DATE: `${day}T12:00:00Z`, GIT_AUTHOR_DATE: `${day}T12:00:00Z`, GIT_AUTHOR_EMAIL: email };
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", subject], { cwd: dir, env, stdio: "ignore" });
+  };
+  try {
+    run("init", "-q", "-b", "main");
+    commit("2026-11-01", "root", { "README.md": "x\n" });
+    commit("2026-11-02", "Own work (#5)", { "src/a.js": "1\n2\n3\n" });
+    commit("2026-11-03", "Take the core (#6)", { "core/a.md": "x\n", "core-manifest.md": "x\n" });
+    commit("2026-11-04", "Bump x from 1 to 2 in /tools (#7)", { "tools/package-lock.json": "x\n" }, "49699333+dependabot[bot]@users.noreply.github.com");
+    commit("2026-11-05", "Bump x from 2 to 3 in /tools (#8)", { "tools/package-lock.json": "y\n" });
+    commit("2026-11-06", "Fix (#9) properly", { "src/b.js": "1\n" });
+    commit("2026-11-07", "Fix a thing (#3) (#10)", { "src/c.js": "1\n" });
+    run("switch", "-q", "-c", "b11"); commit("2026-11-08", "side", { "src/d.js": "1\n" }); run("switch", "-q", "main");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "--no-ff", "b11", "-m", "Merge pull request #11 from o/b11"], { cwd: dir, env: { ...process.env, GIT_COMMITTER_DATE: "2026-11-09T12:00:00Z", GIT_AUTHOR_DATE: "2026-11-09T12:00:00Z" }, stdio: "ignore" });
+    process.chdir(dir); process.env.GITHUB_REPOSITORY = "some/project";
+    const got = mergedPulls(["AGENTS.md"], "2026-11-02").merged.map(m => `${m.number}:${m.kind}:${m.lines}`).sort((a, b) => parseInt(a) - parseInt(b));
+    ok(got.join(" ") === "5:own:3 6:sync:0 7:update:0 8:own:2 10:own:1 11:own:1", "squash-merged pull requests are counted by the trailing (#N), as merged ones are, each kind read from its files against its one parent, a Dependabot one by its author", got.join(" "));
+    ok(!got.some(g => g.startsWith("9:") || g.startsWith("3:")) && mergedPulls(["AGENTS.md"]).merged.length === got.length, "a subject with (#N) not at its end, and a commit with none, are no pull request");
+  } finally { process.chdir(here); delete process.env.GITHUB_REPOSITORY; }
+}
+
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the core's measurement`);
 process.exitCode = failed ? 1 : 0;

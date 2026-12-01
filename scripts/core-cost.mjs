@@ -1,6 +1,6 @@
 // What the core costs a project and what the project gets done beside it (core-changes/releases.md of the core, "The core is measured
 // as a feature is"): run in a project's clone, it reads every pull request merged into the default branch (the merge
-// commits on its first-parent line; a pull request merged any other way is not seen; a shallow clone that cannot show every merge is refused, with its
+// commits and the squash commits, whose subject ends (#N), on its first-parent line; a pull request merged any other way is not seen; a shallow clone that cannot show every merge is refused, with its
 // mend, #1027) and sorts each by what it
 // changed:
 //   sync     only the copy of the core, the manifest and workflows, the copy among them: what a sync PR holds
@@ -203,6 +203,20 @@ export function repoOf() {
 export const EVERY = { includes: () => true };
 export const rulesFor = (repo, read = ruleFiles) => (repo === CORE ? EVERY : read());
 
+// The pull request a line of the first-parent log (hash, committer date, author's address, parents and subject, tab
+// apart) is, as { number, sha, when, branch, ours }, or null where it is none: a merge commit, whose subject names its
+// branch, or a squash commit of one parent, its number the subject's last (#N) and its branch not named (#1927), a
+// Dependabot one known by its author, the account GitHub gives it. `ours`: the branch is the repository's own.
+function pullOf(line, owner, repo) {
+  const [sha, when, email, parents, ...rest] = line.split("\t"), subject = rest.join("\t");
+  const m = /^Merge pull request #(\d+) from ([^/\s]+)\/(\S+)/.exec(subject);
+  if (m) return { number: Number(m[1]), sha, when, branch: m[3], ours: m[2].toLowerCase() === owner };
+  const squash = parents.split(" ").length === 1 && /\(#(\d+)\)$/.exec(subject);
+  if (!squash) return null;
+  const bot = /(^|\+)dependabot\[bot\]@users\.noreply\.github\.com$/.test(email);
+  return { number: Number(squash[1]), sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
+}
+
 // The pull requests merged into the default branch from `since` (a day, or none), as { number, when, kind, lines },
 // and the repository ({ repo, merged }): read from the clone the process runs in, whose root is its directory. It
 // throws where the clone knows no default branch. Without a repository no branch counts as Dependabot's, which it says.
@@ -211,18 +225,18 @@ export function mergedPulls(rules, since = null) {
   if (!ref) throw new Error("the clone knows no default branch: neither origin's, nor a main of origin's or of its own");
   const gap = shallowGap(since);
   if (gap) throw new Error(gap);
-  const log = git(["log", "--first-parent", "--merges", "--format=%H%x09%cI%x09%s", ...(since ? [`--since=${since}T00:00:00Z`] : []), ref]);
+  const log = git(["log", "--first-parent", "--format=%H%x09%cI%x09%ae%x09%P%x09%s", ...(since ? [`--since=${since}T00:00:00Z`] : []), ref]);
   const repo = repoOf();
   // (said, never passed over: without it no branch counts as Dependabot's, and its merges count by what they changed)
   if (!repo) console.error("note: the repository is not known (GITHUB_REPOSITORY, or origin's address), so no merge is counted as an update of Dependabot's");
   const owner = repo?.split("/")[0].toLowerCase();
   const merged = [];
   for (const line of log.split("\n").filter(Boolean)) {
-    const [sha, when, subject] = line.split("\t");
-    const m = /^Merge pull request #(\d+) from ([^/\s]+)\/(\S+)/.exec(subject ?? "");
-    if (!m) continue;
+    const pull = pullOf(line, owner, repo);
+    if (!pull) continue;
+    const { number, sha, when } = pull;
     const files = git(["diff", "--name-only", "-z", "--no-renames", `${sha}^1`, sha]).split("\0").filter(Boolean);
-    const kind = classify(m[3], files, rules, m[2].toLowerCase() === owner);
+    const kind = classify(pull.branch, files, rules, pull.ours);
     let lines = 0;
     if (kind === "own") {
       for (const row of git(["diff", "--numstat", "--no-renames", `${sha}^1`, sha]).split("\n").filter(Boolean)) {
@@ -230,7 +244,7 @@ export function mergedPulls(rules, since = null) {
         if (classify("", [file], rules) === "own" && /^\d+$/.test(add)) lines += Number(add) + Number(del);
       }
     }
-    merged.push({ number: Number(m[1]), sha, when, kind, lines });
+    merged.push({ number, sha, when, kind, lines });
   }
   return { repo, merged };
 }
