@@ -218,7 +218,10 @@ function leadsIn(w, next) {
   return leads;
 }
 // (a shell among the arguments of a command that only touches data, named bare as the command of a part no
-// redirection's cut starts, and that no runner may run, is no shell run: `grep bash a b`)
+// redirection's cut starts, and that no runner may run, is no shell run: `grep bash a b`; save where the command
+// writes its words out, which a shell may then run as a script (`echo bash s.sh commit | sh`), or runs a program an
+// option names (`sort --compress-program bash`))
+const WRITES = new Set(["echo", "printf", "ls", "basename", "dirname", "realpath", "sort"]);
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
   const ahead = [];
@@ -226,7 +229,7 @@ function unsureOf(words) {
   for (let i = 0, started = false, data = false; i < words.length; i++) {
     const name = words[i].slice(words[i].lastIndexOf("/") + 1), command = !started && !ASSIGNS.test(words[i]);
     if (startsAt(words, i)) started = data = false;
-    else if (command) [started, data] = [true, !words.before && DATA.has(words[i])];
+    else if (command) [started, data] = [true, !words.before && DATA.has(words[i]) && !WRITES.has(words[i])];
     const said = movesAt(words, i, name) ?? (data && !command && !prefixOf(words).runs[i] ? null : runsAt(words, i, name, ahead)) ?? execAt(words, i, name);
     if (said) return said;
   }
