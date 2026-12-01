@@ -241,18 +241,19 @@ function unsureOf(words) {
 }
 // (a command run under another's name that the command itself sets up, after which any word may run any program, a
 // shell or git among them: a shell function it defines (`f() …`, partsOf's `defines`, or `function f`), an alias, a
-// `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, or a PATH it sets outside git's
-// own words (`PATH=. grep`, `export PATH=…`, `env PATH=…`), which may put a file of the session's before every
+// `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, or a PATH it sets before a command
+// or with `export`, `env` and their like (`PATH=. grep`, `export PATH=…`, `env PATH=…`), never one a word only holds
+// as data (`echo PATH=x`), which may put a file of the session's before every
 // program; read where a commit word or a push may reach it, as unsureOf's readings are)
 const UNDER = "a command run under another's name that the command sets up (a shell function, an alias, a `hash`, an `enable` or a PATH)";
-const NAMERS = new Set(["alias", "hash", "enable", "function"]);
+const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
 function disguiseOf(words) {
   if (words.defines) return UNDER;
-  for (let i = 0, started = false, git = false; i < words.length; i++) {
+  for (let i = 0, started = false, setter = false; i < words.length; i++) {
     const w = words[i], command = !started && !ASSIGNS.test(w);
-    if (startsAt(words, i)) [started, git] = [false, false];
-    else if (command) [started, git] = [true, isGit(w)];
-    if ((command && NAMERS.has(nameOf(w))) || (!git && /^PATH\+?=/u.test(w))) return UNDER;
+    if (startsAt(words, i)) [started, setter] = [false, false];
+    else if (command) [started, setter] = [true, SETTERS.has(nameOf(w))];
+    if ((command && NAMERS.has(nameOf(w))) || ((!started || setter) && /^PATH\+?=/u.test(w))) return UNDER;
   }
   return null;
 }
@@ -263,13 +264,17 @@ function disguiseOf(words) {
 // read only at the next command, after the push. Where nothing pushes it stays the next command's to read.)
 const HIDDEN = "a shell that runs a script the hook does not read (from its input or a file, or as a program an option or a variable names)";
 const SHELL_NAMES = new Set([...SHELLS, "mksh", "yash", "fish", "csh", "tcsh", "busybox", "pwsh", "powershell"]);
-const shellNamed = w => SHELL_NAMES.has(nameOf(w).replace(/\.exe$/iu, "").toLowerCase());
+const shellNamed = w => SHELL_NAMES.has(nameOf(w.replace(/^!/u, "")).replace(/\.exe$/iu, "").toLowerCase());
+// (a value names a program only where its key is one word; among git's own words, only a `-c` setting's or an option's
+// that is not a message, trailer or author, which hold text)
+const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function hiddenOf(words) {
   for (let i = 0, started = false, quiet = false, git = false; i < words.length; i++) {
-    const w = words[i], command = !started && !ASSIGNS.test(w), value = /^[^=]*=\s*(\S+)/u.exec(w)?.[1];
+    const w = words[i], command = !started && !ASSIGNS.test(w), [, key, value] = /^([^=\s]+)=\s*(\S+)/u.exec(w) ?? [];
     if (startsAt(words, i)) [started, quiet, git] = [false, false, false];
     else if (command) [started, quiet, git] = [true, QUIET.has(w), isGit(w)];
-    if ((value !== undefined && shellNamed(value)) || (shellNamed(w) && !quiet && !git)) return HIDDEN;
+    const runs = value !== undefined && (!git || words[i - 1] === "-c" || (key.startsWith("--") && !TEXTS.test(key)));
+    if ((runs && shellNamed(value)) || (shellNamed(w) && !quiet && !git)) return HIDDEN;
   }
   return null;
 }

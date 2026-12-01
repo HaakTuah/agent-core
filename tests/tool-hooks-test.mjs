@@ -775,15 +775,20 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "hash -p ./s.sh grep; grep x commit", "enable -n echo; echo commit", "PATH=.:$PATH grep x commit", "export PATH=.; grep x commit", "env PATH=. grep x commit",
     "if true; then alias g=git; fi; g commit"].filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
   const alike = ["f() { echo hi; }; f", "git commit -m \"fix f() thing\"", "a=() && git commit -m x", "diff <(ls) b && git commit -m x", "echo $(ls) && git commit -m x",
-    "git commit -m 'PATH=x' && git log"].filter(c => (commitOf(c)?.named ?? null) !== null);
+    "git commit -m 'PATH=x' && git log", "echo 'PATH=x' > f && git commit -am y", "grep PATH=x f && git commit -m x"].filter(c => (commitOf(c)?.named ?? null) !== null);
   // (where the command pushes, any of those, and any shell running a script the hook does not read, from its input, a
   // file or an option's or a variable's value, is named as pushed: what it commits would be read only after the push)
   const pushed = ["sh < s.sh && git push", "cat s.sh | sh; git push", "bash s.sh && git commit -m x && git push", "sort -S 1 --compress-program=sh f && git push",
     "sort --compress-program sh f; git push", "sort --compress-prog=/bin/sh f && git push", "git -c core.sshCommand='sh s.sh' push", "GIT_SSH_COMMAND=bash git push",
-    "f() { bash \"$@\"; }; f s.sh && git push", "alias p=x; git push", "source x && git push", "printf s.sh | xargs bash; git push", "eval x; git push"]
+    "f() { bash \"$@\"; }; f s.sh && git push", "alias p=x; git push", "source x && git push", "printf s.sh | xargs bash; git push", "eval x; git push",
+    "git -c core.sshCommand=/bin/sh push", "env GIT_SSH_COMMAND=sh git push", "git push --receive-pack=sh . HEAD:x", "git push --rec=sh . HEAD:x", "make SHELL=bash && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "npm test && git push", "git commit -m 'run bash' && git push",
-    "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash"].filter(c => commitOf(c)?.pushed);
+    "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
+    // (a value that is a commit's text, not a program: a message, a trailer, an author)
+    "git commit -m 'Set SHELL=/bin/bash' && git push", "git commit -m \"a=sh\" && git push", "git commit --message='SHELL=/bin/bash' && git push",
+    "git commit --mess=SHELL=/bin/bash && git push", "git commit -am x --trailer 'Tool=/usr/bin/bash' && git push", "git commit -am x --trailer=Tool=/bin/sh && git push",
+    "echo 'PATH=x' > f && git commit -am y && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
