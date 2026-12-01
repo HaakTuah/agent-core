@@ -3,7 +3,7 @@
 Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
 file*, changes their order, names a milestone or starts builders on them, as the orchestrator and the design session do;
 and by whoever builds a line in more than one pull request, or design-checks one of them (#1111, point 3): the kind
-`steps`.
+`stepped`.
 
 - **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
   document of a new project, or of a feature to be built across milestones, the session that writes the *progress
