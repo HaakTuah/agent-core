@@ -23,6 +23,7 @@ import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export const FOLDER = "scripts/model-checks";
 export const API = "https://api.anthropic.com/v1/messages";
@@ -232,17 +233,16 @@ async function measure(one, key) {
 }
 
 async function main(argv) {
-  guardProcess();
-  const all = checks(), key = process.env.MODEL_CHECK_KEY || "";
-  if (argv[0] === "--accuracy" && argv.length === 1) { console.log(accuracy(all).join("\n")); return 0; }
-  if (argv[0] === "--base" && argv.length === 2) {
-    const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--end-of-options", argv[1], "HEAD", "--"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const all = checks(), key = process.env.MODEL_CHECK_KEY || "", [flag, given] = argv;
+  if (flag === "--accuracy" && argv.length === 1) { console.log(accuracy(all).join("\n")); return 0; }
+  if (flag === "--base" && argv.length === 2) {
+    const diff = gitExec(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--end-of-options", given, "HEAD", "--"], { encoding: "utf8", maxBuffer: 1 << 28 });
     const { out, failed } = await onAdded(all, addedOf(diff), { key });
     console.log(out.join("\n"));
     return failed ? 1 : 0;
   }
-  const one = all.find(c => c.name === argv[1]);
-  if (argv[0] === "--measure" && argv.length === 2 && one) {
+  const one = all.find(c => c.name === given);
+  if (flag === "--measure" && argv.length === 2 && one) {
     if (key) return measure(one, key);
     console.error(own`The measure of ${one.name} did not run: no key is set. Mend: set MODEL_CHECK_KEY to a key of the model's API, where the owner has set money aside for it`);
     return 1;
