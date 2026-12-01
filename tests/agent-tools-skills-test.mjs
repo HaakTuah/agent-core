@@ -68,14 +68,14 @@ if (LINKS) {
   const agents = { ".agents/skills/notes/SKILL.md": "x", "shared/agents/openai.yaml": "interface:\n  display_name: \"Notes\"\n", ...listing(mine(".agents/skills/notes")), ".agents/skills/notes/agents": link("../../../shared/agents") };
   fails(run(pr(project(agents), { "shared/agents/openai.yaml": DEPS })), "  and one at its agents folder", '".agents/skills/notes/agents" is a link', behind);
   const manifest = { ".claude/skills/notes/SKILL.md": "x", "shared/plugin/plugin.json": { name: "notes" }, ...listing(mine("notes")), ".claude/skills/notes/.claude-plugin": link("../../../shared/plugin") };
-  fails(run(pr(project(manifest), { "shared/plugin/plugin.json": { name: "notes", mcpServers: { docs: { command: "npx", args: ["docs"] } } } })), "  and one at its .claude-plugin folder, whose plugin.json the pull request changes", '".claude/skills/notes/.claude-plugin" is a link', behind);
+  fails(run(pr(project(manifest), { "shared/plugin/plugin.json": { name: "notes", mcpServers: { docs: { command: "node", args: ["docs.mjs"] } } } })), "  and one at its .claude-plugin folder, whose plugin.json the pull request changes", '".claude/skills/notes/.claude-plugin" is a link', behind);
   const hooks = { ...plugin(".claude/skills"), "shared/hooks/hooks.json": { hooks: {} }, ...listing(mine("notes")), ".claude/skills/notes/hooks": link("../../../shared/hooks") };
   fails(run(pr(project(hooks), { "shared/hooks/hooks.json": { hooks: { Stop: [{ hooks: [{ type: "command", command: "bash x.sh" }] }] } } })), "  and one at a folder in a plug-in's folder, whose hooks.json the pull request changes", '".claude/skills/notes/hooks" is a link', behind);
   // (and a skill within a skill's folder behind such a link, as it fails where it stands: nestedSkills())
   const linked = { "shared/notes/SKILL.md": "x", ...listing(mine(".agents/skills/notes")), ".agents/skills/notes": link("../../shared/notes") };
   fails(run(pr(project(linked), { "shared/notes/sub/SKILL.md": "---\nallowed-tools: Bash\n---\n" })), "a skill the pull request adds within a skill's folder behind a link the base held fails", '".agents/skills/notes" is a link', behind);
   fails(run(pr(project(linked), { "shared/notes/sub/SKILL.md": "x", "shared/notes/sub/agents/openai.yaml": DEPS })), "  and so its agents/openai.yaml", behind);
-  fails(run(pr(project(linked), { "shared/notes/sub/.claude-plugin/plugin.json": { name: "sub", mcpServers: { docs: { command: "npx", args: ["docs"] } } } })), "  and a plug-in's manifest there", behind);
+  fails(run(pr(project(linked), { "shared/notes/sub/.claude-plugin/plugin.json": { name: "sub", mcpServers: { docs: { command: "node", args: ["docs.mjs"] } } } })), "  and a plug-in's manifest there", behind);
   const group = { "shared/skills/notes/SKILL.md": "x", "shared/skills/group/inner/.claude-plugin/plugin.json": { name: "inner" }, ...listing(mine(".agents/skills/notes")), ".agents/skills": link("../shared/skills") };
   fails(run(pr(project(group), { "shared/skills/group/inner/hooks/hooks.json": { hooks: {} } })), "  and a file the pull request adds to such a plug-in's folder, behind a link at the folder of skills", '".agents/skills" is a link', behind);
 }
