@@ -548,6 +548,7 @@ for (`scripts/manifest-reads.mjs` holds each mark to its parts). The starter kit
 | *design-checked PRs* | which PRs get the design check | choice: left out, none |
 | *review reference* | what reviewers judge the work against besides the task's text | choice: left out, the task's own text alone |
 | *planning design* | what planning design plans | choice: left out, nothing |
+| *releasable main* | `yes`, in backticks, where every merge is to leave `main` releasable, a line built in more than one pull request landing in steps that each work by themselves (`tasks/planning.md`, "Every merge leaves `main` releasable") | choice: left out, no |
 | *hard work* | what counts as the hard work | choice: left out, a task's hardest problems |
 | *major version checks* | the extra checks a new major version gets | choice: left out, the project's own tests |
 | *choice records* | the file that holds its records of the choices that are hard to undo, in backticks (`tasks/choices.md`; `scripts/choices.mjs` reads it) | choice: left out, `docs/choices.md`, which the starter kit writes |
