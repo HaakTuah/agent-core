@@ -55,7 +55,8 @@ same rules.
 **What must hold every time has a hook in each tool that has hooks** (#1115). By default the starter kit writes, for
 each tool whose documentation gives the events, three hooks of `scripts/tool-hooks.mjs`: before an edit of a file floor
 rule 3 protects, asking once whether the session may change it; before a commit, refusing a secret or a personal term
-(floor rules 1 and 11); and at a stop after an edit, running the *quick check* and keeping the session going while it
+(floor rules 1 and 11), and before every shell command and at a stop, naming once a commit not yet on `main` that holds
+one, on whatever path git was reached (#1861); and at a stop after an edit, running the *quick check* and keeping the session going while it
 fails. A safety hook (the first two) fails closed, the same call made again going through; a hook of quality fails open
 where the fault is the core's, saying why where the tool shows a hook's words (in Claude Code, its transcript view).
 Nothing changes it. It does not mean a hook decides who may change a protected file. Reason:
