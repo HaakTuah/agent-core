@@ -5,7 +5,7 @@
 //
 //   node tests/parser-wait-test.mjs
 import { MessageChannel, Worker } from "node:worker_threads";
-import { awaitReply } from "../scripts/parser.mjs";
+import { ParserFailed, awaitReply, failureOf } from "../scripts/parser.mjs";
 
 let failed = 0;
 const ok = (cond, what, detail = "") => { if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
@@ -57,6 +57,15 @@ Atomics.notify(signal, 0);`;
   Atomics.store(signal, 0, 1);
   const got = awaitReply(port1, signal, 10000);
   ok(got.timedOut === undefined && got.reply === undefined, "a signal with no reply to read gives no reply, not a timeout", JSON.stringify(got));
+}
+
+// What a wait that gave no reply is told as: a timeout is a file lost ("read", as a file too slow to parse is), a signal
+// with no reply is "lost", which no reader turns into a lost file, so its words reach the check's runner, with its mend.
+{
+  const slow = failureOf({ timedOut: true }), none = failureOf({ reply: undefined }), got = failureOf({ reply: { result: 1 } });
+  ok(slow instanceof ParserFailed && slow.kind === "read" && /no answer in \d+ s$/u.test(slow.message), "no signal in time is told as a file lost, in seconds", slow?.message);
+  ok(none instanceof ParserFailed && none.kind === "lost" && /signalled an answer and none could be read\. Mend: /u.test(none.message) && !/grammar/u.test(none.message), "a signal with no reply is told as that, with its mend, and as no load or read", none?.message);
+  ok(got === null, "a reply is no failure", String(got));
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
