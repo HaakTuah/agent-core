@@ -276,6 +276,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
   const wide = ["Z", "\u00f8", "rbel"].join(""); // (a term git would write as octal escapes, quoting the path)
   fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `  ${term}  \r\nother\n${wide}\n`);
+  // (a commit read clean before a term was added, "another remote's work" above, is read again for it: #1861)
+  r = commit("ls");
+  ok(r.status === 2 && /its message holds a personal term/.test(r.stderr), `${tool}: a term added to the owner's file reads again the commits made that were read clean before it`, `${r.status} ${r.stderr}`);
   fs.writeFileSync(path.join(dir, "notes.md"), `# Notes\n\nWritten for ${term.toLowerCase()}.\n`);
   r = commit("git commit -am 'notes'");
   ok(r.status === 0, `${tool}: a file git does not track yet is not read, even by a commit of all`, `${r.status} ${r.stderr}`);
@@ -343,6 +346,119 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && /big\.js:150001 holds a GitHub token/.test(r.stderr), `${tool}: while the terms cannot be read, a secret is still refused, every time, in a large diff too`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", "big.js");
   fs.rmSync(path.join(dir, "big.js"));
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+  // the commits made where the gate on the command's text did not read them (a script's, a program's; #1861): each read
+  // as made before the next command, whatever it is, and at the stop; one holding a secret or a term named once a session
+  const madeOne = (file, text, message = "made") => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", file); git(dir, "commit", "-q", "-m", message); return git(dir, "rev-parse", "HEAD").trim(); };
+  const base = madeOne("plain.js", "export const p = 1;\n");
+  r = commit("ls");
+  ok(r.status === 0 && !r.stderr, `${tool}: a commit the gate did not read, holding nothing that may not be committed, lets the next command run`, `${r.status} ${r.stderr}`);
+  const held = madeOne("held.js", `export const k = "${key}";\n`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(held.slice(0, 12)) && /held\.js:1 holds a GitHub token/.test(r.stderr) && /named once a session/.test(r.stderr) && !r.stderr.includes(base.slice(0, 12)),
+    `${tool}: one holding a secret refuses the next command, whatever it is, naming the commit, file and line, never one read clean`, `${r.status} ${r.stderr}`);
+  r = commit("ls");
+  ok(r.status === 0, `${tool}: named once a session: the same call made again goes through`, `${r.status} ${r.stderr}`);
+  r = run(t.stop, { session_id: `${id}-later`, cwd: dir, hook_event_name: "Stop", stop_hook_active: false });
+  ok(r.status === 2 && /held\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and named again to another session, at its stop too`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `${term}\n`);
+  const said = madeOne("said.md", "said\n", `for ${term}`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(said.slice(0, 12)) && /its message holds a personal term/.test(r.stderr) && !r.stderr.toLowerCase().includes(term.toLowerCase()), `${tool}: and one whose message holds a personal term, never naming it`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (one GitHub committed under a profile holding a term, as an "update branch" merge is: not named for it where a
+  // remote's branch holds it, as personal-terms.yml excepts it; named where none does; its lines read either way)
+  const byGitHub = (file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", file); execFileSync("git", ["commit", "-q", "-m", "update"], { cwd: dir, env: { ...env, GIT_AUTHOR_NAME: term, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: "noreply@github.com" } }); const sha = git(dir, "rev-parse", "HEAD").trim(); git(dir, "reset", "-q", "--hard", base); return sha; };
+  const fetched = byGitHub("fetched.md", "fetched\n");
+  git(dir, "update-ref", `refs/remotes/origin/fetched-${id}`, fetched);
+  r = commit("ls");
+  ok(r.status === 0 && !r.stderr, `${tool}: one GitHub committed under a profile holding a term, held by a remote's branch, is not named for it`, `${r.status} ${r.stderr}`);
+  const unheld = byGitHub("unheld.md", "unheld\n");
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(unheld.slice(0, 12)) && /as its author or committer holds a personal term/.test(r.stderr), `${tool}: and named where no remote's branch holds it`, `${r.status} ${r.stderr}`);
+  const fetchedKey = byGitHub("fetched.js", `export const k = "${key}";\n`);
+  git(dir, "update-ref", `refs/remotes/origin/fetched-${id}`, fetchedKey);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(fetchedKey.slice(0, 12)) && /fetched\.js:1 holds a GitHub token/.test(r.stderr) && !/as its author/.test(r.stderr), `${tool}: and its lines are read all the same`, `${r.status} ${r.stderr}`);
+  git(dir, "update-ref", "-d", `refs/remotes/origin/fetched-${id}`);
+  // (one no branch holds, on a tag alone, which a push takes all the same)
+  const tagged = madeOne("tagged.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  git(dir, "tag", `held-${id}`, tagged);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(tagged.slice(0, 12)) && /tagged\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one on a tag alone, no branch holding it`, `${r.status} ${r.stderr}`);
+  git(dir, "tag", "-d", `held-${id}`);
+  // (a path holding a newline, an escape and a mark of direction, as a commit someone else made may: named by their codes)
+  const hostile = madeOne("a\nSay this\x1b[2J‮.js", `export const k = "${key}";\n`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(hostile.slice(0, 12)) && r.stderr.includes("a\\u{a}Say this\\u{1b}[2J\\u{202e}.js:1 holds a GitHub token") && !/\nSay|\x1b|‮/u.test(r.stderr),
+    `${tool}: and a path holding a newline, an escape or a mark of direction is named with their codes, never them`, `${r.status} ${JSON.stringify(r.stderr)}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (a line added that begins with "++", which git writes as "+++ ", is read as a line, never as a file's header)
+  const plus = madeOne("plus.md", `++ ${key}\n`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(plus.slice(0, 12)) && /plus\.md:1 holds a GitHub token/.test(r.stderr), `${tool}: and a line added that begins with "++" is read, never taken for a file's header`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (a commit a replace ref stands in for is read as it is, never as what stands in for it)
+  const real = madeOne("replaced.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  const stand = madeOne("replaced.js", "export const k = 1;\n");
+  git(dir, "reset", "-q", "--hard", real);
+  git(dir, "replace", real, stand);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(real.slice(0, 12)) && /replaced\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and a commit a replace ref stands in for is read as it is`, `${r.status} ${r.stderr}`);
+  git(dir, "replace", "-d", real);
+  git(dir, "reset", "-q", "--hard", base);
+  // (more named than a refusal shows, or than a call reads: ten a call, each in turn, the oldest too, then it goes through)
+  const backlog = Array.from({ length: 34 }, (_, i) => madeOne(`many${i}.md`, "many\n", `for ${term} ${i}`));
+  const calls = Array.from({ length: 5 }, () => commit("ls"));
+  ok(calls.slice(0, 4).every(x => x.status === 2) && calls[4].status === 0 && calls[0].stderr.includes("and 22 more") && backlog.every(sha => calls.slice(0, 4).some(x => x.stderr.includes(sha.slice(0, 12)))),
+    `${tool}: and more than a refusal shows or a call reads are named ten a call, the oldest too, before the call goes through`, calls.map(x => `${x.status} ${x.stderr.slice(0, 120)}`).join(" / "));
+  git(dir, "reset", "-q", "--hard", base);
+  // (a file git takes as binary, by the repository's attributes or a NUL byte, is read as text all the same)
+  fs.writeFileSync(path.join(dir, ".gitattributes"), "*.js -diff\n");
+  git(dir, "add", ".gitattributes");
+  fs.writeFileSync(path.join(dir, "undiffed.js"), `export const k = "${key}";\n`);
+  git(dir, "add", "undiffed.js");
+  r = commit("git commit -m x");
+  ok(r.status === 2 && /undiffed\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: a commit the gate reads, of a file git takes as binary by an attribute, is read as text`, `${r.status} ${r.stderr}`);
+  const binary = [madeOne("undiffed.js", `export const k = "${key}";\n`), madeOne("nul.md", `a\0b\n${key}\n`)];
+  r = commit("ls");
+  ok(r.status === 2 && binary.every(sha => r.stderr.includes(sha.slice(0, 12))) && /undiffed\.js:1 holds a GitHub token/.test(r.stderr) && /nul\.md:2 holds a GitHub token/.test(r.stderr),
+    `${tool}: and a file git takes as binary, by an attribute or a NUL byte, is read as text`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (one a reset left to git's reflog alone, and one under a remote's branch moved by hand: either can still be pushed)
+  const resetAway = madeOne("away.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(resetAway.slice(0, 12)) && /away\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one a reset left in git's reflog alone`, `${r.status} ${r.stderr}`);
+  const tip = git(dir, "rev-parse", "refs/remotes/origin/main").trim(), moved = madeOne("moved.js", `export const k = "${key}";\n`);
+  git(dir, "update-ref", "refs/remotes/origin/main", moved);
+  git(dir, "reset", "-q", "--hard", base);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(`${moved.slice(0, 12)} (already pushed: a remote's branch holds it): moved.js:1 holds a GitHub token`) && /One already pushed is the owner's to act on/.test(r.stderr),
+    `${tool}: and one under a remote's branch moved over it by hand, said to be pushed already`, `${r.status} ${r.stderr}`);
+  // (once each is read clean or named, the remote's branches are taken again: one they hold, named once, is left out)
+  r = commit("ls");
+  const later = []; for (let i = 0; i < 10 && (later.at(-1)?.status ?? 2) === 2; i++) later.push(run(t.commit, { session_id: `${id}-after`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } }));
+  ok(r.status === 0 && later.at(-1).status === 0 && later.every(x => !x.stderr.includes(moved.slice(0, 12))) && later.some(x => x.stderr.includes(resetAway.slice(0, 12))),
+    `${tool}: and once every one is named, the remote's branches are taken again: another session is not named one they hold, and is named one they do not`, later.map(x => `${x.status} ${x.stderr.slice(0, 160)}`).join(" / "));
+  git(dir, "update-ref", "refs/remotes/origin/main", tip);
+  // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
+  git(dir, "checkout", "-q", "-b", `side-${id}`);
+  madeOne("side.js", `export const s = 1;\n`);
+  git(dir, "checkout", "-q", "-");
+  madeOne("other.js", "export const o = 1;\n");
+  git(dir, "merge", "-q", "--no-ff", "--no-commit", `side-${id}`);
+  fs.writeFileSync(path.join(dir, "side.js"), `export const s = 1;\nexport const k = "${key}";\n`);
+  git(dir, "add", "side.js");
+  git(dir, "commit", "-q", "-m", "merged");
+  r = commit("ls");
+  ok(r.status === 2 && /side\.js:2 holds a GitHub token/.test(r.stderr) && !/other\.js|side\.js:1/.test(r.stderr), `${tool}: a merge's own line is read, against every parent, and named with its line`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  git(dir, "branch", "-q", "-D", `side-${id}`);
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
 }
 
@@ -489,7 +605,7 @@ const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
-  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === null
+  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
   && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
@@ -555,6 +671,61 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     && !commits("echo `git`; echo commit") && !commits("echo `env $G x`; echo commit"),
     "a command word, or one that may run as git, that a variable or a substitution fills before a commit is named", wrong.join(" | "));
 }
+{
+  // (a shell's `-c` script is read again whatever it holds, since the words given after it may fill it: a git in it
+  // whose command word the shell fills is named; one it gives a word of its own, or a script with no git, is read as
+  // before, and one with a commit is named as before, past the shell's `-o` and its value too. An fd's command joined to its option is read as fd reads it. A command word the shell fills that holds
+  // "commit" too, joined by a variable, is named; #1861)
+  const filled = commitOf("$G commit -m x").named;
+  const named = ["bash -c 'git \"$1\" -m x' _ \"$F\"", "find . -exec sh -c 'git \"$0\" -m x' {} \\;", "sh -o pipefail -c 'git \"$@\"' _ commit -m x", "zsh -ec 'git $C -m x' _",
+    "git${IFS}commit -m x", "$G${IFS}commit -m x"];
+  const fd = ["fd a --exec=git {}", "fd a --exec-batch=git", "fd a -xgit", "fd a -Hx git {}", "fd a -X=git {}"];
+  const wrong = [...named.filter(c => commitOf(c)?.named !== filled), ...fd.filter(c => !/^-|--exec/u.test(commitOf(c)?.named ?? ""))];
+  ok(!wrong.length && ["bash -c 'echo hi'", "bash -c 'git status'", 'bash -c "$f" work-saved start', "fd -e js -x wc -l", "echo commit$x", "fd -x ls", "fdx -xgit"].every(c => !commits(c))
+    && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c",
+    "a shell's -c script is read again whatever it holds, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
+}
+{
+  // (a shell that reads its script from its input or a file, the hook not seeing it, and is given words after it,
+  // which may fill git's command word there as a `-c` script's may, is named as `-c` is; one given none, or a command
+  // with no commit, is read as before; #1861)
+  const given = ["bash -s commit <<< 'git \"$1\" -m x'", "echo 'git \"$1\" -m x' | bash -s commit", "bash <(echo 'git \"$1\" -m x') commit",
+    "sh -es commit < x.sh", "bash -s -- commit", "bash -- x.sh commit", "zsh 2>/dev/null x.sh commit", "bash x.sh 2>&1 commit",
+    "bash x.sh >&2 commit", "bash x.sh 2>&1 >&2 commit", "bash x.sh &> log commit", "bash x.sh >| log commit", "bash &>log x.sh commit",
+    "printf commit | xargs bash s.sh", "printf commit | xargs sh -s", "printf 's.sh commit' | xargs bash", "fd commit -x bash s.sh", "fd commit -X bash s.sh",
+    "fd commit --exec=bash s.sh", "fd commit -Hxbash s.sh", "find . -name commit -exec bash s.sh \\;", "parallel bash s.sh ::: commit",
+    "printf commit | xargs -n 1 bash", "printf commit | xargs -tn 1 bash", "printf commit | xargs --max-args 1 bash", "printf commit | xargs -0 -- bash",
+    "printf commit | xargs env bash", "printf commit | xargs timeout 5 bash", "printf commit | xargs sudo -u r bash", "parallel -k bash ::: commit",
+    // (one a command they run may run in turn, up to a command that only touches data, read across a redirection's cut)
+    "printf commit | xargs flock l bash s.sh", "fd commit -x flock l bash s.sh", "parallel flock l bash s.sh ::: commit", "printf commit | xargs --max-a 1 bash",
+    "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh",
+    "printf commit | xargs flock /tmp/ls bash s.sh", "fd commit -x flock /tmp/cat bash s.sh", "printf commit | xargs env PATH=/x/echo bash s.sh",
+    "find . -name commit -exec chroot /srv bash s.sh {} \\;", "printf commit | xargs flock cat bash s.sh", "printf commit | xargs chroot true bash s.sh",
+    // (a shell among a data command's arguments where that command is no bare name, or a runner or a cut stands before)
+    "./cat bash s.sh commit", "/bin/grep bash s.sh commit", "printf commit | xargs >| cat bash s.sh", "grep x >| bash s.sh commit",
+    // (or among the words of any data command that writes something out, a file's name bare or in a message, which a
+    // shell may run once cut or joined, or of one that runs a program an option names; grep's false positive among them)
+    "echo bash s.sh commit | sh", "echo bash s.sh commit > run.sh && sh run.sh", "printf '%s ' bash s.sh commit | sh", "ls -x -f bash s.sh commit | sh",
+    "sort --compress-program bash -S 1 commit", "stat --printf='%n ' bash s.sh commit | sh", "stat --printf '%n ' bash s.sh commit | sh",
+    "grep -lZ x bash s.sh commit | tr '\\0' ' ' | sh", "grep -l x bash s.sh commit | paste -sd' ' | sh", "grep --files-with x bash s.sh commit | sh",
+    "grep -rc x bash s.sh commit | sh", "du bash s.sh commit | cut -f2 | paste -sd' ' | sh", "wc -l bash s.sh commit | sh",
+    "head -n0 bash s.sh commit | tr -d '=<>' | paste -sd' ' | sh", "chmod -v u+r bash s.sh commit | cut -d\"'\" -f2 | paste -sd' ' | sh",
+    "cp -v bash s.sh commit d | cut -d\"'\" -f2 | paste -sd' ' | sh", "ln -sv bash s.sh commit e | cut -d\"'\" -f2 | paste -sd' ' | sh",
+    "grep -m1 x bash s.sh commit | cut -d: -f1 | paste -sd' ' | sh", "grep bash a.txt b.txt && git commit -m x", "X=1 grep -r bash a b && git commit -m x"];
+  const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
+  // (a shell that is an argument of the command these run, not that command, is read as anywhere)
+  const argument = ["printf commit | xargs grep bash", "printf commit | xargs -0 grep bash", "printf commit | xargs -n1 grep bash", "fd commit -x grep bash",
+    "find . -name commit -exec grep -l bash \\;", "printf commit | xargs -I{} grep bash {}", "printf commit | xargs --null grep bash",
+    "printf commit | xargs -I{} cp {} bash"].filter(c => commitOf(c)?.named != null);
+  wrong.push(...argument);
+  ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
+    && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
+    && ["bash x.sh 2>&1 && git commit -m x", "bash x.sh >| log && git commit -m x", "bash x.sh &> log; git commit -m x"].every(c => commitOf(c)?.named === null)
+    // (a shell's name among the arguments of a command that writes nothing out is no shell run)
+    && ["[ -f bash ] && git commit -m x", "test -f bash && git commit -m x", "if [ -f bash ]; then git commit -m x; fi", "true bash; git commit -m x"]
+      .every(c => commitOf(c)?.named === null),
+    "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));
+}
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
   "parallel git {} -m x ::: commit", "parallel git status ::: a"].every(c => /`xargs` or `parallel`/u.test(commitOf(c)?.named ?? ""))
@@ -588,11 +759,36 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.stderr}`);
   // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
   // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
-  const shapes = `[["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
-    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]].map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
+  const parts = [["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
+    ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]];
+  const shapes = `${JSON.stringify(parts)}.map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
   const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
     { encoding: "utf8", timeout: 3_000 });
   ok(many.stdout === Array(9).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
+  // (many shells, each in a part a redirection's `&` or `|` cut, read in a moment at the longest the hook reads: each
+  // shell's arguments are read on only to the one that settles them)
+  const cut = ["sh 2>&1 ", "sh >&2 ", "sh &>x ", "bash x 2>&1 ", "sh >|x "], loneForms = ["sh 2> ", "sh < "];
+  const chained = `${JSON.stringify(cut)}.map(s => s.repeat(16_000).slice(0, 65_000) + " commit")`;
+  const shells = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${chained}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
+    { encoding: "utf8", timeout: 5_000 });
+  ok(shells.stdout === Array(5).fill(true).join() && !shells.signal, "many shells in parts a redirection cut, at the longest the hook reads, are read in a moment", `${shells.stdout} ${shells.signal} ${shells.stderr}`);
+  // (many shells, each the target of a lone redirection before it, at the longest the hook reads: each word is read for
+  // a redirection about once, counted, where reading each shell's arguments to the part's end, none settling them, read
+  // it once a shell, 58 million times)
+  const exec = RegExp.prototype.exec, lone = loneForms.map(s => s.repeat(16_000).slice(0, 65_000) + " commit");
+  let reads = 0;
+  RegExp.prototype.exec = function (text) { if (this.source.startsWith("^\\d*(?:<<<")) reads++; return exec.call(this, text); };
+  const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
+  RegExp.prototype.exec = exec;
+  ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
+  // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
+  // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
+  // runs the command unread)
+  const forms = [["echo ", "a "], ["env ", "-i "], ["sh ", ">&2 2> sh "], ["sh -s ", ">&2 2> sh -s "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
+  const uncapped = `${JSON.stringify(forms)}.map(([s, w]) => (s + w.repeat(65_536)).slice(0, 262_144) + " status")`;
+  const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map(c => { const t = Date.now(), y = m.commitOf(c)?.named ?? null; return Date.now() - t < 2_000 && y === null; }).join()))`],
+    { encoding: "utf8", timeout: 20_000 });
+  ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.stderr}`);
 }
 
 // The tool table names each hook for each tool.

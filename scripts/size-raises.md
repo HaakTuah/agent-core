@@ -59,3 +59,7 @@ taken, not asked", the rule in `roles/stand-in.md` with its pointers in `AGENTS.
 leanness check read the shared starts whole and found 17 bytes of sure room, a second "(floor rule 3)" in `AGENTS.md`,
 "Queued means wanted", which was made, and 32 more it called borderline, not made, for 85 over in the builder's start
 and 120 over in the stand-in's.
+The reviewer's, raised one step on 1 December 2026 for #1120, "A reviewer does four jobs" in the review guidelines: a
+fresh leanness check read the reviewer's start whole and found 87 bytes of valid trim, both in the review guidelines (a
+pointer under "What blocks" to "A mark on what every session reads", and the line on a project's own tells, which the
+file's opening and "A project's own rules add to the core's" cover), which were made, for 421 over.
