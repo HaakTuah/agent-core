@@ -27,11 +27,12 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
       const text = ownText(path.join(root, f), { root });
       return text === null || ignoredAt(root, f) ? null : text;
     };
-  // (the names in a folder of the project, at the commit or in the working tree)
+  // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
+  // read() leaves it, so a folder walked whole reads as the commit's does)
   const names = dir => {
     if (rev) return commit.names(dir);
     if (dir !== "." && viaLink(dir)) return [];
-    try { return fs.readdirSync(path.join(root, dir)); } catch { return []; }
+    try { return fs.readdirSync(path.join(root, dir)).filter(n => !ignoredAt(root, dir === "." ? n : `${dir}/${n}`)); } catch { return []; }
   };
   const skills = folder => names(folder).filter(n => read(`${folder}/${n}/SKILL.md`) !== null);
   // (whether the project holds a path as a link: git's mode 120000 at a commit, a link in the working tree)

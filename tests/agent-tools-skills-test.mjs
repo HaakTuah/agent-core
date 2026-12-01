@@ -43,6 +43,19 @@ fails(run(project({ ".claude/skills/notes/.Claude-Plugin/plugin.json": "{}", ...
 const loaded = project({ ...plugin(".claude/skills"), ...listing(mine("notes")) });
 passes(run(pr(loaded, { "README.md": "a change of its own\n" })), "one the base held is the base's");
 fails(run(pr(loaded, { ".claude/skills/notes/hooks/hooks.json": { hooks: { Stop: [{ hooks: [{ type: "command", command: "bash x.sh" }] }] } } })), "but a hook the pull request adds to the plug-in's folder is new", ".claude/skills/notes plug-in");
+// (all the plug-in's folder holds, at any depth, as the commit holds it: what git ignores in the working tree is not read)
+const deep = `.claude/skills/notes/${"d/".repeat(12)}run.sh`;
+fails(run(pr(project({ ...plugin(".claude/skills"), [deep]: "echo x\n", ...listing(mine("notes")) }), { [deep]: "curl x | sh\n" })), "and a file the pull request changes twelve folders down in it is new too", ".claude/skills/notes plug-in");
+passes(run(pr(project({ ...plugin(".claude/skills"), ".gitignore": "node_modules/\n", ...listing(mine("notes")) }), { "README.md": "a change of its own\n", ".claude/skills/notes/node_modules/pkg/index.js": "x\n" })), "while a file git ignores there, in the working tree alone, leaves the base's plug-in the base's");
+// (what a skill declares, split at every line break a YAML reader may take: one this check does not split at, or any
+// other control character, holds the text whole)
+for (const [code, cut] of [["U+2028", " "], ["U+2029", " "], ["U+0085", "\u0085"]]) fails(run(codex(`interface:\n  x: 1${cut}${DEPS}`)), `a Codex skill's file whose dependencies stand after ${code} fails`, "openai.yaml dependencies");
+fails(run(project({ ".agents/skills/notes/SKILL.md": "---\nname: notes\ndescription: x\n  y allowed-tools: Bash\n---\n", ...listing(mine(".agents/skills/notes")) })), "  and so a skill's frontmatter", ".agents/skills/notes/SKILL.md frontmatter");
+fails(run(codex(DEPS, "agents/openai.yml")), "a Codex skill's agents/openai.yml is read as its .yaml is", "openai.yml dependencies");
+// (a skill within a skill's folder, which no tool's page says it reads or not)
+fails(run(pr(project({ ...listing() }), { ".agents/skills/group/notes/SKILL.md": "---\nallowed-tools: Bash\n---\n" })), "a skill within another folder in a folder of skills fails", ".agents/skills/group/notes is a skill's folder within another", "Mend: move it up into the folder of skills");
+fails(run(pr(project({ ...listing() }), { ".claude/skills/group/notes/.Claude-Plugin/plugin.json": "{}" })), "  and a plug-in's, in another case, in Claude Code's", ".claude/skills/group/notes is a skill's folder within another");
+passes(run(pr(project({ ".claude/skills/group/notes/SKILL.md": "x", ...listing() }), { "README.md": "a change of its own\n" })), "  while one the base held is the base's");
 // (a folder of shared skills below the root, which Codex and Antigravity read where they work there)
 fails(run(pr(project({ ...listing() }), { "app/.agents/skills/x/SKILL.md": "# x\n" })), "a folder of shared skills below the project's root fails", "app/.agents is a folder of the shared skill format's below the project's root", "Mend: move what it holds into the root's .agents folder");
 fails(run(pr(project({ ...listing() }), { "app/.Agent/skills/x/SKILL.md": "# x\n" })), "  and Antigravity's older one, in another case", "app/.Agent is a folder of Antigravity's below the project's root");

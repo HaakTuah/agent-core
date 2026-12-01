@@ -16,8 +16,9 @@ import { listing, commitReader } from "./agent-tools-listing.mjs";
 import { own } from "./own-mend.mjs";
 
 // The problems read from the commit `rev` itself, each as [its problem, what holds it]: a link where a tool reads its
-// files, a tool's file in another case, a submodule where a tool reads, and a tool's folder below the root.
-export const commitProblems = (root, rev) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...submodules(root, rev), ...nestedFolders(root, rev)];
+// files, a tool's file in another case, a submodule where a tool reads, a tool's folder below the root, and a skill
+// within a skill's folder.
+export const commitProblems = (root, rev) => [...linkProblems(root, rev), ...caseProblems(root, rev), ...submodules(root, rev), ...nestedFolders(root, rev), ...nestedSkills(root, rev)];
 // Whether a path, in whatever case, is where an agent tool reads its files: a tool's file or folder, a step on the way to
 // one, or anything below a tool's folder.
 export const whereToolsRead = at => { const low = fold(at); return WAYS.has(low) || TOOL_FOLDERS.some(d => low.startsWith(d)); };
@@ -65,6 +66,21 @@ function nestedFolders(root, rev) {
   }
   const holds = at => [at, l.ids.get(at) ?? "", ...entriesBelow(l, at).map(p => `${p}\0${l.ids.get(p)}`)].join("\0");
   return [...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([at, name]) => [own`${at} is a folder of ${NESTED[name][0]} below the project's root, whose ${NESTED[name][1]} in that folder, while this check reads only the project root's. Mend: move what it holds into the root's ${name} folder, or take it out, in this pull request`, holds(at)]);
+}
+// A skill deeper in a folder of skills than the one folder a skill is: a SKILL.md, a .claude-plugin or an
+// agents/openai.yaml (or .yml) in a folder of a skill's folder, in whatever case. This check reads a skill one folder deep
+// alone (agent-tools-skills.mjs), and no tool's page says whether its tool reads deeper, so it fails where the pull request
+// adds or changes it, held by all its folder holds, as a tool's folder below the root is.
+function nestedSkills(root, rev) {
+  const l = listing(root, rev), found = new Set();
+  for (const at of l.ids.keys()) {
+    const parts = at.split("/");
+    if (parts.length < 5 || !SKILL_FOLDERS.includes(fold(parts.slice(0, 2).join("/")))) continue;
+    const k = parts.findIndex((n, i) => i > 3 && (["skill.md", ".claude-plugin"].includes(fold(n)) || (fold(n) === "agents" && ["openai.yaml", "openai.yml"].includes(fold(parts[i + 1] ?? "")))));
+    if (k > 0) found.add(parts.slice(0, k).join("/"));
+  }
+  const holds = at => [at, ...entriesBelow(l, at).map(p => `${p}\0${l.ids.get(p)}`)].join("\0");
+  return [...found].sort().map(at => [own`${at} is a skill's folder within another in a folder of skills, which this check does not read, while a tool may. Mend: move it up into the folder of skills, a folder of its own there, or take it out, in this pull request`, holds(at)]);
 }
 // Each entry a listing holds below the folder `dir` ("" the root), from the listing's names sorted once, by a binary
 // search for where they begin, so a folder's entries cost what they are, not the whole listing.
