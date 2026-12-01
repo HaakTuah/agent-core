@@ -539,8 +539,9 @@ function upgrade(p, from, ownChanges, expect) {
   ok(!unlike.length, `${p.name}: and each whole file of the core's and the core's part of each rule file then stands as the starter kit writes them in a new repository of its kind`, unlike.join("\n"));
   // (each tool's file for a module read on need is among those whole files; that the kit writes some in each tool's
   // folder at all is asked here; #1116, "What holds it")
-  const bare = FORMS.map(f => f.folder).filter(folder => !git(p.newDir, "ls-files", "--", folder).split("\n").some(f => SKILLS.test(f)));
-  ok(!bare.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, bare.join(", "));
+  const skillsIn = folder => { try { return fs.readdirSync(path.join(p.newDir, folder)).filter(n => SKILLS.test(`${folder}/${n}/SKILL.md`) && fs.existsSync(path.join(p.newDir, folder, n, "SKILL.md"))); } catch { return []; } };
+  const noSkills = FORMS.map(f => f.folder).filter(folder => !skillsIn(folder).length);
+  ok(!noSkills.length, `${p.name}:   among them each tool's skills, in Claude Code's, the shared and Kiro's folders`, noSkills.join(", "));
   git(p.dir, "add", "-A");
   git(p.dir, "commit", "-q", "-m", `Sync the core to ${carrying}`);
   git(p.dir, "push", "-q", "origin", "sync");
