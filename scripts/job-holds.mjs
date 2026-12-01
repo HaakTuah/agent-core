@@ -6,12 +6,13 @@
 //   head) and holds a secret or a permission that writes, save a job of HOLDS_BESIDE_CHANGE, each with why none of the
 //   change's code runs beside what it holds;
 // - a step that runs a project's own code (RUNS_PROJECT), in a job that holds a secret or a permission that writes,
-//   unless that code runs as a user of its own: a line of one command that starts `sudo -u <that user> ... -- env -i`,
-//   reading no variable but PATH and those its step sets, passing on none that names a sign-in; the user made in that
-//   job by a plain useradd and put in no group; the runner's home closed to other users by a step that always runs and
-//   never opened again; no environment of the step, the job or the workflow naming a secret or the token; and the job
-//   holding no permission that writes. A process of the runner's own holds what the job holds for the whole job, so
-//   only another user, with no sudo, keeps it out of reach;
+//   unless that code runs as a user of its own: a line of one command that starts `sudo -u <that user> -- env -i`, with
+//   no option but -H and -n, reading no variable but PATH and those its step sets, passing on none that names a
+//   sign-in; the user made in that job by a plain useradd and put in no group, no file of the job's given a setuid or
+//   setgid bit or a capability and the container daemon's socket left alone; the runner's home closed to other users
+//   by a step that always runs and never opened again; no environment of the step, the job or the workflow naming a
+//   secret or the token; and the job holding no permission that writes. A process of the runner's own holds what the
+//   job holds for the whole job, so only another user, with no sudo, keeps it out of reach;
 // - in such a job, a command after a project's code is cloned into it (CLONES_PROJECT) that is not that switch or the
 //   making of its user, and a step there that runs an action;
 // - a job of RUNS_PROJECT_IN that no longer runs a project's code by a name the check reads, and a merge key (<<), which
@@ -61,8 +62,13 @@ const CALLED = /\.github\/workflows\/([\w.-]+\.ya?ml)/u;
 // The runner's home closed, and a later command that may open it again.
 const CLOSE = /^chmod\s+0?7[05]0\s+(?:"\$HOME"|\$HOME|~)$/u;
 const OPEN = /\b(?:chmod|chown|chgrp|setfacl)\b.*(?:\$HOME|\$\{HOME\}|~|\/home\/runner)/u;
-// What puts a user in a group, in sudoers or under another's id.
-const WIDENS = /\b(?:usermod|gpasswd|adduser|newgrp|visudo)\b|\/etc\/(?:group|gshadow|passwd|shadow|sudoers)/u;
+// What puts a user in a group, in sudoers or under another's id, or hands any user root by a file: a capability, the
+// container daemon's socket, or (a mode chmod sets, read word by word) a setuid or setgid bit.
+const WIDENS = /\b(?:usermod|gpasswd|adduser|newgrp|visudo|setcap)\b|\/etc\/(?:group|gshadow|passwd|shadow|sudoers)|docker\.sock/u;
+const SET_ID = /^(?:[ugoa]*[+=][rwxXt]*s[rwxXt]*|[0-7]?[2-7][0-7]{3})$/u;
+const widens = c => WIDENS.test(c) || (/\bchmod\b/u.test(c) && c.split(/[\s,]+/u).some(w => SET_ID.test(w)));
+// The options a user switch may carry beside its user: a home set, and no prompt.
+const SWITCH_OPTION = /^(?:-[Hn]+|--set-home|--non-interactive)$/u;
 // The setup of the switch's user, the one other command a job may run once a project's code is in it.
 const SETUP = /^sudo\s+(?:useradd|chown)\s/u;
 
@@ -113,12 +119,12 @@ function plainUseradd(c, user) {
   return true;
 }
 
-// The user and what follows `env -i` of a line that starts `sudo [-options] -u <user> [-options] -- env -i`, read word
-// by word; null for any other line.
+// The user and what follows `env -i` of a line that starts `sudo [-H|-n] -u <user> [-H|-n] -- env -i`, read word by
+// word; null for any other line, one that names another user or a group among them.
 function userSwitch(c) {
   const w = c.split(/\s+/u), u = w.indexOf("-u"), d = w.indexOf("--");
   const options = [...w.slice(1, u), ...w.slice(u + 2, d)];
-  if (w[0] !== "sudo" || u < 1 || d < u + 2 || w[d + 1] !== "env" || w[d + 2] !== "-i" || !options.every(o => o.startsWith("-"))) return null;
+  if (w[0] !== "sudo" || u < 1 || d < u + 2 || w[d + 1] !== "env" || w[d + 2] !== "-i" || !options.every(o => SWITCH_OPTION.test(o))) return null;
   const user = w[u + 1];
   return /^[a-z_][a-z0-9_-]*$/u.test(user) ? { user, rest: w.slice(d + 3).join(" ") } : null;
 }
@@ -132,7 +138,7 @@ export function isolation(job, i, wf = {}, granted = []) {
   if (/\bsecrets\b|github\.token/u.test(JSON.stringify([step.env ?? null, job.env ?? null, wf.env ?? null]))) found.push("its step's environment, its job's or its workflow's names a secret or the job's token");
   const lines = steps.flatMap((s, j) => commands(s.run).map(c => ({ c, s, j })));
   const all = lines.map(l => l.c), stepVars = Object.keys(step.env ?? {});
-  if (all.some(c => WIDENS.test(c))) found.push("the job puts a user in a group, in sudoers or under another's id");
+  if (all.some(widens)) found.push("the job puts a user in a group, in sudoers or under another's id, or hands any user root by a file");
   lines.forEach(({ c, j }, at) => {
     if (j !== i || !runsProject(c)) return;
     // (what runs before it: the steps before, and its own step's lines before it)
@@ -179,7 +185,7 @@ function jobFaults(key, job, wf, granted, onChange, seen) {
     seen.add(key);
     if (!(key in HOLDS_BESIDE_CHANGE)) found.push(own`${key} checks out the change of a pull request and holds ${[...h.secrets.map(s => `the secret ${s}`), ...h.writes].join(", ")}. Mend: give what it holds to a job of its own that checks out only the default branch, or, where none of the change's code runs there, list the job in HOLDS_BESIDE_CHANGE (scripts/job-holds.mjs) with why`);
   }
-  const held = [...h.secrets, ...h.writes].join(", "), mend = `run that code in a job that holds nothing, or as a user of its own, made by a plain useradd and put in no group, on a line of its own that starts sudo -u <that user> ... -- env -i, reading no variable but PATH and its step's own, after chmod 750 "$HOME" in a step that always runs, in a job given no permission that writes`;
+  const held = [...h.secrets, ...h.writes].join(", "), mend = `run that code in a job that holds nothing, or as a user of its own, made by a plain useradd and put in no group, on a line of its own that starts sudo -u <that user> -- env -i (no option but -H and -n), giving no file a setuid or setgid bit or a capability and leaving the container daemon's socket alone, reading no variable but PATH and its step's own, after chmod 750 "$HOME" in a step that always runs, in a job given no permission that writes`;
   (job.steps ?? []).forEach((step, i) => {
     if (!commands(step?.run).some(runsProject)) return;
     for (const f of isolation(job, i, wf, granted)) found.push(own`${key}, step ${i + 1}, runs a project's own code where its job holds ${held}, and ${f}. Mend: ${mend}`);

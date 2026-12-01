@@ -38,6 +38,12 @@ ok(said(look(ADD, `${ADD}\n          sudo usermod -aG sudo daily-try`), "in a gr
   && said(look(ADD, "sudo useradd --create-home -G docker --shell /bin/bash daily-try"), "an option other than") && said(look(ADD, "sudo useradd --create-home -Gdocker --shell /bin/bash daily-try"), "an option other than"),
   "the user put in a group, sudo's or docker's, by whatever command or option, fails");
 ok(said(look(ADD, "sudo useradd --create-home -o -u 0 --shell /bin/bash daily-try"), "an option other than"), "and so does a user made under another's id, root's among them");
+ok(["-uroot", "--user=root", "-gdocker", "--group=docker"].every(o => said(look("sudo -u daily-try -H --", `sudo -u daily-try ${o} -H --`), "runs as the runner's own user")),
+  "a user switch that names another user or a group beside its own, root or docker, fails");
+const CLOSED = 'chmod 750 "$HOME"';
+ok(["sudo chmod u+s /bin/bash", "sudo chmod 4755 /bin/bash", "sudo chmod g=rxs /usr/bin/env", "sudo setcap cap_setuid+ep /usr/bin/node", "sudo chmod 666 /var/run/docker.sock"]
+  .every(c => said(look(CLOSED, `${CLOSED}\n          ${c}`), "hands any user root by a file")),
+  "a setuid or setgid bit, a capability or the container daemon's socket opened, before the clone, fails");
 const RUN = "--run /srv/daily-try/try /srv/daily-try/core-at";
 ok(said(look(SWITCH, `node /srv/daily-try/try/project/core/scripts/check.mjs; ${SWITCH}`), "more than one command") && said(look(RUN, `${RUN} || node /srv/daily-try/look/scripts/daily-try.mjs ${RUN}`), "more than one command")
   && said(look('LEG="$LEG" \\', 'LEG="$(node /srv/daily-try/try/project/core/scripts/check.mjs)" \\'), "more than one command"),
