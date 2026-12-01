@@ -239,12 +239,17 @@ function otherCommand(text, m) {
 // once, in the order they stand, but a git clone of a local source (localClone) and git's array of another subcommand.
 const matches = (text) => [...new Map([OTHER_FETCHER, WINDOWS_FETCHER].flatMap((re) => [...text.matchAll(new RegExp(re.source, `${re.flags}g`))]).map((m) => [m.index, m])).values()].filter((m) => !localClone(text, m) && !otherCommand(text, m) && !probe(text, m)).sort((a, b) => a.index - b.index);
 // Whether the match m is curl or wget asked only for its help or version (`curl --help all`, `wget -V`), with nothing
-// but redirections after it before its command ends, on the same line: what such a run prints is the tool's own text,
-// and it fetches nothing. A line that runs on, or any other word, keeps it a fetch (#1893).
-const PROBE = /^\s+(?:--help(?:\s+[a-z]+)?|-h(?:\s+[a-z]+)?|--version|-V)(?:\s+\d?>\s*(?:\/dev\/null|&\d))*\s*(?:$|[)`;|]|&&)/u;
+// but redirections after it before its command ends, on a line that runs on to none and none to it, with nothing piped
+// into it: what such a run prints is the tool's own text, and it fetches nothing. A line that runs on (after a "\\" or
+// PowerShell's "`", where curl and wget may be Invoke-WebRequest's aliases), input piped in, or any other word keeps it
+// a fetch (#1893).
+const PROBE = /^\s+(?:--help(?:\s+[a-z]+)?|-h(?:\s+[a-z]+)?|--version|-V)(?:\s+\d?>\s*(?:\/dev\/null|&\d))*\s*(?:$|[);|]|&&)/u;
 function probe(text, m) {
   const name = /(?:curl|wget)\\?["']?(?=\s)/iu.exec(m[0]);
-  return Boolean(name) && PROBE.test(text.slice(m.index + name.index + name[0].length).split("\n", 1)[0].replace(/\r$/u, ""));
+  if (!name) return false;
+  const at = m.index + name.index, line = runOn(text, at);
+  if (line.includes("\n") || /\|\s*\S*$/u.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))) return false;
+  return PROBE.test(text.slice(at + name[0].length).split("\n", 1)[0].replace(/\r$/u, ""));
 }
 // The line in text that holds the place i, with the lines that run on to it and those it runs on to (after a "\\" or
 // PowerShell's "`" at a line's end).

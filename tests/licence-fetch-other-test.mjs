@@ -19,7 +19,8 @@ for (const [what, change, why] of [
     'git -C "vendor dir" clone https://mossgrip.example/moss.git', "pip --proxy='http://a b' install mosspy"]
     .map((line) => [`another fetcher with options before its command: ${line}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
   ...["curl --help all https://mossgrip.example/moss.tgz", "curl -h mossgrip.example", "curl --help all \\\n  https://mossgrip.example/moss.tgz",
-    "curl -V && curl -fo moss.tgz https://mossgrip.example/moss.tgz", "wget --version extra"]
+    "curl -V && curl -fo moss.tgz https://mossgrip.example/moss.tgz", "wget --version extra", "curl -V `\n  https://mossgrip.example/moss.exe -OutFile moss.exe",
+    "wget -V `\n  https://mossgrip.example/moss.exe -OutFile moss.exe", "'https://mossgrip.example/moss.exe' | curl -V", "echo https://mossgrip.example/moss.tgz | wget --version"]
     .map((line) => [`curl or wget asked its help or version with more on its command (#1893): ${JSON.stringify(line)}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
   ["pip install", append("scripts/setup.sh", "pip install mosspy\n"), /fetches what no entry/],
   ...["pip download mosspy -d wheels", "python3 -I -m pip download --require-hashes -r requirements.txt -d wheels", "pip3 wheel mosspy", 'pip "download" mosspy']
