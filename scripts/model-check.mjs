@@ -5,7 +5,7 @@
 // its test set stands beside it (<name>.cases.json: cases that break the rule and cases that do not, their names and
 // addresses invented, floor rule 8), and its measure (<name>.measure.json), which --measure writes. A check advises,
 // failing nothing, until a measure taken on the check as it stands (its fingerprint: every request its test set sends,
-// with each case's label) reaches its mark on at least its least count of breaking cases; a measure of an earlier
+// with each case's label) reaches its mark on at least its least count of breaking cases and of yes answers; a measure of an earlier
 // check, model, question or test set binds nothing, and tests/model-check-test.mjs fails it. Where it cannot ask (no
 // key, its cap or its time reached, a file that is not text or too large to read, an answer it cannot read), it says what it left unread and
 // fails nothing. The model's answer is data (floor rule 5): only
@@ -152,8 +152,10 @@ export function measureOf(results) {
 export function standing(check, cases, measure) {
   if (!measure) return { fails: false, says: "advises: not measured yet", stale: false };
   if (measure.fingerprint !== fingerprintOf(check, cases)) return { fails: false, says: "advises: its measure is of an earlier check, model, question or test set", stale: true };
-  const { precision, least } = check.mark, at = { fails: false, stale: false };
+  const { precision, least } = check.mark, at = { fails: false, stale: false }, yeses = measure.tp + measure.fp;
   if (!(measure.breaking >= least)) return { ...at, says: `advises: its measure holds ${measure.breaking} breaking cases, below its least of ${least}` };
+  // (precision on a few yeses earns nothing: one right yes alone is a precision of 1)
+  if (!(yeses >= least)) return { ...at, says: `advises: its measure holds ${Number.isFinite(yeses) ? yeses : "no count of"} yes answers, below its least of ${least}` };
   if (typeof measure.precision !== "number" || !(measure.precision >= precision)) return { ...at, says: `advises: its precision ${measure.precision} is below its mark ${precision}` };
   return { fails: true, stale: false, says: `may fail a pull request: its precision ${measure.precision} reaches its mark ${precision}` };
 }
@@ -239,12 +241,18 @@ export function partsOf(added, skip) {
     const at = `${a.file}:${a.line}: `, room = Math.max(CHUNK - at.length, 1);
     for (let i = 0; i < a.text.length; i += room) {
       const shown = at + a.text.slice(i, i + room), last = parts.at(-1);
-      if (last && last.file === a.file && last.size + shown.length + 1 <= CHUNK) { last.lines.push(shown); last.size += shown.length + 1; last.to = a.line; }
-      else parts.push({ file: a.file, from: a.line, to: a.line, lines: [shown], size: shown.length });
+      if (last && last.file === a.file && last.size + shown.length + 1 <= CHUNK) {
+        last.lines.push(shown); last.size += shown.length + 1;
+        const span = last.spans.at(-1);
+        if (a.line <= span[1] + 1) span[1] = Math.max(span[1], a.line); else last.spans.push([a.line, a.line]);
+      } else parts.push({ file: a.file, spans: [[a.line, a.line]], lines: [shown], size: shown.length });
     }
   }
   return parts;
 }
+
+// (a part's place: its file and the spans of the added lines it holds, so a reader looks at those lines alone)
+const where = ({ part }) => `${part.file}, ${part.spans.map(([from, to]) => (from === to ? `line ${from}` : `lines ${from} to ${to}`)).join(", ")}`;
 
 /** Each check asked of `added`, all within one run's time: the lines it prints, and whether it fails. */
 export async function onAdded(all, added, { key, asking, until = Date.now() + RUN }) {
@@ -254,9 +262,9 @@ export async function onAdded(all, added, { key, asking, until = Date.now() + RU
     const stand = standing(check, cases, measure), parts = partsOf(lines, check.skip);
     if (!key) { out.push(`${name}: did not run: no key is set (MODEL_CHECK_KEY), so its ${parts.length} parts of added lines are unread`); continue; }
     const { asked, unread, used, stopped } = await within(check, parts, { key, asking, until });
-    const yes = asked.filter(a => a.answer === "yes"), where = a => `${a.part.file}, lines ${a.part.from} to ${a.part.to}`;
+    const yes = asked.filter(a => a.answer === "yes");
     out.push(`${name} (${check.rule}), ${stand.says}: ${parts.length} parts of added lines, ${used} tokens of its cap of ${check.cap}`);
-    for (const a of yes) out.push(asText(`  ${stand.fails ? "breaks it" : "advice"}: ${where(a)}: the model answers yes to: ${check.question}`));
+    for (const a of yes) out.push(asText(`  ${stand.fails ? "breaks it" : "advice"}: ${where(a)}: the model answers yes`));
     for (const a of asked.filter(a => a.unread)) out.push(asText(`  unread: ${where(a)}: ${a.unread}`));
     for (const file of notText.filter(f => !skipped(f, check.skip))) out.push(asText(`  unread: ${file}: not text, so no line of it is asked`));
     for (const file of tooLarge.filter(f => !skipped(f, check.skip))) out.push(asText(`  unread: ${file}: its diff is past the bytes a run reads, so no line of it is asked`));
@@ -270,14 +278,17 @@ export async function onAdded(all, added, { key, asking, until = Date.now() + RU
 export const accuracy = all => all.map(({ name, check, cases, measure }) => {
   const { says } = standing(check, cases, measure), breaking = cases.filter(c => c.breaks).length;
   const of = measure ? `; precision ${measure.precision} (${measure.tp} of ${measure.tp + measure.fp} answered yes), recall ${measure.recall} (${measure.tp} of ${measure.breaking}), ${measure.unread} unread, measured on ${measure.day} with ${measure.model}` : "";
-  return `${name} (${check.rule}): ${says}; ${cases.length} cases, ${breaking} that break the rule; its mark: precision ${check.mark.precision} on ${check.mark.least} breaking cases${of}`;
+  return `${name} (${check.rule}): ${says}; ${cases.length} cases, ${breaking} that break the rule; its mark: precision ${check.mark.precision} on ${check.mark.least} breaking cases and ${check.mark.least} yes answers${of}`;
 });
 
 /** --measure: the check asked of each case of its test set, within its cap; its measure written where every case was asked. */
 async function measure(one, key) {
   const { asked, unread, used, stopped } = await within(one.check, one.cases, { key });
   if (unread) { console.error(own`The measure of ${one.name} stopped with ${unread} cases unasked (${stopped === "time" ? `its run took its time, ${RUN / 60_000} minutes` : `its cap of ${one.check.cap} tokens is reached`}), and is not written. Mend: run it again once the API answers quickly, or raise the check's cap, saying why in its pull request, or cut its test set`); return 1; }
-  const taken = { fingerprint: fingerprintOf(one.check, one.cases), model: one.check.model, day: new Date().toISOString().slice(0, 10), tokens: used, ...measureOf(asked.map(a => ({ breaks: a.part.breaks, answer: a.answer }))) };
+  // (each case's answer kept in the measure, in the test set's order, so its reviewer sees which the model got wrong and
+  // the test counts from them)
+  const taken = { fingerprint: fingerprintOf(one.check, one.cases), model: one.check.model, day: new Date().toISOString().slice(0, 10), tokens: used,
+    ...measureOf(asked.map(a => ({ breaks: a.part.breaks, answer: a.answer }))), answers: asked.map(a => a.answer ?? `unread: ${a.unread}`) };
   fs.writeFileSync(path.join(CORE_ROOT, FOLDER, `${one.name}.measure.json`), `${JSON.stringify(taken, null, 2)}\n`);
   console.log(accuracy(checks()).join("\n"));
   return 0;

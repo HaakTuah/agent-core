@@ -165,5 +165,5 @@ The trials of the workflow's own settings (#1052) have no record yet; their resu
 From `node scripts/model-check.mjs --accuracy`, run on 2026-12-01.
 
 ````text
-personal (floor/security.md: 11. Nothing personal, ever): advises: not measured yet; 32 cases, 16 that break the rule; its mark: precision 0.95 on 15 breaking cases
+personal (floor/security.md: 11. Nothing personal, ever): advises: not measured yet; 41 cases, 17 that break the rule; its mark: precision 0.95 on 15 breaking cases and 15 yes answers
 ````

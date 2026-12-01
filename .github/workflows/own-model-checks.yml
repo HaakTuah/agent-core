@@ -33,9 +33,12 @@ jobs:
         with:
           persist-credentials: false # nothing here writes to the host
           fetch-depth: 2 # the merge commit and its first parent, the base
+      - name: The base's Node, so nothing of the pull request's own picks what runs beside the key
+        id: node
+        run: echo "version=$(git show HEAD^1:.node-version | tr -cd '0-9.')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .node-version # the one exact Node ("Node" in the core's tasks/updates.md)
+          node-version: ${{ steps.node.outputs.version }} # the one exact Node ("Node" in the core's tasks/updates.md), the base's
       - name: The base's runner and checks, in a folder of their own
         run: |
           d="$RUNNER_TEMP/base"

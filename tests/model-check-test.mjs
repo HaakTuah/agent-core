@@ -24,6 +24,11 @@ for (const { name, check, cases, measure } of all) {
   ok(cases.filter(c => c.breaks).length >= check.mark.least, `${name}: its test set holds at least its least count of breaking cases, ${check.mark.least}`);
   ok(!standing(check, cases, measure).stale, `${name}: no measure stands of an earlier check, model, question or test set`,
     `Mend: run node scripts/model-check.mjs --measure ${name} with a key, or delete scripts/model-checks/${name}.measure.json, so the check advises until it is measured again`);
+  if (!measure) continue;
+  const from = Array.isArray(measure.answers) && measure.answers.length === cases.length
+    ? measureOf(cases.map((c, i) => ({ breaks: c.breaks, answer: ["yes", "no"].includes(measure.answers[i]) ? measure.answers[i] : undefined }))) : null;
+  ok(from !== null && ["tp", "fp", "fn", "tn", "unread", "breaking", "precision", "recall"].every(k => from[k] === measure[k]), `${name}: its measure keeps each case's answer, and its counts are those answers'`,
+    `Mend: run node scripts/model-check.mjs --measure ${name} with a key, which writes both`);
 }
 
 // (a check is named among its rule's holders once its measure lets it fail, and not while it advises, since a holder
@@ -51,6 +56,9 @@ const other = { ...check, question: "Another?" };
 ok(standing(other, cases, measured()).stale && !standing(other, cases, measured()).fails, "a measure of another question binds nothing, and is told as stale");
 ok(standing({ ...check, model: "another-model" }, cases, measured()).stale && standing(check, [...cases, { lines: ["b"], breaks: false, why: "" }], measured()).stale, "so does a measure of another model or another test set");
 ok(!standing(check, cases, measured({ precision: 0.89 })).fails && !standing(check, cases, measured({ breaking: 1 })).fails, "a measure below its mark, or of fewer breaking cases than its least, advises: a later measure below the mark sends it back");
+const lone = { fingerprint, ...measureOf([{ breaks: true, answer: "yes" }, { breaks: true, answer: "no" }, { breaks: false, answer: "no" }]) };
+ok(lone.precision === 1 && lone.breaking === 2 && !standing(check, cases, lone).fails && /1 yes answers, below its least of 2/u.test(standing(check, cases, lone).says),
+  "a measure of fewer yes answers than its least advises, though its precision is 1: one right yes alone earns no failure", standing(check, cases, lone).says);
 ok(!standing(check, cases, measured({ precision: "1" })).fails && !standing(check, cases, measured({ precision: null })).fails, "a measure whose precision is no number advises");
 ok(standing(check, cases.map((c, i) => (i === 2 ? { ...c, breaks: true } : c)), measured()).stale, "so does a measure of the same cases labelled otherwise");
 ok(standing({ ...check, cap: 5 }, cases, measured()).fails && standing({ ...check, mark: { ...check.mark, precision: 0.5 } }, cases, measured()).fails, "a change of the cap or the mark alone asks no new measure");
@@ -119,7 +127,7 @@ ok(JSON.stringify(added) === JSON.stringify([{ file: "x.md", line: 2, text: "one
   "the added lines are read with their files and lines, a line moved from elsewhere left out, a quoted name read whole", JSON.stringify(added));
 const ps = partsOf([...added, { file: "skipped/a.json", line: 1, text: "x" }, { file: "LICENSE", line: 1, text: "x" }, { file: "w.md", line: 1, text: "a".repeat(CHUNK * 2) }, { file: "w.md", line: 2, text: "b" }], check.skip);
 const asked = ps.filter(p => p.file === "w.md").flatMap(p => p.lines).map(l => l.slice(l.indexOf(": ") + 2)).join("");
-ok(ps.length === 5 && ps[0].lines.length === 2 && ps[0].from === 2 && ps[0].to === 10 && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK) && asked === "a".repeat(CHUNK * 2) + "b",
+ok(ps.length === 5 && ps[0].lines.length === 2 && JSON.stringify(ps[0].spans) === "[[2,2],[10,10]]" && !ps.some(p => p.file === "LICENSE" || p.file.startsWith("skipped/")) && ps.every(p => p.lines.join("\n").length <= CHUNK) && asked === "a".repeat(CHUNK * 2) + "b",
   "blank lines and the paths a check skips are left out, each part holds one file within its size, and a long line is split across parts, none of it left unasked", JSON.stringify(ps.map(p => [p.file, p.lines.length])));
 
 ok(DIFF.includes("--text") && DIFF.includes("--no-textconv") && DIFF.includes("--no-ext-diff") && DIFF.at(-1) === "--end-of-options",
@@ -151,20 +159,23 @@ const entry = (measure = null, over = {}) => ({ name: "x", check: { ...check, ..
 const noKey = await onAdded([entry(measured())], lines, { key: "", asking: async () => { throw new Error("asked"); } });
 ok(!noKey.failed && /did not run: no key is set/u.test(noKey.out.join("\n")), "with no key a check says it did not run, asks nothing and fails nothing");
 const advising = await onAdded([entry()], lines, { key: "k", asking: reply('{"answer":"yes"}') });
-ok(!advising.failed && /advice: a\.md, lines 1 to 1/u.test(advising.out.join("\n")), "a check that advises reports a yes and fails nothing", advising.out.join("\n"));
+ok(!advising.failed && /advice: a\.md, line 1: the model answers yes$/mu.test(advising.out.join("\n")), "a check that advises reports a yes and fails nothing", advising.out.join("\n"));
+const spread = await onAdded([entry()], [2, 3, 4, 10].map(line => ({ file: "x.md", line, text: "a line" })), { key: "k", asking: reply('{"answer":"yes"}') });
+ok(/advice: x\.md, lines 2 to 4, line 10: the model answers yes$/mu.test(spread.out.join("\n")) && !spread.out.join("\n").includes(check.question),
+  "a yes names its part by the spans of the added lines it holds, not one range over the lines between, and does not print the question again", spread.out.join("\n"));
 const binding = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"yes"}') });
 ok(binding.failed && mended(binding.out.join("\n")), "a check whose measure earns it fails on a yes, saying its mend", binding.out.join("\n"));
 const clean = await onAdded([entry(measured())], lines, { key: "k", asking: reply('{"answer":"no"}') });
 ok(!clean.failed, "a check whose measure earns it passes on a no");
 const unanswered = await onAdded([entry(measured())], lines, { key: "k", asking: async () => ({ status: 529, body: null }) });
-ok(!unanswered.failed && /unread: a\.md, lines 1 to 1: the API answered 529/u.test(unanswered.out.join("\n")), "an answer it cannot read is said as unread, and fails nothing", unanswered.out.join("\n"));
+ok(!unanswered.failed && /unread: a\.md, line 1: the API answered 529/u.test(unanswered.out.join("\n")), "an answer it cannot read is said as unread, and fails nothing", unanswered.out.join("\n"));
 const spent = await onAdded([entry(null, { cap: 1 })], lines, { key: "k", asking: reply('{"answer":"yes"}') });
 ok(!spent.failed && /did not run on 1 parts: its cap of 1 tokens is reached/u.test(spent.out.join("\n")), "a check whose cap is reached says it did not run on the rest", spent.out.join("\n"));
 const shown = await onAdded([entry()], [{ file: "a\u001b[31m.md", line: 1, text: "x" }], { key: "k", asking: reply('{"answer":"yes"}') });
 ok(!/\u001b/u.test(shown.out.join("\n")), "a file's name is printed with no control character");
 
 // ---- the evidence page's lines ----
-ok(/not measured yet; 3 cases, 2 that break the rule; its mark: precision 0\.9 on 2 breaking cases$/u.test(accuracy([entry()])[0]) && /precision 1 \(2 of 2 answered yes\), recall 1 \(2 of 2\), 0 unread/u.test(accuracy([entry(measured({ day: "2026-12-01", model: "m" }))])[0]),
+ok(/not measured yet; 3 cases, 2 that break the rule; its mark: precision 0\.9 on 2 breaking cases and 2 yes answers$/u.test(accuracy([entry()])[0]) && /precision 1 \(2 of 2 answered yes\), recall 1 \(2 of 2\), 0 unread/u.test(accuracy([entry(measured({ day: "2026-12-01", model: "m" }))])[0]),
   "each check's line gives its standing, its test set and its mark, and its measure where one stands", accuracy([entry()])[0]);
 
 console.log(`${count - failed} of ${count} passed`);
