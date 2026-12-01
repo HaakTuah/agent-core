@@ -194,7 +194,7 @@ export function readCommands(state, file, settings) {
 // file the kit's form fetches the project holds as a link (`linked`), whose target's name main gives in the script's
 // place, a file the branch can change, and where a library's commit main pins holds the file it reads there as anything
 // but a plain file (`inLibrary`: git prints a link's target, which bash then runs). Where the library's objects are not
-// at hand, the file is not read: said, never failed.
+// at hand, or git refuses to start in its repository, the file is not read: said, with git's refusal, never failed.
 function readSource(state, name, commands) {
   const main = commands.every(fetchesMain);
   for (const command of commands) {
@@ -207,6 +207,8 @@ function readSource(state, name, commands) {
     const from = libraryOf(command), held = from && state.inLibrary(from.library, from.rest);
     if (held === "link") return void state.sources.set(name, { why: `reads ${show(from.rest)} from the library ${show(from.library)}, which this project commits as a link, so the folder it leads to is the branch's to choose, not the submodule main pins`, how: `commit ${show(from.library)} as the submodule that carries the core (git submodule add), never as a link`, main });
     if (held === "other") return void state.sources.set(name, { why: `reads ${show(from.rest)} from the commit of ${show(from.library)} that main pins, which holds it as no plain file (a link, a folder or a submodule), so what runs is what git prints of it`, how: `make ${show(from.rest)} a plain file committed in ${show(from.library)}, the script itself in place of the link, folder or submodule, and pin that commit`, main });
-    if (held === "unread") state.notRead.add(`${name}: the file ${show(from.rest)} of the commit of ${show(from.library)} that main pins was not read, since the submodule's repository is not at hand here, so whether it is a plain file is not known. To mend: bring it in (git submodule update --init ${from.library}), a submodule named as its path (git submodule add --name ${from.library}), which a hook reads it by`);
+    const unread = () => `${name}: the file ${show(from.rest)} of the commit of ${show(from.library)} that main pins was not read`;
+    if (held === "unread") state.notRead.add(`${unread()}, since the submodule's repository is not at hand here, so whether it is a plain file is not known. To mend: bring it in (git submodule update --init ${from.library}), a submodule named as its path (git submodule add --name ${from.library}), which a hook reads it by`);
+    if (held?.refused) state.notRead.add(`${unread()}, so whether it is a plain file is not known: ${held.refused}`);
   }
 }
