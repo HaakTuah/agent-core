@@ -37,6 +37,7 @@ import { started } from "./started.mjs";
 import { DRAFT_COUNTS, LINE } from "./trial-draft-record.mjs";
 import { absentOf, alignedOf, checksAt, crossedOf, waitingOf } from "./trial-draft-checks.mjs";
 import { saysMend } from "./mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // A short hash of a repository's id on the host, which ties a reading to its project under any name; the line that
 // carries it goes to a file outside every repository alone, and the record keeps none.
@@ -61,7 +62,7 @@ export function draftCounts(main, draft, gates = []) {
 function stopOf(repo, ask) {
   const got = ask(`repos/${repo}/branches/agents-stop`);
   if (got.body) return true;
-  return /^GitHub answered 404\b/.test(got.why ?? "") ? false : { why: `the project's stop switch could not be read (${got.why ?? "no answer"}), and one not read may stand. Mend: run it again where gh answers for the owner's account` };
+  return /^GitHub answered 404\b/.test(got.why ?? "") ? false : { why: ownMend`the project's stop switch could not be read (${got.why ?? "no answer"}), and one not read may stand. Mend: run it again where gh answers for the owner's account` };
 }
 
 const NONE_MEND = "give the project's pair the reading of `node scripts/trial-draft.mjs <owner>/<name> none <the commit tried>`";
@@ -70,8 +71,8 @@ const NONE_MEND = "give the project's pair the reading of `node scripts/trial-dr
 // from another repository than the project, or opened by another account than the owner's (`ours`).
 function notPlaced(pr, pull, ours) {
   const base = pull.base?.ref, main = pull.base?.repo?.default_branch;
-  if (typeof main !== "string" || !main || base !== main) return `pull request ${pr} is opened against ${base || "no branch that could be read"}, not the project's default branch${main ? `, ${main}` : ""}, whose checks the draft's are read beside. Mend: open the sync as a draft against the default branch, and read that one`;
-  if (!Number.isInteger(pull.base?.repo?.id) || pull.head?.repo?.id !== pull.base.repo.id || !ours(pull.user?.login)) return `pull request ${pr} comes from ${ours(pull.user?.login) ? "another repository than the project's, or one GitHub gave no id" : "another account than the core's owner's"}, and the trial's draft is opened from a branch of the project itself, by the owner's account. Mend: write nothing more there, tell the owner that it stands, and open the trial's own draft as the release's trial says`;
+  if (typeof main !== "string" || !main || base !== main) return ownMend`pull request ${pr} is opened against ${base || "no branch that could be read"}, not the project's default branch${main ? `, ${main}` : ""}, whose checks the draft's are read beside. Mend: open the sync as a draft against the default branch, and read that one`;
+  if (!Number.isInteger(pull.base?.repo?.id) || pull.head?.repo?.id !== pull.base.repo.id || !ours(pull.user?.login)) return ownMend`pull request ${pr} comes from ${ours(pull.user?.login) ? "another repository than the project's, or one GitHub gave no id" : "another account than the core's owner's"}, and the trial's draft is opened from a branch of the project itself, by the owner's account. Mend: write nothing more there, tell the owner that it stands, and open the trial's own draft as the release's trial says`;
   return null;
 }
 
@@ -80,17 +81,17 @@ function notPlaced(pr, pull, ours) {
 // that is not an open draft. Where a draft stands that no trial opens, the session writes nothing more there and tells
 // the owner (floor rule 14).
 function notDraft(repo, pr, pull, ask) {
-  if (!pull || typeof pull !== "object") return `pull request ${pr} could not be read. Mend: run it where gh answers for the owner's account, with the draft's number`;
+  if (!pull || typeof pull !== "object") return ownMend`pull request ${pr} could not be read. Mend: run it where gh answers for the owner's account, with the draft's number`;
   const ours = login => String(login ?? "").toLowerCase() === OWNER.toLowerCase();
   const own = ownWhole(OWNER, pull.base?.repo, name => ask(`repos/${name}`).body ?? null);
-  if (own === null) return `the repository could not be read to say whose it is. Mend: run it again where gh answers for the owner's account`;
-  if (!own) return `the repository is not owned by the core's owner's account, ${OWNER}, or is a fork of a repository another account owns, where a trial opens no draft. Mend: write nothing more there, tell the owner at once that a pull request stands there, and ${NONE_MEND}`;
+  if (own === null) return ownMend`the repository could not be read to say whose it is. Mend: run it again where gh answers for the owner's account`;
+  if (!own) return ownMend`the repository is not owned by the core's owner's account, ${OWNER}, or is a fork of a repository another account owns, where a trial opens no draft. Mend: write nothing more there, tell the owner at once that a pull request stands there, and ${NONE_MEND}`;
   const stop = stopOf(repo, ask);
   if (stop.why) return stop.why;
-  if (stop) return `the project's stop switch stands (the branch agents-stop), where a trial opens no draft. Mend: write nothing more there, tell the owner that a draft stands there, and ${NONE_MEND}`;
+  if (stop) return ownMend`the project's stop switch stands (the branch agents-stop), where a trial opens no draft. Mend: write nothing more there, tell the owner that a draft stands there, and ${NONE_MEND}`;
   const placed = notPlaced(pr, pull, ours);
   if (placed) return placed;
-  if (pull.state !== "open" || pull.draft !== true) return `pull request ${pr} is ${pull.state !== "open" ? "not open" : "no draft"}: the trial's draft stays open and a draft until the cut. Mend: open the sync as a draft again, or mark it a draft`;
+  if (pull.state !== "open" || pull.draft !== true) return ownMend`pull request ${pr} is ${pull.state !== "open" ? "not open" : "no draft"}: the trial's draft stays open and a draft until the cut. Mend: open the sync as a draft again, or mark it a draft`;
   return null;
 }
 
@@ -98,16 +99,16 @@ function notDraft(repo, pr, pull, ask) {
 // pins a copy), read through `ask`, or null; a manifest not read is said so, never read as none.
 function notTaking(repo, ask) {
   const got = ask(`repos/${repo}/contents/core-manifest.md`);
-  if (!got.body && !/^GitHub answered 404\b/.test(got.why ?? "")) return `the repository's manifest could not be read (${got.why ?? "no answer"}). Mend: run it again where gh answers for the owner's account`;
+  if (!got.body && !/^GitHub answered 404\b/.test(got.why ?? "")) return ownMend`the repository's manifest could not be read (${got.why ?? "no answer"}). Mend: run it again where gh answers for the owner's account`;
   const text = typeof got.body?.content === "string" ? Buffer.from(got.body.content, "base64").toString("utf8") : "";
-  return readCore(text).pin ? null : "the manifest on the repository's default branch pins no copy of this core, so it is no project state-report.mjs --projects finds. Mend: give the reading of a project the trial ran in";
+  return readCore(text).pin ? null : ownMend`the manifest on the repository's default branch pins no copy of this core, so it is no project state-report.mjs --projects finds. Mend: give the reading of a project the trial ran in`;
 }
 
 // Why the draft's head, `head`, does not pin the commit tried, `sha`, as its manifest reads through `ask`, or null.
 function notPinned(repo, head, sha, ask) {
   const manifest = ask(`repos/${repo}/contents/core-manifest.md?ref=${head}`).body;
   const pin = typeof manifest?.content === "string" ? readCore(Buffer.from(manifest.content, "base64").toString("utf8")).pin : undefined;
-  return pin === sha ? null : `the draft's head pins ${pin ? pin.slice(0, 7) : "no copy that could be read"}, not the commit tried, ${sha.slice(0, 7)}. Mend: on its branch, run \`node core/scripts/sync.mjs ${sha}\` (the copy's sync script), commit what it writes, push it, and read again once its checks finish`;
+  return pin === sha ? null : ownMend`the draft's head pins ${pin ? pin.slice(0, 7) : "no copy that could be read"}, not the commit tried, ${sha.slice(0, 7)}. Mend: on its branch, run \`node core/scripts/sync.mjs ${sha}\` (the copy's sync script), commit what it writes, push it, and read again once its checks finish`;
 }
 
 // The draft `pr` of `repo` read for the commit tried, `sha`, through `ask`: { answer } (the commit, the repository's
@@ -117,16 +118,16 @@ function notPinned(repo, head, sha, ask) {
 export function readDraft(repo, pr, sha, gates = [], ask = ghAsk) {
   const pull = ask(`repos/${repo}/pulls/${pr}`).body;
   const head = String(pull?.head?.sha ?? ""), base = String(pull?.base?.ref ?? "");
-  const refused = notDraft(repo, pr, pull, ask) ?? notTaking(repo, ask) ?? (aCommit(head) ? notPinned(repo, head, sha, ask) : "GitHub gave the draft no head commit. Mend: run it again where gh answers for the owner's account");
+  const refused = notDraft(repo, pr, pull, ask) ?? notTaking(repo, ask) ?? (aCommit(head) ? notPinned(repo, head, sha, ask) : ownMend`GitHub gave the draft no head commit. Mend: run it again where gh answers for the owner's account`);
   if (refused) return { why: refused };
   const main = ask(`repos/${repo}/commits/${encodeURIComponent(base)}`).body?.sha;
-  if (!aCommit(main)) return { why: `the newest commit of ${base || "its base"} could not be read. Mend: run it again where gh answers for the owner's account` };
+  if (!aCommit(main)) return { why: ownMend`the newest commit of ${base || "its base"} could not be read. Mend: run it again where gh answers for the owner's account` };
   const [then, now] = [checksAt(repo, main, ask), checksAt(repo, head, ask)];
   const unread = then.why ?? now.why ?? crossedOf(then, now);
-  if (unread) return { why: saysMend(unread) ? unread : `the checks could not be read: ${unread}. Mend: run it again where gh answers for the owner's account` };
-  if (!Object.values(now.said).some(v => v !== "skipped")) return { why: "no check has run on the draft yet (a skipped one does not), and a draft with none measures nothing. Mend: read again once its checks have started and finished, without polling" };
+  if (unread) return { why: saysMend(unread) ? unread : ownMend`the checks could not be read: ${unread}. Mend: run it again where gh answers for the owner's account` };
+  if (!Object.values(now.said).some(v => v !== "skipped")) return { why: ownMend`no check has run on the draft yet (a skipped one does not), and a draft with none measures nothing. Mend: read again once its checks have started and finished, without polling` };
   const waiting = waitingOf(then, now);
-  if (waiting[0] + waiting[1]) return { why: `${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };
+  if (waiting[0] + waiting[1]) return { why: ownMend`${waiting[1]} checks on the draft and ${waiting[0]} on main's newest commit have not finished. Mend: read again once they finish, without polling` };
   const mainNow = alignedOf(then, now);
   return { answer: { commit: sha, repo: repoHash(pull.base.repo.id), ...draftCounts(mainNow, now.said, gates) }, ...namedOf(mainNow, now.said, gates), absent: absentOf(then, now) };
 }
@@ -146,16 +147,16 @@ function namedOf(active, said, gates) {
 export function readNone(repo, sha, ask = ghAsk) {
   const got = ask(`repos/${repo}`);
   const owner = got.body?.owner?.login, id = got.body?.id;
-  if (typeof owner !== "string" || !Number.isInteger(id)) return { why: `the repository could not be read (${got.why ?? "no owner or id in GitHub's answer"}). Mend: run it again where gh answers for the owner's account` };
+  if (typeof owner !== "string" || !Number.isInteger(id)) return { why: ownMend`the repository could not be read (${got.why ?? "no owner or id in GitHub's answer"}). Mend: run it again where gh answers for the owner's account` };
   const taking = notTaking(repo, ask);
   if (taking) return { why: taking };
   const answer = none => ({ answer: { commit: sha, repo: repoHash(id), none } });
   const own = ownWhole(OWNER, got.body, name => ask(`repos/${name}`).body ?? null);
-  if (own === null) return { why: "the repository could not be read to say whose it is. Mend: run it again where gh answers for the owner's account" };
+  if (own === null) return { why: ownMend`the repository could not be read to say whose it is. Mend: run it again where gh answers for the owner's account` };
   if (!own) return answer("another-owner");
   const stop = stopOf(repo, ask);
   if (stop.why) return stop;
-  return stop ? answer("stop-switch") : { why: "the project is the owner's own and its stop switch does not stand, so the trial opens a draft there. Mend: open its sync as a draft pull request pinned to the commit tried, and read it by its number" };
+  return stop ? answer("stop-switch") : { why: ownMend`the project is the owner's own and its stop switch does not stand, so the trial opens a draft there. Mend: open its sync as a draft pull request pinned to the commit tried, and read it by its number` };
 }
 
 if (started(import.meta.url)) {
@@ -164,7 +165,7 @@ if (started(import.meta.url)) {
   let bad = pr === "none" && more.length > 0;
   for (let i = 0; i < more.length; i += 2) { if (more[i] !== "--gate" || !more[i + 1]) { bad = true; break; } gates.push(more[i + 1]); }
   if (bad || !aRepository(repo) || !/^([1-9]\d*|none)$/.test(pr ?? "") || !aCommit(sha)) {
-    console.error("FAIL trial-draft.mjs needs <owner>/<name>, the draft's number or `none`, and the full SHA of the commit tried, then, with a number, any `--gate <a check's name>`. Mend: give them as its header says");
+    console.error(ownMend`FAIL trial-draft.mjs needs <owner>/<name>, the draft's number or \`none\`, and the full SHA of the commit tried, then, with a number, any \`--gate <a check's name>\`. Mend: give them as its header says`);
     process.exit(1);
   }
   const got = pr === "none" ? readNone(repo, sha) : readDraft(repo, pr, sha, gates);

@@ -8,11 +8,11 @@
 // and the keys and reasons its verdicts are written under. Node's own modules, the core's address, its YAML reader, the
 // reader of the signature check's refusal of an npm (npm-reads.mjs) and the runner's path filter.
 import { CORE } from "./core-address.mjs";
-import { MEND } from "./mend.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { npmRefused } from "./npm-reads.mjs";
 import { needsOf } from "./workflow-needs.mjs";
 import { pathsLetThrough } from "./workflow-run.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // Whether the change moves the core's pin forward along its main: from `from`, the base's pin, to `to`, the head's,
 // each a commit, `to` on the core's main and past `from`. `past(older, newer)` asks the core's history.
@@ -141,7 +141,7 @@ export function unrunWhy(r) {
 // too, so the line names both, never the core's checks alone (#1275, point 2), and `own` counts those of them that were
 // the project's own apart, so a reader sees how many that failed or did not run were (#1287).
 export function closing({ failed, ran, unrun, own }, say, warn) {
-  if (unrun) warn(`FAIL ${unrun} job(s) skipped above could not run here, so proved nothing. ${MEND}run them where each skip line says, or mend the command it names.`);
+  if (unrun) warn(ownMend`FAIL ${unrun} job(s) skipped above could not run here, so proved nothing. Mend: run them where each skip line says, or mend the command it names.`);
   const which = "the core's checks that run from plain git and, with --own, the project's own jobs";
   // (with --own, the project's own jobs counted apart from the core's checks: #1287)
   const apart = own ? `; of those the project's own: ${own.failed} failed, ${own.unrun} not run, ${own.ran} ran` : "";

@@ -25,6 +25,7 @@
 // Node's own modules only.
 import { blockingOf, codexFind, firstLine, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { WRITERS, asPosted } from "./review-writers.mjs";
+import { own } from "./own-mend.mjs";
 
 // The day from which a posted review is asked its lines, and a pull request opened then its design check.
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
@@ -35,7 +36,7 @@ export const SCORE_SINCE = "2026-11-20T00:00:00Z";
 export const STANCE_SINCE = "2026-11-30T00:00:00Z";
 // What the code-review status says where the newest posted code review declares no stance, its mend within GitHub's
 // 140 characters with "Advisory: " or "Waiting: " before it.
-export const UNSTANCED = 'Code review declares no stance. Mend: repost it with a line "Stance: regular." or "Stance: adversarial."';
+export const UNSTANCED = own`Code review declares no stance. Mend: repost it with a line "Stance: regular." or "Stance: adversarial."`;
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
 export const DESIGNED = /^(?:floor|roles|tasks|tools)\//u;
 const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
@@ -86,7 +87,7 @@ function newestOf(comments, whose, since) {
 // named or of another pull request. Given no list of the commits (a workflow older than this script), any review
 // posted after it that declares none settles it. The security-review status reads it too (security-review.mjs), so that
 // neither passes while a review it reads says something blocks that no later review settled.
-export const BLOCKS = "a posted review declares blocking findings. Mend: fix them and have the reviewer post a new review of the push";
+export const BLOCKS = own`a posted review declares blocking findings. Mend: fix them and have the reviewer post a new review of the push`;
 export function blocksWait(comments, whose, { kinds = Object.keys(KINDS), bound = true, stands, commits, since = MARKS_SINCE } = {}) {
   const posted = (Array.isArray(comments) ? comments : []).filter(c => counts(c, whose) && String(c?.created_at ?? "") >= since);
   const settles = settlerOf(commits, stands);
@@ -105,7 +106,7 @@ function openOf(ofKind, name, bound, settles) {
   for (const c of ofKind) {
     const edited = bound && !asPosted(c), n = blockingOf(c.body);
     if (!edited && n === 0) open = open.filter(o => !settles(c, o.c));
-    else open.push({ c, why: edited ? `a ${name} was edited after it was posted. Mend: post it again as a new comment` : n === null ? `${name} lacks lines. Mend: repost: ${formOf(name)}` : BLOCKS });
+    else open.push({ c, why: edited ? own`a ${name} was edited after it was posted. Mend: post it again as a new comment` : n === null ? own`${name} lacks lines. Mend: repost: ${formOf(name)}` : BLOCKS });
   }
   return open;
 }
@@ -145,9 +146,9 @@ export const designed = (comments, whose, chain, carried = chain) => comments.so
 // (the first kind missing is named, so that its form fits; once it is posted again, the next is named)
 export function marksWait({ pull, comments, files, chain, carried, whose, core, bound = true, commits }) {
   const missing = undeclared(comments, whose);
-  if (missing.length) return `${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
+  if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
-  if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return `no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
+  if (files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: a fresh reviewer posts ${formOf(KINDS.design)}`;
   return blocksWait(comments, whose, { bound, stands: chain, commits: chain === undefined ? undefined : commits });
 }
 

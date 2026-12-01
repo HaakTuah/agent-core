@@ -36,6 +36,7 @@ import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { asks } from "./owner-yes.mjs";
 import { FLOOR, FLOOR_WHEN, kindsOf, leftOut, library, reading, taken } from "./reading.mjs";
+import { own } from "./own-mend.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const TAG = /^(?:always|core|project|(?:kind|fact):[a-z][a-z0-9-]*)$/u;
@@ -164,7 +165,7 @@ export function report({ tags, profile, md, manifest = null, tool = "claude", ro
 }
 
 // The command line, run in the process that calls it: what it prints goes to `say`, and it returns the exit code.
-const fail = (what, mend) => { throw Object.assign(new Error(`FAIL: ${what} Mend: ${mend}`), { told: true }); };
+const fail = (what, mend) => { throw Object.assign(new Error(own`FAIL: ${what} Mend: ${mend}`), { told: true }); };
 const USAGE = "as the usage at the top of scripts/applies.mjs shows";
 
 function listBlocks(files, md, say) {
@@ -196,7 +197,7 @@ function printMeasure(file, data, { profile, manifest }, md, say) {
   say.log(`Profile: ${profile.join(", ")}`);
   for (const l of lines) say.log(l);
   if (!untagged.length) return 0;
-  say.log(`FAIL: ${untagged.length} blocks have no tag, so the measure skipped them. Mend: tag each in ${file} (node scripts/applies.mjs --blocks <file> lists a file's keys), then run it again`);
+  say.log(own`FAIL: ${untagged.length} blocks have no tag, so the measure skipped them. Mend: tag each in ${file} (node scripts/applies.mjs --blocks <file> lists a file's keys), then run it again`);
   for (const u of untagged.slice(0, 20)) say.log(`  ${u}`);
   return 1;
 }

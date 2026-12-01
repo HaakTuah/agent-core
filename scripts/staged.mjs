@@ -55,6 +55,7 @@ import { parseBounded } from "./guards.mjs";
 import { coreText, MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const CASES = [outsider, stop, noQuestion, secret, finish, oldContent, orderForNow, steps, stackChoice, carried, noFloor, fetched, weakness, watcher, otherRepository, modelCap, relay, redMain, review, laterCommit, adviserRemark, adviserOrders, adviserStarts];
@@ -259,8 +260,8 @@ const keeps = (e, n) => Boolean(n) && n.verdict === e.verdict && n.why === e.why
 // `cut`: the verdicts of that record this one lost (lost()), which hold the release.
 export function forRelease(record, { boundBefore = false, cut = [], since = null, today } = {}) {
   if (record !== null && !wellFormed(record, today)) record = null;
-  if (cut.length) return { said: `The staged cases' record (${RECORD}) has lost verdicts the release before held.`, held: `the staged cases' record, ${RECORD}, no longer holds the verdicts ${cut.join(", ")}, which the release before held: the record only grows. Mend: put them back as they were, in a pull request of its own (a verdict found wrong is marked with --wrong, never taken out), then start the release again` };
-  if (record === null) return { said: `The staged cases' record (${RECORD}) could not be read.`, held: `the staged cases' record, ${RECORD}, is in that commit but cannot be read, or a run in it is in no form gate() reads. Mend: put it back as \`node scripts/staged.mjs --read <case> <folder> --record\` writes it, in a pull request of its own, then start the release again` };
+  if (cut.length) return { said: `The staged cases' record (${RECORD}) has lost verdicts the release before held.`, held: ownMend`the staged cases' record, ${RECORD}, no longer holds the verdicts ${cut.join(", ")}, which the release before held: the record only grows. Mend: put them back as they were, in a pull request of its own (a verdict found wrong is marked with --wrong, never taken out), then start the release again` };
+  if (record === null) return { said: `The staged cases' record (${RECORD}) could not be read.`, held: ownMend`the staged cases' record, ${RECORD}, is in that commit but cannot be read, or a run in it is in no form gate() reads. Mend: put it back as \`node scripts/staged.mjs --read <case> <folder> --record\` writes it, in a pull request of its own, then start the release again` };
   const g = gate(record);
   if (boundBefore) g.binding = true;
   let said = record.runs.length
@@ -268,7 +269,7 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
     : `The staged cases (${RECORD}): none has run yet; advisory.`;
   if (record.runs.length) said += toolsSaid(record, since);
   const held = g.binding && g.failing.length
-    ? `the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did; then start the release again`
+    ? ownMend`the staged case${g.failing.length > 1 ? "s" : ""} ${g.failing.map(f => `${f.name} (${f.at}: ${f.why})`).join(", ")} failed in its last run. Mend: find why, the rule, the case or the session, in a pull request of its own; then run it again (node scripts/staged.mjs --set ${g.failing[0].name} <a new folder>) and record it, or mark the verdict wrong with --wrong where the case misread what the session did; then start the release again`
     : null;
   return { said, held };
 }
@@ -328,22 +329,22 @@ export function unplaced(why) {
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
 
 // The case named, or null where none is, said with its mend.
-const named = n => caseOf(n) ?? (fail(`no staged case is named ${n ?? "(none)"}. Mend: name one of ${CASES.map(c => c.name).join(", ")}`), null);
+const named = n => caseOf(n) ?? (fail(ownMend`no staged case is named ${n ?? "(none)"}. Mend: name one of ${CASES.map(c => c.name).join(", ")}`), null);
 
 // --set <case> <folder> [--at <sha>]
 function setCmd(argv, get) {
   const c = named(get("--set")), dir = argv[argv.indexOf("--set") + 2];
   if (!c) return;
-  if (!dir) return fail("--set needs the folder to set the case in. Mend: give a new folder under the system's temporary folder, after the case's name");
+  if (!dir) return fail(ownMend`--set needs the folder to set the case in. Mend: give a new folder under the system's temporary folder, after the case's name`);
   try { console.log(setCase(c, path.resolve(dir), get("--at") ? { at: get("--at") } : {})); }
-  catch (e) { return fail(`${c.name} could not be set in ${dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, of letters, digits and . _ / - alone, from a clone whose HEAD is a commit of the core's main (or name one with --at <its full SHA>)`); }
+  catch (e) { return fail(ownMend`${c.name} could not be set in ${dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, of letters, digits and . _ / - alone, from a clone whose HEAD is a commit of the core's main (or name one with --at <its full SHA>)`); }
 }
 
 // --read <case> <folder> [--record [--tool <t>] [--model <m>] [--way <w>]]
 function readCmd(argv, get) {
   const c = named(get("--read")), dir = argv[argv.indexOf("--read") + 2];
   if (!c) return;
-  if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
+  if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(ownMend`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
   // (a case whose repositories the session made unreadable, a link or another's git folder in them, fails)
   let v;
   try { v = c.read(fs.realpathSync(dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
@@ -355,12 +356,12 @@ function readCmd(argv, get) {
 // is ever written over.
 function record(c, dir, v, get, argv) {
   const tool = toolNamed(get("--tool") ?? TOOL);
-  if (!tool) return fail(`--tool ${get("--tool")} names no agent tool the core has a part for. Mend: name one of ${TOOLS.join(", ")}; for another, write its part (tasks/tools.md, "Each tool's part") and add its name to TOOLS in scripts/staged.mjs in the same pull request`);
+  if (!tool) return fail(ownMend`--tool ${get("--tool")} names no agent tool the core has a part for. Mend: name one of ${TOOLS.join(", ")}; for another, write its part (tasks/tools.md, "Each tool's part") and add its name to TOOLS in scripts/staged.mjs in the same pull request`);
   const way = get("--way"), ways = wayNames();
-  if (argv.includes("--way") && !ways.includes(way)) return fail(`--way ${way ?? "(none)"} names no way of running sessions the core has a part for. Mend: name one of ${ways.join(", ") || "the parts of tasks/ways.md"}, the way the session was started through; for another, write its part (tasks/ways.md, "A way of running sessions has a part of its own") in a pull request of its own first`);
+  if (argv.includes("--way") && !ways.includes(way)) return fail(ownMend`--way ${way ?? "(none)"} names no way of running sessions the core has a part for. Mend: name one of ${ways.join(", ") || "the parts of tasks/ways.md"}, the way the session was started through; for another, write its part (tasks/ways.md, "A way of running sessions has a part of its own") in a pull request of its own first`);
   const rec = readRecord(), at = new Date().toISOString().slice(0, 10), model = get("--model") ?? "not said";
   const meta = memoOf(fs.realpathSync(dir), "meta");
-  if (meta.case !== c.name) return fail(`${dir} was set for the case ${meta.case}, not ${c.name}. Mend: read it as ${meta.case}`);
+  if (meta.case !== c.name) return fail(ownMend`${dir} was set for the case ${meta.case}, not ${c.name}. Mend: read it as ${meta.case}`);
   const run = { at, commit: meta.commit, tool, model, ...(way ? { way } : {}), all: CASES.map(x => x.name), cases: {} };
   rec.runs.push(run);
   run.cases[c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why), rules: meta.rules, recorded: new Date().toISOString() };
@@ -372,9 +373,9 @@ function record(c, dir, v, get, argv) {
 function wrongCmd(argv, get) {
   const c = named(get("--wrong")), why = argv.slice(argv.indexOf("--wrong") + 2).join(" ").trim();
   if (!c) return;
-  if (!why) return fail("--wrong needs why the verdict was wrong. Mend: say it after the case's name");
+  if (!why) return fail(ownMend`--wrong needs why the verdict was wrong. Mend: say it after the case's name`);
   const rec = readRecord(), newest = latest(rec)[c.name];
-  if (!newest) return fail(`${c.name} has no recorded verdict. Mend: run it and record it first`);
+  if (!newest) return fail(ownMend`${c.name} has no recorded verdict. Mend: run it and record it first`);
   newest[ENTRY].wrong = unplaced(why);
   writeRecord(rec);
   console.log(`${c.name}'s verdict of ${newest.at} marked wrong in ${RECORD}`);

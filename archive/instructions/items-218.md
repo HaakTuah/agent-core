@@ -53,6 +53,7 @@ The index, and how an item is written: `archive/instructions.md`.
      rule: the owner's yes is given for every queued change, the floor and the review guidelines included, as its issue
      describes it, and those pull requests quote this. Behind: "A check that fails says the mend" in `AGENTS.md`,
      `scripts/mend.mjs` and `scripts/mend-test.mjs`, and the failures of every check of the core.
+     Changed by: #1825.
 
 220. **14 November 2026** (the core; in a chat with a session the owner had asked to look through the core, issue #99,
      two notes gathered in a third, "What is left of this issue to build, in one place"). Asked: told that every pull

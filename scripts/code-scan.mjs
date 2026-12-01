@@ -37,12 +37,13 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { copyAside, underCopy } from "./core-path.mjs";
 import { leadsOut, logged, opener } from "./guards.mjs";
-import { MEND, guard } from "./mend.mjs";
+import { guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { MIB, coreText, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // The engine's version, as the core's .packages/requirements.txt names it: the one place it is written.
@@ -222,12 +223,12 @@ export function verdicts(findings, { root, base, stood, added, explained }) {
     if (!base) { lines.push(`- reported: ${at}: ${what}, with no base to read a change against`); continue; }
     if ((left.get(key) ?? 0) > 0) { left.set(key, left.get(key) - 1); lines.push(`- reported, not failed: ${at}: ${what}, which stood before this change`); continue; }
     if (explained.has(`${f.file}:${f.line}`)) { lines.push(`- passed: ${at}: ${what}, listed in the description as a false alarm, for the security review to confirm`); continue; }
-    fails.push(`FAIL: ${at}: ${what}, which this change brings (the base held no such finding). ${MEND}change the code so that no input reaches it (a fixed command or its arguments as a list, SQL with parameters, a path checked to stay inside its folder, no BinaryFormatter or pickle on what comes in), and so that no text is run as code (a function called, never eval, new Function or a timer given a string); or, where it is a false alarm, add to the pull request's description a line "Scan false alarm: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`);
+    fails.push(own`FAIL: ${at}: ${what}, which this change brings (the base held no such finding). Mend: change the code so that no input reaches it (a fixed command or its arguments as a list, SQL with parameters, a path checked to stay inside its folder, no BinaryFormatter or pickle on what comes in), and so that no text is run as code (a function called, never eval, new Function or a timer given a string); or, where it is a false alarm, add to the pull request's description a line "Scan false alarm: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`);
   }
   return { lines, fails };
 }
 
-const UNREAD_MEND = at => `${MEND}mend the file so the engine reads it (one past the engine's 30 seconds for a rule, split; one it cannot parse, made valid), or, where it must stay so, add to the pull request's description a line "Scan unread: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`;
+const UNREAD_MEND = at => own`Mend: mend the file so the engine reads it (one past the engine's 30 seconds for a rule, split; one it cannot parse, made valid), or, where it must stay so, add to the pull request's description a line "Scan unread: \`${at}\`, <why>" for its security review to confirm (floor rule 9)`;
 
 /** The lines for what the engine did not read whole: with a base, each file it did not read fails, unless the
  *  description lists it as unread; a listed file it read whole is said, since the listing excuses nothing there; a
@@ -285,7 +286,7 @@ function engineDir() {
  *  { lines, failed }; null where it reads them. */
 function readsNone(files, base, most) {
   if (!files.length) return { lines: [`code scan: no file of the kinds it reads ${base ? "changed" : "tracked"}`], failed: false };
-  if (base && files.length > most.files) return { lines: [`FAIL: code scan: the change adds or alters ${files.length} files of the kinds it reads, past the ${most.files} one scan reads, so it read none of them. ${MEND}split the pull request so that each adds or alters at most ${most.files} such files, and run it again`], failed: true };
+  if (base && files.length > most.files) return { lines: [own`FAIL: code scan: the change adds or alters ${files.length} files of the kinds it reads, past the ${most.files} one scan reads, so it read none of them. Mend: split the pull request so that each adds or alters at most ${most.files} such files, and run it again`], failed: true };
   return null;
 }
 
@@ -293,7 +294,7 @@ function readsNone(files, base, most) {
  *  scan's time, or on a file it stops on); with none, a line that decides nothing. */
 function unanswered(got, base) {
   if (!base) return { lines: [`code scan: did not run: ${got.failed}; it decides nothing`], failed: false };
-  const mend = got.late ? `${MEND}split the pull request so that each scan reads fewer files, or split the files it stops on, and run it again` : `${UNREAD_MEND("<path>")}, naming the file it stops on (run the scan on each)`;
+  const mend = got.late ? own`Mend: split the pull request so that each scan reads fewer files, or split the files it stops on, and run it again` : `${UNREAD_MEND("<path>")}, naming the file it stops on (run the scan on each)`;
   return { lines: [`FAIL: code scan: ${got.failed}, on the files this change adds or alters. ${mend}`], failed: true };
 }
 

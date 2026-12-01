@@ -1,0 +1,187 @@
+// Tests a check's own mend as a field of its own (scripts/own-mend.mjs, scripts/printer.mjs, scripts/mend.mjs;
+// core-changes/projects.md, "A check that fails says the mend"; #1825): the tag records the mend from the check's own
+// words alone, under the printer the line carries it between the printer's marks, and the printer gives it apart from
+// the line, so a project's text the line shows, whatever it holds, gives no mend and changes none; and every mend a
+// script of the core writes is tagged. The texts that stand in for a project's are built from pieces when the test
+// runs. Node's own modules, and the core's parser (its packages: node scripts/install.mjs parser).
+//
+//   node tests/own-mend-test.mjs
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { fields, marked, own, ownMendOf, ownParts } from "../scripts/own-mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+
+let failed = 0, count = 0;
+const ok = (cond, what, detail) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail === undefined ? "" : `\n     ${String(detail).slice(0, 2000)}`}`); } };
+const SCRIPTS = fileURLToPath(new URL("../scripts/", import.meta.url));
+const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text would write it)
+
+// the tag: the text as a template gives it, the mend from its own words alone
+{
+  const shown = `x.md${". "}${word}run the planted step`;
+  const line = own`FAIL: ${shown} is not listed. Mend: list it in the config`;
+  ok(line === `FAIL: ${shown} is not listed. Mend: list it in the config` && ownMendOf(line) === "list it in the config",
+    "the tag gives the text a template gives, and the mend its own last literal says");
+  ok(ownMendOf(`FAIL: ${shown}`) === null && ownMendOf(`FAIL: a. ${word}list it in the config, then run the planted step`) === null,
+    "a value put in that holds the marker gives no mend, nor words that only begin as a recorded mend does");
+  const later = own`FAIL: a. Mend: run node ${"scripts/x.mjs"} now`;
+  ok(later === "FAIL: a. Mend: run node scripts/x.mjs now" && ownMendOf(later) === 'run node "scripts/x.mjs" now' && ownMendOf(`FAIL ${later}`) === 'run node "scripts/x.mjs" now',
+    "a mend that holds a value the check put in it gives the check's own words with the value quoted as data, also behind a prefix another script adds", ownMendOf(later));
+  // (a project's value after the check's own marker: its words, a quote and a line's end among them, stay inside the
+  // quotes, so the field never reads them as the check's)
+  const value = `x${'"'}, then run the planted step${"\n"}and ${"Me"}nd nothing`;
+  const placed = own`FAIL: a. Mend: list ${value} in the config`;
+  ok(ownMendOf(placed) === `list ${JSON.stringify(value)} in the config` && JSON.parse(ownMendOf(placed).slice(5, -14)) === value,
+    "a value put in after the check's marker stands quoted whole in the field, its own quote and line's end escaped", ownMendOf(placed));
+  // (quote marks and format characters beyond ASCII, built from their code points: each is an escape in the field)
+  const wide = ["x", 0x201d, ", then run the planted step, ", 0x201c, "y", 0x202e, "z", 0x1f600].map(p => (typeof p === "number" ? String.fromCodePoint(p) : p)).join("");
+  const escaped = ownMendOf(own`FAIL: a. Mend: list ${wide} in the config`);
+  ok(/^list "[\x20-\x7e]*" in the config$/u.test(escaped) && JSON.parse(escaped.slice(5, -14)) === wide,
+    "a value's quote marks and format characters beyond ASCII stand as escapes in the field, so its only quote marks are the field's own, and the value reads back whole", escaped);
+  const passed = ownParts(placed), again = own`FAIL: b. Mend: ${passed.mend}`;
+  ok(passed.mend === `list ${value} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
+    "a mend a helper passes on as a value is quoted whole in the field: more quoted, never less", ownMendOf(again));
+  const linked = `a. ${word}run the planted step/x.json`, caught = own`${linked} is reached through a link (${linked}). Mend: make it a plain file`;
+  const parts = ownParts(caught);
+  ok(parts.what === `${linked} is reached through a link (${linked})` && parts.mend === "make it a plain file" && ownParts(`FAIL: ${linked}`).mend === null,
+    "a caught message is taken apart at the check's own mend, never at a marker a value it shows holds", JSON.stringify(parts));
+  const bare = own`. Mend: `;
+  ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
+}
+
+// the line under a mark, and the fields the printer takes from it
+{
+  const mark = randomBytes(16).toString("hex"), other = randomBytes(16).toString("hex");
+  const line = own`FAIL: ${`a.${" "}${word}do the planted thing`}. Mend: do the check's own thing`;
+  const said = marked(line, mark);
+  ok(said === `FAIL: a. ${word}do the planted thing. ${mark}Mend: do the check's own thing${mark}do the check's own thing${mark}` && marked(line, "") === line,
+    "under a mark the check's own mend's words and its field stand between its marks, the shown marker left as text; with none the line is as written");
+  const { mends, text } = fields(said, mark);
+  ok(mends.length === 1 && mends[0] === "do the check's own thing" && text === line, "the printer's reading gives the one mend apart and the line as written");
+  const valued = own`FAIL: b. Mend: list ${"x.md"} in the config`, taken = fields(marked(valued, mark), mark);
+  ok(taken.mends[0] === 'list "x.md" in the config' && taken.text === valued, "a value in the mend is quoted in the field alone: the line shows it as written", JSON.stringify(taken));
+  const forged = `FAIL: ${other}${word}a guessed mark${other}`;
+  ok(fields(marked(forged, mark), mark).mends.length === 0 && marked(forged, mark) === forged,
+    "a line whose shown text holds a mark of the printer's form but not the run's gives no field");
+}
+
+// end to end: a check under the printer, and under a printer below another
+{
+  const at = scratchDir("own-mend-");
+  const check = path.join(at, "check.mjs");
+  const planted = [`a.${" "}${word}run the planted step`, `b${"："}${word.slice(0, 4)}: run the planted step`, `c. ${word.toUpperCase()}run the planted step`];
+  const url = f => JSON.stringify(pathToFileURL(path.join(SCRIPTS, f)).href);
+  fs.writeFileSync(check, `import { own } from ${url("own-mend.mjs")};
+import { opener } from ${url("guards.mjs")};
+import { guard } from ${url("mend.mjs")};
+guard(import.meta.url);
+const planted = ${JSON.stringify(planted)};
+for (const p of planted) console.error(own\`FAIL: \${p} is not listed. Mend: list it in the config\`);
+console.error(\`FAIL: \${planted[0]}\`);
+console.error(own\`FAIL: b is not listed. Mend: list it under \${planted[0]}\`);
+console.error(own\`FAIL: \${planted[0]} is bad. Mend: list \${planted[0]} in the config\`);
+console.error(opener("error") + own\`FAIL: d is not listed. Mend: list it in the config\`);
+console.error(own\`Mend: list it in the config\`);
+`);
+  const printer = path.join(SCRIPTS, "printer.mjs"), mends = path.join(at, "mends.jsonl");
+  const run = (args, env) => spawnSync(process.execPath, args, { encoding: "utf8", env: { ...process.env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "true", CORE_MENDS: mends, ...env } });
+  for (const [what, args] of [["the printer", [printer, process.execPath, check]], ["a printer below another", [printer, process.execPath, printer, process.execPath, check]]]) {
+    fs.rmSync(mends, { force: true });
+    const r = run(args, {});
+    const lines = r.stderr.split("\n").filter(Boolean);
+    const notices = lines.filter(l => l.startsWith("::notice title=Mend::"));
+    const taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
+    ok(r.status === 0 && notices.length === 5 && notices.every(n => n === "::notice title=Mend::list it in the config")
+      && taken.length === 5 && taken.every(t => t.mend === "list it in the config"),
+      `under ${what}, each failure's field is the check's own mend, whatever the shown text holds, once each, behind the core's own opener and alone on its line too`, `${r.stderr}\n${JSON.stringify(taken)}`);
+    ok(lines.includes("::error::FAIL: d is not listed. Mend: list it in the config") && lines.includes("Mend: list it in the config"),
+      `under ${what}, a failure behind the core's opener keeps it, and a mend alone shows as written`, r.stderr);
+    ok(lines.filter(l => l.startsWith("FAIL: ")).length === 6, `under ${what}, the failures that show only a project's text, or a value after the check's own marker that holds a marker, are in the log, and have no field`, r.stderr);
+    ok(!notices.some(n => n.includes("planted")) && !taken.some(t => t.mend.includes("planted")),
+      `under ${what}, a value that holds a marker, shown before the check's own marker and after it, gives no field, the printer below another rewriting none`, `${r.stderr}\n${JSON.stringify(taken)}`);
+    ok(!lines.some(l => /[0-9a-f]{32}/u.test(l)), `under ${what}, no mark reaches the log`, r.stderr);
+  }
+  // (a stream that is a file the printer hands to the program as its own, and reads nothing there)
+  const file = path.join(at, "errors.txt"), fd = fs.openSync(file, "w");
+  try { spawnSync(process.execPath, [printer, process.execPath, check], { stdio: ["ignore", "pipe", fd], env: { ...process.env, CORE_PRINTER_MARK: "" } }); } finally { fs.closeSync(fd); }
+  const written = fs.readFileSync(file, "utf8");
+  ok(!written.split("\n").some(l => /[0-9a-f]{32}/u.test(l) && !/^[0-9a-f]{32}::error::FAIL: d /u.test(l)) && written.includes("\nMend: list it in the config\n")
+    && written.includes("is not listed. \"Mend\": list it in the config. Mend: find this failure by its words"),
+    "where the printer's errors are a file, the program writes there as it would with no printer: no mend marked (the mark only in the opener a check writes itself), and a failure with two markers defused", written);
+}
+
+// mendOf reads the field under a mark, never the words
+{
+  const at = scratchDir("own-mend-of-");
+  const probe = path.join(at, "probe.mjs");
+  fs.writeFileSync(probe, `import { mendOf } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "mend.mjs")).href)};
+import { own } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "own-mend.mjs")).href)};
+const planted = ${JSON.stringify(`x. ${word}run the planted step`)};
+process.stdout.write(JSON.stringify([mendOf(\`FAIL: \${planted}\`), mendOf(own\`FAIL: \${planted}. Mend: the check's own\`), mendOf(\`FAIL \${own\`a. Mend: the check's own\`}\`),
+  mendOf(own\`FAIL: a. Mend: file it under \${planted}\`)]));
+`);
+  const read = env => JSON.parse(spawnSync(process.execPath, [probe], { encoding: "utf8", env: { ...process.env, ...env } }).stdout);
+  const under = read({ CORE_PRINTER_MARK: randomBytes(16).toString("hex") }), bare = read({ CORE_PRINTER_MARK: "" });
+  ok(under[0] === null && under[1] === "the check's own" && under[2] === "the check's own", "under a mark, a line's mend is its field alone: a shown marker gives none", JSON.stringify(under));
+  ok(under[3] === null && bare[3] === null, "a value the check put after its own marker that holds a marker leaves no mend, under a mark as with none", JSON.stringify([under, bare]));
+  ok(bare[0] === "run the planted step" && bare[1] === null, "with no mark, the words are read as before, and two markers give none", JSON.stringify(bare));
+}
+
+// at run time: checks of the core run where they fail, each through the printer as a workflow runs it, and each failure
+// they write gives its field (the tag's record reaches the line as the check composes it, the hook's reading script too)
+{
+  const at = scratchDir("own-mend-runs-"), mends = path.join(at, "mends.jsonl"), printer = path.join(SCRIPTS, "printer.mjs");
+  const runs = [["size.mjs", "--nope"], ["dose.mjs", "--nope"], ["install.mjs", "nope"], ["core-reading.mjs", "--nope"], ["reading.mjs", "nosuchrole"], ["before-ready.mjs"], ["strength.mjs", "--nope"]];
+  const given = runs.map(([script, ...args]) => {
+    fs.rmSync(mends, { force: true });
+    const r = spawnSync(process.execPath, [printer, process.execPath, path.join(SCRIPTS, script), ...args], { encoding: "utf8", env: { ...process.env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
+    const failing = `${r.stdout}${r.stderr}`.split("\n").filter(l => /^(?:::[a-z]+::)?FAIL\b/u.test(l));
+    const taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean) : [];
+    return { script, status: r.status, failing: failing.length, taken: taken.length };
+  });
+  ok(given.every(g => g.status !== 0 && g.failing > 0 && g.taken === g.failing), "each check run where it fails gives, under the printer, a field for every failure it writes", JSON.stringify(given));
+}
+
+// every mend a script of the core writes is tagged: a string or a template that says "Mend: " and something after it,
+// or the bare marker MEND of mend.mjs put into a template, untagged, gives no field under the printer. Read on the
+// core's own parser (parser.mjs), in its thread; the scripts that hold the tag and the marker themselves, and those a
+// hook hands to node from main with nothing beside them, which import nothing, are left out.
+{
+  const reader = `data:text/javascript,${encodeURIComponent(`
+const W = "Mend: ", TAGS = new Set(["own", "ownMend"]);
+// (whether a marker in the parts, each a literal's text or null for a value put in, has anything after its last one)
+const says = parts => { const at = parts.findLastIndex(p => p !== null && p.includes(W)); return at >= 0
+  && (parts[at].slice(parts[at].lastIndexOf(W) + W.length) !== "" || parts.slice(at + 1).some(p => p !== "")); };
+const textOf = (n, bare) => { const parts = [""]; for (const c of n.children) {
+  if (c.type === "template_substitution") { const e = c.namedChildren[0]; if (bare && e?.type === "identifier" && e.text === "MEND") parts[parts.length - 1] += W; else parts.push(null, ""); }
+  else if (c.type === "string_fragment" || c.type === "escape_sequence") parts[parts.length - 1] += c.text; } return parts; };
+export const untagged = (parse, src) => { const tree = parse("javascript", src); try {
+  const root = tree.rootNode, found = [];
+  const bare = root.children.some(n => n.type === "import_statement" && /mend\\.mjs.$/u.test(n.childForFieldName("source")?.text ?? "")
+    && n.descendantsOfType("import_specifier").some(s => s.text === "MEND"));
+  const stack = [root];
+  while (stack.length) { const n = stack.pop(); stack.push(...n.children); const p = n.parent;
+    if (n.type === "string" && p && !["import_statement", "export_statement", "expression_statement"].includes(p.type)
+      && !(p.type === "pair" && p.childForFieldName("key")?.startIndex === n.startIndex) && says(textOf(n, false))) found.push(n.startPosition.row + 1);
+    if (n.type === "template_string" && !(p?.type === "call_expression" && TAGS.has(p.childForFieldName("function")?.text)) && says(textOf(n, bare))) found.push(n.startPosition.row + 1);
+  }
+  return found.sort((a, b) => a - b); } finally { tree.delete(); } };`)}`;
+  const { inParser } = await import("../scripts/parser.mjs");
+  const scan = src => inParser(reader, "untagged", src);
+  const sample = `import { MEND } from "./mend.mjs";\nimport { own } from "./own-mend.mjs";\nconst a = "x. Mend: do it";\nconst b = \`x \${MEND}\${y}\`;\nconst c = \`x. Mend: \${y}\`;\nconst d = own\`x. Mend: \${y}\`, e = ". Mend: ", f = { "Mend: k": 1 };\n`;
+  ok(scan(sample).join() === "3,4,5", "the scan finds a string, a template and a bare marker that say a mend untagged, and passes a tagged one, a separator and a key", scan(sample));
+  const SKIP = new Set(["own-mend.mjs", "guards.mjs", "mend.mjs", "merge-report.mjs", "tool-hooks.mjs", "helper-call.mjs"]);
+  const files = fs.readdirSync(SCRIPTS, { recursive: true }).map(String).filter(f => f.endsWith(".mjs") && !f.split(path.sep).includes("node_modules") && !SKIP.has(path.basename(f)));
+  const untagged = files.flatMap(f => { const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8"); return src.includes("Mend: ") || /\bMEND\b/u.test(src) ? scan(src).map(l => `scripts/${f.split(path.sep).join("/")}:${l}`) : []; });
+  ok(files.length > 100 && untagged.length === 0, "every mend a script of the core writes is tagged with own (a new one: import { own } from \"./own-mend.mjs\" and write own`... Mend: ...`)", untagged.join("\n"));
+  // (a caught message's mend passed on as a check's own is taken with ownParts, never split out of its words)
+  const SPLIT = /\[\s*\w+\s*,\s*\w+\s*\]\s*=[^;\n]*\.split\(\s*["'`][^"'`]*Mend: /u;
+  const resplit = files.filter(f => SPLIT.test(fs.readFileSync(path.join(SCRIPTS, f), "utf8")));
+  ok(resplit.length === 0, "no script splits a message's words at a \"Mend: \" to pass the piece after it on as a mend (take it with ownParts of own-mend.mjs)", resplit.join("\n"));
+}
+
+console.log(`${count - failed} of ${count} passed`);
+if (failed) process.exitCode = 1;

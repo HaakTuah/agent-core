@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { fetchedBy, fetchesMain, libraryOf } from "./hook-source.mjs";
 import { show, canonical, fold } from "./agent-tools-entries.mjs";
+import { own } from "./own-mend.mjs";
 
 // (the starter kit's hooks: each file it writes in a project, by the template it writes it from, beside this copy)
 // (the mend of a hook that takes a file from the working tree)
@@ -22,7 +23,7 @@ export function addServers(state, file, servers, tool) {
   if (!servers || typeof servers !== "object" || Array.isArray(servers)) return;
   for (const [name, server] of Object.entries(servers)) {
     const key = `server ${tool}${name}`, there = state.tools.get(key);
-    if (there !== undefined && there !== file) { state.flag(`${file}: the tool server ${show(tool + name)} is configured in ${there} too, so the list cannot say which it holds. Mend: give one of the two another name, or take one out`, file); continue; }
+    if (there !== undefined && there !== file) { state.flag(own`${file}: the tool server ${show(tool + name)} is configured in ${there} too, so the list cannot say which it holds. Mend: give one of the two another name, or take one out`, file); continue; }
     state.tools.set(key, file);
     // (a server is its whole entry: its command, arguments, address and all, so one the pull request changes is another)
     state.add(key, canonical(["server", file, name, server ?? null]));
@@ -57,7 +58,7 @@ function commandsOf(hook) {
 export function flagShape(state, file, what, form, value, mend = "write it as one, as the tool that reads it takes it") {
   const json = JSON.stringify(value) ?? "undefined";
   const seen = json.length > 40 ? `${json.slice(0, 32)}… (${createHash("sha256").update(json).digest("hex").slice(0, 12)})` : json;
-  const problem = `${`${file}: ${what} is not ${form} (it reads ${seen})`.replaceAll("Mend:", "Mend\\u003a")}. Mend: ${mend}`;
+  const problem = own`${`${file}: ${what} is not ${form} (it reads ${seen})`.replaceAll("Mend:", "Mend\\u003a")}. Mend: ${mend}`;
   state.copies.set(problem, (state.copies.get(problem) ?? 0) + 1);
   if (state.texts.has(problem)) return;
   state.problems.push(problem);
@@ -102,13 +103,13 @@ export function addHook(state, file, { tool, event, matcher, given = matcher, ho
   // hooks share a name)
   if (matcher.includes(": ") && !state.clashed.has(`matcher ${file} ${event} ${matcher}`)) {
     state.clashed.add(`matcher ${file} ${event} ${matcher}`);
-    state.flag(`${file}: the ${show(event)} hooks' matcher ${show(matcher)} holds ": ", which a hook's name splits at. Mend: write the matcher without it, as a pattern that matches the same tools`, file);
+    state.flag(own`${file}: the ${show(event)} hooks' matcher ${show(matcher)} holds ": ", which a hook's name splits at. Mend: write the matcher without it, as a pattern that matches the same tools`, file);
   }
   // (a command and a hook of another type whose text reads as that command share a name, and the list could not tell
   // them apart; two command hooks of one command, a timeout apart, are one name for the list, each kept)
   const kinds = state.shapes.get(name) ?? new Set();
   kinds.add(runs);
-  if (kinds.size > 1 && !state.clashed.has(name)) { state.clashed.add(name); state.flag(`${file}: a command and a hook of another type share the name ${show(name.slice(5))}. Mend: give the one a command of its own, or take one out`, file); }
+  if (kinds.size > 1 && !state.clashed.has(name)) { state.clashed.add(name); state.flag(own`${file}: a command and a hook of another type share the name ${show(name.slice(5))}. Mend: give the one a command of its own, or take one out`, file); }
   state.shapes.set(name, kinds);
   state.add(name, id);
   state.tools.set(name, file);
@@ -124,7 +125,7 @@ export function addHook(state, file, { tool, event, matcher, given = matcher, ho
 const COMMANDS = ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper", "statusLine", "fileSuggestion"];
 // A command a tool runs by itself, written as one text, read as a hook is, as a setting; any other shape refused.
 function readHelper(state, file, key, value) {
-  if (typeof value !== "string") return void state.flag(`${file}: "${key}" is no command. Mend: write it as one text, as Claude Code takes it`, file);
+  if (typeof value !== "string") return void state.flag(own`${file}: "${key}" is no command. Mend: write it as one text, as Claude Code takes it`, file);
   addHook(state, file, { tool: "", event: key, matcher: "", hook: value, runs: true, text: value, commands: [value], setting: true });
 }
 // What no starter kit writes, given as a command so it is never read as the kit's form, and its failure's mend.
@@ -174,7 +175,7 @@ export function readCommands(state, file, settings) {
     const value = settings?.[key];
     if (value === undefined || value === null) continue;
     const command = typeof value === "string" ? value : value?.type === "command" && typeof value.command === "string" ? value.command : null;
-    if (command === null) { state.flag(`${file}: "${key}" is neither a command nor { "type": "command", "command" }. Mend: write it as Claude Code takes it`, file); continue; }
+    if (command === null) { state.flag(own`${file}: "${key}" is neither a command nor { "type": "command", "command" }. Mend: write it as Claude Code takes it`, file); continue; }
     addHook(state, file, { tool: "", event: key, matcher: "", hook: value, runs: true, text: command, commands: [command], setting: true });
   }
 }

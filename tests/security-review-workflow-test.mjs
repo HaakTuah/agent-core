@@ -72,11 +72,11 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
 // `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
 function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
-  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {} } = {}) {
+  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project" };
-  const pull = { number: 7, state: "open", draft: false, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
+  const pull = { number: 7, state: "open", draft, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
     head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
@@ -105,8 +105,11 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
     return ws;
   };
   let nodeFile;
-  const github = { event_name: "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
-    event: { action, pull_request: pull, repository: { default_branch: "main", private: false } } };
+  // (`run`: the run a pull request's push started, of which the event is workflow_run, as the core's own caller is
+  // started: #1858, point 2; the pull request then read from the host alone)
+  const github = { event_name: run ? "workflow_run" : "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
+    event: run ? { action: "completed", workflow_run: { event: "pull_request", head_sha: head, head_repository: repoOf, pull_requests: [{ number: 7, base: { ref: "main" } }], actor: { login: "someone" }, ...run }, repository: { default_branch: "main", private: false } }
+      : { action, pull_request: pull, repository: { default_branch: "main", private: false } } };
   const [job] = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace,
     base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog, ...base },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": (w) => { nodeFile = w["node-version-file"]; } } });
@@ -304,9 +307,29 @@ ok(brokenWait.passed && !brokenWait.code && brokenWait.security?.state === "pend
 // (the template's placeholders filled, as the starter kit fills them)
 const typesOf = (file) => parseYaml(fs.readFileSync(path.join(root, file), "utf8").replace(/\{\{\w+\}\}/gu, "x")).on.pull_request.types;
 const types = typesOf("setup/template/workflows/security-review.yml.tmpl");
-ok(types.join() === typesOf(".github/workflows/own-security-review.yml").join(), "the project's caller and the core's own list the same pull_request actions", types.join());
+ok(types.join() === typesOf(".github/workflows/own-security-review-start.yml").join(), "the project's caller and the core's own start list the same pull_request actions", types.join());
 const byAction = types.map((action) => [action, run({ action, reviewed: HEAD })]);
 ok(byAction.every(([, r]) => r.ran && r.passed && r.security?.state === "success" && r.code), `each action (${types.join(", ")}) runs the job, which posts both statuses`, byAction.map(([a, r]) => `${a}: ${show(r)}`).join("\n"));
+// (on workflow_run of the run a pull request's push started, as the core's own caller runs it: the pull request the run
+// names is read from the host and both statuses posted on its head; a fork's run starts nothing, #1858, point 2)
+const byRun = run({ reviewed: HEAD, run: {} }), forkRun = run({ reviewed: HEAD, run: { head_repository: { full_name: "outsider/project" } } });
+ok(byRun.ran && byRun.passed && byRun.security?.state === "success" && byRun.code && byRun.gets.some((g) => g.startsWith("repos/someone/project/pulls/7")) && !forkRun.ran && forkRun.posts === 0,
+  "on workflow_run of a pull request's push it reads the pull request the run names and posts both statuses, and for a fork's run it does not run", show(byRun) + show(forkRun));
+// (a draft, which the event does not name, is left once the pull request's answer is read: nothing more read or posted)
+const draftRun = run({ reviewed: HEAD, run: {}, draft: true });
+ok(draftRun.ran && draftRun.passed && draftRun.posts === 0 && draftRun.gets.length === 1 && draftRun.gets[0].startsWith("repos/someone/project/pulls/7"),
+  "on workflow_run of a draft's push it reads the pull request alone and posts nothing", show(draftRun) + draftRun.gets.join("\n"));
+// (where the run's head is that of a pull request into another branch too, the first the event lists is read, and only
+// where it is into the default branch, as the job's condition and its group read it; else the job does not run, and a
+// comment's run writes the status: #1858, point 2)
+const intoOther = { number: 8, base: { ref: "other" } }, intoMain = { number: 7, base: { ref: "main" } };
+const mainFirst = run({ reviewed: HEAD, run: { pull_requests: [intoMain, intoOther] } });
+const otherFirst = run({ reviewed: HEAD, run: { pull_requests: [intoOther, intoMain] } });
+const otherRun = run({ reviewed: HEAD, run: { pull_requests: [intoOther] } });
+ok(mainFirst.ran && mainFirst.passed && mainFirst.security?.state === "success" && !mainFirst.gets.some((g) => g.includes("/pulls/8") || g.includes("/issues/8"))
+  && !otherFirst.ran && otherFirst.posts === 0 && !otherRun.ran && otherRun.posts === 0,
+  "on workflow_run it reads the first pull request the run names where it is into the default branch, and where it is not, does not run",
+  show(mainFirst) + mainFirst.gets.join("\n") + show(otherFirst) + show(otherRun));
 
 // ---- the rights' time spent (W12), from the run beside ----
 const code = await spentExit;

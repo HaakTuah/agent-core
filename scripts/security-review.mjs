@@ -95,6 +95,7 @@ import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { CHECKS, HIDDEN, mendsFor, status, withCode } from "./review-status.mjs";
 import { blocksWait } from "./review-marks.mjs";
 import { PASSED } from "./pure-revert.mjs";
+import { own } from "./own-mend.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
 
@@ -133,7 +134,7 @@ function declaredClear(verdict, { sha, theirs, bound, stands, commits }) {
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // what a waiting status says where a review that would count was edited after it was posted
-export const EDITED = "a \"Security review:\" was edited after it was posted, so counts no longer. Mend: post it again as a new comment";
+export const EDITED = own`a \"Security review:\" was edited after it was posted, so counts no longer. Mend: post it again as a new comment`;
 // whether a pull request is held by this check: always where the workflow found it held (BOUND, given as text, not
 // "false"); where its head holds an older copy of the script, only where the host says it was opened before the
 // script first came to the default branch (SINCE, the host's time for that), never by where its branch began
@@ -157,7 +158,7 @@ function sinceBegun(all, read) {
 // Codex's own running, begun after every review posted, is waited for
 function begunAfter(verdict, { sha, running, all, posted, bound }) {
   if (!(running && !verdict.done && all.length > 0 && posted.length === 0)) return verdict;
-  const why = "Codex's security review is running, begun after every \"Security review:\" posted. Mend: wait for it";
+  const why = own`Codex's security review is running, begun after every \"Security review:\" posted. Mend: wait for it`;
   // (one whose head does not hold this check as the default branch does stood before it came: reported)
   return bound ? { sha, done: false, why } : { sha, done: true, why: "before this check came, so not waited for: Codex's security review began after every \"Security review:\"" };
 }
@@ -192,8 +193,8 @@ function codexClear({ sha, short, bind, stand, pure, forHead, postedWhy, cut, pu
   if (pure || !bind || (at !== undefined && stand(at))) return { sha, done: true, why: `Codex's security review has run${on}` };
   if (forHead.length > 0) return { sha, done: true, why: `${postedWhy}; Codex's saw ${at === undefined ? "a commit not named" : `${at.slice(0, 7)}, earlier`}` };
   const saw = at === undefined ? "none" : at.slice(0, 7);
-  if (cut !== undefined && at !== undefined && standsFrom(pull, flat(commits), sha).has(at)) return hold(`merge ${cut.slice(0, 7)} unproved. Mend: ${CHECKS}`, `Codex's review saw ${saw}${notGits}`);
-  return hold(`Codex saw ${saw}, not head. Mend: ${CHECKS}`, `Codex's review saw ${saw}, not the head ${short}`);
+  if (cut !== undefined && at !== undefined && standsFrom(pull, flat(commits), sha).has(at)) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${CHECKS}`, `Codex's review saw ${saw}${notGits}`);
+  return hold(own`Codex saw ${saw}, not head. Mend: ${CHECKS}`, `Codex's review saw ${saw}, not the head ${short}`);
 }
 // a finding of it is marked open: only a review posted after its newest finding, and its summary's last change,
 // settles it, and one that names the head (or a commit only updates from main follow)
@@ -205,13 +206,13 @@ function codexFound({ sha, short, list, reviewComments, forHead, posted, changed
     if (last <= found) {
       // (one whose review followed the finding but names no commit the head stands on, from before the check: told)
       if (!bound && ever > found) return hold("", `a review follows Codex's newest security finding, but names not the head ${short}`);
-      return { sha, done: false, why: `Codex finding open. Mend: answer; ${CHECKS}` };
+      return { sha, done: false, why: own`Codex finding open. Mend: answer; ${CHECKS}` };
     }
     // after the newest found, but a newer one may be given in a review's own body alone, which is not fetched: the
     // review settles the mark only if posted after Codex's summary last changed too, the latest that one can have
     // come (#293)
     if (last > changed) return { sha, done: true, why: `Codex's security review has run${on}, and a review is posted after its newest finding` };
-    return hold(`Codex summary changed since. Mend: ${CHECKS}`, "Codex's summary changed after the review that followed its newest finding");
+    return hold(own`Codex summary changed since. Mend: ${CHECKS}`, "Codex's summary changed after the review that followed its newest finding");
   }
   // none is to be found among the comments (one in a review's own body, say): only a review posted after Codex's
   // summary last changed settles it, the latest the finding can have come (#251)
@@ -235,14 +236,14 @@ function codexNotRun({ sha, short, review, pure, queue, reverted, forHead, poste
   if (dependabots(pull, all, sha, merges) && !(review !== null && typeof review === "object" && typeof review.status === "string")) return { sha, done: true, why: "Dependabot's own, which floor rule 17 holds" };
   // (one naming a commit that only a merge from main git would not make follows: that merge named, #323)
   const loose = cut === undefined ? undefined : standsFrom(pull, all, sha);
-  if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);
-  if (posted.length > 0) return hold(`review not on head. Mend: ${mends.post}`, `a security review is posted, but names not the head ${short}`);
-  return { sha, done: false, why: `no security review has run yet. Mend: ${mends.none}` };
+  if (cut !== undefined && posted.some((comment) => named(comment.body).some((at) => loose.has(at)))) return hold(own`merge ${cut.slice(0, 7)} unproved. Mend: ${mends.post}`, `a security review saw an earlier commit${notGits}`);
+  if (posted.length > 0) return hold(own`review not on head. Mend: ${mends.post}`, `a security review is posted, but names not the head ${short}`);
+  return { sha, done: false, why: own`no security review has run yet. Mend: ${mends.none}` };
 }
 // whether a pull request is Dependabot's own: opened by it from a branch of the repository, every commit written by
 // it and signed by GitHub, or the host's update of the branch (#1858, point 1): a merge GitHub made and signed that
-// clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (the workflow gives it
-// that branch for Dependabot's own), so that nothing but the default branch enters it; at least one commit
+// clean-merges.mjs proved the merge git makes of its parents, the second the default branch's (as it proves every
+// merge, #1858, point 2), so that nothing but the default branch enters it; at least one commit
 // Dependabot's, the head among them
 const its = (commit) => commit.author?.login === DEPENDABOT && commit.author.type === "Bot" && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
 const hosts = (commit, proved) => proved.has(commit.sha) && Array.isArray(commit.parents) && commit.parents.length === 2 && commit.committer?.login === "web-flow" && commit.commit?.verification?.verified === true;
@@ -264,7 +265,7 @@ if (guard(import.meta.url)) {
   const ANSWER = 256 * MIB;
   const read = (file) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : `FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) { console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given

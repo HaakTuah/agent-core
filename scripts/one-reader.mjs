@@ -26,6 +26,7 @@ import { isId, isP, tokens } from "./code-shape-lexer.mjs";
 import { asText as printed } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { CORE_ROOT, ownText } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 export const READER = "own-read.mjs";
 // (the reader itself, and this check, which names the reads as strings and reads through the reader alone)
@@ -40,7 +41,7 @@ const OWN = new Set([...Object.keys(fs), ...Object.keys(fs.promises)].filter(n =
 const INHERITED = "a member Node's file module does not hold as its own (its default, or one every object inherits, such as valueOf), which can give the module or a read again";
 const MODULE = /^(?:node:)?fs(?:\/promises)?$/u, PROMISES = /^(?:node:)?fs\/promises$/u;
 const CODE = /\.(?:mjs|cjs|js|mts|cts|ts)$/u;
-export const MEND = `Mend: read it by ownText or readOwn of scripts/${READER}, naming the folder the file is to lie in as root, or by coreText where it is a file of the core's own, or inputText for the standard input`;
+export const MEND = own`Mend: read it by ownText or readOwn of scripts/${READER}, naming the folder the file is to lie in as root, or by coreText where it is a file of the core's own, or inputText for the standard input`;
 
 /** The reads past the reader in one script's text: { line, how } each. */
 // (read both ways where a / may be division or start a regular expression, so that code one reading takes for a

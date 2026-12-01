@@ -26,13 +26,14 @@ import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const LINES = 10, DAYS = 7, PAGES = 30, EVENT_PAGES = 10, CLOSES = 100;
 export const TITLE = "A release's trial is due";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHA = /^[0-9a-f]{40}$/u, DAY = 86400000;
-const UNREAD_MEND = "Mend: run node scripts/release-due.mjs again once gh answers; where it still cannot read one whose work merged, an account that can write the repository reopens it and closes it as completed";
+const UNREAD_MEND = own`Mend: run node scripts/release-due.mjs again once gh answers; where it still cannot read one whose work merged, an account that can write the repository reopens it and closes it as completed`;
 
 const gitIn = dir => args => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }).trim();
 // A route as a failure names it, and gh's own words: its query left out, and the login of a right's route masked
@@ -247,15 +248,15 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
 }
 
 function main(argv) {
-  if (argv.length) { console.error(`FAIL: ${argv[0]} is no option of this script. Mend: run node scripts/release-due.mjs with nothing`); return 1; }
-  if (fs.existsSync(path.join(ROOT, "..", "core-manifest.md"))) { console.error("FAIL: run it in the core's own repository: a project cuts no release. Mend: run it from a clone of the core"); return 1; }
+  if (argv.length) { console.error(own`FAIL: ${argv[0]} is no option of this script. Mend: run node scripts/release-due.mjs with nothing`); return 1; }
+  if (fs.existsSync(path.join(ROOT, "..", "core-manifest.md"))) { console.error(own`FAIL: run it in the core's own repository: a project cuts no release. Mend: run it from a clone of the core`); return 1; }
   try {
     const r = released(readGit(gitIn(ROOT)));
     const c = closesSince(CORE, r.release.at, r.lines);
     console.log(dueness(r, c.counted, new Date().toISOString(), c).said);
     return 0;
   } catch (e) {
-    console.error(`FAIL: whether a release's trial is due could not be read: ${String(e.message).slice(0, 300)}. Mend: run it from a clone of the core with its whole history and tags (git fetch --tags, with --unshallow where the clone is shallow), and with gh signed in`);
+    console.error(own`FAIL: whether a release's trial is due could not be read: ${String(e.message).slice(0, 300)}. Mend: run it from a clone of the core with its whole history and tags (git fetch --tags, with --unshallow where the clone is shallow), and with gh signed in`);
     return 1;
   }
 }

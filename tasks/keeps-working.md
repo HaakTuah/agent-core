@@ -43,8 +43,8 @@ here to act on.
   yet (#1815).
 - **A failure can be replayed from what it left.** By default each failure records the version, the input or the seed,
   and the step, in a record the user can send with one action. Nothing changes it. It does not mean a report the program sends home by
-  itself: the record holds nothing secret or personal, and nothing leaves the user's machine unasked (#314). Reason: a
-  bug that cannot be made to happen again cannot be shown mended. Held by nothing yet (#1815).
+  itself: the record holds nothing secret or personal, and nothing leaves the user's device unasked
+  (`tasks/users-data.md`). Reason: a bug that cannot be made to happen again cannot be shown mended. Held by nothing yet (#1815).
 - **The product shows its version, and says what changed.** By default the product shows its version where users see
   it, and each release a user would notice says what changed in one line there. Nothing changes it. It does not mean a line for a change
   no user notices. Reason: a user who cannot tell which version runs cannot report what broke. Held by nothing yet

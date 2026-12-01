@@ -20,9 +20,8 @@ script says what to read"):
 @roles/shared/inbox.md
 @roles/shared/work-flow.md
 
-The last is read so that whoever builds here finishes the pull request. Two things in it
-have nothing to act on here: the polish lane, since no one uses the core through a screen, and the sync of a copy of
-the core in "Sessions", since this repository holds none.
+The last is read so that whoever builds here finishes the pull request. Its sync of a copy of
+the core in "Sessions" has nothing to act on here, since this repository holds none.
 
 Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` imports it); by a session of any
 other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
@@ -37,10 +36,10 @@ Read when a task calls for it, each saying when in its opening line: the files o
 
 Not taken, each for its reason:
 
-- `tasks/game-design.md`: the core is no game; it has no players, computer players, rules of play or features a
-  player chooses to use, which are all that module governs.
+- `tasks/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
 - `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, its critique or its
   checks has anything to act on here, and `scripts/screens.mjs` is held by its test alone.
+- `tasks/users-data.md`: the core's users are projects, not people.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
 then one release"; #322), and of `tasks/planning.md` the point on a task's release and of `tasks/cleaning.md` the reading of a project
@@ -65,7 +64,7 @@ session here runs before it finishes, every file here being protected (`SECURITY
 
 ## The queue
 
-`QUEUE.md` holds the order of the work here and nothing else. A task is a line; its issue is the item and its spec, read with the note that gathers it where
+A task is a line of `QUEUE.md`; its issue is the item and its spec, read with the note that gathers it where
 one says it does, and its conditions stand there. The main lane is the lines in order.
 
 - **An idea is built only from a line, and a line joins in a PR of its own.** A new or changed rule

@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/users-data.md: Where a person can meet a language model in a product, the product says so once",
+  "behind": ["#314"],
+  "number": "correction: looks wrong; outcome: usable"
+}

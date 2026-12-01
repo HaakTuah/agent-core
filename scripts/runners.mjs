@@ -30,6 +30,7 @@ import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { loadSync } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
+import { own } from "./own-mend.mjs";
 
 const WHERE = ["hosted", "self-hosted", "local"];
 const ON = ["pull_request", "pull_request_target", "push", "merge_group"];
@@ -239,7 +240,7 @@ export function read({ repo, dir = ".github/workflows", manifest = null, gh = gh
 
 export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const i = argv.indexOf("--repo"), repo = i >= 0 ? argv[i + 1] : undefined;
-  if (!aRepository(repo)) { console.error("FAIL: no repository was named. Mend: run node core/scripts/runners.mjs --repo <owner>/<name> from the project's root"); return 1; }
+  if (!aRepository(repo)) { console.error(own`FAIL: no repository was named. Mend: run node core/scripts/runners.mjs --repo <owner>/<name> from the project's root`); return 1; }
   // (the core's own repository holds no manifest: its slots stand in its AGENTS.md, read as merge-line.mjs reads them)
   const manifest = rulesFile() === MANIFEST ? readOwn(MANIFEST) : coreOwn();
   const r = read({ repo, manifest, gh });

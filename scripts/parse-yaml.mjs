@@ -5,6 +5,7 @@
 import { parseFault } from "./guards.mjs";
 import { installed, loadSync, notInstalled } from "./packages.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
+import { own } from "./own-mend.mjs";
 
 /** The workflow's YAML as plain values, read by the YAML package the core installs from its lock file (packages.mjs;
  *  #530): YAML 1.2's core schema, as GitHub reads a workflow (keys as written: `on` stays the string "on", and a key
@@ -20,7 +21,7 @@ export function parseYaml(text, { strict = false } = {}) {
   // (where the package is not installed it throws, never stops the process, so a reader that asks, as the steps do,
   // reports the file as not read and goes on)
   if (!installed("yaml")) throw new Error(`the check did not run, no YAML read: ${notInstalled("yaml")}`);
-  if (String(text).length > LONGEST) throw new Error(`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
+  if (String(text).length > LONGEST) throw new Error(own`the file is longer than ${LONGEST} characters, past what this reader reads, so it is not given to the YAML package. Mend: cut the file to under ${LONGEST} characters, what it repeats moved to a file of its own`);
   const { parse, parseDocument, isMap } = loadSync("yaml"); // (loaded where it is used: no import of this file needs it)
   // (an error throws, for the caller to say; a warning prints nothing, since it would print the workflow's own line)
   const options = { schema: "core", uniqueKeys: true, logLevel: "error" };

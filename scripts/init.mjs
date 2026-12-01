@@ -47,6 +47,7 @@ import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -176,7 +177,7 @@ function refuseTaken(here, out) {
   if (links.length) fail(`the project holds a link at ${links.join(", ")}: the starter kit writes through no link, and wrote nothing`);
   // (a link whose target is missing is there all the same: asked without following it)
   const there = to => { try { fs.lstatSync(path.join(here, to)); return true; } catch { return false; } };
-  if (there("core")) fail("the project already has core/, and no core-manifest.md that names a copy there: the starter kit never overwrites a folder of the project's own, and wrote nothing. Mend: move that folder, or write the manifest's \"Core:\" line for it and run the sync");
+  if (there("core")) fail(own`the project already has core/, and no core-manifest.md that names a copy there: the starter kit never overwrites a folder of the project's own, and wrote nothing. Mend: move that folder, or write the manifest's \"Core:\" line for it and run the sync`);
 }
 
 // The kit's files, the first copy of the core, and the checks' first configs and baselines, written and staged. A file
@@ -203,7 +204,7 @@ function writeKit(o, here, pin, out) {
   if (fs.existsSync(installer)) {
     // (every install of the copy's, an older pin's (--at) as its installer knows them: #719)
     const r = spawnSync(process.execPath, [installer, ...everyInstall(path.join(here, "core"))], { cwd: here, env: guarded(), encoding: "utf8" });
-    if (r.status !== 0) console.log(`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi\``);
+    if (r.status !== 0) console.log(own`note the core's packages are not installed: ${(r.stderr ?? "").trim().split("\n").slice(-1)[0]}. Mend: none is needed for the checks, which install them themselves before they read (#1093); to install them now, run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs; fi\``);
   }
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
   // --write writes them, before the licence check's config, which names that npm config)
@@ -262,7 +263,7 @@ function init(argv) {
   }
   // (a manifest of the project's own with no "Core:" line would name no copy the kit writes: every later sync, step
   // and check would refuse on it)
-  if (fs.existsSync(path.join(here, "core-manifest.md"))) fail("the project holds a core-manifest.md of its own with no \"Core:\" line, so the copy the starter kit writes would be named by no manifest, and it wrote nothing. Mend: move that file aside and run the starter kit again, which writes the manifest, then carry its rows over; or write its \"Core:\" line as the kit writes it and run the sync");
+  if (fs.existsSync(path.join(here, "core-manifest.md"))) fail(own`the project holds a core-manifest.md of its own with no \"Core:\" line, so the copy the starter kit writes would be named by no manifest, and it wrote nothing. Mend: move that file aside and run the starter kit again, which writes the manifest, then carry its rows over; or write its \"Core:\" line as the kit writes it and run the sync`);
   // (whether the repository is private, as its host says it, as a sync reads it: host-private.mjs, #1095; --private
   // overrides, and where the host cannot say and the flag is not given, the kit writes it as public and says so)
   if (!o.private) {
@@ -277,7 +278,9 @@ function init(argv) {
   if (project) o.mutation = rowFor(project);
 
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
-  const out = files(o, pin, moduleNames, read);
+  // (each tool's file for a module read on need, from the core's own files at the pin; #1116, point 1)
+  const listAt = folder => { try { return git(["ls-tree", "--name-only", `${pin}:${folder}`], ROOT).split("\n").filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`); } catch { return []; } };
+  const out = files(o, pin, moduleNames, read, { list: listAt, read: f => raw(["show", `${pin}:${f}`], ROOT) });
   refuseTaken(here, out);
   const empty = unheld(here);
   sayLeft(o, pin, out, writeKit(o, here, pin, out));
@@ -305,10 +308,10 @@ function verdict(here, empty) {
   if (empty && run("core-reading.mjs", ["--recorded"])?.status === 0) {
     let staged = true;
     try { git(["add", "--", "checks/core-reading.json"], here, guarded()); } catch { staged = false; }
-    console.log(`\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, ${staged ? "and staged" : "but not staged, since git refused. Mend: run git add checks/core-reading.json once git answers, as with any file the kit wrote"} (checks/core-reading.json).`);
+    console.log(`\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, ${staged ? "and staged" : own`but not staged, since git refused. Mend: run git add checks/core-reading.json once git answers, as with any file the kit wrote`} (checks/core-reading.json).`);
   }
   const a = run("attached.mjs");
-  console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : "\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs");
+  console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : own`\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs`);
 }
 
 if (started(import.meta.url)) {

@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/tests.md: A check that fires names its rule, and the session it stopped says whether it fired rightly",
+  "holder": ["check: tests/printer-test.mjs, in part", "check: tests/rule-test.mjs, in part"],
+  "behind": ["#692.12"],
+  "number": "findings; outcome: robust"
+}

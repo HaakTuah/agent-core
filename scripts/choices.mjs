@@ -17,6 +17,7 @@ import { coreItself, manifestRead } from "./core-path.mjs";
 import { report } from "./choices-look.mjs";
 import { KIT, parse, records } from "./choices-records.mjs";
 import { guard } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
 
 // What the scheduled look reads (look.mjs, DUE) stands where the look has always imported it from.
 export { look, signs } from "./choices-look.mjs";
@@ -37,7 +38,7 @@ function run(manifest) {
   } else {
     const named = !got.unread && got.text !== null && parse(got.text).records.some(rec => rec.conditions.length);
     console.log(report(got, new Date().toISOString(), named ? measuresHere(rules) : undefined));
-    if (got.unread) { console.error(`FAIL: the choice records could not be read (${got.unread}). Mend: name a regular file inside the project as the *choice records* in the manifest's slots, or leave the row out for ${KIT}`); process.exitCode = 1; }
+    if (got.unread) { console.error(own`FAIL: the choice records could not be read (${got.unread}). Mend: name a regular file inside the project as the *choice records* in the manifest's slots, or leave the row out for ${KIT}`); process.exitCode = 1; }
   }
 }
 

@@ -8,6 +8,8 @@
 import { CORE } from "./core-address.mjs";
 import { MARK, marked } from "./core-owned.mjs";
 import { NO_TESTS, lineOf } from "./mutation-tools.mjs";
+import { onNeed, skillFiles } from "./kit-skills.mjs";
+import { leftOut } from "./reading.mjs";
 
 export const TEMPLATES = "setup/template";
 // What stops the kit, with the message it prints: a template left unfilled here, an option or a project the run refuses.
@@ -101,16 +103,19 @@ export const GAME_ROWS = [
   ["where rules are taught", "where a player learns the rules, such as the help screen's file"],
 ];
 
-// Every file the kit writes for these options, as [path, text], before the copy of the core: the templates' files.
-// `read` gives a template's text by its name under setup/template/ (the program reads it from the pinned commit).
-export function files(o, pin, moduleNames, read) {
+// Every file the kit writes for these options, as [path, text], before the copy of the core: the templates' files, and,
+// where `core` gives the core's own files at the same commit ({ list, read, out }, as kit-skills.mjs `onNeed` takes
+// them; `out` the modules the project leaves out, else those the manifest written here leaves out), each tool's file for
+// each module read on need (#1116, point 1). `read` gives a template's text by its name under setup/template/ (the
+// program reads it from the pinned commit).
+export function files(o, pin, moduleNames, read, core = null) {
   const words = { owner: o.owner, project: o.name, core: CORE, pin, npm: o.packages, nuget: o.nuget, modules: modules(moduleNames, o.game), declined: o.game ? "" : "\nNot taken: `game-design.md` (the project is no game).",
     games: o.game ? GAME_ROWS.map(([slot, what]) => `\n| *${slot}* | FILL IN: ${what} |`).join("") : "",
     // (the mutation tool the core's list gives the project's code and tests, read by the kit; #1107)
     mutation: lineOf(o.mutation ?? { none: NO_TESTS }),
     // (a game's build, and the versions check's config, where the project has them: #1095, point 6)
     build: o.pages === undefined ? undefined : JSON.stringify(o.pages), versions: o.versions };
-  return FILES.filter(([, , when]) => !when || when(o)).map(([template, to]) => {
+  const written = FILES.filter(([, , when]) => !when || when(o)).map(([template, to]) => {
     let text = fill(read(template), words);
     // (Dependabot's own part for each installer the project named, after the part every project has)
     if (to === ".github/dependabot.yml") {
@@ -122,6 +127,9 @@ export function files(o, pin, moduleNames, read) {
     if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
     return [to, marked(to) ? `${MARK}\n${text}` : text];
   });
+  if (!core) return written;
+  const out = core.out ?? leftOut(written.find(([to]) => to === "core-manifest.md")?.[1]);
+  return [...written, ...skillFiles(onNeed(core.list, core.read, out, fail))];
 }
 
 // A private repository's checks without a secret as steps of core.yml's one job (#376), where each job is a billed
