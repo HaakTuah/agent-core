@@ -10,7 +10,7 @@
 // core/scripts/sync.mjs`, the release's own copy, which takes the newest release), and then runs, as GitHub would for
 // it (scripts/workflow-run.mjs), every workflow of the core its own workflows call: the sync's pull request,
 // the push of its merge to main, a pull request of its own that touches only its docs, one that touches its package
-// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code runs them. Before the sync and
+// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code, Codex and Kiro run them (#1792). Before the sync and
 // after it, the core's checks from plain git (scripts/check.mjs --own --own-repository, each project the owner's own)
 // run on a push to main and on a pull request of its own, its own workflows among them, one of which runs a check of
 // its copy with no install step (the case of
@@ -657,6 +657,7 @@ function upgrade(p, from, ownChanges, expect) {
   // (the packages stand from the install above, which the start accepts and leaves; a start that took them away, with
   // its note, is seen here and not as the steps' "not installed"; #1078)
   ok(fs.existsSync(path.join(p.dir, "core/.packages/node_modules/.package-lock.json")) && !/packages are not installed/u.test(start.out), `${p.name}: and leaves the copy's packages installed`, start.out);
+  toolHooks(p);
 
   // a change that makes something worse than it stood fails, and the mend as the failure words it passes
   const copied = fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/).find(l => /^- It is never pushed to/.test(l)) ?? "";
@@ -1028,6 +1029,71 @@ function seed(p, eol) {
   git(p.dir, "add", "-A");
   ok(copied && first.status === 0 && shape.status === 0 && (!shaped || fs.existsSync(shapeBaseline)) && Object.keys(JSON.parse(fs.readFileSync(baseline, "utf8")).windows).length > had && !/`copilot\.md`/.test(fs.readFileSync(manifest, "utf8").split("\n").find(l => l.startsWith("Floor:"))),
     `${p.name}: seeded with old content of each kind a check reads; the copy is listed in its baseline, and its code in the shape check's where its kit wrote one`, `${first.out}\n${shape.out}`);
+}
+
+// ---- the hooks of each tool, on the synced project (#1115, "What holds it"; #1792) ----
+// Claude Code's, Codex's and Kiro's commands as the project's own files hold them after the sync, which an older kit
+// wrote in part: a protected file's edit is asked once and then goes through, an ordinary file's goes through, a commit
+// adding a secret is refused (the secret never printed) and the same commit without it goes through. Each runs from
+// main's copy, the project's checkout as the sync left it, its ask-once marks in a folder of the test's own; at a stop
+// after an edit, a quick check that main names for the while (a row of the manifest, committed and taken out again)
+// keeps the reply going while it fails. The hooks' own cases are tests/tool-hooks-test.mjs's.
+const HOOK_FILES = [["Claude Code", ".claude/settings.json", "Edit", "Bash", file => ({ file_path: file })],
+  ["Codex", ".codex/hooks.json", "apply_patch", "Bash", file => ({ command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` })],
+  ["Kiro", ".kiro/hooks/work-saved.json", "fs_write", "execute_bash", file => ({ path: file })]];
+// (each "command" a file holds, wherever it stands in it)
+const commandsOf = node => node && typeof node === "object" ? Object.entries(node).flatMap(([k, v]) => k === "command" && typeof v === "string" ? [v] : commandsOf(v)) : [];
+function toolHooks(p) {
+  const key = ["gh", "p_", "A1b2C3d4".repeat(5)].join(""); // (a fake key, built as the test runs: floor rule 8)
+  const marks = path.join(tmp, "hook-marks");
+  fs.mkdirSync(marks, { recursive: true });
+  fs.appendFileSync(path.join(p.dir, "core-manifest.md"), "\n| *quick check* | `grep -q pass quick.txt \\|\\| { echo the quick check failed; exit 1; }` |\n");
+  git(p.dir, "commit", "-q", "-am", "a quick check, for the stop hook's case");
+  git(p.dir, "push", "-q", "origin", "main");
+  HOOK_FILES.forEach(([tool, file, editTool, shell, editOf], n) => {
+    const where = path.join(p.dir, file);
+    const there = fs.existsSync(where);
+    ok(there, `${p.name}: the sync leaves ${tool}'s hook file ${file}`, "missing");
+    const commands = there ? commandsOf(JSON.parse(fs.readFileSync(where, "utf8"))) : [];
+    const command = word => commands.find(c => c.endsWith(`-e "$f" ${word}'`));
+    const hooks = Boolean(command("edit") && command("commit") && command("stop"));
+    if (there) ok(hooks, `${p.name}: ${tool}'s file holds a command before an edit and a commit and at a stop`, commands.join("\n"));
+    if (!hooks) return;
+    const run = (word, tool_name, tool_input, event = { hook_event_name: "PreToolUse" }) => {
+      const r = spawnSync("bash", ["-c", command(word)], { cwd: p.dir, encoding: "utf8", env: { ...base, CLAUDE_PROJECT_DIR: p.dir, TMPDIR: marks },
+        input: JSON.stringify({ session_id: `hooks-${n}`, cwd: p.dir, ...event, tool_name, tool_input }) });
+      return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    };
+    const edit = name => run("edit", editTool, editOf(path.join(p.dir, name)));
+    let r = edit("src/hooks-test.js");
+    ok(r.status === 0 && !r.out, `${p.name}: ${tool}: an edit of a file no rule protects goes through`, `${r.status} ${r.out}`);
+    r = edit("AGENTS.md");
+    ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.out) && /make the same edit again/.test(r.out), `${p.name}: ${tool}: the first edit of a protected file is refused, saying why and how to go on`, `${r.status} ${r.out}`);
+    r = edit("AGENTS.md");
+    ok(r.status === 0, `${p.name}: ${tool}: the same edit made again goes through`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "hooks-secret.js"), `export const token = "${key}";\n`);
+    git(p.dir, "add", "hooks-secret.js");
+    r = run("commit", shell, { command: "git commit -m 'a key'" });
+    ok(r.status === 2 && /hooks-secret\.js:1 holds a GitHub token/.test(r.out) && !r.out.includes(key), `${p.name}: ${tool}: a commit adding a secret is refused, naming the file and line, never the secret`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "hooks-secret.js"), "export const token = process.env.TOKEN;\n");
+    git(p.dir, "add", "hooks-secret.js");
+    r = run("commit", shell, { command: "git commit -m 'no key'" });
+    ok(r.status === 0, `${p.name}: ${tool}: the same commit without it goes through`, `${r.status} ${r.out}`);
+    git(p.dir, "rm", "-q", "-f", "--cached", "hooks-secret.js");
+    fs.rmSync(path.join(p.dir, "hooks-secret.js"));
+    // the stop, now that the session edited: a failing quick check keeps the reply going, its output given; the same
+    // work with the check passing ends it
+    const stop = () => run("stop", undefined, undefined, { hook_event_name: "Stop", stop_hook_active: false });
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "fail\n");
+    r = stop();
+    ok(r.status === 2 && /The quick check \(grep -q pass quick\.txt/.test(r.out) && /the quick check failed/.test(r.out), `${p.name}: ${tool}: at a stop after an edit, a failing quick check keeps the reply going, its output given`, `${r.status} ${r.out}`);
+    fs.writeFileSync(path.join(p.dir, "quick.txt"), "pass\n");
+    r = stop();
+    ok(r.status === 0, `${p.name}: ${tool}: and the same work with the check passing ends it`, `${r.status} ${r.out}`);
+    fs.rmSync(path.join(p.dir, "quick.txt"));
+  });
+  git(p.dir, "revert", "--no-edit", "HEAD");
+  git(p.dir, "push", "-q", "origin", "main");
 }
 
 // ---- the readers of a project's set-up, read against the tools that define what they read (#629; #593, point 9) ----
