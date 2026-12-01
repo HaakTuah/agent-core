@@ -286,7 +286,7 @@ export function notInstalled(name, rel) {
   if (process.env.CORE_PACKAGES_UNREACHED === "1") return ownMend`the package ${name} could not be installed, the registry not answering. Mend: run this job again before the pull request merges; if it fails again, file it as a fault`;
   // (the installer's words, a child's, shown with each marker in them quoted, so the line's one mend is this check's
   // own, recorded here: own-mend.mjs)
-  if (tried[install]) return ownMend`the package ${name} could not be installed in ${at}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: do what the installer's words say, then run this again; if it fails again, file it as a fault`;
+  if (tried[install]) return ownMend`the package ${name} could not be installed in ${at}: ${quotedMarkers(tried[install]).replace(/\.$/u, "")}. Mend: run the copy's installer by hand (\`${installStep(install)}\`), act on the mend it gives, then run this again; if it fails again, file it as a fault`;
   return ownMend`the package ${name} is not installed in ${at} as ${lockOf(install)} names it${rel ? ` (${rel})` : ""}. Mend: run \`${installStep(install)}\`, which installs the core's packages from its lock file (in a job, as a step before the one that runs this check), then run the check again`;
 }
 

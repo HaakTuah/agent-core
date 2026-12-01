@@ -292,7 +292,7 @@ try {
     fs.rmSync(mends, { force: true });
     const r = spawnSync(process.execPath, [path.join(copy, "scripts/printer.mjs"), process.execPath, "--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${callOf(f)}));`], { cwd: project, encoding: "utf8", timeout: 60000, env: { ...env, CORE_PRINTER_MARK: "", GITHUB_ACTIONS: "", CORE_MENDS: mends } });
     const out = `${r.stdout}${r.stderr}`, taken = fs.existsSync(mends) ? fs.readFileSync(mends, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
-    ok(r.status === 0 && taken.length === 1 && /^do what the installer's words say, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
+    ok(r.status === 0 && taken.length === 1 && /^run the copy's installer by hand \(`"if \[ -f core\/scripts\/install\.mjs \]; then node core\/scripts\/install\.mjs; fi"`\), act on the mend it gives, /u.test(taken[0].mend) && /npm could not be started\. "Mend": install npm beside Node/u.test(out) && !/[0-9a-f]{32}/u.test(out) && askedOf() === "all\n",
       `${f} under the printer, with nothing installed beside the copy and its installer failing, gives one field, its own mend, and no mark reaches the log`, `${r.status} ${out}${JSON.stringify(taken)}`);
   }
   // (the steps, with nothing installed beside the copy: the copy's installer run once, and where it installs nothing, one
@@ -520,7 +520,7 @@ try {
     execFileSync("git", ["init", "-q"], { cwd: cs });
     execFileSync("git", ["add", "-A"], { cwd: cs });
     const r = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json"], { cwd: cs, encoding: "utf8", timeout: 120000, env: { ...env, SHAPE_BASE: "" } }), out = `${r.stdout}${r.stderr}`;
-    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started\. "Mend": install npm beside Node, then run this again, so what .*Mend: do what the installer's words say/mu.test(out),
+    ok(r.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed in \S+: npm could not be started\. "Mend": install npm beside Node, then run this again, so what .*Mend: run the copy's installer by hand \(`if \[ -f \S+ \]; then node \S+ parser; fi`\), act on the mend it gives/mu.test(out),
       "and the shape check there reads nothing of C#, failing nothing, and its warning says why, with its mend", out);
   }
   // (and where the copy's installer installs, a script that loads a package of the parser's installs it itself, before it
