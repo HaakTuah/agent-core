@@ -631,7 +631,9 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   (`/plugin install agent-core@agent-core`). Each hook runs the core's script from the plugin's copy and steps aside
   where the project's `.claude/settings.json`, both on `main` and in the working tree, already runs that script at that
   event and matcher by the same command in both (`scripts/plugin-aside.mjs`), so a project that takes the core runs it once. They guard the owner's
-  own sessions and are no boundary against a hostile repository, whose own settings on `main` can step them aside. They
+  own sessions and are no boundary against a hostile repository, whose own settings on `main` can step them aside. In
+  a session started before its working tree took `main`'s hooks (a checkout, a rebase), they step aside while Claude
+  Code still runs the set it loaded at the start, so neither runs until the session restarts. They
   run nothing the repository holds or names, so the quick check's stop hook is not among them, and the start hook
   neither installs the core's packages, runs a reading script nor reads the stop switch, a project's own, there, and
   names the quick check by its slot, not by the command the repository's manifest gives. Its skills are

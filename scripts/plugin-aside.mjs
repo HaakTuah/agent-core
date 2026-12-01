@@ -9,7 +9,9 @@
 // file is read through the one reader, so one that leads out of the project, or is no regular file, is none. Main's is
 // asked too, since the working tree is unreviewed: a session could write the entry there, or a hook that does nothing
 // but name the script, and the kit's hooks it names run only from main, once a session restarts; so a check runs twice
-// at worst, never none.
+// at worst, never none, save in a session started before its working tree took main's hooks (a checkout, a rebase):
+// Claude Code runs the set it loaded at its start, so neither runs there until it restarts, as in a project without
+// the plugin. Deciding from the session's start instead would need a record kept across the hooks for that case alone.
 // Node's own modules and own-read.mjs and started.mjs beside it.
 //   node scripts/plugin-aside.mjs <event> <matcher, * where the plugin's hook has none> <script> [<argument>]
 import { spawnSync } from "node:child_process";
