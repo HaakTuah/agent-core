@@ -18,14 +18,16 @@
 # scripts/lychee.sh does, it tries a download again on any failed answer, a passing fault of the host's (#1881), and
 # bounds its tries by curl's limits, inside the five minutes the step is given; pip's download, which tries again on a few
 # answers alone, it runs once more where it fails within the step's first minute, so the second try has the rest of the
-# five (#1884, #1893; both held by tests/pinned-fetch-test.mjs). Each fetch goes into a folder of its own.
+# five, and holds each run within them (#1884, #1893; both held by tests/pinned-fetch-test.mjs). Each fetch goes into a folder of its own.
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 case "${1:-}" in
   wheels)
     # (pip tries again on a few answers alone, so its download is run once more where it fails, a passing fault of
     # PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as bash's
-    # SECONDS counts it, so that the second never starts with too little of the step's time left; #1893)
-    wheels() { python3 -I -m pip download --require-hashes --no-deps --only-binary=:all: --no-input --disable-pip-version-check --timeout 30 --retries 2 -r .packages/requirements.txt -d "$dir" >&2; }
+    # SECONDS counts it, so that the second never starts with too little of the step's time left; and each run within
+    # the step's five minutes less 20 s, by coreutils' timeout, so that the script still says why where it is cut off;
+    # #1893)
+    wheels() { left=$((280 - SECONDS)); [ "$left" -gt 0 ] && timeout -k 5 "$left" python3 -I -m pip download --require-hashes --no-deps --only-binary=:all: --no-input --disable-pip-version-check --timeout 30 --retries 2 -r .packages/requirements.txt -d "$dir" >&2; }
     dir=$(mktemp -d "$temp/wheels.XXXXXX") &&
       { wheels || { [ "$SECONDS" -lt 60 ] && sleep 5 && wheels; }; } &&
       echo "CORE_WHEELS=$dir" ||

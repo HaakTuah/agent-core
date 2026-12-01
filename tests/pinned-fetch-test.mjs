@@ -99,7 +99,8 @@ for (const r of results) {
 // loopback that answers 618 to its first request and the wheel after, the wheel at once, 618 every time, or a wheel
 // whose bytes differ from the SHA-256 its link and the requirements file name; the wheel is one the test makes, named
 // zizmor, its SHA-256 required as the core's is. workflow-tools.sh's curl, which fetches actionlint and ShellCheck, is a
-// stand-in that fails at once, so nothing else is reached.
+// stand-in that fails at once, noting each call, so nothing else is reached and its two fetches are seen to come before
+// pip's.
 const python = ["python3", "-I"];
 const WHEEL = "zizmor-1.0-py3-none-any.whl", wheel = path.join(tmp, WHEEL);
 execFileSync(python[0], [...python.slice(1), "-c", `import sys, zipfile
@@ -114,17 +115,25 @@ const wheelBytes = fs.readFileSync(wheel), wheelSum = createHash("sha256").updat
 const wrongBytes = Buffer.concat([wheelBytes, Buffer.from("\n")]);
 const stub = path.join(tmp, "bin");
 fs.mkdirSync(stub);
-fs.writeFileSync(path.join(stub, "curl"), "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+fs.writeFileSync(path.join(stub, "curl"), "#!/bin/sh\necho >> \"$RUNNER_TEMP/curled\"\nexit 7\n", { mode: 0o755 });
 
 // (what the index answers, by the path's first part as above, `wrong` the wheel that differs from its SHA-256, and `late`
 // as `once`, to a shell script started with bash's SECONDS at 60, as though its step's first minute had passed, which
-// then tries no more (#1893); each run's requests for the package's page counted)
-const pages = new Map();
+// then tries no more, and `slow` the page a byte a second, never idle as long as pip's --timeout, to a shell script
+// started with SECONDS at 270, its step's time all but spent (#1893); each run's requests for the package's page
+// counted, and the curl calls noted before its first)
+const pages = new Map(), curledFirst = new Map();
 const pypi = http.createServer((req, res) => {
   const [, kind, id] = req.url.split("/"), at = `/${kind}/${id}`, page = req.url === `${at}/simple/zizmor/`;
   const n = (pages.get(at) ?? 0) + (page ? 1 : 0);
   pages.set(at, n);
+  if (!curledFirst.has(at)) curledFirst.set(at, fs.readFileSync(path.join(tmp, `${id}-${kind}`, "curled"), { encoding: "utf8", flag: "a+" }).length);
   if (kind === "never" || ((kind === "once" || kind === "late") && n === 1)) { res.writeHead(618); res.end(); return; }
+  if (kind === "slow") {
+    res.writeHead(200, { "content-type": "text/html" });
+    const drip = setInterval(() => res.write(" "), 1000), stop = () => { clearInterval(drip); res.end(); };
+    res.on("close", stop); setTimeout(stop, 60_000); return;
+  }
   // (the link is relative to the page, so nothing of the request is written into it)
   if (page) { res.writeHead(200, { "content-type": "text/html" }); res.end(`<a href="../../files/${WHEEL}#sha256=${wheelSum}">${WHEEL}</a>\n`); return; }
   if (req.url === `${at}/files/${WHEEL}`) { res.writeHead(200, { "content-type": "application/octet-stream" }); res.end(kind === "wrong" ? wrongBytes : wheelBytes); return; }
@@ -153,12 +162,14 @@ const pip = (s, i, kind) => new Promise(resolve => {
   fs.mkdirSync(path.join(at, "scripts"), { recursive: true }); fs.mkdirSync(path.join(at, ".packages"));
   for (const file of s.files) fs.copyFileSync(path.join(root, "scripts", file), path.join(at, "scripts", file));
   fs.writeFileSync(path.join(at, ".packages", "requirements.txt"), `zizmor==1.0 \\\n    --hash=sha256:${wheelSum}\n`);
-  const [command, args] = s.run(at);
+  const [command, args] = s.run(at), started = Date.now();
   execFile(command, args, { cwd: at, env: { PATH: `${stub}${path.delimiter}${process.env.PATH}`, HOME: at, RUNNER_TEMP: at, ...(kind === "late" ? { SECONDS: "60" } : {}),
+    ...(kind === "slow" ? { SECONDS: "270" } : {}),
     PIP_INDEX_URL: `http://127.0.0.1:${pypiPort}${url}/simple`, PIP_TRUSTED_HOST: "127.0.0.1", PIP_CONFIG_FILE: os.devnull } }, (error, stdout, stderr) =>
-    resolve({ s, kind, code: error ? error.code : 0, stderr, got: Boolean(s.got(at, stdout)), tries: pages.get(url) ?? 0 }));
+    resolve({ s, kind, code: error ? error.code : 0, stderr, got: Boolean(s.got(at, stdout)), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
+      seconds: (Date.now() - started) / 1000 }));
 });
-const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.late ? ["late"] : [])].map(kind => pip(s, i, kind))));
+const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.late ? ["late", "slow"] : [])].map(kind => pip(s, i, kind))));
 pypi.close();
 
 for (const r of pipResults) {
@@ -166,10 +177,14 @@ for (const r of pipResults) {
   if (r.kind === "never") ok(!r.got && r.tries === 2, `an answer 618 every time still leaves pip's download unfetched, after one try more and no more: scripts/${r.s.script}`, detail);
   else if (r.kind === "late") ok(!r.got && r.tries === 1, `pip's download that fails once the step's first minute has passed is not tried again, leaving the step's time to what follows: scripts/${r.s.script}`,
     `${detail}\nMend: run pip's second try only while bash's SECONDS is under 60 (#1893)`);
+  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.seconds < 30, `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
+    `${detail}, ${r.seconds} s\nMend: run pip within the step's five minutes less 20 s, less bash's SECONDS, by coreutils' timeout (#1893)`);
   else if (r.kind === "wrong") ok(!r.got && r.tries >= 1 && r.tries <= 2, `a wheel that differs from its SHA-256 is never taken, nor tried more than twice: scripts/${r.s.script}`,
     `${detail}\nMend: keep --require-hashes on that pip, with the requirements file's SHA-256 for each wheel (floor topic dependencies)`);
   else ok(r.got && r.tries === (r.kind === "once" ? 2 : 1), `${r.kind === "once" ? "an answer 618 once, then the wheel," : "the wheel at once"} is fetched by pip, its SHA-256 required: scripts/${r.s.script}`,
     `${detail}\nMend: where pip's download fails, have the script run it once more, the hashes still required (#1884)`);
+  if (r.s.script === "workflow-tools.sh" && r.kind === "at-once") ok(r.curled === 2, "workflow-tools.sh fetches actionlint and ShellCheck before zizmor, so that a slow PyPI costs zizmor alone",
+    `${r.curled} curl calls before pip's first request\nMend: keep zizmor's install last in scripts/workflow-tools.sh, and actionlint's and ShellCheck's blocks in subshells that a system with no pin ends alone (#1893)`);
 }
 
 process.exit(failed ? 1 : 0);
