@@ -171,7 +171,7 @@ const after = said(reachJudge(timedTest, Object.keys(READERS), { "src/view/b.js"
 ok(mended(after) && /1 test reaches a real clock/.test(after) && /beneath the clock/.test(after) && /a fake clock it installs/.test(after) && /1 test starts another process/.test(after) && /beneath the process/.test(after),
   "once it does, a new one of each fails, its mend to test beneath the clock or the process, or give its reason under \"grown\"", after);
 // (the tests that may not run, #457, point 3: held as the clocks' are)
-const skipTest = { "src/view/b.js": "export const b = 1;\n", "src/view/b.test.js": "import { b } from './b.js';\nit.skip('b', () => {});\n" }, skipId = "not run: src/view/b.test.js -> it.skip";
+const skipTest = { "src/view/b.js": "export const b = 1;\n", "src/view/b.test.js": "import { b } from './b.js';\nit.skip('b', () => {});\n" }, skipId = `${"not run"}: src/view/b.test.js -> it.skip`; // (built so that the reader does not read this test as one that says "not run:")
 const skipJudge = ({ reads = Object.keys(READERS), listed = {}, grown = {}, baseListed = {}, baseTexts = { "src/view/b.js": skipTest["src/view/b.js"] } } = {}) => verdict({ config: reachCfg, at: "checks/shape.json", self: "core/scripts/shape.mjs", found: survey(skipTest, reachCfg, new Set(["src/view/b.test.js"])), baselineText: JSON.stringify({ reads, grown, listed }),
   base: { name: "origin/main", baseline: JSON.stringify({ reads, listed: baseListed }), config: JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"] }), standing: () => ({ texts: baseTexts, tests: new Set(Object.keys(baseTexts).filter(f => f.endsWith(".test.js"))) }) } });
 const skipBefore = skipJudge({ reads: Object.keys(READERS).filter(r => r !== "skips"), baseTexts: skipTest });

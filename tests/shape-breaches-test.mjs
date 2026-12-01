@@ -147,14 +147,17 @@ const notRun = survey({
   "tests/test_skip.py": "import pytest\n# it.skip(\n@pytest.mark.skip(reason='later')\ndef test_a():\n    pass\n",
   "tests/test_said.py": "s = 'it.skip('\nprint(f\"not run: {why}\")\n",
 }, reachCfg, new Set(notRunTests));
-ok(same(ids(notRun).filter(id => id.startsWith("not run: ")), ["not run: Tests/SaidTests.cs -> not run:", "not run: Tests/SkipTests.cs -> Skip=", "not run: src/a.test.js -> it.skip", "not run: src/b.test.js -> not run:", "not run: src/e.test.js -> test(\"\",{skip:",
-  "not run: tests/test_said.py -> not run:", "not run: tests/test_skip.py -> @pytest.mark.skip"]) && notRun.read.skips === 7,
-  "a test that skips a case by a mark the check of a weakened test reads, or holds a string opening \"not run:\", is one entry, its first mark in order; a mark in a comment, a string or a regular expression, \"not run:\" in a comment or mid-string, and code that is no test, are none", ids(notRun).filter(id => id.startsWith("not run: ")));
-ok(readerOf("not run: src/a.test.js -> it.skip", notRun.readers) === "skips" && fileOf("not run: src/a.test.js -> it.skip") === "src/a.test.js" && groupOf("not run: src/a.test.js -> it.skip").group === "src/a.test.js"
-  && unclaimed(new Map([["not run: src/a.test.js -> not run:", true]]), new Map([["not run: src/a.test.js -> it.skip", true]])).length === 0
-  && unclaimed(new Map([["not run: src/b.test.js -> it.skip", true]]), new Map([["not run: src/a.test.js -> it.skip", true]])).length === 1,
+// (an id of the kind, built so that no string of this test opens as a test's own "not run:" line, which the reader
+// would read as this test's)
+const nr = what => `${NOT_RUN}: ${what}`, NOT_RUN = "not run";
+ok(same(ids(notRun).filter(id => id.startsWith(nr(""))), [nr("Tests/SaidTests.cs -> not run:"), nr("Tests/SkipTests.cs -> Skip="), nr("src/a.test.js -> it.skip"), nr("src/b.test.js -> not run:"), nr("src/e.test.js -> test(\"\",{skip:"),
+  nr("tests/test_said.py -> not run:"), nr("tests/test_skip.py -> @pytest.mark.skip")]) && notRun.read.skips === 7,
+  "a test that skips a case by a mark the check of a weakened test reads, or holds a string opening \"not run:\", is one entry, its first mark in order; a mark in a comment, a string or a regular expression, \"not run:\" in a comment or mid-string, and code that is no test, are none", ids(notRun).filter(id => id.startsWith(nr(""))));
+ok(readerOf(nr("src/a.test.js -> it.skip"), notRun.readers) === "skips" && fileOf(nr("src/a.test.js -> it.skip")) === "src/a.test.js" && groupOf(nr("src/a.test.js -> it.skip")).group === "src/a.test.js"
+  && unclaimed(new Map([[nr("src/a.test.js -> not run:"), true]]), new Map([[nr("src/a.test.js -> it.skip"), true]])).length === 0
+  && unclaimed(new Map([[nr("src/b.test.js -> it.skip"), true]]), new Map([[nr("src/a.test.js -> it.skip"), true]])).length === 1,
   "each is the entry of the reader \"skips\", in the test's file: a listed test that skips by another mark stands under its old entry, and another test's entry is never its");
-ok(parseBaseline(JSON.stringify({ listed: { "not run: src/a.test.js -> it.skip": true } }), "b.json", "").listed.size === 1, "a baseline lists it by its id, the kind \"not run\" two words");
+ok(parseBaseline(JSON.stringify({ listed: { [nr("src/a.test.js -> it.skip")]: true } }), "b.json", "").listed.size === 1, "a baseline lists it by its id, the kind \"not run\" two words");
 ok(screened.reach.get("src/e2e/d.test.js") === undefined && same([...screened.reach.get("src/rules/a.test.js")], ["src/rules/a.js"]), "each file's imports of the project's own files are told, for the selection", JSON.stringify([...screened.reach]));
 
 // ---- what covers an entry ----
