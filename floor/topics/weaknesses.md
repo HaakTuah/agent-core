@@ -31,8 +31,8 @@ Read before a task takes up a security alert or a weakness, and by a security re
 - **A weakness fixed twice is fixed at its root** (#1413, point 8).
   - By default a weakness is fixed where it was found, as above. The one condition that changes it: one of the same
     kind needs fixing a second time, a merged pull request labelled `hardening` already naming its kind; then whoever
-    fixes it also fixes its cause, the shared code, check or rule that let both in, by a root fix (below), in a pull
-    request of its own that says only what it hardens.
+    fixes it also fixes its cause, the shared code, check or rule that let both in, by a root fix (below) save where
+    its pull request says why none exists, in a pull request of its own that says only what it hardens.
   - The count stands in the fixes' own pull requests, in public: each pull request that fixes a weakness carries the
     label `hardening` of the core's list and names, on its description's line `Hardens against:`, the kind of weakness
     it hardens against, in the same general words in which it says what it hardens, never how to attack it. The
@@ -46,12 +46,13 @@ Read before a task takes up a security alert or a weakness, and by a security re
     can be written again, as a mend carried in a field of its own and never read back out of the text shown, or every
     git call made through one guarded entry that refuses whatever it does not allow. A longer list of what is refused,
     a pattern or a case added to one, is no root fix, whatever its pull request calls it.
-  - The trigger is a pull request labelled `hardening`: its security reviewer says in the review which kind of fix it
-    is, `structural` or `list-only`, in the general words the pull request uses. A list-only fix of a kind a merged
-    pull request labelled `hardening` already names is a blocking finding. The one condition that changes it: the
-    pull request says why no structural fix exists; then it is not blocking.
-  - Not meant: that the first fix of a kind must be structural; that a structural fix holds no list (the guarded
-    entry's list of what it allows is one); or that the review says more of how to attack than the rule above lets it.
+  - The trigger is a pull request that fixes a weakness, which carries the label `hardening` (above): its security
+    reviewer says in the review which kind of fix it is, `structural` or `list-only`, in the general words the pull
+    request uses. A list-only fix of a kind a merged pull request labelled `hardening` already names is a blocking
+    finding. The one condition that changes it: the pull request says why no structural fix exists; then it is not
+    blocking.
+  - Not meant: that the first fix of a kind must be structural; or that a structural fix holds no list (the guarded
+    entry's list of what it allows is one).
   - Reason: on 30 November 2026 one kind of weakness got four list-widening fixes (#1731, #1774, #1797, #1816), each
     called the root fix, before the structural fix was filed (#1825). Held by nothing yet.
 - **Secret scanning with push protection is switched on** in each repository that has it (floor rule
