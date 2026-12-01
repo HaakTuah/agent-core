@@ -9,7 +9,8 @@
 //   node tests/model-check-test.mjs
 import fs from "node:fs";
 import { mended } from "../scripts/mend.mjs";
-import { accuracy, addedOf, answerOf, API, ask, checkOf, checks, CHUNK, DIFF, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, textOf, within } from "../scripts/model-check.mjs";
+import { scratchHistory } from "../scripts/scratch-shallow.mjs";
+import { accuracy, addedOf, addedSince, answerOf, API, ask, checkOf, checks, CHUNK, DIFF, fingerprintOf, guess, measureOf, onAdded, partsOf, request, standing, textOf, within } from "../scripts/model-check.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -126,11 +127,23 @@ ok(DIFF.includes("--text") && DIFF.includes("--no-textconv") && DIFF.includes("-
 const hidden = addedOf(["diff --git a/p.dat b/p.dat", "Binary files a/p.dat and b/p.dat differ", "diff --git a/n.txt b/n.txt", "+++ b/n.txt", "@@ -0,0 +1,2 @@", "+x\0y", "+plain",
   "diff --git a/t.md b/t.md", "+++ b/t.md", "@@ -0,0 +1 @@", "+kept"].join("\n"));
 const split = textOf(hidden);
-ok(JSON.stringify(split) === JSON.stringify({ notText: ["p.dat", "n.txt"], lines: [{ file: "t.md", line: 1, text: "kept" }] }),
+ok(JSON.stringify(split) === JSON.stringify({ notText: ["p.dat", "n.txt"], tooLarge: [], lines: [{ file: "t.md", line: 1, text: "kept" }] }),
   "a file git calls binary, or one with a NUL byte in a line it adds, is set apart whole as not text", JSON.stringify(split));
 const named = await onAdded([{ name: "x", check, cases, measure: null }], hidden, { key: "k", asking: reply('{"answer":"no"}') });
 ok(/unread: p\.dat: not text/u.test(named.out.join("\n")) && /unread: n\.txt: not text/u.test(named.out.join("\n")) && !named.failed,
   "each file that is not text is named as unread, and fails nothing", named.out.join("\n"));
+const { src } = scratchHistory("model-check-", [{ day: "2026-12-01", subject: "base", files: { "keep.md": "old\n" } },
+  { day: "2026-12-01", subject: "head", files: { "big.txt": `${"b".repeat(3000)}\n`, "small.md": "a line\n", "a.md": "plain a\n", "[a].md": "bracketed\n" } }]);
+const since = addedSince("HEAD~1", { cwd: src, most: 1000 }), read = since.filter(a => !a.tooLarge).map(a => `${a.file}:${a.text}`).sort();
+ok(JSON.stringify(read) === JSON.stringify(["[a].md:bracketed", "a.md:plain a", "small.md:a line"]) && JSON.stringify(textOf(since).tooLarge) === JSON.stringify(["big.txt"]),
+  "the diff is read file by file, each path taken as it is written, and a file whose diff is past its bound is set apart whole, never failing the run", JSON.stringify(since));
+const none = addedSince("HEAD~1", { cwd: src, total: 1 });
+const large = await onAdded([{ name: "x", check, cases, measure: null }], since, { key: "k", asking: reply('{"answer":"no"}') });
+ok(none.length === 4 && none.every(a => a.tooLarge) && /unread: big\.txt: its diff is past the bytes a run reads/u.test(large.out.join("\n")) && !large.failed,
+  "past the bound of all files together, the rest are set apart too, and each is named as unread", large.out.join("\n"));
+let bad = "";
+try { addedSince("no-such-revision", { cwd: src }); } catch (e) { bad = e.message; }
+ok(mended(`FAIL ${bad}`) && !bad.includes("?."), "a base git cannot read fails, saying its mend", bad);
 
 // ---- what a run prints, and when it fails ----
 const lines = [{ file: "a.md", line: 1, text: "a line" }];

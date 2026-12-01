@@ -7,7 +7,7 @@
 // failing nothing, until a measure taken on the check as it stands (its fingerprint: every request its test set sends,
 // with each case's label) reaches its mark on at least its least count of breaking cases; a measure of an earlier
 // check, model, question or test set binds nothing, and tests/model-check-test.mjs fails it. Where it cannot ask (no
-// key, its cap or its time reached, a file that is not text, an answer it cannot read), it says what it left unread and
+// key, its cap or its time reached, a file that is not text or too large to read, an answer it cannot read), it says what it left unread and
 // fails nothing. The model's answer is data (floor rule 5): only
 // a JSON object whose one field "answer" is "yes" or "no" is read. The key is MODEL_CHECK_KEY's, never written anywhere.
 // Git and Node's own modules (one POST to the model's API by Node's own fetch).
@@ -18,7 +18,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { gitExec } from "./git-entry.mjs";
+import { gitSync } from "./git-entry.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { CORE_ROOT, coreText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
@@ -35,6 +35,9 @@ export const CHUNK = 8000;
 // git's diff of the base and the head, every file as text (`--text`), so no attribute of the pull request's own tree
 // (`-diff`, `binary`) hides the lines it adds, and with no driver or filter of its own.
 export const DIFF = ["-c", "core.quotePath=false", "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--end-of-options"];
+// The most bytes of one file's diff read, and of all the files' together: a file past either is named as unread, so no
+// size of what a pull request adds fails the job.
+export const MOST_FILE = 1 << 26, MOST_DIFF = 1 << 28;
 const MOST_ANSWER = 1 << 20, OUTPUT = 2048, WAIT = 60_000;
 // The time a whole run may take, well under the job's timeout (own-model-checks.yml), so a slow API leaves parts said as
 // unread and never turns a pull request red.
@@ -197,11 +200,33 @@ export function addedOf(diff) {
   return added.filter(a => { if (a.binary || !removed.get(a.text)) return true; removed.set(a.text, removed.get(a.text) - 1); return false; });
 }
 
-/** The files of `added` that are not text (git's "Binary files" or a NUL byte in a line), which no check reads, and the
- *  lines of the rest. */
+/** The lines HEAD adds against `base` (addedOf), each file's diff read on its own within `most` bytes and all of them
+ *  within `total`; a file past either is { file, line: 0, tooLarge: true }, which no check reads. */
+export function addedSince(base, { cwd, most = MOST_FILE, total = MOST_DIFF } = {}) {
+  const run = (args, maxBuffer) => {
+    const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer });
+    if (r.error?.code === "ENOBUFS") return null;
+    if (r.error || r.status !== 0) throw new Error(own`git's diff of ${base} and HEAD failed: ${asText(String(r.stderr || r.error?.message || r.status).trim())}. Mend: give --base a revision of this repository, fetched`);
+    return r.stdout;
+  };
+  const names = run(["-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", "--end-of-options", base, "HEAD", "--"], MOST_FILE);
+  if (names === null) throw new Error(own`The names of the files that differ between ${base} and HEAD pass ${MOST_FILE} bytes. Mend: compare a nearer base`);
+  const diffs = [], tooLarge = [];
+  let left = total;
+  for (const file of names.split("\0").filter(Boolean)) {
+    const diff = left > 0 ? run([...DIFF, base, "HEAD", "--", `:(literal)${file}`], Math.min(most, left)) : null;
+    if (diff === null) tooLarge.push({ file, line: 0, tooLarge: true });
+    else { diffs.push(diff); left -= Buffer.byteLength(diff); }
+  }
+  return [...addedOf(diffs.join("")), ...tooLarge];
+}
+
+/** The files of `added` that are not text (git's "Binary files" or a NUL byte in a line) and those whose diff is past
+ *  the bytes a run reads, neither read by any check, and the lines of the rest. */
 export function textOf(added) {
-  const notText = new Set(added.filter(a => a.binary || a.text.includes("\0")).map(a => a.file));
-  return { notText: [...notText], lines: added.filter(a => !notText.has(a.file)) };
+  const notText = new Set(added.filter(a => a.binary || (!a.tooLarge && a.text.includes("\0"))).map(a => a.file));
+  const tooLarge = new Set(added.filter(a => a.tooLarge).map(a => a.file));
+  return { notText: [...notText], tooLarge: [...tooLarge], lines: added.filter(a => !notText.has(a.file) && !tooLarge.has(a.file)) };
 }
 
 const skipped = (file, skip) => skip.some(s => file === s || (s.endsWith("/") && file.startsWith(s)));
@@ -223,7 +248,7 @@ export function partsOf(added, skip) {
 
 /** Each check asked of `added`, all within one run's time: the lines it prints, and whether it fails. */
 export async function onAdded(all, added, { key, asking, until = Date.now() + RUN }) {
-  const out = [], { notText, lines } = textOf(added);
+  const out = [], { notText, tooLarge, lines } = textOf(added);
   let failed = false;
   for (const { name, check, cases, measure } of all) {
     const stand = standing(check, cases, measure), parts = partsOf(lines, check.skip);
@@ -234,6 +259,7 @@ export async function onAdded(all, added, { key, asking, until = Date.now() + RU
     for (const a of yes) out.push(asText(`  ${stand.fails ? "breaks it" : "advice"}: ${where(a)}: the model answers yes to: ${check.question}`));
     for (const a of asked.filter(a => a.unread)) out.push(asText(`  unread: ${where(a)}: ${a.unread}`));
     for (const file of notText.filter(f => !skipped(f, check.skip))) out.push(asText(`  unread: ${file}: not text, so no line of it is asked`));
+    for (const file of tooLarge.filter(f => !skipped(f, check.skip))) out.push(asText(`  unread: ${file}: its diff is past the bytes a run reads, so no line of it is asked`));
     if (unread) out.push(`  did not run on ${unread} parts: ${stopped === "time" ? `its run took its time, ${RUN / 60_000} minutes` : `its cap of ${check.cap} tokens is reached`}`);
     if (stand.fails && yes.length) { failed = true; out.push(own`FAIL ${name}: the lines named above break ${check.rule}. Mend: take out what breaks it, or, where the model misread them, file a bug on the check (tasks/tests.md, "A check that fires names its rule")`); }
   }
@@ -261,8 +287,7 @@ async function main(argv) {
   const all = checks(), key = process.env.MODEL_CHECK_KEY || "", [flag, given] = argv;
   if (flag === "--accuracy" && argv.length === 1) { console.log(accuracy(all).join("\n")); return 0; }
   if (flag === "--base" && argv.length === 2) {
-    const diff = gitExec([...DIFF, given, "HEAD", "--"], { encoding: "utf8", maxBuffer: 1 << 28 });
-    const { out, failed } = await onAdded(all, addedOf(diff), { key });
+    const { out, failed } = await onAdded(all, addedSince(given), { key });
     console.log(out.join("\n"));
     return failed ? 1 : 0;
   }
