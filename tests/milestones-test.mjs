@@ -26,18 +26,20 @@ ok(milestonesOf("## Milestone #1\n#### Its part\n- #2\n## Next\n- #3\n")[0].line
 ok(milestonesOf("## Milestone inbox/first-whole.md\r\n- inbox/a-task.md\r\n")[0].lines.join() === "inbox/a-task.md", "an inbox file stands for an issue, and a file of Windows line ends reads the same");
 
 // the form
-ok(formFaults(file).length === 0, "two milestones, each naming its issue, each with its lines: in the form", formFaults(file));
-const bad = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n");
+const where = "(core/tasks/planning.md)";
+ok(formFaults(file, where).length === 0, "two milestones, each naming its issue, each with its lines: in the form", formFaults(file, where));
+const bad = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n", where);
 ok(bad.length === 2 && /names no issue/.test(bad[0].what) && /#20 has no line/.test(bad[1].what), "a heading naming no issue and one with no line under it are faults", bad);
 ok(bad.every(f => mended(`FAIL ${f.what}`)), "each fault says its mend");
-const where = "(core/tasks/planning.md)", placed = formFaults("## The queue\n### Milestone: the first whole\n- #1\n### Milestone #20\n## Beside\n- #3\n", where);
-ok(placed.length === 2 && placed.every((f, i) => f.key === bad[i].key && f.what === `${bad[i].what} ${where}`) && bad.every(f => !f.what.endsWith(" ")),
-  "a fault given where ends with a space and it after the words it has with none, a heading that names no issue and one with no line alike", placed.map(f => f.what.slice(-50)));
-ok(placed.every(f => ownMendOf(f.what)?.endsWith(JSON.stringify(` ${where}`))) && ownMendOf(placed[0].what)?.startsWith("name in it the milestone's issue") && ownMendOf(placed[1].what)?.startsWith("where this pull request takes out"),
+const placed = bad, TRIED = "What the owner can try";
+ok(bad[0].what === `the milestone's heading "Milestone: the first whole" names no issue. Mend: name in it the milestone's issue ("#<n>"), filing one that says the state the owner can use and try there and what is judged there ${where}`
+  && bad[1].what === `the milestone #20 has no line under its heading. Mend: where this pull request takes out its last line, it reaches the milestone: take the heading out too, close its issue here ("Fixes #20") and name it under "${TRIED}"; where lines still lead to it, put them under it ${where}`,
+  "each fault's words are as they always were, a space and where after its mend, the heading that names no issue and the one with no line alike", bad.map(f => f.what));
+ok(placed.every(f => ownMendOf(f.what)?.endsWith(` ${JSON.stringify(where)}`)) && ownMendOf(placed[0].what)?.startsWith("name in it the milestone's issue") && ownMendOf(placed[1].what)?.startsWith("where this pull request takes out"),
   "each keeps its field: the check's own words, then where quoted as data, whatever the heading holds", placed.map(f => ownMendOf(f.what)));
 const nameless = formFaults("## Milestone \u0000a ::set-env ##[group]x\n- #1\n", where)[0];
-ok(!ownMendOf(nameless.what).includes("set-env") && ownMendOf(nameless.what)?.endsWith(JSON.stringify(` ${where}`)), "the heading an outsider wrote is never in the field", ownMendOf(nameless.what));
-const hostile = formFaults("## Milestone \u0000a\u2028::set-env ##[group]x\n- #1\n").map(f => f.what).join("\n");
+ok(!ownMendOf(nameless.what).includes("set-env") && ownMendOf(nameless.what)?.endsWith(` ${JSON.stringify(where)}`), "the heading an outsider wrote is never in the field", ownMendOf(nameless.what));
+const hostile = formFaults("## Milestone \u0000a\u2028::set-env ##[group]x\n- #1\n", where).map(f => f.what).join("\n");
 ok(!/[\u0000\u2028]/u.test(hostile) && !hostile.includes("##[") && hostile.split("\n").every(l => !l.startsWith("::")), "a heading an outsider wrote is shown with no control character and no command to the runner", hostile);
 
 // a pull request: `states` the items' states, as GitHub would give them
