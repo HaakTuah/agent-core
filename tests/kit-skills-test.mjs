@@ -17,6 +17,7 @@ import { HERE, UNITS, leftOut, whenOf } from "../scripts/reading.mjs";
 import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { faults, read as ownRead, write as ownWrite } from "../scripts/own-skills.mjs";
+import { kitSkills } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
 const list = folder => fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`);
@@ -68,6 +69,10 @@ ok(!FORMS.some(f => has(`${f.folder}/core-tasks-game-design/SKILL.md`) || has(`$
 const there = rendered(p.dir, "core/", leftOut(fs.readFileSync(at("core-manifest.md"), "utf8")));
 ok(there.size > 0 && [...there].every(([to, text]) => fs.readFileSync(at(to), "utf8") === text) && there.get(".claude/skills/core-tasks-reviews/SKILL.md").includes("Read `core/tasks/reviews.md` whole"),
   "  as rendered from the project's copy, each pointing to the module in the copy", there.size);
+ok(kitSkills(p.dir).includes("skill core-tasks-reviews"), "the agent-tools check takes a skill the kit wrote as the core's");
+fs.writeFileSync(at(".claude/skills/core-tasks-reviews/run.sh"), "echo beside it\n");
+ok(!kitSkills(p.dir).includes("skill core-tasks-reviews") && kitSkills(p.dir).includes("skill core-tasks-bugs"), "  and not one whose folder holds a file beside its SKILL.md");
+fs.rmSync(at(".claude/skills/core-tasks-reviews/run.sh"));
 commit(p.dir, "the kit");
 const first = converge(p.dir);
 ok(!first.write.some(to => SKILLS.test(to)) && !first.remove.some(to => SKILLS.test(to)), "the one process finds them as the kit writes them", JSON.stringify(first));

@@ -80,11 +80,14 @@ export function kitHooks(template = kitTemplate, core = null) {
 // The skills the kit writes for Claude Code, one for each module read on need (kit-skills.mjs; #1116, point 1), each by
 // configured()'s id, only where its SKILL.md stands as the kit renders it from the copy at `root` (in the core's own
 // repository, from the core's own files), for any module of the copy, one the manifest now leaves out too, whose skill the
-// next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are. Any other skill is the project's.
+// next sync takes out (kit-skills.mjs, gone): the core's, listed by it, as its hooks are, and only where its folder holds
+// that SKILL.md alone, since the folder is the skill: a file added beside it shows the skill as the project's. Any other
+// skill is the project's.
 export function kitSkills(root, place) {
   const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
   const own = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
-  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text).map(([to]) => `skill ${to.split("/")[2]}`);
+  const alone = f => { try { const names = fs.readdirSync(path.join(root, path.posix.dirname(f))); return names.length === 1 && names[0] === "SKILL.md"; } catch { return false; } };
+  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text && alone(to)).map(([to]) => `skill ${to.split("/")[2]}`);
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no
