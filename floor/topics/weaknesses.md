@@ -31,8 +31,9 @@ Read before a task takes up a security alert or a weakness, and by a security re
 - **A weakness fixed twice is fixed at its root** (#1413, point 8).
   - By default a weakness is fixed where it was found, as above. The one condition that changes it: one of the same
     kind needs fixing a second time, a merged pull request labelled `hardening` already naming its kind; then whoever
-    fixes it also fixes its cause, the shared code, check or rule that let both in, by a root fix (below) save where
-    its pull request says why none exists, in a pull request of its own that says only what it hardens.
+    fixes it also fixes its cause, the shared code, check or rule that let both in, either way: by a root fix (below),
+    or by another fix of it where its pull request says why no root fix exists, in a pull request of its own that says
+    only what it hardens.
   - The count stands in the fixes' own pull requests, in public: each pull request that fixes a weakness carries the
     label `hardening` of the core's list and names, on its description's line `Hardens against:`, the kind of weakness
     it hardens against, in the same general words in which it says what it hardens, never how to attack it. The
