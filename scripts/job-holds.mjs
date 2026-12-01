@@ -46,7 +46,7 @@ const SIGN_IN = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL|^GH_|^GITHUB_|^ACTIONS_|^G
 const CALL = /uses:\s*(?:\{\{core\}\}|\.)\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu;
 
 const eventsOf = wf => {
-  const on = wf.on ?? wf[true];
+  const on = wf.on ?? wf["true"]; // (YAML 1.1 reads the key on as true)
   return new Set(typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {}));
 };
 // (a script's lines, its comments and line continuations taken out, one command a line)
