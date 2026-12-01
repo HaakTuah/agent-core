@@ -18,6 +18,7 @@ import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
 import { ownText } from "./own-read.mjs";
 import { plainPath } from "./choices-records.mjs";
+import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
 
 export const PAGE = "docs/purpose.md";
@@ -57,18 +58,18 @@ export function listed(text) {
 // The faults of the page's form, each a line with its mend; `file` its path, `at` where the core lies ("core/").
 export function pageFaults(text, file, at = "") {
   const where = `(${at}tasks/planning.md, "From an outline to a queue, one procedure")`;
-  if (text === null) return [`the purpose page ${file} is not there. Mend: write it from the outline, under the headings ${PARTS.map(p => `"${p}"`).join(", ")}, or name the page the project keeps in the manifest's row *purpose page* ${where}`];
+  if (text === null) return [own`the purpose page ${file} is not there. Mend: write it from the outline, under the headings ${PARTS.map(p => `"${p}"`).join(", ")}, or name the page the project keeps in the manifest's row *purpose page* ${where}`];
   const out = [];
   for (const part of PARTS) {
     const under = partOf(text, part);
-    if (under === null) out.push(`the purpose page ${file} has no heading "${part}". Mend: add it, with what the outline gives for it ${where}`);
-    else if (!/\S/u.test(under)) out.push(`the purpose page ${file} has nothing under "${part}". Mend: write under it what the outline gives for it, or what is taken as a reading, said so ${where}`);
+    if (under === null) out.push(own`the purpose page ${file} has no heading "${part}". Mend: add it, with what the outline gives for it ${where}`);
+    else if (!/\S/u.test(under)) out.push(own`the purpose page ${file} has nothing under "${part}". Mend: write under it what the outline gives for it, or what is taken as a reading, said so ${where}`);
   }
   const ms = listed(text);
-  if (partOf(text, "Milestones") !== null && !ms.length) out.push(`the purpose page ${file} lists no milestone under "Milestones". Mend: list each, in order, as an item naming its issue, the thinnest whole first, each later one in a line or two ${where}`);
+  if (partOf(text, "Milestones") !== null && !ms.length) out.push(own`the purpose page ${file} lists no milestone under "Milestones". Mend: list each, in order, as an item naming its issue, the thinnest whole first, each later one in a line or two ${where}`);
   ms.forEach((m, i) => {
-    if (!m.item) out.push(`milestone ${i + 1} on the purpose page ${file} names no issue. Mend: file the milestone's issue, saying the state the owner can use and try there and what is judged there, and name it ("#<n>") ${where}`);
-    else if (!m.said) out.push(`milestone ${m.item} on the purpose page ${file} says nothing beside its issue. Mend: say in a line or two what the owner can use and try there ${where}`);
+    if (!m.item) out.push(own`milestone ${i + 1} on the purpose page ${file} names no issue. Mend: file the milestone's issue, saying the state the owner can use and try there and what is judged there, and name it ("#<n>") ${where}`);
+    else if (!m.said) out.push(own`milestone ${m.item} on the purpose page ${file} says nothing beside its issue. Mend: say in a line or two what the owner can use and try there ${where}`);
   });
   return out;
 }
@@ -84,16 +85,16 @@ export function outlineMends({ page, file = PAGE, queue, read, at = "" }) {
   const onPage = new Set(listed(page).map(m => m.item).filter(Boolean));
   const heads = milestonesOf(queue).filter(h => onPage.has(h.item));
   mends.push(...formFaults(queue).filter(f => heads.some(h => f.key === `empty ${h.item}`)).map(f => `${f.what} ${where}`));
-  if (!heads.length) return { mends: [...mends, `the progress file holds no heading of a milestone the purpose page ${file} lists. Mend: cut the first milestone the page lists into tasks, each an issue with its "Done when" lines, under a heading "Milestone #<its issue>: <what the owner can use and try there>", whatever unit the *milestone* slot names ${where}`], notes };
-  if (heads.length > 1) mends.push(`the progress file holds the headings of ${heads.length} milestones the purpose page ${file} lists (${heads.map(h => h.item).join(", ")}), where only the first is cut into tasks. Mend: take out the later headings and their lines; each joins once the milestone before it is reached, cut from the outline as it then stands ${where}`);
+  if (!heads.length) return { mends: [...mends, own`the progress file holds no heading of a milestone the purpose page ${file} lists. Mend: cut the first milestone the page lists into tasks, each an issue with its "Done when" lines, under a heading "Milestone #<its issue>: <what the owner can use and try there>", whatever unit the *milestone* slot names ${where}`], notes };
+  if (heads.length > 1) mends.push(own`the progress file holds the headings of ${heads.length} milestones the purpose page ${file} lists (${heads.map(h => h.item).join(", ")}), where only the first is cut into tasks. Mend: take out the later headings and their lines; each joins once the milestone before it is reached, cut from the outline as it then stands ${where}`);
   const tasks = [...new Set(heads[0].lines)];
   if (tasks.length > READ) notes.push(`the first milestone has ${tasks.length} tasks; the first ${READ} were read, and the rest asked nothing`);
   for (const item of tasks.slice(0, READ)) {
     const got = read(item);
-    if (got?.limited) { mends.push(`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }
+    if (got?.limited) { mends.push(own`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }
     if (!got) { notes.push(`${item} could not be read, so nothing is asked of it`); continue; }
     const e = entryOf(got.body);
-    if (!e) mends.push(`${item}, a task of the first milestone, has no "Done when" in its current text. Mend: add the heading "Done when" with its lines, as ${at}tasks/done-when.md asks ${where}`);
+    if (!e) mends.push(own`${item}, a task of the first milestone, has no "Done when" in its current text. Mend: add the heading "Done when" with its lines, as ${at}tasks/done-when.md asks ${where}`);
     else mends.push(...entryFaults(e, item, at));
   }
   return { mends, notes };
@@ -102,9 +103,9 @@ export function outlineMends({ page, file = PAGE, queue, read, at = "" }) {
 // The page a run reads: `page` where given (--page), else the one the manifest names; { fail } where it is no plain
 // path inside the project.
 function pageFile(manifest, page, at) {
-  if (page !== undefined) return plainPath(page) ? { file: page } : { fail: `the page given with --page is no plain path inside the project. Mend: give one from the project's root, as \`docs/feature.md\` (${at}tasks/planning.md)` };
+  if (page !== undefined) return plainPath(page) ? { file: page } : { fail: own`the page given with --page is no plain path inside the project. Mend: give one from the project's root, as \`docs/feature.md\` (${at}tasks/planning.md)` };
   const file = pageOf(manifest);
-  return file !== null ? { file } : { fail: `the manifest's *purpose page* is no plain path inside the project. Mend: name one, as \`docs/purpose.md\`, or leave the row out for ${PAGE} (${at}tasks/planning.md)` };
+  return file !== null ? { file } : { fail: own`the manifest's *purpose page* is no plain path inside the project. Mend: name one, as \`docs/purpose.md\`, or leave the row out for ${PAGE} (${at}tasks/planning.md)` };
 }
 
 // The run from the project's root (the process's directory): its lines and its exit code. `repo` the repository its
