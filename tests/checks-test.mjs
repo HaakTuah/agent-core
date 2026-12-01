@@ -24,7 +24,7 @@ Object.assign(env, { GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYS
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 // (a stand-in prints its name, its arguments and the base it was given, and fails where the project's fails.txt names it)
-const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
+const STAND_IN = name => `import fs from "node:fs";\nconst base = Object.entries(process.env).filter(([k]) => /_BASE$|^BASE_SHA$|^PR_BODY$|^PR_CREATED$/.test(k)).map(([k, v]) => \`\${k}=\${v}\`).join(",");\nconsole.log(\`ran ${name} [\${process.argv.slice(2).join(" ")}] \${base}\`);\nconst failing = fs.existsSync("fails.txt") ? fs.readFileSync("fails.txt", "utf8") : "";\nif (failing.includes("${name}")) { console.log("FAIL ${name} failed here. Mend: mend it."); process.exit(1); }\n`;
 const CALLS = with_ => `name: core\non:\n  pull_request:\njobs:\n  core:\n    uses: ${CORE}/.github/workflows/core.yml@${"a".repeat(40)}\n${with_}`;
 let n = 0;
 function project(files = {}) {
@@ -126,6 +126,11 @@ const inWorkflow = ({ head = "owner/project", name = "pull_request" } = {}) => {
   fs.writeFileSync(path.join(folded, "body.md"), "the description\n");
   const d = run(folded, ["--description", "body.md"]);
   ok(d.status === 0 && /^ran pr-description\.mjs \[\] .*PR_BODY=the description/m.test(d.out), "given a description's file, it runs the description check on it", d.out);
+  // the time the host gives the check is whole seconds and the Z: one given with milliseconds is read as the same moment, in that form (#1887)
+  const stamped = time => run(folded, ["--description", "body.md"], { PR_CREATED: time }).out.match(/^ran pr-description.*PR_CREATED=([^,\s]*)/mu)?.[1];
+  ok(stamped("2026-11-30T23:19:12.200Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12Z") === "2026-11-30T23:19:12Z" && stamped("2026-11-30T23:19:12.999Z") === "2026-11-30T23:19:12Z",
+    "a PR_CREATED that holds milliseconds is given to the description check as the host's form of the same moment, as one without them is", stamped("2026-11-30T23:19:12.200Z"));
+  ok(stamped("notatime") === "notatime", "  and one that is no time is passed unchanged, for the check to say so", stamped("notatime"));
   const separate = project({ ".github/workflows/copies.yml": `name: copies\non: pull_request\njobs:\n  copies:\n    uses: ${CORE}/.github/workflows/copies.yml@${"a".repeat(40)}\n    with:\n      config: own/copies.json\n      sizes: own/sizes.json\n`,
     ".github/workflows/signatures.yml": `name: signatures\non: pull_request\njobs:\n  signatures:\n    uses: ${CORE}/.github/workflows/signatures.yml@${"a".repeat(40)}\n    with:\n      directory: web\n` });
   const s = run(separate, []);

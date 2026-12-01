@@ -177,7 +177,8 @@ jobs:
   ok(quiet.status === 1 && /FAIL the description has no line "Waits on:"/u.test(quiet.out), "run with no --created, a description that lacks a line the host asks fails on it, as the host's check does", quiet.out);
   const given = at(description(text), "--base", "main", "--created", "2026-11-30T20:00:00.123Z");
   ok(given.status === 1 && /FAIL the description has no line "Waits on:"/u.test(given.out), "  and so does one given a --created time that holds milliseconds, taken in the host's form", given.out);
-  ok(at(description(`${text}\nWaits on: nothing\n`), "--base", "main").status === 0, "  and one with the line passes");
+  const lined = at(description(`${text}\nWaits on: nothing\n`), "--base", "main");
+  ok(lined.status === 0 && !/the line "Waits on:" is not asked here/u.test(lined.out), "  and one with the line passes, the line asked (a check given a time in no form of the host's passes too, saying it asks none)", lined.out);
 }
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
