@@ -158,7 +158,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    not name and its "Not taken:" line does, the tests of the core's own scripts (`tests/`, which the copy leaves out,
    and `scripts/*-test.mjs`, where releases before #527 held them), the core's own issue forms (`.github/ISSUE_TEMPLATE/`), and the core's own files that no project
    reads, each named (#342): its queue, `QUEUE.md`, and the workflows no project can call, `own-description.yml`,
-   `own-look.yml`, `own-security-review.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
+   `own-look.yml`, `own-security-review.yml`, `own-security-review-start.yml`, `release.yml`, `size.yml` and `tests.yml` under `.github/workflows/`
    (`OWN_FILES` in `scripts/releases.mjs`). In doubt it syncs: a change that cannot be read is a change, and a module is
    taken where the list forgot it or the line says "all" or cannot be read. One release at most is passed over, since
    the upgrade test proves a sync from each of the last two (`tests/upgrade-test.mjs`): at the next release the

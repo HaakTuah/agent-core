@@ -61,7 +61,10 @@
 # branch, never the pull request, and runs only that branch's copies of the scripts; a comment's text is read only in
 # the job's condition and as data from GitHub's API, never written into a run line; it runs for a comment only where
 # that is the summary of Codex's app or opens "Security review:", "Code review:" or "Design check:" from the owner, a
-# member or a collaborator; on pull_request it runs only for a branch of the repository itself and not for Dependabot,
+# member or a collaborator; on pull_request, and on workflow_run of a run a pull request's push started (as the core's
+# own caller is started, so that every run of it is the default branch's workflow, never a pull request's own copy:
+# #1858, point 2; floor rule 2's check of the run's head repository), it runs only for a branch of the repository
+# itself and not for Dependabot,
 # whose token could not write the status (theirs is written when the first comment that counts arrives: on Dependabot's own, Codex's
 # summary, once the code review that floor rule 17 asks for is asked); and the token can read, and write a commit
 # status, nothing more. The proofs of a pure sync and of the merges from main fetch the head's commits into a clone of
@@ -112,6 +115,9 @@ jobs:
       ${{ (!github.event.repository.private || inputs.private || !inputs.advisory)
       && ((github.event_name == 'pull_request' && !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.pull_requests[0].number
+      && github.actor != 'dependabot[bot]' && github.event.workflow_run.actor.login != 'dependabot[bot]')
       || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.issue.state == 'open'
       && ((github.event.comment.user.login == 'chatgpt-codex-connector[bot]'
       && startsWith(github.event.comment.body, '<!-- codex-pull-request-review-summary -->'))
@@ -124,7 +130,7 @@ jobs:
       || startsWith(github.event.comment.body, '**Design check:')))))))) }}
     # one at a time for a pull request, in the order they came: the last to run has read the newest comments
     concurrency:
-      group: security-review-${{ github.event.issue.number || github.event.pull_request.number }}
+      group: security-review-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -140,7 +146,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
           ROOT: ${{ inputs.root }}
           ADVISORY: ${{ inputs.advisory }}
           REVIEWERS: ${{ inputs.reviewers }}
