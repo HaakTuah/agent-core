@@ -103,16 +103,24 @@ export const checksOutChange = (job, onChange = true) => (job.steps ?? []).some(
 
 // Whether a useradd makes `user` plainly: a home, a shell given by its path, its own group, and nothing else.
 function plainUseradd(c, user) {
-  const m = /^sudo\s+useradd\s+(.*)$/u.exec(c);
-  if (!m) return false;
-  const words = m[1].split(/\s+/u);
-  if (words.pop() !== user) return false;
+  const words = c.split(/\s+/u);
+  if (words.shift() !== "sudo" || words.shift() !== "useradd" || words.pop() !== user) return false;
   for (let k = 0; k < words.length; k++) {
     if (/^(?:--create-home|-m|--user-group|-U)$/u.test(words[k])) continue;
     if (/^(?:--shell|-s)$/u.test(words[k]) && /^\/[\w/.-]+$/u.test(words[k + 1] ?? "")) { k++; continue; }
     return false;
   }
   return true;
+}
+
+// The user and what follows `env -i` of a line that starts `sudo [-options] -u <user> [-options] -- env -i`, read word
+// by word; null for any other line.
+function userSwitch(c) {
+  const w = c.split(/\s+/u), u = w.indexOf("-u"), d = w.indexOf("--");
+  const options = [...w.slice(1, u), ...w.slice(u + 2, d)];
+  if (w[0] !== "sudo" || u < 1 || d < u + 2 || w[d + 1] !== "env" || w[d + 2] !== "-i" || !options.every(o => o.startsWith("-"))) return null;
+  const user = w[u + 1];
+  return /^[a-z_][a-z0-9_-]*$/u.test(user) ? { user, rest: w.slice(d + 3).join(" ") } : null;
 }
 
 // What keeps a project's code, run by the i-th step of `job` in workflow `wf`, from what the job holds: [] where it
@@ -131,9 +139,9 @@ export function isolation(job, i, wf = {}, granted = []) {
     const before = lines.slice(0, at);
     // (a line of more than one command, or one that runs another inside it, cannot be read as one user switch)
     if (/;|&|\||\$\(|`|<\(|>\(/u.test(c)) { found.push("it stands in a line of more than one command (; & | $( or a backtick), which cannot be read as run under the user switch alone"); return; }
-    const m = /^sudo\s+(?:-[A-Za-z]+\s+)*-u\s+([a-z_][a-z0-9_-]*)\s.*?--\s+env\s+-i\s+(.*)$/u.exec(c);
+    const m = userSwitch(c);
     if (!m) { found.push("it runs as the runner's own user, or without an empty environment (a line that starts sudo -u <a user of its own> ... -- env -i)"); return; }
-    const [, user, rest] = m;
+    const { user, rest } = m;
     const passed = [...rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/gu)].map(v => v[1]).filter(n => BARE.test(n));
     if (passed.length) found.push(`it passes ${passed.join(", ")} on to the code`);
     const read = [...new Set([...c.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/gu)].map(v => v[1]))].filter(n => n !== "PATH" && !stepVars.includes(n));

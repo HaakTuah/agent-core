@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import { HOLDS_BESIDE_CHANGE, callersOf, checksOutChange, faults, grantsOf, holds, report } from "../scripts/job-holds.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -72,7 +73,7 @@ ok(of(wf("pull_request", "        with:\n          ref: ${{ github.event.reposit
 ok(of(wf("[push, schedule]", "", secret)).length === 0 && of(wf("workflow_run", "", secret)).length === 0, "and beside main's own code, on a push, a schedule or a run after another");
 ok(of(wf("merge_group", "", secret)).length > 0 && of(wf("pull_request_target", "", secret)).length > 0, "a change in the merge queue is a pull request's too");
 ok(of(wf("pull_request", "        with:\n          repository: other/repo\n", secret)).length === 0, "a checkout of another repository is not the change");
-ok(of(wf("pull_request", "        with:\n          repository: ${{ github.repository }}\n", secret)).length > 0 && of(wf("pull_request", "        with:\n          repository: HaakTuah/agent-core\n", secret)).length > 0,
+ok(of(wf("pull_request", "        with:\n          repository: ${{ github.repository }}\n", secret)).length > 0 && of(wf("pull_request", `        with:\n          repository: ${CORE}\n`, secret)).length > 0,
   "a checkout that names its own repository, by an expression or in full, is the change");
 ok(of(`env:\n  K: \${{ secrets.K }}\n${wf("pull_request", "", "")}`).some(f => f.includes("holds the secret K")), "a secret in the workflow's own environment is held beside the change");
 ok(of(wf("pull_request", "", "        env:\n          K: ${{ toJSON(secrets) }}\n")).some(f => f.includes("secrets (indirect)")) && of(wf("pull_request", "", "        env:\n          K: ${{ secrets['K'] }}\n")).some(f => f.includes("secrets (indirect)")),
