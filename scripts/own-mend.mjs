@@ -78,7 +78,7 @@ export function own(strings, ...values) {
     // line it reads)
     const entry = [text.slice(at), text.slice(line).replace(OPENED, ""), field];
     keep(recorded, ...entry);
-    for (const [shape, index] of shaped) keep(index, shape(entry[0]), shape(entry[1]), entry[2]);
+    for (const [shape, index] of shaped) keepShaped(index, shape, entry);
     entries.push(entry);
   }
   return text;
@@ -127,7 +127,7 @@ function find(index, said) {
 
 // (the forms a caller may show a tagged text in, each a function of the text that shapes each character by itself or by
 // what follows it, so the form of a text ends with the form of its last line: guards.mjs registers its own, asText and
-// logged among them; each with its own index of the entries in that form, kept as they are recorded)
+// logged among them; each with its own index of the entries that form changes, in that form, kept as they are recorded)
 const shaped = new Map(), entries = [];
 /** Registers functions a caller shows a tagged text through (guards.mjs's asText, logged and their like), so a line
  *  shown so still ends with its last line whole, in that form. */
@@ -135,10 +135,16 @@ export const shownThrough = (...shapes) => {
   for (const shape of shapes) {
     if (shaped.has(shape)) continue;
     const index = newIndex();
-    for (const [words, line, field] of entries) keep(index, shape(words), shape(line), field);
+    for (const entry of entries) keepShaped(index, shape, entry);
     shaped.set(shape, index);
   }
 };
+// (an entry kept in a form's index only where the form changes its words or its line: one it leaves as it stands, the
+// index of the text as written finds first (ownEnd), so it would be found there before this index was read)
+function keepShaped(index, shape, [words, line, field]) {
+  const inForm = [shape(words), shape(line)];
+  if (inForm[0] !== words || inForm[1] !== line) keep(index, ...inForm, field);
+}
 
 // (the mend a text ends with, its words and its field, where the tag recorded its words after a "Mend: " and the text
 // ends with the whole last line of a text the tag wrote with them, read from the "Mend: " nearest the text's start that
