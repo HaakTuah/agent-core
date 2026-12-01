@@ -9,7 +9,7 @@
 # place of the machine's own node, so every shell's PATH finds it, or, where the machine has none, goes to
 # /usr/local/bin; npm stays as it is. No package's install script runs (floor rule 15): the package is only fetched
 # (`npm pack`, or with no npm, curl from the registry's own address for it, tried again on any failed answer, a passing
-# fault of the registry's, its tries ending inside the 600 s its one try had; #1893) and its binary taken out and checked against
+# fault of the registry's, where the curl is 7.71 or later, its tries ending inside the 600 s its one try had; #1893) and its binary taken out and checked against
 # its SHA-256, then run once to show its version, before it replaces anything; a version with no checksum here is never
 # installed, whatever `.node-version` says. The sums are the SHA-256 of `bin/node` in that version's node-linux-<arch>
 # packages, published by the Node.js project, recomputed in the PR that sets the pin.
@@ -31,7 +31,11 @@ case "$want-$(uname -m)" in
   *) echo "NOT INSTALLED: Node ${want:-(no core/.node-version)} (no checksum here for it on $(uname -m))"; exit 0 ;;
 esac
 if have node && have npm; then get() { npm pack --silent --ignore-scripts "node-linux-$arch@$want"; }
-elif have curl; then get() { curl -fsS --proto =https --connect-timeout 30 --max-time 240 --retry 3 --retry-all-errors --retry-max-time 300 -o "node-linux-$arch.tgz" \
+elif have curl; then
+  # (--retry-all-errors where this curl knows it, 7.71 and later; an older one, still found on such machines, tries
+  # again on curl's own few answers alone, rather than stopping at an option it does not know; #1893)
+  case $(curl --help all 2> /dev/null) in *--retry-all-errors*) retry_all=--retry-all-errors ;; *) retry_all= ;; esac
+  get() { curl -fsS --proto =https --connect-timeout 30 --max-time 240 --retry 3 $retry_all --retry-max-time 300 -o "node-linux-$arch.tgz" \
   "https://registry.npmjs.org/node-linux-$arch/-/node-linux-$arch-$want.tgz"; }
 else echo "NOT INSTALLED: Node $want (no npm, or no node to run it, and no curl to fetch it with)"; exit 0; fi
 if have node; then bin=$(readlink -f "$(command -v node)")

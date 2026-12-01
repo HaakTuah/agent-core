@@ -88,8 +88,8 @@ fi
 # tries again on a few answers alone, so its install is run once more, into a fresh folder, where it fails, a passing
 # fault of PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as
 # bash's SECONDS counts it, and each run within the step's five minutes less 20 s, so that the script still says why
-# where it is cut off, by coreutils' timeout where the machine has it (not macOS's, whose pip keeps its own limits
-# alone); #1893)
+# where it is cut off, by coreutils' timeout where the machine has it (macOS has none, and there pip keeps its own
+# limits alone); #1893)
 within() { left=$((280 - SECONDS)); [ "$left" -gt 0 ] || return 124
   if timeout --version > /dev/null 2>&1; then timeout -k 5 "$left" "$@"; else "$@"; fi; }
 zizmor() { within "$python" -I -m pip install --require-hashes --no-deps --only-binary=:all: --no-compile --no-input --disable-pip-version-check --timeout 30 --retries 1 \

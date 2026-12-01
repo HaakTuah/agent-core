@@ -26,11 +26,13 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
 
 // (each curl that fetches a release from github.com, or Node's package from the npm registry, its options those written
 // before its `-o`; an option that is not a plain flag, number or `=https` is refused, so the test runs nothing but curl's
-// own options. BOUND is the seconds each file's fetch is given: the five minutes of the workflows' steps, and for
-// node.sh, which a project's cloud set-up runs with no step around it, the 600 its one try had before #1893)
+// own options, node.sh's `$retry_all` read as the --retry-all-errors it holds where its curl knows it, as the curl here
+// does (tests/hostile-packages-test.mjs holds the other side). BOUND is the seconds each file's fetch is given: the five
+// minutes of the workflows' steps, and for node.sh, which a project's cloud set-up runs with no step around it, the 600
+// its one try had before #1893)
 const BOUND = { "scripts/test-downloads.sh": 300, "scripts/workflow-tools.sh": 300, "scripts/lychee.sh": 300, ".github/workflows/personal-terms.yml": 300, "scripts/node.sh": 600 };
 const fetches = Object.keys(BOUND).flatMap(file => [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/\bcurl ([^\n]*?) -o \S+[ \\\n]+"https:\/\/(github\.com|registry\.npmjs\.org)\/(?:[^"]*\/releases\/download\/|web-flow\.gpg"|node-linux-)/gu)]
-  .map(m => ({ file, host: m[2], options: m[1].trim().split(/\s+/u) })));
+  .map(m => ({ file, host: m[2], options: m[1].trim().split(/\s+/u).map(o => o === "$retry_all" ? "--retry-all-errors" : o) })));
 ok(fetches.length === 7, "seven fetches are found: from github.com, Betterleaks' in the tests' set-up and in the personal-terms check, actionlint's, ShellCheck's, lychee's, and GitHub's signing key's in the personal-terms check (#1884); and Node's from the npm registry in node.sh (#1893)",
   `${JSON.stringify(fetches.map(f => f.file))}\nMend: where a fetch moved or was added, name its file in BOUND of tests/pinned-fetch-test.mjs and the count here`);
 const plain = fetches.filter(f => f.options.every(o => /^(?:-[A-Za-z]+|--[a-z-]+|=https|\d+)$/u.test(o)));
@@ -152,9 +154,9 @@ const imports = (file, seen = new Set()) => {
 // (what each prints for the file it fetched, read from its standard output)
 const printed = (stdout, name) => stdout.match(new RegExp(`^${name}=(.+)$`, "mu"))?.[1];
 const SCRIPTS = [{ script: "test-downloads.sh", late: true, files: ["test-downloads.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/test-downloads.sh"), "wheels"]],
-  got: (at, stdout) => Boolean(printed(stdout, "CORE_WHEELS")) && fs.existsSync(path.join(printed(stdout, "CORE_WHEELS"), WHEEL)) },
+  got: (at, stdout) => { const d = printed(stdout, "CORE_WHEELS"); return Boolean(d) && fs.existsSync(path.join(d, WHEEL)); } },
 { script: "workflow-tools.sh", late: true, files: ["workflow-tools.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/workflow-tools.sh")]],
-  got: (at, stdout) => Boolean(printed(stdout, "ZIZMOR")) && fs.existsSync(printed(stdout, "ZIZMOR")) },
+  got: (at, stdout) => { const z = printed(stdout, "ZIZMOR"); return Boolean(z) && fs.existsSync(z); } },
 { script: "install.mjs", files: [...imports("install.mjs")], run: at => [process.execPath, [path.join(at, "scripts/install.mjs"), "pypi"]],
   got: at => fs.existsSync(path.join(at, ".packages/pypi/bin/zizmor")) }];
 const pip = (s, i, kind) => new Promise(resolve => {
@@ -166,7 +168,7 @@ const pip = (s, i, kind) => new Promise(resolve => {
   execFile(command, args, { cwd: at, env: { PATH: `${stub}${path.delimiter}${process.env.PATH}`, HOME: at, RUNNER_TEMP: at, ...(kind === "late" ? { SECONDS: "60" } : {}),
     ...(kind === "slow" ? { SECONDS: "270" } : {}),
     PIP_INDEX_URL: `http://127.0.0.1:${pypiPort}${url}/simple`, PIP_TRUSTED_HOST: "127.0.0.1", PIP_CONFIG_FILE: os.devnull } }, (error, stdout, stderr) =>
-    resolve({ s, kind, code: error ? error.code : 0, stderr, got: Boolean(s.got(at, stdout)), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
+    resolve({ s, kind, code: error ? error.code : 0, stderr, got: s.got(at, stdout), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
       seconds: (Date.now() - started) / 1000 }));
 });
 const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.late ? ["late", "slow"] : [])].map(kind => pip(s, i, kind))));

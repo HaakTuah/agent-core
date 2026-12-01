@@ -167,7 +167,8 @@ if (process.platform !== "win32") {
   const CURL = word("cu", "rl");
   const fetchers = {
     [NPM]: '#!/bin/sh\ntouch "$MARK"; [ "$1" = pack ] && cp "$TARBALL" ./node-linux-moss.tgz\n',
-    [CURL]: '#!/bin/sh\ntouch "$MARK"; echo "$@" >"$MARK"; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done; cp "$TARBALL" "$out"\n',
+    // (curl's, its help naming --retry-all-errors, as 7.71 and later do, and fetching nothing for it)
+    [CURL]: '#!/bin/sh\n[ "$1" = --help ] && { echo "     --retry-all-errors  Retry all errors"; exit 0; }\ntouch "$MARK"; echo "$@" >"$MARK"; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done; cp "$TARBALL" "$out"\n',
   };
   // a scratch project with core/'s two Node files (each left out where null) and the bin/ files given, run once
   const run = ({ least = "22", node = "v0.0.1", bin = {}, tarball = "" } = {}) => {
@@ -198,6 +199,9 @@ if (process.platform !== "win32") {
   }
   const curled = run({ bin: { [CURL]: fetchers[CURL] } }).fetched?.trim(), arch = process.arch === "arm64" ? "arm64" : "x64";
   ok(curled === `-fsS --proto =https --connect-timeout 30 --max-time 240 --retry 3 --retry-all-errors --retry-max-time 300 -o node-linux-${arch}.tgz https://registry.npmjs.org/node-linux-${arch}/-/node-linux-${arch}-${want}.tgz`, `with no ${NPM}, node.sh fetches only the pin, only from the registry's own address, over HTTPS alone`);
+  // (a curl older than 7.71, whose help names no --retry-all-errors, is not given it, so that it still fetches; #1893)
+  const older = run({ bin: { [CURL]: fetchers[CURL].replace("--retry-all-errors  Retry all errors", "--retry <num>  Retry request if transient problems occur") } }).fetched?.trim();
+  ok(older === `-fsS --proto =https --connect-timeout 30 --max-time 240 --retry 3 --retry-max-time 300 -o node-linux-${arch}.tgz https://registry.npmjs.org/node-linux-${arch}/-/node-linux-${arch}-${want}.tgz`, "node.sh gives a curl that does not know --retry-all-errors the rest of its options alone, so that it still fetches the pin");
   for (const [what, opts] of Object.entries({ "at the least long-term line": { node: "v22.0.0" }, "above it": { node: "v24.1.0" } })) {
     const { r, fetched, node } = run({ ...opts, bin: { [NPM]: fetchers[NPM] } });
     ok(r.status === 0 && fetched === null && new RegExp(`present, at or above the least long-term line, 22 \\(the checks run the pin, ${want.replaceAll(".", "\\.")}\\)`, "u").test(r.stdout) && node().includes(opts.node), `node.sh keeps a machine's node ${what} and fetches nothing`);
