@@ -1,0 +1,191 @@
+// A bug's test fails where the bug still stands (tasks/bugs.md, "A bug is made to happen before it is mended"; #308,
+// point 2; #1807): of a pull request whose description closes an issue labelled `bug` ("Fixes #n"), the test files it
+// adds or changes, as the *shape check*'s config at its base names them (weakened.mjs's testFiles, a deleted one not
+// counted), are run on its base, the commit it started from as weakened.mjs's baseOf reads it (where HEAD left
+// origin/main; in a checkout of a pull request's merge, the merge's first parent), and at least one must fail there.
+// A test seen to pass on the code it was written to mend may not test the bug at all.
+//
+// It runs in two steps, so that the step that runs the pull request's tests holds no token:
+//   --bugs   reads the description (PR_BODY, data: only the issues it closes are taken from it, as done-when.mjs's
+//            closes() reads them) and each issue's labels through GitHub's API (gh, GH_TOKEN, GITHUB_REPOSITORY), as
+//            pr-bugs.mjs does: an issue it cannot read is asked nothing and named, and one GitHub's rate limit refused
+//            fails, since an outsider can spend the limit to pass a bug unasked. Where the manifest at the base leaves
+//            bugs.md out, nothing is asked. With --output <file>, it adds the line bugs=<the bugs it closes> to it, as
+//            GitHub reads a step's outputs.
+//   --run    runs the test files in a working copy of the base (a git worktree, the files written in from HEAD, and
+//            what the project installed beside each package.json linked in by mutate.mjs's linkInstalled, so that a
+//            link to a workspace's own package leads to the base's copy of it, never HEAD's), each file a run of its
+//            own with `node <the file's path in the copy>` from the copy's root, at most LIMIT seconds each, until one
+//            fails; a test stopped at its limit counts as no failure, and a test file that is a link in HEAD is named
+//            and not run. BUGS, the line --bugs wrote, names the bugs in what it says.
+// How a test file runs is read, never guessed (core-changes/rules.md, "What can be read is never asked or declared"):
+// from the test script of the package.json at the base's root, as mutation-tools.mjs's testRunner reads it for the
+// *mutation tool*, as it stood before the pull request. Where it names no runner or node itself, each file ending .js,
+// .mjs or .cjs is run with `node <file>`; a file of another kind, or tests run by another runner (vitest, jest, pytest,
+// dotnet), are run by nothing here and named, and where none is left to run nothing is asked. No command of the
+// description, the pull request's or anyone's, is run: the only program is the Node this runs on, given each file's
+// path alone. It reads that one test fails on the base, never why: a test that fails there only because what it
+// imports is not there yet passes it, and the reviews read whether it makes the bug happen.
+//
+//   node core/scripts/bug-fails-first.mjs --bugs [--output <file>]
+//   node core/scripts/bug-fails-first.mjs --run
+// Run from the project's root. --run writes its working copy under the system's temporary folder and takes it away.
+// git, gh and Node's own modules.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { closes, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
+import { KIND, MOST } from "./pr-bugs.mjs";
+import { baseOf, gitIn, plain, testFiles } from "./weakened.mjs";
+import { testRunner } from "./mutation-tools.mjs";
+import { linkInstalled, run, takeAway } from "./mutate.mjs";
+import { coreHere } from "./pr-reads.mjs";
+import { guard } from "./mend.mjs";
+import { gitSync } from "./git-entry.mjs";
+import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
+guardProcess();
+
+// The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
+export const LIMIT = 300;
+// The endings of a file node runs by itself.
+export const NODE_RUNS = [".js", ".mjs", ".cjs"];
+const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
+
+// { bugs, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem does
+// ({ labels }, { limited }, or null).
+export function bugsOf({ body, read }) {
+  const items = closes(body), notes = [], mends = [], bugs = [];
+  if (items.length > MOST) return { bugs, notes, mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
+  for (const item of items) {
+    const got = read(item);
+    if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
+    else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
+    else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
+  }
+  return { bugs, notes, mends };
+}
+
+// Of the test files `files`, as the base's package.json (its text, `packageJson`) runs them: { run, left, why }, `run`
+// those node runs by themselves, `left` the rest, `why` where none is run because the tests have another runner.
+export function runnable(files, packageJson) {
+  const runner = testRunner(packageJson);
+  if (runner !== null && runner !== "node") return { run: [], left: files, why: `its tests run by \`${plain(runner)}\` (the test script of package.json at the base), and this check runs only tests node runs by themselves` };
+  const run = files.filter(f => NODE_RUNS.includes(path.extname(f).toLowerCase()));
+  return { run, left: files.filter(f => !run.includes(f)), why: null };
+}
+
+// Why this check reads nothing in a project, or null where it runs something: its base's package.json (`packageJson`, its
+// text, null where none) names another runner, or `tests`, the files the *shape check*'s config names under "tests" (as
+// read-nothing.mjs and the sync's step list them), holds none of NODE_RUNS, the only files it runs (a C# or Python
+// project's tests, or TypeScript's .ts, which it leaves out though newer node runs them).
+export function readsNone(packageJson, tests) {
+  const { run: runs, why } = runnable(tests, packageJson);
+  if (why) return why;
+  return runs.length ? null : `the shape check's config names under "tests" no file node runs by itself (${NODE_RUNS.join(", ")}), and this check runs only those`;
+}
+
+// The verdict on the runs `results` ([{ file, result, took }]): { failed, line, mend }.
+export function verdict(results, { base, bugs = "the bug it closes" }) {
+  const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
+  if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test makes ${bugs} happen there` };
+  return { failed, mend: own`it closes ${bugs}, labelled \`${KIND}\`, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to make the bug happen (tasks/bugs.md, "A bug is made to happen before it is mended"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the fix; where the bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time` };
+}
+
+const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
+
+// Whether a link stands at `file` in the copy `dir` or at a folder on its way there, so that a write would leave it.
+function linkOnTheWay(dir, file) {
+  let at = dir;
+  for (const part of file.split("/")) {
+    at = path.join(at, part);
+    try { if (fs.lstatSync(at).isSymbolicLink()) return true; } catch { return false; }
+  }
+  return false;
+}
+
+// A working copy of the base, at `scratch`/base: { dir, skipped }, the test files written in from HEAD where HEAD holds
+// a file, not a link, and no link stands on their way in the copy (`skipped` the rest, [file, why]), and each
+// node_modules installed beside a package.json the base tracks linked in. `links` gathers each link made, as it is made,
+// so that the caller takes them away even where this throws.
+export function copyAt(root, base, files, scratch, links) {
+  const dir = path.join(scratch, "base"), git = gitIn(root), blob = blobIn(root), skipped = [];
+  if (git("worktree", "add", "--detach", "--quiet", dir, base) === null) return null;
+  for (const file of files) {
+    if (/^120000 /u.test(git("ls-tree", "HEAD", "--", file) ?? "")) { skipped.push([file, "which is a link in the pull request, so no test of its own"]); continue; }
+    const content = blob(file);
+    if (content === null || linkOnTheWay(dir, file)) { skipped.push([file, "which could not be written into the copy (a link stands on its way there)"]); continue; }
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content);
+  }
+  const tracked = git("ls-tree", "-r", "-z", "--name-only", base) ?? "";
+  for (const manifest of tracked.split("\0").filter(f => f === "package.json" || f.endsWith("/package.json"))) {
+    const installed = path.join(root, path.dirname(manifest), "node_modules"), to = path.join(dir, path.dirname(manifest), "node_modules");
+    if (!fs.existsSync(installed) || fs.existsSync(to) || linkOnTheWay(dir, path.dirname(manifest))) continue;
+    linkInstalled(installed, to, dir, links, root);
+  }
+  return { dir, skipped };
+}
+
+// The environment a test runs with: this one's, without a token.
+const tokenless = env => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/iu.test(k)));
+
+// The runs of the files `wanted` in the copy `copy`, each said, until one fails (one failure decides, so the rest are
+// not run: each may take its limit): [{ file, result, took }].
+async function runEach(copy, wanted) {
+  const results = [], skipped = new Set(copy.skipped.map(([f]) => f));
+  for (const file of wanted.filter(f => !skipped.has(f))) {
+    const r = await run(path.join(copy.dir, file), copy.dir, LIMIT, tokenless(process.env));
+    console.log(`ok   ${plain(file)} on the base: ${r.result === "timeout" ? `stopped at its limit of ${LIMIT} s, which counts as no failure` : `${r.result} (${r.took.toFixed(1)} s)`}`);
+    results.push({ file, ...r });
+    if (r.result === "failed") break;
+  }
+  return results;
+}
+
+async function runAll(root) {
+  const bugs = BUGS.test(String(process.env.BUGS ?? "")) ? `${process.env.BUGS}` : "the bug it closes";
+  const base = baseOf(root);
+  const files = base ? testFiles(root, base, { kept: true }) : null;
+  if (files === null) return console.log("ok   the test files it changes could not be read against a base, so none is run there");
+  if (!files.length) return console.log("ok   it adds or changes no test file, so none is run on its base (the description check asks the line \"No test:\" in its place)");
+  const { run: wanted, left, why } = runnable(files, gitIn(root)("show", `${base}:package.json`));
+  for (const f of left) console.log(`ok   not run here: ${plain(f)}${why ? "" : ", which node does not run by itself"}`);
+  if (!wanted.length) return console.log(`ok   no test file is run on its base: ${why ?? "none of them is one node runs by itself"}`);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bug-fails-first-"));
+  const links = [];
+  try {
+    const copy = copyAt(root, base, wanted, scratch, links);
+    if (!copy) { console.log(own`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
+    for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
+    const results = await runEach(copy, wanted);
+    if (!results.length) return console.log("ok   no test file could be run on its base");
+    const v = verdict(results, { base, bugs });
+    if (v.line) return console.log(`ok   ${v.line}`);
+    console.log(`FAIL ${v.mend}`);
+    return 1;
+  } finally { takeAway([path.join(scratch, "base")], scratch, links, root); }
+}
+
+function readBugs(root, output) {
+  const repo = String(process.env.GITHUB_REPOSITORY ?? ""), write = bugs => { if (output) fs.appendFileSync(output, `bugs=${bugs.join(" ")}\n`); };
+  const here = coreHere(root);
+  if (here.mend) { console.log(`FAIL ${here.mend}`); return 1; }
+  const queue = queueAt(root, here.at ?? "");
+  if (queue && !takesIt(queue.manifest, here.at ?? "", "bugs.md")) { write([]); return console.log("ok   a bug's test is not run on the base here: the manifest leaves bugs.md out"); }
+  if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
+  const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
+  const { bugs, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner) });
+  for (const n of notes) console.log(`ok   ${n}`);
+  for (const m of mends) console.log(`FAIL ${m}`);
+  write(bugs);
+  console.log(bugs.length ? `ok   it closes ${bugs.join(", ")}, labelled \`${KIND}\`: its new or changed tests are run on its base next` : `ok   it closes no issue labelled \`${KIND}\``);
+  return mends.length ? 1 : 0;
+}
+
+if (guard(import.meta.url)) {
+  const args = process.argv.slice(2), at = args.indexOf("--output"), output = at >= 0 ? args[at + 1] : null;
+  const known = (args.length === 1 && args[0] === "--run") || (args[0] === "--bugs" && (args.length === 1 || (args.length === 3 && at === 1 && output && !output.startsWith("-"))));
+  if (!known) { console.log(own`FAIL the arguments are not ones this script takes. Mend: run node core/scripts/bug-fails-first.mjs --bugs [--output <file>], or --run, as tasks/bugs.md says`); process.exit(2); }
+  process.exitCode = (args[0] === "--run" ? await runAll(".") : readBugs(".", output)) ?? 0;
+}

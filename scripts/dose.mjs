@@ -24,6 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
+import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
@@ -32,6 +33,7 @@ import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { saysMend } from "./mend.mjs";
+import { own, ownParts } from "./own-mend.mjs";
 guardProcess();
 
 export const STATES = ["in debt", "paying down", "in standard"];
@@ -207,6 +209,8 @@ function audited(r, at) {
 
 function main(args) {
   const at = new Date().toISOString();
+  const both = bothSignals();
+  if (both) console.error(`note ${both}`);
   // (a manifest that stands but was not read is never read as none, which would read the starter kit's config, and
   // record an audit in its baseline, in the project's place)
   const { text, unread } = coreItself() ? { text: null, unread: null } : manifestRead("core-manifest.md"); // (the core's own repository reads AGENTS.md, #1842)
@@ -222,6 +226,12 @@ function main(args) {
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args[0] && args[0] !== "--audited")) { console.error("FAIL: the dose does not know that. Mend: run it with no option, or with --audited"); process.exitCode = 1; }
-  else try { console.log(main(args)); } catch (e) { console.error(`FAIL: the dose could not be read here (${String(e.message).replace(/^FAIL: /u, "")})${saysMend(e.message) ? "" : ". Mend: run it from the project's root, a git repository, once the shape check passes there"}`); process.exitCode = 1; }
+  if (args.length > 1 || (args[0] && args[0] !== "--audited")) { console.error(own`FAIL: the dose does not know that. Mend: run it with no option, or with --audited`); process.exitCode = 1; }
+  else try { console.log(main(args)); } catch (e) {
+    // (a cause's own mend, the tag's, is passed on last, so the printer gives it as the line's field: own-mend.mjs)
+    const { what, mend } = ownParts(String(e.message).replace(/^FAIL: /u, ""));
+    console.error(mend !== null ? own`FAIL: the dose could not be read here (${what}). Mend: ${mend}`
+      : `FAIL: the dose could not be read here (${what})${saysMend(what) ? "" : own`. Mend: run it from the project's root, a git repository, once the shape check passes there`}`);
+    process.exitCode = 1;
+  }
 }

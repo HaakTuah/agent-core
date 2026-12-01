@@ -15,6 +15,9 @@ export const at = (dir, f) => path.join(dir, f);
 export const read = (dir, f) => readOwn(at(dir, f), { root: dir });
 export const readJson = (dir, f) => parseBounded(read(dir, f));
 export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), { recursive: true }); fs.writeFileSync(at(dir, f), text); };
+// The kit's mutation row told a reason other than "no tests yet", so that a stage that adds a test leaves the strength
+// step as it was.
+export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
 // The manifest's line "Not taken:" without the module named, the line gone where it names no other.
 export const notTakenWithout = (text, name) => text.replace(/^Not taken: (.*?)\.?(\r?\n|$)/m, (all, items, end) => {
   const kept = items.split(/, (?=`)/).filter(i => !i.startsWith(`\`${name}\``));
@@ -52,3 +55,10 @@ export const PUSHED = "name: tests-pushed\n\non:\n  pull_request:\n  push:\n    
 // A job of the project's own that starts a suite through the shape check (#733, point 7): TYPES, its trigger's types,
 // and IF, its job's condition, filled in by the stage and the mend.
 export const READY = "name: suites-ready\n\non:\n  pull_request:TYPES\n\npermissions:\n  contents: read\n\njobs:\n  test:\nIF    runs-on: ubuntu-latest\n    steps:\n      - run: node core/scripts/install.mjs all\n      - run: node core/scripts/shape.mjs checks/shape.json --suite unit -- node --test\n";
+// (and as that step's mend leaves it: on all four types, skipping a draft)
+export const READY_DONE = READY.replace("TYPES", "\n    types: [opened, synchronize, reopened, ready_for_review]").replace("IF", "    if: ${{ !github.event.pull_request.draft }}\n");
+
+// A workflow of its own that runs a bug's test on its base each time the description is edited (#1807), set beside a
+// job that starts a suite, without which a project's suites on pull requests ask for it; BUG_FILE, where it is written.
+export const BUG_FILE = ".github/workflows/bugs-ready.yml";
+export const BUG_WORKFLOW = "name: bugs-ready\n\non:\n  pull_request:\n    types: [opened, edited, reopened, synchronize, ready_for_review]\n\npermissions:\n  contents: read\n\njobs:\n  bugs:\n    if: ${{ !github.event.pull_request.draft }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 2\n          persist-credentials: false\n      - id: bugs\n        run: node core/scripts/bug-fails-first.mjs --bugs --output \"$GITHUB_OUTPUT\"\n        env:\n          PR_BODY: ${{ github.event.pull_request.body }}\n          GH_TOKEN: ${{ github.token }}\n      - if: ${{ steps.bugs.outputs.bugs != '' }}\n        run: node core/scripts/install.mjs all\n      - if: ${{ steps.bugs.outputs.bugs != '' }}\n        run: node core/scripts/bug-fails-first.mjs --run\n        env:\n          BUGS: ${{ steps.bugs.outputs.bugs }}\n";

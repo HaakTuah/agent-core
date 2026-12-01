@@ -8,6 +8,7 @@ import path from "node:path";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const git = (args, root) => gitExec(args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
@@ -28,5 +29,5 @@ export function shallowGap(since = null, root = ".", reaches = `--since ${since}
     .map(sha => dayOf(git(["log", "-1", "--format=%cI", sha], root).trim()));
   const newest = days.sort().at(-1);
   if (since && newest && since > newest) return null;
-  return `the clone is shallow, so it holds no history older than its boundary${newest ? ` (${newest})` : ""}${since ? ` and ${reaches} reaches before it` : ""}, and a count from it would pass a part for the whole. Mend: run git fetch --unshallow in this clone, then run the command again`;
+  return own`the clone is shallow, so it holds no history older than its boundary${newest ? ` (${newest})` : ""}${since ? ` and ${reaches} reaches before it` : ""}, and a count from it would pass a part for the whole. Mend: run git fetch --unshallow in this clone, then run the command again`;
 }

@@ -13,9 +13,12 @@ here to act on.
   releases a tagged build, the last good release is published again, or the merges after it reverted, reviewed as any
   pull request. The one condition that changes it: where the break came with an older merge, that revert is reviewed
   as any pull request.
-  It does not mean the cause goes unmended: the diagnosis follows, as a bug ("Bugs don't wait"). Reason: a fix found
-  under pressure costs users more than the last good version back. Held, for the merge, by `scripts/pure-revert.mjs`
-  in `security-review.yml`; the opening of the revert, by nothing yet (#1815).
+  It does not mean the cause goes unmended: the diagnosis follows, as a bug ("Bugs don't wait"), and the revert closes
+  no issue: the bug stays open for its mend (`tasks/bugs.md`). Reason: a fix found under pressure costs users more than
+  the last good version back. Held, for the merge, by `scripts/pure-revert.mjs` in `security-review.yml`; a revert that
+  closes a `bug` issue, by `scripts/pr-bugs.mjs`, in part, which fails one that leaves out the lines of a bug's mend;
+  a pure revert that closes any issue, by nothing yet (#1883); the rest of the opening of the revert, by nothing yet
+  (#1815).
 - **The released product is checked where it runs.** By default, straight after every release, a script the project
   runs checks that the product starts, is the new version, shows no error, works along one main path end to end and
   opens saved data from before; a failure files a bug and opens the revert above. Nothing changes it. For a product on the web this is
@@ -40,8 +43,8 @@ here to act on.
   yet (#1815).
 - **A failure can be replayed from what it left.** By default each failure records the version, the input or the seed,
   and the step, in a record the user can send with one action. Nothing changes it. It does not mean a report the program sends home by
-  itself: the record holds nothing secret or personal, and nothing leaves the user's machine unasked (#314). Reason: a
-  bug that cannot be made to happen again cannot be shown mended. Held by nothing yet (#1815).
+  itself: the record holds nothing secret or personal, and nothing leaves the user's device unasked
+  (`tasks/users-data.md`). Reason: a bug that cannot be made to happen again cannot be shown mended. Held by nothing yet (#1815).
 - **The product shows its version, and says what changed.** By default the product shows its version where users see
   it, and each release a user would notice says what changed in one line there. Nothing changes it. It does not mean a line for a change
   no user notices. Reason: a user who cannot tell which version runs cannot report what broke. Held by nothing yet

@@ -11,6 +11,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { KIT, refuse } from "./shape-config.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // ---- the project's files ----
@@ -25,6 +26,9 @@ const onDisk = (f, root) => { try { return fs.lstatSync(path.join(root, f)).isFi
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
 export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(f => isCode(f) && onDisk(f, root));
+// The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
+// bug's test on its base: bug-fails-first.mjs, readsNone).
+export const testsListed = (config, root = ".") => lsFiles(config.tests, root).filter(f => onDisk(f, root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
@@ -91,7 +95,7 @@ export const where = manifest => rowNames(manifest) ?? KIT;
 // a project's own scans, so `--first` and the step's writer say it.
 export const scanMend = baseline => `where a scan of the project's own that counts a path named in its tracked text as a use of that code (an unused-code or reference check) fails on \`${baseline}\`, which names the project's files by path, have the scan leave \`${baseline}\` out, as a file the shape check writes, and never take out an entry of the scan's own list for it`;
 // Printed where `--first` or `--write` wrote a path into the baseline that it did not name before.
-export const noteScan = baseline => console.log(`note ${baseline} names the project's files by path. Mend: ${scanMend(baseline)}`);
+export const noteScan = baseline => console.log(own`note ${baseline} names the project's files by path. Mend: ${scanMend(baseline)}`);
 
 // A manifest row's first text in backticks after its name `label`: { said } (trimmed) and { reason }, where `said` is
 // `none`, what follows that token as it stands (padded or not), "" where it holds no letter or digit, which gives no

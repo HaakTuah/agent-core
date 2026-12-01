@@ -1,0 +1,25 @@
+# What starts the security-review check on this repository's own pull requests at each push (#1858, point 2): it runs
+# on pull_request and only finishes, with no token rights, so that the check itself (own-security-review.yml, beside
+# this file) runs on workflow_run, from the workflow the default branch holds, never from a pull request's own copy of
+# it. A pull request that changes or removes this file changes only whether the check starts; one that never starts
+# leaves the status the ruleset requires unwritten, so nothing merges. This repository only; no project calls it.
+name: own-security-review-start
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  start:
+    # (a newer push's run cancels an older one's; the check runs once either completes, cancelled too, and reads the
+    # pull request as it then stands)
+    concurrency:
+      group: own-security-review-start-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Start the check from the default branch's workflow
+        run: echo "The security-review check runs from the default branch's own-security-review.yml once this run completes."

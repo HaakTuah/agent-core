@@ -2,7 +2,9 @@
 // each is a line of the check's output that starts "FAIL" (after the workflow command that opens it, "::error::" or
 // one like it, where one does), or, of a check that marks a pull request with a status that waits, the status's
 // description, which starts "Waiting: ". It says what is wrong and where, then "Mend: " and what a session does about
-// it, in words it acts on with no rule file open: its one marker, the check's own, so a project's text the line shows
+// it, in words it acts on with no rule file open, each literal that says it written with the tag `own`, so that under
+// the printer the mend is a field of its own, which a session acts on alone (own-mend.mjs; #1825). Read from the words,
+// as a second line where no printer gave a mark: its one marker, the check's own, so a project's text the line shows
 // goes through asShown(), which writes any marker in it so that it is none, and a line that holds more than one gives
 // no mend (mendOf), and is written under guard() and by the printer with a mend of its own (defused), which shows any
 // failure's control and format characters as escapes. Lines after a failure that do not start so are its details (the
@@ -20,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logged, loggedAlone, loggedCause, markers, noSignInWhole, unmarked, unmarkedEnd, visible } from "./guards.mjs";
+import { fields, isFile, markOf, own, ownMendOf } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 
 export const MEND = "Mend: ";
@@ -30,11 +33,21 @@ const FAILURE = /^(?:::[a-z]+(?: [^:\r\n]*)?::)?(?:FAIL\b|Waiting: )/u;
 // a mend of at least two words, so that "Mend: " alone, or one word, is none
 const SAID = /^\S+\s+\S/u;
 
-/** The mend a line says: the words after its marker, where the line holds that one marker and nothing else that reads
- *  as one (guards.mjs, markers: "mend:" in any case, spacing or written form, a word of its own), read where that one is the check's; null where it holds none or more than one, since
- *  then the check's own cannot be told from a project's text the line shows. */
+/** A check's own mend as it stands as a field, or null: none where it holds a marker of its own (guards.mjs, markers),
+ *  which only a value the check put in after its "Mend: " can bring, since then the check's own words cannot be told
+ *  from a project's text, as a line with no mark that holds two markers gives none. The printer and mendOf read the
+ *  field through it alone. */
+export const asField = mend => (mend === null || mend === undefined || markers(mend).length ? null : mend);
+/** The mend a line says. Under the printer (a mark given: own-mend.mjs), the check's own field alone (asField): the last mend the
+ *  line holds between two marks, or else the mend the tag `own` recorded that the line ends with; null where it holds
+ *  neither, whatever its words say. With no mark (a test, a run by hand), read from its words: the words after its
+ *  marker, where the line holds that one marker and nothing else that reads as one (guards.mjs, markers: "mend:" in any
+ *  case, spacing or written form, a word of its own), read where that one is the check's; null where it holds none or
+ *  more than one, since then the check's own cannot be told from a project's text the line shows. */
 export function mendOf(line) {
-  const text = String(line ?? ""), found = markers(text);
+  const text = String(line ?? ""), mark = markOf();
+  if (mark) return asField(fields(text, mark).mends.at(-1) ?? ownMendOf(text));
+  const found = markers(text);
   return found.length === 1 && text.startsWith(MEND, found[0][0]) ? text.slice(found[0][0] + MEND.length) : null;
 }
 /** Whether a message says its own mend, as mendOf reads it, of at least two words: what a check asks before it adds its
@@ -47,12 +60,14 @@ export const asShown = text => unmarkedEnd(logged(text));
 /** A failure line with each control and format character it holds as an escape (guards.mjs, visible), so what it shows
  *  is what it holds, and, where it holds more than one marker, each quoted (unmarked) and a mend of its own naming the
  *  script that printed it, so no marker of a project's text stands as the check's: any other line as it stands. */
+/** Whether a line is a failure's that holds more than one mend's marker, which defused() quotes. */
+export const holdsMarkers = line => FAILURE.test(String(line)) && markers(visible(String(line))).length >= 2;
 export function defused(line, script = "the script that printed it") {
   const said = String(line);
   if (!FAILURE.test(said)) return said;
   const end = said.endsWith("\r") ? "\r" : "", text = visible(said.slice(0, said.length - end.length)) + end; // (a line's end kept as it came)
-  if (markers(text).length < 2) return text;
-  return `${unmarked(text)}. ${MEND}find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
+  if (!holdsMarkers(said)) return text;
+  return own`${unmarked(text)}. Mend: find this failure by its words in ${script} and do what its own mend there says; the line shows a project's text that holds a mend's marker, quoted here as text alone, so its own mend cannot be told from it`;
 }
 
 /** A failure's text said as a note, which fails nothing: the check's own marker, the last ". Mend: " (a project's text
@@ -116,7 +131,7 @@ export function unknown(script, error) {
   if (mended(said)) return loggedAlone(said);
   const [first, ...rest] = said.split(/\r?\n/u);
   const stack = error instanceof Error && typeof error.stack === "string" ? error.stack.split(/\r?\n/u).filter(l => /^\s+at /u.test(l)).slice(0, 5) : [];
-  return [`FAIL: ${script} stopped on an error it does not know: ${loggedCause(first.trim()) || "(no message)"}. ${MEND}run it again; if it fails the same way, file a bug with this line.`,
+  return [own`FAIL: ${script} stopped on an error it does not know: ${loggedCause(first.trim()) || "(no message)"}. Mend: run it again; if it fails the same way, file a bug with this line.`,
     ...rest.map(l => `  ${logged(l)}`), ...stack.map(l => `  ${logged(l.trim())}`)].join("\n");
 }
 
@@ -137,9 +152,12 @@ export function guard(url) {
   if (guarded) return true;
   guarded = true;
   const script = named(url);
-  // (each line it prints, to its output or its errors, as defused() writes it, so a failure that shows a project's text
-  // holding a mend's marker gives the check's own mend or one of its own, never the planted one)
+  // (with no printer above it, each line it prints, to its output or its errors, as defused() writes it, so a failure
+  // that shows a project's text holding a mend's marker gives the check's own mend or one of its own, never the planted
+  // one; under the printer the mend is the check's own field, marked as own-mend.mjs writes it, and the printer defuses
+  // the words, save on a stream that is a file, which the printer never reads, so it is defused here)
   for (const stream of [process.stdout, process.stderr]) {
+    if (markOf() && !isFile(stream.fd)) continue;
     const write = stream.write.bind(stream);
     stream.write = (chunk, ...rest) => write(typeof chunk === "string" || Buffer.isBuffer(chunk)
       ? String(chunk).split("\n").map(l => defused(l, script)).join("\n") : chunk, ...rest);

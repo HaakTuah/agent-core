@@ -5,6 +5,7 @@
 // a mark there that is too high for GitHub's. A repository that stores carriage returns counts them out on every
 // machine alike. Node's own modules and own-read.mjs beside it.
 import { MIB, named, readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 // (a file any session may change is counted, a large one of data among them)
 const SIZE_MAX = 64 * MIB;
@@ -23,7 +24,7 @@ export function sizeOf(file, root = ".") {
   let bytes;
   try { bytes = readOwn(file, { root, bound: SIZE_MAX, bytes: true }); } catch (e) {
     if (e.code === "ENOENT") return 0;
-    throw new Error(`FAIL: ${JSON.stringify(named(file, root))} is no regular file inside the folder it is counted in, within ${SIZE_MAX} bytes, and is not counted. Mend: put the file itself in its place, and run the check again`);
+    throw new Error(own`FAIL: ${JSON.stringify(named(file, root))} is no regular file inside the folder it is counted in, within ${SIZE_MAX} bytes, and is not counted. Mend: put the file itself in its place, and run the check again`);
   }
   return counted(bytes);
 }

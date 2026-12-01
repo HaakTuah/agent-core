@@ -16,6 +16,7 @@ import { MODULES } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 export const SECTION = "## The core this repository takes";
 const NOT_TAKEN = /^Not taken\b/u;
@@ -29,7 +30,7 @@ const BULLET = new RegExp(`^- \`((?:${AT})\\/[^\`\\s/]+\\.md)\`:(.*)$`, "u");
 export function readSection(agents) {
   const lines = String(agents).split(/\r?\n/u);
   const start = lines.indexOf(SECTION);
-  if (start < 0) return { error: `AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of modules/ or listing it under "Not taken" with its reason` };
+  if (start < 0) return { error: own`AGENTS.md has no section "${SECTION.slice(3)}", which names the modules this repository takes. Mend: put the section back, naming each module of modules/ or listing it under "Not taken" with its reason` };
   let end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
   if (end < 0) end = lines.length;
   const section = lines.slice(start + 1, end);
@@ -46,8 +47,8 @@ export function readSection(agents) {
       inList.add(i);
       if (section[i].startsWith("  ")) { notTaken.set(current, `${notTaken.get(current)} ${section[i].trim()}`); continue; }
       const m = BULLET.exec(section[i]);
-      if (!m) { found.push(`AGENTS.md, "Not taken": "${section[i]}" is not in the form it reads. Mend: write it - \`<its folder>/<name>.md\`: <the reason>`); current = null; continue; }
-      if (notTaken.has(m[1])) found.push(`AGENTS.md, "Not taken": ${m[1]} is listed twice. Mend: keep one of its lines, with its reason`);
+      if (!m) { found.push(own`AGENTS.md, "Not taken": "${section[i]}" is not in the form it reads. Mend: write it - \`<its folder>/<name>.md\`: <the reason>`); current = null; continue; }
+      if (notTaken.has(m[1])) found.push(own`AGENTS.md, "Not taken": ${m[1]} is listed twice. Mend: keep one of its lines, with its reason`);
       current = m[1];
       notTaken.set(current, m[2].trim());
     }
@@ -66,16 +67,16 @@ export function faults(agents, modules) {
   // (a manifest takes or leaves out a module by its file's name alone, so a name stands in one folder of the modules)
   const byName = new Map();
   for (const m of [...all].sort()) byName.set(path.posix.basename(m), [...(byName.get(path.posix.basename(m)) ?? []), m]);
-  for (const [name, at] of byName) if (at.length > 1) found.push(`${name} stands in ${at.length} folders of the modules (${at.join(", ")}), and a manifest names a module by its file's name alone. Mend: give one of them a name of its own, or join the two`);
+  for (const [name, at] of byName) if (at.length > 1) found.push(own`${name} stands in ${at.length} folders of the modules (${at.join(", ")}), and a manifest names a module by its file's name alone. Mend: give one of them a name of its own, or join the two`);
   for (const name of [...taken, ...notTaken.keys()].filter(n => !all.has(n)).sort()) {
-    found.push(`AGENTS.md, "${SECTION.slice(3)}", names ${name}, which is no module of the core. Mend: correct the name, or take it out where the module is gone`);
+    found.push(own`AGENTS.md, "${SECTION.slice(3)}", names ${name}, which is no module of the core. Mend: correct the name, or take it out where the module is gone`);
   }
   for (const name of [...all].sort()) {
     if (notTaken.has(name)) {
-      if (notTaken.get(name) === "") found.push(`AGENTS.md, "Not taken": ${name} has no reason. Mend: give why it cannot apply to a repository of rules and scripts, or take it`);
-      if (taken.has(name)) found.push(`AGENTS.md, "${SECTION.slice(3)}": ${name} is both taken and listed as not taken. Mend: keep one`);
+      if (notTaken.get(name) === "") found.push(own`AGENTS.md, "Not taken": ${name} has no reason. Mend: give why it cannot apply to a repository of rules and scripts, or take it`);
+      if (taken.has(name)) found.push(own`AGENTS.md, "${SECTION.slice(3)}": ${name} is both taken and listed as not taken. Mend: keep one`);
     } else if (!taken.has(name)) {
-      found.push(`${name} is neither taken nor given a reason. Mend: name it in AGENTS.md, "${SECTION.slice(3)}", where it is read, or list it there under "Not taken" with why it cannot apply here`);
+      found.push(own`${name} is neither taken nor given a reason. Mend: name it in AGENTS.md, "${SECTION.slice(3)}", where it is read, or list it there under "Not taken" with why it cannot apply here`);
     }
   }
   return found;
@@ -89,7 +90,7 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
     agents = readOwn(path.join(root, "AGENTS.md"), { root });
     modules = MODULES.flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith(".md")).map(f => `${d}/${f}`));
   } catch (e) {
-    return { status: 1, out: [], err: [`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
+    return { status: 1, out: [], err: [own`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }
   const found = faults(agents, modules);
   if (found.length) return { status: 1, out: [], err: found.map(f => `FAIL: ${f}`) };

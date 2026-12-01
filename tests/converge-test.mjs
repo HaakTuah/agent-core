@@ -166,7 +166,7 @@ try {
   ok(unanswered.o.private === undefined && /could not be read[\s\S]*Mend:/.test(unanswered.unread), "  where the clone's origin names no repository on GitHub, it says it could not read it, with the mend, and guesses nothing", unanswered.unread);
   const plainEnv = { ...env, CORE_HOST_ANSWERS: "" };
   const blind = spawnSync(process.execPath, ["core/scripts/converge.mjs", "--write"], { cwd: p.dir, env: plainEnv, encoding: "utf8" });
-  ok(blind.status === 1 && /FAIL whether the repository is private could not be read/.test(`${blind.stdout}${blind.stderr}`) && mended(`${blind.stdout}${blind.stderr}`) && !fs.existsSync(path.join(p.dir, ".github/workflows/codeql.yml")),
+  ok(blind.status === 1 && /FAIL the process wrote nothing, since whether the repository is private could not be read/.test(`${blind.stdout}${blind.stderr}`) && mended(`${blind.stdout}${blind.stderr}`) && !fs.existsSync(path.join(p.dir, ".github/workflows/codeql.yml")),
     "  and the process, given no answer, writes nothing and says the mend", `${blind.stdout}${blind.stderr}`);
   const compared = spawnSync(process.execPath, ["core/scripts/fresh.mjs"], { cwd: p.dir, env: plainEnv, encoding: "utf8" });
   ok(compared.status === 0 && /not compared, since whether the repository is private could not be read/.test(compared.stdout), "  nor is the project compared with a fresh start", compared.stdout);

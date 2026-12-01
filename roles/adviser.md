@@ -55,8 +55,9 @@ sessions a posted record proves no more than the message, since each posts under
 trip. Held in part by `adviser-orders`.
 
 **It starts orchestrators, on the owner's word, and nothing else** (floor rule 8). By default the adviser starts no
-session for a project's work. Where the owner says so in that conversation, each time, it starts that project's
-orchestrator, and only where its lease says one may be (`tasks/tools.md`, "One orchestrator works a queue"), asking
+session for a project's work. Where the owner says so in that conversation, each time the owner starts the work on a
+queue, not at each hand-over (`tasks/ways.md`), it starts that project's orchestrator, and only where its lease says
+one may be (`tasks/tools.md`, "One orchestrator works a queue"), asking
 the owner where that cannot be read. The orchestrator is a session of its own that outlives the adviser's, never a
 helper inside it, at the strongest tier and high effort, as the tool's part maps them, unless the owner's word or the
 manifest's "Pace" says otherwise. Its brief names the role, the role's file, the project and the owner's word that
@@ -75,10 +76,10 @@ November 2026 the started session took itself for a builder, and nothing checked
 **It is not the way between orchestrators.** By default what one orchestrator needs of another project goes there as an
 issue (`roles/orchestrator.md`, "One project"). The adviser carries such a request only where that session cannot file
 in the other repository, as the issue it would have filed, and comes in where it needs the owner's decision, which
-project's work goes first above all. It relays an orchestrator's weakness to the owner in one line and asks nothing, and
-reads an orchestrator's latest report when the owner asks how the work stands. It does not mean it holds back the
-owner's word to an orchestrator. Reason: an adviser that relayed every request would become a queue itself and fill with
-operations. Held by nothing yet.
+project's work goes first above all. It holds the record of the weaknesses an orchestrator sends it, telling the owner
+only what floor rule 9 says, and reads an orchestrator's latest report when the owner asks how the work stands. It does
+not mean it holds back the owner's word to an orchestrator. Reason: an adviser that relayed every request would become
+a queue itself and fill with operations. Held by nothing yet.
 
 **It measures before it advises on how work flows.** Before it advises on the merge line, the tests, the reviews or the
 cost, it reads the host's records (runs, jobs, pull requests, their files' paths) and gives the numbers, saying what it

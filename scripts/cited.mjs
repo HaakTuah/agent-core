@@ -19,6 +19,7 @@ import { codexs } from "./review-codex.mjs";
 import { WRITERS } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 
 export const HEADING = "The rules each role cites";
 // Each opener of labels.json that names a role, with that role's file's name (roles/).
@@ -192,7 +193,7 @@ if (started(import.meta.url)) {
   const args = process.argv.slice(2), at = f => args[args.indexOf(f) + 1];
   const repo = at("--repo"), month = at("--month");
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo ?? "") || !/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(month ?? "")) {
-    console.error("FAIL: it takes --repo owner/name and --month YYYY-MM. Mend: name the repository and the month to count, as `node scripts/cited.mjs --repo owner/name --month 2026-10`");
+    console.error(own`FAIL: it takes --repo owner/name and --month YYYY-MM. Mend: name the repository and the month to count, as \`node scripts/cited.mjs --repo owner/name --month 2026-10\``);
     process.exitCode = 1;
   } else console.log(report({ repo, month }).join("\n"));
 }

@@ -135,7 +135,7 @@ try {
   git("config", "commit.gpgsign", "false"); // the machine's own git settings sign and hook nothing here
   git("config", "core.hooksPath", path.join(dir, ".no-hooks"));
   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "javascript-functions.mjs", "tree-walk.mjs", "parser.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
+  for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "git-entry.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "own-mend.mjs", "javascript-functions.mjs", "tree-walk.mjs", "parser.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
   // (the copy's packages, as the sync installs them: the core's own, copied, since the core's reader reads nothing through a
   // link out of the copy; all but Python's, which no reader here runs)
   fs.cpSync(path.join(here, "../.packages"), path.join(dir, "core/.packages"), { recursive: true, filter: src => path.resolve(src) !== path.resolve(here, "../.packages/pypi") });

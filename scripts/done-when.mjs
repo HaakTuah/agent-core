@@ -19,6 +19,7 @@ import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
@@ -87,7 +88,7 @@ const FORM = "two to six lines, each one behaviour starting \"When\", \"While\" 
 // What is wrong with an entry's form, each a line with its mend; `where` names it ("the issue #12"), `at` where the
 // core lies ("core/" in a project). Empty where it is in the form.
 export function entryFaults(e, where, at = "") {
-  const mend = what => `${where}: its "${HEADING}" ${what}. Mend: write under it ${FORM} (${at}tasks/done-when.md)`;
+  const mend = what => ownMend`${where}: its "${HEADING}" ${what}. Mend: write under it ${FORM} (${at}tasks/done-when.md)`;
   if (e.none.length) return e.none.length === 1 && !e.lines.length && !e.other.length && !e.scope.length ? [] : [mend("holds a \"None:\" line beside other lines")];
   const out = [];
   if (e.lines.length < 2 || e.lines.length > 6) out.push(mend(`holds ${e.lines.length} line${e.lines.length === 1 ? "" : "s"} in the three shapes, where two to six are asked`));
@@ -105,7 +106,7 @@ export function provedFaults(body, e, at = "") {
   const items = section(body, PROVED), want = entries.reduce((n, x) => n + Math.max(1, x.lines.length), 0);
   const got = (items ?? []).filter(i => /\bRan:\s*\S/u.test(i) && /\bSaw:\s*\S/u.test(i)).length;
   if (got >= want) return [];
-  return [`the description's "${PROVED}" gives what was run and seen for ${got} of the ${want} line${want === 1 ? "" : "s"} of its entr${entries.length === 1 ? "y" : "ies"}${items === null ? " (it has no such heading)" : ""}. Mend: use the change as its user would (start the program, take its user's steps, run the command) and add under a heading "${PROVED}" one item for each "${HEADING}" line, saying "Ran: " what was run and "Saw: " what was seen; where it cannot be run here, "Saw: " says why and names the issue filed for it (${at}tasks/done-when.md)`];
+  return [ownMend`the description's "${PROVED}" gives what was run and seen for ${got} of the ${want} line${want === 1 ? "" : "s"} of its entr${entries.length === 1 ? "y" : "ies"}${items === null ? " (it has no such heading)" : ""}. Mend: use the change as its user would (start the program, take its user's steps, run the command) and add under a heading "${PROVED}" one item for each "${HEADING}" line, saying "Ran: " what was run and "Saw: " what was seen; where it cannot be run here, "Saw: " says why and names the issue filed for it (${at}tasks/done-when.md)`];
 }
 
 // Whether an issue ({ labels, body }) is a feature's: it names the kind by its label or under "What to read".
@@ -141,7 +142,7 @@ export function doneMends({ body, queue, read, at = "" }) {
   const mends = [], notes = [], own = entryOf(body);
   // (each item read costs calls on the run's token, and anyone who opens a pull request writes what names them)
   const items = new Set([...joined(queue?.before, queue?.after), ...closes(body)]);
-  if (items.size > MOST) return { mends: [`this pull request queues or closes ${items.size} items, more than the ${MOST} the description check reads. Mend: split it into pull requests that each queue or close ${MOST} or fewer (${at}tasks/done-when.md)`], notes };
+  if (items.size > MOST) return { mends: [ownMend`this pull request queues or closes ${items.size} items, more than the ${MOST} the description check reads. Mend: split it into pull requests that each queue or close ${MOST} or fewer (${at}tasks/done-when.md)`], notes };
   // (each item read once; a read GitHub's rate limit refused fails, since an outsider can spend the limit to pass a
   // feature's issue unasked; one that cannot be read at all, a private repository's issue to a token that reads none,
   // is asked nothing)
@@ -149,7 +150,7 @@ export function doneMends({ body, queue, read, at = "" }) {
   const get = item => {
     if (seen.has(item)) return seen.get(item);
     const got = read(item);
-    if (got?.limited) mends.push(`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
+    if (got?.limited) mends.push(ownMend`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
     else if (!got) notes.push(`${item} could not be read, so nothing is asked of it`);
     seen.set(item, got?.limited ? null : got);
     return seen.get(item);
@@ -161,7 +162,7 @@ export function doneMends({ body, queue, read, at = "" }) {
   for (const item of closes(body)) {
     const got = get(item), e = got && isFeature(got) ? entryOf(got.body) : undefined;
     if (e && !entryFaults(e, item).length) entries.push(e);
-    else if (e !== undefined && !own) mends.push(`${item}, a feature's issue this pull request closes, has no "${HEADING}" lines in the form, and nor has the description. Mend: write the lines under a heading "${HEADING}" in the description, ${FORM}, and have the stand-in rule on them (${at}tasks/done-when.md)`);
+    else if (e !== undefined && !own) mends.push(ownMend`${item}, a feature's issue this pull request closes, has no "${HEADING}" lines in the form, and nor has the description. Mend: write the lines under a heading "${HEADING}" in the description, ${FORM}, and have the stand-in rule on them (${at}tasks/done-when.md)`);
   }
   if (own) entries.push(own);
   if (entries.length) mends.push(...provedFaults(body, entries, at));
@@ -173,7 +174,7 @@ export function doneMends({ body, queue, read, at = "" }) {
 function joinedMends(items, get, at) {
   return items.flatMap(item => {
     const got = get(item);
-    return got && isFeature(got) && !entryOf(got.body) ? [`${item}, a feature's issue that joins the progress file, has no "${HEADING}" in its current text. Mend: add to it a heading "${HEADING}", with ${FORM}, where they are known; where they are not, the heading alone, and its builder writes them (${at}tasks/done-when.md)`] : [];
+    return got && isFeature(got) && !entryOf(got.body) ? [ownMend`${item}, a feature's issue that joins the progress file, has no "${HEADING}" in its current text. Mend: add to it a heading "${HEADING}", with ${FORM}, where they are known; where they are not, the heading alone, and its builder writes them (${at}tasks/done-when.md)`] : [];
   });
 }
 

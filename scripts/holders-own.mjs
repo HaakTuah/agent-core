@@ -19,6 +19,7 @@ import { rulesOf } from "./rules.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const OWN = "checks/holders.json";
@@ -57,16 +58,16 @@ export function ownHolders(root = process.cwd()) {
   let named = {};
   if (text !== null) {
     try { named = parseBounded(text).holders ?? {}; if (typeof named !== "object" || Array.isArray(named)) throw new Error('its "holders" is no object'); }
-    catch (e) { named = {}; wrong.push(`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, its "holders" an object keyed by each rule's file and lead`); }
+    catch (e) { named = {}; wrong.push(own`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, its "holders" an object keyed by each rule's file and lead`); }
   }
   for (const [key, value] of Object.entries(named)) {
-    if (!by.has(key)) { wrong.push(`${OWN} names ${span(key)}, which is no rule of the project's own rule files as they stand. Mend: write the key as the rule's file and bold lead now read, or take it out where the rule has gone`); continue; }
+    if (!by.has(key)) { wrong.push(own`${OWN} names ${span(key)}, which is no rule of the project's own rule files as they stand. Mend: write the key as the rule's file and bold lead now read, or take it out where the rule has gone`); continue; }
     for (const v of (Array.isArray(value) ? value : [value]).filter(v => v !== "none")) {
       const h = holderOf(key, v, root, OWN, OWN_PATHS, span);
       // (a review reads what a session judged, and fails nothing by itself: it holds no rule)
       // (a holder that is no text, or an empty one, named once for its key however many it has)
-      if (h === null) { const w = `${OWN}: ${span(key)} has a holder that is no text or an empty one. Mend: write each holder as "check: <its test, check, simulation or script>", "audit", "describes" or "none"`; if (!wrong.includes(w)) wrong.push(w); }
-      else if (typeof h !== "string" && h.kind === "check" && /\breview/iu.test(h.by)) wrong.push(`${OWN}: ${span(key)} is held by ${span(h.by)}, a review, which holds no rule. Mend: name the test, check, simulation or script that fails where the rule is broken, or write "none"`);
+      if (h === null) { const w = own`${OWN}: ${span(key)} has a holder that is no text or an empty one. Mend: write each holder as "check: <its test, check, simulation or script>", "audit", "describes" or "none"`; if (!wrong.includes(w)) wrong.push(w); }
+      else if (typeof h !== "string" && h.kind === "check" && /\breview/iu.test(h.by)) wrong.push(own`${OWN}: ${span(key)} is held by ${span(h.by)}, a review, which holds no rule. Mend: name the test, check, simulation or script that fails where the rule is broken, or write "none"`);
       else if (typeof h === "string") wrong.push(h); else by.get(key).push(h);
     }
   }
@@ -79,10 +80,10 @@ function answersOf(text, by, wrong) {
   const about = new Map();
   let answers = {};
   try { answers = text === null ? {} : JSON.parse(text).about ?? {}; } catch { return about; }
-  if (typeof answers !== "object" || answers === null || Array.isArray(answers)) { wrong.push(`${OWN}: its "about" is no object. Mend: write it as an object keyed by each rule's file and lead, as "holders" is, each value ${ABOUT_FORMS}`); return about; }
+  if (typeof answers !== "object" || answers === null || Array.isArray(answers)) { wrong.push(own`${OWN}: its "about" is no object. Mend: write it as an object keyed by each rule's file and lead, as "holders" is, each value ${ABOUT_FORMS}`); return about; }
   for (const [key, value] of Object.entries(answers)) {
-    if (!by.has(key)) wrong.push(`${OWN}'s "about" names ${span(key)}, which is no rule of the project's own rule files as they stand. Mend: write the key as the rule's file and bold lead now read, or take it out where the rule has gone`);
-    else if (typeof value !== "string" || !ABOUT.test(value)) wrong.push(`${OWN}: ${span(key)} is said to be about ${span(String(value))}. Mend: write ${ABOUT_FORMS}`);
+    if (!by.has(key)) wrong.push(own`${OWN}'s "about" names ${span(key)}, which is no rule of the project's own rule files as they stand. Mend: write the key as the rule's file and bold lead now read, or take it out where the rule has gone`);
+    else if (typeof value !== "string" || !ABOUT.test(value)) wrong.push(own`${OWN}: ${span(key)} is said to be about ${span(String(value))}. Mend: write ${ABOUT_FORMS}`);
     else about.set(key, value);
   }
   return about;
@@ -108,9 +109,9 @@ export function ownReport(root = process.cwd(), scripts = "core/scripts") {
 // Writes OWN: each rule of the project's own it does not name yet added as "none", what it names kept.
 export function writeOwn(root = process.cwd()) {
   const h = ownHolders(root), at = path.join(root, OWN);
-  if (leadsOut(root, at)) throw new Error(`${OWN} leads out of the project. Mend: take out the link on its way, then run it again`);
+  if (leadsOut(root, at)) throw new Error(own`${OWN} leads out of the project. Mend: take out the link on its way, then run it again`);
   let j = {};
-  if (fs.existsSync(at)) { try { j = parseBounded(readOwn(at, { root })); } catch (e) { throw new Error(`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, or take it out and run this again`); } }
+  if (fs.existsSync(at)) { try { j = parseBounded(readOwn(at, { root })); } catch (e) { throw new Error(own`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, or take it out and run this again`); } }
   const named = j.holders && typeof j.holders === "object" && !Array.isArray(j.holders) ? j.holders : {};
   for (const r of h.rules) named[r.key] ??= "none";
   fs.mkdirSync(path.dirname(at), { recursive: true });

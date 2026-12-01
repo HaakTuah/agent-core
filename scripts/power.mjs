@@ -42,6 +42,7 @@ import { RUNS_TOO } from "./runs-by-itself.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -195,7 +196,7 @@ export function lightOf(commits, { setAt, changed, deadline = Infinity, now = Da
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  const fail = (why, mend) => { console.error(`FAIL: scripts/power.mjs ${why}. Mend: ${mend}`); process.exit(1); };
+  const fail = (why, mend) => { console.error(ownMend`FAIL: scripts/power.mjs ${why}. Mend: ${mend}`); process.exit(1); };
   if (args[0] === "--list") {
     const root = args[1] ?? ".";
     if (!existsSync(root)) fail(`found no folder ${root}`, "give the folder of a repository's checkout, or none for the one you stand in");

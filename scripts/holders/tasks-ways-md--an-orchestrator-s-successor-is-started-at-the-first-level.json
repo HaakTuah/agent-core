@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/ways.md: An orchestrator's successor is started at the first level",
+  "behind": ["#1858.4"],
+  "number": "correction: does not work; outcome: robust"
+}

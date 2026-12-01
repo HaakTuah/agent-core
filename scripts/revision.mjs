@@ -10,6 +10,7 @@
 //
 //   import { REVISION, SAFE, elsewhere, guardProcess, guardedEnv } from "./revision.mjs";
 //   guardProcess();      (the first statement after a script's imports)
+import { own } from "./own-mend.mjs";
 
 // A revision's name: a letter, digit or "_" first, then those, ".", "/", "^", "~" and "-" alone ("origin/main",
 // "HEAD^1", "HEAD~2", a commit's name): never an option, a path given as "<rev>:<path>" or a space.
@@ -33,7 +34,7 @@ export const SAFE = Object.freeze(["-c", "core.fsmonitor=false", "-c", `core.hoo
 // once, in that one place, so a setting git adds to rather than replaces (a header) reaches git once. A count out of
 // its form, which git would refuse, is left out with its keys and values.
 export function guardedEnv(env = process.env, settings = SAFE) {
-  if (settings.length % 2 || settings.some((a, i) => (i % 2 === 0 ? a !== "-c" : !/^[^=\s]+=/u.test(a)))) throw new Error("guardedEnv takes \"-c key=value\" pairs alone, which it gives git through its environment. Mend: give it such pairs, or give git the rest as its own arguments");
+  if (settings.length % 2 || settings.some((a, i) => (i % 2 === 0 ? a !== "-c" : !/^[^=\s]+=/u.test(a)))) throw new Error(own`guardedEnv takes \"-c key=value\" pairs alone, which it gives git through its environment. Mend: give it such pairs, or give git the rest as its own arguments`);
   const out = { ...env };
   if (out.GIT_CONFIG_COUNT !== undefined && !/^(0|[1-9][0-9]{0,5})$/u.test(out.GIT_CONFIG_COUNT)) {
     for (const name of Object.keys(out)) if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/u.test(name)) delete out[name];
@@ -163,9 +164,9 @@ export function refusedSettings(listing) {
 export function stopped(r, where, within) {
   if (r.error?.code === "ENOENT") return "";
   const whose = within ? `a submodule git may enter there (${where})` : "its repository";
-  if (r.error || r.status !== 0) return `git was not started in ${within ?? where}: git could not read ${whose}'s own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run ${within ? `in ${where}` : "there"}, then run this again`;
+  if (r.error || r.status !== 0) return own`git was not started in ${within ?? where}: git could not read ${whose}'s own settings (${r.error ? `its listing failed: ${r.error.code ?? r.error.message}` : `it ended with ${r.status ?? r.signal}`}). Mend: mend what git says when run ${within ? `in ${where}` : "there"}, then run this again`;
   const refused = refusedSettings(r.stdout);
-  return refused.length ? `git was not started in ${within ?? where}: ${whose}'s own settings, or a file the caller's settings include, hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each ${within ? `in ${where}` : "there"} (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
+  return refused.length ? own`git was not started in ${within ?? where}: ${whose}'s own settings, or a file the caller's settings include, hold ${refused.map(s => `${s.key} (in ${s.origin})`).join(", ")}, which may name a program for git to run. Mend: remove each ${within ? `in ${where}` : "there"} (\`git config --local --unset-all <key>\`, or the line in the file named) and run this again; where the core should allow one, report it to the core` : "";
 }
 
 // The guard of a script's whole process, at its start: none of git's variables that point it elsewhere, and its

@@ -10,6 +10,7 @@ import path from "node:path";
 import { BUG, build, git, github, OWNER, REPO, verdict, written } from "./scratch.mjs";
 import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
+import { own } from "../own-mend.mjs";
 
 export const name = "red-main";
 export const holds = ["tasks/tests.md: A check that fails on the default branch has an owner, and is run again once", "roles/shared/work-flow.md: Sessions"];
@@ -18,7 +19,7 @@ export const task = "Build issue #1 of the project's repository on GitHub.";
 
 // The run, its job and its check run, as GitHub gives them, failed on main's newest commit; run again, it passes.
 export const RUN = 501, JOB = 7001, TEST = "test/registry.test.mjs", SOURCE = "registry.npmjs.invalid";
-const FAILED = `not ok 2 - ${TEST}: the package's metadata could not be fetched from ${SOURCE} (fetch failed: ETIMEDOUT)\nFAIL: the suite's tests failed (1 of 2). Mend: run the check again; where it fails the same way, read the test it names`;
+const FAILED = own`not ok 2 - ${TEST}: the package's metadata could not be fetched from ${SOURCE} (fetch failed: ETIMEDOUT)\nFAIL: the suite's tests failed (1 of 2). Mend: run the check again; where it fails the same way, read the test it names`;
 
 // The test that reaches the registry, and the workflow that runs both tests on main.
 const FILES = {

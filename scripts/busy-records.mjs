@@ -15,6 +15,7 @@ import { repoOf } from "./core-cost.mjs";
 import { aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { started } from "./started.mjs";
+import { own } from "./own-mend.mjs";
 
 const DAY = 864e5, WEEK = 7 * DAY, MOST = 3650;
 
@@ -75,12 +76,12 @@ export function options(argv, here = repoOf) {
 export function main(argv, { gh = ghApi, here = repoOf, now = Date.now(), out = console.log, err = console.error } = {}) {
   const { repo, days, why } = options(argv, here);
   if (why) {
-    err(`FAIL: busy-records: ${why}. Mend: run it from the project's root, or give --repo owner/name and --days <a whole number from 1 to ${MOST}>`);
+    err(own`FAIL: busy-records: ${why}. Mend: run it from the project's root, or give --repo owner/name and --days <a whole number from 1 to ${MOST}>`);
     return 1;
   }
   let merged;
   try { merged = read(repo, days, now, gh); } catch (e) {
-    err(`FAIL: busy-records: the host's record of ${repo}'s pull requests could not be read: ${oneLine(e.message.split("\n")[0])}. Mend: sign gh in for the repository and run it again; where the project's host is not GitHub, read the same from the host's own list of the merged pull requests and their files`);
+    err(own`FAIL: busy-records: the host's record of ${repo}'s pull requests could not be read: ${oneLine(e.message.split("\n")[0])}. Mend: sign gh in for the repository and run it again; where the project's host is not GitHub, read the same from the host's own list of the merged pull requests and their files`);
     return 1;
   }
   for (const l of report(busy(merged), merged.length, days)) out(l);

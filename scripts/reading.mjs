@@ -167,7 +167,7 @@ function tried(g, n, within) {
 // Whether a changed path matches a pattern, the steps paid from `within`, the reading's budget, which every caller gives
 // (none given is refused, so no caller tries patterns outside a reading's bound), or true where they cannot be paid.
 export function matches(pattern, file, within) {
-  if (!within || typeof within.left !== "number" || !(within.made instanceof Map)) throw new TypeError("matches(): no reading's budget given. Mend: pass the reading's budget(), as calledByPaths does");
+  if (!within || typeof within.left !== "number" || !(within.made instanceof Map)) throw new TypeError(ownMend`matches(): no reading's budget given. Mend: pass the reading's budget(), as calledByPaths does`);
   const g = patternOf(String(pattern), within), name = String(file);
   return g === null || !paid(within, name.length) || tried(g, pathOf(name), within);
 }
@@ -213,6 +213,11 @@ export const real = (dir, rel) => walk(dir, rel).kind;
 // own folder: handed to node on its input, as the start hook hands it, nothing stands beside it (a file of that name in
 // the folder it is run from is the branch's, never read as code), and that mode reads from git alone.
 const own = import.meta.url.endsWith("/reading.mjs") ? await import("./own-read.mjs") : null;
+// The tag a failure's mend is written with (own-mend.mjs), from its own folder alike, so that under the printer, as a
+// workflow runs this check, the mend is a field of its own; handed to node on its input, under no printer, a plain
+// template.
+const { own: ownMend } = import.meta.url.endsWith("/reading.mjs") ? await import("./own-mend.mjs")
+  : { own: (strings, ...values) => strings.reduce((text, part, i) => text + part + (i < values.length ? String(values[i]) : ""), "") };
 // A file's text where it is a regular file of the checkout's own, else null: a link (to a pipe, which never answers, to
 // an endless device or to a file outside the checkout), at its own place or on the way to it, a device, a pipe, a
 // folder or a file past 64 mebibytes reads as no file (#848): so a manifest is read whole where pr-reads.mjs holds its
@@ -223,7 +228,7 @@ export const regular = (dir, rel) => { const w = walk(dir, rel); return w.kind =
 // is neither, and is thrown as a failure with its mend, which a check's guard (mend.mjs) prints as it stands, so that
 // no check takes it for nothing to ask.
 export function whole(r, what = "git's answer") {
-  if (r.error || r.status === null) throw new Error(`FAIL: ${what} could not be read whole (${r.error?.code ?? r.signal ?? "unfinished"}), so it is read neither as there nor as not. Mend: make what it reads smaller (split the pull request, or take out a file past its bound), and run the check again`);
+  if (r.error || r.status === null) throw new Error(ownMend`FAIL: ${what} could not be read whole (${r.error?.code ?? r.signal ?? "unfinished"}), so it is read neither as there nor as not. Mend: make what it reads smaller (split the pull request, or take out a file past its bound), and run the check again`);
   return r.status === 0 ? r.stdout : null;
 }
 // The Markdown files of a real folder of the checkout, by their paths under `dir`; each link met, in the folder or on the
@@ -338,7 +343,7 @@ const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
 export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within, loaded = [] }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
-  if (!file) return { error: `"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
+  if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => r.name).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
   // (a role's file named on another's line brings what it names too)
   const take = f => { if (start.includes(f)) return; start.push(f); for (const g of lib.roles[f]?.start ?? []) take(g); };
@@ -399,25 +404,25 @@ const IMPORT_HOPS = 4;
 const FORM = "the kind `<a word>`, the path `<a path>` or the tool `<its name>`";
 function roleFaults(f, r, exists) {
   const found = [];
-  if (!WORD.test(r.name)) found.push(`${f}: its name is no word a session can give as its role. Mend: name the file in small letters, digits and hyphens`);
-  if (!r.when?.roles.includes(r.name)) found.push(`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and holds "the role \`${r.name}\`"`);
-  if (!r.start) found.push(`${f} names no file its role reads at its start. Mend: give it a paragraph that opens "**${START}**" and names each shared file in backticks, by its path in the core`);
+  if (!WORD.test(r.name)) found.push(ownMend`${f}: its name is no word a session can give as its role. Mend: name the file in small letters, digits and hyphens`);
+  if (!r.when?.roles.includes(r.name)) found.push(ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and holds "the role \`${r.name}\`"`);
+  if (!r.start) found.push(ownMend`${f} names no file its role reads at its start. Mend: give it a paragraph that opens "**${START}**" and names each shared file in backticks, by its path in the core`);
   for (const g of r.start ?? []) {
-    if (!exists(g)) found.push(`${f} names ${g}, which is no file of the core. Mend: name the file as it now stands, or take it out`);
-    if (g === FLOOR) found.push(`${f} names ${FLOOR}, which every role reads whatever its file names. Mend: take it out of the line`);
+    if (!exists(g)) found.push(ownMend`${f} names ${g}, which is no file of the core. Mend: name the file as it now stands, or take it out`);
+    if (g === FLOOR) found.push(ownMend`${f} names ${FLOOR}, which every role reads whatever its file names. Mend: take it out of the line`);
   }
   return found;
 }
 function moduleFaults(f, w, named) {
-  if (!w) return [`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
-  const found = w.kinds.filter(k => !WORD.test(k)).map(k => `${f}: \`${k}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
+  if (!w) return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
+  const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${k}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;
-  if (!(w.kinds.length + w.paths.length + tool) && !named) found.push(`${f} says "Read" but not when in words the reading script matches, and no role's file names it. Mend: add to its opening paragraph ${FORM}, or name it on a role's line "${START}"`);
-  if (w.start && !named && !tool) found.push(`${f} says it is read at the start, and no role's file names it. Mend: name it on the line "${START}" of each role that reads it then (roles/), or say when a task calls for it`);
+  if (!(w.kinds.length + w.paths.length + tool) && !named) found.push(ownMend`${f} says "Read" but not when in words the reading script matches, and no role's file names it. Mend: add to its opening paragraph ${FORM}, or name it on a role's line "${START}"`);
+  if (w.start && !named && !tool) found.push(ownMend`${f} says it is read at the start, and no role's file names it. Mend: name it on the line "${START}" of each role that reads it then (roles/), or say when a task calls for it`);
   // where a file stands says whom it is for (core-changes/rules.md, "Where a file stands says whom it is for"): the core's own folder holds what the core alone reads, and no other what it alone reads
   const own = f.startsWith(`${HERE}/`);
-  if (own && !w.core) found.push(`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
-  if (!own && w.core) found.push(`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
+  if (own && !w.core) found.push(ownMend`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
+  if (!own && w.core) found.push(ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
 export function faults(lib, exists) {
@@ -435,7 +440,7 @@ export function listed(body) {
 export function lineMend(body, called, command) {
   const has = listed(body) ?? [], lacks = called.filter(c => !has.includes(c.file));
   if (!lacks.length) return null;
-  return `the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${c.file}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: read each of those files whole, check the change against it, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
+  return ownMend`the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${c.file}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: read each of those files whole, check the change against it, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
 }
 
 // git, read only: its output, or null where it fails. The settings that run commands (fsmonitor, hooks) are turned
@@ -532,7 +537,9 @@ export function hookLine(dir, ms = 8000) {
   until = Date.now() + ms;
   const read = f => git(dir, "--no-replace-objects", "show", `${MAIN}:${f}`);
   // (the core's own repository is told by the script it tracks, as core-path.mjs's coreItself tells it, whatever manifest stands at its root, #1842; this file imports none)
-  const manifest = read("scripts/core-path.mjs") !== null ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
+  const own = read("scripts/core-path.mjs") !== null, manifest = own ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
+  // (main tracking both the core's script and a manifest with a "Core:" line is said, never read as the core in silence: core-both.mjs, #1843)
+  const both = own && /^Core: /mu.test(read("core-manifest.md") ?? "") ? ownMend`Note: main tracks scripts/core-path.mjs, which marks the core's own repository, and core-manifest.md with a "Core:" line, which marks a project, so this branch is read as the core. Mend: take scripts/core-path.mjs out of the project's own files (core-both.mjs).` : null;
   // (the core's files from main's tree, or, where a library's submodule carries the core, from the library's commit main
   // pins, in the submodule's own repository: tasks/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
@@ -542,7 +549,8 @@ export function hookLine(dir, ms = 8000) {
   const late = Date.now() >= until;
   until = Infinity;
   // (out of time, nothing is said: a list read in part would name too little)
-  return called.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  const said = called.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  return [both, said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.
 function alone(argv, dir, prefix, lib) {
@@ -565,10 +573,10 @@ const failed = lines => lines.length && import("./guards.mjs").then(g => lines.f
 // core is not there or a link stands where its rules do.
 function located(dir) {
   const prefix = coreAt(dir);
-  if (prefix === null) { console.error("FAIL: the core's roles/ and floor/ are not here as a real folder and file, none of them or the folders above them a link. Mend: run it from the project's root, where core-manifest.md names the core's path, or from the core's own root; where the core's copy is a link, put the copy itself in its place"); return 1; }
+  if (prefix === null) { console.error(ownMend`FAIL: the core's roles/ and floor/ are not here as a real folder and file, none of them or the folders above them a link. Mend: run it from the project's root, where core-manifest.md names the core's path, or from the core's own root; where the core's copy is a link, put the copy itself in its place`); return 1; }
   const manifest = prefix ? regular(dir, "core-manifest.md") : null; // (leftOut reads none as no line)
   const all = library(dir, prefix);
-  failed(all.links.map(l => `FAIL: ${shown(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
+  failed(all.links.map(l => ownMend`FAIL: ${shown(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
   if (all.links.length) return 1;
   return { prefix, all, manifest };
 }

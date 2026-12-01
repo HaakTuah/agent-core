@@ -23,6 +23,7 @@ import { asks } from "./owner-yes.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export { INVALID };
@@ -208,18 +209,18 @@ export function proven(cwd, base, head, asked) {
 }
 
 // The line a refused file fails with, its mend.
-export const failure = ({ path, why }) => `FAIL: ${path} asks the owner's yes: ${why}. Mend: quote the owner's yes for it under "The owner's word" (floor rule 3), or take out of this pull request every change to it but paths that follow a file the pull request moves`;
+export const failure = ({ path, why }) => ownMend`FAIL: ${path} asks the owner's yes: ${why}. Mend: quote the owner's yes for it under "The owner's word" (floor rule 3), or take out of this pull request every change to it but paths that follow a file the pull request moves`;
 
 function main() {
   const cwd = process.cwd(), given = process.argv[2];
   const head = run(cwd, ["rev-parse", "HEAD"])?.trim();
   const base = given ?? run(cwd, ["merge-base", "HEAD", "origin/main"])?.trim();
   if (!head || !base) {
-    console.log(`FAIL: git could not give the head or the base${given ? ` ${given}` : " (the merge base with origin/main)"}. Mend: run it in the pull request's clone with the head checked out, after git fetch origin main, or name the base`);
+    console.log(ownMend`FAIL: git could not give the head or the base${given ? ` ${given}` : " (the merge base with origin/main)"}. Mend: run it in the pull request's clone with the head checked out, after git fetch origin main, or name the base`);
     process.exit(1);
   }
   const got = read(cwd, base, head);
-  if (got === null) { console.log(`FAIL: git could not read the change from ${base} to ${head}. Mend: fetch both commits (git fetch origin main) and run it again`); process.exit(1); }
+  if (got === null) { console.log(ownMend`FAIL: git could not read the change from ${base} to ${head}. Mend: fetch both commits (git fetch origin main) and run it again`); process.exit(1); }
   const { proven: ok, refused } = verdicts(got);
   console.log(`checked head ${head} against ${base}`);
   for (const p of ok) console.log(`ok   ${p}: only paths that follow files the pull request moves`);

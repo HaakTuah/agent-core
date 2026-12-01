@@ -15,6 +15,7 @@
 import { installed, loadSync } from "./packages.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 const schemaOf = name => parseBounded(coreText(`scripts/schemas/${name}.json`));
 const checkers = new Map();
@@ -80,7 +81,7 @@ export function shapeFaults(name, value, core = "", file = null) {
   return errors.slice(0, SHOWN).map(e => {
     const named = e.params?.additionalProperty ?? e.propertyName;
     const extra = named !== undefined ? ` (${JSON.stringify(named)})` : "";
-    return `${where(e.instancePath, file)} ${e.propertyName !== undefined ? "names a key that " : ""}${e.message}${extra}. Mend: ${String(mendOf(schema, e.schemaPath, e.keyword) ?? "write it as the starter kit does").replaceAll("{core}", core)}`;
-  }).concat(left > 0 ? [`${file} holds ${left} more faults than those said. Mend: mend those said, then run the check again to see the rest`] : []);
+    return own`${where(e.instancePath, file)} ${e.propertyName !== undefined ? "names a key that " : ""}${e.message}${extra}. Mend: ${String(mendOf(schema, e.schemaPath, e.keyword) ?? "write it as the starter kit does").replaceAll("{core}", core)}`;
+  }).concat(left > 0 ? [own`${file} holds ${left} more faults than those said. Mend: mend those said, then run the check again to see the rest`] : []);
 }
 const SHOWN = 20;

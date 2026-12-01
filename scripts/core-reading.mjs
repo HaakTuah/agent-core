@@ -22,6 +22,7 @@ import { readOwn } from "./own-read.mjs";
 import { fingerprint, ROOT, rules, takenRules } from "./rules.mjs";
 import { started } from "./started.mjs";
 import { saysMend } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
 
 export const RECORD = "checks/core-reading.json";
 const DAY = /^\d{4}-\d\d-\d\d$/u, MARK = /^[0-9a-f]{12}$/u;
@@ -71,8 +72,8 @@ function plain(file, cwd) {
   for (let i = 1; i <= parts.length; i++) {
     let found;
     try { found = fs.lstatSync(path.join(cwd, ...parts.slice(0, i)), { throwIfNoEntry: false }); } catch { found = undefined; }
-    if (found?.isSymbolicLink()) throw new Error(`${file} is reached through a link (${parts.slice(0, i).join("/")}), which is read and written through by nothing here. Mend: make it a plain file of the project's own, in a plain folder, or take the link out`);
-    if (i === parts.length && found && (!found.isFile() || found.size > READ_MOST)) throw new Error(`${file} is not a plain file of at most ${READ_MOST >> 20} MB, which is all that is read or written here. Mend: take out what stands at ${file}, then run it again`);
+    if (found?.isSymbolicLink()) throw new Error(own`${file} is reached through a link (${parts.slice(0, i).join("/")}), which is read and written through by nothing here. Mend: make it a plain file of the project's own, in a plain folder, or take the link out`);
+    if (i === parts.length && found && (!found.isFile() || found.size > READ_MOST)) throw new Error(own`${file} is not a plain file of at most ${READ_MOST >> 20} MB, which is all that is read or written here. Mend: take out what stands at ${file}, then run it again`);
   }
   return path.join(cwd, file);
 }
@@ -96,9 +97,9 @@ export function main(args, cwd = process.cwd()) {
 
 if (started(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error("FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded"); process.exitCode = 1; }
+  if (args.length > 1 || (args[0] && !["--rules", "--recorded"].includes(args[0]))) { console.error(own`FAIL: the reading against the core does not know that. Mend: run it with no option, with --rules or with --recorded`); process.exitCode = 1; }
   else try { console.log(main(args)); } catch (e) {
     const message = e.message.split(process.cwd()).join("<the project>"); // no path of the machine's in a line a session may paste
-    console.error(saysMend(message) ? `FAIL: ${message}` : `FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
+    console.error(saysMend(message) ? `FAIL: ${message}` : own`FAIL: what is due could not be read here (${message}). Mend: run it from the project's root, beside core-manifest.md`); process.exitCode = 1;
   }
 }

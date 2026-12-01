@@ -15,6 +15,7 @@ import { readEnv, readCodex } from "./agent-tools-codex.mjs";
 import { canonical } from "./agent-tools-entries.mjs";
 import { readKiro } from "./agent-tools-kiro.mjs";
 import { pinsOf } from "./agent-tools-pins.mjs";
+import { own } from "./own-mend.mjs";
 
 // The tools a project's files configure, as "kind name" keys, each with the file that configures it; the problems met
 // reading them; `sources`, each hook that does not run its copy on main, with why (readSource()); `runs`, each hook's
@@ -39,7 +40,7 @@ export function configured(read, skills, files = () => [], linked = () => false,
     const text = read(file);
     if (text === null) return null;
     try { const v = parseBounded(text); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch { /* (below) */ }
-    const problem = `${file} cannot be read as a JSON object, nested no deeper than ${DEEPEST} objects and lists. Mend: correct it to JSON, as the tool that reads it takes it`;
+    const problem = own`${file} cannot be read as a JSON object, nested no deeper than ${DEEPEST} objects and lists. Mend: correct it to JSON, as the tool that reads it takes it`;
     flag(problem, file, text);
     return null;
   };
@@ -48,7 +49,7 @@ export function configured(read, skills, files = () => [], linked = () => false,
   const entries = (file, key, v, form) => {
     if (v === undefined || v === null) return {};
     if (typeof v === "object" && !Array.isArray(v)) return v;
-    flag(`${file}: "${key}" is not ${file.endsWith(".toml") ? "a TOML table" : "a JSON object"}. Mend: write it as one, of ${form}, as the tool that reads it takes it`, file);
+    flag(own`${file}: "${key}" is not ${file.endsWith(".toml") ? "a TOML table" : "a JSON object"}. Mend: write it as one, of ${form}, as the tool that reads it takes it`, file);
     return {};
   };
   state.entries = entries;
