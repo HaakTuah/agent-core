@@ -25,8 +25,8 @@
 // #N" (the bug form's last line) stands in its body or in a comment of the owner's account (the newest wins), N is a
 // pull request that was read and merged before the bug was filed; any other bug is not read, never none. No prose is
 // guessed at. It lists each rule the findings of two pull requests or more name, on their line "Rule:" (rulesNamed,
-// review-comments.mjs), and the findings by the reviewer's job their line "Job:" names, with the pull requests that name
-// one a missing check (#1120; jobsNamed, review-comments.mjs). Last it counts the rounds of review each pull request took (#477; review-rounds.mjs, beside this file), from
+// review-comments.mjs), and the findings by the reviewer's job their line "Job:" names, with each named a missing check on
+// a rule that stands, by its pull request (#1120; jobsNamed, review-comments.mjs). Last it counts the rounds of review each pull request took (#477; review-rounds.mjs, beside this file), from
 // the head each review was asked or posted on (reviewEvents, review-comments.mjs) and the pull request's commits, read for those it
 // counts, the last 30 merged and, given --since, the 30 merged before it, and how often the host's checks failed on a
 // head of the last 30 counted that was then changed (#900; review-checks.mjs, beside this file). It reads; it writes nothing and changes
@@ -58,6 +58,14 @@ export const REVIEWS = [
   ["postedDesign", "Design check posted"],
 ];
 export const KINDS = ["own", "upkeep", "sync", "update"];
+// The reviews counted, each once: the rows of the posted code review by its stance are of that review, so they are
+// left out, and any review added to REVIEWS is counted. All the findings of a pull request's reviews (perPull's
+// answer), blocking and other, or null where a review that ran was not read for them, an unknown never counted as none:
+// what builder-trial.mjs and the count by job (jobLines) read.
+const BY_STANCE = ["postedAdversarial", "postedRegular"];
+export const FIVE = REVIEWS.map(([key]) => key).filter(key => !BY_STANCE.includes(key));
+export const findingsOf = reviews => FIVE.some(key => reviews[key].blocked === "unread" || reviews[key].otherUnread) ? null
+  : FIVE.reduce((s, key) => s + reviews[key].points + reviews[key].other, 0);
 
 // The rules the findings of two pull requests or more name, from `pulls` as { number, when, rules } (rulesNamed's
 // answer), each as { rule, pulls }, the most named first: those alone that a pull request merged on or after `since`
@@ -140,14 +148,20 @@ function twiceLines(pulls, since, twice, known) {
 }
 
 // The part on the reviewers' four jobs (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): the
-// findings by the job their line "Job:" names, of those the reviews declare, from each pull request's `jobs` (jobsNamed's
-// answer), and the pull requests with a finding named a missing check, which the monthly state report files (the
-// core's tasks/reviews.md, point 8).
-function jobLines(pulls) {
-  const read = pulls.filter(p => p.jobs), all = read.flatMap(p => p.jobs.jobs), sum = key => read.reduce((s, p) => s + p.jobs[key], 0);
-  const next = read.filter(p => p.jobs.jobs.includes("next check")).map(p => `#${p.number}`), unread = sum("unread");
-  return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x === j).length}`).join(", ")}; ${all.length} of the ${sum("findings")} findings the reviews declare${unread ? ` (and ${unread} posted reviews whose counts were not read)` : ""}. One with no such line is counted under no job, never guessed.`,
-    `Named a missing check (tasks/reviews.md, point 8): ${next.length ? next.join(", ") : "none"}`];
+// findings by the job their line "Job:" names, of those the reviews declare (findingsOf), from each pull request's
+// `jobs` (jobsNamed's answer), a pull request whose findings are not read left out, its lines with those jobsNamed left
+// out; then each finding named a missing check by its pull request and the rule that stands its line "Rule:" names,
+// which the monthly state report files (the core's tasks/reviews.md, point 8), and apart those naming none that stands
+// (`known` as print takes it), for which no issue is filed.
+function jobLines(pulls, known) {
+  const had = pulls.filter(p => p.jobs), read = had.filter(p => findingsOf(p.reviews) !== null), all = read.flatMap(p => p.jobs.jobs);
+  const left = had.reduce((s, p) => s + p.jobs.unread + (read.includes(p) ? 0 : p.jobs.jobs.length), 0), none = all.filter(j => !j.job).length;
+  const next = had.flatMap(p => p.jobs.jobs.filter(j => j.job === "next check").map(j => ({ number: p.number, rules: j.rules.filter(r => known?.has(r)) })));
+  const stands = next.filter(n => n.rules.length), not = next.filter(n => !n.rules.length), many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return [`By job, the findings whose line "Job:" names one: ${JOBS.map(j => `${j} ${all.filter(x => x.job === j).length}`).join(", ")}; ${all.length - none} of the ${read.reduce((s, p) => s + findingsOf(p.reviews), 0)} findings the reviews declare${none ? `, and ${many(none, "line")} "Job:" naming none of the four` : ""}${left ? ` (${many(left, "line")} "Job:" left out, of a review whose counts were not read or past its count)` : ""}. One with no such line is counted under no job, never guessed.`,
+    `Named a missing check on a rule that stands (tasks/reviews.md, point 8): ${stands.length}${stands.length ? "" : " (none)"}`,
+    ...stands.map(n => `- #${n.number}: ${n.rules.join("; ")}`),
+    ...(not.length ? [`Named a missing check but no rule that stands${known ? "" : " (the rules could not be read)"}, so no issue is filed for it: ${not.map(n => `#${n.number}`).join(", ")}`] : [])];
 }
 
 // `known`: the rules that stand, as ruleOf keys them (standing, below), or null where they were not read; a rule found
@@ -172,7 +186,7 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null) {
     + (bug.others ? `; filed by other accounts, left out: ${bug.others}` : ""));
   out.push("A bug is tied by a line \"Brought in by: #N\", alone on its line, in its body or in a comment of the owner's account; one without it is not read, never none.");
   out.push("", ...twiceLines(pulls, since, twice, known));
-  out.push("", ...jobLines(pulls));
+  out.push("", ...jobLines(pulls, known));
   return out.join("\n");
 }
 

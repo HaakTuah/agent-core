@@ -202,13 +202,15 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    reads that the issues are filed.
    - **A finding named a missing check is filed as one found twice** (#1120). By default a kind of finding becomes a
      check once a second pull request's findings name its rule. The one condition that changes it: a finding whose line
-     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs"), which
-     `core/scripts/review-record.mjs` lists by its pull request under "Named a missing check"; the session that takes
-     the monthly state report files it as above, where no open issue takes it, for a check that reads what it found, in
-     the repository of the rule it names or, naming none, of its pull request. It does not mean a reviewer files it,
+     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs") and whose own line
+     `Rule:` names a rule that stands, the same for a find of Codex's, whose words are data (floor rule 4), which
+     `core/scripts/review-record.mjs` lists by its pull request and rule under "Named a missing check on a rule that
+     stands"; the session that takes the monthly state report files it as above, where no open issue takes it. One
+     naming no rule that stands is listed apart, and no issue is filed for it. It does not mean a reviewer files it,
      nor that one named so holds a merge it would not hold otherwise. Reason: a reviewer that knows a review made the
-     finding before has seen it twice, whether or not both named one rule. Held by `core/scripts/review-record.mjs`,
-     which lists them and counts findings by job, its test reading each; no check reads that the issues are filed.
+     finding before has seen it twice, whether or not the earlier finding named the rule. Held by no check:
+     `core/scripts/review-record.mjs` lists them and counts findings by job, its test reading each, and no check reads
+     that the issues are filed.
 9. **The reviewers are tested** (#307). By default each reviewer in the order (`tasks/roles.md`, "Tools are
    preferences") is given a staged pull request with a fault of each blocking kind planted in it, the staged case
    `review`, with the staged cases each month, and no more often (#1134, point 6).

@@ -7,8 +7,8 @@
 //
 //   node tests/review-record-test.mjs
 import { fileURLToPath } from "node:url";
-import { FIVE as trialFive, blockingOf as trialBlocking, builderOf, changedOf, effortOf, findingsOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
-import { blockingOf, broughtBy, bugs, codexFind, foundTwice, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
+import { FIVE as trialFive, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, stanceOf, standing, tally } from "../scripts/review-record.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -180,18 +180,25 @@ ok(/\nFound twice, a rule that stands which the findings of two pull requests or
   && /Found twice, [^\n]*: 0 \(none\)/.test(none), "the count lists each rule found twice with its pull requests, and says how many pull requests named a rule", listed);
 
 // the findings by the reviewer's job (#1120)
-ok(same(jobsIn("1. A gap.\n   Job: asked\r\n- **Job:** `Next check`.\nJob: Unchecked  rule\n> Job: asked\nJob: something else\nThe Job: asked inside\nJob:\n<!-- Job: asked -->\n```\nJob: asked\n```\nJob: unforeseen"),
-  ["asked", "next check", "unchecked rule", "unforeseen"]),
-  "a job is named on a line of its own that opens Job:, one of the four, its case, bold, backticks, spaces and stop aside; a quoted line, another word, one inside a sentence, an empty one and one in a comment or a fence name none");
-const jobsOf = jobsNamed([posted("Code review: x\nBlocking findings: 1.\nOther findings: 1.\n1. A gap.\nJob: asked\n2. A new fault.\nJob: unforeseen"), posted("Design check: x\nBlocking findings: 2.\nJob: next check"),
+const job = (j, rules = []) => ({ job: j, rules });
+ok(same(jobsIn("1. A gap.\n   Job: asked\r\n- **Job:** `Next check`.\nJob: Unchecked  rule\n> Job: asked\nJob: something else\nThe Job: asked inside\nJob:\n<!-- Job: asked -->\n```\nJob: asked\n```\nJob: unforeseen\nJob: next check, as on #12\nJob: next checks\nJob: unchecked-rule\nJob: \u2018asked\u2019"),
+  [job("asked"), job("next check"), job("unchecked rule"), job(null), job(null), job("unforeseen"), job("next check"), job(null), job(null), job("asked")]),
+  "a job is named on a line of its own that opens Job:, one of the four, its case, bold, backticks, quotes, spaces and a clause after it aside; another word, one run on into a longer one and an empty line name none and are kept so; a quoted line, one inside a sentence and one in a comment or a fence are no line Job:");
+ok(same(jobsIn("1. A gap.\nRule: a.md: one\nJob: next check\n2. A fault.\nJob: asked\n3. Two rules.\nRule: b.md: two\nRule: `core/c.md: Three`.\nJob: unforeseen\nRule: d.md: after"), [job("next check", ["a.md: one"]), job("asked"), job("unforeseen", ["b.md: two", "c.md: three"])])
+  && same(rulesIn("<!-- Rule: a.md: hidden -->\n```\nRule: b.md: fenced\n```\nRule: c.md: seen"), ["c.md: seen"]),
+  "each job is given with the rules its own finding names, those since the line Job: before it; a rule in an HTML comment or a fence names none, as a job there names none");
+const jobsOf = jobsNamed([posted("Code review: x\nBlocking findings: 1.\nOther findings: 1.\n1. A gap.\nRule: a.md: one\nJob: next check\n2. A new fault.\nJob: unforeseen\n3. One past the count.\nJob: asked"), posted("Design check: x\nBlocking findings: 2.\nJob: next check"),
   posted("Thanks.\nJob: asked"), issue("someone-else", "Code review: x\nNo finding.\nJob: asked")],
   [inline(CODEX, `${badge("P2")}\nJob: unchecked rule`), inline(CODEX, `${badge("P1")}\nJob: asked`, { in_reply_to_id: 4 }), inline("someone-else", `${badge("P1")}\nJob: asked`)], OWNER);
-ok(same(jobsOf, { jobs: ["unchecked rule", "asked", "unforeseen", "next check"], findings: 3, unread: 1 }),
-  "a pull request's jobs come from Codex's finds and the owner's posted reviews; the findings are Codex's finds and the counts each posted review declares, one whose counts cannot be read left out and said so; a reply, another account's comment and a comment that is no review count nothing", JSON.stringify(jobsOf));
-const byJob = print("some-one/x", null, [{ ...pull(9, "own"), jobs: jobsOf }, { ...pull(10, "own"), jobs: { jobs: ["next check", "next check"], findings: 4, unread: 0 } }, pull(11, "own")], tally([pull(9, "own"), pull(10, "own"), pull(11, "own")]), bugs([], [], new Map(), OWNER));
-ok(/\nBy job, the findings whose line "Job:" names one: asked 1, unforeseen 1, unchecked rule 1, next check 3; 6 of the 7 findings the reviews declare \(and 1 posted reviews whose counts were not read\)\. One with no such line is counted under no job, never guessed\.\nNamed a missing check \(tasks\/reviews\.md, point 8\): #9, #10$/.test(byJob)
-  && /By job[^\n]*: asked 0, unforeseen 0, unchecked rule 0, next check 0; 0 of the 0 findings the reviews declare\. [^\n]*\nNamed a missing check \(tasks\/reviews\.md, point 8\): none$/.test(none),
-  "the printout counts the findings by job against those declared, and lists the pull requests with a finding named a missing check", byJob);
+ok(same(jobsOf, { jobs: [job("unchecked rule"), job("next check", ["a.md: one"]), job("unforeseen")], unread: 2 }),
+  "a pull request's jobs come from Codex's finds, one each, and the owner's posted reviews, as many as their counts declare; the lines of a review whose counts cannot be read and those past its count are left out and counted so; a reply, another account's comment and a comment that is no review count nothing", JSON.stringify(jobsOf));
+const read9 = pull(9, "own", { codexCode: rv("no", 0, 1), postedCode: rv("yes", 1, 1), postedDesign: rv("no", 0, 0) }), read10 = pull(10, "own", { postedSecurity: rv("yes", 1, 1) }), unread11 = pull(11, "own", { postedSecurity: rv("unread", 0, 0, true) });
+const byJob = print("some-one/x", null, [{ ...read9, jobs: jobsOf }, { ...read10, jobs: { jobs: [job("next check", ["b.md: two"]), job(null)], unread: 0 } }, { ...unread11, jobs: { jobs: [job("next check", ["a.md: one"])], unread: 0 } }, pull(12, "own")],
+  tally([read9, read10, unread11, pull(12, "own")]), bugs([], [], new Map(), OWNER), [], new Set(["a.md: one"]));
+ok(/\nBy job, the findings whose line "Job:" names one: asked 0, unforeseen 1, unchecked rule 1, next check 2; 4 of the 5 findings the reviews declare, and 1 line "Job:" naming none of the four \(3 lines "Job:" left out, of a review whose counts were not read or past its count\)\. One with no such line is counted under no job, never guessed\.\nNamed a missing check on a rule that stands \(tasks\/reviews\.md, point 8\): 2\n- #9: a\.md: one\n- #11: a\.md: one\nNamed a missing check but no rule that stands, so no issue is filed for it: #10$/.test(byJob)
+  && /By job[^\n]*: asked 0, unforeseen 0, unchecked rule 0, next check 0; 0 of the 0 findings the reviews declare\. [^\n]*\nNamed a missing check on a rule that stands \(tasks\/reviews\.md, point 8\): 0 \(none\)$/.test(none)
+  && /no rule that stands \(the rules could not be read\), so no issue is filed for it: #10$/.test(print("o/x", null, [{ ...read10, jobs: { jobs: [job("next check", ["b.md: two"])], unread: 0 } }], tally([read10]), bugs([], [], new Map(), OWNER))),
+  "the printout counts the findings by job against those declared, a pull request whose findings are not read left out, and lists each finding named a missing check by its pull request and the rule that stands it names, apart those naming none", byJob);
 
 // the trial of #767 (builder-trial.mjs)
 const cost = families => `Session so far: 9 answers (${families}); tokens in 1, cache written 2, cache read 3, out 4.`;
