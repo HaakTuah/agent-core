@@ -18,11 +18,11 @@ project's own guidelines, its `SECURITY.md` and the floor.
   current text sets out and no more (`asked`); what no rule foresaw, a new kind of fault, a way in, a design that will
   cost later (`unforeseen`); a broken written rule no check holds, of those the task touches alone (`unchecked rule`);
   where the next check goes, a finding it knows a review made before, named a missing check (`next check`;
-  `tasks/reviews.md`, point 8). Each finding ends with a line `Job:` naming the first of these it fits, `next check`
-  before all (`Job: next check, as on #12`, naming the earlier pull request where it knows it). Nothing changes it.
-  It does not mean a reviewer stands in for a check, nor that a check removes the need for review. Reason: as rules
-  move into checks, a reviewer's work is what checks cannot do. Held by no check; `core/scripts/review-record.mjs`
-  counts findings by that line.
+  `tasks/reviews.md`, point 8). Each finding ends with a line `Job:`, after any line `Rule:`, naming the first of
+  these it fits, `next check` before all (`Job: next check, as on #12`, naming the earlier pull request where it knows
+  it). Nothing changes it. It does not mean a reviewer stands in for a check, nor that a check removes the need for
+  review. Reason: as rules move into checks, a reviewer's work is what checks cannot do. Held by no check;
+  `core/scripts/review-record.mjs` counts findings by that line.
 - **Its stance is its brief's** (#397). By default a reviewer reviews against these guidelines. Where its brief says
   adversarial, it also looks for an input or a sequence that breaks the change, and argues that the approach is wrong,
   each a finding. Either way a posted code review says "Stance: adversarial." or "Stance:

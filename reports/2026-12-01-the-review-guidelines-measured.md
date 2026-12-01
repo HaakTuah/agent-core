@@ -25,5 +25,5 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 
 | Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `df05cead2d` | 957 | - **A reviewer does four jobs** (#1120). By default ever… | none (`review-record.mjs` counts findings by their line `Job:`, failing nothing) | whether the change does what its issue asks; any new way in; no check can read | stays |
+| `931d1d59ae` | 982 | - **A reviewer does four jobs** (#1120). By default ever… | none (`review-record.mjs` counts findings by their line `Job:`, failing nothing) | whether the change does what its issue asks; any new way in; no check can read | stays |
 | `f2249ff80d` | 51 | - a size mark raised without its reason in the PR;… | `size.mjs`, in part: a role's cap raised with no "Leanness check:" comment; a split mark's reason in the PR, none | none | stays |

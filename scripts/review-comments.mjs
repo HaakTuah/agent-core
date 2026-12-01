@@ -136,8 +136,9 @@ export function rulesNamed(issueComments, inline, owner) {
 // The job each finding names (roles/shared/review-guidelines.md, "A reviewer does four jobs"; #1120): on a line of its
 // own that opens "Job:", as a rule is named on "Rule:", in the same comments, read as one of JOBS where its first words
 // are that job, its case, bold, backticks and quotes aside, a clause after it read past ("next check, as on #12"); any
-// other words name none (job null). Each is given with the rules the lines "Rule:" since the line "Job:" before it name,
-// the finding's own. A quoted line, and one in an HTML comment or a fence, is none.
+// other words name none (job null). Each is given with the rules the lines "Rule:" directly above it name, blank lines
+// aside, the finding's own (a finding ends with "Job:" after any "Rule:"); a "Rule:" with other text between it and
+// the line "Job:" names none for it. A quoted line, and one in an HTML comment or a fence, is none.
 export const JOBS = ["asked", "unforeseen", "unchecked rule", "next check"];
 const JOB = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Job:(?:\*\*)?(.*)$/u;
 const jobOf = text => { const said = text.slice(0, 80).replace(/[`*"'\u2018\u2019\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim().toLowerCase();
@@ -146,19 +147,23 @@ export function jobsIn(body) {
   const out = []; let rules = [];
   for (const l of lines(seen(body))) {
     const rule = RULE.exec(l)?.[1], job = JOB.exec(l)?.[1];
-    if (rule && ruleOf(rule)) rules.push(ruleOf(rule));
-    if (job !== undefined) { out.push({ job: jobOf(job), rules }); rules = []; }
+    if (rule) { if (ruleOf(rule)) rules.push(ruleOf(rule)); }
+    else if (job !== undefined) { out.push({ job: jobOf(job), rules }); rules = []; }
+    else if (l.trim()) rules = [];
   }
   return out;
 }
-// What a pull request's findings name by job: `jobs`, each line "Job:" read ({ job, rules }), of the comments whose
-// findings perPull counts, a find of Codex's for one finding and a posted review for as many as its two counts declare,
-// read by the same blockingOf and otherOf; `unread`, the lines left out, those of a posted review whose counts are not
-// both read and those past its count, never counted under a job.
+// What a pull request's findings name by job: `jobs`, each line "Job:" read ({ job, rules, from }, `from` "codex" for a
+// find of Codex's and "posted" for a review the owner's account posted), of the comments whose findings perPull counts,
+// a find of Codex's for one finding and a posted review for as many as its two counts declare, read by the same
+// blockingOf and otherOf, the lines that name a job kept first and those naming none only in the room left; `unread`,
+// the lines left out, those of a posted review whose counts are not both read and those past its count, never counted
+// under a job.
 export function jobsNamed(issueComments, inline, owner) {
   const cap = c => codexFind(c) ? 1 : blockingOf(c.body) === null || otherOf(c.body) === null ? 0 : blockingOf(c.body) + otherOf(c.body);
-  const each = [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].map(c => [jobsIn(c.body), cap(c)]);
-  return { jobs: each.flatMap(([read, n]) => read.slice(0, n)), unread: each.reduce((s, [read, n]) => s + Math.max(0, read.length - n), 0) };
+  const keep = (read, n) => { const named = read.filter(j => j.job).slice(0, n); return [...named, ...read.filter(j => !j.job).slice(0, n - named.length)]; };
+  const each = [...findsOf(issueComments, inline), ...postedBy(issueComments, owner)].map(c => [jobsIn(c.body).map(j => ({ ...j, from: codexFind(c) ? "codex" : "posted" })), cap(c)]);
+  return { jobs: each.flatMap(([read, n]) => keep(read, n)), unread: each.reduce((s, [read, n]) => s + Math.max(0, read.length - n), 0) };
 }
 
 // The pull request a bug names as the one that brought it in ("Brought in by: #N" on a line of its own), or null.
