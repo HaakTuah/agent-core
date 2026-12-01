@@ -115,6 +115,22 @@ gitIn(unmerged, "init", "-q"); gitIn(unmerged, "commit", "-q", "--allow-empty", 
 fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(unmerged, ".claude/settings.json"));
 const loose = run(editHook.command, unmerged, edit);
 ok(loose.status === 2 && /is a protected file \(floor rule 3\)/u.test(loose.stderr), "  nor where they stand in the working tree alone and main's settings run none: the hook runs", `${loose.status} ${loose.stderr}`);
+// (a partial clone whose main holds the settings, the blob not yet fetched: reading it would fetch from the remote with
+// the repository's own settings, so it is read as none, the hook runs and the blob stays unfetched)
+const promisor = scratchDir("plugin-promisor-"), partial = path.join(scratchDir("plugin-partial-"), "clone");
+fs.mkdirSync(path.join(promisor, ".claude"));
+fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(promisor, ".claude/settings.json"));
+gitIn(promisor, "init", "-q", "-b", "main"); gitIn(promisor, "add", ".claude"); gitIn(promisor, "commit", "-q", "-m", "the core's settings");
+gitIn(promisor, "config", "uploadpack.allowFilter", "true"); gitIn(promisor, "config", "uploadpack.allowAnySHA1InWant", "true");
+const cloned = gitIn(path.dirname(partial), "clone", "-q", "--no-checkout", "--filter=blob:none", `file://${promisor}`, partial);
+const blob = gitIn(promisor, "rev-parse", "HEAD:.claude/settings.json").stdout.trim();
+const local = () => spawnSync("git", ["cat-file", "-e", blob], { cwd: partial, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } }).status === 0;
+fs.mkdirSync(path.join(partial, ".claude"));
+fs.copyFileSync(path.join(root, ".claude/settings.json"), path.join(partial, ".claude/settings.json"));
+const unfetched = cloned.status === 0 && !local();
+const lazy = run(editHook.command, partial, edit);
+ok(unfetched && lazy.status === 2 && /is a protected file \(floor rule 3\)/u.test(lazy.stderr) && !local(),
+  "  nor where main's copy is not yet fetched in a partial clone: it is read as none, fetching nothing, and the hook runs", `${cloned.status} ${cloned.stderr} ${unfetched} ${lazy.status} ${lazy.stderr} ${local()}`);
 ok(refused.status === 2 && /is a protected file \(floor rule 3\)/u.test(refused.stderr), "in a repository that holds no core, the hook runs: the edit hook asks once before a protected file", `${refused.status} ${refused.stderr}`);
 const own = run(editHook.command, bare, JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: "src/app.js" } }));
 ok(own.status === 0 && !own.stderr, "  and lets the repository's own code be edited, asking nothing: it is not read as the core", `${own.status} ${own.stderr}`);

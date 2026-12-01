@@ -39,9 +39,10 @@ if (started(import.meta.url)) {
   const project = process.env.CLAUDE_PROJECT_DIR || ".";
   const parsed = read => { try { return JSON.parse(read() ?? "null"); } catch { return null; } };
   const working = parsed(() => ownText(path.join(project, ".claude", "settings.json"), { root: project }));
-  // (main's copy, by git hardened as the hooks' other calls are; none where main or the file is missing)
+  // (main's copy, by git hardened as the hooks' other calls are; none where main or the file is missing, or not yet
+  // fetched in a partial clone, since fetching it would run the repository's own settings and wait on the network)
   const main = parsed(() => {
-    const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "show", "refs/remotes/origin/main:.claude/settings.json"], { cwd: project, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" } });
     return r.status === 0 ? r.stdout : null;
   });
   process.exitCode = event && matcher && [working, main].every(s => runs(s, event, matcher, script, arg)) ? 0 : 1;
