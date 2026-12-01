@@ -342,10 +342,10 @@ function numberRuns(text) {
 // modifier letter, no digit, nor a spacing mark that carries the letter it stands on on, of any script, does either, save
 // as the last of an escape too, what shows as nothing and nonspacing marks passed over to the character they stand on,
 // so the tail of a longer word is none)
-const wordStarts = (text, at, own) => {
+const wordStarts = (text, at, itsOwn) => {
   const before = text.slice(Math.max(0, at - 3), at);
   if (ENDS_WORD.test(before) && !ESCAPE_ENDS.test(before)) return false;
-  if (own) return true;
+  if (itsOwn) return true;
   const i = backward(text, at, ON_LETTER), c = charBefore(text, i);
   if (i === 0 || ESCAPE_ENDS.test(text.slice(Math.max(0, i - 3), i))) return true;
   if (!SPACING.test(c)) return !LETTER.test(c);

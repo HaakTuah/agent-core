@@ -86,9 +86,9 @@ export function kitHooks(template = kitTemplate, core = null) {
 // skill is the project's.
 export function kitSkills(root, place) {
   const copy = place?.path ?? (copyHeld(root) === null ? "" : "core/");
-  const own = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
+  const ownRead = f => ownText(path.join(root, f), { root })?.replace(/\r\n/gu, "\n") ?? null;
   const alone = f => { try { const names = fs.readdirSync(path.join(root, path.posix.dirname(f))); return names.length === 1 && names[0] === "SKILL.md"; } catch { return false; } };
-  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && own(to) === text && alone(to)).map(([to]) => `skill ${to.split("/")[2]}`);
+  return [...rendered(root, copy)].filter(([to, text]) => to.startsWith(".claude/skills/") && ownRead(to) === text && alone(to)).map(([to]) => `skill ${to.split("/")[2]}`);
 }
 // What breaks the rule in a project: { problems, unlisted, missing, unconfigured, pins, sources, marked }, the first held against the list
 // where there is one, the second the tools configured that neither the list nor the core lists (where there is no
