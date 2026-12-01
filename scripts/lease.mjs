@@ -50,6 +50,7 @@ import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const LABEL = Object.keys(LIST.state).find(s => LIST.state[s].lease === true);
@@ -333,7 +334,7 @@ function standing(h, o, print) {
   if (got && typeof got === "object" && got.has_issues === false) { print(noLease("its issues are switched off")); return { code: 0 }; }
   const login = o.session !== null || o.handOver !== null ? h.login() : o.who;
   const as = sameLogin(login, o.who) ? null : `gh acts as ${aLogin(login ?? "") ? login : "no account it could name"}, not the owner's account ${o.who}`;
-  if (as && o.handOver !== null) { console.error(`FAIL: ${as}, so it wrote no hand-over note. Mend: sign gh in as ${o.who}, then run it again`); return { code: 1 }; }
+  if (as && o.handOver !== null) { console.error(own`FAIL: ${as}, so it wrote no hand-over note. Mend: sign gh in as ${o.who}, then run it again`); return { code: 1 }; }
   return { as };
 }
 
@@ -354,7 +355,7 @@ function run(h, o, now, print) {
   if (here.as) return readOnly(h, issue, o, now, print, here.as);
   if (!issue && o.session === null) {
     if (o.handOver === null) { print(said(null).join("\n")); return 0; }
-    console.error("FAIL: no lease issue stands to hand over. Mend: nothing to hand over; the next orchestrator's wake opens it");
+    console.error(own`FAIL: no lease issue stands to hand over. Mend: nothing to hand over; the next orchestrator's wake opens it`);
     return 1;
   }
   const unlocked = issue?.locked === false && o.session !== null;
@@ -396,14 +397,14 @@ function wake(h, issue, entries, o, now, print) {
 
 export function main(argv, { host = hostOf, now = Date.now(), print = console.log, repo = null, owner = null, here = repoHere } = {}) {
   const o = optionsOf(argv);
-  if (o.fail) { console.error(`FAIL: ${o.fail}. Mend: run it as its header shows`); return 1; }
+  if (o.fail) { console.error(own`FAIL: ${o.fail}. Mend: run it as its header shows`); return 1; }
   const where = o.repo ?? repo ?? here();
   if (!where) { print(noLease("no repository on github.com could be read from origin (give --repo <owner>/<name> where it is one)")); return 0; }
   o.who = o.owner ?? owner ?? manifestOwner() ?? where.split("/")[0];
   try { return run(host(where), o, now, print); }
   catch (e) {
     if (e.refused && o.handOver === null) { print(noLease(e.refused)); return 0; }
-    console.error(`FAIL: ${oneLine(String(e.message)).slice(0, 300)}. Mend: this wake works no lane; it keeps its next only while a builder runs or a review or check is due, which runs it again, else none, its hand-off ready; where gh still gives no answer, say so in the report`);
+    console.error(own`FAIL: ${oneLine(String(e.message)).slice(0, 300)}. Mend: this wake works no lane; it keeps its next only while a builder runs or a review or check is due, which runs it again, else none, its hand-off ready; where gh still gives no answer, say so in the report`);
     return 1;
   }
 }

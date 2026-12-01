@@ -52,35 +52,37 @@ git(r, "checkout", "-q", "main");
 write(r, "b.txt", "y\n");
 const Y = commit(r, "main moves");
 git(r, "checkout", "-q", "pr");
+// (the default branch's newest commit, which the workflow fetches and gives for every pull request: #1858, point 2)
+const tip = () => git(r, "rev-parse", "main");
 const CLEAN = merge(r, Y);
-ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r).join() === CLEAN, "a merge from main as git makes it is proved");
+ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, tip()).join() === CLEAN, "a merge from main as git makes it is proved");
 git(r, "checkout", "-q", "-B", "dirty", X);
 const DIRTY = merge(r, Y, () => write(r, "c.txt", "a change of its own\n"));
-ok(proved(pullOf(DIRTY, [X, DIRTY]), listed(r, X, DIRTY), r).length === 0, "one that carries a change of its own is not");
+ok(proved(pullOf(DIRTY, [X, DIRTY]), listed(r, X, DIRTY), r, tip()).length === 0, "one that carries a change of its own is not");
 git(r, "checkout", "-q", "-B", "edited", X);
 const EDITED = merge(r, Y, () => write(r, "a.txt", "ONE\ntwo\nthree, changed in the merge\n"));
-ok(proved(pullOf(EDITED, [X, EDITED]), listed(r, X, EDITED), r).length === 0, "nor one that changes a file the pull request changed");
+ok(proved(pullOf(EDITED, [X, EDITED]), listed(r, X, EDITED), r, tip()).length === 0, "nor one that changes a file the pull request changed");
 git(r, "checkout", "-q", "-b", "other", Y);
 write(r, "a.txt", "One!\ntwo\nthree\n");
 const Y2 = commit(r, "main changes the same line");
 git(r, "checkout", "-q", "-B", "conflict", X);
 const RESOLVED = merge(r, Y2, () => write(r, "a.txt", "ONE\ntwo\nthree\n"));
-ok(proved(pullOf(RESOLVED, [X, RESOLVED]), listed(r, X, RESOLVED), r).length === 0, "nor one whose conflict was resolved by hand, even to one side's text");
+ok(proved(pullOf(RESOLVED, [X, RESOLVED]), listed(r, X, RESOLVED), r, tip()).length === 0, "nor one whose conflict was resolved by hand, even to one side's text");
 git(r, "checkout", "-q", "main");
 write(r, "d.txt", "z\n");
 const Y3 = commit(r, "main moves again");
 git(r, "checkout", "-q", "-B", "twice", CLEAN);
 const TWICE = merge(r, Y3);
-ok(proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r).join() === [TWICE, CLEAN].join(), "two in a row, each as git makes it: both proved, from the head");
+ok(proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r, tip()).join() === [TWICE, CLEAN].join(), "two in a row, each as git makes it: both proved, from the head");
 git(r, "checkout", "-q", "-B", "over", DIRTY);
 const OVER = merge(r, Y3);
-ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r).join() === OVER, "one as git makes it over one that is not: the walk stops at the one that is not");
+ok(proved(pullOf(OVER, [X, DIRTY, OVER]), listed(r, X, DIRTY, OVER), r, tip()).join() === OVER, "one as git makes it over one that is not: the walk stops at the one that is not");
 const lying = listed(r, X, CLEAN).map((c) => (c.sha === CLEAN ? { ...c, parents: [{ sha: X }, { sha: B0 }] } : c));
-ok(proved(pullOf(CLEAN, [X, CLEAN]), lying, r).length === 0, "a list that names other parents than git holds proves nothing");
-ok(proved(pullOf(X, [X]), listed(r, X), r).length === 0 && proved(pullOf(CLEAN, [CLEAN]), listed(r, CLEAN), r).join() === CLEAN && proved(pullOf("main", []), [], r).length === 0, "a head that is no merge, or no SHA, proves none; one whose reviewed commit is not listed still proves the merge");
-ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), tmp).length === 0, "outside a repository that holds the commits, none is proved");
-// given the default branch's newest commit (Dependabot's own, #1858, point 1): only a merge whose second parent is that
-// branch's is proved, so that nothing but the default branch enters the pull request
+ok(proved(pullOf(CLEAN, [X, CLEAN]), lying, r, tip()).length === 0, "a list that names other parents than git holds proves nothing");
+ok(proved(pullOf(X, [X]), listed(r, X), r, tip()).length === 0 && proved(pullOf(CLEAN, [CLEAN]), listed(r, CLEAN), r, tip()).join() === CLEAN && proved(pullOf("main", []), [], r, tip()).length === 0, "a head that is no merge, or no SHA, proves none; one whose reviewed commit is not listed still proves the merge");
+ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), tmp, tip()).length === 0, "outside a repository that holds the commits, none is proved");
+// only a merge whose second parent is the default branch's is proved, so that nothing but that branch enters the pull
+// request under an earlier review (#1858, points 1 and 2)
 const NEWEST = git(r, "rev-parse", "main");
 git(r, "checkout", "-q", "-b", "side", B0);
 write(r, "e.txt", "a branch that is not main\n");
@@ -89,29 +91,27 @@ git(r, "checkout", "-q", "-B", "sided", X);
 const SIDED = merge(r, SIDE);
 ok(proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, NEWEST).join() === CLEAN && proved(pullOf(TWICE, [X, CLEAN, TWICE]), listed(r, X, CLEAN, TWICE), r, NEWEST).join() === [TWICE, CLEAN].join(),
   "given the default branch, a merge of it as git makes it is proved, an older commit of it too");
-ok(proved(pullOf(SIDED, [X, SIDED]), listed(r, X, SIDED), r).join() === SIDED && proved(pullOf(SIDED, [X, SIDED]), listed(r, X, SIDED), r, NEWEST).length === 0,
+ok(proved(pullOf(SIDED, [X, SIDED]), listed(r, X, SIDED), r, NEWEST).length === 0,
   "  a merge of another branch, though git makes it, is not");
 ok([SIDE, "main", "", "f".repeat(40)].every((onto) => proved(pullOf(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, onto).length === 0),
   "  nor any merge where what is given is not a commit of the default branch the clone holds, by its whole SHA");
-// (Dependabot's own pull request with no default branch given, as an older workflow or a changed step would run it: no
-// merge is proved, so that it fails closed)
+// (any pull request with no default branch given, as an older workflow or a changed step would run it: no merge is
+// proved, so that it fails closed)
 const byBot = (pull) => ({ ...pull, user: { login: "dependabot[bot]", type: "Bot" } });
-ok(proved(byBot(pullOf(SIDED, [X, SIDED])), listed(r, X, SIDED), r).length === 0 && proved(byBot(pullOf(CLEAN, [X, CLEAN])), listed(r, X, CLEAN), r).length === 0
-  && proved(byBot(pullOf(CLEAN, [X, CLEAN])), listed(r, X, CLEAN), r, NEWEST).join() === CLEAN,
-  "  and of a pull request Dependabot opened, none without the default branch given, not even a merge of it");
+ok([pullOf, (...a) => byBot(pullOf(...a))].every((made) => proved(made(SIDED, [X, SIDED]), listed(r, X, SIDED), r).length === 0 && proved(made(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r).length === 0
+  && proved(made(CLEAN, [X, CLEAN]), listed(r, X, CLEAN), r, NEWEST).join() === CLEAN),
+  "  and of any pull request, a person's or Dependabot's, none without the default branch given, not even a merge of it");
 const cli = spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name, i) => {
   const file = path.join(tmp, `${name}.json`);
   fs.writeFileSync(file, JSON.stringify(i === 0 ? pullOf(TWICE, [X, CLEAN, TWICE]) : [listed(r, X, CLEAN, TWICE)]));
   return file;
-})], { cwd: r, env, encoding: "utf8" });
+}), NEWEST], { cwd: r, env, encoding: "utf8" });
 ok(cli.status === 0 && JSON.stringify(JSON.parse(cli.stdout)) === JSON.stringify([TWICE, CLEAN]), "run as the workflow runs it, in the clone, it prints the merges proved, as JSON (the commits as pages)", cli.stdout + cli.stderr);
 const onto = (at) => JSON.parse(spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name) => path.join(tmp, `${name}.json`)), at], { cwd: r, env, encoding: "utf8" }).stdout);
 ok(JSON.stringify(onto(NEWEST)) === JSON.stringify([TWICE, CLEAN]) && JSON.stringify(onto(SIDE)) === "[]", "  and, given the default branch's newest commit, only those of that branch");
 const usage = spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs")], { env, encoding: "utf8" });
-ok(usage.status === 2 && usage.stderr.includes("usage:"), "with no files named, it says how it is run");
-fs.writeFileSync(path.join(tmp, "pull.json"), JSON.stringify(byBot(pullOf(TWICE, [X, CLEAN, TWICE]))));
-ok(JSON.stringify(onto(NEWEST)) === JSON.stringify([TWICE, CLEAN]) && JSON.stringify(JSON.parse(spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name) => path.join(tmp, `${name}.json`))], { cwd: r, env, encoding: "utf8" }).stdout)) === "[]",
-  "  and of Dependabot's own pull request, given no default branch, it prints none");
+const unnamed = spawnSync(process.execPath, [path.join(root, "scripts", "clean-merges.mjs"), ...["pull", "commits"].map((name) => path.join(tmp, `${name}.json`))], { cwd: r, env, encoding: "utf8" });
+ok(usage.status === 2 && usage.stderr.includes("usage:") && unnamed.status === 2 && unnamed.stdout === "", "with no files named, or no default branch, it says how it is run and proves nothing");
 
 // ---- the workflow, as GitHub runs it on such a pull request ----
 // the repository: a copy of the core as it stands here, its main pushed to a bare origin reached through GitHub's
@@ -133,7 +133,15 @@ git(repo, "checkout", "-q", "pr");
 const GITS = merge(repo, MAIN);
 git(repo, "checkout", "-q", "-B", "pr-dirty", SEEN);
 const OWN = merge(repo, MAIN, () => write(repo, "notes.txt", "the reviewed change, and one no review saw\n"));
-git(repo, "push", "-q", "origin", `${GITS}:refs/pull/1/head`, `${OWN}:refs/pull/2/head`);
+// (a merge, as git makes it, of a branch that is not the default branch: #1858, point 2)
+git(repo, "checkout", "-q", "-B", "aside", BASE);
+write(repo, "aside.txt", "a branch that is not main\n");
+const ASIDE = commit(repo, "not main");
+git(repo, "checkout", "-q", "-B", "pr-aside", SEEN);
+const MERGED_ASIDE = merge(repo, ASIDE);
+git(repo, "checkout", "-q", "pr");
+// (the default branch as the host holds it, which the proof fetches: main moved)
+git(repo, "push", "-q", "origin", "main", `${GITS}:refs/pull/1/head`, `${OWN}:refs/pull/2/head`, `${MERGED_ASIDE}:refs/pull/9/head`);
 
 const { env: runEnv, ghData, ghLog } = ghStandIn(env, tmp, origin);
 // Codex's summary: both its reviews completed on the commit before the merge
@@ -169,6 +177,10 @@ const own = check(2, OWN);
 ok(own.passed && own.out.includes("Merges from main that are the ones git makes: 0.") && own.security.state === "pending" && own.code.state === "pending"
   && own.security.description.includes(`merge ${OWN.slice(0, 7)} unproved`) && own.code.description.includes(`merge ${OWN.slice(0, 7)} unproved`) && [own.security, own.code].every((s) => mended(s.description)),
   "  and one before a merge with a change of its own waits, both statuses naming that merge and the mend", own.out + JSON.stringify([own.security, own.code]));
+const aside = check(9, MERGED_ASIDE, [second], {}, { commits: listed(repo, SEEN, MERGED_ASIDE) });
+ok(aside.passed && aside.out.includes("Merges from main that are the ones git makes: 0.") && aside.security.state === "pending" && aside.code.state === "pending"
+  && aside.security.description.includes(`merge ${MERGED_ASIDE.slice(0, 7)} unproved`),
+  "  and so does one before a merge, though git makes it, of a branch other than the default branch, of any pull request", aside.out + JSON.stringify([aside.security, aside.code]));
 
 // a member's review of the head, which the job reads the member's rights for (#412)
 const member = { user: { login: "a-member", type: "User" }, author_association: "MEMBER", created_at: "2026-11-15T11:00:00Z", updated_at: "2026-11-15T11:00:00Z", body: `Security review: ${OWN}\nNo blocking finding.\nNo other finding.` };

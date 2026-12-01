@@ -26,6 +26,7 @@ import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // A description's hand-off note: a line that opens "Hand-off:", bare, bold, a heading or an item of a list.
@@ -46,7 +47,7 @@ const STATES_MAX = 1 << 20;
 // The states a way reported, as `text` gives them (a JSON object of a pull request's number or a branch to one of
 // STATES): a Map of each key to its state, or { problem } saying what is wrong and its mend.
 export function readStates(text) {
-  const mend = `Mend: write the file as one JSON object of each lane's pull request number or branch to ${STATES.slice(0, -1).join(", ")} or ${STATES.at(-1)}, as the way reports it, and no larger than ${STATES_MAX} bytes`;
+  const mend = ownMend`Mend: write the file as one JSON object of each lane's pull request number or branch to ${STATES.slice(0, -1).join(", ")} or ${STATES.at(-1)}, as the way reports it, and no larger than ${STATES_MAX} bytes`;
   if (typeof text !== "string" || text.length > STATES_MAX) return { problem: `the states given are no text, or past ${STATES_MAX} bytes. ${mend}` };
   let value;
   try { value = parseBounded(text); } catch (e) { return { problem: `the states given cannot be read as JSON (${plain(e.message).slice(0, 200)}). ${mend}` }; }
@@ -63,7 +64,7 @@ export function readStates(text) {
 export function statesIn(file) {
   let text;
   try { text = readOwn(file, { root: path.dirname(file), bound: STATES_MAX }); } catch {
-    return { problem: `--states needs a file after it that can be read, of at most ${STATES_MAX} bytes: ${plain(file ?? "(none)")}. Mend: give the path of the file the way's states were written to` };
+    return { problem: ownMend`--states needs a file after it that can be read, of at most ${STATES_MAX} bytes: ${plain(file ?? "(none)")}. Mend: give the path of the file the way's states were written to` };
   }
   return readStates(text);
 }

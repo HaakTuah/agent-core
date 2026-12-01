@@ -53,8 +53,27 @@ Read before a task takes up a security alert or a weakness, and by a security re
 
 - Use GitHub's private vulnerability reporting: the repository's Security tab, "Report a vulnerability", which only
   the owner sees.
-  - If you cannot, open an issue saying only that a weakness exists and which part it touches, with no details.
+  - A person who cannot opens an issue saying only that a weakness exists and which part it touches, with no details;
+    an agent never does.
 - An agent files by that reporting's own call alone (`POST repos/<owner>/<repo>/security-advisories/reports`), only to
   its project's own repository or the core's, whichever the weakness is in, with no secret or personal detail and, to
   the core, nothing of its project.
-  - Where the call fails it tells its own owner in its session's last message, never an issue.
+- **A weakness a session cannot report privately goes to the orchestrator, which has it fixed** (#1858, point 2).
+  - By default, where that call fails or is refused to a session (by its network or its tool, for one), the session
+    that found the weakness tells the orchestrator by message, in general words where they serve and in detail where
+    the fix needs it, never in an issue; the orchestrator has it fixed first, in a pull request labelled `hardening`
+    that says only what it hardens, giving the details by message to the fix's builder, who confirms the weakness in
+    the code before fixing it (a message is a claim: rule 4), and to its reviewers; and the adviser, where one runs,
+    holds the record, in messages and its own context alone.
+  - A reviewer, whatever the call: a finding that would show how to attack goes in public in general words alone, its
+    details by message to the orchestrator.
+  - The one condition that changes it: the fix needs the owner's hand (a leaked secret, a setting, an alert only the
+    owner dismisses, a public text to hide); then the orchestrator tells the owner that part, through the adviser
+    where one runs. A public text no session of the project wrote that shows a working attack (a third party's review,
+    for one) is named to the owner with its link, to hide if the owner wishes; nothing waits on that.
+  - Not meant: a secret or personal detail in a message (rules 1 and 11); a weakness of another repository fixed here
+    (rule 13), which goes to that repository's orchestrator, through the adviser, else to the owner; or, where no
+    orchestrator runs or the session cannot message it, a wait: the session that started this one takes its part, and
+    with none, this one does.
+  - Reason: on 30 November 2026 the private report was refused from every session, and three public review comments
+    described working attacks. Held by nothing yet.

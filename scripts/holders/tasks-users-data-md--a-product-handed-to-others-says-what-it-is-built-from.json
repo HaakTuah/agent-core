@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/users-data.md: A product handed to others says what it is built from",
+  "behind": ["#314"],
+  "number": "correction: rule missing; outcome: robust; rare harm"
+}

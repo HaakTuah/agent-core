@@ -27,6 +27,7 @@ import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const MAP = "tests/parts.json";
@@ -58,12 +59,12 @@ export function partsCarried(text) {
 // The map's text read: { default, linux, parts }, or { refused } with what is wrong and its mend.
 export function readMap(text) {
   let map;
-  try { map = parseBounded(text); } catch (e) { return { refused: `${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
+  try { map = parseBounded(text); } catch (e) { return { refused: ownMend`${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
   const word = /^[a-z]+$/u;
   if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).sort().join() !== "default,linux,parts"
     || typeof map.default !== "string" || !word.test(map.default) || !Array.isArray(map.linux) || !map.linux.every(f => typeof f === "string")
     || !map.parts || typeof map.parts !== "object" || Array.isArray(map.parts) || !Object.values(map.parts).every(p => typeof p === "string" && word.test(p)))
-    return { refused: `${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main` };
+    return { refused: ownMend`${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main` };
   return { default: map.default, linux: new Set(map.linux), parts: map.parts };
 }
 
@@ -72,12 +73,12 @@ export function readMap(text) {
 export function problems(map, files, carried) {
   const there = new Set(files.filter(f => TEST.test(f)).map(f => `${TESTS}/${f}`)), out = [];
   const known = p => carried.has(p) && p !== NETWORK;
-  if (!known(map.default)) out.push(`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of a pull request's run carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries on a pull request, but network`);
+  if (!known(map.default)) out.push(ownMend`${MAP}: its "default", ${map.default}, is ${map.default === NETWORK ? "the part whose tests reach the network, which the workflow names one by one" : "no part a job of a pull request's run carries"}. Mend: name a part a job of ${WORKFLOW}'s suites carries on a pull request, but network`);
   for (const [f, p] of Object.entries(map.parts)) {
-    if (!there.has(f)) out.push(`${MAP}: ${f} is no test of ${TESTS}/. Mend: take its line out, or name the file as it stands now`);
-    if (!known(p)) out.push(`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of a pull request's run carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries on a pull request, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`);
+    if (!there.has(f)) out.push(ownMend`${MAP}: ${f} is no test of ${TESTS}/. Mend: take its line out, or name the file as it stands now`);
+    if (!known(p)) out.push(ownMend`${MAP}: ${f} is given the part ${p}, ${p === NETWORK ? "whose tests reach the network and are each named in the workflow" : "which no job of a pull request's run carries"}. Mend: give it a part a job of ${WORKFLOW}'s suites carries on a pull request, but network${p === NETWORK ? ", or give it a step of its own in that part" : ""}`);
   }
-  for (const f of map.linux) if (!(f in map.parts)) out.push(`${MAP}: ${f}, under "linux", has no part under "parts". Mend: give it its part there, or take it out of "linux"`);
+  for (const f of map.linux) if (!(f in map.parts)) out.push(ownMend`${MAP}: ${f}, under "linux", has no part under "parts". Mend: give it its part there, or take it out of "linux"`);
   return out;
 }
 
@@ -102,12 +103,12 @@ export function read(root, parts, env = process.env) {
     files = fs.readdirSync(path.join(root, TESTS));
     mapText = readOwn(path.join(root, MAP), { root });
   } catch (e) {
-    return { refused: `${WORKFLOW}, the folder ${TESTS}/ or ${MAP} could not be read (${e.message}). Mend: run it from a clone of the core, where all three stand` };
+    return { refused: ownMend`${WORKFLOW}, the folder ${TESTS}/ or ${MAP} could not be read (${e.message}). Mend: run it from a clone of the core, where all three stand` };
   }
   const map = readMap(mapText);
   if (map.refused) return map;
   const given = [...(map.default === NETWORK ? ['its "default"'] : []), ...Object.keys(map.parts).filter(f => map.parts[f] === NETWORK)];
-  if (given.length) return { refused: `${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}` };
+  if (given.length) return { refused: ownMend`${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}` };
   return { tests: plan({ map, files, own: runIn(text), parts, run: env.RUN }) };
 }
 
@@ -115,7 +116,7 @@ const say = line => console.log(asText(line));
 
 function main(argv) {
   const list = argv.includes("--list"), rest = argv.filter(a => a !== "--list");
-  if (rest.length !== 1 || !rest[0].trim()) { console.error(`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`); return 1; }
+  if (rest.length !== 1 || !rest[0].trim()) { console.error(ownMend`FAIL: give the job's parts as one argument. Mend: run node scripts/tests-run.mjs "<parts>" [--list], as ${WORKFLOW} does with the job's parts`); return 1; }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const got = read(root, rest[0]);
   if (got.refused) { console.error(`FAIL: ${got.refused}`); return 1; }
@@ -130,7 +131,7 @@ function main(argv) {
     else { failed.push(file); say(`---- ${file} failed in ${seconds} s (${r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`})`); }
   }
   say(`ran ${got.tests.length} test${got.tests.length === 1 ? "" : "s"} of the parts ${rest[0].trim()}: ${got.tests.length - failed.length} passed, ${failed.length} failed`);
-  for (const f of failed) console.error(`${opener("error")}${asText(`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
+  for (const f of failed) console.error(`${opener("error")}${asText(ownMend`FAIL: ${f} failed, its own lines above. Mend: read its FAIL lines under "---- ${f}", each with its mend, fix that, and run it alone with node ${f}`)}`);
   return failed.length ? 1 : 0;
 }
 

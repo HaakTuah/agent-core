@@ -17,6 +17,7 @@ import { ROOT, rules, rulesAt } from "./rules.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // Each mark: the part of the pattern, whether the rule's own text lacks it, and the mend.
@@ -68,7 +69,7 @@ export function report(head, base, holders, baseRev) {
   const { added, changed } = judge(head, base, holders);
   const lines = changed.map(r => `${r.file}: "${r.lead}" is worded anew and lacks: ${r.lacks.map(m => m.part).join(", ")}; reported, as it stood before this change (the audit brings it to the pattern, #259)`);
   let failed = 0;
-  for (const r of added) for (const m of r.lacks) { failed++; lines.push(`FAIL ${r.file}: "${r.lead}" is a rule this change adds, with ${m.part}. Mend: ${m.mend}; or, where its bold lead binds no one, give it the holder "describes" in its entry of scripts/holders/`); }
+  for (const r of added) for (const m of r.lacks) { failed++; lines.push(ownMend`FAIL ${r.file}: "${r.lead}" is a rule this change adds, with ${m.part}. Mend: ${m.mend}; or, where its bold lead binds no one, give it the holder "describes" in its entry of scripts/holders/`); }
   lines.push(`${head.length} rules read against ${baseRev}: ${added.length} added, ${failed} marks missing in them; ${changed.length} worded anew that lack one, reported`);
   return { lines, failed };
 }
@@ -81,9 +82,9 @@ export function main(args, root = ROOT) {
   const at = args.indexOf("--base");
   const baseRev = at >= 0 ? args[at + 1] : null;
   const fail = line => ({ code: 1, lines: [`FAIL ${line}`] });
-  if (at >= 0 && !isCommit(root, baseRev)) return fail(`--base needs a commit of this repository, and "${baseRev ?? ""}" is none. Mend: fetch the base (git fetch origin main) and name its commit after --base`);
+  if (at >= 0 && !isCommit(root, baseRev)) return fail(ownMend`--base needs a commit of this repository, and "${baseRev ?? ""}" is none. Mend: fetch the base (git fetch origin main) and name its commit after --base`);
   const head = rules(root, { agents: true });
-  if (!head.length) return fail("no rule of the floor, the modules or AGENTS.md was read, so the check would pass anything. Mend: run the core's own copy of this script, in a checkout that holds its rule files");
+  if (!head.length) return fail(ownMend`no rule of the floor, the modules or AGENTS.md was read, so the check would pass anything. Mend: run the core's own copy of this script, in a checkout that holds its rule files`);
   const holders = holdersOf(root);
   if (!baseRev) {
     const { added } = judge(head, [], holders);
@@ -91,7 +92,7 @@ export function main(args, root = ROOT) {
     return { code: 0, lines: [`no --base given: nothing failed. Of ${added.length} rules that bind: ${counts}`] };
   }
   const base = rulesAt(root, baseRev, { agents: true });
-  if (!base.length) return fail(`no rule was read at ${baseRev}, so every rule would be taken for new. Mend: name after --base the commit this change starts from, one that holds the rule files`);
+  if (!base.length) return fail(ownMend`no rule was read at ${baseRev}, so every rule would be taken for new. Mend: name after --base the commit this change starts from, one that holds the rule files`);
   const { lines, failed } = report(head, base, holders, baseRev);
   return { code: failed ? 1 : 0, lines };
 }

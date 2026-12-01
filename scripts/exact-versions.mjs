@@ -17,6 +17,7 @@ import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // (a lock file, and a package list it names, read up to the 64 MB the licence check reads of a file: SECURITY.md)
 const LOCK_MAX = 64 * MIB;
@@ -44,7 +45,7 @@ function pointsAtExact(value, list) {
   return lists.length > 0 && lists.every((deps) => exact(deps[value.slice(1)]));
 }
 
-const notExactOverride = (file, at, value) => `${file}: overrides ${show(at)}: ${show(value)} is not one exact version. Mend: write one, such as 1.2.3, then write the lock file anew with npm: its install, given --package-lock-only`;
+const notExactOverride = (file, at, value) => ownMend`${file}: overrides ${show(at)}: ${show(value)} is not one exact version. Mend: write one, such as 1.2.3, then write the lock file anew with npm: its install, given --package-lock-only`;
 
 // The root's "overrides": every value, however deep, one exact version, or a "$name" that points to a dependency the
 // root itself lists at one exact version. A key that picks among versions (it has an "@" after its first letter) must
@@ -59,10 +60,10 @@ function overrides(value, list, file, at, problems, picks = false) {
 
 // The entries of one object of the overrides, each held to the same.
 function overridesOf(value, list, file, at, problems, picks) {
-  if (picks && !Object.hasOwn(value, ".")) problems.push(`${file}: overrides ${show(at)}: a key that picks among versions has no value of its own. Mend: give it one, one exact version as a text, or "." for the version the project names`);
+  if (picks && !Object.hasOwn(value, ".")) problems.push(ownMend`${file}: overrides ${show(at)}: a key that picks among versions has no value of its own. Mend: give it one, one exact version as a text, or "." for the version the project names`);
   for (const [name, inner] of Object.entries(value)) {
     const here = at === "" ? name : `${at} > ${name}`;
-    if (name === "." && typeof inner !== "string") problems.push(`${file}: overrides ${show(here)}: ${show(inner)} is not one exact version. Mend: write one, such as 1.2.3`);
+    if (name === "." && typeof inner !== "string") problems.push(ownMend`${file}: overrides ${show(here)}: ${show(inner)} is not one exact version. Mend: write one, such as 1.2.3`);
     else overrides(inner, list, file, here, problems, name.indexOf("@", 1) !== -1);
   }
 }
@@ -84,19 +85,19 @@ function ownLink(entry, packages) {
 
 // What a dependency's spec says of its entry in the lock file, as the problems it has: none, or one.
 function dependencyProblems({ file, kind, name, spec, entry, lockfile }) {
-  if (!exact(spec)) return [`${file}: ${kind} ${show(name)}: ${show(spec)} is not one exact version. Mend: write the one exact version the lock file installs${entry && typeof entry === "object" && typeof entry.version === "string" ? `, ${noSignInWhole(entry.version)}` : ""}, then write the lock file anew with npm: its install, given --package-lock-only`];
+  if (!exact(spec)) return [ownMend`${file}: ${kind} ${show(name)}: ${show(spec)} is not one exact version. Mend: write the one exact version the lock file installs${entry && typeof entry === "object" && typeof entry.version === "string" ? `, ${noSignInWhole(entry.version)}` : ""}, then write the lock file anew with npm: its install, given --package-lock-only`];
   if (entry === undefined) {
     if (kind === "peerDependencies" || kind === "optionalDependencies") return []; // (a lock file may leave these out)
-    return [`${file}: ${kind} ${show(name)}: ${show(spec)} is not in ${lockfile}. Mend: write the lock file anew with npm: its install, given --package-lock-only`];
+    return [ownMend`${file}: ${kind} ${show(name)}: ${show(spec)} is not in ${lockfile}. Mend: write the lock file anew with npm: its install, given --package-lock-only`];
   }
-  if (entry === null || typeof entry !== "object" || spec !== entry.version) return [`${file}: ${kind} ${show(name)}: ${show(spec)} is not the version the lock file installs (${show(entry?.version ?? null)}). Mend: write the lock file anew with npm: its install, given --package-lock-only, or write the version it installs`];
+  if (entry === null || typeof entry !== "object" || spec !== entry.version) return [ownMend`${file}: ${kind} ${show(name)}: ${show(spec)} is not the version the lock file installs (${show(entry?.version ?? null)}). Mend: write the lock file anew with npm: its install, given --package-lock-only, or write the version it installs`];
   return [];
 }
 
 // The problems of one kind of dependencies of a package's list.
 function kindProblems(file, kind, deps, lockfile, packages, key) {
   if (deps === undefined) return [];
-  if (deps === null || typeof deps !== "object" || Array.isArray(deps)) return [`${file}: "${kind}" is no list of names and versions. Mend: write it as an object of each name to its version`];
+  if (deps === null || typeof deps !== "object" || Array.isArray(deps)) return [ownMend`${file}: "${kind}" is no list of names and versions. Mend: write it as an object of each name to its version`];
   const problems = [];
   for (const [name, spec] of Object.entries(deps)) {
     const entry = installed(packages, key, name);
@@ -108,10 +109,10 @@ function kindProblems(file, kind, deps, lockfile, packages, key) {
 
 // The problems of one package of the project's own that the lock file knows.
 function packageProblems(lockfile, root, packages, key, read) {
-  if (!inside(key)) return [`${lockfile}: the package ${show(key)} is no folder of the project's. Mend: make it a folder inside the project, or take it out of the project's workspaces, then write the lock file anew with npm: its install, given --package-lock-only`];
+  if (!inside(key)) return [ownMend`${lockfile}: the package ${show(key)} is no folder of the project's. Mend: make it a folder inside the project, or take it out of the project's workspaces, then write the lock file anew with npm: its install, given --package-lock-only`];
   const file = posix.join(root, key, "package.json");
   let list;
-  try { list = parseBounded(read(file)); } catch (e) { return [`${file}: cannot be read as JSON (${loggedCause(e.message)}). Mend: correct it to JSON`]; }
+  try { list = parseBounded(read(file)); } catch (e) { return [ownMend`${file}: cannot be read as JSON (${loggedCause(e.message)}). Mend: correct it to JSON`]; }
   const problems = [];
   if (key === "" && list?.overrides !== undefined) overrides(list.overrides, list, file, "", problems);
   for (const kind of KINDS) for (const problem of kindProblems(file, kind, list?.[kind], lockfile, packages, key)) problems.push(problem); // (one at a time: a spread of a long list overflows the stack)
@@ -121,11 +122,11 @@ function packageProblems(lockfile, root, packages, key, read) {
 export function check(lockfile, read) {
   const problems = [];
   let lock;
-  try { lock = parseBounded(read(lockfile)); } catch (e) { return [`${lockfile}: cannot be read as JSON (${loggedCause(e.message)}). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`]; }
+  try { lock = parseBounded(read(lockfile)); } catch (e) { return [ownMend`${lockfile}: cannot be read as JSON (${loggedCause(e.message)}). Mend: write the lock file anew with npm, never by hand: its install, given --package-lock-only`]; }
   const packages = lock?.packages;
-  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) return [`${lockfile}: holds no "packages" (lockfileVersion 2 or later is needed). Mend: write the lock file anew with npm 7 or later, never by hand: its install, given --package-lock-only`];
+  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) return [ownMend`${lockfile}: holds no "packages" (lockfileVersion 2 or later is needed). Mend: write the lock file anew with npm 7 or later, never by hand: its install, given --package-lock-only`];
   const root = posix.dirname(lockfile);
-  if (!Object.hasOwn(packages, "")) problems.push(`${lockfile}: holds no entry for the project's own root (""), whose list would go unread. Mend: write the lock file anew with npm: its install, given --package-lock-only`);
+  if (!Object.hasOwn(packages, "")) problems.push(ownMend`${lockfile}: holds no entry for the project's own root (""), whose list would go unread. Mend: write the lock file anew with npm: its install, given --package-lock-only`);
   for (const key of Object.keys(packages).filter(own)) for (const problem of packageProblems(lockfile, root, packages, key, read)) problems.push(problem);
   return problems;
 }
@@ -140,10 +141,10 @@ export function report(configPath, root = ".", textAt = null, noBase = false) {
   const failed = (message, status = 1) => ({ status, out: [], err: [message] });
   if (!configPath) return failed("usage: node core/scripts/exact-versions.mjs <the licence check's config>", 2);
   let lockfiles;
-  try { lockfiles = parseBounded(readOwn(resolve(root, configPath), { root })).lockfiles ?? []; } catch (e) { return failed(`FAIL: ${configPath} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`); }
-  if (!Array.isArray(lockfiles) || lockfiles.some((f) => typeof f !== "string")) return failed(`FAIL: "lockfiles" in ${configPath} is no list of paths. Mend: write it as a list of the lock files' paths`);
+  try { lockfiles = parseBounded(readOwn(resolve(root, configPath), { root })).lockfiles ?? []; } catch (e) { return failed(ownMend`FAIL: ${configPath} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`); }
+  if (!Array.isArray(lockfiles) || lockfiles.some((f) => typeof f !== "string")) return failed(ownMend`FAIL: "lockfiles" in ${configPath} is no list of paths. Mend: write it as a list of the lock files' paths`);
   const outside = lockfiles.filter((f) => !inProject(f));
-  if (outside.length) return failed(`FAIL: ${logged(`"lockfiles" in ${configPath} names a path outside the project: ${outside.join(", ")}`)}. Mend: name each lock file by its path from the project's root, with no ".." that leads above it`);
+  if (outside.length) return failed(ownMend`FAIL: ${logged(`"lockfiles" in ${configPath} names a path outside the project: ${outside.join(", ")}`)}. Mend: name each lock file by its path from the project's root, with no ".." that leads above it`);
   const found = lockfiles.flatMap((f) => check(posix.normalize(f), (p) => readOwn(join(root, p), { root, bound: LOCK_MAX })));
   const held = new Set(textAt ? lockfiles.flatMap((f) => check(posix.normalize(f), (p) => { const t = textAt(p); if (t === null) throw new Error("none at the base"); return t; })) : []);
   const problems = noBase ? [] : found.filter((p) => !held.has(p)), stood = noBase ? found : found.filter((p) => held.has(p));

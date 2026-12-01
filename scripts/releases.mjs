@@ -239,7 +239,7 @@ export function asksLeft(old, pin, dir) {
 // named one by one, never by a pattern (each has no workflow_call trigger and no starter-kit file names it:
 // releases-test.mjs).
 export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", ".github/workflows/own-look.yml",
-  ".github/workflows/own-security-review.yml", ".github/workflows/release.yml", ".github/workflows/size.yml",
+  ".github/workflows/own-security-review.yml", ".github/workflows/own-security-review-start.yml", ".github/workflows/release.yml", ".github/workflows/size.yml",
   ".github/workflows/tests.yml"];
 
 // What never matters to a project (#242; README.md, point 1): a list exact and short, never a guess. A module its

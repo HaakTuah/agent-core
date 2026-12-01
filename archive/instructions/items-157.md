@@ -75,7 +75,7 @@ The index, and how an item is written: `archive/instructions.md`.
      "Reporting a weakness" in `floor/topics.md`), the cap of 45 KB (`scripts/size.mjs`), the fixes of the same pull
      request, the last line of "Work from main" in `modules/git.md` with `scripts/session-cost.mjs`, and the owner's
      yes, now said, to floor rule 11's second exception.
-     Changed by: 169, 171.
+     Changed by: 169, 171, #1858.2.
 
 165. **12 November 2026** (the core, in the design chat). Asked: whether the core should be a package a project
      installs, and whether anything more would make it better. Advised: no package, since every reader of the rules

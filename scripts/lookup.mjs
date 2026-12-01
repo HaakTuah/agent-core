@@ -39,6 +39,7 @@ import { MIB, readOwn } from "./own-read.mjs";
 import { asShown, guard, saysMend } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const YOUNG = 90;
@@ -60,13 +61,13 @@ const when = (text) => (typeof text === "string" && /^\d{4}-\d\d-\d\dT/u.test(te
 
 // A lock file's text parsed, or an error that names the file and none of its text (a parser's message quotes it).
 function parsed(text, lockPath) {
-  try { return parseBounded(text); } catch { throw new Error(`${logged(lockPath)} cannot be read as JSON. Mend: write it anew with its package manager, never by hand`); }
+  try { return parseBounded(text); } catch { throw new Error(ownMend`${logged(lockPath)} cannot be read as JSON. Mend: write it anew with its package manager, never by hand`); }
 }
 
 /** The packages of an npm lock file's text that npm's registry gives: each { name, version, path, direct, brings }. */
 export function npmPackages(text, lockPath) {
   const lock = parsed(text, lockPath), packages = lock?.packages;
-  if (!packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error(`${lockPath} holds no "packages". Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
+  if (!packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error(ownMend`${lockPath} holds no "packages". Mend: write it anew with npm, version 7 or later: its install, given --package-lock-only`);
   const own = new Set(Object.keys(packages).filter((p) => !lockInstalled(p)));
   // (what the project's own packages ask for, their development dependencies too, it names itself; what an installed
   // package asks for, its development dependencies left out, it brings)
@@ -211,7 +212,7 @@ export function sourceFaults(head, base) {
     const at = `${said(lockPath)}: ${said(p.name)}@${said(p.version)} (at ${said(p.path)}): ${said(fault)}`;
     const mend = `take ${said(p.name)} from npm's registry at one exact version, by npm's own install in the lock file's folder with --save-exact and --ignore-scripts (for one another package brings, a version of that package which takes it from the registry), so that npm writes its address and integrity value; never edit the lock file by hand`;
     if (n > 0) reports.push(`${at}; the pull request's base held it so, so it passes: ${mend}, as the sync's step asks`);
-    else failures.push(`${at} (floor rule 7). Mend: ${mend}`);
+    else failures.push(ownMend`${at} (floor rule 7). Mend: ${mend}`);
   }
   return { failures: failures.sort(), reports: reports.sort() };
 }
@@ -272,11 +273,11 @@ export async function lookUp(packages, { get, now = Date.now(), nuget = false, s
     if (p.from) { reports.push(`${at}: not from ${where} but from ${said(p.from)}, so not looked up: the review reads where it comes from`); return; }
     let facts;
     try { facts = await registry(p, get, nuget, sources); } catch (e) {
-      failures.push(`${at}: ${where} could not be read (${said(e.message)}). Mend: run the job again; if it fails the same way, say so in the pull request and leave the package out until it passes`);
+      failures.push(ownMend`${at}: ${where} could not be read (${said(e.message)}). Mend: run the job again; if it fails the same way, say so in the pull request and leave the package out until it passes`);
       return;
     }
     if (facts.elsewhere) { reports.push(`${at}: not in ${where} at this version, so from a source the config names, which the lookup does not read; the NuGet check holds it to the lock file's content hash`); return; }
-    if (facts.missing) { failures.push(`${at}: ${where} has no such package (${facts.missing}). Mend: take it out of the project's package list and its lock file, and name a package the registry has: a name a model gave may be one nobody published, or one someone registered to be taken`); return; }
+    if (facts.missing) { failures.push(ownMend`${at}: ${where} has no such package (${facts.missing}). Mend: take it out of the project's package list and its lock file, and name a package the registry has: a name a model gave may be one nobody published, or one someone registered to be taken`); return; }
     const young = tooYoung(p, facts, now);
     if (young) failures.push(`${at}: ${young}`);
     // (what a registry's part found wrong beside the name's age: on PyPI, a hash it lists for no file of the version,
@@ -296,7 +297,7 @@ function tooYoung(p, facts, now) {
   if (age >= YOUNG) return null;
   const mend = p.direct ? `take a package that does the job and was first published ${YOUNG} days ago or more, or wait until ${until} to add this one`
     : `hold the change that brings it${by ? ` (to ${by})` : ""} until ${until}, or take a version of ${by || "what brings it"} that does not bring it`;
-  return `first published ${day(facts.first)}, ${age} days ago, under the ${YOUNG} days floor rule 15 asks. Mend: ${mend}`;
+  return ownMend`first published ${day(facts.first)}, ${age} days ago, under the ${YOUNG} days floor rule 15 asks. Mend: ${mend}`;
 }
 
 // What the review is shown of one package, GitHub asked only of one the project names, and of GITHUB_MOST at most.
@@ -378,7 +379,7 @@ export function packagesOf(config, root, base, kind, baseConfig = null) {
   const kept = named(baseConfig).filter((f) => typeof f === "string" && !named(config).some((g) => typeof g === "string" && posix.normalize(g) === posix.normalize(f)) && existsSync(posix.join(root, f)));
   const head = [...named(config), ...kept].map((f) => {
     // (a lock file the pull request makes a link out of the project is never read: floor rule 5)
-    if (leadsOut(root, posix.join(root, f))) throw new Error(`${logged(f)} leads out of the project, through a link. Mend: make it a file of the project's own, written by its package manager`);
+    if (leadsOut(root, posix.join(root, f))) throw new Error(ownMend`${logged(f)} leads out of the project, through a link. Mend: make it a file of the project's own, written by its package manager`);
     // (at most 64 mebibytes, since a lock file of a large project is larger than the reader's default)
     return [f, read(readOwn(posix.join(root, f), { root, bound: 64 * MIB }), f)];
   });
@@ -396,19 +397,19 @@ export async function fetched(url) {
 // A folder by the system's own spelling of it (on Windows, a short name made long), or as given where it cannot be read.
 const native = (dir) => { try { return realpathSync.native(dir); } catch { return dir; } };
 
-const mended = (message, mend) => (saysMend(message) ? message : `${message}. Mend: ${mend}`);
+const mended = (message, mend) => (saysMend(message) ? message : ownMend`${message}. Mend: ${mend}`);
 
 /** The check on the project at `root`, read against `base` (a commit, or null), its config at `configPath` as the
  *  working folder names it: { lines, code }, each line as the workflow prints it. */
 export async function run(configPath, { root, base, nuget = false, get = fetched, now = Date.now(), event = process.env.GITHUB_EVENT_NAME }) {
-  if (!base && event?.startsWith("pull_request")) return { lines: ["FAIL: this is a pull request, and its checkout holds no base to read it against, so the lookup would read nothing. Mend: give the job's checkout fetch-depth: 2 (the pull request merged into its base, with both parents)"], code: 1 };
+  if (!base && event?.startsWith("pull_request")) return { lines: [ownMend`FAIL: this is a pull request, and its checkout holds no base to read it against, so the lookup would read nothing. Mend: give the job's checkout fetch-depth: 2 (the pull request merged into its base, with both parents)`], code: 1 };
   if (!base) return { lines: ["ok   no pull request's base here, so no package is new: nothing looked up"], code: 0 };
   let found, head, held, sources = 0, lists = null;
   try {
     // (the config is the pull request's: a link out of the project is refused before it is opened, and loadConfig's
     // error quotes none of its text; the project's folder and the config's are each read by the system's own spelling,
     // since on Windows one folder may be named short or long)
-    if (leadsOut(native(root), path.join(native(path.dirname(path.resolve(configPath))), path.basename(configPath)))) throw new Error(`the config ${logged(configPath)} leads out of the project, through a link. Mend: make it a file of the project's own`);
+    if (leadsOut(native(root), path.join(native(path.dirname(path.resolve(configPath))), path.basename(configPath)))) throw new Error(ownMend`the config ${logged(configPath)} leads out of the project, through a link. Mend: make it a file of the project's own`);
     const config = loadConfig(configPath);
     ({ head, base: held } = packagesOf(config, root, base, nuget, configAt(root, base, configPath)));
     found = newPackages(head, held, nuget);
@@ -484,7 +485,7 @@ async function hashesHeld(changed, get) {
   const failures = [];
   await pool(changed, 8, async (p) => {
     try { for (const f of await pypiHashes(p, get)) failures.push(`${said(f.lockPath)}: ${said(p.name)}@${said(f.version)}: ${f.text}`); } catch (e) {
-      failures.push(`${said(p.lockPath)}: ${said(p.name)}@${said(p.version)}: PyPI could not be read (${said(e.message)}), so the hashes of the lines the pull request changes are not compared with its list. Mend: run the job again; if it fails the same way, say so in the pull request and leave the change out until it passes`);
+      failures.push(ownMend`${said(p.lockPath)}: ${said(p.name)}@${said(p.version)}: PyPI could not be read (${said(e.message)}), so the hashes of the lines the pull request changes are not compared with its list. Mend: run the job again; if it fails the same way, say so in the pull request and leave the change out until it passes`);
     }
   });
   return failures.sort();
@@ -521,10 +522,10 @@ export function namedBase(root) {
 
 if (guard(import.meta.url)) {
   const configPath = process.argv.slice(2).find((a) => !a.startsWith("--"));
-  if (!configPath) { console.error("FAIL: no config was named. Mend: name it: node core/scripts/lookup.mjs <the licence check's config> [--nuget]"); process.exit(1); }
+  if (!configPath) { console.error(ownMend`FAIL: no config was named. Mend: name it: node core/scripts/lookup.mjs <the licence check's config> [--nuget]`); process.exit(1); }
   let root;
   try { root = projectAt(fileURLToPath(new URL(".", import.meta.url))).root || gitExec(["rev-parse", "--show-toplevel"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim(); }
-  catch (e) { console.error(`FAIL: ${loggedCause(e.message)}. Mend: run it from the project's root, a git repository`); process.exit(1); }
+  catch (e) { console.error(ownMend`FAIL: ${loggedCause(e.message)}. Mend: run it from the project's root, a git repository`); process.exit(1); }
   const nuget = process.argv.includes("--nuget");
   const { lines, code } = await run(configPath, { root, base: namedBase(root) ?? baseOf(root), nuget });
   for (const line of lines) (line.startsWith("FAIL") ? console.error : console.log)(line);

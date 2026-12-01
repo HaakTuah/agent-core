@@ -16,6 +16,7 @@ import { FLOOR } from "./reading.mjs";
 import { fingerprint, rules, rulesAt } from "./rules.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const READING = "Reading only:";
@@ -65,7 +66,7 @@ export function formMend(body, asked) {
   const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
   const lacking = asked.filter(r => !given(r));
   if (!lacking.length) return null;
-  return `${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (core-changes/rules.md, "A rule is written in the form a check can hold")`;
+  return ownMend`${lacking.length} rule${lacking.length === 1 ? "" : "s"} this pull request adds or changes ${lacking.length === 1 ? "is" : "are"} held by a reading alone, with no line "${READING}" under "${HOLDS}" that opens with ${lacking.length === 1 ? "its" : "each one's"} lead and a colon, then why: ${lacking.map(r => `"${r.key}"`).join("; ")}. Mend: write each in a form whose breach a check reads without guessing and name that check in its entry of scripts/holders/ (by the path of a script, test, workflow or setup file, or by a setting holder-form.mjs's SETTINGS lists); or, where that form would change what the rule asks or protects a great deal, or none exists, add${part === null ? ` the heading "## ${HOLDS}" and,` : ""} under "${HOLDS}", a line "${READING} <the rule's lead>: <why>" for each (core-changes/rules.md, "A rule is written in the form a check can hold")`;
 }
 
 // A line read from the base in the core's own repository alone, in the checkout at `dir`: { read, mend }, `read` the
@@ -79,7 +80,7 @@ export function fromBase(dir, reader, what, git = args => gitSync(args, { cwd: d
   if (git(["rev-parse", "--verify", "-q", "HEAD^1^{commit}"]).status === 0) return { read: null, mend: null };
   const tracked = f => { const r = git(["ls-tree", "--name-only", "HEAD", "--", f]); return r.status === 0 && r.stdout.trim() !== ""; };
   const own = !tracked(MANIFEST) && [OWN, "roles", FLOOR].every(tracked);
-  return { read: null, mend: own ? `${what} cannot be read in the core's own repository: the merge commit's first parent, its base, is not in the checkout. Mend: check out the merge commit with its base (fetch-depth: 2, as own-description.yml does), and run the check again` : null };
+  return { read: null, mend: own ? ownMend`${what} cannot be read in the core's own repository: the merge commit's first parent, its base, is not in the checkout. Mend: check out the merge commit with its base (fetch-depth: 2, as own-description.yml does), and run the check again` : null };
 }
 
 // The two lines of the core's own repository, for the description `body` in the checkout at `dir`, each where `asked`

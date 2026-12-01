@@ -96,6 +96,7 @@ import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.m
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // What the look is made of stands in the files beside this one, each read for one thing: look-kinds.mjs (the title of
@@ -153,7 +154,7 @@ export function manifestHere(root = ".") {
   if (coreItself(root)) return { manifest: null };
   const manifest = ownFiles(root).read("core-manifest.md", true);
   if (manifest !== null || !fs.lstatSync(path.join(root, "core-manifest.md"), { throwIfNoEntry: false })) return { manifest };
-  return { refused: `FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it` };
+  return { refused: own`FAIL: core-manifest.md is no regular file of the project's own of at most ${READ_MOST} bytes (a link that leads out of the project, a device, a folder, or a file too large), so nothing was looked at. Mend: make it the project's own manifest, a file tracked in git, as the starter kit writes it` };
 }
 
 // Where the look runs, with its options: GitHub's job or a session's run, the time, the manifest (null in the core),

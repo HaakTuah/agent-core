@@ -45,6 +45,7 @@ import { shapeFaults } from "./schemas.mjs";
 import { CASES } from "./staged.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // (what a project's own list reads, and the shared pieces, stay importable from here, as they were before the split)
 export { FILE, HOOKS, OWN, counts, entryFile, ownHolders, ownReport, writeOwn };
@@ -55,7 +56,7 @@ const ENTRY_FIELDS = ["rule", "holder", "behind", "number"];
 export function named(root) {
   const json = { holders: {}, behind: {}, numbers: {} };
   const { entries, faults, error } = readEntries(root, FILE, ENTRY_FIELDS, `{"rule": "<the rule's file and lead>", "holder": ..., "behind": [...], "number": "..."}, each but "rule" only where the rule has one`);
-  if (error) return { named: {}, behind: {}, numbers: {}, faults, wrong: `${FILE}/ cannot be read (${error.message}). Mend: write one file for each rule in it, as the ones that stand there are written` };
+  if (error) return { named: {}, behind: {}, numbers: {}, faults, wrong: ownMend`${FILE}/ cannot be read (${error.message}). Mend: write one file for each rule in it, as the ones that stand there are written` };
   for (const entry of entries) for (const [from, to] of [["holder", "holders"], ["behind", "behind"], ["number", "numbers"]]) if (from in entry) json[to][entry.rule] = entry[from];
   return { json, named: json.holders, behind: json.behind, numbers: json.numbers, faults };
 }
@@ -82,15 +83,15 @@ function behindWrong(root, behind) {
   const wrong = [], files = ruleFilesOf(root), keys = new Set([...rules(root, { agents: true }).map(r => r.key), ...files]);
   const { reasons } = items(root);
   for (const [key, list] of Object.entries(behind)) {
-    if (!keys.has(key)) { wrong.push(`${FILE}/${entryFile(key)} ("behind") names "${key}", which is no rule, nor rule file, as they stand. Mend: write the key as the rule's file and bold lead now read, or the file alone for its text outside any rule, or take it out where the rule has gone`); continue; }
+    if (!keys.has(key)) { wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind") names "${key}", which is no rule, nor rule file, as they stand. Mend: write the key as the rule's file and bold lead now read, or the file alone for its text outside any rule, or take it out where the rule has gone`); continue; }
     if (!Array.isArray(list)) continue; // (the schema says it is no list, and a key in no form)
-    for (const n of list.filter(n => inForm(n) && !reasons.has(n))) wrong.push(`${FILE}/${entryFile(key)} ("behind"): core archive ${n} is no item of the archive. Mend: name an item that stands in archive/instructions/, or add the item first, keyed by its issue (archive/instructions.md)`);
+    for (const n of list.filter(n => inForm(n) && !reasons.has(n))) wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind"): core archive ${n} is no item of the archive. Mend: name an item that stands in archive/instructions/, or add the item first, keyed by its issue (archive/instructions.md)`);
   }
   for (const f of files) {
     const text = own(root, f);
-    if (text === null) { wrong.push(`${f} is no regular file of the checkout's own within a mebibyte, so it is not read for a pointer to the archive. Mend: make it a plain file there, in place of anything else, within a mebibyte`); continue; }
+    if (text === null) { wrong.push(ownMend`${f} is no regular file of the checkout's own within a mebibyte, so it is not read for a pointer to the archive. Mend: make it a plain file there, in place of anything else, within a mebibyte`); continue; }
     text.split(/\r?\n/u).forEach((line, i) => {
-      if (/\bcore\s+archive\s+#?\d/iu.test(line) || /\bcore\s+archive\s*$/iu.test(line)) wrong.push(`${f}:${i + 1} points to the archive in the rule's own text ("core archive"). Mend: take the pointer out and add its items to the rule's list under "behind" in ${FILE}`);
+      if (/\bcore\s+archive\s+#?\d/iu.test(line) || /\bcore\s+archive\s*$/iu.test(line)) wrong.push(ownMend`${f}:${i + 1} points to the archive in the rule's own text ("core archive"). Mend: take the pointer out and add its items to the rule's list under "behind" in ${FILE}`);
     });
   }
   return [...wrong, ...inStep(root)];
@@ -101,8 +102,8 @@ function behindWrong(root, behind) {
 function numbersWrong(root, numbers) {
   const keys = new Set(rules(root, { agents: true }).map(r => r.key)), wrong = [];
   for (const [key, n] of Object.entries(numbers)) {
-    if (!keys.has(key)) wrong.push(`${FILE}/${entryFile(key)} ("number") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
-    else if (typeof n === "string" && n && !NUMBER.test(n)) wrong.push(`${FILE}/${entryFile(key)} ("number"): "${n}" is in no form it reads. Mend: write "<findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm`);
+    if (!keys.has(key)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("number") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
+    else if (typeof n === "string" && n && !NUMBER.test(n)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("number"): "${n}" is in no form it reads. Mend: write "<findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable | robust>", the count the rule is meant to lower and the outcome it stands for, with "; rare harm" at its end where the rule guards against rare and severe harm`);
   }
   return wrong;
 }
@@ -112,14 +113,14 @@ function numbersWrong(root, numbers) {
 // own checks, counts none, whatever happens. `of`: a rule's holders as holders() reads them, a staged case's among them.
 function stillNumbers(numbers, of) {
   return Object.entries(numbers).filter(([key, n]) => typeof n === "string" && NUMBER.exec(n)?.[1] === "check fires" && of(key) && !of(key).some(x => x.kind === "check"))
-    .map(([key]) => `${FILE}/${entryFile(key)} gives "${key}" the number "check fires", but none of its holders is a check, so the pruning counts no fire of it and the number never moves. Mend: give the rule a number a holder of its own can move ("findings", or "correction: <kind>") in its entry's "number", or name under "holder" the check that fails where it is broken`);
+    .map(([key]) => ownMend`${FILE}/${entryFile(key)} gives "${key}" the number "check fires", but none of its holders is a check, so the pruning counts no fire of it and the number never moves. Mend: give the rule a number a holder of its own can move ("findings", or "correction: <kind>") in its entry's "number", or name under "holder" the check that fails where it is broken`);
 }
 
 // The rules whose entries would stand in one file, each set a line with its mend.
 function sharedFiles(all) {
   const files = new Map();
   for (const r of all) files.set(entryFile(r.key), [...(files.get(entryFile(r.key)) ?? []), r.key]);
-  return [...files].filter(([, ks]) => ks.length > 1).map(([f, ks]) => `${FILE}/${f} would be the entry of ${ks.map(k => `"${k}"`).join(" and ")}. Mend: reword the lead of one of them so that their file names differ`);
+  return [...files].filter(([, ks]) => ks.length > 1).map(([f, ks]) => ownMend`${FILE}/${f} would be the entry of ${ks.map(k => `"${k}"`).join(" and ")}. Mend: reword the lead of one of them so that their file names differ`);
 }
 
 // Each rule of the floor and the modules with its holders ([{ kind, by, part }]), and what is wrong with the entries,
@@ -131,7 +132,7 @@ export function holders(root = ROOT, cases = CASES) {
   if (!read.wrong) wrong.push(...(shapeFaults("holders", read.json, "", FILE) ?? []));
   const by = new Map(all.map(r => [r.key, []])), ownBy = new Map(mine.map(r => [r.key, []])), mapOf = key => by.get(key) ?? ownBy.get(key);
   for (const [key, value] of Object.entries(read.named)) {
-    if (!mapOf(key)) { wrong.push(`${FILE}/${entryFile(key)} names "${key}", which is no rule of the floor, the modules, AGENTS.md or ${HERE}/ as they stand. Mend: write the key as the rule's file and bold lead now read ("floor/security.md: 1. Nothing secret in the repository"), or take it out where the rule has gone`); continue; }
+    if (!mapOf(key)) { wrong.push(ownMend`${FILE}/${entryFile(key)} names "${key}", which is no rule of the floor, the modules, AGENTS.md or ${HERE}/ as they stand. Mend: write the key as the rule's file and bold lead now read ("floor/security.md: 1. Nothing secret in the repository"), or take it out where the rule has gone`); continue; }
     for (const h of (Array.isArray(value) ? value : [value]).map(v => holderOf(key, v, root))) {
       if (typeof h === "string") wrong.push(h); else if (h) mapOf(key).push(h);
     }

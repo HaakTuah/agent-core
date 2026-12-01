@@ -222,7 +222,7 @@ ok(noYaml.fails.length === 4 && /^FAIL a\.yml:4:\d+: the core's reader cannot re
 ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: fs.readFileSync(`${core}.github/workflows/${f}`, "utf8") }]).fails.length === 0), "the core's own workflows each parse");
 
 // the workflow check's own files, which a scratch project's copy of the core holds
-const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
+const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs"];
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -370,7 +370,6 @@ const groups = Object.fromEntries(["codeql.yml", "signatures.yml", "nuget.yml", 
 ok(Object.values(groups["codeql.yml"].jobs)[0].concurrency.group.includes("${{ matrix.language }}") && groups["signatures.yml"].jobs.signatures.concurrency.group.includes("${{ inputs.directory }}") && groups["nuget.yml"].jobs.nuget.concurrency.group.includes("${{ inputs.config }}"),
   "and jobs of one run that differ (a matrix, a call for each lock folder or config) are groups of their own, so none cancels another");
 ok(groups["security-review.yml"].jobs.report.concurrency["cancel-in-progress"] === false, "while the security-review check's runs go one at a time, never cancelled");
-
 // ---- the security-review job's condition, for each kind of event it is started by (#593, point 8) ----
 const REPO = "someone/project";
 const runs = ({ event = "pull_request", pr = {}, comment = {}, issue = {}, actor = "someone", priv = false, inputs = {} } = {}) => holds(groups["security-review.yml"].jobs.report.if, {
@@ -387,11 +386,63 @@ ok(!as("Code review: done", "OWNER") && as("Code review: done", "OWNER", { advis
 ok(!runs({ event: "issue_comment", issue: { pull_request: null } }) && !runs({ event: "issue_comment", issue: { state: "closed" } }), "it runs for no comment on an issue, nor on a closed pull request (E8)");
 ok(!runs({ priv: true }) && runs({ priv: true, inputs: { private: true } }) && runs({ priv: true, inputs: { advisory: false } }) && !runs({ event: "issue_comment", priv: true }) && runs({ event: "issue_comment", priv: true, inputs: { advisory: false } }), "in a private repository it runs only where the caller passes private or turns advisory off (E11, R3)");
 
+// ---- on workflow_run, as the core's own caller is started (#1858, point 2), the review's job and the queue proof's ----
+// it runs only for a run that a push to a pull request of the repository's own branch started, checking the run's head
+// repository (floor rule 2), and never for Dependabot's; and only where the first pull request the run names, which its
+// step reads and its group is keyed on, is into the default branch
+for (const [name, condition] of [["security-review.yml", groups["security-review.yml"].jobs.report.if], ["queue-only.yml", parseYaml(fs.readFileSync(path.join(wfDir, "queue-only.yml"), "utf8")).jobs.prove.if]]) {
+  const byRun = ({ run = {}, actor = "someone" } = {}) => holds(condition, {
+    github: { event_name: "workflow_run", repository: REPO, actor, event: { repository: { private: false, default_branch: "main" },
+      workflow_run: { event: "pull_request", head_repository: { full_name: REPO }, pull_requests: [{ number: 7, base: { ref: "main" } }], actor: { login: actor }, ...run } } },
+    inputs: { advisory: false, private: false, reviewers: "", root: "." } }, { failed: false });
+  ok(byRun() && !byRun({ run: { head_repository: { full_name: "outsider/project" } } }) && !byRun({ run: { event: "push" } }) && !byRun({ run: { pull_requests: [] } })
+    && !byRun({ actor: "dependabot[bot]" }) && !byRun({ run: { actor: { login: "dependabot[bot]" } } })
+    && !byRun({ run: { pull_requests: [{ number: 8, base: { ref: "other" } }, { number: 7, base: { ref: "main" } }] } }),
+    `${name}: on workflow_run it runs for a pull request's push from the repository's own branch, and not for a fork's run, another event's, one that names no pull request, Dependabot's, or one whose first pull request is into another branch`);
+}
+
+// ---- no workflow of the core's own that a pull request's push runs from the pull request's own copy can write (#1858, point 2) ----
+// A workflow on pull_request runs as the pull request holds it, so one whose token could write a status, a check or
+// anything else would let a pull request write its own gate: each such workflow, and each of its jobs, asks for no
+// right but to read (a job that grants none inherits the workflow's; a workflow that grants none, the repository's
+// default, read as able to write)
+const writes = (permissions) => permissions === undefined || permissions === "write-all" || (typeof permissions === "object" && permissions !== null && Object.values(permissions).some((v) => v === "write"));
+// (as is each other event but those named to run the default branch's copy: a run's end, a comment on an issue or a
+// pull request, a schedule, a call, whose rights its caller's cap, and a push held to the default branch alone; an
+// event not named, a review, a merge queue's or a start by hand, which runs the copy of whatever branch it names, is
+// read as running a branch's own)
+const defaultCopy = ["workflow_run", "issue_comment", "schedule", "workflow_call"];
+// (save the known three that write and may be started by hand, which only one who can write may do, for that event
+// alone: they stand inside what this check leaves to the owner's setting, and are named so that a fourth fails)
+const byHand = new Set(["own-look.yml", "release.yml", "versions.yml"]);
+const onPull = (on, startedByHand = false) => {
+  const events = typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [e, null])) : on ?? {};
+  return Object.entries(events).some(([e, v]) => !defaultCopy.includes(e) && !(startedByHand && e === "workflow_dispatch")
+    && !(e === "push" && Array.isArray(v?.branches) && v.branches.length && v.branches.every((b) => b === "main") && !v.tags && !v["branches-ignore"]));
+};
+const writers = [];
+for (const file of fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/u.test(f))) {
+  const wf = parseYaml(fs.readFileSync(path.join(wfDir, file), "utf8"));
+  if (!onPull(wf.on, byHand.has(file))) continue;
+  for (const [id, job] of Object.entries(wf.jobs ?? {})) if (writes(job.permissions ?? wf.permissions)) writers.push(`${file}/${id}`);
+}
+ok(!writers.length, `no workflow of the core's own that runs a branch's own copy (on any event but those named to run the default branch's, a push beyond main and a start by hand among them, save the three named) can write, so none a pull request changes writes its own gate${writers.length ? `: ${writers.join(", ")}` : ""}`);
+
 // ---- the core's own caller: the template's triggers, its scripts at the root, not advisory (E9, E12, R4) ----
 const ownReview = parseYaml(fs.readFileSync(path.join(wfDir, "own-security-review.yml"), "utf8"));
 // (the template's own {{core}} and {{pin}} filled in, which init.mjs writes when it makes the project)
 const kitReview = parseYaml(fs.readFileSync(path.join(core, TEMPLATES, "workflows/security-review.yml.tmpl"), "utf8").replace(/\{\{\w+\}\}/g, "x"));
-ok(JSON.stringify(ownReview.on) === JSON.stringify(kitReview.on), `the core's own security-review check is started by what the template's is, and nothing more${JSON.stringify(ownReview.on) === JSON.stringify(kitReview.on) ? "" : `: ${JSON.stringify(ownReview.on)}`}`);
+// (save that a pull request's push starts it on workflow_run of own-security-review-start.yml, which runs on what the
+// template's pull_request lists, so that every run of the core's is the default branch's workflow: #1858, point 2)
+const ownStart = parseYaml(fs.readFileSync(path.join(wfDir, "own-security-review-start.yml"), "utf8"));
+const { pull_request: kitPush, ...kitRest } = kitReview.on, { workflow_run: ownRun, ...ownRest } = ownReview.on;
+const sameStart = JSON.stringify(ownRest) === JSON.stringify(kitRest) && !("pull_request" in ownReview.on) && JSON.stringify(ownRun) === JSON.stringify({ workflows: [ownStart.name], types: ["completed"] })
+  && JSON.stringify(ownStart.on) === JSON.stringify({ pull_request: kitPush });
+ok(sameStart, `the core's own security-review check is started by what the template's is, and nothing more, a pull request's push through the start workflow alone${sameStart ? "" : `: ${JSON.stringify([ownReview.on, ownStart.on])}`}`);
+// (and the start workflow holds no right and does nothing but finish: what a pull request changes in it changes only
+// whether the check starts)
+ok(JSON.stringify(ownStart.permissions) === "{}" && Object.values(ownStart.jobs).every((job) => job.permissions === undefined && job.uses === undefined && (job.steps ?? []).every((step) => step.uses === undefined && /^echo "[^"$`\\]*"$/u.test(String(step.run)))),
+  "and the start workflow holds no token right and runs nothing but an echo of fixed words");
 // (its two calls: the review's, and the queue-only proof's that feeds it, #750)
 const ownCall = Object.values(ownReview.jobs ?? {});
 const callOf = (name) => ownCall.filter((job) => job.uses === `./.github/workflows/${name}`);

@@ -34,9 +34,10 @@ import { copyFolder, pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
 
 class Refused extends Error {}
-const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 const PLAIN = /^[\w@+.,=-][\w@+./,=-]*$/u;
 
 const pick = ({ reach, scripts, unsure }) => ({ reach, scripts, unsure });

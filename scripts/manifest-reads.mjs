@@ -27,6 +27,7 @@ import { movedModules } from "./step-checks-moved.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const plain = s => s.toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, " ").trim();
@@ -71,11 +72,11 @@ export function markGap(mark, stands) {
 // The core's own: each slot of its README's table whose mark lacks a part, with the mend.
 export function markGaps(readme, stands) {
   const slots = slotTable(readme);
-  if (!slots.size) return [`README.md has no "## Slots" table, which names each slot and its mark. Mend: write it back, a row a slot: its name in italics, what a project fills in, and its mark`];
+  if (!slots.size) return [own`README.md has no "## Slots" table, which names each slot and its mark. Mend: write it back, a row a slot: its name in italics, what a project fills in, and its mark`];
   const out = [];
   for (const [name, { mark }] of slots) {
     const gap = markGap(mark, stands);
-    if (gap) out.push(`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as core-changes/rules.md, "What can be read is never asked or declared", says`);
+    if (gap) out.push(own`README.md, "Slots": *${name}* ${gap}. Mend: give its row's third column "read:" and its reader where a script reads it, else "choice:" or "cannot be read:" with the reason, each with its default ("left out, ..."), as core-changes/rules.md, "What can be read is never asked or declared", says`);
   }
   return out;
 }
@@ -254,7 +255,7 @@ function main() {
     if (core) {
       // (a regular file of the core's own within a bound, as the core's other readers read one: anything else fails)
       const readme = ownText(path.join(home, "README.md"), { root: home, linked: false, bound: README_MOST });
-      if (readme === null) { console.error(`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
+      if (readme === null) { console.error(own`FAIL: the core's README.md is no regular file of at most ${README_MOST} bytes, or could not be read. Mend: run it from a clone of the core, where README.md stands as a file of its own`); return 1; }
       const found = markGaps(readme, f => !path.isAbsolute(f) && !f.split("/").includes("..") && fs.existsSync(path.join(home, f)));
       for (const f of found) console.error(`FAIL: ${logged(f)}`);
       if (found.length) return 1;
@@ -270,7 +271,7 @@ function main() {
     // (a project that cannot be read this way is told so, never failed over it)
     // (the error is Node's, which names the file by its place on this machine: it is named from the project's root)
     const said = logged(unrooted(e.message, root));
-    if (core) { console.error(`FAIL: the core's README.md could not be read (${said}). Mend: run it from a clone of the core, where it stands`); return 1; }
+    if (core) { console.error(own`FAIL: the core's README.md could not be read (${said}). Mend: run it from a clone of the core, where it stands`); return 1; }
     console.log(`note the manifest could not be read against the modules (${said})`);
   }
   return 0;

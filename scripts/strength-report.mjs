@@ -4,12 +4,13 @@
 // strength.mjs. Node's own modules and the core's.
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 
 const CAUGHT = ["Killed", "Timeout"];
 export const SURVIVED = ["Survived", "NoCoverage"];
 
 export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 
 export const collapse = (s, most) => { const t = String(s).replace(/\s+/gu, " ").trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
 

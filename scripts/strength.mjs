@@ -36,7 +36,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CODE, OTHER } from "./code-shape.mjs";
-import { asText, logged, loggedAlone, parseBounded } from "./guards.mjs";
+import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards.mjs";
+import { ownParts } from "./own-mend.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, parseBaseline, parseConfig, rowToken, where } from "./shape.mjs";
@@ -55,7 +56,7 @@ const tolerant = read => { try { return read(); } catch { return null; } };
 const ROW = "*mutation tool*";
 
 // A file of the project's, read and written through no link (shape.mjs, notLinked): its path, or a refusal.
-export const unlinked = file => { try { return notLinked(file); } catch (e) { const [what, mend] = String(e.message).split(". Mend: "); return refuse(what, mend ?? "make it a plain file of the project's own"); } };
+export const unlinked = file => { try { return notLinked(file); } catch (e) { const { what, mend } = ownParts(e.message); return refuse(what, mend ?? "make it a plain file of the project's own"); } };
 
 // The project's rules: its manifest, else (the core) its AGENTS.md; and where the core's scripts lie from its root.
 export function rulesHere(root = ".") {
@@ -124,7 +125,8 @@ export function runTool(command, lines, cwd = ".") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "strength-")), report = path.join(dir, "report.json");
   try {
     const args = command.map(w => w.replaceAll("{lines}", lines).replaceAll("{report}", report));
-    const r = spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", stdio: ["ignore", "inherit", "inherit"], shell: false });
+    // (the tool runs the project's tests, code the core did not write, so it is given no mark: own-mend.mjs)
+    const r = spawnSync(args[0], args.slice(1), { cwd, encoding: "utf8", env: withoutMark(), stdio: ["ignore", "inherit", "inherit"], shell: false });
     if (r.error || r.status !== 0) refuse(`the mutation tool (${command.join(" ")}) ${r.error ? `could not start (${r.error.code ?? "no code given"})` : `ended with ${r.status ?? r.signal}`}`, `run the row's command by hand, mend what it says, and see that it writes its report to {report}`);
     if (!fs.existsSync(report)) refuse(`the mutation tool (${command.join(" ")}) wrote no report`, "put {report} in the row's command where the tool takes the path of its report in the mutation-testing-elements schema");
     return readOwn(report, { root: dir, bound: 64 * MIB }); // (a whole run's report of every fault can pass a mebibyte)
