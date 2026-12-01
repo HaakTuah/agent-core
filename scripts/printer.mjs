@@ -29,7 +29,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, logged, markOf, unmarked, withoutMark } from "./guards.mjs";
+import { MARK, asText, logged, markOf, unmarked, withMark, withoutMark } from "./guards.mjs";
 import { asField, defused, holdsMarkers } from "./mend.mjs";
 import { fields, isFile, own as ownMend, WORD } from "./own-mend.mjs";
 import { started } from "./started.mjs";
@@ -83,7 +83,8 @@ const PRINTER = fileURLToPath(import.meta.url);
  *  error as spawnSync gives it, read from the printer's report on a stream of its own that the program never holds.
  *  `outside`: the program runs code the core did not write (a restore, an install), so it is given no mark (--outside). */
 export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = false } = {}) {
-  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env, stdio: [input, "inherit", "inherit", "pipe"], shell: false });
+  // (the printer below handed this process's mark, which it passes the program's own openers and mends on behind)
+  const r = spawnSync(process.execPath, [PRINTER, "--report", ...(outside ? ["--outside"] : []), cmd, ...args], { cwd, env: withMark(env), stdio: [input, "inherit", "inherit", "pipe"], shell: false });
   const report = r.output?.[3]?.toString() ?? "";
   if (r.error || !report) return r;
   let said;

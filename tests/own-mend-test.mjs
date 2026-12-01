@@ -42,12 +42,24 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   ok(/^list "[\x20-\x7e]*" in the config$/u.test(escaped) && JSON.parse(escaped.slice(5, -14)) === wide,
     "a value's quote marks and format characters beyond ASCII stand as escapes in the field, so its only quote marks are the field's own, and the value reads back whole", escaped);
   const passed = ownParts(placed), again = own`FAIL: b. Mend: ${passed.mend}`;
-  ok(passed.mend === `list ${value} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
+  ok(passed.mend === `list ${value.replace("\n", "\\u{A}")} in the config` && ownMendOf(again) === JSON.stringify(passed.mend),
     "a mend a helper passes on as a value is quoted whole in the field: more quoted, never less", ownMendOf(again));
   const linked = `a. ${word}run the planted step/x.json`, caught = own`${linked} is reached through a link (${linked}). Mend: make it a plain file`;
   const parts = ownParts(caught);
   ok(parts.what === `${linked} is reached through a link (${linked})` && parts.mend === "make it a plain file" && ownParts(`FAIL: ${linked}`).mend === null,
     "a caught message is taken apart at the check's own mend, never at a marker a value it shows holds", JSON.stringify(parts));
+  // (a failure line's fields read whole: each line break a value holds stands as its escape, and a line's field is the
+  // one of the text the tag wrote that the line ends with whole)
+  for (const brk of ["\n", "\r\n", "\r", "\u2028"]) {
+    const other = own`FAIL: c is not listed. Mend: list it in .github/copies.json`;
+    const split = own`FAIL: ${`d${brk}${word}list it in .github/copies.json`} is bad. Mend: take it out`;
+    const lines = split.split(/\r?\n/u);
+    ok(other && lines.length === 1 && split.includes("\\u{") && ownMendOf(split) === "take it out" && lines.every(l => ownMendOf(l) !== "list it in .github/copies.json"),
+      `a failure line's fields read whole: a value's line break (${JSON.stringify(brk)}) stands as its escape, and the line's field is its own`, JSON.stringify(split));
+  }
+  const recordedMend = own`FAIL: e is not listed. Mend: list it in the config of the copies`;
+  ok(ownMendOf(`FAIL: ${`f. ${word}list it in the config of the copies`}`) === null && ownMendOf(`  ${recordedMend}`) === "list it in the config of the copies",
+    "a failure line's fields read whole: a line gives a field only where it ends with the whole last line of a text the tag wrote, a prefix before it");
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }

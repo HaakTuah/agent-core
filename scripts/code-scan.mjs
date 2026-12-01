@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { copyAside, underCopy } from "./core-path.mjs";
-import { leadsOut, logged, opener } from "./guards.mjs";
+import { leadsOut, logged, opener, withMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { pypiFile, pypiNotInstalled, pypiUnreached } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -329,7 +329,7 @@ if (guard(import.meta.url)) {
   if (args.includes("--install")) {
     const why = installNot(process.cwd(), base);
     if (why) console.log(`semgrep ${VERSION}: not installed: ${why}`);
-    else process.exitCode = spawnSync(process.execPath, [fileURLToPath(new URL("install.mjs", import.meta.url)), "pypi"], { stdio: "inherit" }).status ?? 1;
+    else process.exitCode = spawnSync(process.execPath, [fileURLToPath(new URL("install.mjs", import.meta.url)), "pypi"], { env: withMark(), stdio: "inherit" }).status ?? 1;
   } else {
     const file = opt("--description");
     const description = file ? readOwn(file, { root: path.dirname(file) }) : process.env.PR_BODY ?? "";

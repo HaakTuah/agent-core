@@ -13,7 +13,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { MARK, opener } from "../scripts/guards.mjs";
+import { MARK, opener, withMark } from "../scripts/guards.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
 import { asLog, asLogLine, failedAbove, printedSync, ruleOf } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -40,13 +40,13 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
     "the core's own opener behind the run's mark stands at a line's start, the mark taken off and the rest of its line as text; one with parameters, or behind spaces, is broken, the mark taken off a line it opens", asLogLine(`${M}::error file=a::x`, M, ""));
   ok(asLogLine("::warning::x", M, "") === ": :warning: :x" && asLogLine(`${ABOVE}::add-mask::x`, M, "") === `${ABOVE}: :add-mask: :x` && asLogLine("::notice::x", "") === ": :notice: :x" && asLogLine("::error::x") === ": :error: :x",
     "an opener with no mark, or another, is broken, and with no mark given every opener is", asLogLine("::warning::x", M, ""));
-  const alike = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].every(v => {
-    if (v === undefined) delete process.env[MARK]; else process.env[MARK] = v;
-    return opener("warning") === packagesOpener("warning");
-  });
-  delete process.env[MARK];
-  ok(alike && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
-    "packages.mjs, which runs alone, writes an opener behind the mark as guards.mjs does, and takes the mark off a line's opener alone");
+  // (the mark as the process was given it when it started, of the printer's form alone)
+  const GUARDS = JSON.stringify(pathToFileURL(path.join(root, "scripts/guards.mjs")).href);
+  const openers = [undefined, M, "xyz", M.toUpperCase(), `${M}0`].map(v => spawnSync(process.execPath, ["--input-type=module", "-e", `import { opener } from ${GUARDS}; process.stdout.write(opener("warning"));`],
+    { encoding: "utf8", env: v === undefined ? { ...process.env } : { ...process.env, [MARK]: v } }).stdout);
+  ok(openers.join("|") === `::warning::|${M}::warning::|::warning::|::warning::|::warning::`, "an opener stands behind the mark the process was given as it started, where it is of the printer's form", openers.join("|"));
+  ok(packagesOpener === opener && unmarked(`${M}::warning::x`) === "::warning::x" && unmarked(`${M}x`) === `${M}x` && unmarked("::error::y") === "::error::y",
+    "packages.mjs writes an opener as guards.mjs does, and takes the mark off a line's opener alone");
   const once = asLog(`a\tb::c\r\n${M}::notice::d\n`, M, ABOVE), twice = asLog(once, ABOVE, ABOVE);
   ok(once === `a\tb: :c\n${ABOVE}::notice::d\n` && twice === once, "a tab is kept, a line's carriage return dropped, a kept opener passed on behind the mark above, and a script that prints it again changes nothing", JSON.stringify(once));
 }
@@ -98,6 +98,16 @@ const M = "ab".repeat(16), ABOVE = "cd".repeat(16);
   const outside = printed(["node", "--input-type=module", "-e", outer]);
   ok(outside.status === 0 && /^none$/mu.test(outside.stdout) && /^: :warning: :below$/mu.test(outside.stdout) && !/^::/mu.test(outside.stdout) && !/[0-9a-f]{32}/u.test(outside.stdout),
     "a program run as one that runs outside code is given no mark, nor is what it starts, and every opener below it is broken", `${outside.stdout}\n${outside.stderr}`);
+  // (the mark kept from project code: a script of the core run through the printer holds it out of its environment, so
+  // a program it starts is handed it only where the script hands it, as to a script of the core's own)
+  const given = `import { withMark } from ${JSON.stringify(pathToFileURL(path.join(root, "scripts/guards.mjs")).href)};
+import { spawnSync } from "node:child_process";
+const probe = ["-e", "process.stdout.write(String(/^[0-9a-f]{32}$/.test(process.env.CORE_PRINTER_MARK ?? '')))"];
+const seen = [spawnSync(process.execPath, probe, { encoding: "utf8" }).stdout, spawnSync(process.execPath, probe, { encoding: "utf8", env: process.env }).stdout, spawnSync(process.execPath, probe, { encoding: "utf8", env: withMark() }).stdout];
+console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.join(" "));`;
+  const starts = printed(["node", "--input-type=module", "-e", given]);
+  ok(starts.status === 0 && starts.stdout.trim() === "true false false true", "the mark kept from project code: a script under the printer holds it out of its environment, and hands it on only where it says so", `${starts.stdout}\n${starts.stderr}`);
+  ok(withMark({ a: "1", [MARK]: M }).a === "1" && !(MARK in withMark({ [MARK]: M })), "where this process was given no mark, withMark hands none on, nor one the environment it is given holds");
 }
 
 // checks.mjs passes each program's output through it; check.mjs each line it prints

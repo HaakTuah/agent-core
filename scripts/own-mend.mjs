@@ -20,16 +20,32 @@
 import fs from "node:fs";
 
 // The mark the printer (printer.mjs) gives the program it runs, new each run: in a step's log only a line that opens
-// with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own.
+// with it stands as one of the core's own workflow commands, and only a mend between two of it as a check's own. It is
+// read once, as this module loads, and taken out of the process's environment then, so no program the process starts
+// holds it unless handed it (withMark): only the printer and the scripts of the core it runs are, never a program that
+// runs code the core did not write. What it proves: that a line's opener or mend was not made by text, a value a
+// script shows or a program's output. What it does not: that code which runs in the job, a project's or a package's,
+// wrote no such line, since such code can reach the log by other ways too; so a marked line is trusted no further
+// than the code the job runs.
 export const MARK = "CORE_PRINTER_MARK";
-/** The mark this process was given, or "" where it was given none of the printer's form. */
-export const markOf = (env = process.env) => (/^[0-9a-f]{32}$/u.test(env[MARK] ?? "") ? env[MARK] : "");
+const formed = value => (/^[0-9a-f]{32}$/u.test(value ?? "") ? value : "");
+const GIVEN = formed(process.env[MARK]);
+delete process.env[MARK];
+/** The mark this process was given as it started, or the one `env` holds where given; "" where none of the printer's
+ *  form. */
+export const markOf = env => (env === undefined ? GIVEN : formed(env[MARK]));
+/** An environment for a program of the core's own that writes for this process's printer: `env` with this process's
+ *  mark, where it was given one; else without any. */
+export const withMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return GIVEN ? { ...rest, [MARK]: GIVEN } : rest; };
 
 /** The marker a mend's words follow, in a failure's line and between the marks alike. */
 export const WORD = "Mend: ";
-// (each mend the tag recorded, as the text it returned ends with it, and its field: the check's own words, each value
-// put in among them quoted)
+// (each mend the tag recorded, by its words, as the text it returned ends with them: the last line of that text, from
+// the check's own last line break, and the mend's field there, the check's own words with each value put in among
+// them quoted)
 const recorded = new Map();
+// (a line's breaks in a value put into the text, each written as its escape, so only the check's own words break it)
+const unbroken = value => value.replace(/[\n\r\u0085\u2028\u2029]/gu, c => `\\u{${c.codePointAt(0).toString(16).toUpperCase()}}`);
 /** A value put into a mend, as the mend's field holds it: quoted as JSON writes a text, every character but printable
  *  ASCII written as JSON's escape of each of its UTF-16 units, so its only quote marks are the field's own and it reads
  *  as data, never as the check's own words, whatever it holds (a quote, a line's end, a quote mark or format character
@@ -37,29 +53,38 @@ const recorded = new Map();
  *  check's words with it. */
 export const quotedValue = value => JSON.stringify(String(value)).replace(/[^\x20-\x7e]/gu, c => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
 
-/** The tag a check writes a failure's text with: the text, as the template without the tag gives it, its mend recorded
- *  where a literal part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each
- *  value put in after it quoted (quotedValue). */
+/** The tag a check writes a failure's text with: the text, as the template without the tag gives it but that each line
+ *  break a value holds is written as its escape ("\u{A}"), so no value starts a line; its mend recorded where a literal
+ *  part, the check's own words, holds "Mend: " (the last such, to the text's end), with its field, each value put in
+ *  after it quoted (quotedValue), and with the text's last line, which a line must end with whole for the field to be
+ *  its own. */
 export function own(strings, ...values) {
   let text = "", at = -1, field = "";
   strings.forEach((part, i) => {
     const word = part.lastIndexOf(WORD), value = i < values.length ? String(values[i]) : null;
     if (word >= 0) { at = text.length + word + WORD.length; field = part.slice(word + WORD.length); } else field += part;
-    text += part + (value ?? "");
+    text += part + (value === null ? "" : unbroken(value));
     if (value !== null) field += quotedValue(value);
   });
-  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend)
-  if (at >= 0 && at < text.length) recorded.set(text.slice(at), field);
+  // (a "Mend: " with nothing after it, as a separator a text is split by, records no mend; nor does one a line break of
+  // the check's own words follows, which no line ends with whole)
+  const line = text.lastIndexOf("\n") + 1;
+  if (at >= 0 && at < text.length && line <= at - WORD.length) {
+    const words = text.slice(at);
+    if (!recorded.has(words)) recorded.set(words, new Map());
+    recorded.get(words).set(text.slice(line), field);
+  }
   return text;
 }
 
-// (the words after a "Mend: " in a text, to its end, where the tag recorded them as a mend, read from the "Mend: "
-// nearest the text's start that leads to one; else null)
+// (the mend a text ends with, its words and its field, where the tag recorded its words after a "Mend: " and the text
+// ends with the whole last line of a text the tag wrote with them, read from the "Mend: " nearest the text's start that
+// leads to one; else null)
 function ownEnd(text) {
   const said = String(text ?? "");
   for (let p = said.indexOf(WORD); p >= 0; p = said.indexOf(WORD, p + 1)) {
-    const end = said.slice(p + WORD.length);
-    if (recorded.has(end)) return end;
+    const words = said.slice(p + WORD.length);
+    for (const [line, field] of recorded.get(words) ?? []) if (said.endsWith(line)) return { words, field };
   }
   return null;
 }
@@ -68,8 +93,7 @@ function ownEnd(text) {
  *  value shown, a prefix another script adds) is never read, so a project's text there changes nothing, and whatever
  *  words a text ends with, the field is one the check's own code wrote. */
 export function ownMendOf(text) {
-  const end = ownEnd(text);
-  return end === null ? null : recorded.get(end);
+  return ownEnd(text)?.field ?? null;
 }
 
 /** A caught message the tag wrote, taken apart where a caller passes its mend on as its own: `what`, its words before
@@ -77,7 +101,7 @@ export function ownMendOf(text) {
  *  shows them (passed on as a value, its field quotes them whole); where it ends with none, the whole text and null.
  *  Never a split of the words at a "Mend: ", which a value they show may hold. */
 export function ownParts(text) {
-  const said = String(text ?? ""), mend = ownEnd(said);
+  const said = String(text ?? ""), mend = ownEnd(said)?.words ?? null;
   return mend === null ? { what: said, mend } : { what: said.slice(0, said.length - mend.length - WORD.length).replace(/\.? ?$/u, ""), mend };
 }
 
@@ -90,7 +114,7 @@ export function marked(line, mark = markOf()) {
   const head = line.startsWith(mark) ? mark + (/^::[a-z-]+::/u.exec(line.slice(mark.length))?.[0] ?? "") : "";
   const end = line.endsWith("\r") ? "\r" : "", text = line.slice(head.length, line.length - end.length);
   const said = text.includes(mark) ? null : ownEnd(text);
-  return said === null ? line : `${head}${text.slice(0, text.length - said.length - WORD.length)}${mark}${WORD}${said}${mark}${recorded.get(said)}${mark}${end}`;
+  return said === null ? line : `${head}${text.slice(0, text.length - said.words.length - WORD.length)}${mark}${WORD}${said.words}${mark}${said.field}${mark}${end}`;
 }
 
 /** Each mend's field a line holds as marked() writes it, in order, and the line with the marks and fields taken off,

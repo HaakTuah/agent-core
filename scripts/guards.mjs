@@ -108,11 +108,12 @@ export const visible = text => String(text).replace(/(?![\t\u200c\u200d])[\p{Cc}
  *  with only characters beyond ASCII between their marks. */
 export const asText = text => visible(oneLine(text)).replace(/:(?=[^\u0000-\u007f]*:)/gu, ": ").replace(/#(?=[^\u0000-\u007f]*#[^\u0000-\u007f]*\[)/gu, "# ");
 
-// The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks): a
-// script writes each of the core's own workflow commands behind it (opener); with no printer above it, there is none,
-// and the command is written bare.
-export { MARK, markOf } from "./own-mend.mjs";
-/** An environment without the mark, for a program that runs code the core did not write (a restore, an install). */
+// The mark the printer gives the program it runs (own-mend.mjs, where it stands with the check's own mend it marks, and
+// what it proves): a script writes each of the core's own workflow commands behind it (opener); with no printer above
+// it, there is none, and the command is written bare. No program a script starts holds it unless handed it (withMark).
+export { MARK, markOf, withMark } from "./own-mend.mjs";
+/** An environment without the mark, for a program that runs code the core did not write (a restore, an install), where
+ *  the environment given is not this process's own, which never holds it. */
 export const withoutMark = (env = process.env) => { const { [MARK]: _mark, ...rest } = env; return rest; };
 /** The opener of one of the core's own workflow commands ("::warning::" and its like), behind this process's mark. */
 export const opener = kind => `${markOf()}::${kind}::`;
