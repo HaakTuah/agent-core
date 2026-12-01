@@ -132,8 +132,9 @@ function wordsOf(part) {
 }
 // (what in a part's words moves the folder in a way the hook does not follow: a `popd`, a `cd` where the
 // environment or the command sets `CDPATH`, a `submodule foreach`, a `-execdir` or `-okdir`; an `env` or `sudo` given
-// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, or a shell given `-c`
-// among its leading options. Read in one pass, a word's options looked up once, so a long command reads as fast as a
+// `-C`, `-D` or `--chdir` before its git, an `eval`, a `source` or `.` where a command starts, a shell given `-c`
+// among its leading options, or one given arguments for a script it reads from its input or a file (givenAt). Read
+// in one pass, a word's options looked up once, so a long command reads as fast as a
 // short one.)
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]), SOURCES = new Set(["source", "."]);
 const STARTS = new Set(["{", "!", "if", "elif", "then", "while", "until", "do", "else", "time"]), CHDIR = /^(?:-[A-Za-z]*[CD]|--chdir)/u;
@@ -164,10 +165,32 @@ function execAt(words, i, name) {
 function runsAt(words, i, name, ahead) {
   if (name === "eval" || (SOURCES.has(name) && (i === 0 || STARTS.has(words[i - 1])))) return name;
   if ((name === "env" || name === "sudo") && ahead[i + 1]) return `${name} --chdir`;
-  for (let j = i + 1; SHELLS.has(name) && j < words.length && /^[-+]/u.test(words[j]); j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) {
+  return SHELLS.has(name) ? shellAt(words, i, name) : null;
+}
+// (a shell given `-c` among its leading options, `-o` and `+o` taking the next word, or one given arguments for a
+// script it reads from its input or a file, past a `--` that ends its options)
+function shellAt(words, i, name) {
+  let j = i + 1, input = false;
+  for (; j < words.length && /^[-+]/u.test(words[j]) && words[j] !== "--"; j += /^[-+][oO]$/u.test(words[j]) ? 2 : 1) {
     if (/^-[A-Zabd-z]*c[A-Za-z]*$/u.test(words[j])) return `${name} -c`;
+    input ||= /^-[A-Za-rt-z]*s[A-Za-z]*$/u.test(words[j]);
   }
-  return null;
+  return givenAt(words, j + (words[j] === "--" ? 1 : 0), input) ? `${name}'s script given arguments` : null;
+}
+// (whether a shell, its options read up to `k`, reads a script the hook does not see, from its input (`-s`) or from a
+// file operand, and is given words after it, which may fill git's command word in that script as a `-c` script's may;
+// or reads it from a process substitution (`<(…)`), a `<` that ends the part, whose words stand in a later part; a
+// redirection is no operand, and one standing alone takes the word after it; #1861)
+const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
+function givenAt(words, k, input) {
+  let operands = 0;
+  for (; k < words.length && !startsAt(words, k); k++) {
+    const r = REDIRECT.exec(words[k]);
+    if (r && r[0] === words[k] && k + 1 === words.length) return r[0] === "<";
+    if (r) k += r[0] === words[k] ? 1 : 0;
+    else operands++;
+  }
+  return operands >= (input ? 1 : 2);
 }
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)

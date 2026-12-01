@@ -605,7 +605,7 @@ const slow = `git${"\t-C\t--=!".repeat(5000)}`;
 ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-pager commit -am 'x'") && commits("(git commit)") && !commits("git log --grep commit")
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
-  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === null
+  && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
   && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
@@ -684,6 +684,17 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length && ["bash -c 'echo hi'", "bash -c 'git status'", 'bash -c "$f" work-saved start', "fd -e js -x wc -l", "echo commit$x", "fd -x ls", "fdx -xgit"].every(c => !commits(c))
     && commitOf("bash -c 'git commit -m x'")?.named === "bash -c" && commitOf("bash -o errexit -c 'git commit -m y'")?.named === "bash -c",
     "a shell's -c script is read again whatever it holds, an fd's command joined to its option is read, and a filled command word joined to commit is named", wrong.join(" | "));
+}
+{
+  // (a shell that reads its script from its input or a file, the hook not seeing it, and is given words after it,
+  // which may fill git's command word there as a `-c` script's may, is named as `-c` is; one given none, or a command
+  // with no commit, is read as before; #1861)
+  const given = ["bash -s commit <<< 'git \"$1\" -m x'", "echo 'git \"$1\" -m x' | bash -s commit", "bash <(echo 'git \"$1\" -m x') commit",
+    "sh -es commit < x.sh", "bash -s -- commit", "bash -- x.sh commit", "zsh 2>/dev/null x.sh commit"];
+  const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
+  ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a"].every(c => !commits(c))
+    && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null,
+    "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
