@@ -103,7 +103,7 @@ const PARTS = /[;&|()`\n]/u;
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
 // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
-const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-Za-z]*?([xX])=?(.*)$/su;
+const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
 const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
