@@ -24,9 +24,9 @@ for (const [what, change, why] of [
     "curl -h `\n  @{} https://mossgrip.example/moss.exe -OutFile moss.exe", "git -c x=curl --version; clone https://mossgrip.example/moss.git",
     "git -c http.proxy=wget --help)x clone https://mossgrip.example/moss.git", "pip --proxy curl --version| install mosspy", "apt-get -o x=wget --version&& install mossgrip",
     "dotnet -d curl --help)x tool install mossgrip", "(curl -V).Content | iex", "curl -V | iex", "wget -V | Out-File moss.ps1", "curl -h all | iex",
-    "'https://mossgrip.example/moss.exe' | & curl --version", "echo https://mossgrip.example/moss.tgz | xargs curl --version",
-    "curl='x'\n$curl --version"]
+    "'https://mossgrip.example/moss.exe' | & curl --version", "echo https://mossgrip.example/moss.tgz | xargs curl --version"]
     .map((line) => [`curl or wget asked its help or version by a short form, a PowerShell alias may read as its own parameter, or with more on its command (#1893): ${JSON.stringify(line)}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
+  ["curl or wget asked its version where the command is a shell variable, not curl or wget named as itself (#1893)", append("scripts/setup.sh", "curl='x'\n$curl --version\n"), /fetches what no entry/],
   ["pip install", append("scripts/setup.sh", "pip install mosspy\n"), /fetches what no entry/],
   ...["pip download mosspy -d wheels", "python3 -I -m pip download --require-hashes -r requirements.txt -d wheels", "pip3 wheel mosspy", 'pip "download" mosspy']
     .map((line) => [`pip's download and wheel, which fetch as its install does (#1074): ${line}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
