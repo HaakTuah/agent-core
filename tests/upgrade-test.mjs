@@ -10,7 +10,7 @@
 // core/scripts/sync.mjs`, the release's own copy, which takes the newest release), and then runs, as GitHub would for
 // it (scripts/workflow-run.mjs), every workflow of the core its own workflows call: the sync's pull request,
 // the push of its merge to main, a pull request of its own that touches only its docs, one that touches its package
-// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code runs them. Before the sync and
+// files, and the daily core-moved run; then its hooks, from main's copy as Claude Code, Codex and Kiro run them (#1792). Before the sync and
 // after it, the core's checks from plain git (scripts/check.mjs --own --own-repository, each project the owner's own)
 // run on a push to main and on a pull request of its own, its own workflows among them, one of which runs a check of
 // its copy with no install step (the case of
