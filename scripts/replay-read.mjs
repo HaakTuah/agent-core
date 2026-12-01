@@ -5,8 +5,9 @@
 //                    (base to `replay/<pr>`, in its copy), OWN_FILES left out; the overlap is the paths both changed
 //                    over those either changed;
 //   work done twice  the rebuild's commits after its base, as review-checks.mjs's checksOn reads the host's checks: its
-//                    replay.json's `checks` run in a detached worktree of each commit but the last (exit code 0 passes,
-//                    else, or where it cannot start, it fails), a head that failed and was then changed counted;
+//                    the command --check gives, else the base's quick check, never one of the replay's own, run on
+//                    each commit but the last as replay-run.mjs says (exit code 0 passes, else, or where it cannot
+//                    start, it fails), a head that failed and was then changed counted; none named, not read;
 //   reviews          of the rebuild, the files reviews/*.md in its folder, each in the posted form (review-lines.mjs);
 //                    of the pull request merged, its comments on the host (gh), through review-comments.mjs's perPull,
 //                    the owner's account the repository's; one not read is "not read", never none;
@@ -17,11 +18,9 @@
 // done twice, blocking findings and blind score. It writes nothing but the blind packets (writeBlind). Git, gh (for the
 // merged pull request's reviews alone) and Node's own modules.
 //
-//   node scripts/replay.mjs --read <folder> [--blind [--seed S]]
-import { spawnSync } from "node:child_process";
+//   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { grid } from "./core-cost.mjs";
 import { blockingOf as pullBlocking, findingsOf, verdict } from "./builder-trial.mjs";
@@ -29,6 +28,7 @@ import { checksOn } from "./review-checks.mjs";
 import { blockingOf, otherOf, perPull, postedKind, scoreOf } from "./review-comments.mjs";
 import { parseBounded } from "./guards.mjs";
 import { recordFrom } from "./replay-record.mjs";
+import { checkRun, commandFor } from "./replay-run.mjs";
 import { readOwn } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -40,7 +40,6 @@ export const OWN_FILES = ["brief.md", "replay.json", "reviews"];
 const EXCLUDED = OWN_FILES.map(f => `:(exclude,top)${f}`);
 /** The letters a blind packet's diffs take: none of the setups' names, A to D, so no letter reads as a setup. */
 export const LETTERS = ["V", "W", "X", "Y", "Z"];
-const RUN_LIMIT = 30 * 60 * 1000; // (one run of a replay's checks, at most: a check that hangs fails)
 const MEASURES = [["overlap", "overlap"], ["added", "lines added"], ["removed", "lines removed"], ["twice", "work done twice"],
   ["blocking", "blocking findings"], ["other", "other findings"], ["score", "review score"], ["blind", "blind score"]];
 // (the measures the pairs are judged on, each with whether more of it is better)
@@ -167,23 +166,6 @@ export function print(rows, unread) {
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const tipOf = (dir, pr) => { try { return git(dir, ["rev-parse", "--verify", "--quiet", `refs/heads/replay/${pr}`]).trim(); } catch { return null; } };
 
-/** One run of `command` on commit `sha` of the clone at `dir`, in a detached worktree of its own that is removed after:
- *  [{ conclusion }], "success" where it ended with 0, else "failure", as checksOn reads a commit's check runs. */
-export function checkRun(dir, sha, command) {
-  const at = fs.mkdtempSync(path.join(os.tmpdir(), "replay-run-"));
-  try {
-    git(dir, ["worktree", "add", "--detach", "--quiet", at, sha]);
-    // (the rebuild's own code runs here, so no token or secret of this environment is handed to it)
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/TOKEN|SECRET/iu.test(name)));
-    const r = spawnSync(command, { cwd: at, shell: true, stdio: "ignore", timeout: RUN_LIMIT, env });
-    return [{ conclusion: !r.error && r.status === 0 ? "success" : "failure" }];
-  } catch { return [{ conclusion: "failure" }]; } finally {
-    try { git(dir, ["worktree", "remove", "--force", at]); } catch { /* (removed below, and pruned) */ }
-    fs.rmSync(at, { recursive: true, force: true });
-    try { git(dir, ["worktree", "prune"]); } catch { /* (nothing to prune) */ }
-  }
-}
-
 /** The rebuild's commits after `base`, oldest first, as checksOn takes them: { sha, parents: [{ sha }] }. */
 export const commitsOf = (dir, base, tip) => git(dir, ["rev-list", "--reverse", "--parents", `${base}..${tip}`]).split("\n").filter(Boolean)
   .map(l => { const [sha, ...parents] = l.split(" "); return { sha, parents: parents.map(p => ({ sha: p })) }; });
@@ -193,12 +175,14 @@ const reviewFiles = dir => { const at = path.join(dir, "reviews");
 
 /** One replay as its row: what it changed against what was merged (and the merged change's lines, `mergedLines`), the
  *  work it did twice and its reviews. The merged change is read in `source`, the core's clone, since the replay's copy
- *  holds nothing after its base. `runsOf(dir, sha, command)` runs its checks on one commit (checkRun). */
-export function readReplay(dir, record, source, runsOf = checkRun) {
+ *  holds nothing after its base. `runsOf(dir, sha, command)` runs its checks on one commit (replay-run.mjs's checkRun), the command `check`, else the
+ *  base's quick check, never the record's. */
+export function readReplay(dir, record, source, runsOf = checkRun, check = null) {
   const tip = tipOf(dir, record.pr);
   const merged = numstatOf(git(source, ["diff", "--numstat", "--no-renames", record.base, record.merged]));
   const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.base, tip, "--", ".", ...EXCLUDED])) : null;
-  const checks = tip ? checksOn(commitsOf(dir, record.base, tip), sha => runsOf(dir, sha, record.checks)) : null;
+  const command = tip ? commandFor(source, record.base, check) : null;
+  const checks = command ? checksOn(commitsOf(dir, record.base, tip), sha => runsOf(dir, sha, command)) : null;
   return { pr: record.pr, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
     overlap: rebuilt ? overlapOf(merged.paths, rebuilt.paths) : null, added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
     twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)) };
@@ -238,12 +222,12 @@ export function mergedRow(pr, lines, host) {
 
 /** Every replay in `folder` read, the merged changes in `source`, with a row for each pull request merged: { rows,
  *  unread }. */
-export function readFolder(folder, source, host, runsOf = checkRun) {
+export function readFolder(folder, source, host, runsOf = checkRun, check = null) {
   const rows = [], unread = [], mergedOf = new Map();
   for (const { dir, name, record } of replaysIn(folder)) {
     if (!record) { unread.push(`${name} (its replay.json does not read)`); continue; }
     try {
-      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf);
+      const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check);
       rows.push(row);
       if (!mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
     } catch (e) { unread.push(`${name} (${String(e.message).split("\n")[0]})`); }
@@ -285,7 +269,7 @@ export const hostReader = (repo, pages, runsOf) => ({
 
 /** The --read mode: `folder` as given, `blind` whether to write the packets, `seed` theirs, `source` the core's clone,
  *  `host` the reader of the host (or null). `fail` is called with what is wrong. */
-export function readMode(folder, { blind, seed, source, host }, fail) {
+export function readMode(folder, { blind, seed, source, host, check }, fail) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) fail(own`--read needs the folder the replays stand in. Mend: give the --dir the setups were made in, after --read`);
   if (!replaysIn(folder).length) fail(own`no replay found in the folder given (a folder in it holding a replay.json). Mend: make one with --setup and this --dir, or give the folder they stand in`);
   if (blind) {
@@ -296,6 +280,6 @@ export function readMode(folder, { blind, seed, source, host }, fail) {
       `Keep from the judge: ${path.join(folder, "blind-key")}. The judge writes its scores in verdict.md beside the diffs, a line "Score <letter>: S of 10." each.`].join("\n"));
     return;
   }
-  const { rows, unread } = readFolder(folder, source, host);
+  const { rows, unread } = readFolder(folder, source, host, checkRun, check);
   console.log(print(rows, unread));
 }

@@ -17,8 +17,8 @@
 // A rebuild is never merged or pushed anywhere but its scratch copy. Git, gh and Node's own modules.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--seed S]
-//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] [--check <command>] --dir <folder>
-//   node scripts/replay.mjs --read <folder> [--blind [--seed S]]
+//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder>
+//   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, classify, defaultRef, repoOf } from "./core-cost.mjs";
@@ -32,7 +32,8 @@ import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
-import { COMMAND, SETUPS, WORD, recordOf } from "./replay-record.mjs";
+import { SETUPS, WORD, recordOf } from "./replay-record.mjs";
+import { COMMAND } from "./replay-run.mjs";
 guardProcess();
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
@@ -74,8 +75,6 @@ export function chosen(pulls, count, seed) {
     .sort((a, b) => rank(seed, String(a.number)).localeCompare(rank(seed, String(b.number)))).slice(0, count)]));
 }
 
-/** The quick check an AGENTS.md names (the text in backticks after "the *quick check*:"), or null. */
-export const quickCheckOf = text => /the \*quick check\*: `([^`]+)`/u.exec(String(text ?? ""))?.[1] ?? null;
 
 /** Whether `dir` lies inside a git repository by its own folders: a `.git` in it or in a folder above it. */
 export function underGit(dir) {
@@ -183,12 +182,11 @@ function pick(args) {
 
 // (the setup's options, each checked)
 function setupOptions(args) {
-  const o = { pr: value(args, "--setup"), setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), check: value(args, "--check"), dir: value(args, "--dir") };
+  const o = { pr: value(args, "--setup"), setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir") };
   if (!/^[1-9]\d{0,8}$/u.test(o.pr ?? "")) fail(own`--setup takes a pull request's number. Mend: give one --pick printed after --setup`);
   if (!SETUPS.test(o.setup ?? "")) fail(own`--name takes the setup's letter. Mend: give A, B, C or D after --name`);
   for (const name of ["tool", "model"]) if (!WORD.test(o[name] ?? "")) fail(own`--${name} takes a word. Mend: give the ${name} after --${name}, a letter then letters, digits, dots or hyphens`);
   if (o.effort !== null && !WORD.test(o.effort)) fail(own`--effort takes a word. Mend: give the effort (low, medium, high) after --effort, or leave it out`);
-  if (args.includes("--check") && !(o.check?.trim() && COMMAND.test(o.check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check`);
   if (!o.dir) fail(own`--setup needs --dir. Mend: give a folder outside every git repository after --dir`);
   return { ...o, pr: Number(o.pr) };
 }
@@ -215,12 +213,10 @@ function setup(args) {
   let base;
   try { base = git(root, ["rev-parse", "--verify", "--quiet", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
   const kind = kindOfPull(pull.body, new Set(issue.labels.includes("bug") ? [issue.number] : []), git(root, ["diff", "--numstat", "--no-renames", base, pull.merge_commit_sha]));
-  const checks = o.check ?? quickCheckOf(git(root, ["show", `${base}:AGENTS.md`]));
-  if (!checks) fail(own`AGENTS.md before #${o.pr}'s merge names no quick check. Mend: give the command that runs the checks with --check`);
   fs.mkdirSync(o.dir, { recursive: true });
   try { cloneReplay(root, dest, { pr: o.pr, base }); } catch (e) { fail(e.message); }
   fs.writeFileSync(path.join(dest, "brief.md"), briefText(issue, notes, left));
-  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, issue: issue.number, kind, base, merged: pull.merge_commit_sha, checks, made: new Date().toISOString() }), null, 2)}\n`);
+  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, issue: issue.number, kind, base, merged: pull.merge_commit_sha, made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on replay/${o.pr} at the commit before #${o.pr}'s merge; brief.md and replay.json in it.`,
     `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`].join("\n"));
 }
@@ -229,9 +225,10 @@ function main(args) {
   if (args.includes("--pick")) return pick(args);
   if (args.includes("--setup")) return setup(args);
   if (args.includes("--read")) {
-    const repo = repoOf(), seed = value(args, "--seed");
+    const repo = repoOf(), seed = value(args, "--seed"), check = value(args, "--check");
     if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
-    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null }, fail);
+    if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
+    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null }, fail);
   }
   fail(own`no mode given. Mend: give --pick, --setup <pr> or --read <folder> (the usage stands at the top of scripts/replay.mjs)`);
 }
