@@ -576,6 +576,38 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
 }
 
+// A command that pushes and runs what the first look cannot follow is refused, saying to push in a command of its own,
+// since what it commits would be read only after the push; one that pushes plainly, or runs a program, goes through.
+// The hook's own git fetches nothing a partial clone lacks: a made commit whose parent's file was never fetched is
+// asked once, as one it cannot read, and the file stays unfetched (fetching runs the repository's own settings).
+{
+  const dir = project("window"), t = TOOLS["Claude Code"];
+  const hook = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: cwd } });
+  const refused = ["bash s.sh && git push", "sh < s.sh; git push -u origin main", "sort --compress-program=sh f && git push", "f() { bash \"$@\"; }; f s.sh && git push",
+    "PATH=.:$PATH grep x && git push"].map(c => [c, hook(dir, c)]).filter(([, r]) => !(r.status === 2 && /^Not run: the command pushes and runs .+push in the next/su.test(r.stderr)));
+  const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test && git push", "bash s.sh"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
+  ok(!refused.length && !passed.length, "a command that pushes and runs a shell's script the hook does not read, or a command under another's name, is refused, saying to push alone; a plain push, a program and a script with no push go through",
+    [...refused, ...passed].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  const promisor = path.join(tmp, "promisor"), partial = path.join(tmp, "partial");
+  fs.mkdirSync(promisor);
+  fs.writeFileSync(path.join(promisor, "a.txt"), "one\n");
+  git(promisor, "init", "-q", "-b", "main"); git(promisor, "add", "a.txt"); git(promisor, "commit", "-q", "-m", "one");
+  git(promisor, "config", "uploadpack.allowFilter", "true"); git(promisor, "config", "uploadpack.allowAnySHA1InWant", "true");
+  git(tmp, "clone", "-q", "--no-checkout", "--filter=blob:none", `file://${promisor}`, partial);
+  const old = git(promisor, "rev-parse", "HEAD:a.txt").trim();
+  const local = () => spawnSync("git", ["cat-file", "-e", old], { cwd: partial, env: { ...env, GIT_NO_LAZY_FETCH: "1" } }).status === 0;
+  // (a commit made by git's plumbing, which changes a.txt: its diff needs the parent's a.txt, never fetched)
+  const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: partial, env, input: "two\n", encoding: "utf8" }).trim();
+  git(partial, "update-index", "--add", "--cacheinfo", `100644,${blob},a.txt`);
+  const made = git(partial, "commit-tree", git(partial, "write-tree").trim(), "-p", "HEAD", "-m", "two").trim();
+  git(partial, "update-ref", "refs/heads/side", made);
+  // (the script run as it stands, since the partial clone's main holds no copy of the core)
+  const direct = command => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), "commit"], { cwd: partial, input: JSON.stringify({ session_id: "window", cwd: partial, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: partial } });
+  const unfetched = !local(), lazy = [direct("ls"), direct("ls")];
+  ok(unfetched && lazy[0].status === 2 && /could not read what 1 commit\(s\) not yet on main add/u.test(lazy[0].stderr) && lazy[1].status === 0 && !local(),
+    "the hook's own git fetches nothing a partial clone lacks: a made commit it cannot read so is asked once, and nothing is fetched", `${unfetched} ${lazy.map(r => `${r.status} ${r.stderr}`).join(" / ")} ${local()}`);
+}
+
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");
@@ -734,6 +766,26 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     && ["[ -f bash ] && git commit -m x", "test -f bash && git commit -m x", "if [ -f bash ]; then git commit -m x; fi", "true bash; git commit -m x"]
       .every(c => commitOf(c)?.named === null),
     "a shell's script read from its input or a file, given arguments, is named as a -c script is", wrong.join(" | "));
+}
+{
+  // (a command run under another's name that the command sets up, where a commit word may reach it: a shell function,
+  // an alias, a hash, an enable or a PATH; one with no commit word and no push, and the forms that only look alike, as
+  // before)
+  const under = ["f() { bash \"$@\"; }; f s.sh commit", "f () { \"$@\"; }; f git commit -m x", "function f { \"$@\"; }; f git commit -m x", "alias g=git; g commit -m x",
+    "hash -p ./s.sh grep; grep x commit", "enable -n echo; echo commit", "PATH=.:$PATH grep x commit", "export PATH=.; grep x commit", "env PATH=. grep x commit",
+    "if true; then alias g=git; fi; g commit"].filter(c => !/under another's name/u.test(commitOf(c)?.named ?? ""));
+  const alike = ["f() { echo hi; }; f", "git commit -m \"fix f() thing\"", "a=() && git commit -m x", "diff <(ls) b && git commit -m x", "echo $(ls) && git commit -m x",
+    "git commit -m 'PATH=x' && git log"].filter(c => (commitOf(c)?.named ?? null) !== null);
+  // (where the command pushes, any of those, and any shell running a script the hook does not read, from its input, a
+  // file or an option's or a variable's value, is named as pushed: what it commits would be read only after the push)
+  const pushed = ["sh < s.sh && git push", "cat s.sh | sh; git push", "bash s.sh && git commit -m x && git push", "sort -S 1 --compress-program=sh f && git push",
+    "sort --compress-program sh f; git push", "sort --compress-prog=/bin/sh f && git push", "git -c core.sshCommand='sh s.sh' push", "GIT_SSH_COMMAND=bash git push",
+    "f() { bash \"$@\"; }; f s.sh && git push", "alias p=x; git push", "source x && git push", "printf s.sh | xargs bash; git push", "eval x; git push"]
+    .filter(c => !commitOf(c)?.pushed);
+  const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "npm test && git push", "git commit -m 'run bash' && git push",
+    "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash"].filter(c => commitOf(c)?.pushed);
+  const wrong = [...under, ...alike, ...pushed, ...plain];
+  ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",

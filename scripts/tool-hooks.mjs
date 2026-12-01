@@ -18,7 +18,10 @@
 //   longer than the hook reads in its time (64 KB), or of more commits or folders on their way than it checks (32).
 //   That reading of the command's text is the early line; behind it, before every shell command and at a stop, each
 //   commit the repository holds that main does not and no call read yet is read as made (madeOf), on whatever path
-//   git was reached: a script, a program, a form of command the text gate does not follow.
+//   git was reached: a script, a program, a form of command the text gate does not follow. Since that reading comes
+//   only at the next command, a command that pushes and runs what the early line cannot follow (a shell's script it
+//   does not see, a command under another's name the command sets up) is refused, saying to push in a command of its
+//   own.
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -235,6 +238,40 @@ function unsureOf(words) {
     if (said) return said;
   }
   return words.filled;
+}
+// (a command run under another's name that the command itself sets up, after which any word may run any program, a
+// shell or git among them: a shell function it defines (`f() …`, partsOf's `defines`, or `function f`), an alias, a
+// `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, or a PATH it sets outside git's
+// own words (`PATH=. grep`, `export PATH=…`, `env PATH=…`), which may put a file of the session's before every
+// program; read where a commit word or a push may reach it, as unsureOf's readings are)
+const UNDER = "a command run under another's name that the command sets up (a shell function, an alias, a `hash`, an `enable` or a PATH)";
+const NAMERS = new Set(["alias", "hash", "enable", "function"]);
+function disguiseOf(words) {
+  if (words.defines) return UNDER;
+  for (let i = 0, started = false, git = false; i < words.length; i++) {
+    const w = words[i], command = !started && !ASSIGNS.test(w);
+    if (startsAt(words, i)) [started, git] = [false, false];
+    else if (command) [started, git] = [true, isGit(w)];
+    if ((command && NAMERS.has(nameOf(w))) || (!git && /^PATH\+?=/u.test(w))) return UNDER;
+  }
+  return null;
+}
+// (where the command pushes, a shell that runs a script the hook does not read: named where a command starts or among
+// any command's words but git's own and those of one that writes nothing out (QUIET), from its input or a file
+// (`sh < s.sh`, `cat s.sh | sh`, `bash s.sh`), or the value of an option or a variable that names a program to run
+// (sort's `--compress-program=sh`, `-c core.sshCommand='sh x'`, `GIT_SSH_COMMAND=bash`): what that script commits is
+// read only at the next command, after the push. Where nothing pushes it stays the next command's to read.)
+const HIDDEN = "a shell that runs a script the hook does not read (from its input or a file, or as a program an option or a variable names)";
+const SHELL_NAMES = new Set([...SHELLS, "mksh", "yash", "fish", "csh", "tcsh", "busybox", "pwsh", "powershell"]);
+const shellNamed = w => SHELL_NAMES.has(nameOf(w).replace(/\.exe$/iu, "").toLowerCase());
+function hiddenOf(words) {
+  for (let i = 0, started = false, quiet = false, git = false; i < words.length; i++) {
+    const w = words[i], command = !started && !ASSIGNS.test(w), value = /^[^=]*=\s*(\S+)/u.exec(w)?.[1];
+    if (startsAt(words, i)) [started, quiet, git] = [false, false, false];
+    else if (command) [started, quiet, git] = [true, QUIET.has(w), isGit(w)];
+    if ((value !== undefined && shellNamed(value)) || (shellNamed(w) && !quiet && !git)) return HIDDEN;
+  }
+  return null;
 }
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
@@ -697,6 +734,8 @@ function thenOf(parts, pieces) {
   for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) [parts[k / 2 - 1].then, parts[k / 2].before] = [parts[k / 2], parts[k / 2 - 1]];
   return parts;
 }
+// (whether a part defines a shell function, `name()`: a plain word, no `$(`, `<(`, `>(` or `a=(`, then an empty `()`)
+const definesAt = (pieces, k, words) => pieces[k + 1] === "(" && /^[^=<>$]+$/u.test(words.at(-1) ?? "=") && !/\S/u.test(pieces[k + 2] ?? "x") && pieces[k + 3] === ")";
 function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, tick = null;
@@ -705,6 +744,7 @@ function partsOf(command, continued) {
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
     words.filled = said ?? (filled && words.opens ? FILLED : null);
+    words.defines = definesAt(pieces, k, words);
     after = false;
     if (sep === "(") opened.push(Boolean(said || ends) && pieces[k].endsWith("$"));
     else if (sep === ")") after = opened.pop() ?? false;
@@ -720,10 +760,17 @@ export function commitOf(text) {
   const set = parts.flat().find(w => ELSEWHERE.test(w));
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command) };
   for (const words of parts) readPart(words, got);
-  const unsure = parts.map(unsureOf).find(Boolean);
+  const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
-  if (!got.places.length && !hides) return null;
-  return { named: got.named ?? (hides ? unsure : null), places: got.places };
+  const named = got.named ?? (hides ? unsure : null), window = named === null ? windowOf(parts, unsure) : undefined;
+  if (!got.places.length && !hides && window === undefined) return null;
+  return window === undefined ? { named, places: got.places } : { named: window, places: got.places, pushed: true };
+}
+// (in a command that pushes, what may commit where the hook reads it only after the push, a move the hook does not
+// follow left out, since it commits nothing)
+function windowOf(parts, unsure) {
+  if (!parts.some(words => words.some(w => w.split(/\s+/u).includes("push")))) return undefined;
+  return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? parts.map(hiddenOf).find(Boolean);
 }
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
@@ -736,7 +783,10 @@ const say = (code, text) => { if (text) (code ? process.stderr : process.stdout)
 // and text conversion where a diff is read. A clean filter the repository's config names still runs on a diff of the
 // working tree, as the session's own `git status` and `git add` run it: the hooks guard the session's own project,
 // never a `.git` another handed over.)
-const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"] });
+// Nor does git fetch an object a partial clone lacks, which would run the repository's own ssh command or credential
+// helper and could wait past the hook's time, nor ask for a sign-in: an object it lacks reads as one it cannot read.
+const HUSHED = { GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+const git = (root, args, max = 64 * 1024 * 1024, input) => spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: max, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], env: { ...process.env, ...HUSHED } });
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 // The folder of marks: the user's own under the temp folder, else under the user's runtime folder, else under the
@@ -1099,7 +1149,8 @@ function offOf(root, input, made) {
 // The remote's branches are taken as they stood when first looked at, and again only once every commit since is read
 // clean or named to the session, so a remote's branch moved by hand over a commit hides it only once it is named.
 // Where no mark can be kept, none is read: refusing every command would trap the session, and the gate still asks.
-// A commit made and pushed in one command is read after its push: the pull request's checks hold that one.
+// A commit made and pushed in one command, by a program the early line does not name, is read after its push: the pull
+// request's checks hold that one.
 const MADE = 32, SHA = /^[0-9a-f]{40,64}$/u, LEFT = ["ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
 function madeOf(root, input) {
   const dir = marks(root), session = sessionOf(input);
@@ -1192,6 +1243,9 @@ function commit(input) {
   if (made === null) return;
   const root = early;
   if (root === null) return;
+  if (made.pushed) {
+    return say(2, `Not run: the command pushes and runs ${made.named}, so what that commits would be read only at the next command, after the push (floor rules 1 and 11). Run it in a command of its own, then push in the next, once the hook has read what it committed.`);
+  }
   // (the folders each commit runs in on its way: the shell's own, then each the command moves to; one that is not there,
   // or names a home or a variable the hook does not read, is in no repository)
   const off = offOf(root, input, made);
