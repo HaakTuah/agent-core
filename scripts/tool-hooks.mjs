@@ -248,28 +248,36 @@ function unsureOf(words) {
 // `sudo env` runs it) and their like or as an array's item, read into by `read`, `mapfile`, `readarray`, `printf` or
 // `getopts`, or reached through a name `declare -n` and its like make; never one a word only holds as data
 // (`echo PATH=x`), nor one whose entries all start at the root, the home folder or a variable other than the working
-// folder (`PATH=$HOME/bin:$PATH`), which reaches only what a program called by its path does; and what git or a shell
+// folder (`PATH=$HOME/bin:$PATH`), which reaches only what a program called by its path does; a folder git or a loader
+// reads from (`HOME`, `XDG_CONFIG_HOME`, `LD_LIBRARY_PATH`), read as a PATH is; and what git or a shell
 // loads and runs on its own, set the same ways: a library (`LD_PRELOAD` and their like), git's programs or settings
 // (`GIT_EXEC_PATH`, `GIT_CONFIG_COUNT` and their like, `BASH_ENV`), or among git's own words a setting that runs a
 // program (`-c core.hooksPath=…`, `--config-env`, hiddenOf's SETTING) or `--exec-path=`; read where a commit word or a
 // push may reach it, as unsureOf's readings are)
 const UNDER = "a command run under another's name, or a program git loads, that the command sets up (a shell function, an alias, a `hash`, an `enable`, a PATH, a library, or a setting or variable of git's)";
-const LOADERS = /^(?:LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV|ENV)\+?=/u;
+const LOADERS = /^(?:LD_PRELOAD|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
 const READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]), NAMEREFS = new Set(["declare", "typeset", "local"]);
-const PATH_SET = /^PATH(?:\[[^\]]*\])?(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
-// (whether a PATH's value has an entry that may lead to a file of the session's: one empty, relative or from the working
-// folder; what `+=` adds is joined to the entry before it)
-const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":").some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?PWD\b|\$\(pwd\)|`pwd`)/u.test(e));
+const PATH_SET = /^(?:PATH(?:\[[^\]]*\])?|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME)(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
+const FOLDER_VARS = /^(?:PATH|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME)$/u;
+// (whether a PATH's value, or a folder git or a loader reads from (`HOME`, `XDG_CONFIG_HOME`, `LD_LIBRARY_PATH`), has an
+// entry that may lead to a file of the session's: one empty, relative or from the working folder or one before it (`~+`,
+// `~-`, `~1`, `$OLDPWD`); what `+=` adds is joined to the entry before it)
+const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":")
+  .some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?(?:OLD)?PWD\b|\$\(pwd\)|`pwd`|~(?:[+-]|\d))/u.test(e));
 // (for each word of a part, where its command's word stands: past the assignments and the words that run the next
-// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers); -1 for a word before it)
+// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers); -1 for a word before it; and
+// `wrapped`, the command words reached past such a word, where one may be a value of its option (`sudo -u me env …`))
 function headsOf(words) {
-  const heads = [];
+  const heads = Object.assign([], { wrapped: new Set() });
   for (let i = 0, head = -1, wrapped = false; i < words.length; i++) {
     const w = words[i], free = head < 0 && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
     if (startsAt(words, i)) [head, wrapped] = [-1, false];
     else if (free && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
-    else if (free) head = i;
+    else if (free) {
+      head = i;
+      if (wrapped) heads.wrapped.add(i);
+    }
     heads.push(head);
   }
   return heads;
@@ -279,19 +287,21 @@ function disguiseOf(words) {
   const heads = headsOf(words);
   for (let i = 0, setter = false; i < words.length; i++) {
     const head = words[heads[i]] ?? "";
-    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || nameOf(words[i]) === "env");
+    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || (nameOf(words[i]) === "env" && heads.wrapped.has(heads[i])));
     if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head)) return UNDER;
   }
   return null;
 }
 // (whether a word of a command whose word is `head` sets one up: where it is set before a command or by a setter (`set`),
 // a table's item, a loader or a PATH that may lead to a file of the session's; a PATH a reader reads into, a name made
-// by `declare -n`; among git's words, a setting that runs a program or `--exec-path=`)
+// by `declare -n`; among git's words, a setting that runs a program or `--exec-path=`; and a variable that names a
+// program or a loader (`handed`), read into by a reader or handed on bare by a setter (`export GIT_SSH_COMMAND`))
 function setUpAt(words, i, set, head) {
   const w = words[i], path = PATH_SET.exec(w), name = nameOf(head);
-  if (set && (TABLES.test(w) || LOADERS.test(w) || (path !== null && planted(path[1], path[2])))) return true;
-  return (READERS.has(name) && w === "PATH") || (NAMEREFS.has(name) && /^-[A-Za-z]*n/u.test(w)) || (isGit(head) && (settingAt(words, i) || /^--exec-path=/u.test(w)));
+  if (set && (TABLES.test(w) || LOADERS.test(w) || handed(w) || (path !== null && planted(path[1], path[2])))) return true;
+  return (READERS.has(name) && (FOLDER_VARS.test(w) || handed(w))) || (NAMEREFS.has(name) && /^-[A-Za-z]*n/u.test(w)) || (isGit(head) && (settingAt(words, i) || /^--exec-path=/u.test(w)));
 }
+const handed = w => /^[A-Za-z_]\w*$/u.test(w) && (PROGRAM_VARS.test(`${w}=`) || LOADERS.test(`${w}=`));
 // (where the command pushes, what may run a program the hook does not read before the push reads what it sends: a
 // shell that runs a script, named where a command starts or among any command's words but git's own and those of one
 // that writes nothing out (QUIET), from its input or a file (`sh < s.sh`, `cat s.sh | sh`, `bash s.sh`, `cmd /c`), or a
@@ -301,27 +311,34 @@ function setUpAt(words, i, set, head) {
 // LOADERS and their like, wherever it stands), a setting of git's that runs one (`-c core.sshCommand=…`,
 // `--config-env`) and an option of git's that does (`--receive-pack`, `--upload-pack`, `--exec`, `--exec-path`, a
 // unique start of one; clone's `-u`, rebase's and difftool's `-x`, difftool's `--extcmd`, grep's `-O`, filter-branch's
-// filters, send-email's commands), spaced or joined, save an editor or pager that does nothing (`GIT_EDITOR=true`). A
-// value among git's other words holds text (a message, a name, a date) and is not read. What it commits is read only
+// filters, send-email's commands), spaced or joined, or a setting `git config` writes, save an editor or pager that
+// does nothing (`GIT_EDITOR=true`) or a helper emptied. A value among git's other words holds text (a message, a name,
+// a date) and is not read. What it commits is read only
 // at the next command, after the push; where nothing pushes it stays the next command's to read.)
 const HIDDEN = "a program the hook does not read (a shell's script from its input or a file, or a program a value, a variable, a setting or an option of git's names)";
 // (a shell's name: one of these or of the system's list of shells, read once, in any case, `.exe` or a version after it
 // or not: `bash5`, `ksh93`)
 const SHELL_NAMES = [...SHELLS, "ash", "rbash", "mksh", "yash", "fish", "csh", "tcsh", "busybox", "pwsh", "powershell", "posh", "lksh", "oksh", "loksh"];
 let shellNames = null;
+// (of the system's list, a name that ends in `sh` alone: it lists other programs too, such as `tmux` or `screen`)
 function systemShells() {
-  try { return fs.readFileSync("/etc/shells", "utf8").split("\n").filter(l => l.startsWith("/")).map(l => nameOf(l.trim())); } catch { return []; }
+  try { return fs.readFileSync("/etc/shells", "utf8").split("\n").filter(l => l.startsWith("/")).map(l => bareName(nameOf(l.trim()))).filter(n => /sh$/iu.test(n)); } catch { return []; }
 }
+const bareName = n => n.replace(/\.exe$/iu, "").replace(/-?[\d.]+$/u, "");
 const shellNamed = w => (shellNames ??= new Set([...SHELL_NAMES, ...systemShells()].map(n => n.toLowerCase())))
-  .has(nameOf(w.replace(/^!/u, "")).replace(/\.exe$/iu, "").replace(/-?[\d.]+$/u, "").toLowerCase());
-const shellAtWord = (words, i, command) => shellNamed(words[i]) || (command && /[$`]/u.test(words[i]))
+  .has(bareName(nameOf(w.replace(/^!/u, ""))).toLowerCase());
+// (a word that is all a variable or a substitution, the shell's to fill, never a path built from one; at a command's
+// word, one before git is a wrapper's value instead (`sudo -u "$U" git push`))
+const bareFilled = w => /^["']?(?:\$\{?\w+\}?|\$\([^]*\)|`[^]*`)["']?$/u.test(w);
+const shellAtWord = (words, i, command) => shellNamed(words[i]) || (command && bareFilled(words[i]) && !isGit(words[i + 1] ?? ""))
   || (/^cmd(?:\.exe)?$/iu.test(nameOf(words[i])) && /^\/[ck]$/iu.test(words[i + 1] ?? ""));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
 // (the program a value runs: its first word past quotes, brackets, separators, wrappers, assignments, options and numbers)
 const programOf = value => value.replace(/["'\\]/gu, "").split(/[\s;|&<>(){}`]+/u).find(t => t && !WRAPS.has(nameOf(t)) && !ASSIGNS.test(t) && !/^[-+\d]/u.test(t)) ?? "";
-const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
+const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR|ALLOW_PROTOCOL|PROTOCOL_FROM_USER)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
 const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
-const idle = (key, value) => /editor|visual|pager/iu.test(key) && /^\s*(?:true|false|:|cat)?\s*$/u.test(value);
+// (an editor or pager that does nothing, or a helper emptied, as one clears those inherited)
+const idle = (key, value) => (/editor|visual|pager/iu.test(key) && /^\s*(?:(?:true|false|:|cat)\s*)?$/u.test(value)) || (/\.helper$/iu.test(key) && value === "");
 // (whether a word among git's is a setting that runs a program, given by `-c` or `--config-env`, never the text of an
 // option that holds it (`-m`))
 function settingAt(words, i) {
@@ -334,12 +351,18 @@ function settingAt(words, i) {
 const PACKS = ["--receive-pack", "--upload-pack", "--exec", "--exec-path"];
 const RUNS_OF = new Map(Object.entries({ clone: /^-[a-z]*u/u, rebase: /^-[a-z]*x/u, difftool: /^(?:-[a-z]*x|--ext)/u, grep: /^(?:-[A-Za-z]*O|--open)/u,
   "filter-branch": /^--(?:[a-z-]*-filter|setup)\b/u, "send-email": /^--(?:sendmail-cmd|smtp-server|to-cmd|cc-cmd|header-cmd)\b/u }));
-// (whether a word among git's, its command word `sub`, sets or names a program git runs)
+// (whether a word among git's, its command word `sub`, sets or names a program git runs: by an option, or a setting
+// `git config` writes)
 function gitRuns(words, i, sub) {
   const w = words[i], opt = /^--[^=]+/u.exec(w)?.[0];
-  if (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) return false;
-  return settingAt(words, i) || (opt !== undefined && PACKS.some(p => p.startsWith(opt))) || (RUNS_OF.get(sub)?.test(w) ?? false);
+  if (textAt(words, i, sub)) return false;
+  return settingAt(words, i) || (opt !== undefined && PACKS.some(p => p.startsWith(opt))) || (RUNS_OF.get(sub)?.test(w) ?? false)
+    || (sub === "config" && !w.startsWith("-") && SETTING.test(w));
 }
+// (whether a word is an option's text (a message, a trailer, an author): one after such an option that is no option
+// itself, or any where the command's `-m` takes text; rebase's `-m` takes none)
+const TEXT_SUBS = new Set(["commit", "tag", "merge", "notes", "stash", "commit-tree"]);
+const textAt = (words, i, sub) => (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) && (!words[i].startsWith("-") || TEXT_SUBS.has(sub));
 // (whether a word not git's names a program by its value: a variable that names one or a loader, or a shell the value runs)
 function valueRuns(w) {
   const [, key, value] = /^([^=\s]+)=([^]*)$/u.exec(w) ?? [];
@@ -356,8 +379,10 @@ function hiddenOf(words) {
 }
 // (whether a part pushes: a git whose command word pushes (`push`, `send-pack`, `http-push`) or, where a command starts,
 // may be an alias the repository's config sets (any word but one of git's own commands, which no alias can take the
-// name of: `subtree` and `lfs` among them); a `git-push` and its like; or `push` or `send-pack` within a word that holds
-// a script (a word with a space in it), never one an option of text holds (a commit's message, a pull request's body))
+// name of: `subtree` and `lfs` among them); a word the shell fills where a command starts, or a substitution's there
+// (`$G push`, `$(command -v git) push`, partsOf's `after`), before a word that pushes; a `git-push` and its like; or
+// `push` or `send-pack` within a word that holds a script (a word with a space in it), never one an option of text holds
+// (a commit's message, a pull request's body))
 const PUSHES = new Set(["push", "send-pack", "http-push"]), GIT_PUSH = /(?:^|[\\/])git-(?:push|send-pack|http-push)(?:\.exe)?$/iu;
 const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-ignore", "checkout",
   "cherry", "cherry-pick", "clean", "clone", "commit", "commit-tree", "config", "count-objects", "describe", "diff", "diff-files", "diff-index",
@@ -365,16 +390,20 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
   "ls-remote", "ls-tree", "maintenance", "merge", "merge-base", "mktree", "mv", "name-rev", "notes", "prune", "pull", "range-diff", "read-tree",
   "rebase", "reflog", "remote", "repack", "replace", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show", "show-ref",
   "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit",
-  "version", "whatchanged", "worktree", "write-tree"]);
+  "version", "whatchanged", "worktree", "write-tree", "stage", "mergetool", "merge-tree", "merge-file", "rerere", "request-pull", "show-branch",
+  "interpret-trailers", "fast-export", "fast-import", "pack-refs", "verify-tag", "check-attr", "credential", "citool", "gui", "bugreport",
+  "backfill", "replay", "lfs", "filter-repo", "absorb"]);
 const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|b|t))$/u;
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
   const heads = headsOf(words);
+  if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
-    if (GIT_PUSH.test(words[i]) || (!isGit(words[i]) && scriptPushes(words, i))) return true;
-    if (!isGit(words[i]) || i < end) continue;
+    const git = isGit(words[i]);
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i))) return true;
+    if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
-    if (PUSHES.has(opts.next) || (heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
+    if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
     end = opts.end;
   }
   return false;
@@ -1242,7 +1271,7 @@ function offOf(root, input, made) {
     return `Not committed: the command runs more commits, or moves through more folders, than the ${FOLDERS} the hook checks in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with fewer commits and moves in one command.`;
   }
   const off = made.named ?? (folders === LINKED ? LINKED : [...folders].some(dir => !inProject(root, dir)) ? "a folder outside the project's repository (the shell's own, or one a cd, a pushd or a -C moves to, even on the way)" : null);
-  return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it.`;
+  return off && `Not committed: the command names ${off}, so git could take another repository, index or folder than the one the hook reads for secrets and personal terms (floor rules 1 and 11). Commit from the project's own folder, with no such option, variable or command, running any other (a script sourced, a move, an activation) in a command of its own before it${made.named === UNDER ? ", or calling the program by its path (`node_modules/.bin/eslint`)" : ""}.`;
 }
 // The commits made, on whatever path reached git (#1861): before every shell command and at a stop, each commit of the
 // project's own repository that the remote's branches did not hold when the hooks first looked (on any ref, HEAD, a
