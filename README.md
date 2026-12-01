@@ -629,7 +629,7 @@ Not taken: <where it is a list: each module left out as `name.md` (its reason), 
   tag, from the first release that holds it (`/plugin marketplace add HaakTuah/agent-core#release-<n>`, the newest
   release's number), so that it takes a commit a release was cut on (floor rule 12), then installs it
   (`/plugin install agent-core@agent-core`). Each hook runs the core's script from the plugin's copy and steps aside where the project's
-  `.claude/settings.json` already runs that script at that event (`scripts/plugin-aside.mjs`), so a project that takes
+  `.claude/settings.json` already runs that script at that event and matcher (`scripts/plugin-aside.mjs`), so a project that takes
   the core runs it once. They run nothing the repository holds or names, so the quick check's stop hook is not among
   them, and the start hook neither installs the core's packages nor runs a reading script there, and names the quick
   check by its slot, not by the command the repository's manifest gives. Its skills are

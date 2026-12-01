@@ -1,6 +1,6 @@
 {
   "name": "agent-core",
-  "description": "The core's hooks, and a skill for each of its modules read on need, for Claude Code beyond a project that takes the core. Optional: such a project carries both itself, and each hook here steps aside where the project's .claude/settings.json already runs its script at the same event. They run nothing the repository holds or names, so the quick check's stop hook is not among them.",
+  "description": "The core's hooks, and a skill for each of its modules read on need, for Claude Code beyond a project that takes the core. Optional: such a project carries both itself, and each hook here steps aside where the project's .claude/settings.json already runs its script at the same event and matcher. They run nothing the repository holds or names, so the quick check's stop hook is not among them.",
   "author": { "name": "HaakTuah", "url": "https://github.com/HaakTuah" },
   "homepage": "https://github.com/HaakTuah/agent-core",
   "repository": "https://github.com/HaakTuah/agent-core",
@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" SessionStart work-saved.sh start || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" start --plugin",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" SessionStart 'startup|resume' work-saved.sh start || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" start --plugin",
             "timeout": 30
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse helper-call.mjs || node \"${CLAUDE_PLUGIN_ROOT}/scripts/helper-call.mjs\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Agent|Task' helper-call.mjs || node \"${CLAUDE_PLUGIN_ROOT}/scripts/helper-call.mjs\"",
             "timeout": 20
           }
         ]
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse tool-hooks.mjs edit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" edit",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Edit|Write|MultiEdit|NotebookEdit' tool-hooks.mjs edit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" edit",
             "timeout": 20
           }
         ]
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse tool-hooks.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" commit",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' tool-hooks.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" commit",
             "timeout": 30
           }
         ]
@@ -57,12 +57,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" Stop work-saved.sh stop || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" stop --plugin",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" Stop '*' work-saved.sh stop || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" stop --plugin",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" Stop merge-report.mjs || node \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-report.mjs\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" Stop '*' merge-report.mjs || node \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-report.mjs\"",
             "timeout": 20
           }
         ]

@@ -56,11 +56,11 @@ const kit = json("setup/template/claude-settings.json.tmpl").hooks;
 const FROM_MAIN = /^bash -c 'f=\$\(git -C "\$\{CLAUDE_PROJECT_DIR:-\.\}" --no-replace-objects show refs\/remotes\/origin\/main:core\/scripts\/([\w.-]+) 2>\/dev\/null\) \|\| .*; (?:bash -c "\$f" work-saved|node --input-type=module -e "\$f")((?: \w+)*)'$/u;
 // (the plugin's command for a kit's hook at an event: work-saved.sh told it runs from the plugin, so it runs nothing the
 // repository holds)
-const want = (command, event) => {
+const want = (command, event, matcher) => {
   const m = FROM_MAIN.exec(command);
   if (!m) return null;
   const [, script, args] = m;
-  return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
+  return `node "\${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs" ${event} '${matcher ?? "*"}' ${script}${args} || ${script.endsWith(".sh") ? "bash" : "node"} "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}"${args}${script === "work-saved.sh" ? " --plugin" : ""}`;
 };
 // (the quick check's stop hook runs the command the repository's main names, so the plugin carries none)
 const quickCheck = h => h.event === "Stop" && / -e "\$f" stop'$/u.test(h.command) && h.command.includes("/scripts/tool-hooks.mjs ");
@@ -68,19 +68,24 @@ const flat = hooks => Object.entries(hooks).flatMap(([event, entries]) => entrie
 const kits = flat(kit), ours = flat(plugin.hooks);
 ok(kits.length > 0 && kits.every(h => want(h.command, h.event) !== null), "the starter kit's hooks each run a script of the core's merged into main, as this test reads them", kits.filter(h => want(h.command, h.event) === null).map(h => h.at).join(", "));
 ok(flat(kit).length === Object.values(kit).flat().flatMap(e => e.hooks).length - 1, "  of them the quick check's stop hook alone is left out of the plugin, which runs nothing the repository names");
-const differ = kits.filter((h, i) => { const o = ours[i]; return !o || o.at !== h.at || o.matcher !== h.matcher || o.timeout !== h.timeout || o.type !== "command" || o.command !== want(h.command, h.event); });
+const differ = kits.filter((h, i) => { const o = ours[i]; return !o || o.at !== h.at || o.matcher !== h.matcher || o.timeout !== h.timeout || o.type !== "command" || o.command !== want(h.command, h.event, h.matcher); });
 ok(ours.length === kits.length && !differ.length, "  the plugin's are the others, event by event: matcher, timeout, script and argument, from the plugin's copy, stepping aside where the project's settings run it", differ.map(h => h.at).join(", ") || `${ours.length} of ${kits.length}`);
 ok(!Object.values(plugin.hooks).flat().flatMap(e => e.hooks).some(h => h.command.includes("tool-hooks.mjs\" stop")), "  and the plugin holds no quick check's stop hook");
 
-// ---- stepping aside: only where the project's settings run the same script at the same event, with the same argument ----
+// ---- stepping aside: only where the project's settings run the same script at the same event and matcher, with the same argument ----
 const settingsOf = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 const core = settingsOf(".claude/settings.json");
-ok(ours.every(h => runs(core, ...h.command.split(" || ")[0].split(" ").slice(2))), "the core's own settings run each script the plugin's hooks run, so each steps aside there");
+ok(ours.every(h => runs(core, ...h.command.split(" || ")[0].split(" ").slice(2).map(a => a.replace(/^'(.*)'$/u, "$1")))), "the core's own settings run each script the plugin's hooks run, so each steps aside there");
 const mentioned = { permissions: { deny: ["Read(scripts/tool-hooks.mjs)", "Read(scripts/work-saved.sh)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } };
-ok(!runs(mentioned, "PreToolUse", "tool-hooks.mjs", "commit") && !runs(mentioned, "SessionStart", "work-saved.sh", "start"), "  a script named in a permission, or run at another event, does not step the plugin's hook aside");
-const editOnly = { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => / edit'$/u.test(h.command)).command }] }] } };
-ok(runs(editOnly, "PreToolUse", "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
-ok(!runs({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "merge-report.mjs"),
+ok(!runs(mentioned, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(mentioned, "SessionStart", "startup|resume", "work-saved.sh", "start"), "  a script named in a permission, or run at another event, does not step the plugin's hook aside");
+const EDITS = "Edit|Write|MultiEdit|NotebookEdit";
+const editOnly = { hooks: { PreToolUse: [{ matcher: EDITS, hooks: [{ type: "command", command: core.hooks.PreToolUse.flatMap(e => e.hooks).find(h => / edit'$/u.test(h.command)).command }] }] } };
+ok(runs(editOnly, "PreToolUse", EDITS, "tool-hooks.mjs", "edit") && !runs(editOnly, "PreToolUse", "Bash", "tool-hooks.mjs", "commit"), "  the edit hook registered alone steps aside the plugin's edit hook, not its commit guard");
+const commitUnder = matcher => ({ hooks: { PreToolUse: [{ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command: "node scripts/tool-hooks.mjs commit" }] }] } });
+ok(!runs(commitUnder("Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(commitUnder("Bash|Edit"), "PreToolUse", "Bash", "tool-hooks.mjs", "commit")
+  && ["Bash", "", "*", undefined].every(m => runs(commitUnder(m), "PreToolUse", "Bash", "tool-hooks.mjs", "commit")),
+  "  the commit guard registered under another tool's matcher, or one that only overlaps the plugin's, steps nothing aside; under the plugin's own, or one of every call, it does");
+ok(!runs({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node my-scripts/tool-hooks.mjs commit" }, { type: "prompt", command: "scripts/tool-hooks.mjs commit" }] }] } }, "PreToolUse", "Bash", "tool-hooks.mjs", "commit") && !runs(null, "Stop", "*", "merge-report.mjs"),
   "  nor does a script of another folder's, a hook that runs no command, or settings that cannot be read");
 const scripts = [...new Set(ours.flatMap(h => [...h.command.matchAll(/\/scripts\/([\w.-]+)"/gu)].map(m => m[1])))];
 ok(scripts.length > 1 && scripts.every(s => fs.statSync(path.join(root, "scripts", s), { throwIfNoEntry: false })?.isFile()), "  each script it runs stands at the plugin's root, no second copy", scripts.join(", "));
