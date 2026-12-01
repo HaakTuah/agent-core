@@ -1,6 +1,6 @@
 // Shared by the tests of the checks a builder runs before ready (tests/before-ready-run-test.mjs, tests/before-ready-forms-test.mjs): the
 // counted `ok`, the script's path, and a scratch folder with git and a stand-in for gh that reaches no real service.
-// Split from before-ready-test.mjs (#1935); nothing here is a case.
+// Nothing here is a case.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
