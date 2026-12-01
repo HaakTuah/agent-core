@@ -8,6 +8,7 @@
 //
 //   node tests/checks-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
@@ -247,6 +248,7 @@ case "$project" in *"$FAIL_RESTORE"*) [ -n "$FAIL_RESTORE" ] && exit 1;; esac; e
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "core/scripts/nuget.mjs"), `import fs from "node:fs";
 const args = process.argv.slice(2);
+if (process.env.MARK_SEEN) fs.appendFileSync(process.env.MARK_SEEN, \`\${process.env.CORE_PRINTER_MARK ?? "none"} \${args.join(" ")}\\n\`);
 if (args.includes("--projects")) { console.log("src/A/A.csproj\\nsrc/B/B.csproj"); process.exit(0); }
 if (args.includes("--sources")) { console.log("https://api.nuget.org/v3/index.json"); process.exit(0); }
 console.log(\`ran nuget.mjs [\${args.join(" ")}]\`);
@@ -260,6 +262,15 @@ if (args.includes("--restored") && process.env.FAIL_READ && args.join(" ").inclu
     ok(r.status === 0 && before.length === 1 && before.every(m => / --fetched$/.test(m[1])) && restores.map(m => m[1]).join() === "./src/A/A.csproj,./src/B/B.csproj"
       && reads.length === 2 && reads.every((m, i) => m.index > restores[i].index && (!restores[i + 1] || m.index < restores[i + 1].index) && m[1].endsWith(` --restored --lock src/${"AB"[i]}/packages.lock.json`)),
       `nuget: whatever the look says it ran (built=${built}), the read before the restore runs, and each project's restore is read at once, given --restored and its lock file`, r.out);
+  }
+  // (each run of nuget.mjs, the core's own, that lists the projects or sources is handed the printer's mark, so the
+  // printer above reads its lines as marked; with no mark given, none. Its other runs go through a printer below, which
+  // gives a mark of its own)
+  for (const given of [randomBytes(16).toString("hex"), ""]) {
+    const seen = path.join(tmp, `mark-seen-${given ? "given" : "none"}`);
+    const r = run(dir, ["nuget", "--nuget", "checks/licences.json", "--own-repository"], { BASE_SHA: base, PATH: `${bin}${path.delimiter}${env.PATH}`, CORE_PRINTER_MARK: given, MARK_SEEN: seen });
+    const handed = (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").split("\n") : []).filter(l => / --(projects|sources)$/u.test(l));
+    ok(r.status === 0 && handed.length === 2 && handed.every(l => l.startsWith(`${given || "none"} `)), `nuget: each run of the core's nuget.mjs that lists the projects or sources is handed the printer's mark${given ? "" : ", and none where none was given"}`, `${handed.join("\n")}\n${r.out}`);
   }
   // (no earlier project's folder stands as a later one restores: where each restore passed, where the first failed, and
   // where the first one's read failed)

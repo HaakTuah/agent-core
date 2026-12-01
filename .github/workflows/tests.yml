@@ -240,7 +240,7 @@ jobs:
           SELECT_PASSED: ${{ github.event_name == 'push' && github.run_attempt == 1 && 'tests' || '' }}
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         shell: bash
-        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN ${SELECT_PASSED:+--passed "$SELECT_PASSED"}
+        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off ${SELECT_PASSED:+--passed "$SELECT_PASSED"} # (the base's runs in a step of their own, below)
       # (what the tests below need while the network is cut off, fetched while it is up by scripts/test-downloads.sh, a
       # script of its own, as the tools' fetches are, at the pins its header names: the wheels of the code scan's engine, and
       # Betterleaks' archive for the personal-terms check's tests; #772)
@@ -259,6 +259,17 @@ jobs:
       - name: Scratch folders of the parts projects and hostile on the runner's own drive, where git writes a tree three times faster than under the system's temp folder (#951)
         if: ${{ runner.os == 'Windows' && (contains(matrix.parts, 'projects') || contains(matrix.parts, 'hostile')) }}
         run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV" && echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      # (each test file a pull request adds or changes, run on its base and said, never failing the step: with the network
+      # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, second and third on
+      # the pin, the most room under its limit of the jobs on Linux (330 of 900 s by #1903's numbers), which the runs'
+      # budget, 300 s, keeps within it, with a limit of its own past that budget as a backstop; and before the suites' time
+      # mark starts, which it is no part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
+      - name: The tests this pull request adds or changes, run on its base, each said as failing there or proving nothing of the change
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.node == '.node-version' && matrix.parts == 'second third' }}
+        timeout-minutes: 7
+        env:
+          SELECT_BASE: HEAD^1
+        run: node scripts/printer.mjs node scripts/test-first.mjs
       - name: The second the suites start at, for their time mark
         run: echo "SUITES_START=$(date +%s)" >> "$GITHUB_ENV"
       # (each test of tests/ that no line here runs itself, in the part tests/parts.json gives it, or its default there, each
@@ -462,7 +473,7 @@ jobs:
       - name: The tests this change can reach (on main, and in a re-run, every one)
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
-        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN
+        run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' job second and third runs them on the base)
       - name: A project of each of the last two releases, or of the one this job's part names, synced to this commit, passes every check unchanged (on Linux; on Windows, the release workflow)
         if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
