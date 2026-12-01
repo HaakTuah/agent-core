@@ -7,13 +7,13 @@
 //
 //   node tests/job-holds-test.mjs
 import fs from "node:fs";
-import { HOLDS_BESIDE_CHANGE, callersOf, checksOutChange, faults, holds, report } from "../scripts/job-holds.mjs";
+import { HOLDS_BESIDE_CHANGE, callersOf, checksOutChange, faults, grantsOf, holds, report } from "../scripts/job-holds.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
 // (the faults of one workflow, the list's own staleness aside, which the cases below read on their own)
-const of = (text, file = "w.yml", callers) => faults({ [file]: text }, callers).filter(f => !/is listed in HOLDS_BESIDE_CHANGE/u.test(f));
+const of = (text, file = "w.yml", callers, grants) => faults({ [file]: text }, callers, grants).filter(f => !/is listed in HOLDS_BESIDE_CHANGE/u.test(f));
 
 const LOOK = fs.readFileSync(new URL("../.github/workflows/own-look.yml", import.meta.url), "utf8");
 const SWITCH = 'sudo -u daily-try -H -- env -i PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \\';
@@ -32,8 +32,25 @@ ok(said(look(SWITCH, 'sudo -u daily-try -H -- env -i true; env PATH="$PATH" HOME
   && said(look(SWITCH, 'sudo -u daily-try -H -- env -i true && env PATH="$PATH" HOME=/home/daily-try LANG=C.UTF-8 LEG="$LEG" \\'), "more than one command"),
   "a user switch that runs one command, the project's code run after it on the same line as the runner's own user, fails");
 ok(said(look('chmod 750 "$HOME"', "true"), "closes the runner's home"), "the runner's home left open to other users fails");
-ok(said(look("sudo useradd --create-home --shell /bin/bash daily-try", "sudo useradd --create-home --shell /bin/bash daily-try\n          sudo usermod -aG sudo daily-try"), "in a group or in sudoers")
-  && said(look("sudo useradd --create-home --shell /bin/bash daily-try", "sudo useradd --create-home -G docker --shell /bin/bash daily-try"), "in a group or in sudoers"), "the user put in a group, sudo's or docker's, fails");
+const ADD = "sudo useradd --create-home --shell /bin/bash daily-try";
+ok(said(look(ADD, `${ADD}\n          sudo usermod -aG sudo daily-try`), "in a group, in sudoers") && said(look(ADD, `${ADD}\n          sudo sed -i s/x/y/ /etc/group`), "in a group, in sudoers")
+  && said(look(ADD, "sudo useradd --create-home -G docker --shell /bin/bash daily-try"), "an option other than") && said(look(ADD, "sudo useradd --create-home -Gdocker --shell /bin/bash daily-try"), "an option other than"),
+  "the user put in a group, sudo's or docker's, by whatever command or option, fails");
+ok(said(look(ADD, "sudo useradd --create-home -o -u 0 --shell /bin/bash daily-try"), "an option other than"), "and so does a user made under another's id, root's among them");
+const RUN = "--run /srv/daily-try/try /srv/daily-try/core-at";
+ok(said(look(SWITCH, `node /srv/daily-try/try/project/core/scripts/check.mjs; ${SWITCH}`), "more than one command") && said(look(RUN, `${RUN} || node /srv/daily-try/look/scripts/daily-try.mjs ${RUN}`), "more than one command")
+  && said(look('LEG="$LEG" \\', 'LEG="$(node /srv/daily-try/try/project/core/scripts/check.mjs)" \\'), "more than one command"),
+  "a project's code run before the switch on its line, after it, or inside it by a substitution, fails");
+ok(said(look('LEG="$LEG" \\', 'LEG="$LEG" AUTH="$GH_TOKEN" \\'), "reads $GH_TOKEN") && said(look(RUN, `${RUN} "$PASS"`), "reads $PASS"),
+  "a variable read on the switch's line that its own step does not set, under whatever name or as an argument, fails");
+ok(said(look('chmod 750 "$HOME"', 'chmod 750 "$HOME"\n          chmod 755 "$HOME"'), "may open it again") && said(look('chmod 750 "$HOME"', 'chmod 750 "$HOME"\n          setfacl -m u:daily-try:rx ~'), "may open it again"),
+  "the runner's home opened again after it is closed fails");
+const FOLDER = "      - name: The try's folder, outside the runner's home, which is closed to every other user\n";
+ok(said(look(FOLDER, `${FOLDER}        if: \${{ always() }}\n`), "may not run") && said(look(FOLDER, `${FOLDER}        continue-on-error: true\n`), "may not run"), "a step that closes the home but may not run fails");
+ok(said(look(ADD, `(cd /srv/daily-try/try/project && npm ci && npm test)\n          ${ADD}`), "runs a command as the runner's own user after a project's code is cloned"), "a project's code run under another name after its clone fails");
+const TRIED = "      - name: The project tried as a user of its own";
+ok(said(look(TRIED, `      - uses: ./project/action\n${TRIED}`), "runs an action after a project's code is cloned"), "and so does an action run after it");
+ok(look("daily-try.mjs --run", 'daily-try.mjs "$MODE"').some(f => f.includes("own-look.yml/try no longer clones and runs")), "the try's run renamed out of the check's reading fails");
 ok(said(look("sudo useradd --create-home --shell /bin/bash daily-try", "true"), "makes the user daily-try"), "a user the job did not make fails: it may be one of the runner's own");
 ok(said(look("    permissions:\n      contents: read # the core's default branch and its scripts", "    permissions:\n      contents: write # the core's default branch and its scripts"), "may write (contents: write)"), "a job that may write fails, though the code runs as another user");
 
@@ -58,6 +75,13 @@ ok(of(wf("pull_request", "        with:\n          repository: other/repo\n", se
 ok(of(wf("pull_request", "        with:\n          repository: ${{ github.repository }}\n", secret)).length > 0 && of(wf("pull_request", "        with:\n          repository: HaakTuah/agent-core\n", secret)).length > 0,
   "a checkout that names its own repository, by an expression or in full, is the change");
 ok(of(`env:\n  K: \${{ secrets.K }}\n${wf("pull_request", "", "")}`).some(f => f.includes("holds the secret K")), "a secret in the workflow's own environment is held beside the change");
+ok(of(wf("pull_request", "", "        env:\n          K: ${{ toJSON(secrets) }}\n")).some(f => f.includes("secrets (indirect)")) && of(wf("pull_request", "", "        env:\n          K: ${{ secrets['K'] }}\n")).some(f => f.includes("secrets (indirect)")),
+  "a secret named some other way than secrets.NAME is held too");
+const head = ref => `        with:\n          ref: ${ref}\n`;
+ok(of(wf("workflow_run", head("${{ github.event.workflow_run.head_sha }}"), secret)).length > 0 && of(wf("issue_comment", head("refs/pull/${{ github.event.issue.number }}/head"), secret)).length > 0
+  && of(wf("pull_request_target", "        with:\n          repository: ${{ github.event.pull_request.head.repo.full_name }}\n          ref: ${{ github.event.repository.default_branch }}\n", secret)).length > 0,
+  "a pull request's head checked out on any event, or from its own repository, is the change");
+ok(of("on: x\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - &co\n        uses: actions/checkout@x\n      - <<: *co\n").some(f => f.includes("merge key")), "a merge key, which the reader does not resolve, fails");
 ok(of(wf("pull_request", "", "        env:\n          T: ${{ secrets.GITHUB_TOKEN }}\n")).length === 0, "the job's own token, read only, is no secret it holds");
 
 // A called workflow, read on its callers' events.
@@ -65,6 +89,12 @@ const called = wf("workflow_call", "", secret), kit = "on:\n  schedule:\n    - c
 ok(of(called, "w.yml", callersOf([kit])).length === 0, "a called workflow its callers start on a schedule alone runs no change");
 ok(of(called, "w.yml", callersOf([kit.replace("  schedule:\n    - cron: '1 1 * * *'", "  pull_request:")])).length > 0 && of(called, "w.yml").length > 0, "one a caller starts on a pull request does, and so does one no caller names");
 ok(callersOf(["on: pull_request\njobs:\n  q:\n    uses: ./.github/workflows/w.yml\n"])["w.yml"]?.has("pull_request"), "the core's own calls by ./ count as callers");
+const runs = "on: workflow_call\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node core/scripts/check.mjs\n";
+const granter = "on: pull_request_target\njobs:\n  c:\n    permissions:\n      contents: write\n    uses: {{core}}/.github/workflows/w.yml@{{pin}}\n";
+const readOnly = granter.replace("contents: write", "contents: read");
+ok(of(runs, "w.yml", callersOf([granter]), grantsOf([granter])).some(f => f.includes("contents: write")) && of(runs, "w.yml", callersOf([readOnly]), grantsOf([readOnly])).length === 0
+  && of(runs, "w.yml").some(f => f.includes("the default token")),
+  "a called job with no permission of its own holds what its callers give it, the default token where no caller is known");
 const callerJob = parseYaml("on: schedule\njobs:\n  c:\n    uses: o/r/.github/workflows/w.yml@x\n    secrets: inherit\n").jobs.c;
 ok(holds(callerJob, {}).secrets.includes("inherit") && holds(parseYaml(called).jobs.j, parseYaml(called)).writes.length === 0, "a call that hands on every secret holds them; a called job with no permission of its own holds its caller's, read there");
 ok(checksOutChange({ steps: [{ uses: "actions/checkout@x", with: { ref: "${{ github.event.repository.default_branch }}" } }] }) === false && checksOutChange({ steps: [{ uses: "actions/checkout@x", with: { ref: "${{ github.event.pull_request.head.sha }}" } }] }), "the head's own reference is the change");
