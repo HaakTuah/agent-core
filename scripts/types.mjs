@@ -1,8 +1,11 @@
-// The type check on the core's own scripts (#1110): TypeScript's compiler, a tool that only runs, with Node's types,
-// from their own lock file in .packages/types/ (installed by `install.mjs types`, never with an install script; floor
-// rules 7 and 15), run as its own program with no output on the files of the config's paths, JavaScript checked as
-// written with types. What it finds is counted by file and error code and held as the linter's findings are (lint.mjs,
-// whose counting and baseline it takes):
+// The type check (#1110), on the core's own scripts and on a project's own code, where the copies checks run it
+// (checks.mjs, its part copies, in the job core.yml or copies.yml runs): TypeScript's compiler, a tool that only runs,
+// with Node's types, from their own lock file in .packages/types/ (installed by `install.mjs types`, never with an
+// install script; floor rules 7 and 15), run as its own program with no output on the files of the config's paths,
+// JavaScript checked as written with types. What it finds is counted by file and error code and held as the linter's
+// findings are (lint.mjs, whose counting and baseline it takes), save a package a file imports that cannot be found,
+// which is not counted, since whether the project's own packages are installed where it runs (at a sync, by hand, in a
+// job that installs none) is no type error of its code:
 // - never worse: a count above the baseline's, or a code in a file the baseline does not hold it in, fails, naming each
 //   error and the mend, save where it moved with a file; `--write` lowers the baseline (refused where the errors stand
 //   above it, so it only shrinks); and, where the workflow gives the branch a pull request merges into (TYPES_BASE), a
@@ -11,17 +14,20 @@
 //   exclude or ignore file changes what is read or how strictly; a file given that the compiler did not list as read
 //   fails, and so does an error of the compiler's own setup (an option it refuses), and a comment that turns the checker
 //   off for a line or a file (ts- then ignore, expect-error or nocheck), in a file it reads, naming each;
-// - a run that read nothing (the compiler not installed, no file read) says so and why, and fails in the core, whose
-//   jobs name what they install; in a copy it says the check did not run and passes ("nothing locks a project").
+// - a run that read nothing (no config at .github/types.json where none is named, the compiler not installed, no file
+//   read) says so and why, and fails in the core, whose jobs name what they install; in a copy it says the check did
+//   not run and passes ("nothing locks a project"), save where TYPES_BASE's branch holds the config this one took out.
 //
-//   node scripts/types.mjs .github/types.json [--write]
+//   node core/scripts/types.mjs [<config>] [--write]       (in the core: node scripts/types.mjs .github/types.json)
 //
-// The config: { "tool": the folder of the install, "baseline": the baseline's path, "paths": the folders and files it
-// reads }, each a path inside the project. Reads the project; writes the baseline where told. Node's own modules, git
-// and the compiler.
+// The config, .github/types.json where none is named: { "tool": the folder of the install (in a project, its copy's
+// .packages/types), "baseline": the baseline's path (in a project, checks/types-baseline.json, as the sync's step
+// writes it), "paths": the folders and files it reads (in a project, its own code's, never its copy's) }, each a path
+// inside the project. Reads the project; writes the baseline where told. Node's own modules, git and the compiler.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { atCommit } from "./choices-check.mjs";
 import { inProject, logged, parseBounded } from "./guards.mjs";
 import { above, baselineAt, baselineOf, counted, directives, Failed, fail, isCoreAt, paid, writeInside } from "./lint.mjs";
 import { guard } from "./mend.mjs";
@@ -38,7 +44,7 @@ const isCore = isCoreAt(import.meta.url);
 const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
 // file holds none itself)
-const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+export const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)/iu; // (in any case, as the compiler reads a pragma)
 // (JavaScript checked as written with types, not strict, so that the scripts are held from where they stand; Node's
 // types read from the install alone; each option one the compiler, at its pin, takes without a warning)
@@ -46,16 +52,21 @@ const OPTIONS = ["--noEmit", "--pretty", "false", "--listFiles", "--allowJs", "-
   "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2024", "--skipLibCheck", "--types", "node"];
 
 const AT = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u, BARE = /^error (TS\d+): (.*)$/u;
+// (a package imported by its name, not by a path, that the compiler cannot find: there where the project's packages are
+// installed, missing where they are not, so never counted, its message and the lines under it left out)
+const PACKAGE = /^Cannot find module '(?![./])/u;
+export const DEFAULT = ".github/types.json";
 
 /** The compiler's output read: its errors as { file: { code: [{ line, message }] } }, each file's path from `root` with
- *  "/" between its parts; the errors of no file (its setup's); and the files it listed as read, as whole paths. A line
- *  indented under an error carries on its message. */
+ *  "/" between its parts, save a package it cannot find (PACKAGE); the errors of no file (its setup's); and the files it
+ *  listed as read, as whole paths. A line indented under an error carries on its message. */
 export function found(out, root) {
   const by = {}, bare = [], listed = new Set();
   let last = null;
   for (const line of out.split(/\r?\n/u)) {
     const at = AT.exec(line), none = BARE.exec(line);
-    if (at) ((by[shown(root, at[1])] ??= {})[at[4]] ??= []).push(last = { line: Number(at[2]), message: at[5] });
+    if (at && at[4] === "TS2307" && PACKAGE.test(at[5])) last = { message: "" };
+    else if (at) ((by[shown(root, at[1])] ??= {})[at[4]] ??= []).push(last = { line: Number(at[2]), message: at[5] });
     else if (none) bare.push(last = { message: `${none[1]}: ${none[2]}` });
     else if (/^\s/u.test(line) && last) last.message += ` ${line.trim()}`;
     else if (line.trim()) { listed.add(path.resolve(root, line.trim())); last = null; }
@@ -131,12 +142,22 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
     ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];
 }
 
-/** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of lines. */
+// Where no config is named and none stands at DEFAULT: in a copy, the check did not run, save where the branch a pull
+// request merges into (`from`) holds one, which no pull request takes out; in the core, a Failed.
+function unwritten(root, from, own) {
+  if (own) fail(ownMend`there is no config at ${DEFAULT}. Mend: take it back as main holds it (git checkout origin/main -- ${DEFAULT})`);
+  if (from && typeof atCommit(from, DEFAULT, root) === "string") fail(ownMend`${DEFAULT} is gone, and ${from} holds it: no pull request takes the type check's config out. Mend: take it back as ${from} holds it (git checkout ${from} -- ${DEFAULT})`);
+  return [`the type check did not run, and decides nothing: the project holds no ${DEFAULT} (the sync's step "the project's own code has its types checked" writes it; nothing locks a project)`];
+}
+
+/** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of
+ *  lines. With no config named, DEFAULT. */
 export function types(argv, { root = process.cwd(), env = process.env, own = isCore } = {}) {
-  const write = argv.includes("--write"), file = argv.find(a => !a.startsWith("--"));
+  const write = argv.includes("--write"), named = argv.find(a => !a.startsWith("--")), file = named ?? DEFAULT, from = env.TYPES_BASE ?? "";
   try {
-    if (!file || !inProject(file)) fail(ownMend`no config named. Mend: run node scripts/types.mjs .github/types.json`);
-    return { code: 0, out: check(root, configOf(root, file), { write, from: env.TYPES_BASE ?? "", config: file, own }), err: [] };
+    if (!inProject(file)) fail(ownMend`${file} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);
+    if (named === undefined && !fs.existsSync(path.resolve(root, file))) return { code: 0, out: unwritten(root, from, own), err: [] };
+    return { code: 0, out: check(root, configOf(root, file), { write, from, config: file, own }), err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
     return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };

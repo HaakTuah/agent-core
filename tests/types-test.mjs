@@ -4,13 +4,17 @@
 // an error above the baseline fails, naming it and its mend; fewer pass, saying the baseline stands above them; a
 // comment that turns the checker off fails, naming where it stands; a file given that the compiler did not list, and an
 // error of its setup, fail; the baseline is written and only ever lowered, and a branch's own baseline is no larger
-// than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; and a config
-// that leaves the project fails. The options the script gives are taken by the pinned compiler where it is installed.
+// than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; a config
+// that leaves the project fails; a package the compiler cannot find is not counted; and in a project, as checks.mjs
+// runs it with no config named, .github/types.json is read, a project with none passes saying so, a pull request that
+// takes it out fails, and the core with none fails. The options the script gives are taken by the pinned compiler
+// where it is installed.
 //
 //   node tests/types-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { check, found, run as compile, types } from "../scripts/types.mjs";
@@ -114,10 +118,50 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   r = run(dir);
   ok(r.code === 1 && /hold no file the compiler reads/u.test(r.text), "paths that hold no file the compiler reads read nothing, and fail in the core", r.text);
   r = run(dir, ["../elsewhere.json"]);
-  ok(r.code === 1 && /no config named/u.test(r.text), "a config outside the project fails", r.text);
+  ok(r.code === 1 && /\.\.\/elsewhere\.json is no path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config outside the project fails", r.text);
   fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "/x" }));
   r = run(dir);
   ok(r.code === 1 && /does not name tool, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config that names a path outside the project fails", r.text);
+}
+
+// A package imported by its name that the compiler cannot find is not counted, and the lines under it are no other
+// error's; a module imported by a path that it cannot find is.
+{
+  const r = found(["src/a.ts(1,17): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.", "  carried on.",
+    "src/a.ts(2,17): error TS2307: Cannot find module './gone.js' or its corresponding type declarations.", "src/a.ts"].join("\n"), path.resolve("/p"));
+  ok(r.by["src/a.ts"]?.TS2307?.length === 1 && /gone\.js'/u.test(r.by["src/a.ts"].TS2307[0].message) && !/carried/u.test(JSON.stringify(r.by)) && r.listed.size === 1,
+    "a package the compiler cannot find is not counted, whether the project's packages are installed or not; a module by a path is", JSON.stringify(r.by));
+}
+
+// In a project: the config at .github/types.json with the tool in its copy and the baseline in checks/, as the sync's
+// step writes it, read where no config is named, as checks.mjs runs it; and a project with none.
+{
+  const dir = project({ tests: false, installed: false });
+  fs.mkdirSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin/tsc"), STAND_IN);
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ tool: "core/.packages/types", baseline: "checks/types-baseline.json", paths: ["scripts"] }));
+  fs.mkdirSync(path.join(dir, "checks"));
+  give(dir, two[0]);
+  let r = run(dir, ["--write"]);
+  ok(r.code === 0 && JSON.parse(fs.readFileSync(path.join(dir, "checks/types-baseline.json"), "utf8"))["scripts/a.mjs"].TS2339 === 1, "in a project, with no config named, .github/types.json is read and its baseline written", r.text);
+  give(dir, ...two);
+  r = run(dir, []);
+  ok(r.code === 1 && /scripts\/a\.mjs TS2339 2 \(baseline 1\)/u.test(r.text) && mended(r.text, { from: root }), "and an error above it fails there, as in the core", r.text);
+  fs.rmSync(path.join(dir, ".github/types.json"));
+  r = run(dir, []);
+  ok(r.code === 0 && /did not run, and decides nothing: the project holds no \.github\/types\.json/u.test(r.text), "a project that holds no config is said not to be checked, and passes", r.text);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.invalid" };
+  const git = (...args) => gitExec(args, { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  fs.writeFileSync(path.join(dir, ".github/types.json"), "{}\n");
+  git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  fs.rmSync(path.join(dir, ".github/types.json"));
+  const gone = types([], { root: dir, env: { TYPES_BASE: base }, own: false }), said = gone.err.join("\n");
+  ok(gone.code === 1 && /\.github\/types\.json is gone, and [0-9a-f]{40} holds it/u.test(said) && mended(said, { from: root }), "a pull request that takes the config out fails, where the branch it merges into holds it", said);
+  const bare = project();
+  fs.rmSync(path.join(bare, ".github/types.json"));
+  r = run(bare, []);
+  ok(r.code === 1 && /there is no config at \.github\/types\.json/u.test(r.text) && mended(r.text, { from: root }), "in the core, no config fails", r.text);
 }
 
 // The options, given to the pinned compiler where it is installed, are taken with no error of its setup.

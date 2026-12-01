@@ -68,8 +68,9 @@ import { licenceOk } from "../scripts/licences.mjs";
 import { compared } from "../scripts/release-trial.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
+import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
-const STEP_LEADS = STEPS.map(s => s.lead);
+const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -488,6 +489,8 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
 }
 const failures = results => results.filter(([, r]) => !r.passed).map(([where, r]) => `${where}: ${r.steps.filter(s => !s.passed).map(s => `${s.name}\n${s.out.trim().split("\n").slice(-8).join("\n")}`).join("\n")}`).join("\n");
 const started = results => results.filter(([, r]) => r.ran).map(([where]) => where).sort();
+// (all that the steps of a set of results printed)
+const outOf = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
 
 // Whether a step of a workflow of the project's ran, in a set of results.
 // (a step of the core's own, or one of those scripts/checks.mjs runs within it, which it names on a line "== <name>")
@@ -683,7 +686,7 @@ function upgrade(p, from, ownChanges, expect) {
   fs.writeFileSync(path.join(p.dir, ".github/workflows/own-core-checks.yml"), "name: own-core-checks\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  own:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: node core/scripts/workflows.mjs\n");
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a workflow of its own that runs the core's workflow check");
   const ownRun = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: main1, only: "own-core-checks.yml", ownToo: true });
-  const ownOut = ownRun.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
+  const ownOut = outOf(ownRun);
   ok(started(ownRun).length === 1 && !failures(ownRun) && /this check installed them first/u.test(ownOut) && !/::warning::(?!The workflow check did not run (?:zizmor|actionlint): it was not fetched)/u.test(ownOut),
     `${p.name}: a workflow of its own that runs the workflow check with no install step before it passes, the check installing the core's packages itself`, failures(ownRun) || ownOut);
   const unasked = stepsIn(p.dir);
@@ -722,6 +725,19 @@ function upgrade(p, from, ownChanges, expect) {
     // config or a rule file against the pull request's base run; the other workflows read nothing a mend changes)
     const onMend = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: unmended, only: copiesIn(p) });
     ok(!failures(onMend) && onMend.some(([, r]) => r.ran), `${p.name}: the pull request that makes those mends passes the copies workflow's checks, read against the project before it`, failures(onMend));
+    // (the type check of the project's own code, #1110: once its config and baseline stand, the copies job installs the
+    // compiler and runs it, and a pull request that adds a type error to the project's own code fails it)
+    if (asked.includes(TYPES_LEAD)) {
+      const typed = "No new type error in the project's own code, and its baseline only shrinks";
+      ok(ran(onMend, copiesIn(p), typed) && !/the type check did not run/u.test(outOf(onMend)), `${p.name}: with the type check's config written, the copies job runs it on the project's own code, and it passes`, failures(onMend));
+      const mended = git(p.dir, "rev-parse", "HEAD"), wrong = path.join(p.dir, "src", "typed-wrong.ts");
+      fs.mkdirSync(path.dirname(wrong), { recursive: true });
+      fs.writeFileSync(wrong, "export const count: number = \"none\";\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /TS2322/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own code fails it, naming the error`, failures(onWrong) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
   }
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
@@ -821,11 +837,10 @@ function parserUnnamed(p) {
   }
   const main0 = git(p.dir, "rev-parse", "HEAD");
   const pr = (from, what, change) => { git(p.dir, "checkout", "-q", "-B", "change", from); change(p.dir); git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", what); return git(p.dir, "rev-parse", "HEAD"); };
-  const shapeOut = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
   const unnamed = pr(main0, "its own job that runs the shape check", dir => { write(dir, ".github/workflows/shape-staged.yml", SHAPE_STAGED); write(dir, "src/App/More.cs", "class More { void M(bool x) { if (x) { } } }\r\n"); });
   const read = checks(p, "pull_request", unnamed, { baseSha: main0, only: "shape-staged.yml", ownToo: true });
-  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(shapeOut(read)),
-    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${shapeOut(read).slice(-1500)}`);
+  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(outOf(read)),
+    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${outOf(read).slice(-1500)}`);
   git(p.dir, "checkout", "-q", "main"); git(p.dir, "branch", "-q", "-D", "change");
 }
 
