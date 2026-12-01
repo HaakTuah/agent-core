@@ -256,23 +256,41 @@ function unsureOf(words) {
 const UNDER = "a command run under another's name, or a program git loads, that the command sets up (a shell function, an alias, a `hash`, an `enable`, a PATH, a library, or a setting or variable of git's)";
 const LOADERS = /^(?:LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|GIT_EXEC_PATH|GIT_CONFIG\w*|BASH_ENV|ENV)\+?=/u;
 const NAMERS = new Set(["alias", "hash", "enable", "function"]), SETTERS = new Set(["export", "env", "declare", "typeset", "readonly", "local"]);
-const PREFIXES = new Set(["builtin", "command", "exec"]), READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]);
-const NAMEREFS = new Set(["declare", "typeset", "local"]), PATH_SET = /^PATH(?:\[[^\]]*\])?(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
+const READERS = new Set(["read", "mapfile", "readarray", "printf", "getopts"]), NAMEREFS = new Set(["declare", "typeset", "local"]);
+const PATH_SET = /^PATH(?:\[[^\]]*\])?(\+?)=(.*)$/su, TABLES = /^BASH_(?:CMDS|ALIASES)\[/u;
 // (whether a PATH's value has an entry that may lead to a file of the session's: one empty, relative or from the working
 // folder; what `+=` adds is joined to the entry before it)
 const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":").some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?PWD\b|\$\(pwd\)|`pwd`)/u.test(e));
+// (for each word of a part, where its command's word stands: past the assignments and the words that run the next
+// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers); -1 for a word before it)
+function headsOf(words) {
+  const heads = [];
+  for (let i = 0, head = -1, wrapped = false; i < words.length; i++) {
+    const w = words[i], free = head < 0 && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
+    if (startsAt(words, i)) [head, wrapped] = [-1, false];
+    else if (free && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
+    else if (free) head = i;
+    heads.push(head);
+  }
+  return heads;
+}
 function disguiseOf(words) {
   if (words.defines) return UNDER;
-  for (let i = 0, started = false, prefixed = false, setter = false, reader = false, naming = false, git = false; i < words.length; i++) {
-    const w = words[i], name = nameOf(w), path = PATH_SET.exec(w), command = !started && !ASSIGNS.test(w) && !path && !TABLES.test(w);
-    if (startsAt(words, i)) [started, prefixed, setter, reader, naming, git] = [false, false, false, false, false, false];
-    else if (command && (PREFIXES.has(name) || (prefixed && w.startsWith("-")))) prefixed = true;
-    else if (command) [started, setter, reader, naming, git] = [true, SETTERS.has(name), READERS.has(name), NAMEREFS.has(name), isGit(w)];
-    setter ||= name === "env";
-    if ((command && NAMERS.has(name)) || ((!started || setter) && (TABLES.test(w) || LOADERS.test(w) || (path && planted(path[1], path[2]))))
-      || (reader && w === "PATH") || (naming && /^-[A-Za-z]*n/u.test(w)) || (git && (settingAt(words, i) || /^--exec-path=/u.test(w)))) return UNDER;
+  const heads = headsOf(words);
+  for (let i = 0, setter = false; i < words.length; i++) {
+    const head = words[heads[i]] ?? "";
+    setter = heads[i] === i ? SETTERS.has(nameOf(head)) : heads[i] >= 0 && (setter || nameOf(words[i]) === "env");
+    if (heads[i] === i ? NAMERS.has(nameOf(head)) : setUpAt(words, i, heads[i] < 0 || setter, head)) return UNDER;
   }
   return null;
+}
+// (whether a word of a command whose word is `head` sets one up: where it is set before a command or by a setter (`set`),
+// a table's item, a loader or a PATH that may lead to a file of the session's; a PATH a reader reads into, a name made
+// by `declare -n`; among git's words, a setting that runs a program or `--exec-path=`)
+function setUpAt(words, i, set, head) {
+  const w = words[i], path = PATH_SET.exec(w), name = nameOf(head);
+  if (set && (TABLES.test(w) || LOADERS.test(w) || (path !== null && planted(path[1], path[2])))) return true;
+  return (READERS.has(name) && w === "PATH") || (NAMEREFS.has(name) && /^-[A-Za-z]*n/u.test(w)) || (isGit(head) && (settingAt(words, i) || /^--exec-path=/u.test(w)));
 }
 // (where the command pushes, what may run a program the hook does not read before the push reads what it sends: a
 // shell that runs a script, named where a command starts or among any command's words but git's own and those of one
@@ -322,14 +340,17 @@ function gitRuns(words, i, sub) {
   if (TEXT_OPTS.test(words[i - 1] ?? "") || TEXTS.test(words[i - 1] ?? "")) return false;
   return settingAt(words, i) || (opt !== undefined && PACKS.some(p => p.startsWith(opt))) || (RUNS_OF.get(sub)?.test(w) ?? false);
 }
+// (whether a word not git's names a program by its value: a variable that names one or a loader, or a shell the value runs)
+function valueRuns(w) {
+  const [, key, value] = /^([^=\s]+)=([^]*)$/u.exec(w) ?? [];
+  return (PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w) || (value !== undefined && shellNamed(programOf(value)));
+}
 function hiddenOf(words) {
-  for (let i = 0, started = false, wrapped = false, quiet = false, git = false, sub; i < words.length; i++) {
-    const w = words[i], command = !started && !ASSIGNS.test(w), [, key, value] = /^([^=\s]+)=([^]*)$/u.exec(w) ?? [];
-    if (startsAt(words, i)) [started, wrapped, quiet, git] = [false, false, false, false];
-    else if (command && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
-    else if (command) [started, quiet, git, sub] = [true, QUIET.has(w), isGit(w), isGit(w) ? optionsOf(words, i + 1).next : undefined];
-    if (git ? gitRuns(words, i, sub) : ((PROGRAM_VARS.test(w) && !idle(key, value)) || LOADERS.test(w)) || (value !== undefined && shellNamed(programOf(value)))
-      || (!quiet && shellAtWord(words, i, command))) return HIDDEN;
+  const heads = headsOf(words);
+  for (let i = 0, sub; i < words.length; i++) {
+    const head = words[heads[i]] ?? "";
+    if (heads[i] === i) sub = isGit(head) ? optionsOf(words, i + 1).next : undefined;
+    if (isGit(head) ? gitRuns(words, i, sub) : valueRuns(words[i]) || (!QUIET.has(head) && shellAtWord(words, i, heads[i] === i))) return HIDDEN;
   }
   return null;
 }
@@ -348,20 +369,18 @@ const OWN = new Set(["add", "am", "annotate", "apply", "archive", "bisect", "bla
 const TEXT_OPTS = /^(?:-[A-Za-z]*m|--?(?:body|title|subject|notes|b|t))$/u;
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
-  for (let i = 0, started = false, end = -1; i < words.length; i++) {
-    const w = words[i], at = !started && !ASSIGNS.test(w);
-    if (startsAt(words, i)) started = false;
-    else if (at && !WRAPS.has(nameOf(w))) started = true;
-    if (GIT_PUSH.test(w)) return true;
-    if (isGit(w) && i >= end) {
-      const opts = optionsOf(words, i + 1);
-      if (PUSHES.has(opts.next) || (at && opts.next !== undefined && !OWN.has(opts.next))) return true;
-      end = opts.end;
-    } else if (/\s/u.test(w) && !w.startsWith("-") && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "")
-      && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w)) return true;
+  const heads = headsOf(words);
+  for (let i = 0, end = -1; i < words.length; i++) {
+    if (GIT_PUSH.test(words[i]) || (!isGit(words[i]) && scriptPushes(words, i))) return true;
+    if (!isGit(words[i]) || i < end) continue;
+    const opts = optionsOf(words, i + 1);
+    if (PUSHES.has(opts.next) || (heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
+    end = opts.end;
   }
   return false;
 }
+const scriptPushes = (words, i) => /\s/u.test(words[i]) && !words[i].startsWith("-") && !TEXT_OPTS.test(words[i - 1] ?? "")
+  && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(words[i]);
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
 // after `xargs` or `parallel`, which give it its words; whether a word before a substitution at the part's end is so
@@ -829,7 +848,7 @@ function partsOf(command, continued) {
   const pieces = piecesOf(command, continued), parts = [], opened = [];
   let after = false, tick = null;
   for (let k = 0; k < pieces.length; k += 2) {
-    const words = Object.assign(wordsOf(pieces[k]), { after }), sep = pieces[k + 1];
+    const words = Object.assign(wordsOf(pieces[k]), { after, defines: false }), sep = pieces[k + 1];
     const { said, ends, filled } = filledOf(words, /\S$/u.test(pieces[k]));
     words.opens = sep === "`" ? tick === null : sep === "(" && pieces[k].endsWith("$");
     words.filled = said ?? (filled && words.opens ? FILLED : null);
