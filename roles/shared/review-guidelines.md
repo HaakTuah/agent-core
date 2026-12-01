@@ -56,7 +56,7 @@ project's own guidelines, its `SECURITY.md` and the floor.
 - a quote of the owner's, in the change or its description, that holds more than a decision and the reason behind it,
   or that is left misspelled where it is no floor yes relayed word for word as its issue holds it
   (floor rules 3 and 4);
-- a size mark raised without its reason in the PR (one on what every session reads: below);
+- a size mark raised without its reason in the PR;
 - an entry that joins the shape check's or the strength check's baseline under "grown" without its reason in the PR
   and a fresh session's word there that it found no other way (`tasks/code-shape.md`, "Never worse");
 - against "One fact, one place" in `roles/shared/how-to-work.md`, a second copy of a fact, rule or piece of logic;
@@ -76,7 +76,6 @@ A finding, not blocking:
 - A finding for any line that reads machine-made (one shape again and again, filler, hedging, clichés, voices alike, the
   same joke twice).
 - Only a 10 passes; where a PR shows lines before and after, the owner's read is final.
-- The project's guidelines add its own tells.
 
 **A mark on what every session reads** (the *size marks*) rises only when it has to.
 - First the text is trimmed, and what no session needs at every start moves to a file read when needed.
