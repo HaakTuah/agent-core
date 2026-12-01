@@ -69,6 +69,9 @@ const word = ["Me", "nd: "].join(""); // (a mend's marker, as a project's text w
   const shaped = own`FAIL ${"i\tj::k%"}:1: "l" is wrong. Mend: say ${"m::n"} instead`;
   ok(ownMendOf(asText(shaped)) === `say "m::n" instead` && ownMendOf(logged(shaped)) === `say "m::n" instead` && ownMendOf(`FAIL o. ${word}say m::n instead`) === null,
     "a failure line's fields read whole: a text shown through asText or logged keeps its field, and only its own line in that form gives it", JSON.stringify([asText(shaped), logged(shaped)]));
+  const many = Array.from({ length: 4000 }, (_, i) => own`FAIL ${`p${i}`}.json: 100% bad. Mend: rename ${`p${i}`}`), started = Date.now();
+  const read = many.filter(t => ownMendOf(logged(t)) !== null).length + Array.from({ length: 300 }, (_, i) => ownMendOf(`q ${i}. ${word}rename r${i}`)).filter(f => f === null).length;
+  ok(read === 4300 && Date.now() - started < 3000, "a failure line's fields read whole: a line in a form is looked up, never compared with every text recorded, so 4,000 lines shown through logged read back in well under 3 s", `${read} read in ${Date.now() - started} ms`);
   const bare = own`. Mend: `;
   ok(ownMendOf(`FAIL: a${bare}`) === null && ownMendOf("FAIL: a. Mend: ") === null, "a marker with nothing after it records no mend");
 }

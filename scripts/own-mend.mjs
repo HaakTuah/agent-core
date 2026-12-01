@@ -24,7 +24,7 @@ import fs from "node:fs";
 // read once, as this module loads, and taken out of the process's environment then, so no program the process starts
 // holds it unless handed it (withMark): only the printer and the scripts of the core it runs are, never a program that
 // runs code the core did not write. What it proves: that a line's opener or mend was not made by text, a value a
-// script shows or a program's output. What it does not: that code which runs in the job, a project's or a package's,
+// script shows or the output of a program that only passes text on. What it does not: that code which runs in the job, a project's or a package's,
 // wrote no such line, since such code can reach the log by other ways too; so a marked line is trusted no further
 // than the code the job runs.
 export const MARK = "CORE_PRINTER_MARK";
@@ -70,22 +70,36 @@ export function own(strings, ...values) {
   // the check's own words follows, which no line ends with whole)
   const line = text.lastIndexOf("\n") + 1;
   if (at >= 0 && at < text.length && line <= at - WORD.length) {
-    const words = text.slice(at);
-    if (!recorded.has(words)) recorded.set(words, new Map());
     // (an opener the text starts its line with, as guards.mjs's opener writes it, left out: marked() keeps it before the
     // line it reads)
-    recorded.get(words).set(text.slice(line).replace(/^(?:[0-9a-f]{32})?::[a-z-]+::/u, ""), field);
+    const entry = [text.slice(at), text.slice(line).replace(/^(?:[0-9a-f]{32})?::[a-z-]+::/u, ""), field];
+    keep(recorded, ...entry);
+    for (const [shape, index] of shaped) keep(index, shape(entry[0]), shape(entry[1]), entry[2]);
+    entries.push(entry);
   }
   return text;
+}
+// (each entry of an index: a mend's words, the last line a text ends with whole for its field, and the field)
+function keep(index, words, line, field) {
+  if (!index.has(words)) index.set(words, new Map());
+  index.get(words).set(line, field);
 }
 
 // (the forms a caller may show a tagged text in, each a function of the text that shapes each character by itself or by
 // what follows it, so the form of a text ends with the form of its last line: guards.mjs registers its own, asText and
-// logged among them)
-const forms = new Set();
+// logged among them; each with its own index of the entries in that form, kept as they are recorded, so a line is
+// looked up, never compared with every entry)
+const shaped = new Map(), entries = [];
 /** Registers functions a caller shows a tagged text through (guards.mjs's asText, logged and their like), so a line
  *  shown so still ends with its last line whole, in that form. */
-export const shownThrough = (...shapes) => { for (const shape of shapes) forms.add(shape); };
+export const shownThrough = (...shapes) => {
+  for (const shape of shapes) {
+    if (shaped.has(shape)) continue;
+    const index = new Map();
+    for (const [words, line, field] of entries) keep(index, shape(words), shape(line), field);
+    shaped.set(shape, index);
+  }
+};
 
 // (the mend a text ends with, its words and its field, where the tag recorded its words after a "Mend: " and the text
 // ends with the whole last line of a text the tag wrote with them, read from the "Mend: " nearest the text's start that
@@ -93,15 +107,10 @@ export const shownThrough = (...shapes) => { for (const shape of shapes) forms.a
 // form; else null)
 function ownEnd(text) {
   const said = String(text ?? "");
-  for (let p = said.indexOf(WORD); p >= 0; p = said.indexOf(WORD, p + 1)) {
-    const words = said.slice(p + WORD.length);
-    for (const [line, field] of recorded.get(words) ?? []) if (said.endsWith(line)) return { words, field };
-  }
-  if (said.includes(WORD)) {
-    for (const [words, lines] of recorded) for (const shape of forms) {
-      const shown = shape(words);
-      if (!said.endsWith(WORD + shown)) continue;
-      for (const [line, field] of lines) if (said.endsWith(shape(line))) return { words: shown, field };
+  for (const index of [recorded, ...shaped.values()]) {
+    for (let p = said.indexOf(WORD); p >= 0; p = said.indexOf(WORD, p + 1)) {
+      const words = said.slice(p + WORD.length);
+      for (const [line, field] of index.get(words) ?? []) if (said.endsWith(line)) return { words, field };
     }
   }
   return null;
