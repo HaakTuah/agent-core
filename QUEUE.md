@@ -56,6 +56,7 @@ Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held w
 | #1847, #822, #805, #795, #815 | rule builder; one PR each, #815 a step each | |
 | #1822 | rule builder on Opus at high; two security reviews (floor rule 3) | |
 | #1867 | rule builder on Opus at high; two security reviews (floor rule 3); one PR a point; point 3 only the design check's brief and review (the stand-in's bounds); the `--page` note is no part of it | |
+| #1968 | rule builder | |
 | #259 | a builder that built none of the batch, on Fable at high for this batch | every line above it |
 
 ## Beside any line
@@ -74,14 +75,12 @@ They read and change no rule.
 | #1625, #1431, #1391, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet (#767); one PR each | |
 | #1527 (points 1, 2, 5), #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder; one PR each | |
 | #1366, #1101 (point 1), #1440 (items 1 to 3, 5 to 7) | builder on Opus at high; one PR each | |
-| #1170, #1100, #1610, #1615 | builder on Opus at high; two security reviews (floor rule 3) | |
+| #1170, #1100, #1610, #1615, #1861, #1889, #1969, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018 | builder on Opus at high; two security reviews (floor rule 3); one PR each | |
 | #1721, #847 | builder on Opus at high | a session that reaches the tool's pages |
-| #1861 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1883, #1885 | builder on Opus at high; two security reviews (floor rule 3); one PR each; #1885 a PR a runner, vitest first | |
+| #1965 to #1967, #1970, #1972 to #1976, #1978, #1980 to #1982, #1984 to #1991, #1993 to #1997, #1999 to #2006, #2008 to #2010, #2012 to #2017, #2019, #2020 | builder; one PR each; bugs on Sonnet (#767) | |
 | #1900 | builder; on Sonnet (#767); two security reviews (floor rule 3) | |
-| #1889 | builder on Opus at high; two security reviews (floor rule 3) | |
 | #1880 | builder on Opus at high; two security reviews (floor rule 3); one PR an item | |
-| #1931 | builder; on Sonnet (#767); two security reviews (floor rule 3); a cleaning, its meaning kept | |
 
 ## Not taken up
 

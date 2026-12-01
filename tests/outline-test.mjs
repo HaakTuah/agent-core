@@ -71,7 +71,7 @@ const unread = run(page, queue, { "#12": { limited: true } });
 ok(unread.mends.length === 1 && /rate limit/.test(unread.mends[0]) && unread.notes.length === 1 && /#13 could not be read/.test(unread.notes[0]), "a read the rate limit refused fails; one that cannot be read is noted and asked nothing", unread);
 const many = Array.from({ length: READ + 2 }, (_, i) => `- #${100 + i}`).join("\n");
 const capped = run(page, `### Milestone #10: one round\n${many}\n`, {});
-ok(capped.asked.length === READ && capped.notes.some(n => /the first 50 were read/.test(n)), "no more than READ tasks are read in one run, and it says so", capped.notes);
+ok(capped.asked.length === READ && capped.notes.some(n => /; 50 were read, and #150, #151 asked nothing/.test(n)), "no more than READ tasks are read in one run, and it names those it did not read", capped.notes);
 
 // every failure says its mend, and where the rule stands
 const all = [...noPage.mends, ...thin, ...notDo, ...loose, ...noHead.mends, ...two.mends, ...offPage.mends, ...empty.mends, ...noLines.mends, ...unread.mends];

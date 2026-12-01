@@ -154,6 +154,10 @@ git(clean, "config", "filter.x.clean", "x");
 const refused = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
 ok(/^true .*filter\.x\.clean/u.test(refused.stdout) && /Mend: /u.test(refused.stdout) && !/^ran/mu.test(refused.stdout) && refused.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
   "a repository whose own settings hold one that can name a program is refused before git starts, saying the mend, once on the error output too", refused.stdout + refused.stderr);
+// (a caller that answers for the refusal itself is refused all the same, with nothing printed; the line is said at the next call that does not #1949)
+const caught = viaEntry(`try { e.gitExec(["status"], { stdio: "ignore", caught: true }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } console.error("then"); for (let n = 0; n < 2; n++) try { e.gitSync(["status"]); } catch { /* (said once) */ }`, clean);
+ok(/^true .*filter\.x\.clean.*Mend: /u.test(caught.stdout) && !/^ran/mu.test(caught.stdout) && caught.stderr.split("\n")[0] === "then" && caught.stderr.split("\n").filter(l => /^FAIL .*filter\.x\.clean.*Mend: /u.test(l)).length === 1,
+  "and so is a call that answers for the refusal itself, printing nothing, the line then said once at the next call that does not", caught.stdout + caught.stderr);
 fs.writeFileSync(path.join(tmp, "inc"), "[alias]\n\tx = !y\n");
 git(clean, "config", "--unset", "filter.x.clean");
 git(clean, "config", "include.path", path.join(tmp, "inc"));
