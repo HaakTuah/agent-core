@@ -34,13 +34,13 @@ for each module of the copy read on need, a skill in each tool's own form (`scri
 for Claude Code, `.agents/skills/` in the shared skill format for Codex, Copilot and Antigravity, `.kiro/skills/` for
 Kiro; each is named `core-` and the module's path, its description the module's opening, its body a pointer to the
 module. The tool offers the description ahead of the work and opens the module once a task matches it; the entry files
-above carry only what is read at the start, so no module is offered both by an entry file and as a skill. Whatever else the core carries to a tool
-(#679 to #682) goes the same way: in that tool's own form, written from the copy. The one condition that changes it: a skill
-the manifest names under "Differences" stands as the project writes it. It does not mean the rule text moves: it stays
-the core's own, and only its delivery changes; nor that a module read at the start, or one the project leaves out, gets
-a skill. Reason: a session of any tool reached a module read on need only by running the reading script, and one its
-tool loads when a task matches keeps the briefing as short as #692 asks. Held by `tests/kit-skills-test.mjs`, the
-upgrade test, the one process's check and, in the core, `scripts/own-skills.mjs`.
+above carry only what is read at the start, so no module is offered both by an entry file and as a skill. Whatever else
+the core carries to a tool (#679 to #682) goes the same way: in that tool's own form, written from the copy. The one
+condition that changes it: a skill the manifest names under "Differences" stands as the project writes it. It does not
+mean the rule text moves: it stays the core's own, and only its delivery changes; nor that a module read at the start,
+or one the project leaves out, gets a skill. Reason: a session of any tool reached a module read on need only by running
+the reading script, and one its tool loads when a task matches keeps the briefing as short as #692 asks. Held by
+`tests/kit-skills-test.mjs`, the upgrade test, the one process's check and, in the core, `scripts/own-skills.mjs`.
 
 **Hooks save time; checks are the guarantee.** By default no rule is held by a hook alone: what a
 tool's hook holds is also held where the tool does not matter, by a check on the pull request, a staged case or the
