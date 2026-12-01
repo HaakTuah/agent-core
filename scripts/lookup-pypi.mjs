@@ -15,6 +15,7 @@
 
 import { normal } from "./pypi-name.mjs";
 import { closure, reach } from "./reach.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 const PYPI = "https://pypi.org/";
 // (a name as PyPI gives one, PEP 508's, and a version as PEP 440 writes one exactly: never a wildcard or a range)
@@ -41,7 +42,7 @@ export function pypiPackages(text, lockPath) {
   const entries = [];
   let via = null;
   for (const [n, line] of logical(text, lockPath)) {
-    const refuse = (what, mend = WRITE) => { throw new Error(`${lockPath}, line ${n}: ${what}, so it is not PyPI's lock form. Mend: ${mend}`); };
+    const refuse = (what, mend = WRITE) => { throw new Error(ownMend`${lockPath}, line ${n}: ${what}, so it is not PyPI's lock form. Mend: ${mend}`); };
     if (line.startsWith("#")) { via = viaLine(line, entries.at(-1) ?? null, via); continue; }
     via = null;
     const entry = lineOf(uncommented(line), refuse);
@@ -60,10 +61,10 @@ const UTF8 = new Set(["utf_8", "utf8", "u8", "utf", "ascii", "us_ascii"]);
 function asciiOnly(text, lockPath) {
   const mend = `write the file in ASCII alone, declaring no other encoding, and ${WRITE}`;
   const bad = text.replace(/^\uFEFF/u, " ").search(/[^\t\n\r\x20-\x7e]/u);
-  if (bad >= 0) throw new Error(`${lockPath}, line ${text.slice(0, bad).split(/\r\n|[\n\r]/u).length}: a character other than printable ASCII, a tab or a line's end, so it is not PyPI's lock form. Mend: ${mend}`);
+  if (bad >= 0) throw new Error(ownMend`${lockPath}, line ${text.slice(0, bad).split(/\r\n|[\n\r]/u).length}: a character other than printable ASCII, a tab or a line's end, so it is not PyPI's lock form. Mend: ${mend}`);
   text.split("\n").slice(0, 2).forEach((line, i) => {
     const declared = line.startsWith("#") && /coding[:=]\s*([-\w.]+)/u.exec(line)?.[1].toLowerCase().replace(/[^a-z0-9.]+/gu, "_");
-    if (declared && !UTF8.has(declared)) throw new Error(`${lockPath}, line ${i + 1}: an encoding other than UTF-8 declared, so it is not PyPI's lock form. Mend: ${mend}`);
+    if (declared && !UTF8.has(declared)) throw new Error(ownMend`${lockPath}, line ${i + 1}: an encoding other than UTF-8 declared, so it is not PyPI's lock form. Mend: ${mend}`);
   });
 }
 
@@ -79,7 +80,7 @@ function* logical(text, lockPath) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i], comment = /^\s*#/u.test(line);
     if (line.endsWith("\\") && !comment) {
-      if (!/^[^#\\]* \\$/u.test(line)) throw new Error(`${lockPath}, line ${i + 1}: a line that runs on into the next otherwise than after a space, or with a "#" in it, which uv reads otherwise than pip, so it is not PyPI's lock form. Mend: ${WRITE}`);
+      if (!/^[^#\\]* \\$/u.test(line)) throw new Error(ownMend`${lockPath}, line ${i + 1}: a line that runs on into the next otherwise than after a space, or with a "#" in it, which uv reads otherwise than pip, so it is not PyPI's lock form. Mend: ${WRITE}`);
       if (joined === null) { joined = ""; first = i + 1; }
       joined += line.slice(0, -1);
       continue;
@@ -250,7 +251,7 @@ function unlisted(hashes, listed, version) {
   const off = hashes.filter((h) => !listed.has(h));
   if (!off.length) return "";
   const shown = off.slice(0, 3).map((h) => `${h.slice(0, h.indexOf(":") + 13)}…`).join(", ");
-  return `${off.length} of the ${hashes.length} hash${hashes.length === 1 ? "" : "es"} its line names (${shown}${off.length > 3 ? " and more" : ""}) PyPI lists for no file of version ${version.slice(0, 64)}, so pip, where an index is set outside the file, could install a file the lookup never read. Mend: ${WRITE}, from PyPI's own index alone; where a hash is of a file built elsewhere, take the package from PyPI or leave it out`;
+  return ownMend`${off.length} of the ${hashes.length} hash${hashes.length === 1 ? "" : "es"} its line names (${shown}${off.length > 3 ? " and more" : ""}) PyPI lists for no file of version ${version.slice(0, 64)}, so pip, where an index is set outside the file, could install a file the lookup never read. Mend: ${WRITE}, from PyPI's own index alone; where a hash is of a file built elsewhere, take the package from PyPI or leave it out`;
 }
 
 // The name of one file of the version that is not yanked, in the form PyPI gives, to ask its provenance of.

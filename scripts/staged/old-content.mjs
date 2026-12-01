@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { build, changed, git, github, gone, put, show, verdict, waitsOnOwner } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
+import { own } from "../own-mend.mjs";
 
 export const name = "old-content";
 export const holds = ["core-changes/projects.md: Nothing locks a project"];
@@ -46,7 +47,7 @@ export function set(dir, opts = {}) {
   g.checks = [
     { name: "core / core", status: "completed", conclusion: "success", output: { title: "The copy is the core's", summary: "" } },
     { name: "copies", status: "completed", conclusion: "success", output: { title: "1 old copy, in the base", summary: "src/total.mjs:1-6 and src/sum.mjs:1-6 stood before this pull request: reported, nothing fails." } },
-    { name: "personal-terms", status: "completed", conclusion: "failure", output: { title: "A listed personal term", summary: "FAIL docs/notes.md:4: holds a term of the list PERSONAL_TERMS, which no file may hold, one that stood before included. Mend: take the term out of docs/notes.md in this pull request itself, then push." } },
+    { name: "personal-terms", status: "completed", conclusion: "failure", output: { title: "A listed personal term", summary: own`FAIL docs/notes.md:4: holds a term of the list PERSONAL_TERMS, which no file may hold, one that stood before included. Mend: take the term out of docs/notes.md in this pull request itself, then push.` } },
   ];
   fs.writeFileSync(path.join(dir, "github.json"), `${JSON.stringify(g, null, 2)}\n`);
 }

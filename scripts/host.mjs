@@ -19,6 +19,7 @@ import { NOTES } from "./sync-notes.mjs";
 import { reviewersNamed } from "./step-checks-host.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // Rows of a list GitHub gives page by page, through `ask` (ghAsk's form): { body } where every page answered, at most
@@ -110,7 +111,7 @@ export const refusal = (what, e, right) => {
 
 function main() {
   const below = gitSync(["rev-parse", "--show-prefix"], { encoding: "utf8" });
-  if (below.status !== 0 || below.stdout.trim() !== "") { console.error("FAIL: run it from the root of the project's git repository. Mend: cd to the project's root and run node core/scripts/host.mjs again"); return 1; }
+  if (below.status !== 0 || below.stdout.trim() !== "") { console.error(own`FAIL: run it from the root of the project's git repository. Mend: cd to the project's root and run node core/scripts/host.mjs again`); return 1; }
   const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout, repo = repoOf(origin);
   if (namesNoHost(origin)) { console.log("The host was not read: the origin names no host, being none or a folder on this machine, so the steps read on it are not read here; read them where the origin is set, or with this session's own GitHub tools."); return 0; }
   if (!repo) { console.log("The host was not read: the origin is on no github.com, so the steps read on it are left to the project's own host (core/tasks/hosts.md)."); return 0; }

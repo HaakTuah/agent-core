@@ -2,6 +2,7 @@
 // for what it must hold (agent-tools.mjs, which reads the list against what is configured).
 import { exact } from "./exact-versions.mjs";
 import { unmarked } from "./guards.mjs";
+import { own } from "./own-mend.mjs";
 
 const KINDS = { plugin: "the plug-in", server: "the tool server", skill: "the skill", hook: "the hook" };
 const PINNED = new Set(["plugin", "server"]); // (the kinds that must give a version: neither is a file of the project's)
@@ -21,10 +22,10 @@ export const show = value => unmarked(JSON.stringify(value) ?? String(value));
 export function listed(config, file) {
   if (!config || !Object.hasOwn(config, "agentTools")) return null;
   const list = config.agentTools, keys = new Set(), versions = new Map(), from = new Map(), problems = [];
-  if (!Array.isArray(list)) return { keys, versions, from, problems: [`${file}: "agentTools" is no list. Mend: write it as a list of entries, each { "kind", "name", "publisher", "version" }`] };
+  if (!Array.isArray(list)) return { keys, versions, from, problems: [own`${file}: "agentTools" is no list. Mend: write it as a list of entries, each { "kind", "name", "publisher", "version" }`] };
   list.forEach((entry, i) => {
     const at = `${file}: "agentTools" entry ${i + 1}${typeof entry?.name === "string" ? ` (${show(entry.name)})` : ""}`;
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) { problems.push(`${at} is no entry. Mend: write it as { "kind", "name", "publisher", "version" }`); return; }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) { problems.push(own`${at} is no entry. Mend: write it as { "kind", "name", "publisher", "version" }`); return; }
     const bad = entryProblems(entry);
     for (const b of bad) problems.push(`${at}: ${b}`);
     if (bad.length) return;
@@ -37,13 +38,13 @@ export function listed(config, file) {
 // What is wrong with one entry of the list, each with its mend.
 function entryProblems(entry) {
   const bad = [], version = entry.version;
-  if (!Object.hasOwn(KINDS, entry.kind)) bad.push(`its kind ${show(entry.kind)} is none of ${Object.keys(KINDS).join(", ")}. Mend: write the kind it is`);
-  if (typeof entry.name !== "string" || !entry.name.trim()) bad.push(`it names no tool. Mend: write the name it is configured by`);
-  if (typeof entry.publisher !== "string" || !entry.publisher.trim()) bad.push(`it names no publisher. Mend: write who publishes it, "this project" for a file of its own`);
+  if (!Object.hasOwn(KINDS, entry.kind)) bad.push(own`its kind ${show(entry.kind)} is none of ${Object.keys(KINDS).join(", ")}. Mend: write the kind it is`);
+  if (typeof entry.name !== "string" || !entry.name.trim()) bad.push(own`it names no tool. Mend: write the name it is configured by`);
+  if (typeof entry.publisher !== "string" || !entry.publisher.trim()) bad.push(own`it names no publisher. Mend: write who publishes it, "this project" for a file of its own`);
   if (version === undefined ? PINNED.has(entry.kind) : !(exact(version) || /^[0-9a-f]{40}$/u.test(version)))
-    bad.push(`${version === undefined ? "it gives no version" : `its version ${show(version)} is not one exact version`}. Mend: write the one it is taken at, such as 1.2.3, or the full 40-character commit`);
+    bad.push(own`${version === undefined ? "it gives no version" : `its version ${show(version)} is not one exact version`}. Mend: write the one it is taken at, such as 1.2.3, or the full 40-character commit`);
   if (Object.hasOwn(entry, "from") && (![TREE, MAIN].includes(entry.from) || entry.kind !== "hook"))
-    bad.push(`its "from" is ${show(entry.from)}, where only a hook's entry may say "from", and only ${show(TREE)} or ${show(MAIN)}. Mend: take "from" out of the entry`);
+    bad.push(own`its "from" is ${show(entry.from)}, where only a hook's entry may say "from", and only ${show(TREE)} or ${show(MAIN)}. Mend: take "from" out of the entry`);
   return bad;
 }
 // A value as JSON with every object's keys in order, so that a hook is the same whichever order its keys are written in.

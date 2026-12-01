@@ -13,6 +13,7 @@ import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { fold, show } from "./agent-tools-entries.mjs";
 import { listing, commitReader } from "./agent-tools-listing.mjs";
+import { own } from "./own-mend.mjs";
 
 // The problems read from the commit `rev` itself, each as [its problem, what holds it]: a link where a tool reads its
 // files, a tool's file in another case, a submodule where a tool reads, and a folder of Claude Code's below the root.
@@ -28,7 +29,7 @@ export const whereToolsRead = at => { const low = fold(at); return WAYS.has(low)
 // and in the core's own repository none may stand.
 function linkProblems(root, rev) {
   const l = listing(root, rev);
-  return l.links.filter(whereToolsRead).map(at => [`${show(at)} is a link where an agent tool reads its files, and this check follows no link, so nothing it leads to is read. Mend: replace the link with the file or folder it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
+  return l.links.filter(whereToolsRead).map(at => [own`${show(at)} is a link where an agent tool reads its files, and this check follows no link, so nothing it leads to is read. Mend: replace the link with the file or folder it leads to, committed in the project, in this pull request`, `${at}\0${l.ids.get(at)}`]);
 }
 // Each path on the way to a tool's file that stands in another case at the commit `rev`, as [its problem, what the tool
 // reads through it], so one the base held is noted only while that stands letter for letter.
@@ -36,13 +37,13 @@ function caseProblems(root, rev) {
   const { resolve, names, holds } = commitReader(root, rev), typeOf = f => resolve(f)?.type;
   const below = p => belowDir(root, rev, p);
   return misnamed(toolPaths(names, typeOf, below)).map(([at, want]) =>
-    [`${at} is ${want} in another case, which an agent tool reads in its place where the file system ignores case, as macOS's and Windows' do, while this check reads ${want} alone. Mend: rename it to ${want}, in this pull request`, through(at, want, holds, names, typeOf, below)]);
+    [own`${at} is ${want} in another case, which an agent tool reads in its place where the file system ignores case, as macOS's and Windows' do, while this check reads ${want} alone. Mend: rename it to ${want}, in this pull request`, through(at, want, holds, names, typeOf, below)]);
 }
 // Each submodule where an agent tool reads its files, in whatever case, as [its problem, the commit it names]: git gives
 // this check none of what it holds, and a clone that brings in its submodules gives the tool all of it, so one the base
 // held is noted while it names that commit.
 function submodules(root, rev) {
-  return [...listing(root, rev).gitlinks].filter(([at]) => whereToolsRead(at)).map(([at, id]) => [`${at} is a submodule where an agent tool reads its files, and this check reads none of what it holds. Mend: put those files in the project itself, or take the submodule out, in this pull request`, `${at}\0${id}`]);
+  return [...listing(root, rev).gitlinks].filter(([at]) => whereToolsRead(at)).map(([at, id]) => [own`${at} is a submodule where an agent tool reads its files, and this check reads none of what it holds. Mend: put those files in the project itself, or take the submodule out, in this pull request`, `${at}\0${id}`]);
 }
 // Each folder of Claude Code's below the project's root, in whatever case, a folder, a link or a submodule, as [its
 // problem, all it holds]: Claude Code reads its settings, agents, skills and commands where it works in that folder, and
@@ -60,7 +61,7 @@ function nestedClaude(root, rev) {
     if (i > 0) found.add(parts.slice(0, i + 1).join("/"));
   }
   const holds = at => [at, l.ids.get(at) ?? "", ...entriesBelow(l, at).map(p => `${p}\0${l.ids.get(p)}`)].join("\0");
-  return [...found].sort().map(at => [`${at} is a folder of Claude Code's below the project's root, whose settings, agents, skills and commands it reads where it works in that folder, while this check reads only the project root's. Mend: move what it holds into the root's .claude folder, or take it out, in this pull request`, holds(at)]);
+  return [...found].sort().map(at => [own`${at} is a folder of Claude Code's below the project's root, whose settings, agents, skills and commands it reads where it works in that folder, while this check reads only the project root's. Mend: move what it holds into the root's .claude folder, or take it out, in this pull request`, holds(at)]);
 }
 // Each entry a listing holds below the folder `dir` ("" the root), from the listing's names sorted once, by a binary
 // search for where they begin, so a folder's entries cost what they are, not the whole listing.

@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText, ownText, readOwn } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 /** The core's root, where these scripts stand. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -242,7 +243,7 @@ export function archivesMissing() {
   if (!process.env.CORE_OFFLINE || process.platform !== "linux" || process.arch !== "x64") return null;
   const dir = process.env.CORE_ARCHIVES;
   if (dir && fs.existsSync(dir) && fs.readdirSync(dir).length > 0) return null;
-  return "Betterleaks' archive was not fetched for this run. Mend: run `bash scripts/test-downloads.sh archives` where the network is up and name the folder it prints in CORE_ARCHIVES (the tests workflow's step \"Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check\" does)";
+  return ownMend`Betterleaks' archive was not fetched for this run. Mend: run \`bash scripts/test-downloads.sh archives\` where the network is up and name the folder it prints in CORE_ARCHIVES (the tests workflow's step \"Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check\" does)`;
 }
 
 const slash = (p) => p.replace(/\\/g, "/");

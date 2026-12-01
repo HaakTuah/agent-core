@@ -52,6 +52,7 @@ import { copyAmong, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const OWN = `${OWNER}/`;
@@ -78,12 +79,12 @@ const FILE_MAX = 64 * MIB;
  *  cannot be audited. */
 function trackedText(root, f, fail) {
   const at = join(root, f);
-  if (leadsOut(root, at)) { fail(`${f} is a link that leads out of the project, so what it holds cannot be read. Mend: put the file itself there, in place of the link`); return ""; }
+  if (leadsOut(root, at)) { fail(ownMend`${f} is a link that leads out of the project, so what it holds cannot be read. Mend: put the file itself there, in place of the link`); return ""; }
   // (a link to a folder, a device or a pipe is never read: a folder's files are read in their own place, a device can be
   // endless and a pipe never ends; #447)
-  if (!statSync(at, { throwIfNoEntry: false })?.isFile()) { fail(`${f} is a link to no file of bytes (a folder, a device or a pipe), so the scan reads nothing through it; a folder's files are read in their own place. Mend: put the file itself there, in place of the link, or, for a folder, take the link out of git or link each of its files`); return ""; }
+  if (!statSync(at, { throwIfNoEntry: false })?.isFile()) { fail(ownMend`${f} is a link to no file of bytes (a folder, a device or a pipe), so the scan reads nothing through it; a folder's files are read in their own place. Mend: put the file itself there, in place of the link, or, for a folder, take the link out of git or link each of its files`); return ""; }
   const text = ownText(at, { root, bound: FILE_MAX });
-  if (text === null) { fail(`${f} is past the ${FILE_MAX} bytes the scan reads of a file, or could not be read, so what it holds cannot be audited. Mend: keep the file smaller, or out of git`); return ""; }
+  if (text === null) { fail(ownMend`${f} is past the ${FILE_MAX} bytes the scan reads of a file, or could not be read, so what it holds cannot be audited. Mend: keep the file smaller, or out of git`); return ""; }
   return text;
 }
 
@@ -91,7 +92,7 @@ function trackedText(root, f, fail) {
  *  unless an entry audits it by hand. */
 function linesIn(json, f, byHand, fail) {
   if (!tooDeep(json)) return commandLines(json);
-  if (!byHand(f)) fail(`${f}: it nests deeper than ${DEEPEST} objects and lists, so its commands cannot be read. Mend: nest it less deep, or name it in the "files" of the entry that audits it`);
+  if (!byHand(f)) fail(ownMend`${f}: it nests deeper than ${DEEPEST} objects and lists, so its commands cannot be read. Mend: nest it less deep, or name it in the "files" of the entry that audits it`);
   return [];
 }
 
@@ -107,7 +108,7 @@ export function scan(settings, root, entries, auditPath, lockfiles = [], base = 
   // (what the scan's parts share: scanned, below)
   const c = { settings, root, entries, auditPath, lockfiles, tracked, files, binary, fail, reports, base, baseAudit, baseLockfiles };
 
-  for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
+  for (const key of ["served", "tools", "skip"]) for (const p of settings[key] ?? []) if (p !== "" && !tracked.some((f) => holds(p, f))) fail(ownMend`the config's "scan.${key}": ${p} names no tracked file. Mend: correct the path, a folder ending in "/", or take it out`);
   for (const e of entries) entryFaults(c, e);
   c.locks = lockfiles.map((l) => ({ dir: posix.dirname(l) === "." ? "" : `${posix.dirname(l)}/`, packages: parseBounded(readOwn(join(root, l), { root, bound: FILE_MAX })).packages ?? {} }));
   for (const f of files) scanned(c, f);
@@ -128,28 +129,28 @@ const badFiles = (e) => e.files !== undefined && (!Array.isArray(e.files) || e.f
  *  whether it ships what reaches users. */
 function entryFaults(c, e) {
   const { auditPath, fail } = c;
-  if (badFiles(e)) { fail(`${auditPath}: ${e.name}: "files" is not a list of paths. Mend: write it as a list of paths from the project's root`); return; }
+  if (badFiles(e)) { fail(ownMend`${auditPath}: ${e.name}: "files" is not a list of paths. Mend: write it as a list of paths from the project's root`); return; }
   if (!fetchesHeld(c, e)) return;
-  if (e.version !== undefined && typeof e.version !== "string") fail(`${auditPath}: ${e.name}: "version" is not text. Mend: write the version in quotes`);
-  if (e.kind === "own" && (e.version !== undefined || (e.files ?? []).some((p) => p.endsWith("/")))) fail(`${auditPath}: ${e.name}: the owner's own work names its files one by one, with no version. Mend: list each file, no folder, and take "version" out`);
-  for (const p of e.files ?? []) if (!c.tracked.some((f) => holds(p, f))) fail(`${auditPath}: ${e.name}: ${p} names no tracked file. Mend: correct the path, or take it out`);
+  if (e.version !== undefined && typeof e.version !== "string") fail(ownMend`${auditPath}: ${e.name}: "version" is not text. Mend: write the version in quotes`);
+  if (e.kind === "own" && (e.version !== undefined || (e.files ?? []).some((p) => p.endsWith("/")))) fail(ownMend`${auditPath}: ${e.name}: the owner's own work names its files one by one, with no version. Mend: list each file, no folder, and take "version" out`);
+  for (const p of e.files ?? []) if (!c.tracked.some((f) => holds(p, f))) fail(ownMend`${auditPath}: ${e.name}: ${p} names no tracked file. Mend: correct the path, or take it out`);
   const shipped = c.files.find((f) => served(c, f) && audits(e, f));
-  if (shipped && e.ships !== true) fail(`${auditPath}: ${e.name}: it ${covers(e, shipped) ? "covers" : "audits a fetch of"} ${shipped}, which reaches users, so it ships. Mend: set "ships": true on it`);
+  if (shipped && e.ships !== true) fail(ownMend`${auditPath}: ${e.name}: it ${covers(e, shipped) ? "covers" : "audits a fetch of"} ${shipped}, which reaches users, so it ships. Mend: set "ships": true on it`);
 }
 
 /** That the package `name` (used in `where`) has an entry, at `version` where one is given (scan, above). */
 function need(c, name, where, version) {
   const named = c.entries.filter((e) => e.name === name && e.kind !== "own");
-  if (!named.length) c.fail(`${name} (${where}) is not in ${c.auditPath}. Mend: add an entry for it there, with its name, exact version, licence and "ships"`);
-  else if (version && !named.some((e) => e.version === version)) c.fail(`${name}@${version} (${where}) is audited at ${named.map((e) => e.version ?? "no version").join(", ")}. Mend: audit the new version, and what it pulls in, in ${c.auditPath}`);
+  if (!named.length) c.fail(ownMend`${name} (${where}) is not in ${c.auditPath}. Mend: add an entry for it there, with its name, exact version, licence and "ships"`);
+  else if (version && !named.some((e) => e.version === version)) c.fail(ownMend`${name}@${version} (${where}) is audited at ${named.map((e) => e.version ?? "no version").join(", ")}. Mend: audit the new version, and what it pulls in, in ${c.auditPath}`);
 }
 
 /** That an entry covers the file `f` (`what` it is), but the owner's own where `own` is false, and that each ships
  *  where it reaches users (scan, above). */
 function needFile(c, f, what, { own = true } = {}) {
   const by = covering(c, f).filter((e) => own || e.kind !== "own");
-  if (!by.length) c.fail(`${f} (${what}) is not in ${c.auditPath}${own ? "" : ", by an entry not the owner's own"}. Mend: name ${f} in the "files" of the entry that audits it`);
-  else if (served(c, f) && !by.every((e) => e.ships === true)) c.fail(`${f} (${what}) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
+  if (!by.length) c.fail(ownMend`${f} (${what}) is not in ${c.auditPath}${own ? "" : ", by an entry not the owner's own"}. Mend: name ${f} in the "files" of the entry that audits it`);
+  else if (served(c, f) && !by.every((e) => e.ships === true)) c.fail(ownMend`${f} (${what}) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
 }
 
 /** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
@@ -157,15 +158,15 @@ function fetches(c, text, f, literal = false) {
   for (const line of commands(text, JS.test(f) || WEB.test(f), literal)) {
     const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
     const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
-    if (unreadable) c.fail(`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
+    if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
     for (const spec of specs) {
       const exact = EXACT.exec(spec);
       if (exact) need(c, exact[1], where, exact[2]);
-      else if (!(packs && byHand(c, f))) c.fail(`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
+      else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
     }
   }
-  if (/\bnpm_config_(@[\w-]+:)?registry\b|\bnpm_config_replace_registry_host\b|\bnpm_config_(user|global)config\b/iu.test(text)) c.fail(`${f}: it points npm at another registry than npm's, so no audited name can be trusted there. Mend: take that setting out`);
-  if (/\bnpm_config_(package_lock|shrinkwrap)\b/iu.test(text)) c.fail(`${f}: it installs without the lockfile, so what it installs is not what the lockfile's check read. Mend: take that setting out`);
+  if (/\bnpm_config_(@[\w-]+:)?registry\b|\bnpm_config_replace_registry_host\b|\bnpm_config_(user|global)config\b/iu.test(text)) c.fail(ownMend`${f}: it points npm at another registry than npm's, so no audited name can be trusted there. Mend: take that setting out`);
+  if (/\bnpm_config_(package_lock|shrinkwrap)\b/iu.test(text)) c.fail(ownMend`${f}: it installs without the lockfile, so what it installs is not what the lockfile's check read. Mend: take that setting out`);
   // (the files it imports are read as they stand where it is read: at the pull request's base, as the base holds them)
   const read = c.read ?? ((p) => (c.tracked?.includes(p) && !c.binary.has(p) ? trackedText(c.root, p, () => {}) : null));
   if (!byHand(c, f)) c.others.push(...otherFetches(text), ...wrapperFetches(text, f, read));
@@ -181,7 +182,7 @@ function unaudited(c, f, all) {
   if (!found.length) return;
   const was = c.base ? atBase(c, f) : null, held = was === null ? [] : unnamed(baseEntries(c), f, byKind({ ...c, entries: baseEntries(c), read: (p) => atBase(c, p), fail() {}, reports: [] }, f, was));
   const fresh = takeEach(found, held).left, mend = auditMend(c.entries, f);
-  if (fresh.length) c.fail(`${f}: ${shown(fresh[0])} fetches what no entry audits. Mend: ${mend}`);
+  if (fresh.length) c.fail(ownMend`${f}: ${shown(fresh[0])} fetches what no entry audits. Mend: ${mend}`);
   else c.reports.push(`${f}: ${shown(found[0])} fetches what no entry audits; it stood so at the pull request's base, so it passes: ${mend}`);
 }
 
@@ -257,7 +258,7 @@ function pinned(c, f, text) {
   const held = !c.base || heldAtBase(c, f, text, fault);
   const said = `${f}: it downloads what may be a program (${downloads(text)[0].replace(/\s+/gu, " ").slice(0, 120)}), and ${fault.what}, so what runs is not pinned by version and checksum (floor rule 7)`;
   if (held) c.reports.push(`${said}; it stood so ${c.base ? "at the pull request's base" : "with no base to read it against"}, so it passes: ${fault.mend}, as the sync's step asks`);
-  else c.fail(`${said}. Mend: ${fault.mend}`);
+  else c.fail(ownMend`${said}. Mend: ${fault.mend}`);
 }
 
 /** What the file `f`, holding `text`, fetches, held (scanned, below), and where its readers cannot follow it, a
@@ -267,7 +268,7 @@ function fetchesRead(c, f, text) {
   try { unaudited(c, f, byKind(c, f, text)); pinnedIfRead(c, f, text); }
   catch (e) {
     if (!(e instanceof RangeError && /call stack/u.test(e.message))) throw e;
-    c.fail(`${f} nests its strings, templates or brackets too deep for the scan to read, so what it fetches cannot be read. Mend: write ${f} with them nested less deep, each one it opens closed`);
+    c.fail(ownMend`${f} nests its strings, templates or brackets too deep for the scan to read, so what it fetches cannot be read. Mend: write ${f} with them nested less deep, each one it opens closed`);
   }
 }
 
@@ -285,14 +286,14 @@ function cdnNamed(c, f, text) {
     const said = `${f}: it loads ${p.name}@${p.version} from a content network, and no lock file names it at that version, so nothing watches it for a vulnerability and no update proposal reaches it (floor rule 15)`;
     if (!c.base) c.reports.push(`${said}; there is no base to read it against, so it passes`);
     else if (old.some((o) => o.name === p.name && o.version === p.version)) c.reports.push(`${said}; it stood so at the pull request's base, so it passes: name it in a lock file, as the sync's step asks`);
-    else c.fail(`${said}. Mend: name ${p.name}@${p.version} in a lock file the config's "lockfiles" names (npm's install, given --package-lock-only), with no change to how the page loads it`);
+    else c.fail(ownMend`${said}. Mend: name ${p.name}@${p.version} in a lock file the config's "lockfiles" names (npm's install, given --package-lock-only), with no change to how the page loads it`);
   }
 }
 
 /** The scan of one tracked file `f` (scan, above): by what it is, and for a licence notice it carries. */
 function scanned(c, f) {
   if (LOCKFILE.test(f) && !c.lockfiles.includes(f)) {
-    const said = `${f} installs packages the config's "lockfiles" does not name, so nothing checks their licences. Mend: name ${f} in the config's "lockfiles"`;
+    const said = ownMend`${f} installs packages the config's "lockfiles" does not name, so nothing checks their licences. Mend: name ${f} in the config's "lockfiles"`;
     // (a name of another case than npm's own is read only since #1349: where the base held that file unnamed, it passes, reported)
     if (!EXACT_CASE.test(f) && c.base && blobAt(c.root, c.base, f) && !c.baseLockfiles.includes(f)) c.reports.push(`${said}; it stood so at the pull request's base, so it passes`);
     else c.fail(said);
@@ -355,8 +356,8 @@ function scanRunning(c, f, text) {
 
 /** A script in a language the scan cannot read (scanned, above): the entries of what it uses cover it. */
 function scanOther(c, f) {
-  if (!byHand(c, f)) c.fail(`${f} is in a language the scan cannot read. Mend: name it in the "files" of the entries of what it uses`);
-  else if (served(c, f) && !covering(c, f).every((e) => e.ships === true)) c.fail(`${f} (a script in a language the scan cannot read) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
+  if (!byHand(c, f)) c.fail(ownMend`${f} is in a language the scan cannot read. Mend: name it in the "files" of the entries of what it uses`);
+  else if (served(c, f) && !covering(c, f).every((e) => e.ships === true)) c.fail(ownMend`${f} (a script in a language the scan cannot read) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
 }
 
 /** A JSON file (scanned, above): the commands it holds, and, of a package.json, that a lockfile installs its
@@ -365,12 +366,12 @@ function scanJson(c, f, text) {
   let json;
   try { json = JSON.parse(text); } catch {
     // (a config with comments, as jsconfig.json and the like may hold: read whole, but a package.json must parse)
-    if (posix.basename(f) === "package.json") c.fail(`${f} cannot be read as JSON, so the commands in it cannot be scanned. Mend: correct it to JSON`);
+    if (posix.basename(f) === "package.json") c.fail(ownMend`${f} cannot be read as JSON, so the commands in it cannot be scanned. Mend: correct it to JSON`);
     else fetches(c, text.split(/\r?\n/u).map((l) => l.replace(/^\s*\/\/.*$/u, "")).join("\n"), f);
   }
   if (json === undefined) return;
   for (const line of linesIn(json, f, (g) => byHand(c, g), c.fail)) fetches(c, String(line), f, line.literal === true);
   const deps = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => Object.keys(json?.[k] ?? {}).length);
   if (posix.basename(f) === "package.json" && deps && !c.locks.some(({ dir, packages }) => f.startsWith(dir) && packages[posix.dirname(f.slice(dir.length)).replace(/^\.$/u, "")]))
-    c.fail(`${f} has dependencies no lockfile the config names installs, so nothing checks their licences. Mend: write its lockfile with npm, by its install given --package-lock-only, and name it in the config's "lockfiles"`);
+    c.fail(ownMend`${f} has dependencies no lockfile the config names installs, so nothing checks their licences. Mend: write its lockfile with npm, by its install given --package-lock-only, and name it in the config's "lockfiles"`);
 }

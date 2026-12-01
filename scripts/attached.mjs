@@ -39,6 +39,7 @@ import { plain, shown } from "./step-checks.mjs";
 import { unmarked } from "./packages.mjs";
 import { notDone, project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone, before
@@ -83,13 +84,13 @@ function copyAgainstPin(root, bare, why, said) {
   if (line.wrong) return said.way("the manifest", line.wrong);
   if (line.form === "carried") return said.unread("the copy", `the core is carried by ${line.library}, whose own repository holds it to its pin (core.yml there)`);
   if (!bare) return said.unread("the copy", `the core could not be fetched${why}, so the copy was not compared with it`);
-  if (!past(line.pin, "refs/heads/main", bare)) return said.way("the copy", `${MANIFEST} pins ${line.pin}, which is no commit of the core's main. Mend: sync to a commit of it, \`node ${line.path}scripts/sync.mjs\``);
-  if (!fs.existsSync(path.join(root, line.path))) return said.way("the copy", `${line.path} is not there. Mend: run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`), which writes the copy whole at the manifest's pin`);
+  if (!past(line.pin, "refs/heads/main", bare)) return said.way("the copy", own`${MANIFEST} pins ${line.pin}, which is no commit of the core's main. Mend: sync to a commit of it, \`node ${line.path}scripts/sync.mjs\``);
+  if (!fs.existsSync(path.join(root, line.path))) return said.way("the copy", own`${line.path} is not there. Mend: run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`), which writes the copy whole at the manifest's pin`);
   const want = pinned(line.pin, bare), have = working(root, line.path);
   const off = [...new Set([...want.keys(), ...have.keys()])].filter(f => want.get(f) !== have.get(f)).sort()
     .map(f => `${line.path}${f} ${!have.has(f) ? "is missing" : !want.has(f) ? "is not the core's" : "is changed"}`);
   if (!off.length) return true;
-  said.way("the copy", `${line.path} differs from the core at its pin ${line.pin.slice(0, 7)}: ${off.slice(0, 10).join("; ")}${off.length > 10 ? `; and ${off.length - 10} more` : ""}. Mend: take back each change to the copy (\`git checkout HEAD -- ${line.path}\` where the last commit holds it whole), or delete ${line.path} and run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`), which writes it whole at the pin; a change the project needs goes to the core as an issue`);
+  said.way("the copy", own`${line.path} differs from the core at its pin ${line.pin.slice(0, 7)}: ${off.slice(0, 10).join("; ")}${off.length > 10 ? `; and ${off.length - 10} more` : ""}. Mend: take back each change to the copy (\`git checkout HEAD -- ${line.path}\` where the last commit holds it whole), or delete ${line.path} and run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`), which writes it whole at the pin; a change the project needs goes to the core as an issue`);
 }
 
 // The pointers, as pointers.mjs reads them in a project: each that fails, and each it lists as leading nowhere. (The
@@ -109,7 +110,7 @@ function pointers(root, at, whole, said) {
   if (r.status !== 0 && !fails.length) return said.unread("the pointers", `${shown(`${at}scripts/pointers.mjs`)} stopped: ${firstLine(r.stderr || r.stdout)}`);
   for (const l of fails) said.way("a pointer", l.slice("FAIL: ".length));
   for (const l of lines.filter(l => /^note a broken pointer in an agent tool's file: |^note .*\(read, and not found: /u.test(l)))
-    said.way("a pointer", `${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^)]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
+    said.way("a pointer", own`${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^)]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
 }
 
 // The steps not done (steps.mjs): the owner's advised, one whose check could not read the project not counted; and the
@@ -137,12 +138,12 @@ function freshStart(root, said) {
     if (/^[^:]*\bnot (compared|read)\b/u.test(d)) said.unread("a fresh start", d);
     // (the core's part of AGENTS.md or CLAUDE.md, which the one process writes between its marks, and a pointer outside
     // it: each its own mend, never a declaration that would stop the sync writing the part)
-    else if (mend) said.way("beside a fresh start", `${d}${/: (lacks|still holds|differs in) the line /u.test(d) ? ", in the core's part of the file" : ""}. Mend: ${mend}`);
+    else if (mend) said.way("beside a fresh start", own`${d}${/: (lacks|still holds|differs in) the line /u.test(d) ? ", in the core's part of the file" : ""}. Mend: ${mend}`);
     // (the wording of an issue form, its paragraphs, which an earlier kit wrote otherwise and the project keeps
     // as its own: advised, counted neither way; a file, a workflow's or the hooks' line and a config's key wire the core,
     // and count)
     else if (/: (lacks the paragraph |still holds )/u.test(d) && !/: lacks .*\bthe (line|key) /u.test(d)) said.wording(d);
-    else said.way("beside a fresh start", `${d}. Mend: make it as the starter kit writes it, or declare it in ${MANIFEST}'s "Differences", on the owner's word, by a line that quotes the file's path`);
+    else said.way("beside a fresh start", own`${d}. Mend: make it as the starter kit writes it, or declare it in ${MANIFEST}'s "Differences", on the owner's word, by a line that quotes the file's path`);
   }
 }
 
@@ -163,14 +164,14 @@ function syncBranch(root) {
 export function sideOf(root, at, bare, { pin, main }, said) {
   const host = hostSaid(() => {}), of = rev => followsOf(git(root, ["show", `${rev}:${MANIFEST}`]), host);
   const follows = of(main);
-  if (follows !== null && of("HEAD") !== follows) return said.way("the sync", `it changes what the project follows (${MANIFEST}'s row *follows*), which a sync does not, so pure-sync.mjs was not run. Mend: keep the row as main holds it, and change it in a pull request of its own, on the owner's word`), null;
+  if (follows !== null && of("HEAD") !== follows) return said.way("the sync", own`it changes what the project follows (${MANIFEST}'s row *follows*), which a sync does not, so pure-sync.mjs was not run. Mend: keep the row as main holds it, and change it in a pull request of its own, on the owner's word`), null;
   if (follows === null) return said.unread("the sync", "whether the project follows the core's main or its releases could not be read (its manifest's row *follows*, or whose account holds it), so pure-sync.mjs was not run"), null;
   if (follows === "main") return inBare(bare, ["rev-parse", "refs/heads/main"]).trim();
   const releases = releasesIn(bare);
   if (releases.some(r => r.sha === pin)) return pin;
   // (a commit of main past the newest release is the one a release's trial syncs to, before it is cut: #1245, point 7)
   if (past(pin, "refs/heads/main", bare) && (!releases.length || past(releases[0].sha, pin, bare))) return said.unread("the sync", `it moves the copy to ${pin.slice(0, 7)}, a commit of the core's main past its newest release, not yet a release: in a release's trial on a copy of a project (the core's core-changes/releases.md, "Each release is tried on a real project first") the trial asks its own reading, \`node <a clone of the core at ${pin.slice(0, 7)}>/scripts/pure-sync.mjs --trial ${pin}\` (#1261), which proves no merge, and nothing else is to be done; elsewhere, sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named. pure-sync.mjs was not run`), null;
-  return said.way("the sync", `it moves the copy to ${pin.slice(0, 7)}, which is no release of the core, and the project follows the releases. Mend: sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named`), null;
+  return said.way("the sync", own`it moves the copy to ${pin.slice(0, 7)}, which is no release of the core, and the project follows the releases. Mend: sync to the newest release, \`node ${at}scripts/sync.mjs\` with no commit named`), null;
 }
 
 // The core at `side`, unpacked into `dir`, its packages installed by its own install script from its own lock files,
@@ -194,12 +195,12 @@ function pureSync(root, at, bare, why, tmp, said) {
   if (!side) return;
   const dir = path.join(tmp, "side");
   // (the installer's own words left out, as the sync leaves them out: a line of them can name a path on this machine)
-  if (!unpack(bare, side, dir)) return said.unread("the sync", `the core's side, ${side.slice(0, 7)}, could not install its packages (its scripts/install.mjs stopped or ran past ten minutes), so pure-sync.mjs was not run from it. Mend: run this again; where it stops again, run that install in a clone of the core at ${side.slice(0, 7)}, \`node <the clone>/scripts/install.mjs all\`, which says why`);
+  if (!unpack(bare, side, dir)) return said.unread("the sync", own`the core's side, ${side.slice(0, 7)}, could not install its packages (its scripts/install.mjs stopped or ran past ten minutes), so pure-sync.mjs was not run from it. Mend: run this again; where it stops again, run that install in a clone of the core at ${side.slice(0, 7)}, \`node <the clone>/scripts/install.mjs all\`, which says why`);
   const r = spawnSync(process.execPath, [path.join(dir, "scripts", "pure-sync.mjs")], { cwd: root, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
   if (r.status === 0) return;
   const notPure = String(r.stdout ?? "").split("\n").filter(l => l.startsWith("  NOT PURE ")).map(l => l.slice("  NOT PURE ".length));
   if (!notPure.length) return said.unread("the sync", `pure-sync.mjs from the core's side stopped: ${plain(firstLine(r.stderr || r.stdout), root)}`);
-  for (const f of notPure) said.way("the sync", `not pure: ${f}. Mend: take out of the sync's pull request what is not the copy, its pins or what the one process writes, and make it in a pull request of its own`);
+  for (const f of notPure) said.way("the sync", own`not pure: ${f}. Mend: take out of the sync's pull request what is not the copy, its pins or what the one process writes, and make it in a pull request of its own`);
 }
 
 // Each part read, none stopping another: a part that throws is said not read.
@@ -249,7 +250,7 @@ if (started(import.meta.url)) {
     const found = attached(process.cwd(), { fetched: at < 0 ? null : path.resolve(process.argv[at + 1]) });
     console.log(process.argv.includes("--line") ? verdict(found) : report(found));
   } catch (e) {
-    console.error(`FAIL: whether the core is attached could not be read (${plain(e.message)}). Mend: run it from the project's root, beside ${MANIFEST}, as node ${path.relative(process.cwd(), HERE) || "."}/attached.mjs`);
+    console.error(own`FAIL: whether the core is attached could not be read (${plain(e.message)}). Mend: run it from the project's root, beside ${MANIFEST}, as node ${path.relative(process.cwd(), HERE) || "."}/attached.mjs`);
     process.exitCode = 1;
   }
 }

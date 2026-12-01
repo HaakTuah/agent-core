@@ -1,6 +1,7 @@
 // The check of the line "Waits on:", read from the last line that starts with it (split from pr-description.mjs, #888; "Nothing waits silently" in roles/shared/work-flow.md). pr-description.mjs,
 // beside this file, says what the check asks as a whole, runs this one and exports what it holds.
 import { textOf } from "./reading.mjs";
+import { own } from "./own-mend.mjs";
 
 // The line a description ends with, saying what the pull request waits on: nothing (its builder goes on), a review, its
 // checks, another item ("#241"), or the owner, with the question in one sentence after a colon. A line that begins with
@@ -38,7 +39,7 @@ export const repoInForm = repo => /^[\w-]+\/[\w.-]+$/u.test(repo) && !/\/\.+$/u.
 // (`since`): { mend } where the time is given in no form of the host's, { note } where it, the base or the repository is
 // not given or is out of form, null where nothing is amiss (the pull request opened before, or all three in form).
 export function outOfForm(created, base, repo, since) {
-  if (created !== "" && !HOST_TIME.test(created)) return { mend: `the pull request's opening, ${JSON.stringify(created)}, is not in the form GitHub gives it, so none of the lines asked only of a pull request opened since a day would be asked. Mend: give it as GitHub does, whole seconds and a Z (2026-11-28T09:00:00Z), never with milliseconds` };
+  if (created !== "" && !HOST_TIME.test(created)) return { mend: own`the pull request's opening, ${JSON.stringify(created)}, is not in the form GitHub gives it, so none of the lines asked only of a pull request opened since a day would be asked. Mend: give it as GitHub does, whole seconds and a Z (2026-11-28T09:00:00Z), never with milliseconds` };
   if (created !== "" && created < since) return null;
   const why = created === "" ? "no time of the pull request's opening was given" : !BASE_FORM.test(base) ? "the base is no commit's full hash" : !repoInForm(repo) ? "the repository is not known" : null;
   return why && { note: `the lines asked only of a pull request opened since a day are not asked here: ${why}` };
@@ -48,5 +49,5 @@ export function outOfForm(created, base, repo, since) {
 export function waitsMend(body) {
   const w = waitsOn(body);
   if (w?.kind) return null;
-  return `${w ? `its line "${WAITS} ${w.said}" is in none of the forms` : `the description has no line "${WAITS}"`}. Mend: end it with one, above its closing lines, of these: "${WAITS} nothing", "${WAITS} a review", "${WAITS} checks", "${WAITS} #<the item it waits on>", or "${WAITS} the owner: <the question, in one sentence>?", with the label needs-owner on the pull request; edit it whenever what it waits on changes`;
+  return own`${w ? `its line "${WAITS} ${w.said}" is in none of the forms` : `the description has no line "${WAITS}"`}. Mend: end it with one, above its closing lines, of these: "${WAITS} nothing", "${WAITS} a review", "${WAITS} checks", "${WAITS} #<the item it waits on>", or "${WAITS} the owner: <the question, in one sentence>?", with the label needs-owner on the pull request; edit it whenever what it waits on changes`;
 }

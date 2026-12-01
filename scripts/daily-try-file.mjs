@@ -9,6 +9,7 @@ import { ghApi, pagesOf } from "./labels.mjs";
 import { BOT, LABELS, OWNERS, text } from "./look-keep.mjs";
 import { COUNTS } from "./release-trial.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const OWNER = CORE.split("/")[0];
@@ -123,7 +124,7 @@ export const failing = t => t.held + t.syncFailed + t.afterUnread;
 export function bugText(t) {
   const how = [t.held && `${plural(t.held, "project")} whose checks the trial's reading holds (${t.failedAfter} passed before the sync and failed after, ${t.failedAfterAlone} failed after not run before, ${t.unreadAfter + t.unreadBefore} not measured, ${t.stoppedAfter + t.unrunAfterRan} measured nothing after)`,
     t.syncFailed && `${plural(t.syncFailed, "project")} whose sync to the commit failed`, t.afterUnread && `${plural(t.afterUnread, "project")} whose run after the sync wrote no verdicts`].filter(Boolean);
-  return `The daily try of ${t.day} held the core at ${t.commit}, main's newest commit whose checks all passed: of ${plural(t.found, "project")} of the owner's own that take the core (${t.private} private), ${t.tried} tried, ${t.atPin} already at it and ${t.untried} not tried; ${how.join("; ")}.\n\nThe projects are not named here, since the core is public (floor rules 4 and 11), and each was tried on a runner known by its number. Mend: a session where gh answers for the owner's account runs \`node scripts/daily-try.mjs --local\` from a clone of the core, which names, there alone, the project each runner of the latest look tried and what it came to, and runs none of their code; a session started in that project then takes its checks before and after a sync to that commit, in a clone of its own, finds the core's fault, mends it in the core in a pull request of its own that says "Fixes" this issue, and carries nothing of a private project into it but counts and conclusions. A bug, it waits for no line (roles/shared/inbox.md, "Bugs don't wait").`;
+  return own`The daily try of ${t.day} held the core at ${t.commit}, main's newest commit whose checks all passed: of ${plural(t.found, "project")} of the owner's own that take the core (${t.private} private), ${t.tried} tried, ${t.atPin} already at it and ${t.untried} not tried; ${how.join("; ")}.\n\nThe projects are not named here, since the core is public (floor rules 4 and 11), and each was tried on a runner known by its number. Mend: a session where gh answers for the owner's account runs \`node scripts/daily-try.mjs --local\` from a clone of the core, which names, there alone, the project each runner of the latest look tried and what it came to, and runs none of their code; a session started in that project then takes its checks before and after a sync to that commit, in a clone of its own, finds the core's fault, mends it in the core in a pull request of its own that says "Fixes" this issue, and carries nothing of a private project into it but counts and conclusions. A bug, it waits for no line (roles/shared/inbox.md, "Bugs don't wait").`;
 }
 // The sign-in's ask (#1459): plain that it matters only where a private project of the owner's takes the core, which the
 // try cannot see without it, and that the owner may close it otherwise, a closed one never filed again (file, below).

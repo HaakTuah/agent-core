@@ -18,15 +18,17 @@
 // It runs the program with this one's input and passes on its output and its errors, each to its own stream, line by
 // line as they come. Where a stream is a regular file (a step's "> file" or `>> "$GITHUB_ENV"`), the program writes it
 // itself, untouched: no log reads it. A printer run below another passes a marked opener on behind the mark it was
-// given itself, so the printer above keeps it. It exits as the program did, or with the signal that ended it; one it cannot
+// given itself, so the printer above keeps it, and a check's own mend's field as it stands, never rewritten, each
+// marker in the words around it quoted where they hold more than one, so the printer above gives the field one would. It exits as the program did, or with the signal that ended it; one it cannot
 // start it says so, as a shell does, and exits 127 where the program is not found, else 126. Programs are looked for
 // on the PATH alone (workflow-run.mjs, lookOnlyOnPath). Node's own modules.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MARK, asText, markOf, withoutMark } from "./guards.mjs";
-import { defused } from "./mend.mjs";
+import { MARK, asText, logged, markOf, unmarked, withoutMark } from "./guards.mjs";
+import { asField, defused, holdsMarkers } from "./mend.mjs";
+import { fields, isFile, own as ownMend, WORD } from "./own-mend.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -38,16 +40,39 @@ const OWN = /^::(?:error|warning|notice|add-mask)::/u;
 
 /** One line as a step's log is to read it: text alone, but one of the core's own openers (OWN) at its start behind
  *  `mark`, written behind `out` in its place, the mark taken off any other line; with no mark, every opener is text;
- *  a failure's line with more than one mend's marker as defused() writes it. By default the mark is this
+ *  a failure's line with more than one mend's marker as defused() writes it. A check's own mend, between two of `mark`
+ *  (own-mend.mjs), is passed on between two of `out`, where there is one (a printer below another), and else shown as
+ *  "Mend: " and the mend, which is given to `field` where it stands as one (mend.mjs, asField), so it stands apart from the words. By default the mark is this
  *  process's own (markOf), as a script that prints what a script of the core below it said passes it on. */
-export const asLogLine = (line, mark = markOf(), out = mark) => {
-  const rest = mark && line.startsWith(mark) ? line.slice(mark.length) : line;
+export const asLogLine = (line, mark = markOf(), out = mark, field = () => {}) => {
+  // (a line that is a check's own mend alone opens with the mark that opens its field, which stays for fields() below)
+  const rest = mark && line.startsWith(mark) && !line.startsWith(`${mark}Mend: `) ? line.slice(mark.length) : line;
   const own = rest === line ? undefined : OWN.exec(rest)?.[0];
-  const text = defused(own === undefined ? rest : rest.slice(own.length));
-  return (own === undefined ? "" : out + own) + text.split("\t").map(asText).join("\t");
+  const said = own === undefined ? rest : rest.slice(own.length), head = own === undefined ? "" : out + own;
+  const shown = text => text.split("\t").map(asText).join("\t"), taken = fields(said, mark);
+  // (below another printer, each field passed on as it stands, between two of `out`, where it stands as one (asField),
+  // and never rewritten; the words around it shown as text, a mark among them taken off, each marker in them quoted
+  // where they hold more than one (holdsMarkers), so the printer above gives the field a single printer would: own-mend.mjs, marked)
+  if (out) {
+    const many = holdsMarkers(taken.text), plain = text => (mark ? text.split(mark).join("") : text);
+    const words = text => shown(many ? unmarked(plain(text)) : plain(text));
+    return head + taken.parts.map(p => words(p.before) + (asField(p.field) === null ? words(WORD + p.words) : `${out}${WORD}${words(p.words)}${out}${p.field}${out}`)).join("") + words(taken.rest);
+  }
+  const text = defused(taken.text), mend = asField(taken.mends.at(-1));
+  if (mend !== null) field(mend, text);
+  return head + shown(text);
 };
 /** A program's whole output as the log is to read it, line by line (asLogLine), its line ends kept as "\n". */
 export const asLog = (text, mark = markOf(), out = mark) => String(text).split("\n").map(l => asLogLine(l.replace(/\r$/u, ""), mark, out)).join("\n");
+
+/** Where a check's own mend goes, apart from the line that shows it, at the printer that writes the log: on the host's
+ *  runner (GITHUB_ACTIONS), a notice titled "Mend" that the check run's annotations hold, its line returned to be
+ *  written after the failure's; and, where CORE_MENDS names a file, a line of JSON there, `{"line": <the line as
+ *  shown>, "mend": <the mend>}`. */
+export const mendField = (env = process.env) => (mend, line) => {
+  if (env.CORE_MENDS) fs.appendFileSync(env.CORE_MENDS, `${JSON.stringify({ line, mend })}\n`);
+  return env.GITHUB_ACTIONS === "true" ? `::notice title=Mend::${logged(mend)}` : "";
+};
 
 const PRINTER = fileURLToPath(import.meta.url);
 /** A program run through the printer from a script of the core, waited for: its output and errors on this process's
@@ -67,23 +92,28 @@ export function printedSync(cmd, args, { cwd, env, input = "ignore", outside = f
 // the log is behind)
 function lines(from, to, mark, out) {
   let held = "";
+  const field = mendField();
+  // (a line as the log reads it, and after it, at the printer that writes the log, its mend's notice where there is one)
+  const log = l => {
+    let notice = "";
+    const line = asLogLine(l.replace(/\r$/u, ""), mark, out, (mend, shown) => { notice = field(mend, shown); });
+    return notice ? `${line}\n${notice}` : line;
+  };
   from.setEncoding("utf8");
   from.on("data", chunk => {
     const parts = (held + chunk).split("\n");
     held = parts.pop();
-    if (parts.length && !to.write(parts.map(l => `${asLogLine(l.replace(/\r$/u, ""), mark, out)}\n`).join(""))) { from.pause(); to.once("drain", () => from.resume()); }
+    if (parts.length && !to.write(parts.map(l => `${log(l)}\n`).join(""))) { from.pause(); to.once("drain", () => from.resume()); }
   });
-  from.on("end", () => { if (held) to.write(asLogLine(held, mark, out)); });
+  from.on("end", () => { if (held) to.write(log(held)); });
 }
-
-const isFile = fd => { try { return fs.fstatSync(fd).isFile(); } catch { return false; } };
 
 function main(argv) {
   const flags = new Set();
   while (["--report", "--outside"].includes(argv[0])) flags.add(argv.shift());
   const report = flags.has("--report"), outside = flags.has("--outside");
   const [cmd, ...args] = argv;
-  if (!cmd) { console.error("FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]"); process.exit(2); }
+  if (!cmd) { console.error(ownMend`FAIL the printer was given no program to run. Mend: node core/scripts/printer.mjs <program> [<argument>...]`); process.exit(2); }
   lookOnlyOnPath();
   // (a stream that is a file is the program's own; fd 3, the report's, is never the program's)
   const out = isFile(1) ? "inherit" : "pipe", err = isFile(2) ? "inherit" : "pipe";

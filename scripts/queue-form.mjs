@@ -2,6 +2,7 @@
 // of its tables names its issue first and holds no more cells than its table's header, so no line goes unread and the
 // file holds no note (AGENTS.md, "The queue"). Read by queue.mjs, beside this file, in --check, in the core alone: a
 // project's progress file is not read so (#552's scope). Node's own language only; reads and writes nothing.
+import { own } from "./own-mend.mjs";
 
 // The rows out of their form: { text, why } for each row of a table, past its header and the line under it, that names
 // no issue first ("#n", as the readers read it, so no reader takes it as a line) or holds more cells than its header (a
@@ -29,7 +30,7 @@ export function unformed(text) {
 export const SHOWN = 20, CUT = 120;
 const shown = text => [...text.slice(0, CUT)].map(c => /[\p{Cc}\p{Cf}]/u.test(c) ? `\\u${c.codePointAt(0).toString(16).padStart(4, "0")}` : c).join("") + (text.length > CUT ? " ..." : "");
 export function formFails(FILE, text) {
-  const rows = unformed(text), mend = `Mend: give each line of ${FILE} its issue first as "#n" and its three cells, issue, who builds it and what it waits on, with no "|" inside a cell, and put any note in the description of the line's pull request (AGENTS.md, "The file holds no note")`;
+  const rows = unformed(text), mend = own`Mend: give each line of ${FILE} its issue first as "#n" and its three cells, issue, who builds it and what it waits on, with no "|" inside a cell, and put any note in the description of the line's pull request (AGENTS.md, "The file holds no note")`;
   const out = rows.slice(0, SHOWN).map(r => `FAIL: ${FILE} holds a row that ${r.why}: ${shown(r.text)}. ${mend}`);
   if (rows.length > SHOWN) out.push(`FAIL: ${FILE} holds ${rows.length - SHOWN} more rows out of their form, not shown. ${mend}`);
   return out;

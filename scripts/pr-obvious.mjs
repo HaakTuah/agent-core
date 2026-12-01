@@ -3,6 +3,7 @@
 // whole, runs this one and exports what it holds. It holds the line's form alone: that the answer was obvious stays
 // with the design check's reading, or the code review's where there is none. Asked only where such a line stands, so no
 // pull request from before it is asked.
+import { own } from "./own-mend.mjs";
 
 export const OBVIOUS = "Taken as obvious:";
 
@@ -18,7 +19,7 @@ const COMMENT = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\d+#i
 export function obviousMend(body, asked) {
   const lines = String(body ?? "").split(/\r\n|\r|\n/u).filter((l) => LINE.test(l));
   if (!lines.length) return null;
-  if (lines.some((l) => !COMMENT.test(l))) return `a line "${OBVIOUS}" links no comment. Mend: link, on each such line, the comment that holds the fresh stand-in's verdict with the case as it was given (roles/stand-in.md)`;
-  if (asked?.length) return `this pull request takes a yes as obvious and changes ${asked.join(", ")}, whose yes stays the owner's (floor rule 14). Mend: take out the line "${OBVIOUS}" and ask the owner's yes, or leave those files unchanged`;
+  if (lines.some((l) => !COMMENT.test(l))) return own`a line "${OBVIOUS}" links no comment. Mend: link, on each such line, the comment that holds the fresh stand-in's verdict with the case as it was given (roles/stand-in.md)`;
+  if (asked?.length) return own`this pull request takes a yes as obvious and changes ${asked.join(", ")}, whose yes stays the owner's (floor rule 14). Mend: take out the line "${OBVIOUS}" and ask the owner's yes, or leave those files unchanged`;
   return null;
 }

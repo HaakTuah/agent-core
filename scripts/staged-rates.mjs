@@ -6,6 +6,7 @@
 //   node scripts/staged-rates.mjs [--since YYYY-MM-DD]    from the record's first run, or from that day
 import { readRecord, TOOL, toolNamed } from "./staged.mjs";
 import { started } from "./started.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 const toolOf = run => { const t = toolNamed(run.tool ?? TOOL); return t && t !== TOOL ? t : TOOL; };
 
@@ -29,6 +30,6 @@ export function said(record, since = null) {
 
 if (started(import.meta.url)) {
   const argv = process.argv.slice(2), i = argv.indexOf("--since"), since = i >= 0 ? argv[i + 1] ?? "" : null;
-  if (since !== null && !/^\d{4}-\d\d-\d\d$/u.test(since)) { console.error("FAIL: --since takes a day, YYYY-MM-DD. Mend: give one"); process.exitCode = 1; }
+  if (since !== null && !/^\d{4}-\d\d-\d\d$/u.test(since)) { console.error(ownMend`FAIL: --since takes a day, YYYY-MM-DD. Mend: give one`); process.exitCode = 1; }
   else console.log(said(readRecord(), since).join("\n"));
 }

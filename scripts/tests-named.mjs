@@ -18,6 +18,7 @@ import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { WORKFLOW } from "./tests-parts.mjs";
 import { MAP, TEST as RUNS, TESTS, partsCarried, problems, readMap, runIn } from "./tests-run.mjs";
+import { own } from "./own-mend.mjs";
 
 const TEST = /-test\.mjs$/u;
 const RUNNER = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?scripts\/tests-run\.mjs(?=$|["'\s;&|)])/u;
@@ -40,18 +41,18 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
     text = readOwn(path.join(root, WORKFLOW), { root });
     files = fs.readdirSync(path.join(root, TESTS));
   } catch (e) {
-    return { status: 1, out: [], err: [`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
+    return { status: 1, out: [], err: [own`FAIL: ${WORKFLOW} or the folder ${TESTS}/ could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }
   const runner = runsRunner(text), err = [];
   if (runner) {
     let mapText = null;
-    try { mapText = readOwn(path.join(root, MAP), { root }); } catch (e) { err.push(`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
+    try { mapText = readOwn(path.join(root, MAP), { root }); } catch (e) { err.push(own`FAIL: ${WORKFLOW} runs scripts/tests-run.mjs, but ${MAP} could not be read (${e.message}). Mend: write it as it stands on main`); }
     const map = mapText === null ? null : readMap(mapText), carried = partsCarried(text);
     if (map?.refused) err.push(`FAIL: ${map.refused}`);
-    else if (map && !carried) err.push(`FAIL: ${WORKFLOW}: the parts its suites carry on a pull request could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '<their list>' || ...) }}", as main's is`);
+    else if (map && !carried) err.push(own`FAIL: ${WORKFLOW}: the parts its suites carry on a pull request could not be read from the matrix of its job suites. Mend: keep its matrix one line "include: \${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'push') && '<their list>' || ...) }}", as main's is`);
     else if (map) err.push(...problems(map, files, carried).map(p => `FAIL: ${p}`));
   }
-  err.push(...unnamed(text, files, runner).map(f => `FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: ${runner ? `rename it with letters, digits, "_", "." and "-" alone, the names scripts/tests-run.mjs runs` : `run node scripts/tests-run.mjs with the job's parts in a step of the job suites there, as main's does, which runs each test no line names in its part of ${MAP}`}`));
+  err.push(...unnamed(text, files, runner).map(f => own`FAIL: ${f} is run by no line of ${WORKFLOW}, so its cases hold nothing in CI. Mend: ${runner ? `rename it with letters, digits, "_", "." and "-" alone, the names scripts/tests-run.mjs runs` : `run node scripts/tests-run.mjs with the job's parts in a step of the job suites there, as main's does, which runs each test no line names in its part of ${MAP}`}`));
   if (err.length) return { status: 1, out: [], err };
   return { status: 0, out: [`each of the ${files.filter(f => TEST.test(f)).length} tests of ${TESTS}/ is run by ${WORKFLOW}, by a line of its own or in its part of ${MAP}`], err: [] };
 }

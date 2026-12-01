@@ -16,6 +16,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { elsewhere, gitEnv, guardProcess, stopped } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 
 guardProcess();
 
@@ -86,7 +87,7 @@ function filled(leading, at, env, run, within) {
   const index = top.error ? top : run([...leading, "ls-files", "--stage", "-z", "--full-name", "--", ":/"], at, env);
   // (an index git cannot read names no submodule for it to enter; a listing cut short refuses)
   if (!index.error && !index.signal && index.status !== 0) return { dirs: [] };
-  if (index.error || index.signal) return { refused: `git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.signal}`}). Mend: mend what git says when run there, then run this again` };
+  if (index.error || index.signal) return { refused: own`git was not started in ${within ?? at}: git could not list the submodules it may enter (${index.error ? `its listing failed: ${index.error.code ?? index.error.message}` : `it ended with ${index.signal}`}). Mend: mend what git says when run there, then run this again` };
   // (only git's own line end is taken off: a folder's name may end in a space)
   const root = path.resolve(at, top.stdout.replace(/\r?\n$/u, ""));
   return { dirs: index.stdout.split("\0").map(entry => /^160000 \S+ \d\t(.+)$/su.exec(entry)?.[1]).filter(Boolean).map(sub => path.join(root, sub)).filter(dir => fs.existsSync(path.join(dir, ".git"))) };

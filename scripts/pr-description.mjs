@@ -82,6 +82,7 @@ import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (what each line's check holds, exported from here as before they were split)
@@ -163,8 +164,8 @@ export function missing(body, parts = PARTS) {
 if (guard(import.meta.url)) {
   const parts = asked(process.argv[2]);
   const absent = missing(process.env.PR_BODY, parts);
-  for (const part of absent) console.log(`FAIL the description has no heading "${part}". Mend: add "## ${part}" with what belongs under it ("None" where there is nothing; where a report in a file holds it, that file), and run the check again`);
-  console.log(`${absent.length ? "FAIL" : "ok  "} the description's parts: ${absent.length} of ${parts.length} missing${absent.length ? ". Mend: add each heading above as it says" : ""}`);
+  for (const part of absent) console.log(ownMend`FAIL the description has no heading "${part}". Mend: add "## ${part}" with what belongs under it ("None" where there is nothing; where a report in a file holds it, that file), and run the check again`);
+  console.log(`${absent.length ? "FAIL" : "ok  "} the description's parts: ${absent.length} of ${parts.length} missing${absent.length ? ownMend`. Mend: add each heading above as it says` : ""}`);
   // (each line asked only of a pull request opened since the copy on its base gained it)
   const created = String(process.env.PR_CREATED ?? ""), base = String(process.env.BASE_SHA ?? ""), repo = String(process.env.GITHUB_REPOSITORY ?? "");
   const mends = [];

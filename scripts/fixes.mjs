@@ -14,6 +14,7 @@ import { isShallow, shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // A script the checker is run on: one of scripts/, and no test.
@@ -63,7 +64,7 @@ export const fixesOf = (bugs, log) => log.filter(c => c.parent).flatMap(c => {
 // is the commits read, each with the commits it brought. The mend is the words of the failure.
 export function cutShort(since, log = [], root = ".") {
   return shallowGap(since, root) ?? (isShallow(root) && log.some(c => (c.brought ?? []).some(b => !b.parent))
-    ? `a merge since ${since} brought commits from behind the clone's boundary, and a count from it would pass a part for the whole. Mend: run git fetch --unshallow in this clone, then run the command again` : null);
+    ? ownMend`a merge since ${since} brought commits from behind the clone's boundary, and a count from it would pass a part for the whole. Mend: run git fetch --unshallow in this clone, then run the command again` : null);
 }
 
 // The day the command was given, or null where it was given none or one that is no day.

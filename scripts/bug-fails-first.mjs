@@ -43,6 +43,7 @@ import { coreHere } from "./pr-reads.mjs";
 import { guard } from "./mend.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // The seconds a test file may run on the base: past them it is stopped, and counts as no failure.
@@ -55,10 +56,10 @@ const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
 // ({ labels }, { limited }, or null).
 export function bugsOf({ body, read }) {
   const items = closes(body), notes = [], mends = [], bugs = [];
-  if (items.length > MOST) return { bugs, notes, mends: [`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
+  if (items.length > MOST) return { bugs, notes, mends: [own`this pull request closes ${items.length} issues, more than the ${MOST} this check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (tasks/bugs.md)`] };
   for (const item of items) {
     const got = read(item);
-    if (got?.limited) mends.push(`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
+    if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
     else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
   }
@@ -88,7 +89,7 @@ export function readsNone(packageJson, tests) {
 export function verdict(results, { base, bugs = "the bug it closes" }) {
   const failed = results.filter(r => r.result === "failed"), at = String(base).slice(0, 12);
   if (failed.length) return { failed, line: `${plain(failed[0].file)}, a test file it adds or changes, fails on its base ${at}, so a test makes ${bugs} happen there` };
-  return { failed, mend: `it closes ${bugs}, labelled \`${KIND}\`, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to make the bug happen (tasks/bugs.md, "A bug is made to happen before it is mended"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the fix; where the bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time` };
+  return { failed, mend: own`it closes ${bugs}, labelled \`${KIND}\`, and none of the ${results.length} test file${results.length === 1 ? "" : "s"} it adds or changes fails on its base ${at}, so no test is seen to make the bug happen (tasks/bugs.md, "A bug is made to happen before it is mended"). Mend: run the test on the commit the work started from (check that commit out with the test file alone written in) and change it until it fails there and passes with the fix; where the bug cannot be made to happen, the pull request closes nothing, says so, and adds what would catch the bug next time` };
 }
 
 const blobIn = dir => name => { const r = gitSync(["cat-file", "blob", `HEAD:${name}`], { cwd: dir, maxBuffer: 1 << 28 }); return r.status === 0 && !r.error ? r.stdout : null; };
@@ -155,7 +156,7 @@ async function runAll(root) {
   const links = [];
   try {
     const copy = copyAt(root, base, wanted, scratch, links);
-    if (!copy) { console.log(`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
+    if (!copy) { console.log(own`FAIL a working copy of the base ${base.slice(0, 12)} could not be made. Mend: fetch the base (a checkout of the pull request's merge with fetch-depth 2 holds it), then run this again`); return 1; }
     for (const [f, why] of copy.skipped) console.log(`ok   not run here: ${plain(f)}, ${why}`);
     const results = await runEach(copy, wanted);
     if (!results.length) return console.log("ok   no test file could be run on its base");
@@ -185,6 +186,6 @@ function readBugs(root, output) {
 if (guard(import.meta.url)) {
   const args = process.argv.slice(2), at = args.indexOf("--output"), output = at >= 0 ? args[at + 1] : null;
   const known = (args.length === 1 && args[0] === "--run") || (args[0] === "--bugs" && (args.length === 1 || (args.length === 3 && at === 1 && output && !output.startsWith("-"))));
-  if (!known) { console.log("FAIL the arguments are not ones this script takes. Mend: run node core/scripts/bug-fails-first.mjs --bugs [--output <file>], or --run, as tasks/bugs.md says"); process.exit(2); }
+  if (!known) { console.log(own`FAIL the arguments are not ones this script takes. Mend: run node core/scripts/bug-fails-first.mjs --bugs [--output <file>], or --run, as tasks/bugs.md says`); process.exit(2); }
   process.exitCode = (args[0] === "--run" ? await runAll(".") : readBugs(".", output)) ?? 0;
 }

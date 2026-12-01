@@ -17,6 +17,7 @@ import { CORE } from "./core-address.mjs";
 import { named } from "./holders.mjs";
 import { ROOT, rules } from "./rules.mjs";
 import { started } from "./started.mjs";
+import { own } from "./own-mend.mjs";
 
 const ISSUE = /#(\d+)\b/gu;
 
@@ -74,8 +75,8 @@ export function report(query, root = ROOT, cwd = process.cwd()) {
   const found = reasonsOf(root, query);
   if (found.matches) {
     const run = `node ${path.relative(cwd, path.join(root, "scripts/reasons.mjs")).replace(/\\/gu, "/")}`;
-    if (!found.matches.length) return { status: 1, out: `FAIL no rule of the floor, the modules or AGENTS.md is named "${query}". Mend: give the rule's file and bold lead as a rule file holds it, or a part of it, in quotes, as \`${run} "security.md: 3. The protected files"\`` };
-    return { status: 1, out: [`FAIL "${query}" names ${found.matches.length} rules. Mend: give more of the one you mean, in quotes, as one of these:`, ...found.matches.map(k => `  ${k}`)].join("\n") };
+    if (!found.matches.length) return { status: 1, out: own`FAIL no rule of the floor, the modules or AGENTS.md is named "${query}". Mend: give the rule's file and bold lead as a rule file holds it, or a part of it, in quotes, as \`${run} "security.md: 3. The protected files"\`` };
+    return { status: 1, out: [own`FAIL "${query}" names ${found.matches.length} rules. Mend: give more of the one you mean, in quotes, as one of these:`, ...found.matches.map(k => `  ${k}`)].join("\n") };
   }
   return { status: 0, out: [...(found.wrong ? [`FAIL ${found.wrong}`] : []), ...lines(found, root, cwd)].join("\n") };
 }

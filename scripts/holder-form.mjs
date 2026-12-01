@@ -5,6 +5,7 @@ import path from "node:path";
 import { inProject, parseBounded } from "./guards.mjs";
 import { real } from "./reading.mjs";
 import { ownText } from "./own-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 export const FILE = "scripts/holders";
 // The file of a rule's entry in a record's folder (FILE/, and reports/unheld/ for the pruning's proposals), named from the
@@ -27,14 +28,14 @@ export function readEntries(root, label, fields, shape) {
   let files;
   try { files = fs.readdirSync(dir).sort(); } catch (error) { return { entries, faults, error }; }
   for (const f of files) {
-    if (!f.endsWith(".json")) { faults.push(`${label}/${f} is no entry, which is a file of JSON. Mend: move it out of ${label}/, or write the rule's entry in a file named ${f.replace(/\.[^.]*$/u, "")}.json`); continue; }
+    if (!f.endsWith(".json")) { faults.push(ownMend`${label}/${f} is no entry, which is a file of JSON. Mend: move it out of ${label}/, or write the rule's entry in a file named ${f.replace(/\.[^.]*$/u, "")}.json`); continue; }
     let e;
     try { const text = own(dir, f); if (text === null) throw new Error("no regular file of the checkout's own, within a mebibyte"); e = parseBounded(text); }
-    catch (x) { faults.push(`${label}/${f} cannot be read (${String(x.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule" and its ${listed(fields.slice(1))}`); continue; }
-    if (e === null || typeof e !== "object" || Array.isArray(e) || typeof e.rule !== "string" || !e.rule) { faults.push(`${label}/${f} is no object with a "rule". Mend: write it as ${shape}`); continue; }
+    catch (x) { faults.push(ownMend`${label}/${f} cannot be read (${String(x.message).split("\n")[0]}). Mend: write it as JSON, an object with the rule's "rule" and its ${listed(fields.slice(1))}`); continue; }
+    if (e === null || typeof e !== "object" || Array.isArray(e) || typeof e.rule !== "string" || !e.rule) { faults.push(ownMend`${label}/${f} is no object with a "rule". Mend: write it as ${shape}`); continue; }
     const extra = Object.keys(e).filter(k => !fields.includes(k));
-    if (extra.length) faults.push(`${label}/${f} has "${extra.join('", "')}", which an entry does not read. Mend: keep ${listed(fields)}, and take the rest out`);
-    if (f !== entryFile(e.rule)) faults.push(`${label}/${f} holds the rule "${e.rule}", which stands in ${entryFile(e.rule)}. Mend: rename the file to ${entryFile(e.rule)}, so that two pull requests that add a rule never write the same file`);
+    if (extra.length) faults.push(ownMend`${label}/${f} has "${extra.join('", "')}", which an entry does not read. Mend: keep ${listed(fields)}, and take the rest out`);
+    if (f !== entryFile(e.rule)) faults.push(ownMend`${label}/${f} holds the rule "${e.rule}", which stands in ${entryFile(e.rule)}. Mend: rename the file to ${entryFile(e.rule)}, so that two pull requests that add a rule never write the same file`);
     entries.push(e);
   }
   return { entries, faults };
@@ -72,9 +73,9 @@ export const SETTINGS = new Set([
 export function holderOf(key, value, root, file = FILE, paths = PATHS, show = t => `"${t}"`) {
   if (typeof value !== "string" || !value) return null;
   const m = FORM.exec(value);
-  if (!m) return `${file}: ${show(key)} has the holder ${show(value)}, in no form it reads. Mend: write "check: <its script, test, workflow or GitHub's setting>", "audit" or "describes", each with ", in part" where it holds only some of the rule${file === FILE ? "; a staged case names its rules in its own file" : ', or "none" where nothing holds it'}`;
+  if (!m) return ownMend`${file}: ${show(key)} has the holder ${show(value)}, in no form it reads. Mend: write "check: <its script, test, workflow or GitHub's setting>", "audit" or "describes", each with ", in part" where it holds only some of the rule${file === FILE ? "; a staged case names its rules in its own file" : ', or "none" where nothing holds it'}`;
   const kind = m[1] ?? m[3] ?? m[4], what = m[2] ?? "";
-  if (kind === "check" && paths.test(what) && (!inProject(what) || !fs.existsSync(path.join(root, what)))) return `${file}: ${show(key)} is held by ${show(what)}, which is not there. Mend: name the check as it now stands, or take the holder out`;
+  if (kind === "check" && paths.test(what) && (!inProject(what) || !fs.existsSync(path.join(root, what)))) return ownMend`${file}: ${show(key)} is held by ${show(what)}, which is not there. Mend: name the check as it now stands, or take the holder out`;
   return { kind, by: what, part: Boolean(m[5]) };
 }
 
