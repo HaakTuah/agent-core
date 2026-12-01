@@ -15,6 +15,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { FORMS } from "../scripts/kit-skills.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -85,6 +86,8 @@ ok(/^[a-z0-9][a-z0-9._-]*$/u.test(market.name) && !market.name.includes("..") &&
 ok(market.plugins.length === 1 && entry.name === plugin.name && entry.source === "./" && Object.keys(entry).every(k => ["name", "source", "description"].includes(k)),
   "  it lists the one plugin, by the manifest's name, at its own root, its manifest the authority on what it holds", JSON.stringify(entry));
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-ok(readme.includes(`/plugin marketplace add HaakTuah/agent-core`) && readme.includes(`/plugin install ${plugin.name}@${market.name}`), "the README names the lines that add the marketplace and install the plugin");
+ok(readme.includes(`/plugin marketplace add ${CORE}#release-<n>`) && readme.includes(`/plugin install ${plugin.name}@${market.name}`), "the README names the lines that add the marketplace at a release's tag and install the plugin");
+ok(plugin.author.name === OWNER && market.owner.name === OWNER && plugin.homepage === `https://github.com/${CORE}` && plugin.repository === plugin.homepage,
+  "the plugin's author, the marketplace's owner and the links are the core's address (core-address.mjs)", JSON.stringify([plugin.author, market.owner, plugin.homepage]));
 
 done("the core's Claude Code plugin");

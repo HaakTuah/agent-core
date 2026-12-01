@@ -47,6 +47,8 @@ const written = [
   ["README.md", /uses: ([^\s/`]+\/[^\s/`]+)\/\.github\/workflows\//gu, "a call to one of the core's workflows"],
   ["README.md", /^Core: (\S+) at </gmu, "the manifest's line"],
   ["README.md", /`([\w.-]+\/[\w.-]+)\*`/gu, "what a project's Actions settings allow"],
+  ["README.md", /\/plugin marketplace add ([\w.-]+\/[\w.-]+)/gu, "the line that adds the core's plugin's marketplace"],
+  [".claude-plugin/plugin.json", /github\.com\/([\w.-]+\/[\w.-]+)"/gu, "the plugin's links (its author and the marketplace's owner: tests/plugin-test.mjs)"],
   ...templates.map(f => [f, /github\.com\/([^\s/()#]+\/[^\s/()#]+)/gu, "a link to this repository"]),
 ];
 for (const [f, form, what] of written) {
