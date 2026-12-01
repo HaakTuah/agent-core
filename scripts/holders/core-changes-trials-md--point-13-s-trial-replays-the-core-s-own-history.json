@@ -1,5 +1,6 @@
 {
   "rule": "core-changes/trials.md: Point 13's trial replays the core's own history",
   "holder": ["check: tests/replay-test.mjs, in part"],
-  "behind": ["#1121"]
+  "behind": ["#1121"],
+  "number": "check fires; outcome: robust"
 }
