@@ -20,8 +20,8 @@ script says what to read"):
 @roles/shared/inbox.md
 @roles/shared/work-flow.md
 
-The last is read so that whoever builds here finishes the pull request; its sync of a copy of
-the core has nothing to act on here.
+The last is read so that whoever builds here finishes the pull request. Its sync of a copy of
+the core in "Sessions" has nothing to act on here, since this repository holds none.
 
 Read at the start of every task too: by Claude, `tools/claude.md` (`CLAUDE.md` imports it); by a session of any
 other tool, `tools/other-builders.md` and its tool's part, a file of `tools/` (`tasks/tools.md`, "Each tool's part"),
@@ -37,8 +37,8 @@ Read when a task calls for it, each saying when in its opening line: the files o
 Not taken, each for its reason:
 
 - `tasks/game-design.md`: the core is no game; it has no players or rules of play, all that module governs.
-- `tasks/screens.md`: the core has no screen, so none of it acts here; `scripts/screens.mjs` is held by its test
-  alone.
+- `tasks/screens.md`: the core has no screen; no one uses it through one, so none of its points, its critique or its
+  checks has anything to act on here, and `scripts/screens.mjs` is held by its test alone.
 - `tasks/users-data.md`: the core's users are projects, not people.
 
 The slots here: the *progress file*: `QUEUE.md` ("The queue"); the *milestone*: a batch and its release ("One batch,
@@ -93,7 +93,7 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   *owner's account*, labelled `by:chat` or opening as from a chat session with the owner, carries the owner's decision
   where it quotes the owner's words, and equally where it sets out a design and says the owner agreed to it, since a
   bare yes is never quoted (#252). Such a record sets the design out in full, as what binds, and says plainly that the
-  owner agreed to it; it covers what it sets out and nothing beyond, and a view of
+  owner agreed to it, as the notes on #244 and #252 do; it covers what it sets out and nothing beyond, and a view of
   the session's own, marked as not a decision, binds nothing. The builder relays the record word for word, and the
   review reads the change against the design it sets out. What any other session adds to an issue is that session's word.
 - **Who builds a line, the line says.** A bug, a test and a check for a rule that already stands go to any builder
@@ -109,13 +109,16 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   (`roles/shared/inbox.md`, "Bugs don't wait"), the orchestrator giving it a lane with no line in this file first.
   Nothing changes it. It does not mean the release is cut before its trial passes on the fix, nor that an idea the
   trial brings joins without a line. Reason: 47 of the 392 pull requests merged in the core from 19 to 26 November
-  2026 changed the queue alone, each running the checks (#1339). Held by nothing yet.
+  2026 changed the queue alone, each running the checks and, where its line names a `by:chat` item, waiting for a code
+  review (#1339). Held by nothing yet.
 - **A bug fix and a rework of tests are built on Sonnet** (#767). By default, where "The builders" of
   `roles/orchestrator.md` picks Claude for a line that fixes a bug or reworks tests, the orchestrator starts its builder
   on Sonnet; a line that writes or changes a rule, touches security or reads a format another publisher defines stays
-  on Opus at high. The first trial is settled (#1023): `node scripts/builder-trial.mjs` read Sonnet's bug fixes "no worse
-  within noise" on findings, rounds of review and bugs that reached `main`, so Claude's part (`tools/claude.md`) gives
-  a bug fix's builder Sonnet. The second trial changes the effort alone: from 20 November 2026, the
+  on Opus at high. The first trial is settled: on 20 November 2026 `node scripts/builder-trial.mjs`, setting the
+  Sonnet builders of those two kinds since 18 November 2026 beside the Opus builders', read the bug fixes' findings,
+  rounds of review and bugs that reached `main` each "no worse within noise", as #1023 gives in numbers, so
+  Claude's part (`tools/claude.md`) gives its builder of a bug fix the middle tier, Sonnet, beside the routine lanes the
+  tier table of `tasks/roles.md` gives it (#1023). The second trial changes the effort alone: from 20 November 2026, the
   day #1023 merged, the orchestrator starts the builder of each such line on Sonnet at medium and at high in turn, its
   first line naming its effort ("on Sonnet at medium"); once twenty have merged, as the same script with `--effort
   --since 2026-11-20` counts them, the session that finds it so, the orchestrator at a wake, gives what it prints on
@@ -125,17 +128,21 @@ one says it does, and its conditions stand there. The main lane is the lines in 
   few to tell", the trial goes on. It does not mean the order of "The builders" changes, so a line it gives another
   tool counts in no trial; nor that a Sonnet builder decides what needs judgement (`tools/claude.md`, "Who to call");
   nor that a result reaches another tool's part; nor that a trial changes the model and the effort at once. Reason: on
-  19 November 2026 all eleven of the core's builders ran on Opus at high, three bug fixes among them, where the tier
-  table gives routine work to the middle tier. Held, in part, by `scripts/builder-trial.mjs`; which model and effort the orchestrator starts, by
+  19 November 2026 all eleven of the core's builders ran on Opus at high, three bug fixes among them, and the earlier
+  rework of the tests (#715) on Opus too, where the tier table gives routine work to the middle tier, Sonnet in
+  Claude's map. Held, in part, by `scripts/builder-trial.mjs`, which counts each kind by its builder from what
+  `scripts/review-record.mjs` reads and from the session-cost lines; which model and effort the orchestrator starts, by
   nothing yet.
 - **An orchestrator may work the file** (`roles/orchestrator.md`) while it holds a line a session can take. The
   owner starts it, or the owner's adviser on the owner's word (`roles/adviser.md`); once none is left that a session can take, it says so and stops, keeping no wake. Two steps of its
-  wake are not this repository's, which holds no copy: the sync of the core and what `setup/sync-notes.md` asks of
-  projects.
+  wake are not this repository's: the sync of the core, since `scripts/core-moved.mjs` and `scripts/sync.mjs` run from
+  a project's root and there is no copy here, and what `setup/sync-notes.md` asks, which it asks of projects.
 - **One batch, then one release** (#1413, point 4). By default a batch is the lines of the file merged since the
   commit the newest release stands on, and the release after it is the owner's (`core-changes/releases.md`, "A release is cut on the owner's
   word"), that word given for every batch. Its trial is due once ten lines have merged since that commit, or seven
-  days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them. The one condition
+  days have passed since it with at least one merged, as `node scripts/release-due.mjs` counts them, a line merged
+  where its issue's close was made by a merged pull request or an account that can write, a close it cannot read so
+  is not counted and is named. The one condition
   that changes it: the file holds no line a session can take, no PR of a session's is open, every check on `main`'s
   newest commit has passed and no open issue is left that is to be queued; then the trial is due whatever the count.
   The trigger is the scheduled look's issue "A release's trial is due", or the orchestrator finding the queue worked
@@ -163,13 +170,13 @@ read when a task calls for it, as its opening line says (#1202). These bind ever
   the staged cases run on its repository. An issue here is done only when the core's own repository meets it.
 - **Whoever builds a change finishes it,** the design session and a builder alike, as `roles/shared/work-flow.md`
   says ("Git and GitHub", and point 1). A PR that changes a rule says what it changes in every project.
-- **Every merge leaves `main` releasable** (#1111, point 3). By default a change lands on `main` whole in one pull
-  request or in steps that each work by themselves (the new way added, then used, then the old taken out), so any green
-  commit of `main` can be released. The one condition that changes it: a step that cannot work alone waits on a branch,
-  as #692's change to what sessions read does. The trigger is a line built in more than one pull request, whose design
-  check reads each step for it ("Review guidelines"). It does not mean a large change in one pull request, nor that a project's `main` must
-  be so. Reason: a release is cut from any commit its trial tried (#1413, points 3 and 4), and no project should take
-  half a rewrite. Held by the design check's reading alone.
+- **Every merge leaves `main` releasable** (#1111, point 3). By default whoever builds a line lands it on `main` whole
+  in one pull request or in steps that each work by themselves (the new way added, then used, then the old taken out),
+  a step that cannot work alone waiting on a branch, as #692's change to what sessions read does, so any green commit
+  of `main` can be released. Nothing changes it. The trigger is a line built in more than one pull request, whose
+  design check reads each step for it ("Review guidelines"). It does not mean a large change must be split into steps,
+  nor that a project's `main` must be so. Reason: a release is cut from any commit its trial tried (#1413, points 3 and
+  4), and no project should take half a rewrite. Held by nothing yet; the design check reads it.
 - **Every PR gets Codex's code and security reviews,** save one `queue-only.mjs` or `pure-revert.mjs`
   proves (floor rule 8; `tasks/reviews.md`, point 3).
 - **A pull request says what it asks of a project:** one that changes the floor, a module, a script,
