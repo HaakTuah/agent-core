@@ -2,7 +2,8 @@
 
 Read when a task touches personal data, a call to another server or what is stored on a user's device (#314): the
 kinds `personal-data`, `server-call` and `device-storage`. Whether anyone but the owner uses a product cannot be read
-from its files, so every product is read as having users; one that touches none of these has nothing here to act on.
+from its files, so every product is read as having users, save where the owner's word says it has none; one that
+touches none of these has nothing here to act on.
 
 - **A data map for each project.** By default a project whose product touches personal data, calls another server or
   stores anything on a user's device keeps a data map in `docs/users-data.md`: every kind of personal data the product
@@ -54,7 +55,7 @@ from its files, so every product is read as having users; one that touches none 
   or character is a model. The trigger is a change that lets a language model answer a person: its builder adds the
   line. It does not mean a label on each participant or character, nor text that does not fit the product's look.
   Reason: a person is owed knowing that a model may answer them, and a notice that shouts distracts from the product.
-  Held, where a project takes `tasks/screens.md`, by its critique; elsewhere by nothing yet.
+  Held by the critique of `tasks/screens.md` where a project takes it; elsewhere, by nothing yet.
 
 A leak or loss of users' data is told to the owner at once, without the data itself: floor rule 1. None of this is a
 legal conclusion, and none of it has a session refuse a design of the owner's.
