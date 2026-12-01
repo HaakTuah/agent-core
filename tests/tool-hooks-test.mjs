@@ -695,11 +695,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "printf commit | xargs bash s.sh", "printf commit | xargs sh -s", "printf 's.sh commit' | xargs bash", "fd commit -x bash s.sh", "fd commit -X bash s.sh",
     "fd commit --exec=bash s.sh", "fd commit -Hxbash s.sh", "find . -name commit -exec bash s.sh \\;", "parallel bash s.sh ::: commit",
     "printf commit | xargs -n 1 bash", "printf commit | xargs -tn 1 bash", "printf commit | xargs --max-args 1 bash", "printf commit | xargs -0 -- bash",
-    "printf commit | xargs env bash", "printf commit | xargs timeout 5 bash", "printf commit | xargs sudo -u r bash", "parallel -k bash ::: commit"];
+    "printf commit | xargs env bash", "printf commit | xargs timeout 5 bash", "printf commit | xargs sudo -u r bash", "parallel -k bash ::: commit",
+    // (one a command they run may run in turn, up to a command that only touches data, read across a redirection's cut)
+    "printf commit | xargs flock l bash s.sh", "fd commit -x flock l bash s.sh", "parallel flock l bash s.sh ::: commit", "printf commit | xargs --max-a 1 bash",
+    "printf commit | xargs > grep bash s.sh", "printf commit | xargs sudo -u grep bash s.sh", "printf commit | xargs nice 2>&1 bash s.sh"];
   const wrong = given.filter(c => !/'s script given arguments$/u.test(commitOf(c)?.named ?? ""));
   // (a shell that is an argument of the command these run, not that command, is read as anywhere)
   const argument = ["printf commit | xargs grep bash", "printf commit | xargs -0 grep bash", "printf commit | xargs -n1 grep bash", "fd commit -x grep bash",
-    "find . -name commit -exec grep -l bash \\;", "printf commit | xargs -I{} grep bash {}"].filter(c => commitOf(c)?.named != null);
+    "find . -name commit -exec grep -l bash \\;", "printf commit | xargs -I{} grep bash {}", "printf commit | xargs env A=1 grep bash", "printf commit | xargs nice -n 5 grep bash",
+    "printf commit | xargs --null grep bash"].filter(c => commitOf(c)?.named != null);
   wrong.push(...argument);
   ok(!wrong.length && ["bash x.sh a b", "bash -s a <<< 'npm test'", "echo hi | bash -s", "bash -o errexit x.sh a", "printf a | xargs bash s.sh", "fd a -x bash s.sh"].every(c => !commits(c))
     && commitOf("bash -s <<< 'git commit -m x'")?.named === null && commitOf("bash x.sh && git commit -m x")?.named === null
@@ -764,7 +768,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
   // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
   // runs the command unread)
-  const forms = [["echo ", "a "], ["env ", "-i "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
+  const forms = [["echo ", "a "], ["env ", "-i "], ["sh ", ">&2 2> sh "], ["sh -s ", ">&2 2> sh -s "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
   const uncapped = `${JSON.stringify(forms)}.map(([s, w]) => (s + w.repeat(65_536)).slice(0, 262_144) + " status")`;
   const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${uncapped}.map(c => { const t = Date.now(), y = m.commitOf(c)?.named ?? null; return Date.now() - t < 2_000 && y === null; }).join()))`],
     { encoding: "utf8", timeout: 20_000 });

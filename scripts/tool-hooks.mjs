@@ -184,36 +184,38 @@ function shellAt(words, i, name) {
 // or reads it from a process substitution (`<(…)`), a `<` that ends the part, whose words stand in a later part; a
 // redirection is no operand, and one standing alone takes the word after it, read on into the next part where a
 // redirection's `&` or `|` cut the command (`then`, partsOf), up to the operand that settles it; where each place
-// leads, its next operand or how the part ends, is read from the part's end once (leadsOf), so a long chain of such
-// parts, or of lone redirections, is read in one pass; #1861)
+// leads, its next operand or how the command ends, is read from the end of the parts `then` joins once (leadsOf), so a
+// long chain of such parts, or of lone redirections, is read in one pass; #1861)
 const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
 function givenAt(words, k, input) {
   for (let w = words, operands = 0; ; ) {
-    while (k >= w.length && w.then) [w, k] = [w.then, k - w.length];
-    if (k >= w.length) return false;
     const lead = leadsOf(w)[k];
-    if (lead.past !== undefined) k = w.length + lead.past;
-    else if (lead.ends !== undefined) return lead.ends;
-    else if (++operands >= (input ? 1 : 2)) return true;
-    else k = lead.at + 1;
+    if (lead.ends !== undefined) return lead.ends;
+    if (++operands >= (input ? 1 : 2)) return true;
+    [w, k] = [lead.part, lead.at + 1];
   }
 }
-// (for each place in a part, read from its end once: the next operand at or after it (`at`), or how the part ends
-// before one, a command starting again or a lone `<` at its end (`ends`), or by how many words the reading runs past
-// its end (`past`), a lone redirection taking the word after it)
+// (for each place in a part, and the two past its end, read from the end of the parts `then` joins once, the last
+// first: the next operand at or after it, in this part or one joined after it (`part`, `at`), or how the command ends
+// before one, a command starting again or a lone `<` at its end (`ends`), a lone redirection taking the word after it)
 function leadsOf(w) {
-  if (w.leads) return w.leads;
+  const chain = [];
+  for (let v = w; v && !v.leads; v = v.then) chain.push(v);
+  for (const v of chain.reverse()) v.leads = leadsIn(v, v.then?.leads);
+  return w.leads;
+}
+function leadsIn(w, next) {
   const leads = [];
-  leads[w.length] = { past: 0 };
-  leads[w.length + 1] = { past: 1 };
+  leads[w.length] = next?.[0] ?? { ends: false };
+  leads[w.length + 1] = next?.[1] ?? { ends: false };
   for (let k = w.length - 1; k >= 0; k--) {
     const r = REDIRECT.exec(w[k]), alone = r?.[0] === w[k];
     if (startsAt(w, k)) leads[k] = { ends: false };
     else if (alone && k + 1 === w.length && !w.then) leads[k] = { ends: r[0] === "<" };
     else if (r) leads[k] = leads[k + (alone ? 2 : 1)];
-    else leads[k] = { at: k };
+    else leads[k] = { at: k, part: w };
   }
-  return (w.leads = leads);
+  return leads;
 }
 function unsureOf(words) {
   // (ahead[k]: whether an option that changes folder stands among words[k..], before the next git)
@@ -428,45 +430,56 @@ function execOf(words, i, head, next) {
   if (EXECS.has(e)) return next?.includes("{}") ? e : null;
   return (words.after || p.fd[i]) && (next === undefined || head.some(w => w.includes("{"))) ? e : null;
 }
-// (for each place in a part, what stands before it: whether an `xargs` or `parallel` does, and a replace string after
-// it or `parallel` itself; the last of a find's or fd's words that run a command; whether an fd does; and whether the
-// word itself may be the command these run (`runs`, runsOf). Read once a part, so each git looks it up at once.)
+// (for each place in a part, what stands before it, in it or in a part `then` joins before it: whether an `xargs` or
+// `parallel` does, and a replace string after it or `parallel` itself; the last of a find's or fd's words that run a
+// command; whether an fd does; and whether the word itself may be the command these run (`runs`, runsOf). Read once a
+// chain of parts, the first first, so each git looks it up at once.)
 const REPLACES = /^(?:-[\w]*[IiJ]|--replace)/u;
 function prefixOf(words) {
-  if (words.prefix) return words.prefix;
+  const chain = [];
+  for (let v = words; v && !v.prefix; v = v.before) chain.push(v);
+  let at = chain.at(-1)?.before?.prefix.end ?? { feed: false, replaces: false, exec: undefined, fd: false, run: { want: null, value: null } };
+  for (const v of chain.reverse()) at = (v.prefix = prefixIn(v, at)).end;
+  return words.prefix;
+}
+function prefixIn(words, at) {
   const p = { feed: [], replaces: [], exec: [], fd: [], runs: [] };
-  let feed = false, replaces = false, exec, fd = false;
-  const run = { want: null, value: null };
+  let { feed, replaces, exec, fd } = at;
+  const run = { ...at.run };
   for (const w of words) {
     const name = nameOf(w);
-    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd); p.runs.push(runsOf(run, w, name));
+    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd); p.runs.push(runsOf(run, w));
     if (FEEDS.has(name)) [feed, replaces, run.want, run.value] = [true, name === "parallel", name === "xargs" ? "xargs" : "loose", null];
     else if (REPLACES.test(w)) replaces = true;
     if (EXECS.has(w) || FD_EXECS.has(w)) [exec, run.want, run.value] = [w, "loose", null];
     fd ||= FD.has(name);
   }
-  return (words.prefix = p);
+  p.end = { feed, replaces, exec, fd, run };
+  return p;
 }
 // (whether a word may be the command an `xargs` or `parallel`, a find's `-exec` or `-ok` or an fd's `-x` or `-X`
-// runs, which it gives words of its own: the first word after their options and those options' values, as `xargs`
-// reads its own (XARGS_VALUED); after `parallel`'s options, or a command that runs the words after it (WRAPS), any
-// word after an option, or a number or an assignment after such a command, may be a value, so the word after it may
-// be the command too. A word after the command, an argument of it, is not, so a shell named there reads as anywhere.)
-const WRAPS = new Set(["env", "sudo", "doas", "nice", "nohup", "timeout", "stdbuf", "setsid", "command", "exec", "time", "ionice", "chrt", "taskset", "busybox"]);
-const XARGS_VALUED = /^-[^-adEIJLnPRsS]*[adEIJLnPRsS]$|^--(?:arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$/u;
-function runsOf(run, w, name) {
+// runs, which it gives words of its own, or one a command they run may run in turn: any word after them but their
+// options, those options' values as `xargs` reads its own (xargsValued, a long one by any start of its name), and
+// redirections with their targets, up to a command that only touches data (dataOnly) standing as the command; a word
+// after any option of `parallel`'s or of a command they run may be its value, and so stands as no command. No list of
+// the commands that run the words after them is whole, as scriptsOf's reading says, so the reading fails toward naming
+// a shell.)
+const XARGS_LONG = ["arg-file", "delimiter", "max-args", "max-procs", "max-chars", "process-slot-var"];
+const xargsValued = w => /^-[^-adEIJLnPRsS]*[adEIJLnPRsS]$/u.test(w) || (/^--[^=]+$/u.test(w) && XARGS_LONG.some(o => o.startsWith(w.slice(2))));
+function runsOf(run, w) {
   if (!run.want) return false;
-  if (run.value === "sure") {
-    run.value = null;
+  const value = run.value, r = REDIRECT.exec(w);
+  run.value = null;
+  if (value === "sure") return false;
+  if (r) {
+    if (r[0] === w) run.value = "sure";
     return false;
   }
   if (/^-./u.test(w)) {
-    run.value = run.want === "xargs" ? (XARGS_VALUED.test(w) ? "sure" : null) : w.includes("=") ? null : "maybe";
+    run.value = run.want === "xargs" ? (xargsValued(w) ? "sure" : null) : w.includes("=") ? null : "maybe";
     return false;
   }
-  const maybe = run.value === "maybe" || (run.want === "loose" && (/^\d/u.test(w) || ASSIGNS.test(w)));
-  run.value = null;
-  if (!maybe) run.want = WRAPS.has(name) ? "loose" : null;
+  run.want = value !== "maybe" && dataOnly(w) ? null : "loose";
   return true;
 }
 // (a commit past the most the hook checks is kept only as a mark that there are more, so the reading stays in step with
@@ -670,7 +683,7 @@ function piecesOf(command, continued) {
 // given the next as `then`, its words read on by givenAt)
 const redirectCut = (piece, sep, next) => (sep === "&" && (/[<>]$/u.test(piece) || next.startsWith(">"))) || (sep === "|" && piece.endsWith(">"));
 function thenOf(parts, pieces) {
-  for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) parts[k / 2 - 1].then = parts[k / 2];
+  for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) [parts[k / 2 - 1].then, parts[k / 2].before] = [parts[k / 2], parts[k / 2 - 1]];
   return parts;
 }
 function partsOf(command, continued) {
