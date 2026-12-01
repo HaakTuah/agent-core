@@ -16,7 +16,8 @@ node <the clone>/scripts/init.mjs --owner <the owner's GitHub login>
 ```
 
 A project that starts from an outline adds `--outline`: the kit then lays out its *purpose page*, `docs/purpose.md`,
-empty under its headings, which no later step writes (`tasks/planning.md`, "From an outline to a queue, one procedure").
+empty under its headings, for the planning session to write (`tasks/planning.md`, "From an outline to a queue, one
+procedure"); no later sync lays it out.
 The other options: the script's header.
 
 It never overwrites: of a file it writes that the project already has, it takes the core's part alone, as every sync
