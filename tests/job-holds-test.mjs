@@ -57,7 +57,7 @@ ok(said(look('chmod 750 "$HOME"', 'chmod 750 "$HOME"\n          chmod 755 "$HOME
   "the runner's home opened again after it is closed fails");
 const FOLDER = "      - name: The try's folder, outside the runner's home, which is closed to every other user\n";
 ok(said(look(FOLDER, `${FOLDER}        if: \${{ always() }}\n`), "may not run") && said(look(FOLDER, `${FOLDER}        continue-on-error: true\n`), "may not run"), "a step that closes the home but may not run fails");
-ok(said(look(ADD, `(cd /srv/daily-try/try/project && npm ci && npm test)\n          ${ADD}`), "runs a command as the runner's own user after a project's code is cloned"), "a project's code run under another name after its clone fails");
+ok(said(look(ADD, `(cd /srv/daily-try/try/project && node index.js)\n          ${ADD}`), "runs a command as the runner's own user after a project's code is cloned"), "a project's code run under another name after its clone fails");
 const TRIED = "      - name: The project tried as a user of its own";
 ok(said(look(TRIED, `      - uses: ./project/action\n${TRIED}`), "runs an action after a project's code is cloned"), "and so does an action run after it");
 ok(look("daily-try.mjs --run", 'daily-try.mjs "$MODE"').some(f => f.includes("own-look.yml/try no longer clones and runs")), "the try's run renamed out of the check's reading fails");
