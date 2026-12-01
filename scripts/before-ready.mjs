@@ -117,7 +117,8 @@ function commits(baseName) {
 // (#1890). Said after the failure, so that the builder brings the branch up to date before adding what the base knows.
 function behind(tree) {
   try {
-    if (fs.readFileSync(path.join(tree, "scripts", "before-ready.mjs"), "utf8") === fs.readFileSync(fileURLToPath(import.meta.url), "utf8")) return "";
+    const own = fileURLToPath(import.meta.url);
+    if (readOwn(path.join(tree, "scripts", "before-ready.mjs"), { root: tree }) === readOwn(own, { root: path.dirname(own) })) return "";
   } catch { return ""; }
   return " The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already: bring the branch up to date with the base, and run this again, before adding it.";
 }
