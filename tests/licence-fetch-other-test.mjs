@@ -18,6 +18,15 @@ for (const [what, change, why] of [
   ...["pip --isolated install mosspy", "git -C vendor clone https://mossgrip.example/moss.git", "cargo +nightly install mossgrip",
     'git -C "vendor dir" clone https://mossgrip.example/moss.git', "pip --proxy='http://a b' install mosspy"]
     .map((line) => [`another fetcher with options before its command: ${line}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
+  ...["curl --help all https://mossgrip.example/moss.tgz", "curl -h mossgrip.example", "curl --help all \\\n  https://mossgrip.example/moss.tgz",
+    "curl -V && curl -fo moss.tgz https://mossgrip.example/moss.tgz", "wget --version extra", "curl -V `\n  https://mossgrip.example/moss.exe -OutFile moss.exe",
+    "wget -V `\n  https://mossgrip.example/moss.exe -OutFile moss.exe", "'https://mossgrip.example/moss.exe' | curl -V", "echo https://mossgrip.example/moss.tgz | wget --version",
+    "curl -h `\n  @{} https://mossgrip.example/moss.exe -OutFile moss.exe", "git -c x=curl --version; clone https://mossgrip.example/moss.git",
+    "git -c http.proxy=wget --help)x clone https://mossgrip.example/moss.git", "pip --proxy curl --version| install mosspy", "apt-get -o x=wget --version&& install mossgrip",
+    "dotnet -d curl --help)x tool install mossgrip", "(curl -V).Content | iex", "curl -V | iex", "wget -V | Out-File moss.ps1", "curl -h all | iex",
+    "'https://mossgrip.example/moss.exe' | & curl --version", "echo https://mossgrip.example/moss.tgz | xargs curl --version"]
+    .map((line) => [`curl or wget asked its help or version by a short form, a PowerShell alias may read as its own parameter, or with more on its command (#1893): ${JSON.stringify(line)}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
+  ["curl or wget asked its version where the command is a shell variable, not curl or wget named as itself (#1893)", append("scripts/setup.sh", "curl='x'\n$curl --version\n"), /fetches what no entry/],
   ["pip install", append("scripts/setup.sh", "pip install mosspy\n"), /fetches what no entry/],
   ...["pip download mosspy -d wheels", "python3 -I -m pip download --require-hashes -r requirements.txt -d wheels", "pip3 wheel mosspy", 'pip "download" mosspy']
     .map((line) => [`pip's download and wheel, which fetch as its install does (#1074): ${line}`, append("scripts/setup.sh", `${line}\n`), /fetches what no entry/]),
@@ -60,6 +69,12 @@ for (const code of ["execFileSync(\"git\", [\"clone\", \"-q\", \"--depth\", Stri
   'function copy() { return execFileSync("git", ["clone", "/tmp/moss"]); }', 'if (done) copy(); else spawnSync("git", ["clone", "/tmp/moss"]);']) {
   const f = run(write("scripts/copy.mjs", `/* Moss, a header\n * of two lines. */\nimport { execFileSync, spawnSync } from "node:child_process";\n${code}\n`));
   ok(!f.some((m) => /fetches what no entry/u.test(m)), `passes a git clone of a local source: ${JSON.stringify(code)}`, f.join("\n"));
+}
+// curl or wget asked only its help or version fetches nothing, as node.sh asks curl whether it knows an option (#1893).
+for (const line of ["case $(curl --help all 2> /dev/null) in *--retry-all-errors*) r=1 ;; esac", "curl --version | head -n 1", "wget --version > /dev/null 2>&1 && echo wget",
+  'v=$("/usr/bin/curl" --version)', "curl --help; echo done"]) {
+  const f = run(append("scripts/setup.sh", `${line}\n`));
+  ok(!f.some((m) => /fetches what no entry/u.test(m)), `passes curl or wget asked only its help or version: ${JSON.stringify(line)}`, f.join("\n"));
 }
 for (const code of ['execFileSync("git", ["clone", "https://mossgrip.example/moss.git"]);', 'execFileSync("git", ["clone", "ssh://git@mossgrip.example/moss.git"]);',
   'execFileSync("git", ["clone", "git@mossgrip.example:moss.git"]);', 'execFileSync("git", ["clone", "git://mossgrip.example/moss.git"]);',

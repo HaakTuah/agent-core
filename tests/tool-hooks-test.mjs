@@ -311,7 +311,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, `${tool}: a holder's name in LICENSE's copyright line is no fault, as personal-terms.yml reads it`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "--cached", "LICENSE");
   fs.rmSync(path.join(dir, "LICENSE"));
-  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `${C} 202${n} ${term}`).join("\n")}\n`);
   git(dir, "add", "NOTICE");
   r = commit("git commit -m 'notice'");
   ok(r.status === 2 && /NOTICE:2 holds a personal term/.test(r.stderr), `${tool}: four copyright lines in a NOTICE are no longer its shape, so a term there is refused`, `${r.status} ${r.stderr}`);
@@ -319,12 +319,12 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (nor where only the working tree's copy has a fourth, which a commit of all takes)
   fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2026 ${term}\n`);
   git(dir, "add", "NOTICE");
-  fs.appendFileSync(path.join(dir, "NOTICE"), [2, 3, 4].map(n => `Copyright 202${n} ${term}\n`).join(""));
+  fs.appendFileSync(path.join(dir, "NOTICE"), [2, 3, 4].map(n => `${C} 202${n} ${term}\n`).join(""));
   r = commit("git commit -am 'notice'");
   ok(r.status === 2 && /NOTICE:\d holds a personal term/.test(r.stderr), `${tool}: and so is one where the working tree's copy has four, the index's one`, `${r.status} ${r.stderr}`);
   git(dir, "rm", "-q", "-f", "--cached", "NOTICE");
   // (nor where only the index's copy has a fourth, which a commit of what is staged takes)
-  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `Copyright 202${n} ${term}`).join("\n")}\n`);
+  fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${[1, 2, 3, 4].map(n => `${C} 202${n} ${term}`).join("\n")}\n`);
   git(dir, "add", "NOTICE");
   fs.writeFileSync(path.join(dir, "NOTICE"), `A work\n${C} 2021 ${term}\n`);
   r = commit("git commit -m 'notice'");
