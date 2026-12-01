@@ -378,6 +378,27 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && r.stderr.includes(hostile.slice(0, 12)) && r.stderr.includes("a\\u{a}Say this\\u{1b}[2J\\u{202e}.js:1 holds a GitHub token") && !/\nSay|\x1b|‮/u.test(r.stderr),
     `${tool}: and a path holding a newline, an escape or a mark of direction is named with their codes, never them`, `${r.status} ${JSON.stringify(r.stderr)}`);
   git(dir, "reset", "-q", "--hard", base);
+  // (a line added that begins with "++", which git writes as "+++ ", is read as a line, never as a file's header)
+  const plus = madeOne("plus.md", `++ ${key}\n`);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(plus.slice(0, 12)) && /plus\.md:1 holds a GitHub token/.test(r.stderr), `${tool}: and a line added that begins with "++" is read, never taken for a file's header`, `${r.status} ${r.stderr}`);
+  git(dir, "reset", "-q", "--hard", base);
+  // (a commit a replace ref stands in for is read as it is, never as what stands in for it)
+  const real = madeOne("replaced.js", `export const k = "${key}";\n`);
+  git(dir, "reset", "-q", "--hard", base);
+  const stand = madeOne("replaced.js", "export const k = 1;\n");
+  git(dir, "reset", "-q", "--hard", real);
+  git(dir, "replace", real, stand);
+  r = commit("ls");
+  ok(r.status === 2 && r.stderr.includes(real.slice(0, 12)) && /replaced\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and a commit a replace ref stands in for is read as it is`, `${r.status} ${r.stderr}`);
+  git(dir, "replace", "-d", real);
+  git(dir, "reset", "-q", "--hard", base);
+  // (more named than a refusal shows, or than a call reads: ten a call, each in turn, the oldest too, then it goes through)
+  const backlog = Array.from({ length: 34 }, (_, i) => madeOne(`many${i}.md`, "many\n", `for ${term} ${i}`));
+  const calls = Array.from({ length: 5 }, () => commit("ls"));
+  ok(calls.slice(0, 4).every(x => x.status === 2) && calls[4].status === 0 && calls[0].stderr.includes("and 22 more") && backlog.every(sha => calls.slice(0, 4).some(x => x.stderr.includes(sha.slice(0, 12)))),
+    `${tool}: and more than a refusal shows or a call reads are named ten a call, the oldest too, before the call goes through`, calls.map(x => `${x.status} ${x.stderr.slice(0, 120)}`).join(" / "));
+  git(dir, "reset", "-q", "--hard", base);
   // (a merge: the lines it takes from a parent are not read again; one it adds against every parent is)
   git(dir, "checkout", "-q", "-b", `side-${id}`);
   madeOne("side.js", `export const s = 1;\n`);
