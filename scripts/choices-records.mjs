@@ -28,11 +28,14 @@ const trimmed = text => text.replace(/\r?\n$/u, "");
 // project's files alike).
 export const inFolder = (names, read) => names.filter(n => n.endsWith(".md")).sort().map(n => trimmed(String(read(n) ?? "")));
 
+// Whether `name` is a plain path inside the project (a name a slot may give; outline.mjs reads it as well).
+export const plainPath = name => /^[\w][\w.-]*(\/[\w][\w.-]*)*$/u.test(name);
+
 // The path a project's rules name for its *choice records* (the manifest's row, or a line of the core's AGENTS.md that
 // gives the slot), else KIT; null where the name is no plain path inside the project.
 export function where(rules) {
   const named = /\*choice records\*\s*(?:\|\s*|:\s*)`([^`\n]+)`/u.exec(String(rules ?? ""))?.[1] ?? KIT;
-  return /^[\w][\w.-]*(\/[\w][\w.-]*)*$/u.test(named) ? named : null;
+  return plainPath(named) ? named : null;
 }
 
 // (control characters, and those that reorder or hide text, so a name reads as its bytes)

@@ -3,6 +3,37 @@
 Read when a queue is planned (#322): the kind `planning`, a task that adds lines to the *progress
 file*, changes their order, names a milestone or starts builders on them, as the orchestrator and the design session do.
 
+- **From an outline to a queue, one procedure** (#325). By default, where the owner hands over an outline or a design
+  document of a new project, or of a feature to be built across milestones, the session that writes the *progress
+  file* turns it into the queue in these steps, in order:
+  1. the *purpose page*, drawn from the outline: who uses it, what it does and what it is not; a feature's page stands
+     beside the project's, its path given to the check (`--page`);
+  2. on that page, what is not known: the outline's open questions, its contradictions and its riskiest guesses; the
+     questions go to the owner once, in one batch ("Questions before a larger feature", `tasks/done-when.md`), and each
+     of the rest is taken as a reading and said there;
+  3. a record for each choice that is hard to undo, the stack first (`tasks/choices.md`);
+  4. the systems named (`tasks/code-shape.md`), the first to be built the rules with no screen;
+  5. the milestones named ("Milestones, named in order"), each an issue, listed in order on the *purpose page*, the thinnest
+     whole first and each later one in a line or two;
+  6. a trial at the front of the queue for each risky guess ("Finding out is a task of its own");
+  7. the first milestone alone cut into tasks under its heading, whatever unit the *milestone* slot names, each an
+     issue with its "Done when" lines (`tasks/done-when.md`) and, where `tasks/code-shape.md` asks it, the systems it
+     opens; a later milestone's heading and tasks join once the one before it is reached, cut from the outline as it
+     then stands;
+  8. the outline left as the owner wrote it: what is decided since stands in the issues and the choice records;
+  9. the design check, on the pull request that adds the first milestone's lines, whatever the *design-checked PRs*
+     hold, before any of them is built: it reads the result against the outline and reports what the outline asks that
+     no milestone holds and what a task asks that the outline does not.
+
+  The one condition that changes it: a step the project has already taken (its stack recorded, its systems named) is
+  pointed to, not taken again. It does not mean a specification of everything before any code, estimates or dates, a
+  set form for the outline, which the owner writes as the owner likes, nor the procedure for a change of a milestone
+  or less. Reason: the pieces stood in the core and nothing chained them, so a builder meeting an outline decided alone
+  what to write first, how much to specify and what to ask, and a specification of everything up front goes stale as
+  the owner's answers change its later parts. Held, in part, by `scripts/outline.mjs`, which the session that plans
+  and the design check run on that pull request: it fails where the *purpose page* is missing or lacks a part, a milestone it
+  lists names no issue, the *progress file* holds the heading of no milestone that page lists or of more than one, or
+  a task of the first milestone has no "Done when" lines in their form; the design check's reading, by its brief.
 - **Milestones, named in order.** By default whoever writes the *progress file* (the orchestrator or the design session)
   names the project's milestones, each an issue of its own that says the state the owner can use and try there and what
   is judged there, and shows them in the file in order, each as a heading that begins "Milestone" and names its issue,

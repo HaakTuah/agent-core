@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, leftOut } from "./reading.mjs";
 import { ownerOf } from "./releases.mjs";
 import { KIT as SHAPE, where as shapeAt } from "./shape.mjs";
 import { READERS } from "./shape-readers.mjs";
@@ -44,7 +44,8 @@ import { privateOf } from "./host-private.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { call as callOf, configs, plain, project } from "./steps.mjs";
 import { ownPaths, shapeBaseline } from "./kit-paths.mjs";
-import { BLOCKS, partIn, partOf, whole } from "./core-owned.mjs";
+import { BLOCKS, SKILLS, partIn, partOf, whole } from "./core-owned.mjs";
+import { coreFiles, skillAt } from "./kit-skills.mjs";
 import { readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -234,10 +235,19 @@ export function mendOf(d) {
 function asHeld(p, to, text) {
   const core = readCore(p.manifest), copy = copyAt(p);
   if (to === ".claude/settings.json" && !core.wrong) return hooksAt(atCopy(text, copy), core);
+  if (SKILLS.test(to)) return skillAt(text, copy);
   if (to !== "core-manifest.md") return atCopy(text, copy);
   const own = core.form === "carried" ? /^Core: .*(?:\nFloor copy: .*)?$/m.exec(p.manifest)?.[0] : null;
   const bare = text.replace(/^## Differences\r?\n+None\.[ \t]*$/m, "## Differences");
   return atCopy(own ? bare.replace(/^Core: .*$/m, () => own) : bare, copy);
+}
+
+// The core's files beside a kit's templates (setup/template/ two folders down), as kit-files.mjs `files` takes them,
+// with the modules the project's manifest leaves out (with none given, those of the manifest the kit writes); null where
+// no floor stands there, as in an earlier kit's folder that holds its templates alone.
+export function coreBeside(templates, manifest = null) {
+  const core = coreFiles(path.resolve(templates, "..", ".."));
+  return core && { ...core, ...(manifest === null ? {} : { out: leftOut(manifest) }) };
 }
 
 // What the kit of this copy would write for the project `p`; with `templates`, the folder of an earlier kit's
@@ -253,7 +263,10 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
     if (older && !fs.existsSync(templates)) return [];
     const lacking = new Set();
     const read = name => { try { return readOwn(path.join(templates, name), { root: templates }); } catch (e) { if (!older) throw e; lacking.add(name); return ""; } };
-    const built = files(o, pin, modules, read);
+    // (each tool's file for a module read on need, from the core's files beside the templates, where they stand: the
+    // copy's own, and a kit pure-sync.mjs takes from a pin with them; #1116, point 1)
+    const core = coreBeside(templates, p.manifest);
+    const built = files(o, pin, modules, read, core);
     const gone = new Set(FILES.filter(([t]) => lacking.has(t)).map(([, to]) => to));
     // (the choice records and the shape check's config at the paths the manifest names for them; the checks' configs
     // at the paths the project holds them, as its workflows and manifest name them: configs, in steps.mjs. One a

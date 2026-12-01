@@ -1,7 +1,8 @@
 # Kiro's part
 
 Read by a session of the tool `kiro`, and by whoever hands Kiro a task or a review. From Kiro's documentation alone
-(kiro.dev, its pages on steering, hooks and the command line, read on 15 November 2026), as `tasks/tools.md` asks
+(kiro.dev, its pages on steering, hooks and the command line, read on 15 November 2026, and on skills, read on 30
+November 2026), as `tasks/tools.md` asks
 until Kiro has passed the staged cases.
 
 How a review is asked of Kiro by each way:
@@ -16,6 +17,10 @@ With none of these, a new chat in its editor is handed the brief.
   .kiro/steering, in which `#[[file:<path from the root>]]` pulls a file in. Its entry file from the starter kit,
   `.kiro/steering/core.md`, holds a line of that kind for each file `AGENTS.md` names, this part and
   `tools/other-builders.md`.
+- **Skills:** `.kiro/skills`, read by its editor and its command line, which from 3.7.1 reads `.agents/skills` too,
+  `.kiro/skills` winning for one name (its page on skills, kiro.dev, read on 30 November 2026). The kit's skills stand
+  in both (`tasks/tools.md`), and no steering file of `inclusion: auto` is written for a module, which would offer it
+  twice.
 - **Handed a task:** in its editor, the brief as a chat's first message; from its command line,
   `kiro-cli chat --no-interactive "<the brief>"`, which reads its key from `KIRO_API_KEY`, set by the owner on the
   machine it runs on and never in a session's or a cloud environment's variables (floor rule 1).
