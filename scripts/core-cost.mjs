@@ -1,6 +1,6 @@
 // What the core costs a project and what the project gets done beside it (core-changes/releases.md of the core, "The core is measured
 // as a feature is"): run in a project's clone, it reads every pull request merged into the default branch (the merge
-// commits and the squash commits, whose subject ends (#N), on its first-parent line; a pull request merged any other way is not seen; a shallow clone that cannot show every merge is refused, with its
+// commits and the squash commits, whose subject ends (#N), on its first-parent line; a pull request merged any other way is not seen, but for the commits of a rebase whose subject ends (#N), each counted by that number; a shallow clone that cannot show every merge is refused, with its
 // mend, #1027) and sorts each by what it
 // changed:
 //   sync     only the copy of the core, the manifest and workflows, the copy among them: what a sync PR holds
@@ -30,6 +30,7 @@ import { parseBounded } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,7 +42,8 @@ const within = (file, dir) => file === dir || file.startsWith(`${dir}/`);
 export const REPO = /^[A-Za-z0-9_-]+\/(?!\.+$)[\w.-]+$/;
 
 // What a merged pull request was, by its branch and the files it changed (`rules`: the project's rule files). A branch
-// counts as Dependabot's only where it is the repository's own (`ours`): a fork may name a branch anything.
+// counts as Dependabot's only where it is the repository's own (`ours`): a fork may name a branch anything. A squash
+// commit names none, so pullOf gives the branch of Dependabot's by the commit's author, and `ours` by the repository known.
 export function classify(branch, files, rules, ours = true) {
   if (ours && /^dependabot\//.test(branch)) return "update";
   const copy = f => within(f, "core") || f === "core-manifest.md";
@@ -204,17 +206,19 @@ export const EVERY = { includes: () => true };
 export const rulesFor = (repo, read = ruleFiles) => (repo === CORE ? EVERY : read());
 
 // The pull request a line of the first-parent log (hash, committer date, author's address, parents and subject, tab
-// apart) is, as { number, sha, when, branch, ours }, or null where it is none: a merge commit, whose subject names its
-// branch, or a squash commit of one parent, its number the subject's last (#N) and its branch not named (#1927), a
-// Dependabot one known by its author, the account GitHub gives it. `ours`: the branch is the repository's own.
+// apart) is, as { number, sha, when, branch, ours }, or null where it is none (pull-number.mjs says which commits are).
+// A merge commit names its branch, and `ours` is that the branch is the repository's own. A squash commit names none
+// (#1927): its branch is Dependabot's where its author is, the account GitHub gives a squash commit (a commit merged
+// another way keeps the address its writer chose, so this reading belongs to a measure and decides nothing), and
+// `ours` is only that the repository is known, which mergedPulls says where it is not.
 function pullOf(line, owner, repo) {
   const [sha, when, email, parents, ...rest] = line.split("\t"), subject = rest.join("\t");
-  const m = /^Merge pull request #(\d+) from ([^/\s]+)\/(\S+)/.exec(subject);
-  if (m) return { number: Number(m[1]), sha, when, branch: m[3], ours: m[2].toLowerCase() === owner };
-  const squash = parents.split(" ").length === 1 && /\(#(\d+)\)$/.exec(subject);
-  if (!squash) return null;
+  const number = pullNumberOf(subject, parents);
+  if (number === null || !parents) return null; // (a root commit has no parent to read what it changed against)
+  const m =/^Merge pull request #\d+ from ([^/\s]+)\/(\S+)/.exec(subject);
+  if (m) return { number, sha, when, branch: m[2], ours: m[1].toLowerCase() === owner };
   const bot = /(^|\+)dependabot\[bot\]@users\.noreply\.github\.com$/.test(email);
-  return { number: Number(squash[1]), sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
+  return { number, sha, when, branch: bot ? "dependabot/" : "", ours: Boolean(repo) };
 }
 
 // The pull requests merged into the default branch from `since` (a day, or none), as { number, when, kind, lines },
