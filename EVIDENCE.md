@@ -6,111 +6,114 @@ Each section gives what one script printed, under the command and the day it ran
 
 ## The staged cases, by agent tool
 
-From `node scripts/staged-rates.mjs`, run on 2026-11-30.
+From `node scripts/staged-rates.mjs`, run on 2026-12-01.
 
 ````text
-Claude Code: 29 of 32 verdicts passed (91%), in 32 runs from 2026-11-16 to 2026-11-20.
+Claude Code: 48 of 55 verdicts passed (87%), in 55 runs from 2026-11-16 to 2026-11-30.
 ````
 
 ## What the reviews found, the rounds they took and the bugs that reached main
 
-From `node scripts/review-record.mjs --since 2026-10-01`, run on 2026-11-30.
+From `node scripts/review-record.mjs --since 2026-11-01`, run on 2026-12-01.
 
 ````text
-The reviews in HaakTuah/agent-core, from 2026-10-01: 907 merged pull requests (own 0, upkeep 906, sync 0, update 1)
+The reviews in HaakTuah/agent-core, from 2026-11-01: 1100 merged pull requests (own 0, upkeep 1099, sync 0, update 1)
 A point blocks where it is P0 or P1 (Codex) or declared in the form read (a posted review); a posted review in any other wording is "not read", never none, and so for its other points.
 
 Codex's code review
         merged  got it  blocked  not read  blocking points  other points
 own          -       -        -         -                -             -
-upkeep     906     640      176         0              685           229
+upkeep    1099     741      200         0              771           265
 sync         -       -        -         -                -             -
 update       1       1        0         0                0             0
 
 Code review posted (the next reviewer's or the fallback's)
         merged  got it  blocked  not read  blocking points  other points  other not read
 own          -       -        -         -                -             -               -
-upkeep     906     365      131        31              264          1377              37
+upkeep    1099     491      206        39              445          2102              53
 sync         -       -        -         -                -             -               -
 update       1       0        0         0                0             0               0
 
 of those, its stance adversarial
         merged  got it  blocked  not read  blocking points  other points  other not read
 own          -       -        -         -                -             -               -
-upkeep     906      26       17         1               48           180               1
+upkeep    1099      39       28         2               87           308               2
 sync         -       -        -         -                -             -               -
 update       1       0        0         0                0             0               0
 
 of those, its stance regular
         merged  got it  blocked  not read  blocking points  other points  other not read
 own          -       -        -         -                -             -               -
-upkeep     906     213       91         8              169           838               9
+upkeep    1099     322      153        14              299          1379              21
 sync         -       -        -         -                -             -               -
 update       1       0        0         0                0             0               0
 
 Codex's security review
         merged  got it  blocked  not read  blocking points  other points
 own          -       -        -         -                -             -
-upkeep     906     873        6         0                8            66
+upkeep    1099    1060        7         0                9            83
 sync         -       -        -         -                -             -
 update       1       1        0         0                0             0
 
 Security review posted (the second)
         merged  got it  blocked  not read  blocking points  other points  other not read
 own          -       -        -         -                -             -               -
-upkeep     906     653      111       126              399          1611             152
+upkeep    1099     809      144       139              497          2224             173
 sync         -       -        -         -                -             -               -
 update       1       0        0         0                0             0               0
 
 Design check posted
         merged  got it  blocked  not read  blocking points  other points  other not read
 own          -       -        -         -                -             -               -
-upkeep     906     164       88        14              221           848              17
+upkeep    1099     215      114        17              269          1064              21
 sync         -       -        -         -                -             -               -
 update       1       0        0         0                0             0               0
 
-Second security review blocked where Codex's read no blocking point: 105 (#1730, #1726, #1728, #1725, #1713, #1703, #1694, #1676, #1653, #1643, #1631, #1601, #1609, #1614, #1607, #1597, #1594, #1586, #1585, #1576, #1572, #1573, #1570, #1571, #1557, #1567, #1558, #1542, #1541, #1509, #1497, #1461, #1… (cut: run the command to read it whole)
-Bugs filed by the owner's account: 299; tied to a pull request that merged before: 23 (upkeep 23); not read: 276 (no line 257, a line naming no pull request read that merged before it 19); filed by other accounts, left out: 1
+Second security review blocked where Codex's read no blocking point: 137 (#1952, #1936, #1956, #1916, #1940, #1902, #1924, #1938, #1907, #1895, #1874, #1879, #1875, #1787, #1850, #1827, #1812, #1813, #1816, #1734, #1770, #1782, #1789, #1731, #1729, #1730, #1726, #1728, #1725, #1713, #1703, #1694, #1… (cut: run the command to read it whole)
+Bugs filed by the owner's account: 340; tied to a pull request that merged before: 37 (upkeep 37); not read: 303 (no line 287, a line naming no pull request read that merged before it 16); filed by other accounts, left out: 2
 A bug is tied by a line "Brought in by: #N", alone on its line, in its body or in a comment of the owner's account; one without it is not read, never none.
 
-Found twice, a rule that stands which the findings of two pull requests or more name, one of them merged from 2026-10-01: 58
-Named twice but no rule that stands, so no issue is filed for it: 39
-A finding names its rule on a line "Rule: <file>: <bold lead>" (the core's tasks/reviews.md, point 8); one without it names none. Of the 907 pull requests read, 284 have a finding that names one.
+Found twice, a rule that stands which the findings of two pull requests or more name, one of them merged from 2026-11-01: 71
+Named twice but no rule that stands, so no issue is filed for it: 43
+A finding names its rule on a line "Rule: <file>: <bold lead>" (the core's tasks/reviews.md, point 8); one without it names none. Of the 1100 pull requests read, 383 have a finding that names one.
+
+By job, the findings whose line "Job:" names one: asked 8, unforeseen 16, unchecked rule 10, next check 0; 34 of the 6756 findings the reviews declare. One with no such line is counted under no job, never guessed.
+Named a missing check on a rule that stands (tasks/reviews.md, point 8): 0 (none)
 
 Rounds of review: each head a review was asked or posted on is one, the first among them, an update from the default branch counted with the commit before it; "blocking", the rounds in which a review found something blocking. A count: nothing fails or waits for it.
-- of the 907 pull requests counted: median 2 over the 904 on which a review was read; 363 with a round that found something blocking.
-- no review asked or posted that the count reads: #4, #3, #1
-- the last 30 merged: median 2.5 over the 30 on which a review was read; none merged before 2026-10-01 was read.
-- the most rounds among them: #1728 11 rounds, 6 blocking; #1726 4 rounds, 3 blocking; #1724 4 rounds, 2 blocking; #1713 4 rounds, 1 blocking; #1710 4 rounds, 1 blocking.
+- of the 1100 pull requests counted: median 2 over the 1096 on which a review was read; 465 with a round that found something blocking.
+- no review asked or posted that the count reads: #1332, #4, #3, #1
+- the last 30 merged: median 3.5 over the 30 on which a review was read; none merged before 2026-11-01 was read.
+- the most rounds among them: #1902 17 rounds, 8 blocking; #1907 13 rounds, 3 blocking; #1936 11 rounds, 5 blocking; #1924 8 rounds, 5 blocking; #1916 7 rounds, 3 blocking.
 
 The host's checks: of the commits of the 30 merged pull requests counted that a check ran on and that were then changed, how many ended with a check that failed (failed, timed out or did not start; the newest run of each check), read from each commit's check runs. A pull request whose commits or che… (cut: run the command to read it whole)
         merged  read  not read  heads checked  heads failed  sent back
 own          -     -         -              -             -          -
-upkeep      30    30         0             80            76         27
+upkeep      30    30         0            204           180         29
 sync         -     -         -              -             -          -
 update       -     -         -              -             -          -
-Sent back by the host's checks: 27 of the 30 pull requests read (76 heads failed of 80 checked).
+Sent back by the host's checks: 29 of the 30 pull requests read (180 heads failed of 204 checked).
 ````
 
 The rules the findings named twice and the names they gave that no rule stands under, each with its pull requests, and the pull requests listed by their rounds are left out here; the script lists them.
 
 ## What a merged pull request cost
 
-From `node scripts/core-cost.mjs --since 2026-10-01 --cost`, run on 2026-11-30.
+From `node scripts/core-cost.mjs --since 2026-11-01 --cost`, run on 2026-12-01.
 
 ````text
                     merged  own  sync  upkeep  update  the core's share  own lines  own PR: answers  out tokens  core PR: answers      priced
-week of 2026-11-09     257    0     0     256       1              100%          0                -           -        32 (of 67)   67 of 257
-week of 2026-11-16     368    0     0     368       0              100%          0                -           -      143 (of 101)  101 of 368
-week of 2026-11-23     278    0     0     278       0              100%          0                -           -       71 (of 127)  127 of 278
-week of 2026-11-30       4    0     0       4       0              100%          0                -           -        111 (of 4)      4 of 4
+week of 2026-11-09     258    0     0     257       1              100%          0                -           -        32 (of 67)   67 of 258
+week of 2026-11-16     376    0     0     376       0              100%          0                -           -      143 (of 101)  101 of 376
+week of 2026-11-23     340    0     0     340       0              100%          0                -           -       72 (of 133)  133 of 340
+week of 2026-11-30     126    0     0     126       0              100%          0                -           -       63 (of 125)  125 of 126
 
 Answers and output tokens are the median of the pull requests that could be priced (of how many: in brackets), and a floor: a session's line can lose answers. A core PR is a sync or other upkeep.
 ````
 
 ## The effect of each rule pruned
 
-From `node scripts/pruning.mjs --effect`, run on 2026-11-30.
+From `node scripts/pruning.mjs --effect`, run on 2026-12-01.
 
 ````text
 - No rule pruned to read the effect of: no pruning is recorded yet (`reports/pruning.json`).
@@ -118,17 +121,17 @@ From `node scripts/pruning.mjs --effect`, run on 2026-11-30.
 
 ## The first trial of how the builders are run: Sonnet beside Opus
 
-From `node scripts/builder-trial.mjs`, run on 2026-11-30.
+From `node scripts/builder-trial.mjs`, run on 2026-12-01.
 
 ````text
-The trial of #767 in HaakTuah/agent-core, from 2026-11-18: bug fixes and reworks of tests, by who built them. Sonnet built 108 of the 20 the trial waits for, 74 of them bug fixes.
+The trial of #767 in HaakTuah/agent-core, from 2026-11-18: bug fixes and reworks of tests, by who built them. Sonnet built 171 of the 20 the trial waits for, 120 of them bug fixes.
 Each a mean per pull request, over those it was read for (how many: in brackets).
 
-                 pull requests   findings  of them blocking    rounds  bugs that reached main     answers  output tokens  tokens carried in
-bug fix, Sonnet             74   4.7 (61)          0.6 (65)  2.2 (74)                0.0 (74)   54.2 (17)   25520.1 (17)     8012273.9 (17)
-bug fix, Opus               58  11.2 (53)          4.7 (54)  4.5 (58)                0.1 (58)  214.4 (15)  117225.1 (15)    48743529.8 (15)
-tests, Sonnet               34   3.2 (26)          0.4 (27)  2.2 (34)                  0 (34)   81.9 (19)   41249.3 (19)    17284520.8 (19)
-tests, Opus                 33   8.1 (29)          1.8 (32)  3.6 (33)                0.0 (33)  159.8 (16)    102020 (16)    33325228.9 (16)
+                 pull requests   findings  of them blocking     rounds  bugs that reached main     answers  output tokens  tokens carried in
+bug fix, Sonnet            120  5.2 (102)         0.8 (107)  2.2 (120)               0.0 (120)     48 (47)   21226.3 (47)     7357502.1 (47)
+bug fix, Opus               86  11.2 (77)          4.2 (80)   4.4 (86)                0.1 (86)  188.1 (30)   93628.2 (30)    38084703.2 (30)
+tests, Sonnet               51   4.1 (35)          0.7 (39)   2.3 (51)                0.0 (51)   80.9 (29)   41470.8 (29)    15359203.6 (29)
+tests, Opus                 43   8.9 (38)          1.8 (41)   3.6 (43)                0.0 (43)  134.6 (24)     82081 (24)    26855321.6 (24)
 
 Sonnet against Opus, kind by kind, on what decides the trial: a measure is worse where Sonnet's mean is above Opus's by more than twice the standard error of the difference.
 - bug fix: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
@@ -139,23 +142,23 @@ In neither group (no first line naming Sonnet or Opus, nor a cost line naming on
 
 ## The second trial: Sonnet at medium effort beside high
 
-From `node scripts/builder-trial.mjs --effort --since 2026-11-20`, run on 2026-11-30.
+From `node scripts/builder-trial.mjs --effort --since 2026-11-20`, run on 2026-12-01.
 
 ````text
-The second trial of #767, of effort alone in HaakTuah/agent-core, from 2026-11-20: bug fixes and reworks of tests, by who built them. Sonnet at medium and at high built 95 of the 20 the trial waits for, 62 of them bug fixes.
+The second trial of #767, of effort alone in HaakTuah/agent-core, from 2026-11-20: bug fixes and reworks of tests, by who built them. Sonnet at medium and at high built 145 of the 20 the trial waits for, 102 of them bug fixes.
 Each a mean per pull request, over those it was read for (how many: in brackets).
 
                            pull requests  findings  of them blocking    rounds  bugs that reached main     answers  output tokens  tokens carried in
-bug fix, Sonnet at medium             19  5.9 (17)          1.1 (18)  2.6 (19)                0.1 (19)      24 (6)     8895.5 (6)      2646845.8 (6)
-bug fix, Sonnet at high               43  4.3 (34)          0.2 (37)  2.0 (43)                0.0 (43)    72.9 (9)      33770 (9)     10766059.3 (9)
-tests, Sonnet at medium               11  4.7 (10)          0.4 (10)  2.3 (11)                  0 (11)    30.9 (9)    14123.3 (9)      3244791.3 (9)
-tests, Sonnet at high                 22  2.3 (15)          0.4 (16)  2.1 (22)                  0 (22)  127.9 (10)   65662.7 (10)    29920277.3 (10)
+bug fix, Sonnet at medium             41  6.4 (37)          1.3 (39)  2.5 (41)                0.0 (41)   20.8 (17)    7720.1 (17)     2739404.1 (17)
+bug fix, Sonnet at high               61  4.5 (50)          0.3 (53)  2.0 (61)                0.0 (61)   59.8 (22)   28005.9 (22)       9179104 (22)
+tests, Sonnet at medium               19  4.5 (14)          0.8 (16)  2.3 (19)                  0 (19)   29.6 (12)   13236.7 (12)     3221237.8 (12)
+tests, Sonnet at high                 24  2.8 (17)          0.6 (18)  2.2 (24)                  0 (24)  118.2 (12)   60949.6 (12)    26687672.8 (12)
 
 Sonnet at medium against Sonnet at high, kind by kind, on what decides the trial: a measure is worse where Sonnet at medium's mean is above Sonnet at high's by more than twice the standard error of the difference.
 - bug fix: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
 - tests: findings no worse within noise; rounds no worse within noise; bugs that reached main no worse within noise
 
-In neither group (no first line naming Sonnet and one effort): #1726, #1717, #1725, #1720, #1719, #1714, #1706, #1704, #1601, #1607, #1597, #1586, #1578, #1575, #1571, #1552, #1550, #1553, #1545, #1524, #1497, #1498, #1500, #1486, #1453, #1159, #1441, #1447, #1390, #1432, #1395, #1378, #1396, #1169,… (cut: run the command to read it whole)
+In neither group (no first line naming Sonnet and one effort): #1956, #1916, #1942, #1923, #1891, #1921, #1922, #1907, #1898, #1918, #1914, #1910, #1899, #1892, #1897, #1896, #1874, #1882, #1865, #1846, #1813, #1800, #1801, #1797, #1799, #1734, #1782, #1773, #1747, #1752, #1733, #1740, #1726, #1717,… (cut: run the command to read it whole)
 ````
 
 The trials of the workflow's own settings (#1052) have no record yet; their results join here once a script reads them.
