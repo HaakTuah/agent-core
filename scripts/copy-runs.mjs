@@ -18,6 +18,7 @@ import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (no program is looked for in the folder it is started in, which the project fills, as check.mjs holds it, for each
@@ -54,7 +55,7 @@ let own;
 // their real places, in the project's own tree; else why not, with the mend. A copy outside it is never run.
 export function outside(root, at) {
   const base = real(root);
-  return inside(base, real(path.join(root, at))) && inside(base, real(path.join(root, at, "scripts"))) ? null : `${shown(at)} or its scripts lie outside the project, so none of them was run from here. Mend: keep the copy in the project's own tree, as the sync writes it`;
+  return inside(base, real(path.join(root, at))) && inside(base, real(path.join(root, at, "scripts"))) ? null : ownMend`${shown(at)} or its scripts lie outside the project, so none of them was run from here. Mend: keep the copy in the project's own tree, as the sync writes it`;
 }
 
 // Null where the copy at `at` may be run from here; else why not, with the mend, naming no path outside the project:
@@ -68,7 +69,7 @@ export function copyRefused(root, at, mend = `run the steps from the project's c
   const off = own && copy ? [...new Set([...own.keys(), ...copy.keys()])].sort().find(f => own.get(f) !== copy.get(f)) : null;
   if (own && copy && off === undefined) return null;
   const which = !own ? "the core running these steps is no work tree git lists" : !copy ? `${shown(at)} could not be listed and read` : `${shown(`${at}${off}`)} ${!copy.has(off) ? "is missing" : !own.has(off) ? "is not the core's" : "is changed"}`;
-  return `${shown(at)}'s scripts and packages are not those of the core running these steps (${which}), so none of them was run from here. Mend: ${mend}`;
+  return ownMend`${shown(at)}'s scripts and packages are not those of the core running these steps (${which}), so none of them was run from here. Mend: ${mend}`;
 }
 
 // A script of the copy at `at` run from the project's root `root`, from where it resolves once checked, given ten

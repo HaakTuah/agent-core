@@ -25,13 +25,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
-import { MEND } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
+import { withoutMark } from "./guards.mjs";
 guardProcess();
 
 // The jobs the host runs on the core's own pull requests that this reads: own-description.yml's and size.yml's.
@@ -51,7 +52,7 @@ export const EXPRESSIONS = {
 // another job's result (own-description.yml's step on the job bugs, which runs a bug's tests on the base).
 const HOSTS = /\$RUNNER_TEMP\b|\$\{\{\s*needs\./u;
 
-const fail = (what, mend) => { console.error(`FAIL ${what} ${MEND}${mend}`); process.exit(1); };
+const fail = (what, mend) => { console.error(own`FAIL ${what} Mend: ${mend}`); process.exit(1); };
 // (an expression's words between `${{` and `}}`, the blanks around them left out: each blank read once, a run inside
 // the words kept only where words follow it)
 const expr = /\$\{\{\s*(?!\s)((?:(?!\}\})\S|[^\S\n\r\u2028\u2029]+(?!\}\})(?=\S))*)\s*\}\}/gu;
@@ -62,13 +63,13 @@ export function stepsOf(top, values) {
   const out = [];
   for (const [file, job] of JOBS) {
     let steps;
-    try { steps = parseYaml(readOwn(path.join(top, file), { root: top })).jobs[job].steps; } catch (e) { throw new Error(`${file}'s job ${job} could not be read (${e.message}). ${MEND}run this from the core's own repository, its workflows as the default branch holds them.`); }
+    try { steps = parseYaml(readOwn(path.join(top, file), { root: top })).jobs[job].steps; } catch (e) { throw new Error(own`${file}'s job ${job} could not be read (${e.message}). Mend: run this from the core's own repository, its workflows as the default branch holds them.`); }
     for (const s of steps) {
       if (typeof s.run !== "string") continue;
       const name = `${file.slice(file.lastIndexOf("/") + 1)}: ${s.name ?? s.run.split("\n")[0]}`;
       if (HOSTS.test(s.run) || Object.values(s.env ?? {}).some(v => HOSTS.test(String(v)))) { out.push({ name, host: true }); continue; }
       const given = text => String(text).replace(expr, (all, e) => {
-        if (!(e in EXPRESSIONS)) throw new Error(`the step "${name}" holds \${{ ${e} }}, which this script does not know the value of. ${MEND}add it to EXPRESSIONS in scripts/before-ready.mjs with the value the host gives it on a pull request, or run the step on the host.`);
+        if (!(e in EXPRESSIONS)) throw new Error(own`the step "${name}" holds \${{ ${e} }}, which this script does not know the value of. Mend: add it to EXPRESSIONS in scripts/before-ready.mjs with the value the host gives it on a pull request, or run the step on the host.`);
         return EXPRESSIONS[e](values);
       });
       if (s.if !== undefined && given(s.if).trim() !== "true") continue;
@@ -128,7 +129,8 @@ function checks({ tree, scratch, project, body, env }) {
   const failed = [];
   const run = (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
-    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...env, ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
+    // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)
+    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
   };
   if (project) {
     const text = path.join(scratch, "description.md");
@@ -138,7 +140,7 @@ function checks({ tree, scratch, project, body, env }) {
   }
   let steps;
   try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA }); } catch (e) { console.error(`FAIL ${e.message}${behind(tree)}`); return ["the steps"]; }
-  if (!answers(env)) console.log("note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again");
+  if (!answers(env)) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
     const script = path.join(scratch, "step.sh");
@@ -153,13 +155,13 @@ export function main(args) {
   const { body, created, baseName } = given(args);
   const { top, name, base, head } = commits(baseName);
   const both = bothSignals(top);
-  if (both) { console.error(`FAIL ${both}.`); return ["the repository"]; }
+  if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
   try {
-    try { git(top, "worktree", "add", "-q", "--detach", tree, base); } catch (e) { console.error(`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). ${MEND}free the disk or the worktree git names (git worktree prune), and run this again.`); return ["the worktree"]; }
+    try { git(top, "worktree", "add", "-q", "--detach", tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: free the disk or the worktree git names (git worktree prune), and run this again.`); return ["the worktree"]; }
     const merge = gitSync(["-C", tree, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
-    if (merge.status !== 0) { console.error(`FAIL the branch does not merge into ${name} without a conflict. ${MEND}bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); return ["the merge"]; }
+    if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); return ["the merge"]; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, GITHUB_REPOSITORY: repoOf(top) };
     return checks({ tree, scratch, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env });
   } finally {

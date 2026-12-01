@@ -22,6 +22,7 @@ import { fetchCore, followsOf, greenMain, hostSaid, newestRelease, ownerOf, past
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // (gh, started here in the project's own clone, is looked for on the PATH alone, as are the
@@ -150,7 +151,7 @@ function main(dry) {
   if (!follows) fail("core-manifest.md does not say what the project follows: its *follows* row is `main` or `releases`, once, or left out where the owner's account is read: its one row, or the repository's own account where the host says a person holds it");
   const found = newestOf(follows, pin, manifest);
   const repo = process.env.GITHUB_REPOSITORY;
-  if (!dry && !aRepository(repo)) fail("GITHUB_REPOSITORY names no repository as <owner>/<name>. Mend: run the check in the workflow, where GitHub sets it, or with --dry");
+  if (!dry && !aRepository(repo)) fail(own`GITHUB_REPOSITORY names no repository as <owner>/<name>. Mend: run the check in the workflow, where GitHub sets it, or with --dry`);
   const open = dry ? null : openIssue(run("gh", ["api", "--paginate",
     `repos/${repo}/issues?state=open&labels=enhancement&per_page=100`,
     "--jq", ISSUES]));

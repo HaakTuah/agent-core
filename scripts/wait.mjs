@@ -20,9 +20,10 @@ import { ghApi } from "./labels.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
 
 class Refused extends Error {}
-const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const COUNT = 30;
 
 // The seconds the checks of one push took: from the first one's start to the last one's end, of those that ran to an
@@ -74,7 +75,7 @@ export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
 // minutes: { median, read, mark, billed, billedRead }, mark the config's, or undefined where it gives none.
 export function measure({ repo, count = COUNT, mark, gh = ghApi }) {
-  if (!aRepository(repo)) throw new Refused(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
+  if (!aRepository(repo)) throw new Refused(own`${JSON.stringify(String(repo)).slice(0, 80)} names no repository. Mend: name it as <owner>/<name>`);
   // (a head that is no commit's whole name, as GitHub gives one, is not read: it would name another route than the commit's)
   const runs = lastMerged(repo, count, gh).filter(p => aCommit(p.head?.sha))
     .map(p => parseBounded(gh(`repos/${repo}/commits/${p.head.sha}/check-runs?filter=all&per_page=100`) || "{}").check_runs ?? []);

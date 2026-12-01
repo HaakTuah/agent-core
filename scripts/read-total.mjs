@@ -23,6 +23,7 @@ import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -55,7 +56,7 @@ const safe = s => asText(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2
 // percent of the steps (about 2.5% on the 426 paths of main's last 30 merged pull requests, on 19 November 2026, a share
 // that moves with them); at these limits the worst case reads in about 2 s, within the 5 s SECURITY.md allows.
 export const LIMITS = { bytes: 1 << 20, all: 8 << 20, files: 200, kinds: 100, names: 300, steps: STEPS };
-const TOO_MUCH = `the rule files' text is past the ${LIMITS.all / (1 << 20)} MB the total read reads. Mend: keep the rule files to what the core holds, a module for each subject`;
+const TOO_MUCH = ownMend`the rule files' text is past the ${LIMITS.all / (1 << 20)} MB the total read reads. Mend: keep the rule files to what the core holds, a module for each subject`;
 // A name the tree is asked for is a path inside it: relative, with no empty, "." or ".." segment, so that no name a rule
 // file gives (a role's line "Reads at its start:") reaches a file outside the tree.
 const inside = f => typeof f === "string" && f.length > 0 && !path.isAbsolute(f) && !/^[A-Za-z]:/u.test(f) && f.split(/[\\/]/u).every(s => s && s !== "." && s !== "..");
@@ -122,16 +123,16 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   // (the names the rule files give, the files a role's start line names and each module's kinds, paths and tools,
   // counted before any is read, since the reading script's work grows with them beyond a straight line)
   const names = Object.values(lib.roles).reduce((n, r) => n + (r.start?.length ?? 0), 0) + Object.values(lib.modules).reduce((n, w) => n + (w ? w.kinds.length + w.paths.length + w.tools.length + w.others.length : 0), 0);
-  if (names > LIMITS.names) throw new Error(`the rule files give ${names} names (the files a role reads at its start, and each module's kinds, paths and tools), past the ${LIMITS.names} the total read reads. Mend: keep each rule file's opening to the few kinds, paths and tools that read it, and each role's start line to the files it reads`);
+  if (names > LIMITS.names) throw new Error(ownMend`the rule files give ${names} names (the files a role reads at its start, and each module's kinds, paths and tools), past the ${LIMITS.names} the total read reads. Mend: keep each rule file's opening to the few kinds, paths and tools that read it, and each role's start line to the files it reads`);
   const files = Object.keys(lib.roles).length + Object.keys(lib.modules).length, many = kindsOf(lib).size;
-  if (files > LIMITS.files || many > LIMITS.kinds) throw new Error(`the rule files name ${files} files and ${many} kinds of task, past the ${LIMITS.files} files and ${LIMITS.kinds} kinds the total read reads. Mend: keep the rule files to what the core holds, a module for each subject, each naming the few kinds of task that read it`);
+  if (files > LIMITS.files || many > LIMITS.kinds) throw new Error(ownMend`the rule files name ${files} files and ${many} kinds of task, past the ${LIMITS.files} files and ${LIMITS.kinds} kinds the total read reads. Mend: keep the rule files to what the core holds, a module for each subject, each naming the few kinds of task that read it`);
   const roles = [...new Set([...Object.values(lib.roles).map(r => r.name), ...(like?.roles ?? [])])].sort();
   const kinds = [...new Set([...kindsOf(lib).keys(), ...(like?.kinds ?? [])])].sort();
   for (const role of roles) readers.set(`the role ${role}, at its start`, cost(t, filesOf(lib, { ...reading(lib, { role }), task: [] })));
   for (const kind of kinds) readers.set(`a builder's task of the kind ${kind}`, cost(t, filesOf(lib, reading(lib, { role: "builder", kinds: [kind] }))));
   const within = budget(steps);
   for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within }))));
-  if (within.over) throw new Error(`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
+  if (within.over) throw new Error(ownMend`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
   const sum = [...readers.values()].reduce((s, c) => s + c.cost, 0);
   const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(lib.roles), ...Object.keys(lib.modules)].filter(f => t.size(f) !== null));
   return { sum, readers, named, read: t.read, roles, kinds };
@@ -188,13 +189,13 @@ export function conditions(base, head, body = "") {
   const never = neverNeeded(body), list = names => names.map(shown).join(", ");
   const failures = [];
   const how = `${added.length ? `adds ${list(added)}, holding text the base's files held` : ""}${added.length && gone.length ? ", and " : ""}${gone.length ? `takes out ${list(gone)}, its text standing in another` : ""}`;
-  if (head.sum >= base.sum) failures.push(`this pull request ${how}, a cut or a join, and the total read does not go down: ${kb(base.sum)} before, ${kb(head.sum)} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
+  if (head.sum >= base.sum) failures.push(ownMend`this pull request ${how}, a cut or a join, and the total read does not go down: ${kb(base.sum)} before, ${kb(head.sum)} after. Mend: cut or join the files along a seam where some reader reads less (tasks/cleaning.md, "A cut or a join lowers the total read"), or leave the text where it stood`);
   const none = { files: [], bytes: 0, opens: 0, cost: 0 };
   for (const [name, b] of base.readers) {
     const h = head.readers.get(name) ?? none;
-    if (h.cost > b.cost) failures.push(`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
+    if (h.cost > b.cost) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
     const lost = b.files.filter(f => head.named.has(f) && !h.files.includes(f) && !never.has(f));
-    if (lost.length) failures.push(`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
+    if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
   }
   return { cut: true, failures };
 }
@@ -219,7 +220,7 @@ if (guard(import.meta.url)) {
   const known = ["--compare", "--from", "--candidates", "--line"];
   const bad = args.find((a, i) => a.startsWith("--") ? !known.includes(a) : !["--compare", "--from"].includes(args[i - 1]));
   if (bad !== undefined || (args.includes("--compare") && !at("--compare")) || (args.includes("--from") && !at("--from"))) {
-    console.error(safe(`FAIL: the total read does not know ${bad ?? "that call"}. Mend: run node scripts/read-total.mjs [--from <rev>] | --compare <base> | --candidates | --line`));
+    console.error(safe(ownMend`FAIL: the total read does not know ${bad ?? "that call"}. Mend: run node scripts/read-total.mjs [--from <rev>] | --compare <base> | --candidates | --line`));
     process.exit(1);
   }
   if (!own()) {
@@ -227,8 +228,8 @@ if (guard(import.meta.url)) {
     process.exit(0);
   }
   const rev = at("--compare") ?? at("--from") ?? "HEAD";
-  if (!REVISION.test(rev)) { console.error(safe(`FAIL: ${rev} is no revision's name. Mend: name the pull request's base, as a commit or a branch`)); process.exit(1); }
-  try { git(["rev-parse", "--verify", "-q", `${rev}^{commit}`]); } catch { console.error(safe(`FAIL: ${rev} is not a commit here. Mend: fetch it (git fetch origin ${rev}), or name the pull request's base`)); process.exit(1); }
+  if (!REVISION.test(rev)) { console.error(safe(ownMend`FAIL: ${rev} is no revision's name. Mend: name the pull request's base, as a commit or a branch`)); process.exit(1); }
+  try { git(["rev-parse", "--verify", "-q", `${rev}^{commit}`]); } catch { console.error(safe(ownMend`FAIL: ${rev} is not a commit here. Mend: fetch it (git fetch origin ${rev}), or name the pull request's base`)); process.exit(1); }
   const given = tasks(rev);
   // (rule files past what the total read reads: said with the mend, never a stack)
   process.on("uncaughtException", e => { console.error(safe(`FAIL: ${e?.message ?? e}`)); process.exit(1); });

@@ -19,6 +19,7 @@ import { MessageChannel, Worker, receiveMessageOnPort } from "node:worker_thread
 import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // Each language read, by the name a reader asks for, and its grammar's package and file.
@@ -62,7 +63,7 @@ export async function load() {
     // texts is never held by one the grammar recovers from slowly)
     parse(language, text, budget = null) {
       const grammar = languages.get(language);
-      if (!grammar) throw new Error(`No grammar for ${language} is installed. Mend: add its package to the core's .packages/package.json at one exact version with the reader that needs it, write its entry in .packages/package-lock.json by npm's own install there, and name it in GRAMMARS in scripts/parser.mjs`);
+      if (!grammar) throw new Error(own`No grammar for ${language} is installed. Mend: add its package to the core's .packages/package.json at one exact version with the reader that needs it, write its entry in .packages/package-lock.json by npm's own install there, and name it in GRAMMARS in scripts/parser.mjs`);
       if (!parsers.has(language)) { const parser = new Parser(); parser.setLanguage(grammar); parsers.set(language, parser); }
       const parser = parsers.get(language);
       if (budget === null) return parser.parse(text);

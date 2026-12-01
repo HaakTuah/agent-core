@@ -66,6 +66,7 @@ import { status } from "./review-status.mjs";
 import { boundOf } from "./security-review.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
+import { own } from "./own-mend.mjs";
 
 export const CONTEXT = "code-review";
 const SHA = /^[0-9a-f]{40}$/u;
@@ -148,7 +149,7 @@ function judgeWith(sha, list, review, pull, commits, files, rules, bound, merges
   const running = review !== null && typeof review === "object" && review.commit_sha === sha && RUNNING.includes(review.status);
   if (running) {
     if (posted.has(sha)) return { sha, done: true, why: `a code review of ${short} is posted, so Codex's running one is not waited for` };
-    return { sha, done: false, why: `Codex's code review of ${short} is still running. Mend: wait for it` };
+    return { sha, done: false, why: own`Codex's code review of ${short} is still running. Mend: wait for it` };
   }
   if (commits === undefined || files === undefined || (whole(pull, files) && !needs(pull, flat(files), rules, copy, more?.folders ?? [], more?.all === true))) return { sha, done: true, why: "no code review is running" };
   // (one its caller proved queue-only, its files as queueOnly reads them, needs none: floor rule 8, #750)
@@ -176,8 +177,8 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
   // (where a merge from main that git would not make stops it, the status names that merge: #323)
   const cut = unproved(pull, flat(commits), sha, merges);
   const why = cut !== undefined && [...standsFrom(pull, flat(commits), sha)].some((at) => seen.has(at))
-    ? `merge ${cut.slice(0, 7)} unproved. Mend: another posts ${formOf("Code review")}`
-    : `no code review. Mend: a fresh reviewer posts ${formOf("Code review")}`;
+    ? own`merge ${cut.slice(0, 7)} unproved. Mend: another posts ${formOf("Code review")}`
+    : own`no code review. Mend: a fresh reviewer posts ${formOf("Code review")}`;
   // a pull request whose head does not hold this check as the default branch does stood before it came: reported only
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
@@ -225,7 +226,7 @@ if (guard(import.meta.url)) {
   const ANSWER = 256 * MIB;
   const read = (file) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { console.error(e.code === "ENOTOWN" ? `FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : `FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) { console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
   };
   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a

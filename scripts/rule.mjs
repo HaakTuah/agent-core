@@ -17,6 +17,7 @@ import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { ROOT, rules } from "./rules.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the citations ----
 
@@ -230,7 +231,7 @@ export function find(all, ask) {
   if (exact) return exact;
   const byLead = all.filter(r => key(r.lead) === key(asked));
   if (byLead.length === 1) return byLead[0];
-  return { wrong: `${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them` };
+  return { wrong: ownMend`${byLead.length ? `${byLead.length} rules have the lead` : "No rule of the floor, the modules or the core's own is named"} "${asked}". Mend: give the rule as scripts/holders/ names it, "<file>: <lead>", as \`node scripts/holders.mjs\` lists them` };
 }
 
 /** The rules whose entries in `holdersOf` (rule key to its holder or holders, "check: <what>" with ", in part" where it
@@ -261,16 +262,16 @@ export function context(cwd = process.cwd(), root = ROOT) {
 /** What a run with the arguments `args` gives, from the folder `cwd`: { out, code }, what it prints and its exit code. */
 export function run(args, cwd = process.cwd()) {
   const at = args.indexOf("--check");
-  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: `FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
+  if (manifestText(path.join(cwd, MANIFEST)) === null && path.resolve(cwd) !== ROOT) return { code: 1, out: ownMend`FAIL: no ${MANIFEST} stands in the folder it runs from, which is not the core's own, so the slots would be filled with the core's own. Mend: run it from the project's root, where its ${MANIFEST} stands, or from the core's own root` };
   const ctx = context(cwd);
   const strip = p => (ctx.copy && p.startsWith(ctx.copy) ? p.slice(ctx.copy.length) : p);
   if (at >= 0) {
-    if (!args[at + 1]) return { code: 1, out: "FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (`node scripts/rule.mjs --check scripts/size.mjs`)" };
+    if (!args[at + 1]) return { code: 1, out: ownMend`FAIL: --check names no check. Mend: give its path, as scripts/holders/ names it (\`node scripts/rule.mjs --check scripts/size.mjs\`)` };
     const found = ofCheck(ctx.all, named(ROOT).named, strip(args[at + 1]));
-    if (!found.length) return { code: 1, out: `FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"` };
+    if (!found.length) return { code: 1, out: ownMend`FAIL: no rule's entry in scripts/holders/ names ${args[at + 1]} as its check. Mend: give the check's path as an entry names it, or the rule by "<file>: <lead>"` };
     return { code: 0, out: found.map(r => whole(r, ctx)).join("\n\n") };
   }
-  if (args.length !== 1) return { code: 1, out: 'FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run `node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"`' };
+  if (args.length !== 1) return { code: 1, out: ownMend`FAIL: give one rule, "<file>: <lead>", or --check <path>. Mend: run \`node scripts/rule.mjs "roles/builder.md: A builder reports its merge when it happens"\`` };
   const r = find(ctx.all, strip(args[0]));
   return r.wrong ? { code: 1, out: `FAIL: ${r.wrong}` } : { code: 0, out: whole(r, ctx) };
 }

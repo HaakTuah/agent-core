@@ -154,3 +154,13 @@ rows above stand as measured; these three take the place of the two they change.
 | `17718e8c5c` | 206 | A PR that scripts/pure-sync.mjs, queue-only.mjs or pure-… | no: only a sync, a queue-only PR or a revert | pure-sync.mjs, queue-only.mjs, pure-revert.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
 | `b0f6abafa8` | 31 | the progress file alone;… | no: only a sync, a queue-only PR or a revert | queue-only.mjs, in part: a proof a session runs, not a gate | candidate: a topic of reviews |
 | `8ce7d0e352` | 80 | a pure revert: one commit, the exact reverse of the newe… | no: only a revert | pure-revert.mjs, in part: the security-review status, set back by a push to `main` | candidate: a topic of reviews |
+
+## Added with #1878 (30 November 2026)
+
+Floor rule 1's line on users' data (#314), merged after this record, adds a block of its own after `a876d3be11`, which
+it leaves as measured: its key, put to the same test as the blocks above, read the same way. Any task that finds a
+leak or loss can leave it untold, or tell it with the data in an issue, and no check reads either.
+
+| Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `8ad6bb1d72` | 111 | A leak or loss of users' data is told to the owner at on… | yes | none | stays |

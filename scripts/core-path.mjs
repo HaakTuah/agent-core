@@ -22,6 +22,7 @@ import { parseBounded } from "./guards.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const MANIFEST = "core-manifest.md", DEFAULT = "core/";
@@ -40,14 +41,14 @@ const plain = p => !p.split("/").some(s => s === ".git" || s === "node_modules" 
 export function readCore(text, address = CORE) {
   const source = address === CORE ? CORE_SOURCE : address.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   const lines = String(text ?? "").split(/\r?\n/u).filter(l => /^Core: /u.test(l));
-  const mend = `Mend: write one line ${FORMS.replaceAll(CORE, address)}, as the sync writes it (core/ is the usual path)`;
+  const mend = ownMend`Mend: write one line ${FORMS.replaceAll(CORE, address)}, as the sync writes it (core/ is the usual path)`;
   if (lines.length !== 1) return { wrong: `${MANIFEST} has ${lines.length ? "more than one" : "no"} "Core:" line. ${mend}` };
   const copied = new RegExp(`^Core: ${source} at ([0-9a-f]{40}), ${COPIED}`, "u").exec(lines[0]);
   if (copied && plain(copied[2])) return { form: "copied", pin: copied[1], path: copied[2] };
   const carried = new RegExp(`^Core: ${source}, ${CARRIED}`, "u").exec(lines[0]);
   if (carried && plain(carried[2]) && carried[2].startsWith(carried[1]) && carried[2] !== carried[1])
     return { form: "carried", library: carried[1], path: carried[2] };
-  if (carried) return { wrong: `${MANIFEST}: the core is carried by ${carried[1]} but its path, ${carried[2]}, is no folder inside it. Mend: name the folder of the library that holds the core, as the library's own manifest names it (${carried[1]}core/ where it keeps the usual path)` };
+  if (carried) return { wrong: ownMend`${MANIFEST}: the core is carried by ${carried[1]} but its path, ${carried[2]}, is no folder inside it. Mend: name the folder of the library that holds the core, as the library's own manifest names it (${carried[1]}core/ where it keeps the usual path)` };
   return { wrong: `${MANIFEST}: its "Core:" line is in neither form, or names a path with ".", "..", .git or node_modules in it. ${mend}` };
 }
 
@@ -75,7 +76,7 @@ export function manifestRead(file, { linked = true } = {}) {
   if (text !== null) return { text, unread: null };
   // (none read: null where nothing stands there, else empty, a link that leads nowhere among what stands)
   try { fs.lstatSync(file); } catch { return { text: null, unread: null }; }
-  return { text: "", unread: `${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
+  return { text: "", unread: ownMend`${path.basename(file)} stands but is no regular file of the project's own of at most a mebibyte (a link that leads nowhere or out of the project, a device, a folder, a pipe, a file too large), or could not be read, so its slots cannot be read. Mend: make it the project's own manifest, a regular file, as the starter kit writes it` };
 }
 
 /** A text of the starter kit's or of the sync notes' as the project holds it, whose copy of the core stands at `copy`
@@ -164,11 +165,11 @@ export function floorCopy(root = ".") {
  *  or { wrong } with its mend. `read(file)` gives a file's text from the root, or null. */
 export function carriedAt(core, read) {
   const own = read(`${core.library}${MANIFEST}`);
-  if (own === null) return { wrong: `${core.library}${MANIFEST} cannot be read here, so neither the pin nor the path of the core the library carries can be. Mend: have the library's files in the checkout (its folder committed, or its submodule checked out: git submodule update --init ${core.library.slice(0, -1)})` };
+  if (own === null) return { wrong: ownMend`${core.library}${MANIFEST} cannot be read here, so neither the pin nor the path of the core the library carries can be. Mend: have the library's files in the checkout (its folder committed, or its submodule checked out: git submodule update --init ${core.library.slice(0, -1)})` };
   const lib = readCore(own);
   if (lib.wrong) return { wrong: `${core.library}${lib.wrong}` };
-  if (lib.form !== "copied") return { wrong: `${core.library}${MANIFEST} names no copy of its own: a library carries the core it copies, at its pin. Mend: carry the core from the library that holds the copy` };
-  if (`${core.library}${lib.path}` !== core.path) return { wrong: `${MANIFEST} names the carried core under ${core.path}, and the library's manifest under ${core.library}${lib.path}. Mend: name ${core.library}${lib.path} in the "Core:" line` };
+  if (lib.form !== "copied") return { wrong: ownMend`${core.library}${MANIFEST} names no copy of its own: a library carries the core it copies, at its pin. Mend: carry the core from the library that holds the copy` };
+  if (`${core.library}${lib.path}` !== core.path) return { wrong: ownMend`${MANIFEST} names the carried core under ${core.path}, and the library's manifest under ${core.library}${lib.path}. Mend: name ${core.library}${lib.path} in the "Core:" line` };
   return { pin: lib.pin, path: core.path };
 }
 
@@ -204,7 +205,7 @@ export function hookCommands(core) {
     const lib = core.library.slice(0, -1), rest = core.path.slice(core.library.length);
     return `${own} || { s=$(git -C ${dir} --no-replace-objects rev-parse refs/remotes/origin/main:${lib} 2>/dev/null) && m=$(git -C ${dir} rev-parse --git-path modules/${lib} 2>/dev/null) && git -C ${dir} --git-dir="$m" --no-replace-objects show "$s:${rest}scripts/${script}" 2>/dev/null; }`;
   };
-  const stop = `echo "STOP: the floor cannot be read at ${core.path}floor/security.md, where core-manifest.md says the core stands. Do nothing else in this session until it is mended. Mend: bring the files of the core into the checkout (git submodule update --init, where a submodule carries them), or, where that cannot be done here, say so to the owner and stop."`;
+  const stop = ownMend`echo "STOP: the floor cannot be read at ${core.path}floor/security.md, where core-manifest.md says the core stands. Do nothing else in this session until it is mended. Mend: bring the files of the core into the checkout (git submodule update --init, where a submodule carries them), or, where that cannot be done here, say so to the owner and stop."`;
   return {
     start: `bash -c '[ -f ${dir}/${core.path}floor/security.md ] || { ${stop}; exit 0; }; f=$(${read("work-saved.sh")}) || { echo "Not run: the work-saved hook runs only its copy merged into main, and refs/remotes/origin/main has none. Fetch main (git fetch origin main), and it runs from the next reply on."; exit 0; }; bash -c "$f" work-saved start'`,
     helper: `bash -c 'f=$(${read("helper-call.mjs")}) || exit 0; node --input-type=module -e "$f"'`,

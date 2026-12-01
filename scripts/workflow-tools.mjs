@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -94,7 +95,7 @@ function actionlintOn(program, root, f, shellcheck) {
 }
 
 // A finding's line, its lead FAIL or note, `was` what it adds of the base.
-export const line = (f, lead, was = "") => `${lead} ${f.file}:${f.line}: ${f.tool}'s ${f.rule}: ${f.said}${was}. Mend: ${
+export const line = (f, lead, was = "") => own`${lead} ${f.file}:${f.line}: ${f.tool}'s ${f.rule}: ${f.said}${was}. Mend: ${
   f.rule === "unread" ? `write the file as GitHub reads a workflow or an action, plain YAML nested no deeper than it needs, so that ${f.tool} reads it; then mend what it says`
   : f.rule === "shellcheck" ? `mend the script as ShellCheck's page for the code in the line says (${SHELLCHECK_WIKI}<the code, as SC2086>); where the script is right as it stands, put "# shellcheck disable=<the code>" on the line above the one it names, in the step's script, and say why beside it, which the reviews read`
   : f.tool === "zizmor" ? `mend it as zizmor's page for ${f.rule} says (${f.url}); where it is safe there, end its line with a comment "# zizmor: ignore[${f.rule}]" and say why beside it, which the reviews read`

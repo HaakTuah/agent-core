@@ -7,10 +7,11 @@ import { aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
 import { COUNT, lastMerged, median } from "./wait.mjs";
+import { own } from "./own-mend.mjs";
 
 // A refusal, which merge-line.mjs prints as one with its mend, and the reading of what gh answers.
 export class Refused extends Error {}
-export const refuse = (what, mend) => { throw new Refused(`${what}. Mend: ${mend}`); };
+export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 export const json = text => parseBounded(text || "null");
 
 // The times of a pull request's markings ready, read from its timeline: the last, or null where it was never a draft.

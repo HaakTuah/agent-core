@@ -47,6 +47,7 @@ import { readProject } from "./agent-tools-project.mjs";
 import { configAtBase, mendedBase, heldBy, heldBefore, sortPins, sortSources, sortBehind, sortUnlisted } from "./agent-tools-base.mjs";
 import { asNote, guard } from "./mend.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 
 const KITS = { ".claude/settings.json": "claude-settings.json.tmpl", ".kiro/hooks/work-saved.json": "kiro-hook.json.tmpl", ".codex/hooks.json": "codex-hooks.json.tmpl" };
 const KIT_DIR = fileURLToPath(new URL("../setup/template/", import.meta.url));
@@ -93,17 +94,17 @@ export function check(head, list, kit, file, installs = new Map()) {
   const unlisted = [...tools.keys()].filter(k => ![...ids.get(k)].every(id => kit.includes(id)) && !list?.keys.has(k) && !installs.has(k));
   const missing = [], unconfigured = [];
   if (list) {
-    for (const k of unlisted) missing.push([k, `${describe(k)}, configured in ${tools.get(k)}, is not listed. Mend: list it under "agentTools" in ${file} with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`]);
+    for (const k of unlisted) missing.push([k, own`${describe(k)}, configured in ${tools.get(k)}, is not listed. Mend: list it under "agentTools" in ${file} with its publisher and, for a plug-in or tool server, one exact version, in this pull request, where its task names it; else take it out`]);
     problems.push(...missing.map(([, problem]) => problem));
-    for (const k of list.keys) if (!tools.has(k) && !codexUnread(head, k)) unconfigured.push([k, `${file}: "agentTools" lists ${describe(k)}, which nothing configures. Mend: take its entry out of the list, in this pull request`]);
+    for (const k of list.keys) if (!tools.has(k) && !codexUnread(head, k)) unconfigured.push([k, own`${file}: "agentTools" lists ${describe(k)}, which nothing configures. Mend: take its entry out of the list, in this pull request`]);
     problems.push(...unconfigured.map(([, problem]) => problem));
   }
   const pins = [];
   for (const [k, p] of head.pins ?? []) {
     if (!list?.keys.has(k)) continue;
     const v = list.versions.get(k);
-    if (p.loose) pins.push([k, `${describe(k)} is fetched at no fixed version: ${p.where} ${p.loose}. Mend: ${p.mend}, and list that same version under "agentTools" in ${file}, in this pull request`]);
-    else if (p.pin !== v) pins.push([k, `${describe(k)} is listed at ${show(v)} in ${file}, but ${p.where} pins it at ${show(p.pin)}. Mend: make the two the same, the list's version or the pin, whichever is the one meant, in this pull request`]);
+    if (p.loose) pins.push([k, own`${describe(k)} is fetched at no fixed version: ${p.where} ${p.loose}. Mend: ${p.mend}, and list that same version under "agentTools" in ${file}, in this pull request`]);
+    else if (p.pin !== v) pins.push([k, own`${describe(k)} is listed at ${show(v)} in ${file}, but ${p.where} pins it at ${show(p.pin)}. Mend: make the two the same, the list's version or the pin, whichever is the one meant, in this pull request`]);
   }
   return { problems, unlisted: list ? [] : unlisted, missing, unconfigured, pins, installed, ...sourcesOf(head, list, file, problems) };
 }
@@ -125,13 +126,13 @@ function sourcesOf(head, list, file, problems) {
   for (const [k, { why, how }] of head.sources ?? []) {
     const said = `${describe(k)}, configured in ${head.tools.get(k)}, ${why}, so nothing shows that it runs its copy on main, where floor rule 3 has what an agent tool starts by itself run from its copy on main, and not the working tree's, which the branch it runs on can change`;
     if (list?.from?.has(k)) marked.push([k, said, how, list.from.get(k)]);
-    else sources.push([k, `${said}. Mend: ${how}, in this pull request`]);
+    else sources.push([k, own`${said}. Mend: ${how}, in this pull request`]);
   }
   for (const [k, mark] of list?.from ?? []) {
     if (!head.tools.has(k)) continue;
-    if (!head.sources?.has(k)) problems.push(`${file}: "agentTools" says of ${describe(k)} "from": ${show(mark)}, but its command is the starter kit's form, which runs its copy on main. Mend: take "from" out of its entry, in this pull request`);
+    if (!head.sources?.has(k)) problems.push(own`${file}: "agentTools" says of ${describe(k)} "from": ${show(mark)}, but its command is the starter kit's form, which runs its copy on main. Mend: take "from" out of its entry, in this pull request`);
     // (a hook marked as run from main whose command fetches no file from main: the mark fits not what it reads; #1273)
-    else if (mark === MAIN && !head.sources.get(k).main) problems.push(`${file}: "agentTools" says of ${describe(k)} "from": ${show(MAIN)}, but its command fetches no file from main (\`git show refs/remotes/origin/main:<the file>\`), so what it runs is read from the working tree. Mend: write "from": "the working tree" in its entry, in this pull request`);
+    else if (mark === MAIN && !head.sources.get(k).main) problems.push(own`${file}: "agentTools" says of ${describe(k)} "from": ${show(MAIN)}, but its command fetches no file from main (\`git show refs/remotes/origin/main:<the file>\`), so what it runs is read from the working tree. Mend: write "from": "the working tree" in its entry, in this pull request`);
   }
   return { sources, marked };
 }
@@ -148,7 +149,7 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   afresh();
   let config;
   try { config = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) {
-    return { fail: [`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
+    return { fail: [own`${file} cannot be read (${loggedCause(e.message)}). Mend: name the licence check's config, written as JSON`], notes: [] };
   }
   const head = readProject(root, null, base ? at => notFile(listing(root, base), at) || shownNotBlob(root, base, at) : undefined, undefined, base);
   const atBase = name => textAt(root, base, path.relative(root, path.join(KIT_DIR, name)).split(path.sep).join("/"));
@@ -158,7 +159,7 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   // (a list the base held is no longer missing: taking it out does not bring back the time before it was written)
   if (!list && base) {
     if (baseConfig && Object.hasOwn(baseConfig, "agentTools")) {
-      return { fail: [`${file}: "agentTools" is gone, which the base held. Mend: put the list back as the base held it, changing only the entries this pull request's task names`], notes: [] };
+      return { fail: [own`${file}: "agentTools" is gone, which the base held. Mend: put the list back as the base held it, changing only the entries this pull request's task names`], notes: [] };
     }
   }
   if (!list && core) list = { keys: new Set(), versions: new Map(), from: new Set(), problems: [] };

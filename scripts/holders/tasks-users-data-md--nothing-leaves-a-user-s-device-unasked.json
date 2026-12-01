@@ -1,0 +1,5 @@
+{
+  "rule": "tasks/users-data.md: Nothing leaves a user's device unasked",
+  "behind": ["#314"],
+  "number": "correction: does not work; outcome: robust; rare harm"
+}

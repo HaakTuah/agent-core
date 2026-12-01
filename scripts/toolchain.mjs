@@ -34,6 +34,7 @@ import { NPM_KEYLESS, before, npmIgnores } from "./npm-reads.mjs";
 import { MIB, inputText, ownText, readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const HOST = "builds.dotnet.microsoft.com";
@@ -43,7 +44,7 @@ const MOST = 64 * 1024;
 const RIDS = { "linux-x64": ["linux", "x64"], "linux-arm64": ["linux", "arm64"] };
 const urlOf = (version, rid) => `https://${HOST}/dotnet/Sdk/${version}/dotnet-sdk-${version}-${rid}.tar.gz`;
 const notesOf = (channel) => `https://${HOST}/dotnet/release-metadata/${channel}/releases.json`;
-const MEND_LIST = "Mend: add its entries to SDKS in scripts/toolchain.mjs in a pull request of the core, as `node scripts/toolchain.mjs --entry <the version>` prints them from the publisher's release notes for its channel, given on standard input, then run this again from a clone of the core that holds them";
+const MEND_LIST = ownMend`Mend: add its entries to SDKS in scripts/toolchain.mjs in a pull request of the core, as \`node scripts/toolchain.mjs --entry <the version>\` prints them from the publisher's release notes for its channel, given on standard input, then run this again from a clone of the core that holds them`;
 
 // The list: each .NET SDK version for each machine, its download from the publisher's own host and the SHA-512 the
 // publisher's release notes give for it, as --entry prints them, the review reading them against the same notes. A
@@ -101,7 +102,7 @@ const run = (cmd, args, env) => spawnSync(cmd, args, { encoding: "utf8", cwd: pa
 const quoted = text => `'${text.replace(/'/gu, "'\\''")}'`;
 const sdkListed = (dotnet, version, env) => run(dotnet, ["--list-sdks"], env).stdout?.split(/\r?\n/u).some(l => l.split(" ")[0] === version) ?? false;
 
-const NOT_RUN = "Mend: none here; the job that needs it reads alike before and after the update, so it stops no cut.";
+const NOT_RUN = ownMend`Mend: none here; the job that needs it reads alike before and after the update, so it stops no cut.`;
 const why = (r, tool) => (r.error?.code ?? r.stderr?.trim()) || `${tool} exited ${r.status}`;
 
 // Where the project's pin goes on this machine: { said } where nothing is to be fetched, else { version, rid, root }.
@@ -114,7 +115,7 @@ function placed({ project, home, env, platform, arch }) {
   const rid = ridOf(platform, arch);
   if (!rid) return { said: `NOT FETCHED: the .NET SDK ${version} (this machine, ${platform} on ${arch}, is none the list holds sums for: ${Object.keys(RIDS).join(", ")}). ${NOT_RUN}` };
   const root = path.resolve(home, ".agent-core", "toolchains", `dotnet-sdk-${version}-${rid}`);
-  if (!liesOutside(project, root)) return { said: `NOT FETCHED: the .NET SDK ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.` };
+  if (!liesOutside(project, root)) return { said: ownMend`NOT FETCHED: the .NET SDK ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.` };
   return { version, rid, root };
 }
 
@@ -129,12 +130,12 @@ function install(entry, root, env) {
   try {
     const archive = path.join(tmp, "sdk.tar.gz"), out = path.join(tmp, "sdk");
     const got = download(entry.url, archive, env);
-    if (got.error || got.status !== 0) return `${HOST} did not give it: ${why(got, "curl")}). Mend: where this machine's network does not allow ${HOST}, only the owner can allow it, in the environment's settings; until then the job that needs it reads alike before and after the update, so it stops no cut.`;
+    if (got.error || got.status !== 0) return ownMend`${HOST} did not give it: ${why(got, "curl")}). Mend: where this machine's network does not allow ${HOST}, only the owner can allow it, in the environment's settings; until then the job that needs it reads alike before and after the update, so it stops no cut.`;
     const code = got.stdout?.trim() ?? "";
-    if (code !== "200") return `${HOST} answered ${/^\d{3}$/u.test(code) ? code : "no status"}, not the file, which may have moved; nothing of it was opened). Mend: tell the owner the publisher's address for it changed; its entry is mended in a pull request of the core, as --entry prints it from the publisher's release notes.`;
+    if (code !== "200") return ownMend`${HOST} answered ${/^\d{3}$/u.test(code) ? code : "no status"}, not the file, which may have moved; nothing of it was opened). Mend: tell the owner the publisher's address for it changed; its entry is mended in a pull request of the core, as --entry prints it from the publisher's release notes.`;
     // (an SDK's archive is some hundreds of mebibytes)
     const sum = crypto.createHash("sha512").update(readOwn(archive, { root: tmp, bytes: true, bound: 1024 * MIB })).digest("hex");
-    if (sum !== entry.sha512) return `its download's SHA-512 is ${sum}, not the list's ${entry.sha512}; nothing of it was opened). Mend: tell the owner, since the publisher's file differs from what the core pinned; fetch nothing else in its place.`;
+    if (sum !== entry.sha512) return ownMend`its download's SHA-512 is ${sum}, not the list's ${entry.sha512}; nothing of it was opened). Mend: tell the owner, since the publisher's file differs from what the core pinned; fetch nothing else in its place.`;
     fs.mkdirSync(out);
     const untar = run("tar", ["-xzf", archive, "-C", out, "--no-same-owner"], env);
     if (untar.error || untar.status !== 0) return `its archive could not be opened: ${why(untar, "tar")}). ${NOT_RUN}`;
@@ -160,7 +161,7 @@ export function pinned({ project = process.cwd(), list = SDKS, home = os.homedir
   const vars = { DOTNET_ROOT: root, PATH: `${root}${path.delimiter}${env.PATH ?? ""}`, ...QUIET };
   const exported = `for the trial's runs: export DOTNET_ROOT=${quoted(root)} PATH=${quoted(root)}:"$PATH" ${Object.entries(QUIET).map(([k, v]) => `${k}=${v}`).join(" ")}`;
   let entries;
-  try { entries = readList(list); } catch (e) { return none([`NOT FETCHED: the .NET SDK ${version} (the core's list could not be read: ${e.message}). Mend: give each entry of SDKS in scripts/toolchain.mjs the form --entry prints, one entry for each version and machine.`]); }
+  try { entries = readList(list); } catch (e) { return none([ownMend`NOT FETCHED: the .NET SDK ${version} (the core's list could not be read: ${e.message}). Mend: give each entry of SDKS in scripts/toolchain.mjs the form --entry prints, one entry for each version and machine.`]); }
   const entry = entries.find(e => e.version === version && e.rid === rid);
   if (!entry) return none([`NOT FETCHED: the .NET SDK ${version} for ${rid} (the core's list, SDKS in scripts/toolchain.mjs, holds no checksum for it). ${MEND_LIST}.`]);
   // (a folder fetched before is trusted as the machine's own SDK is, but only for a version and machine the list holds)
@@ -180,8 +181,8 @@ export const NPM_LOCK = fileURLToPath(new URL("../tests/trial-npm/", import.meta
 export const NPM_HOST = "registry.npmjs.org";
 export const NPM_FILES = ["package.json", "package-lock.json", ".npmrc"];
 const NPM_MOST = 256 * 1024;
-const NPM_MEND = "Mend: write tests/trial-npm/'s lock file anew with npm, as .github/versions.json's update of Node says, in a pull request of the core";
-const NPM_NOT = "Mend: none here; tell the owner. The trial's record then holds the check that needs it as not run after the sync though it ran before, which holds the cut until the owner allows its host or the fault is mended (scripts/release-trial.mjs).";
+const NPM_MEND = ownMend`Mend: write tests/trial-npm/'s lock file anew with npm, as .github/versions.json's update of Node says, in a pull request of the core`;
+const NPM_NOT = ownMend`Mend: none here; tell the owner. The trial's record then holds the check that needs it as not run after the sync though it ran before, which holds the cut until the owner allows its host or the fault is mended (scripts/release-trial.mjs).`;
 
 // The npm entry in its one form, at or above the least npm that checks a package whose provenance is keyless
 // (npm-reads.mjs), which reads every setting the signature check gives too: what is wrong, or "".
@@ -249,8 +250,8 @@ function installNpm(npm, root, folder, own, env) {
     const got = run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", ...NPM_ALLOW.filter(a => !npmIgnores(own, NPM_ALLOW).includes(a)).map(a => `--${a}=none`), "--workspaces=false", "--prefix", made], env);
     if (got.error || got.status !== 0) {
       const said = (got.stderr ?? "").split(/\r?\n/u).find(l => /\bE[A-Z0-9]{3,}\b/u.test(l))?.trim().slice(0, 300) || why(got, "npm ci");
-      if (/EINTEGRITY/u.test(said)) return `npm ci found its download's integrity is not the lock file's: ${said}; nothing of it was run). Mend: tell the owner, since the registry's file differs from what the core pinned; fetch nothing else in its place.`;
-      return `the machine's npm could not install it from the lock file: ${said}). Mend: where this machine's network does not allow ${NPM_HOST}, only the owner can allow it, in the environment's settings; until then the trial's record holds the check that needs it as not run after the sync though it ran before, which holds the cut.`;
+      if (/EINTEGRITY/u.test(said)) return ownMend`npm ci found its download's integrity is not the lock file's: ${said}; nothing of it was run). Mend: tell the owner, since the registry's file differs from what the core pinned; fetch nothing else in its place.`;
+      return ownMend`the machine's npm could not install it from the lock file: ${said}). Mend: where this machine's network does not allow ${NPM_HOST}, only the owner can allow it, in the environment's settings; until then the trial's record holds the check that needs it as not run after the sync though it ran before, which holds the cut.`;
     }
     const said = npmSays(made, npm, env);
     if (said !== npm.version) return `the programs it links gave ${JSON.stringify(said || "nothing")} as its version, or not each the same). ${NPM_NOT}`;
@@ -271,7 +272,7 @@ export function npmFetched({ project = process.cwd(), folder = NPM_LOCK, home = 
   if (!own) return [`NOT FETCHED: npm ${version} (the machine has no npm whose version could be read, to install it with). ${NPM_NOT}`];
   if (platform === "win32") return [`NOT FETCHED: npm ${version} (the machine's own is ${own}; the line this script prints is for a POSIX shell, and no trial machine runs Windows). ${NPM_NOT}`];
   const root = path.resolve(home, ".agent-core", "toolchains", `npm-${version}`);
-  if (!liesOutside(project, root)) return [`NOT FETCHED: npm ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.`];
+  if (!liesOutside(project, root)) return [ownMend`NOT FETCHED: npm ${version} (its folder, ${root}, would stand inside the project, or where a link on its way leads cannot be told). Mend: run this with a home folder outside the project, reached through no link that leads nowhere.`];
   const exported = `for the trial's runs: export PATH=${quoted(binOf(root))}:"$PATH"`;
   // (a folder fetched before is trusted as the machine's own npm is, but only where each program it links gives the
   // lock's version: SECURITY.md says so)
@@ -295,11 +296,11 @@ if (started(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args[0] === "--entry") {
     const version = args[1] ?? "";
-    if (!VERSION.test(version)) { console.error(`FAIL ${JSON.stringify(version)} is not an SDK's exact version. Mend: give it as global.json names it, such as 8.0.404.`); process.exit(1); }
+    if (!VERSION.test(version)) { console.error(ownMend`FAIL ${JSON.stringify(version)} is not an SDK's exact version. Mend: give it as global.json names it, such as 8.0.404.`); process.exit(1); }
     const channel = version.split(".").slice(0, 2).join(".");
     let entries = [];
     try { entries = entriesFrom(JSON.parse(inputText()), version); } catch { entries = []; }
-    if (!entries.length) { console.error(`FAIL the release notes given on standard input hold no entry for the SDK ${version}. Mend: give it the publisher's notes for its channel, ${notesOf(channel)}, saved where that host answers, on standard input, and check the version against them.`); process.exit(1); }
+    if (!entries.length) { console.error(ownMend`FAIL the release notes given on standard input hold no entry for the SDK ${version}. Mend: give it the publisher's notes for its channel, ${notesOf(channel)}, saved where that host answers, on standard input, and check the version against them.`); process.exit(1); }
     console.log(entries.map(e => `  ${JSON.stringify(e).replace(/"(\w+)":/gu, "$1: ").replace(/,(\w+): /gu, ", $1: ").replace(/^\{/u, "{ ").replace(/\}$/u, " }")},`).join("\n"));
   } else {
     const project = path.resolve(args[0] ?? ".");

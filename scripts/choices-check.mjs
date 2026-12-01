@@ -4,10 +4,10 @@
 // never fails, one that stood there (core-changes/projects.md, "Nothing locks a project"). It reads only, posts nothing
 // and exits 0, save where the records cannot be read or that check fails. git and Node's own modules.
 import { CORE } from "./core-address.mjs";
-import { MEND } from "./mend.mjs";
 import { MOST, UNREAD, inFolder, parse, wholeOf, where } from "./choices-records.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 // The records' check (#515): of the records at the head (`head`, a records file's text), those the base (`base`, its
@@ -86,7 +86,7 @@ export function checkOf(got, base, root = ".") {
   const then = base ? baseRecords(base, root) : undefined;
   if (got.unread) {
     const was = typeof then === "string";
-    return [[was ? `FAIL: the choice records could not be read (${got.unread}), and the base held them as a file. ${MEND}name a regular file inside the project as the *choice records*, under ${MOST} bytes, as the base had it.`
+    return [[was ? own`FAIL: the choice records could not be read (${got.unread}), and the base held them as a file. Mend: name a regular file inside the project as the *choice records*, under ${MOST} bytes, as the base had it.`
       : `The choice records could not be read (${got.unread}), as at the base: nothing to check.`], was];
   }
   if (got.text === null) return [["No choice records here: nothing to check."], false];
@@ -96,9 +96,9 @@ export function checkOf(got, base, root = ".") {
   if (then === undefined) return unlisted(`No base to compare with${base ? ` (${base} is no commit here)` : ""}`);
   if (then === LINK) return unlisted(`The base held the records as a link, which is not read`);
   const { failed, listed, gapless, unsigned } = argued(got.text, then);
-  return [[...gapless.map(r => `FAIL: \`${got.file}\`: the record "${r.name}", a choice of stack this change adds, does not close with a line that opens "${UNREAD}" and names an issue or says "none". ${MEND}file each of the core's checks that cannot yet read the stack picked to the core as an issue ("Reporting to the core" in its README), and end the record with that line, naming each such check with its issue (as \`${CORE}#12\` or the issue's address), or saying "none" where the core reads the stack whole, as core/tasks/choices.md, "A choice of stack ends with what the core cannot read in it", says.`),
-    ...failed.map(r => `FAIL: \`${got.file}\`: the record "${r.name}", which this change adds, is argued on no line that opens ${r.lacks.map(l => `"${l}"`).join(", ")}. ${MEND}argue it as ${rule}, says, each on its own line in the record: "Looked for:", the challenger's search for options the list lacks, with the writer's answer to each; "The blind pick:", the pick of a fresh session given the problem and the criteria and never the record; "The judgment:", the decision of a fresh session that wrote no part of it. A record of a choice the project had already made, as a first audit writes it, takes instead a line that opens "Stood before:", saying when.`),
-    ...unsigned.map(r => `FAIL: \`${got.file}\`: the record "${r.name}", a choice already made that this change adds, says when it stood on its line "Stood before:" but names no sign on a line that opens "Reopens it:". ${MEND}add the line "Reopens it:" with the measurable sign that would reopen the choice ("its tests cannot run where its sessions work"), as core/tasks/choices.md, "The choices a project already made are recorded too", says.`),
+  return [[...gapless.map(r => own`FAIL: \`${got.file}\`: the record "${r.name}", a choice of stack this change adds, does not close with a line that opens "${UNREAD}" and names an issue or says "none". Mend: file each of the core's checks that cannot yet read the stack picked to the core as an issue ("Reporting to the core" in its README), and end the record with that line, naming each such check with its issue (as \`${CORE}#12\` or the issue's address), or saying "none" where the core reads the stack whole, as core/tasks/choices.md, "A choice of stack ends with what the core cannot read in it", says.`),
+    ...failed.map(r => own`FAIL: \`${got.file}\`: the record "${r.name}", which this change adds, is argued on no line that opens ${r.lacks.map(l => `"${l}"`).join(", ")}. Mend: argue it as ${rule}, says, each on its own line in the record: "Looked for:", the challenger's search for options the list lacks, with the writer's answer to each; "The blind pick:", the pick of a fresh session given the problem and the criteria and never the record; "The judgment:", the decision of a fresh session that wrote no part of it. A record of a choice the project had already made, as a first audit writes it, takes instead a line that opens "Stood before:", saying when.`),
+    ...unsigned.map(r => own`FAIL: \`${got.file}\`: the record "${r.name}", a choice already made that this change adds, says when it stood on its line "Stood before:" but names no sign on a line that opens "Reopens it:". Mend: add the line "Reopens it:" with the measurable sign that would reopen the choice ("its tests cannot run where its sessions work"), as core/tasks/choices.md, "The choices a project already made are recorded too", says.`),
     ...listed.map(r => `- listed, not failed: "${r.name}" ${r.stood ? "records a choice already made" : "stood before this change"}, argued on no line that opens ${r.lacks.map(l => `"${l}"`).join(", ")}`),
     `\`${got.file}\`: ${failed.length ? `${failed.length} record${failed.length === 1 ? "" : "s"} this change adds not argued in full` : "every record this change adds is argued in full"}${gapless.length ? `; ${gapless.length} of a stack with no line "${UNREAD}"` : ""}${unsigned.length ? `; ${unsigned.length} of a choice already made with no sign` : ""}${listed.length ? `; ${listed.length} listed, not failed` : ""}.`], failed.length + gapless.length + unsigned.length > 0];
 }

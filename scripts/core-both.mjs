@@ -4,6 +4,7 @@
 // for the scripts that say it (look.mjs, before-ready.mjs). Node's own modules; proven by tests/core-itself-test.mjs.
 import path from "node:path";
 import { MANIFEST, manifestText, OWN, trackedOf } from "./core-path.mjs";
+import { own } from "./own-mend.mjs";
 
 /** What to say where the checkout at `root` tracks both the core's own script and a manifest with a "Core:" line, with its
  *  mend; null where it tracks one of them or neither. before-ready.mjs fails on it, the builder's own branch; the scripts
@@ -12,5 +13,5 @@ export function bothSignals(root = ".") {
   const tracked = trackedOf(root);
   if (!tracked.includes(OWN) || !tracked.includes(MANIFEST)) return null;
   if (!/^Core: /mu.test(manifestText(path.join(root, MANIFEST)) ?? "")) return null;
-  return `this repository tracks ${OWN} at its root, which marks the core's own repository, and ${MANIFEST} with a "Core:" line, which marks a project, so its scripts read it as the core and leave out what they find for a project. Mend: in a project, take the file at ${OWN} out of its own files (the core's copy lives under its path, not at the root); in the core, take ${MANIFEST} out`;
+  return own`this repository tracks ${OWN} at its root, which marks the core's own repository, and ${MANIFEST} with a "Core:" line, which marks a project, so its scripts read it as the core and leave out what they find for a project. Mend: in a project, take the file at ${OWN} out of its own files (the core's copy lives under its path, not at the root); in the core, take ${MANIFEST} out`;
 }

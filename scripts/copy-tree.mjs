@@ -16,6 +16,7 @@ import path from "node:path";
 import { inBare } from "./releases.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own } from "./own-mend.mjs";
 guardProcess();
 
 export const KEPT = ["reports", "words", "tests"];
@@ -66,7 +67,7 @@ export function recordModes(dir, pin, gitDir) {
     if (marked.length) run(["update-index", "--add", "--chmod=+x", "--", ...marked]);
     if (stray.length) run(["update-index", "--chmod=-x", "--", ...stray]);
   } catch {
-    console.log(`note the copy is written, but git did not record the executable bits the core marks (git refused the update of its index). Mend: run \`git update-index --add --chmod=+x -- ${marked.join(" ")}\` from the project's root.`);
+    console.log(own`note the copy is written, but git did not record the executable bits the core marks (git refused the update of its index). Mend: run \`git update-index --add --chmod=+x -- ${marked.join(" ")}\` from the project's root.`);
   }
 }
 

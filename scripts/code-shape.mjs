@@ -43,6 +43,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { started } from "./started.mjs";
+import { withoutMark } from "./guards.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { copyAside, projectAt } from "./core-path.mjs";
@@ -274,7 +275,8 @@ function readFiles(root, listed) {
 
 function runSuite(root, command) {
   const start = process.hrtime.bigint();
-  const r = spawnSync(command, { cwd: root, shell: true, stdio: "ignore" });
+  // (a project's suite, code the core did not write, so it is given no mark: own-mend.mjs)
+  const r = spawnSync(command, { cwd: root, shell: true, env: withoutMark(), stdio: "ignore" });
   return { command, seconds: Math.round(Number(process.hrtime.bigint() - start) / 1e8) / 10, passed: r.status === 0 };
 }
 

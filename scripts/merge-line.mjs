@@ -24,6 +24,7 @@ import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { held } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { COUNT } from "./wait.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // A row of the manifest that overrides a reading, `| *<slot>* | `<value>` |`: the value, or undefined where none.
 export function override(manifest, slot, values) {
@@ -156,7 +157,7 @@ export function cancel({ repo, keep, manifest = null, gh = ghApi }) {
   const out = [];
   for (const run of queued.filter(run => farFromTurn(run, branch, keep, heads))) {
     try { gh("-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); out.push(`cancelled: run ${run.id} (${oneLine(run.name).slice(0, 80)}) on ${oneLine(run.head_branch).slice(0, 80)}`); }
-    catch (e) { out.push(`FAIL: run ${run.id} could not be cancelled (${oneLine(e.message).slice(0, 160)}). Mend: where the sign-in may not cancel runs, say so in the report and go on; nothing waits on it`); }
+    catch (e) { out.push(ownMend`FAIL: run ${run.id} could not be cancelled (${oneLine(e.message).slice(0, 160)}). Mend: where the sign-in may not cancel runs, say so in the report and go on; nothing waits on it`); }
   }
   return out.length ? out : ["The front's run is queued, but no run of another pull request into the default branch is queued: nothing is cancelled."];
 }
@@ -193,5 +194,5 @@ export function main(argv, { gh = ghApi, say = console.log, warn = console.error
 
 if (started(import.meta.url)) {
   try { process.exitCode = main(process.argv.slice(2)); }
-  catch (e) { console.error(e instanceof Refused ? `FAIL: ${e.message}` : `FAIL: GitHub did not answer (${oneLine(e.message).slice(0, 200)}). Mend: run it where gh answers for the repository, or say in the report that it was not read`); process.exitCode = 1; }
+  catch (e) { console.error(e instanceof Refused ? `FAIL: ${e.message}` : ownMend`FAIL: GitHub did not answer (${oneLine(e.message).slice(0, 200)}). Mend: run it where gh answers for the repository, or say in the report that it was not read`); process.exitCode = 1; }
 }

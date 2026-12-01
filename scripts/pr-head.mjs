@@ -21,13 +21,14 @@
 //   import { headMends, headOf, keysAt } from "./pr-head.mjs";
 import { items } from "./archive.mjs";
 import { realFiles, regular, shown } from "./reading.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 const PLACEHOLDERS = ["to be added", "TBD", "TODO", "XXX", "FIXME"];
 export const SHOWN = 10;
 // (the archive read through reading.mjs's guards; each link met goes into `links`)
 const guarded = links => ({ list: (root, folder) => realFiles(root, folder, links), read: regular });
-export const HEAD_MEND = "Mend: bring the description to the head in one edit: name the item that stands, or take the line out";
-export const PLACE_MEND = "Mend: in one edit, write what the placeholder stands for, or take the line out; where the word is meant as it stands, put it in code marks";
+export const HEAD_MEND = ownMend`Mend: bring the description to the head in one edit: name the item that stands, or take the line out`;
+export const PLACE_MEND = ownMend`Mend: in one edit, write what the placeholder stands for, or take the line out; where the word is meant as it stands, put it in code marks`;
 
 const KEY = String.raw`(#\d+(?:\.\d+)?|\d+)\b`;
 const CORE_KEY = new RegExp(String.raw`\bcore archive ${KEY}`, "giu");
@@ -146,6 +147,6 @@ export function headMends(body, { keys, own = true }) {
   if (said.length && keys === null) notes.push("the archive keys the description names are not read here: no archive could be read");
   else for (const k of said) if (!keys.has(k.token.replace(/^0+(?=\d)/u, ""))) mends.push(`line ${k.at} of the description names "${k.said}", which the head's archive does not hold. ${HEAD_MEND}`);
   for (const p of placeholders) mends.push(`line ${p.at} of the description holds the placeholder "${p.said}". ${PLACE_MEND}`);
-  if (mends.length > SHOWN) return { mends: [...mends.slice(0, SHOWN), `${mends.length - SHOWN} more such failures of the description, not shown. Mend: take them out or bring them to the head in the same edit, then run the check again`], notes };
+  if (mends.length > SHOWN) return { mends: [...mends.slice(0, SHOWN), ownMend`${mends.length - SHOWN} more such failures of the description, not shown. Mend: take them out or bring them to the head in the same edit, then run the check again`], notes };
   return { mends, notes };
 }

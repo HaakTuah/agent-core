@@ -17,6 +17,7 @@ import { ownTakers } from "./state-report.mjs";
 import { started } from "./started.mjs";
 import { ghApi } from "./labels.mjs";
 import { fullRun, held, inFull } from "./release.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 
 // The place outside every repository that holds the clones, the verdicts and the readings, and the clone of the core at
 // the commit tried, as the brief names them.
@@ -119,21 +120,21 @@ export function carryWhy(sha, gh = ghApi) {
       : sha !== tip ? "main has moved on from it, so try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
       : pushed.some(r => /: (failure|cancelled|timed_out|action_required|startup_failure|stale)$/.test(r)) ? "fix what failed on main, then try main's newest commit once its push's checks have passed and a run of the tests in full has passed or been started by hand on it"
       : `${start}; the trial may start once that run is going, the cut waiting for it to pass`;
-    return `the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
-  } catch { return `the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }
+    return ownMend`the commit cannot carry the cut, so a trial on it is spent for nothing: ${reasons.join("; ")}. Mend: ${mend}`;
+  } catch { return ownMend`the checks on the commit could not be read, and a trial on a commit that cannot carry the cut is spent for nothing. Mend: run it again where gh answers for the core's runs`; }
 }
 
 // The brief at `sha` with another owner's projects `other`, the owner's own found through `gh` among those `named`, or
 // all the account reaches, or { why } it is none.
 export function briefFor(sha, other, gh, named = []) {
-  if (!aCommit(sha)) return { why: "the commit tried is no full SHA. Mend: give the full 40-character SHA of the core's commit under trial, as `git rev-parse <it>` prints it" };
-  if ([...other, ...named].some(n => !aRepository(n))) return { why: "an --other or --repo is no <owner>/<name> of a repository. Mend: give each repository as its owner and name, joined by a slash" };
+  if (!aCommit(sha)) return { why: ownMend`the commit tried is no full SHA. Mend: give the full 40-character SHA of the core's commit under trial, as \`git rev-parse <it>\` prints it` };
+  if ([...other, ...named].some(n => !aRepository(n))) return { why: ownMend`an --other or --repo is no <owner>/<name> of a repository. Mend: give each repository as its owner and name, joined by a slash` };
   const blocked = carryWhy(sha, gh);
   if (blocked) return { why: blocked };
   let own;
-  try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: "gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account" }; }
+  try { own = gh ? ownTakers(named, gh) : ownTakers(named); } catch { return { why: ownMend`gh gave no answer, or none that could be read, for the owner's projects, and nothing read is not none found. Mend: run it again where gh answers for the owner's account` }; }
   const twice = other.find(n => own.some(o => o.toLowerCase() === n.toLowerCase()));
-  if (twice !== undefined) return { why: "an --other names one of the owner's own projects, which the brief finds itself and tries with a draft. Mend: give --other only for a project of another owner" };
+  if (twice !== undefined) return { why: ownMend`an --other names one of the owner's own projects, which the brief finds itself and tries with a draft. Mend: give --other only for a project of another owner` };
   return { text: brief(sha, own, other, named) };
 }
 
@@ -143,7 +144,7 @@ export function run(args, gh) {
   const flag = a => a === "--other" || a === "--repo";
   const loose = rest.some((a, i) => !flag(a) && !flag(rest[i - 1])) || rest.some((a, i) => flag(a) && (i === rest.length - 1 || flag(rest[i + 1])));
   const of = f => rest.filter((a, i) => rest[i - 1] === f);
-  return loose ? { why: "it takes the commit tried, then --other <owner>/<name> for each project of another owner, and --repo <owner>/<name> for each repository to read in place of the account's. Mend: run `node scripts/trial-brief.mjs <the full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...`" } : briefFor(sha, of("--other"), gh, of("--repo"));
+  return loose ? { why: ownMend`it takes the commit tried, then --other <owner>/<name> for each project of another owner, and --repo <owner>/<name> for each repository to read in place of the account's. Mend: run \`node scripts/trial-brief.mjs <the full SHA> [--other <owner>/<name>]... [--repo <owner>/<name>]...\`` } : briefFor(sha, of("--other"), gh, of("--repo"));
 }
 
 if (started(import.meta.url)) {

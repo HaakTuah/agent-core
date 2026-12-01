@@ -13,6 +13,7 @@
 //
 //   import { bashCommands } from "./bash-commands.mjs";   bashCommands(run) -> [[{ text, dynamic }, ...], ...]
 import { inParser } from "./parser.mjs";
+import { own } from "./own-mend.mjs";
 
 /** The commands of `run` (read in the parser's thread: read, below). Where the parser could not be loaded, it throws,
  *  saying so with the install's mend. */
@@ -24,7 +25,7 @@ export function bashCommands(run) {
     try { found = inParser(import.meta.url, "read", text); } catch (e) {
       // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step)
       const mended = / Mend: /u.test(e?.message ?? "");
-      if (e?.kind === "load") throw new Error(`The parser or the grammar of bash could not be loaded: ${mended ? e.message : `${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
+      if (e?.kind === "load") throw new Error(`The parser or the grammar of bash could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
       throw e;
     }
     if (READ.size >= READ_MOST) READ.clear();
@@ -34,7 +35,7 @@ export function bashCommands(run) {
   if (READ.get(text) === null) throw new Error(TOO_SLOW);
   return structuredClone(READ.get(text));
 }
-const TOO_SLOW = "the grammar could not read this step's commands within its time, which no plain step takes. Mend: write the step's commands in plain bash, a glob's own words in quotes";
+const TOO_SLOW = own`the grammar could not read this step's commands within its time, which no plain step takes. Mend: write the step's commands in plain bash, a glob's own words in quotes`;
 
 const READ = new Map(), READ_MOST = 10000;
 

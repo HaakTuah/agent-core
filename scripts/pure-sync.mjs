@@ -43,6 +43,7 @@ import { project } from "./steps.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 // (git and gh, started here in a clone whose head may be another's, are looked for on the PATH alone, before
@@ -75,7 +76,7 @@ if (hasOrigin) git(["fetch", "-q", "--no-tags", "origin", "refs/heads/main"]);
 else mainRef = "refs/heads/main";
 const base = (() => { try { return git(["merge-base", mainRef, head]); } catch { return null; } })();
 if (!base) {
-  const why = `the project's main (${mainRef === "FETCH_HEAD" ? "fetched from the origin" : "the clone's own branch main, as the clone has no origin"}) shares no commit with the sync's branch, so the sync is not proved against it. Mend: run it in a clone that holds the project's main${mainRef === "FETCH_HEAD" ? "" : " as its branch main"}, with the sync's branch made from it checked out`;
+  const why = ownMend`the project's main (${mainRef === "FETCH_HEAD" ? "fetched from the origin" : "the clone's own branch main, as the clone has no origin"}) shares no commit with the sync's branch, so the sync is not proved against it. Mend: run it in a clone that holds the project's main${mainRef === "FETCH_HEAD" ? "" : " as its branch main"}, with the sync's branch made from it checked out`;
   fail.push(why);
   done("unknown");
 }

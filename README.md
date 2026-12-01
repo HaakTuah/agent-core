@@ -42,10 +42,11 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
   tool but Claude); `tasks/` what a task calls for (`roles.md`, `helpers.md`, `reviews.md`, `tools.md`, `ways.md`,
   `github-calls.md`, `hosts.md`, `repositories.md`, `updates.md`, `choices.md`, `moves.md`, `code-shape.md`, `tests.md`,
   `cleaning.md`; for a bug mended, `bugs.md`; for a queue planned, `planning.md`; for a change its users will notice,
-  `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for a project
-  people use through a screen, `screens.md`; and, for games only, `game-design.md`). A manifest takes or leaves out a
-  module by its file's name, which stands once across the three folders. Until the second release after 16 November
-  2026 a file at each path the rules left (`modules/`, `floor/topics.md`) points to where they stand.
+  `done-when.md`; for what is released, saved, done with an error or made faster, `keeps-working.md`; for what a
+  product does with its users' data, `users-data.md`; for a project people use through a screen, `screens.md`; and,
+  for games only, `game-design.md`). A manifest takes or leaves out a module by its file's name, which stands once
+  across the three folders. Until the second release after 16 November 2026 a file at each path the rules left
+  (`modules/`, `floor/topics.md`) points to where they stand.
 - **Where a file stands says whom it is for** (#692, point 2): `floor/`, `roles/`, `tasks/` and `tools/` hold what
   every project and the core read, `setup/` what a project reads and the core does not, and `core-changes/` what the
   core alone reads, which the copy leaves out once no file there holds a line a project reads (#692, point 5; the
