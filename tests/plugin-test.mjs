@@ -68,7 +68,7 @@ ok(scripts.every(s => s && fs.statSync(path.join(root, "scripts", s), { throwIfN
 
 // ---- run ----
 const run = (command, dir, input) => spawnSync("sh", ["-c", command], { cwd: dir, input, encoding: "utf8", timeout: 60_000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PROJECT_DIR: dir } });
-const session = `plugin-test-${process.pid}-${Date.now()}`;
+const session = `plugin-test-${process.pid}-${path.basename(scratchDir("plugin-session-"))}`;
 const edit = JSON.stringify({ session_id: session, tool_name: "Edit", tool_input: { file_path: ".github/workflows/x.yml" } });
 const kept = scratchDir("plugin-kept-");
 fs.mkdirSync(path.join(kept, ".claude"));
