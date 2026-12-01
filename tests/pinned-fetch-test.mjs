@@ -154,12 +154,15 @@ const imports = (file, seen = new Set()) => {
 };
 // (what each prints for the file it fetched, read from its standard output)
 const printed = (stdout, name) => stdout.match(new RegExp(`^${name}=(.+)$`, "mu"))?.[1];
-const SCRIPTS = [{ script: "test-downloads.sh", late: true, files: ["test-downloads.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/test-downloads.sh"), "wheels"]],
+const SCRIPTS = [{ script: "test-downloads.sh", timed: ["late", "slow"], said: "were not fetched", files: ["test-downloads.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/test-downloads.sh"), "wheels"]],
   got: (at, stdout) => { const d = printed(stdout, "CORE_WHEELS"); return Boolean(d) && fs.existsSync(path.join(d, WHEEL)); } },
-{ script: "workflow-tools.sh", late: true, files: ["workflow-tools.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/workflow-tools.sh")]],
+{ script: "workflow-tools.sh", timed: ["late", "slow", "spent"], said: "zizmor is not fetched", files: ["workflow-tools.sh", "unnamed.sh"], run: at => ["bash", [path.join(at, "scripts/workflow-tools.sh")]],
   got: (at, stdout) => { const z = printed(stdout, "ZIZMOR"); return Boolean(z) && fs.existsSync(z); } },
 { script: "install.mjs", files: [...imports("install.mjs")], run: at => [process.execPath, [path.join(at, "scripts/install.mjs"), "pypi"]],
   got: at => fs.existsSync(path.join(at, ".packages/pypi/bin/zizmor")) }];
+// (bash's SECONDS at a timed case's start: `late` a minute gone, `slow` all but 20 s of the step's five minutes gone, and
+// `spent` all of the 280 s its pip runs are given gone, as though the tools before zizmor had used them)
+const STARTS = { late: "60", slow: "270", spent: "280" };
 const pip = (s, i, kind) => new Promise(resolve => {
   const at = path.join(tmp, `pip-${i}-${kind}`), url = `/${kind}/pip-${i}`;
   folders.set(url, at);
@@ -167,21 +170,24 @@ const pip = (s, i, kind) => new Promise(resolve => {
   for (const file of s.files) fs.copyFileSync(path.join(root, "scripts", file), path.join(at, "scripts", file));
   fs.writeFileSync(path.join(at, ".packages", "requirements.txt"), `zizmor==1.0 \\\n    --hash=sha256:${wheelSum}\n`);
   const [command, args] = s.run(at);
-  execFile(command, args, { cwd: at, env: { PATH: `${stub}${path.delimiter}${process.env.PATH}`, HOME: at, RUNNER_TEMP: at, ...(kind === "late" ? { SECONDS: "60" } : {}),
-    ...(kind === "slow" ? { SECONDS: "270" } : {}),
+  execFile(command, args, { cwd: at, env: { PATH: `${stub}${path.delimiter}${process.env.PATH}`, HOME: at, RUNNER_TEMP: at, ...(STARTS[kind] ? { SECONDS: STARTS[kind] } : {}),
     PIP_INDEX_URL: `http://127.0.0.1:${pypiPort}${url}/simple`, PIP_TRUSTED_HOST: "127.0.0.1", PIP_CONFIG_FILE: os.devnull } }, (error, stdout, stderr) =>
     resolve({ s, kind, code: error ? error.code : 0, stderr, got: s.got(at, stdout), tries: pages.get(url) ?? 0, curled: curledFirst.get(url),
       dripped: dripped.get(url) ?? 0 }));
 });
-const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.late ? ["late", "slow"] : [])].map(kind => pip(s, i, kind))));
+const pipResults = await Promise.all(SCRIPTS.flatMap((s, i) => ["once", "at-once", "never", "wrong", ...(s.timed ?? [])].map(kind => pip(s, i, kind))));
 pypi.close();
 
 for (const r of pipResults) {
   const detail = `exit ${r.code}, ${r.tries} requests for the package's page\n${r.stderr.split("\n").slice(-12).join("\n")}`;
   if (r.kind === "never") ok(!r.got && r.tries === 2, `an answer 618 every time still leaves pip's download unfetched, after one try more and no more: scripts/${r.s.script}`, detail);
+  else if (r.kind === "late" && r.s.script === "workflow-tools.sh") ok(r.got && r.tries === 2, "zizmor's install that fails once is tried again even where the tools before it took the step's first minute, nothing following it in the step: scripts/workflow-tools.sh",
+    `${detail}\nMend: give zizmor's second try no mark of a minute in scripts/workflow-tools.sh, bash's SECONDS counting the tools' fetches before it (#1893)`);
+  else if (r.kind === "spent") ok(!r.got && r.tries === 0 && r.stderr.includes("the step's time was spent on the tools before it"), "zizmor's install is not started, and the script says so, where the tools before it spent the step's time: scripts/workflow-tools.sh",
+    `${detail}\nMend: where bash's SECONDS has reached 280, have scripts/workflow-tools.sh say the step's time was spent on the tools before zizmor, pip never run (#1893)`);
   else if (r.kind === "late") ok(!r.got && r.tries === 1, `pip's download that fails once the step's first minute has passed is not tried again, leaving the step's time to what follows: scripts/${r.s.script}`,
     `${detail}\nMend: run pip's second try only while bash's SECONDS is under 60 (#1893)`);
-  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.dripped < 30, `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
+  else if (r.kind === "slow") ok(r.code === 0 && !r.got && r.tries === 1 && r.dripped < 30 && r.stderr.includes(r.s.said), `pip's download whose answer trickles is cut off within the step's time left, and the script still says so: scripts/${r.s.script}`,
     `${detail}, ${r.dripped} bytes of a byte a second\nMend: run pip within the step's five minutes less 20 s, less bash's SECONDS, by coreutils' timeout (#1893)`);
   else if (r.kind === "wrong") ok(!r.got && r.tries >= 1 && r.tries <= 2, `a wheel that differs from its SHA-256 is never taken, nor tried more than twice: scripts/${r.s.script}`,
     `${detail}\nMend: keep --require-hashes on that pip, with the requirements file's SHA-256 for each wheel (floor topic dependencies)`);

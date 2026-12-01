@@ -25,9 +25,11 @@ case "${1:-}" in
     # (pip tries again on a few answers alone, so its download is run once more where it fails, a passing fault of
     # PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as bash's
     # SECONDS counts it, so that the second never starts with too little of the step's time left; and each run within
-    # the step's five minutes less 20 s, by coreutils' timeout, so that the script still says why where it is cut off;
-    # #1893)
-    wheels() { left=$((280 - SECONDS)); [ "$left" -gt 0 ] && timeout -k 5 "$left" python3 -I -m pip download --require-hashes --no-deps --only-binary=:all: --no-input --disable-pip-version-check --timeout 30 --retries 2 -r .packages/requirements.txt -d "$dir" >&2; }
+    # the step's five minutes less 20 s, by coreutils' timeout, so that the script still says why where it is cut off,
+    # where the machine has it (macOS has none, and there pip keeps its own limits alone); #1893)
+    wheels() { left=$((280 - SECONDS)) bound=; [ "$left" -gt 0 ] || return 124
+      timeout --version > /dev/null 2>&1 && bound="timeout -k 5 $left"
+      $bound python3 -I -m pip download --require-hashes --no-deps --only-binary=:all: --no-input --disable-pip-version-check --timeout 30 --retries 2 -r .packages/requirements.txt -d "$dir" >&2; }
     dir=$(mktemp -d "$temp/wheels.XXXXXX") &&
       { wheels || { [ "$SECONDS" -lt 60 ] && sleep 5 && wheels; }; } &&
       echo "CORE_WHEELS=$dir" ||

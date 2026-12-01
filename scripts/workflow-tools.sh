@@ -13,8 +13,8 @@
 # It prints ZIZMOR=<path>, ACTIONLINT=<path> and SHELLCHECK=<path> for each tool it fetched, which the check reads; for one it could not,
 # it says why on its error output and prints nothing, and the check then says it did not run that part and decides
 # nothing by it. Each download is bounded (curl's limits below, its tries again on any failed answer, #1881; pip's run
-# within what is left of the step's five minutes, and run once more where it fails within the step's first minute,
-# #1884, #1893), and each tool's line is printed as soon as it is fetched, so a step that stalls past the five minutes
+# within what is left of the step's five minutes, and run once more where it fails while time is left, #1884,
+# #1893), and each tool's line is printed as soon as it is fetched, so a step that stalls past the five minutes
 # the jobs give it, and which they let fail without failing them, only leaves the tool that stalled, and those after it,
 # unfetched. actionlint and ShellCheck, fetched by curl, come first and zizmor, fetched by pip, last, so that a slow
 # PyPI costs zizmor alone (#1893).
@@ -86,9 +86,9 @@ fi
 
 # (zizmor: its lines alone of the lock file, so that the code scan's engine beside it is not installed for this; pip
 # tries again on a few answers alone, so its install is run once more, into a fresh folder, where it fails, a passing
-# fault of PyPI's, the hashes still required; #1884; only where the first ended within the step's first minute, as
-# bash's SECONDS counts it, and each run within the step's five minutes less 20 s, so that the script still says why
-# where it is cut off, by coreutils' timeout where the machine has it (macOS has none, and there pip keeps its own
+# fault of PyPI's, the hashes still required; #1884; with no mark of a minute, as test-downloads.sh has, since nothing
+# follows zizmor in the step and bash's SECONDS counts the tools' fetches before it; each run within the step's five
+# minutes less 20 s, so that the script still says why where it is cut off, by coreutils' timeout where the machine has it (macOS has none, and there pip keeps its own
 # limits alone); #1893)
 within() { left=$((280 - SECONDS)); [ "$left" -gt 0 ] || return 124
   if timeout --version > /dev/null 2>&1; then timeout -k 5 "$left" "$@"; else "$@"; fi; }
@@ -99,7 +99,8 @@ python=$(command -v python3 || command -v python)
 if [ -z "$z" ] || [ -z "$python" ]; then echo "zizmor is not fetched: ${python:+no temporary folder could be made}${python:-no Python here to run pip}." >&2
 elif ! awk '/^zizmor==/ { on = 1 } on { print; if ($0 !~ /\\$/) exit }' "$core/.packages/requirements.txt" > "$z/zizmor.txt" 2> /dev/null || [ ! -s "$z/zizmor.txt" ]; then
   echo "zizmor is not fetched: the core's .packages/requirements.txt names no version of it." >&2
-elif ! { zizmor > "$z/log" 2>&1 || { [ "$SECONDS" -lt 60 ] && sleep 5 && rm -rf "$z/pypi" && zizmor >> "$z/log" 2>&1; }; }; then
+elif [ "$SECONDS" -ge 280 ]; then echo "zizmor is not fetched: the step's time was spent on the tools before it." >&2
+elif ! { zizmor > "$z/log" 2>&1 || { sleep 5 && rm -rf "$z/pypi" && zizmor >> "$z/log" 2>&1; }; }; then
   echo "zizmor is not fetched: pip could not install it from PyPI by the sums the core names. Of the install:" >&2; tail -n 5 "$z/log" | unnamed "$temp" >&2
 else
   for bin in "$z/pypi/bin/zizmor" "$z/pypi/bin/zizmor.exe"; do [ -f "$bin" ] && { echo "ZIZMOR=$bin"; break; }; done
