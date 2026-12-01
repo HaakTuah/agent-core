@@ -1,12 +1,12 @@
 // Tests the shape check (scripts/shape.mjs): each kind of breach it finds on a few files made for it (a long
 // function, a deep one, a cycle, a crossing of a system, a package, a clock, a process, a test that opens a screen,
-// the comments that mark a change) and what covers an entry of a baseline. Each failure is read for its mend
+// one that may not run, the comments that mark a change) and what covers an entry of a baseline. Each failure is read for its mend
 // (mend.mjs). The other parts of its cases: tests/shape-*-test.mjs, which share scripts/shape-scratch.mjs. Run by
 // the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/shape-breaches-test.mjs
 import fs from "node:fs";
-import { fileOf, groupOf, MARKS, parseConfig, readerOf, survey, unclaimed, verdict, where } from "../scripts/shape.mjs";
+import { fileOf, groupOf, MARKS, parseBaseline, parseConfig, readerOf, survey, unclaimed, verdict, where } from "../scripts/shape.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { config, cfg, ids, long, lostBaseline, mended, same, two, screenCfg, reachCfg, lostJsx } from "../scripts/shape-scratch.mjs";
 
@@ -132,6 +132,29 @@ ok(unclaimed(new Map([["timed: src/a.test.js -> Date.now", true]]), new Map([["t
   && unclaimed(new Map([["process: src/a.test.js -> runTool", true]]), new Map([["process: src/a.test.js -> node:child_process", true]])).length === 0
   && unclaimed(new Map([["timed: src/b.test.js -> setTimeout", true]]), new Map([["timed: src/a.test.js -> setTimeout", true]])).length === 1,
   "a listed test that reaches another name, or keeps a later one, stands under its old entry; another test's entry is never its");
+
+// ---- the tests that may not run (#457, point 3) ----
+const notRunTests = ["src/a.test.js", "src/b.test.js", "src/c.test.js", "src/e.test.js", "src/f.test.js", "Tests/SkipTests.cs", "Tests/SaidTests.cs", "tests/test_skip.py", "tests/test_said.py"];
+const notRun = survey({
+  "src/a.test.js": "import { it } from 'vitest';\nit('sums', () => {});\nit.skip('sums none', () => {});\n",
+  "src/b.test.js": "if (!found) console.log(\"not run: no dotnet\");\n",
+  "src/c.test.js": "// it.skip('later')\nconst said = 'it.skip(';\nconst read = /it\\.skip\\(/;\nconsole.log(`it said: not run: here`);\nconst told = \"x `not run: y\";\n",
+  "src/d.js": "it.skip('in no test');\nconsole.log('not run: in no test');\n",
+  "src/e.test.js": "test('sums', { skip: !hasGit }, () => {});\nconsole.log(`not run: ${why}`);\n",
+  "src/f.test.js": "// not run: a comment\nexport const f = 1;\n",
+  "Tests/SkipTests.cs": "namespace T;\nclass SkipTests {\n  // [Ignore]\n  [Fact(Skip = \"later\")] void A() { }\n}\n",
+  "Tests/SaidTests.cs": "namespace T;\nclass SaidTests { void A() { System.Console.WriteLine($\"not run: {why}\"); } }\n",
+  "tests/test_skip.py": "import pytest\n# it.skip(\n@pytest.mark.skip(reason='later')\ndef test_a():\n    pass\n",
+  "tests/test_said.py": "s = 'it.skip('\nprint(f\"not run: {why}\")\n",
+}, reachCfg, new Set(notRunTests));
+ok(same(ids(notRun).filter(id => id.startsWith("not run: ")), ["not run: Tests/SaidTests.cs -> not run:", "not run: Tests/SkipTests.cs -> Skip=", "not run: src/a.test.js -> it.skip", "not run: src/b.test.js -> not run:", "not run: src/e.test.js -> test(\"\",{skip:",
+  "not run: tests/test_said.py -> not run:", "not run: tests/test_skip.py -> @pytest.mark.skip"]) && notRun.read.skips === 7,
+  "a test that skips a case by a mark the check of a weakened test reads, or holds a string opening \"not run:\", is one entry, its first mark in order; a mark in a comment, a string or a regular expression, \"not run:\" in a comment or mid-string, and code that is no test, are none", ids(notRun).filter(id => id.startsWith("not run: ")));
+ok(readerOf("not run: src/a.test.js -> it.skip", notRun.readers) === "skips" && fileOf("not run: src/a.test.js -> it.skip") === "src/a.test.js" && groupOf("not run: src/a.test.js -> it.skip").group === "src/a.test.js"
+  && unclaimed(new Map([["not run: src/a.test.js -> not run:", true]]), new Map([["not run: src/a.test.js -> it.skip", true]])).length === 0
+  && unclaimed(new Map([["not run: src/b.test.js -> it.skip", true]]), new Map([["not run: src/a.test.js -> it.skip", true]])).length === 1,
+  "each is the entry of the reader \"skips\", in the test's file: a listed test that skips by another mark stands under its old entry, and another test's entry is never its");
+ok(parseBaseline(JSON.stringify({ listed: { "not run: src/a.test.js -> it.skip": true } }), "b.json", "").listed.size === 1, "a baseline lists it by its id, the kind \"not run\" two words");
 ok(screened.reach.get("src/e2e/d.test.js") === undefined && same([...screened.reach.get("src/rules/a.test.js")], ["src/rules/a.js"]), "each file's imports of the project's own files are told, for the selection", JSON.stringify([...screened.reach]));
 
 // ---- what covers an entry ----

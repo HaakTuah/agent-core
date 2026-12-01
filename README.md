@@ -256,7 +256,8 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      beside its mark, and the minutes GitHub bills a
      pull request, the median of the last 30 merged, each job rounded up, which the core's report carries for each
      project it reads. The shape check counts the tests that open a screen, reach a real clock or start another process,
-     and the record the share of the tests' time each takes; it measures each suite against its time mark, a warning
+     and those that may not run, and the record the share of the tests' time each takes and each test's cases passed,
+     failed and not run; it measures each suite against its time mark, a warning
      past it and never a failure, holds the marks and a push's never worse, and reads the selection's lists from its
      config.
    - **The description check:** `pr-description.mjs`, which fails a pull request, once it is no draft, whose

@@ -7,6 +7,7 @@ import path from "node:path";
 import { BUILTIN, isObject } from "./shape-config.mjs";
 import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
 import { fileOf } from "./shape-baseline.mjs";
+import { skipOf } from "./weakened.mjs";
 
 // ---- what stands ----
 
@@ -142,6 +143,39 @@ function reachEntries(ctx) {
   }
 }
 
+// The tests that may not run (tasks/tests.md, "A test that did not run is counted as not run"; #457, point 3): a test
+// file that skips a case, by the marks the check of a weakened test reads (weakened.mjs, skipOf), read in its code
+// alone, each line rebuilt from its tokens with every string and regular expression emptied and no comment; or that
+// holds a string opening "not run:", the line a test prints where it cannot find what it needs. A string's text is
+// read where its token holds it (JavaScript's quoted ones); else, a template's or a string of C# or Python, the line
+// that holds the token is read for its quote opening "not run:". A file its reader gave no tokens (its parser not
+// installed) is read line by line as it stands. Each such file is one entry, "not run: <test> -> <what>", <what> the
+// first mark of its lines, or "not run:"; found by the reader "skips".
+const NOT_RUN = "not run:", QUOTED = { template: /`not run:/u, other: /["'`]not run:/u };
+const WORD = new Set(["id", "num"]);
+function codeLines(toks, lang) {
+  const lines = new Map();
+  for (const [k, tok] of toks.entries()) {
+    const at = lines.get(tok.line) ?? { code: "", said: false, quoted: null }, before = toks[k - 1];
+    const blank = WORD.has(tok.t) && before?.line === tok.line && WORD.has(before.t) ? " " : "";
+    at.code += blank + (tok.t === "str" || tok.t === "regex" ? '""' : tok.t === "jsx" ? "<>" : tok.v);
+    if (tok.t === "str" && lang !== "javascript") at.quoted = QUOTED.other;
+    else if (tok.t === "str" && tok.v === "`") at.quoted ??= QUOTED.template;
+    else if (tok.t === "str") at.said ||= tok.v.startsWith(NOT_RUN);
+    lines.set(tok.line, at);
+  }
+  return lines;
+}
+function mayNotRun(ctx, file, r) {
+  if (!ctx.tests.has(file)) return;
+  const raw = String(ctx.texts[file] ?? "").split(/\r\n|\r|\n/u), code = r.toks.length ? codeLines(r.toks, r.lang) : null;
+  for (const [k, line] of raw.entries()) {
+    const at = code ? code.get(k + 1) : { code: line, said: false, quoted: QUOTED.other };
+    const what = (at && skipOf(at.code)?.trim().replace(/\s*\($/u, "")) || (at && (at.said || at.quoted?.test(line)) ? NOT_RUN : null);
+    if (what) { add(ctx, "not run", `${file} -> ${what}`, file); return; }
+  }
+}
+
 // An import from one file of the project to another: across a boundary nobody declared, or past an entrance.
 function between(ctx, from, to) {
   const target = systemOf(ctx.config, to);
@@ -215,6 +249,7 @@ function oneFile(ctx, file, r) {
   if (domain === "rules") ownClock(ctx, file, r);
   changeMarks(ctx, file, r.marks);
   testReach(ctx, file, r);
+  mayNotRun(ctx, file, r);
   if (unfollowed(r)) ctx.unsure.add(file);
   for (const imp of r.imports ?? []) { if (r.lang === "javascript") oneImport(ctx, from, imp); else foreign(ctx, from, imp, r); }
   const names = ctx.tests.has(file) ? null : shared(file, r, ctx.idx);
@@ -277,6 +312,6 @@ export function survey(texts, config, tests = new Set(), watch = null) {
   wrappedOnce(ctx);
   read.unnamed = ctx.unnamed.length;
   read.tests = tests.size;
-  for (const [k, kind] of [["screens", "screen"], ["timed", "timed"], ["processes", "process"]]) read[k] = new Set([...ctx.entries.keys()].filter(id => id.startsWith(`${kind}: `)).map(fileOf)).size;
+  for (const [k, kind] of [["screens", "screen"], ["timed", "timed"], ["processes", "process"], ["skips", "not run"]]) read[k] = new Set([...ctx.entries.keys()].filter(id => id.startsWith(`${kind}: `)).map(fileOf)).size;
   return { entries: ctx.entries, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
 }

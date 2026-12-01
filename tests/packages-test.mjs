@@ -425,7 +425,7 @@ try {
     fs.writeFileSync(path.join(py, "b.py"), "import a\nx = 1\n");
     fs.writeFileSync(path.join(py, "c.py"), "y = 2\n");
     fs.writeFileSync(path.join(py, "tests/test_c.py"), "import c\n");
-    fs.writeFileSync(path.join(py, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "javascript-tree", "csharp", "csharp-tree", "python", "python-tree", "scripts", "screens", "clocks", "processes", "changes"], listed: { "cycle: a.py -> b.py": true, "cycle: b.py -> a.py": true, "change: a.py: a change's heading": { count: 1 } } }));
+    fs.writeFileSync(path.join(py, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "javascript-tree", "csharp", "csharp-tree", "python", "python-tree", "scripts", "screens", "clocks", "processes", "skips", "changes"], listed: { "cycle: a.py -> b.py": true, "cycle: b.py -> a.py": true, "change: a.py: a change's heading": { count: 1 } } }));
     const git = (...a) => execFileSync("git", a, { cwd: py, encoding: "utf8" });
     git("init", "-q");
     git("add", "-A");

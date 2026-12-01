@@ -39,10 +39,11 @@ const sdkEnv = { ...env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", D
   RestorePackagesWithLockFile: "true", DOTNET_CLI_HOME: kept("home"), NUGET_PACKAGES: kept("packages"), NUGET_HTTP_CACHE_PATH: kept("http-cache"), NUGET_PLUGINS_CACHE_PATH: kept("plugins-cache"), ImportDirectoryBuildProps: "false", ImportDirectoryBuildTargets: "false" };
 const dotnet = (dir, ...args) => { const r = spawnSync("dotnet", args, { cwd: dir, env: sdkEnv, encoding: "utf8" }); return { status: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}` }; };
 const hasSdk = dotnet(tmp, "--version").status === 0;
-// (the SDK's project takes two packages from nuget.org: where that cannot be reached, what needs it is skipped, said in a
-// line, as where there is no SDK; asked of NuGet's own index, through the proxy the machine names, if any)
+// (the SDK's project takes two packages from nuget.org: where that cannot be reached, what needs it does not run, said in
+// a line that opens "not run:", as where there is no SDK; asked of NuGet's own index, through the proxy the machine
+// names, if any)
 const reach = hasSdk ? spawnSync(process.execPath, ["-e", "fetch(process.argv[1], { method: 'HEAD', signal: AbortSignal.timeout(15000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))", "https://api.nuget.org/v3/index.json"], { env: { ...env, NODE_USE_ENV_PROXY: "1" }, encoding: "utf8" }).status === 0 : false;
-if (hasSdk && !reach) console.log("skip what needs nuget.org: it cannot be reached from here, so the project is written by hand and not built, as where there is no .NET SDK");
+if (!hasSdk || !reach) console.log(`not run: what needs ${hasSdk ? "nuget.org: it cannot be reached from here" : "the .NET SDK: there is none here"}, so the project is written by hand and not built`);
 const sdk = hasSdk && reach;
 ok(sdk || !process.env.GITHUB_ACTIONS, "on GitHub's runners there is a .NET SDK and nuget.org can be reached, so the project there is one the SDK wrote, and is built");
 
