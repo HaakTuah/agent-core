@@ -70,7 +70,6 @@ They read and change no rule.
 | #558 | builder | #557 |
 | #931, #884, #852, #860, #857, #685, #937, #958 | builder; one PR each; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, each its meaning kept | |
-| #1792 | builder; on Sonnet (#767) | #1787 |
 | #1820 | builder; on Sonnet (#767) | #1787 |
 | #1494, #1482, #1423, #1530, #619, #1492, #449 | builder; on Sonnet (#767) | #449 after #1118's open batches |
 | #1625, #1431, #1391, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | builder; on Sonnet (#767); one PR each | |
