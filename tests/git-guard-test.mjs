@@ -16,7 +16,7 @@ import { SAFE, TRANSPORTS, guardedEnv } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
-const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600)}`}`); } };
+const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 3000)}`}`); } };
 
 const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts");
 // Not held, each for its reason: revision.mjs defines the guard; reading.mjs and tool-hooks.mjs, each handed to node
@@ -211,7 +211,7 @@ const filtered = (at, calls = statuses, top = sub) => {
   git(top, "status");
   const ranBare = fs.existsSync(nested);
   fs.rmSync(nested, { force: true });
-  const r = viaEntry(calls, top);
+  const r = viaEntry(calls, top); r.stderr = `ranBare=${ranBare} ` + r.stderr;
   git(at, "config", "--unset", "filter.f.clean");
   return { ranBare, r };
 };
