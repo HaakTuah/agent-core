@@ -84,7 +84,7 @@
     "TS2339": 2
   },
   "scripts/git-entry.mjs": {
-    "TS2339": 4,
+    "TS2339": 2,
     "TS2556": 3
   },
   "scripts/git-objects.mjs": {
@@ -371,7 +371,7 @@
     "TS2769": 1
   },
   "scripts/tool-hooks.mjs": {
-    "TS2339": 7,
+    "TS2339": 6,
     "TS2345": 1,
     "TS2551": 1,
     "TS2554": 1,

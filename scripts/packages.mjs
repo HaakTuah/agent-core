@@ -39,7 +39,8 @@ const own = fs.existsSync(path.join(root, "tests"));
 // job names it (#719, #1110).
 export const INSTALLS = { npm: ".packages", parser: ".packages/parser", types: ".packages/types" };
 // The installs `install.mjs all` names, as the sync and the starter kit run it: every one but the type checkers', which
-// only the job that runs the type check names, until a project's own run of it needs them (#1110).
+// only the jobs that run the type check name: the core's own, and the copies check's where a project holds the check's
+// config (#1110).
 export const EVERY = Object.keys(INSTALLS).filter(n => n !== "types");
 
 const FIRST = Object.keys(INSTALLS)[0];
