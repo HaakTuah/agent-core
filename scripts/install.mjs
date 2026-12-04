@@ -12,8 +12,8 @@
 // parser's (parser.mjs), whose grammars' packages carry far more than a reader runs, is so: in .packages/parser/, named
 // by the jobs that read another language on the parser (#719); `all` names every one but the type checkers' (EVERY in
 // packages.mjs), as the sync and the starter kit install them. The type checkers', in .packages/types/, are named by
-// the jobs that run the type check alone: the core's own, and the copies check's in a project that holds its config,
-// .github/types.json (core.yml and copies.yml; #1110). PyPI's, the code scan's engine alone (#546), is named by the scan's own step
+// the jobs that run the type check alone: the core's own, and the copies check's in a project that holds a config of
+// it, .github/types.json or Python's .github/types-python.json (core.yml and copies.yml; #1110). PyPI's, the code scan's engine alone (#546), is named by the scan's own step
 // and never by `all`: from .packages/requirements.txt into .packages/pypi/.
 //
 //   node core/scripts/install.mjs [<name> ... | all]      (in the core's own repository: node scripts/install.mjs)

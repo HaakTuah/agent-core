@@ -102,9 +102,10 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
    `.packages/parser/`, installed only where a job names it (`install.mjs parser`, or `all`, as the sync runs it and
    the copies check's job, which runs the shape check; #719): a session's start installs the first alone, and a check
    that needs the parser installs it itself in a copy, as above; in the core it says so, with its mend. The type
-   check's compiler and Node's types have one of their own too, in `.packages/types/`, installed only where a job names
-   it (`install.mjs types`, never by `all`: the core's own job, and the copies check's job in a project that holds the
-   type check's config, `.github/types.json`, which a sync's step writes; `scripts/types.mjs`, #1110). The first's
+   check's compiler with Node's types, and Pyright, have one of their own too, in `.packages/types/`, installed only
+   where a job names it (`install.mjs types`, never by `all`: the core's own job, and the copies check's job in a
+   project that holds a config of the type check, `.github/types.json` or Python's `.github/types-python.json`, which
+   a sync's steps write; `scripts/types.mjs`, #1110). The first's
    devDependencies, which only the core's own tests run, a copy never installs. A change reaches a project only through a sync PR there, made by `core/scripts/sync.mjs`, which, once the copy
    is written, writes what the core owns by the one process a new project's starter kit uses too (`scripts/converge.mjs`;
    `core-changes/projects.md`, "One process takes the core in"). A pure sync (only the copy, its pins and what that process writes or takes out, its head on a branch of the
@@ -514,7 +515,7 @@ check a project runs that the list leaves out.
 | `code-scan.mjs` | left out | Where no workflow calls `codeql.yml`, the scan hands the engine the code a pull request adds or alters outside the copy alone. The core's repository is public, and the host's CodeQL scans its code (`codeql.yml`). |
 | `copies.mjs` | left out in part | It reads the copy as the project's config names it: the starter kit's names the copy's rule files' prose. A file of the copy moved, or its text moved into another, counts as gone, never as the config reading less, since a sync alone moves those. The core's own copies check holds them. |
 | `converge.mjs` | left out | It reads only the project's own files and parts that the core marks, at the paths a pull request changed, against what the copy's kit writes for the project, and the copy is none of them. `core.yml` holds the copy. |
-| `types.mjs` | left out | It reads only the paths the project's `.github/types.json` names, which the sync's step writes as the project's own code, never the copy's, and code a pull request adds outside them fails. The copy's scripts are held to their own baseline in the core (`scripts/types.mjs` on its `.github/types.json`). `core.yml` holds the copy. |
+| `types.mjs` | left out | It reads only the paths the project's `.github/types.json` and `.github/types-python.json` name, which the sync's steps write as the project's own code, never the copy's, and code a pull request adds outside them fails. The copy's scripts are held to their own baseline in the core (`scripts/types.mjs` on its `.github/types.json`). `core.yml` holds the copy. |
 | `pointers.mjs` | left out | The copy's files are only what a pointer leads to. The core's run with `--core` holds its own pointers. |
 | `reading-size.mjs` | left out in part | Each file of the copy under `"read"` is held to its own mark. The total and the split mark count the project's own files alone. The core's caps hold the copy (`scripts/size.mjs`). The core's own split mark is in `.github/sizes.json`, which the size workflow reads with this script. Where a project names `"reports"` in its config, the copy's paths are left out of that mark too. |
 | `workflows.mjs` | left out | The core's run with `--core` holds the copy's workflows and actions (floor rule 2). |

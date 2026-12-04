@@ -1,6 +1,7 @@
 // The type check (#1110), on the core's own scripts and on a project's own code, where the copies checks run it
 // (checks.mjs, its part copies, in the job core.yml or copies.yml runs): TypeScript's compiler, a tool that only runs,
-// with Node's types, from their own lock file in .packages/types/ (installed by `install.mjs types`, never with an
+// with Node's types, and Pyright for a project's Python by a config of its own (below), from their own lock file in
+// .packages/types/ (installed by `install.mjs types`, never with an
 // install script; floor rules 7 and 15), run as its own program with no output on the files of the config's paths,
 // JavaScript checked as written with types. What it finds is counted by file and error code and held as the linter's
 // findings are (lint.mjs, whose counting and baseline it takes), save a package a file imports that cannot be found,
@@ -17,8 +18,9 @@
 //   off for a line or a file (ts- then ignore, expect-error or nocheck), in a file it reads, naming each; and, in a
 //   copy, a file of code git tracks outside the paths and the copy that the branch a pull request merges into does not
 //   hold, since the paths, written at the sync, would leave new code unchecked (one that stands is named in a note);
-// - a run that read nothing (no config at .github/types.json where none is named, the compiler not installed, no file
-//   read) says so and why, and fails in the core, whose jobs name what they install; in a copy it says the check did
+// - a run that read nothing (no config at .github/types.json where none is named, the checker not installed, no file
+//   read) says so and why; with no config named, each language's default is read in turn, Python's only where it
+//   stands, and fails in the core, whose jobs name what they install; in a copy it says the check did
 //   not run and passes ("nothing locks a project"), save where TYPES_BASE's branch holds the config this one took out.
 //
 //   node core/scripts/types.mjs [<config>] [--write]       (in the core: node scripts/types.mjs .github/types.json)
@@ -26,7 +28,9 @@
 // The config, .github/types.json where none is named: { "tool": the folder of the install (in a project, its copy's
 // .packages/types), "baseline": the baseline's path (in a project, checks/types-baseline.json, as the sync's step
 // writes it), "paths": the folders and files it reads (in a project, its own code's, never its copy's) }, each a path
-// inside the project. Reads the project; writes the baseline where told. Node's own modules, git and the compiler.
+// inside the project; .github/types-python.json, Python's, the same with "language": "python" (its baseline, as the
+// sync's step 833 writes it, checks/types-python-baseline.json). Reads the project; writes the baseline where told.
+// Node's own modules, git and the checkers.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
