@@ -771,6 +771,11 @@ function upgrade(p, from, ownChanges, expect) {
       git(p.dir, "reset", "-q", "--hard", mended);
     }
   }
+  // (the Python taken out again, with what its step wrote, so that the project's later pull requests, whose licence scan
+  // asks it named, read as before)
+  for (const f of ["src/py", PYTHON_STEP.config, PYTHON_STEP.baseline]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true });
+  git(p.dir, "add", "-A");
+  if (git(p.dir, "status", "--porcelain")) git(p.dir, "commit", "-q", "-m", "the Python taken out again");
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
   // one verdict (#1081): synced whole, each step done, it reads attached; a pointer left at a path the core has left, and
