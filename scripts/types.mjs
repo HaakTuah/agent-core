@@ -29,6 +29,7 @@
 // inside the project. Reads the project; writes the baseline where told. Node's own modules, git and the compiler.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atCommit } from "./choices-check.mjs";
@@ -67,6 +68,23 @@ const AT = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u, BARE = /^error (TS\d+
 // installed, missing where they are not, so never counted, its message and the lines under it left out)
 const PACKAGE = /^Cannot find module '(?![./])/u;
 export const DEFAULT = ".github/types.json";
+// Python's checker (#1110, its third step): Pyright, from the same install, run as its own program on Node with a config
+// of the check's own, written outside the project for the run and shown to it alone (types-hidden.mjs), so that no
+// pyrightconfig.json or pyproject.toml of the project's changes what is read or how strictly; its Python version and
+// system fixed, so that it starts no interpreter and reads no installed package (the stand-in's verdict on #1110); a
+// `# type: ignore` comment hides nothing (its errors counted), and a comment of Pyright's own that turns a check off
+// fails, as TypeScript's do.
+export const PYTHON = /\.pyi?$/u;
+const PY_DIRECTIVE = /#\s*pyright\s*:\s*(?:ignore|basic|report\w+\s*=\s*(?:false|none|information|warning))/iu;
+export const PYTHON_DEFAULT = ".github/types-python.json";
+const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.13", pythonPlatform: "Linux" };
+/** Each language's checker: its config where none is named, the endings it reads, the comments that turn it off, and
+ *  its name. A config names its language ("language"; TypeScript where it names none). */
+export const LANGUAGES = {
+  typescript: { config: DEFAULT, code: CODE, directive: DIRECTIVE, name: "TypeScript's compiler" },
+  python: { config: PYTHON_DEFAULT, code: PYTHON, directive: PY_DIRECTIVE, name: "Pyright" },
+};
+const languageOf = c => LANGUAGES[c.language ?? "typescript"];
 // (the compiler's run bounded, so that code too large to check in the copies step's time is said not to be checked
 // rather than failing every check of that step; SECURITY.md)
 export const LIMIT = 180_000;
@@ -92,14 +110,54 @@ const shown = (root, file) => path.relative(root, path.resolve(root, file)).spli
 function configOf(root, file) {
   let c;
   try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the type check. Mend: write it as .github/types.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
-  const ok = c && FIELDS.every(f => f === "paths" ? Array.isArray(c.paths) && c.paths.length > 0 && c.paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
-  if (!ok) fail(ownMend`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them). Mend: write it as .github/types.json stands`);
+  const ok = c && (c.language === undefined || Object.hasOwn(LANGUAGES, c.language)) && FIELDS.every(f => f === "paths" ? Array.isArray(c.paths) && c.paths.length > 0 && c.paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
+  if (!ok) fail(ownMend`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them), and "language", where it names one, as ${Object.keys(LANGUAGES).join(" or ")}. Mend: write it as .github/types.json stands`);
   return c;
 }
 
 /** One run of the compiler of `install` over the files `walked()` gives, from the project's root (its real path, from
  *  which the compiler names what it read): { result } as found() reads it, or { none } with why it read nothing. */
 export function run(root, c, walked, install = INSTALL, limit = LIMIT) {
+  return (c.language === "python" ? pyright : compiler)(root, c, walked, install, limit);
+}
+
+/** Pyright's JSON report read as found() reads the compiler's: each error by file and rule (a syntax error's, which
+ *  names none, as "syntax"), a package it cannot import (an import with no dot before it) left out, as are its warnings;
+ *  the files it read, all those given where it says it analysed as many. */
+export function pyrightFound(text, root, given) {
+  let report;
+  try { report = parseBounded(text); } catch { return null; }
+  if (!Array.isArray(report?.generalDiagnostics) || typeof report.summary?.filesAnalyzed !== "number") return null;
+  const by = {};
+  for (const d of report.generalDiagnostics) {
+    const rule = typeof d?.rule === "string" ? d.rule : "syntax", message = String(d?.message ?? "").split("\n")[0];
+    if (d?.severity !== "error" || typeof d.file !== "string" || (rule === "reportMissingImports" && /^Import "(?!\.)/u.test(message))) continue;
+    ((by[shown(root, d.file)] ??= {})[rule] ??= []).push({ line: Number(d.range?.start?.line ?? 0) + 1, message });
+  }
+  return { by, bare: [], listed: new Set(report.summary.filesAnalyzed >= given.length ? given.map(f => path.resolve(root, f)) : []) };
+}
+
+function pyright(root, c, walked, install, limit) {
+  const bin = path.join(install, "node_modules", "pyright", "index.js");
+  if (!fs.existsSync(bin)) return { none: `Pyright is not installed in ${c.tool}/` };
+  const { files } = walked();
+  if (!files.length) return { none: "the paths the config names hold no file Pyright reads" };
+  // (its config the check's own, in a folder made for the run outside the project, its root the project's)
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), "types-python-"));
+  try {
+    fs.writeFileSync(path.join(own, "pyrightconfig.json"), JSON.stringify({ ...PYRIGHT, executionEnvironments: [{ root }] }));
+    const r = spawnSync(process.execPath, ["--import", HIDDEN, bin, "--outputjson", "-p", path.join(own, "pyrightconfig.json"), ...files.map(f => `./${f}`)],
+      { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: limit, killSignal: "SIGKILL", env: { ...process.env, TYPES_INSTALL: install, TYPES_ROOT: root, TYPES_CONFIG: own } });
+    if (/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT") return { none: `Pyright ran past its ${limit / 1000} s over ${files.length} files` };
+    // (its config or command refused: an error of its setup, said as one; any other end with no report, none)
+    if ([3, 4].includes(r.status)) return { result: { by: {}, bare: [{ message: String(r.stderr || r.stdout).trim().split("\n")[0] || `status ${r.status}` }], listed: new Set() } };
+    const result = [0, 1].includes(r.status) ? pyrightFound(String(r.stdout), root, files) : null;
+    if (!result) return { none: `Pyright gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
+    return { result }; // (a file given and not analysed fails as unread: unhidden)
+  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+}
+
+function compiler(root, c, walked, install, limit) {
   const bin = path.join(install, "node_modules", "typescript", "bin", "tsc");
   if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
   const { files } = walked();
@@ -149,7 +207,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const ours = path.relative(real, real_(install)).split(path.sep).join("/");
   if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
   let walked = { files: [], hits: [] };
-  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })), install, limit);
+  const ran = run(real, c, () => (walked = directives(real, c, languageOf(c))), install, limit);
   if (ran.none) return readNothing(own, ran);
   unhidden(real, walked, ran.result);
   // (errors counted in the files the walk gave alone: never in a file of the copy's, or outside the project, that the
@@ -164,7 +222,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const base = from ? at(real, c, from) : null, raised = base ? above(then, base) : [];
   if (raised.length) fail(ownMend`${c.baseline} holds more than ${from}'s: ${raised.map(w => `${w.file} ${w.rule} ${w.n} (was ${w.was})`).join("; ")}. Mend: take the baseline back as ${from} holds it (git checkout ${from} -- ${c.baseline}), then run node scripts/types.mjs ${config} --write to lower it`);
   const debt = paid(now, then), left = own ? [] : unpathed(real, c, install, from, config);
-  return [`the compiler read ${walked.files.length} files: ${total(now)} errors, none above the baseline`,
+  return [`${languageOf(c).name} read ${walked.files.length} files: ${total(now)} errors, none above the baseline`,
     ...(left.length ? [`the project's own code outside ${config}'s paths is not checked (${left.length} ${left.length === 1 ? "file" : "files"}): ${left.join(", ")}; add it to "paths" there`] : []),
     ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];
 }
@@ -178,28 +236,35 @@ function unpathed(real, c, install, from, config) {
   const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+|\/+$/gu, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
   let tracked;
   try { tracked = gitExec([...SAFE, "ls-files", "-z"], { cwd: real, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0"); } catch { return []; }
-  const left = tracked.filter(f => f && CODE.test(f) && !under(f, copy) && !c.paths.some(p => under(f, p)));
+  const left = tracked.filter(f => f && languageOf(c).code.test(f) && !under(f, copy) && !c.paths.some(p => under(f, p)));
   const added = from ? left.filter(f => typeof atCommit(from, f, real) !== "string") : [];
   if (added.length) fail(ownMend`${added.length} ${added.length === 1 ? "file" : "files"} of code this branch adds ${added.length === 1 ? "stands" : "stand"} outside the type check's paths, so ${added.length === 1 ? "it is" : "they are"} not checked: ${added.join(", ")}. Mend: add each, or a folder that holds it, to "paths" in ${config}, and mend the type errors the check then finds there`);
   return left;
 }
 
-// Where no config is named and none stands at DEFAULT: in a copy, the check did not run, save where the branch a pull
-// request merges into (`from`) holds one, which no pull request takes out; in the core, a Failed.
-function unwritten(root, from, own) {
-  if (own) fail(ownMend`there is no config at ${DEFAULT}. Mend: take it back as main holds it (git checkout origin/main -- ${DEFAULT})`);
-  if (from && typeof atCommit(from, DEFAULT, root) === "string") fail(ownMend`${DEFAULT} is gone, and ${from} holds it: no pull request takes the type check's config out. Mend: take it back as ${from} holds it (git checkout ${from} -- ${DEFAULT})`);
-  return [`the type check did not run, and decides nothing: the project holds no ${DEFAULT} (the sync's step "the project's own code has its types checked" writes it; nothing locks a project)`];
+// Where no config is named and none stands at a language's default (`file`): in a copy, the check did not run, save
+// where the branch a pull request merges into (`from`) holds one, which no pull request takes out; in the core, a Failed
+// for TypeScript's, and nothing for Python's, which it does not hold.
+function unwritten(root, from, own, file) {
+  if (own && file !== DEFAULT) return [];
+  if (own) fail(ownMend`there is no config at ${file}. Mend: take it back as main holds it (git checkout origin/main -- ${file})`);
+  if (from && typeof atCommit(from, file, root) === "string") fail(ownMend`${file} is gone, and ${from} holds it: no pull request takes the type check's config out. Mend: take it back as ${from} holds it (git checkout ${from} -- ${file})`);
+  return [`the type check did not run, and decides nothing: the project holds no ${file} (the sync's step "the project's own code has its types checked" writes it; nothing locks a project)`];
 }
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of
- *  lines. With no config named, DEFAULT. */
+ *  lines. With no config named, each language's default in turn (LANGUAGES), Python's only where it stands. */
 export function types(argv, { root = process.cwd(), env = process.env, own = isCore, install = INSTALL } = {}) {
-  const write = argv.includes("--write"), named = argv.find(a => !a.startsWith("--")), file = named ?? DEFAULT, from = env.TYPES_BASE ?? "";
+  const write = argv.includes("--write"), named = argv.find(a => !a.startsWith("--")), from = env.TYPES_BASE ?? "";
   try {
-    if (!inProject(file)) fail(ownMend`${file} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);
-    if (named === undefined && !fs.existsSync(path.resolve(root, file))) return { code: 0, out: unwritten(root, from, own), err: [] };
-    return { code: 0, out: check(root, configOf(root, file), { write, from, config: file, own, install }), err: [] };
+    if (named !== undefined && !inProject(named)) fail(ownMend`${named} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);
+    const out = [];
+    for (const file of named === undefined ? Object.values(LANGUAGES).map(l => l.config) : [named]) {
+      // (Python's, where it stands not, says nothing, save where the branch merged into holds it)
+      if (named === undefined && !fs.existsSync(path.resolve(root, file))) { if (file === DEFAULT || (!own && from && typeof atCommit(from, file, root) === "string")) out.push(...unwritten(root, from, own, file)); }
+      else out.push(...check(root, configOf(root, file), { write, from, config: file, own, install }));
+    }
+    return { code: 0, out, err: [] };
   } catch (e) {
     if (!(e instanceof Failed)) throw e;
     return { code: 1, out: [], err: [`FAIL: ${e.message}`, ...e.details] };

@@ -9,6 +9,7 @@
 // The compiler at its pin reads the file system through these calls of node:fs alone (its sys: statSync, readFileSync,
 // readdirSync, realpathSync and its native), which are wrapped here before it loads; tests/types-test.mjs holds both on
 // the pinned compiler where it is installed.
+import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,7 +20,8 @@ const { statSync, readFileSync, readdirSync, realpathSync } = fs;
 // names are stored in, never folded, since a volume may hold names apart by case alone; a path that is not there is
 // compared as written, and refused where that leaves the project)
 const real = p => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
-const shown = [real(install) + path.sep], inside = [real(root) + path.sep, ...shown];
+// (and the folder of the check's own config for Pyright, made for the run, where TYPES_CONFIG names one)
+const shown = [install, ...(process.env.TYPES_CONFIG ? [process.env.TYPES_CONFIG] : [])].map(f => real(f) + path.sep), inside = [real(root) + path.sep, ...shown];
 const within = (at, folders) => folders.some(s => (at + path.sep).startsWith(s));
 const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path.sep).includes("node_modules"));
 // (a path is hidden where what it leads to lies outside the project and the install, or in a node_modules folder but
@@ -35,3 +37,7 @@ Object.assign(fs, {
   readdirSync: refused(readdirSync),
   realpathSync: Object.assign(refused(realpathSync), { native: refused(realpathSync.native) }),
 });
+// (and no program started, so that neither checker runs an interpreter of the project's, Python's above all, whose
+// search paths Pyright would ask, nor anything else: each call refused as a program that is not there)
+const none = name => () => { throw Object.assign(new Error(`${name}: types-hidden.mjs starts no program`), { code: "ENOENT" }); };
+for (const name of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) childProcess[name] = none(name);

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { check, found, run as compile, types } from "../scripts/types.mjs";
+import { check, found, pyrightFound, run as compile, types } from "../scripts/types.mjs";
 import { project as stepsProject } from "../scripts/steps.mjs";
 import { pathsOf } from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
@@ -302,6 +302,47 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
       "the compiler reads no file outside the project, by its path, through a link or by a name that differs by case alone, so no value of one reaches its report", said);
   } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that its reads are tried", ran.none);
   else console.log("(the compiler's reads outside the project were not tried: the pinned compiler is not installed; install.mjs types)");
+}
+
+// Pyright's report (#1110, its third step) read as the compiler's: errors by file and rule, a syntax error's as
+// "syntax", warnings and a package it cannot import left out, a missing module of the project's own (a dot before it)
+// counted; every file given read only where it analysed as many.
+{
+  const at = (file, rule, message, severity = "error") => ({ file: `/p/${file}`, severity, message, range: { start: { line: 2 } }, ...(rule ? { rule } : {}) });
+  const report = { generalDiagnostics: [at("src/a.py", "reportAssignmentType", "Type \"str\" is not assignable\n  more"), at("src/a.py", "reportMissingImports", "Import \"requests\" could not be resolved"),
+    at("src/a.py", "reportMissingImports", "Import \".other\" could not be resolved"), at("src/b.py", null, "Expected expression"), at("src/b.py", "reportMissingModuleSource", "Import \"yaml\" could not be resolved from source", "warning")], summary: { filesAnalyzed: 2 } };
+  const r = pyrightFound(JSON.stringify(report), "/p", ["src/a.py", "src/b.py"]);
+  ok(JSON.stringify(r.by) === JSON.stringify({ "src/a.py": { reportAssignmentType: [{ line: 3, message: "Type \"str\" is not assignable" }], reportMissingImports: [{ line: 3, message: "Import \".other\" could not be resolved" }] }, "src/b.py": { syntax: [{ line: 3, message: "Expected expression" }] } }) && r.listed.size === 2,
+    "Pyright's report is read by file and rule, a package it cannot import and its warnings left out", JSON.stringify(r));
+  ok(pyrightFound(JSON.stringify({ ...report, summary: { filesAnalyzed: 1 } }), "/p", ["src/a.py", "src/b.py"]).listed.size === 0 && pyrightFound("not json", "/p", []) === null,
+    "a report that analysed fewer files than given lists none as read, and one that is no report reads as none");
+}
+
+// The pinned Pyright, where it is installed: run by the check's own config, so that a project's pyproject.toml that
+// turns it off loosens nothing and a `# type: ignore` hides nothing; a comment of Pyright's own that turns it off fails;
+// and a value of a file outside the project, reached through a link, never reaches its report.
+{
+  const dir = scratchDir("types-python-"), outside = scratchDir("types-python-out-");
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.mkdirSync(path.join(outside, "leak"));
+  fs.writeFileSync(path.join(outside, "leak/__init__.py"), "SECRET = \"LEAK1110PY\"\n");
+  fs.symlinkSync(path.join(outside, "leak"), path.join(dir, "leak"));
+  fs.writeFileSync(path.join(dir, "pyproject.toml"), "[tool.pyright]\ntypeCheckingMode = \"off\"\n");
+  fs.writeFileSync(path.join(dir, "src/a.py"), "from leak import SECRET\nx: int = SECRET\ny: int = \"s\"  # type: ignore\n");
+  const PY = { ...CONFIG, language: "python", paths: ["src"] };
+  const ran = compile(fs.realpathSync(dir), PY, () => ({ files: ["src/a.py"] }));
+  if (ran.result) {
+    ok(ran.result.by["src/a.py"]?.reportAssignmentType?.length === 1 && !/LEAK1110PY/u.test(JSON.stringify(ran.result.by)) && ran.result.listed.size === 1,
+      "the pinned Pyright counts the error a `# type: ignore` and the project's pyproject.toml would hide, and no value of a file outside the project reaches its report", JSON.stringify(ran.result));
+    fs.writeFileSync(path.join(dir, "src/a.py"), "y: int = \"s\"  # pyright: ignore\n");
+    fs.mkdirSync(path.join(dir, ".github"));
+    fs.writeFileSync(path.join(dir, ".github/types-python.json"), JSON.stringify(PY));
+    fs.mkdirSync(path.join(dir, ".packages"));
+    fs.symlinkSync(path.join(root, ".packages/types"), path.join(dir, ".packages/types"));
+    const r = types([".github/types-python.json", "--write"], { root: dir, env: {}, own: false, install: path.join(root, ".packages/types") });
+    ok(r.code === 1 && /turns the type checker off/u.test(r.err.join("\n")) && /src\/a\.py:1/u.test(r.err.join("\n")), "a `# pyright: ignore` comment fails, naming its line", JSON.stringify(r));
+  } else if (process.env.CI) ok(false, "the pinned Pyright is installed in the job that runs this test", ran.none);
+  else console.log(`(Pyright was not tried: ${ran.none}; install.mjs types)`);
 }
 
 console.log(failed ? `${failed} of ${count} assertions failed` : `${count} assertions on the type check`);
