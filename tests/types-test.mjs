@@ -218,11 +218,40 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   ok(paths.join() === "lib,src/a.ts", "the step's paths go into a folder that holds an ignored file of code, and take whole one that holds none", paths.join());
 }
 
+// An error in a file the compiler reached but was not given (the copy's, or one outside the project, by an import or a
+// reference) is neither counted nor printed: only the files the walk gave are the project's to mend.
+{
+  const dir = project();
+  give(dir, "core/scripts/x.mjs(1,1): error TS2322: Type 'string' is not assignable to type 'number'.", "../outside/s.ts(1,1): error TS2304: Cannot find name 'SECRETVALUE1110'.", "core/scripts/x.mjs", "../outside/s.ts");
+  const r = run(dir, [".github/types.json", "--write"]);
+  ok(r.code === 0 && JSON.stringify(baseline(dir)) === "{}" && !/SECRETVALUE1110|core\/scripts\/x/u.test(r.text), "an error in a file the compiler reached but was not given is neither counted nor printed", `${r.text} ${JSON.stringify(baseline(dir))}`);
+}
+
+// A compiler that runs past its bound is said not to have run, in a copy, and fails in the core.
+{
+  const dir = project({ tests: false });
+  fs.writeFileSync(path.join(dir, ".packages/types/node_modules/typescript/bin/tsc"), "setTimeout(() => {}, 60000);\n");
+  const install = path.join(dir, ".packages/types");
+  const said = check(dir, CONFIG, { own: false, install, limit: 500 }).join("\n");
+  ok(/did not run[^\n]*ran past its 0\.5 s/u.test(said), "a compiler that runs past its bound is said not to have run, in a copy", said);
+  let core = "";
+  try { check(dir, CONFIG, { own: true, install, limit: 500 }); } catch (e) { core = e.message; }
+  ok(/the type check read nothing: the compiler ran past its 0\.5 s/u.test(core), "and fails in the core, saying so", core);
+}
+
 // The options, given to the pinned compiler where it is installed, are taken with no error of its setup.
 {
   const real = fs.realpathSync(root), ran = compile(real, CONFIG, () => ({ files: ["scripts/started.mjs"] }));
   if (ran.result) ok(ran.result.bare.length === 0 && ran.result.listed.has(path.resolve(real, "scripts/started.mjs")), "the pinned compiler takes the options with no error of its setup, and lists the file it was given", JSON.stringify(ran.result.bare));
+  else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test", ran.none);
   else console.log(`(the pinned compiler's options were not tried: ${ran.none}; install.mjs types)`);
+  // (and a tsconfig.json at the project's root, which the pinned compiler would otherwise read in place of the files named)
+  const dir = scratchDir("types-tsconfig-");
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "src/a.ts"), "export const n: number = \"x\";\n");
+  const withConfig = compile(fs.realpathSync(dir), CONFIG, () => ({ files: ["src/a.ts"] }));
+  if (withConfig.result) ok(withConfig.result.bare.length === 0 && withConfig.result.by["src/a.ts"]?.TS2322?.length === 1, "beside a tsconfig.json at the project's root, the pinned compiler still reads and checks the files named", JSON.stringify(withConfig.result));
 }
 
 // The pinned compiler, where it is installed, is shown none of the project's own packages: a file that uses a package's
@@ -239,7 +268,8 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     fs.writeFileSync(path.join(dir, "node_modules/typed-pkg/index.d.ts"), "export declare class Base { m(): string }\n");
     const withIt = counted_();
     ok(withIt === without && /TS2339/u.test(without),"the count is the same whether the project's packages are installed or not: the compiler is shown none of them", `without: ${without}; with: ${withIt}`);
-  } else console.log("(the hiding of the project's packages was not tried: the pinned compiler is not installed; install.mjs types)");
+  } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that the hiding is tried", "not installed");
+  else console.log("(the hiding of the project's packages was not tried: the pinned compiler is not installed; install.mjs types)");
 }
 
 console.log(failed ? `${failed} of ${count} assertions failed` : `${count} assertions on the type check`);

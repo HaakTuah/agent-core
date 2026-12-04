@@ -56,8 +56,9 @@ const FIELDS = ["tool", "baseline", "paths"];
 export const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)/iu; // (in any case, as the compiler reads a pragma)
 // (JavaScript checked as written with types, not strict, so that the scripts are held from where they stand; Node's
-// types read from the install alone; each option one the compiler, at its pin, takes without a warning)
-const OPTIONS = ["--noEmit", "--pretty", "false", "--listFiles", "--allowJs", "--checkJs", "--strict", "false",
+// types read from the install alone; no tsconfig of the project's read, which at its pin refuses files named beside one;
+// each option one the compiler, at its pin, takes without a warning)
+const OPTIONS = ["--noEmit", "--ignoreConfig", "--pretty", "false", "--listFiles", "--allowJs", "--checkJs", "--strict", "false",
   "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2024", "--skipLibCheck", "--types", "node"];
 
 const AT = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u, BARE = /^error (TS\d+): (.*)$/u;
@@ -65,6 +66,9 @@ const AT = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u, BARE = /^error (TS\d+
 // installed, missing where they are not, so never counted, its message and the lines under it left out)
 const PACKAGE = /^Cannot find module '(?![./])/u;
 export const DEFAULT = ".github/types.json";
+// (the compiler's run bounded, so that code too large to check in the copies step's time is said not to be checked
+// rather than failing every check of that step; SECURITY.md)
+export const LIMIT = 180_000;
 
 /** The compiler's output read: its errors as { file: { code: [{ line, message }] } }, each file's path from `root` with
  *  "/" between its parts, save a package it cannot find (PACKAGE); the errors of no file (its setup's); and the files it
@@ -94,7 +98,7 @@ function configOf(root, file) {
 
 /** One run of the compiler of `install` over the files `walked()` gives, from the project's root (its real path, from
  *  which the compiler names what it read): { result } as found() reads it, or { none } with why it read nothing. */
-export function run(root, c, walked, install = INSTALL) {
+export function run(root, c, walked, install = INSTALL, limit = LIMIT) {
   const bin = path.join(install, "node_modules", "typescript", "bin", "tsc");
   if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
   const { files } = walked();
@@ -102,10 +106,12 @@ export function run(root, c, walked, install = INSTALL) {
   // (each file by name, "./" before it so that none is taken as an option; every node_modules but the install's hidden
   // from it, so that the count is the same whether the project's packages are installed or not: types-hidden.mjs)
   const r = spawnSync(process.execPath, ["--import", HIDDEN, bin, ...OPTIONS, "--typeRoots", path.join(install, "node_modules", "@types"), ...files.map(f => `./${f}`)],
-    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, TYPES_INSTALL: install } });
+    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: limit, killSignal: "SIGKILL", env: { ...process.env, TYPES_INSTALL: install } });
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT") return { none: `the compiler ran past its ${limit / 1000} s over ${files.length} files` };
   if (r.error || ![0, 1, 2].includes(r.status)) return { none: `the compiler gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
   const result = found(String(r.stdout), root);
-  return result.listed.size ? { result } : { none: "the compiler listed no file as read" };
+  // (an error of its setup read before an empty listing, so that a refusal is said as one)
+  return result.listed.size || result.bare.length ? { result } : { none: "the compiler listed no file as read" };
 }
 
 function readNothing(own, ran) {
@@ -137,15 +143,18 @@ const total = now => Object.values(now).reduce((s, codes) => s + Object.values(c
 
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
-export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL } = {}) {
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL, limit = LIMIT } = {}) {
   const real = fs.realpathSync(root);
   const ours = path.relative(real, real_(install)).split(path.sep).join("/");
   if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
   let walked = { files: [], hits: [] };
-  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })), install);
+  const ran = run(real, c, () => (walked = directives(real, c, { code: CODE, directive: DIRECTIVE })), install, limit);
   if (ran.none) return readNothing(own, ran);
   unhidden(real, walked, ran.result);
-  const { by } = ran.result, then = baselineOf(real, path.resolve(real, c.baseline));
+  // (errors counted in the files the walk gave alone: never in a file of the copy's, or outside the project, that the
+  // code reaches by an import or a reference, whose errors the project may not mend)
+  const given = new Set(walked.files.map(f => shown(real, f)));
+  const by = Object.fromEntries(Object.entries(ran.result.by).filter(([f]) => given.has(f))), then = baselineOf(real, path.resolve(real, c.baseline));
   if (write) return written(real, c, by, then);
   const now = counted(by);
   if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to codes to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/types.mjs ${config} --write`);
