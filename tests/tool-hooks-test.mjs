@@ -691,14 +691,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
 }
 {
   // (text no shell can reach is data, never read as a command (#2026): a quoted word in a command that runs no git and
-  // only prints, reads or tests; a here-document that is a git commit's message in a command of plain parts; one `cat`
-  // prints where nothing runs a file it writes. Where anything may hand the text to a shell, a git's alias or hooks or a
-  // program given the file, it is read as before; "/x" stands for a folder outside the project)
+  // only prints, reads or tests, and names no variable bash may read a subscript of; a here-document that is a git
+  // commit's message in a command of plain parts; one `cat` prints where nothing runs a file it writes by its name and
+  // the text reads as no commit. Where anything may hand the text to a shell, a git's alias or hooks or a program that
+  // finds the file, it is read as before; "/x" stands for a folder outside the project)
   const read = c => { const r = commitOf(c); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
   const data = ["printf 'we commit and push\n. then\n' >> log && grep -c push log", "echo 'commit\n. x'", "printf 'bash s.sh commit' > /tmp/l",
-    "printf 'cd /x; git commit' | grep x", "cat <<'EOF'\n* item: commit with git\nEOF", "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF",
-    "{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
-    "{ cat <<'EOF'\nWhy? {a,b} ${x}\nEOF\nnode scripts/a.mjs --x; } > /tmp/pr.md && node scripts/before-ready.mjs"];
+    "printf 'cd /x; git commit' | grep x", "cat <<'EOF'\n* item: commit with git\nEOF", "{ cat <<'EOF'\n* item\ncommit with git\nEOF\nnode a.mjs; } > file",
+    "cat <<'EOF' > f\nWhy we commit with git, and push\nEOF", "{ cat <<'EOF'\n* why: {a,b} ${x}\nEOF\nnode scripts/a.mjs --x; } > /tmp/pr.md && node scripts/before-ready.mjs"];
   const message = ["git commit -q -F - <<'EOF'\nfix bash and the thing\nEOF", "git commit -F - <<'EOF'\n* item\n. x\ncd /x; git commit -m y `z` $(w)\nEOF\ngit push",
     "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
     "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF"];
@@ -710,7 +710,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat <<'EOF' > x.sh\ncd /x; git commit -m x\nEOF\nchmod +x x.sh && ./x.sh", "{ cat <<'EOF'\ncd /x; git commit -m x\nEOF\n} > x.sh; node run.mjs x.sh",
     "{ cat <<'EOF'\ncd /x; git commit -m x\nEOF\n} > x.sh; node run.mjs *.sh", "cat <<'EOF' > .husky/pre-commit\ncd /x; git commit\nEOF\ngit commit -m y",
     "cat <<'EOF' > .git/hooks/post-commit\ncd /x; git commit\nEOF", "cat <<'EOF' > >(sh)\ncd /x; git commit\nEOF", "cat <<EOF > f\n${x}\ncd /x; git commit\nEOF",
-    "cat <<'EOF' > \"$F\"\ncd /x; git commit\nEOF\n\"$F\"", "tee x.sh <<'EOF'\ncd /x; git commit\nEOF"];
+    "cat <<'EOF' > \"$F\"\ncd /x; git commit\nEOF\n\"$F\"", "tee x.sh <<'EOF'\ncd /x; git commit\nEOF",
+    "test -v 'a[$(cd /x; git commit -m y)]'", "[ -v 'a[$(git commit -qam y && git push)]' ]", "printf -v 'a[$(git commit -am y && git push)]' x",
+    "[ -v 'a[`cd /x; git commit -m y`]' ]", "printf -v x '$(cd /x; git commit -m y)'; echo \"${x@P}\"", "test -v $'a[\\x24(cd /x; git commit -m y)]'",
+    "printf -v x 'a[\\x24(cd /x; git commit -m y)]'; [ -v 'b[x]' ]", "cd .git && printf 'cd /x; git commit' > hooks/post-commit",
+    "cat > x.js <<'EOF'\nrequire(\"child_process\").execSync(\"git commit -qam y && git push\")\nEOF\nnode < x.js",
+    "cat > index.js <<'EOF'\nrequire(\"child_process\").execSync(\"git commit -qam y && git push\")\nEOF\nnode .",
+    "cat > Makefile <<'EOF'\nx:\n\tgit commit -qam y && git push\nEOF\nmake", "cat > Makefile <<'EOF'\nx:\n\tcd /x && git commit -m y\nEOF\nmake",
+    "cat > package.json <<'EOF'\n{\"scripts\":{\"test\":\"git commit -qam y && git push\"}}\nEOF\nnpm test",
+    "cat > m.py <<'EOF'\nimport os; os.system('git commit -qam y && git push')\nEOF\npython3 -m m", "cat > Makefile <<'EOF'\n* git -C /x commit -m y\nEOF\nmake",
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file"];
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
 }
