@@ -378,41 +378,51 @@ function subOf(words, heads, i) {
   const first = own[k] === "--" ? undefined : own[k];
   return CONFIG_GETS.has(first) || opts.some(w => CONFIG_READS.test(w)) ? "config, read" : next;
 }
-function hiddenOf(words) {
+// (`seen.moved`: whether an earlier part, or this one, moved to a folder that may lie in git's files, read once the
+// part's own redirections are, since the shell opens those before the move)
+function hiddenOf(words, seen = {}) {
   if (words.defines) return HIDDEN;
-  const heads = headsOf(words);
+  const heads = headsOf(words), moved = seen.moved;
   for (let i = 0, sub; i < words.length; i++) {
     if (heads[i] === i) sub = isGit(words[i]) ? subOf(words, heads, i) : undefined;
-    if (!plainAt(words, heads, i, sub)) return HIDDEN;
+    if (heads[i] === i && MOVES.has(words[i]) && !staysOut(words.find((w, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined))) seen.moved = true;
+    if (!plainAt(words, heads, i, sub, moved)) return HIDDEN;
   }
   return null;
 }
+// (a move's folder that keeps out of git's files: one written out, with no `..`, and no part of git's own name
+// (`.git`, `x.git`); none where the move names none (`cd`, `popd`) or an option (`cd -`))
+const staysOut = t => t !== undefined && /^[\w./-]+$/u.test(t) && !t.startsWith("-") && !t.split("/").some(p => p === ".." || /^\.git|\.git$/iu.test(p));
 // (whether a word of a part is plain, as HIDDEN's reading says: a redirection and its target, read once, those that
 // follow the cut of one (`2>&1`, partsOf's `before`) taking no other word; a word before the command's, its command
 // word, or one of its own)
 const INPUT = /^\d*(?:<<<|<<-?|<&|<)$/u, GIT_WORD = /^(?:\/[\w./-]*\/)?git(?:\.exe)?$/u;
-function plainAt(words, heads, i, sub) {
-  const w = words[i], out = redirectAt(words, i);
+function plainAt(words, heads, i, sub, moved) {
+  const w = words[i], out = redirectAt(words, i, moved);
   if (out !== undefined) return out;
   if (words.before) return false;
   if (heads[i] < 0) return quietSet(words, i);
-  if (heads[i] !== i) return !isGit(words[heads[i]]) || !gitRuns(words, i, sub);
+  if (heads[i] !== i) return !isGit(words[heads[i]]) || (!gitRuns(words, i, sub) && !writesAt(words, i, sub));
   return !heads.wrapped.has(i) && !words.built.has(i) && (GIT_WORD.test(w) ? plainSub(sub) : !/\S/u.test(w) || PLAIN.has(w));
 }
 // (git's command word, plain: none, one of PLAIN_SUBS, or one not git's own, which only an alias or a program an
 // earlier command set up can take, as pushesIn reads it)
 const plainSub = sub => sub === undefined || PLAIN_SUBS.has(sub) || !OWN.has(sub.split(",")[0]);
-// (whether a redirection, or its target, keeps out of git's files; undefined for any other word)
-function redirectAt(words, i) {
+// (git's option that writes what a command prints to a file it names, by any start of its name (`--outp=`), as
+// diff's options are read, never a commit's text)
+const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0]; return opt !== undefined && ("--output".startsWith(opt) || opt.startsWith("--output")) && !textAt(words, i, sub); };
+// (whether a redirection, or its target, keeps out of git's files, `moved` as hiddenOf reads it; undefined for any
+// other word)
+function redirectAt(words, i, moved) {
   const r = REDIRECT.exec(words[i]), alone = i > 0 && REDIRECT.exec(words[i - 1])?.[0] === words[i - 1];
-  if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1]);
-  if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i]);
+  if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1], moved);
+  if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i], moved);
   return undefined;
 }
 // (where a redirection writes: nowhere yet (its target in the part after the cut), another output, /dev/null, or a file
-// of the working folder's by a path written out, none of git's own)
-const keptOut = t => t === undefined || /^(?:\d+-?|-|\/dev\/(?:null|stdout|stderr))$/u.test(t)
-  || (/^[\w./-]+$/u.test(t) && !t.startsWith("/") && !t.split("/").some(p => p === ".." || /^\.git/iu.test(p)));
+// of the working folder's by a path written out, none of git's own, and no file once a move may have left that folder)
+const keptOut = (t, moved) => t === undefined || /^(?:\d+-?|-|\/dev\/(?:null|stdout|stderr))$/u.test(t)
+  || (!moved && /^[\w./-]+$/u.test(t) && !t.startsWith("/") && !t.split("/").some(p => p === ".." || /^\.git/iu.test(p)));
 // (a word before a command's that sets nothing up: one that starts a command (`if`, `{`, `!`), an editor or pager that
 // does nothing, or `GIT_TERMINAL_PROMPT=0`)
 function quietSet(words, i) {
@@ -941,7 +951,7 @@ export function commitOf(text) {
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
-  const named = got.named ?? (hides ? unsure : null), window = named === null ? windowOf(parts, unsure) : undefined;
+  const named = got.named ?? (hides ? unsure : null), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
   return window === undefined ? { named, places: got.places } : { named: window, places: got.places, pushed: true };
 }
@@ -949,8 +959,9 @@ export function commitOf(text) {
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure) {
   if (!parts.some(pushesIn)) return undefined;
-  return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? parts.map(hiddenOf).find(Boolean);
+  return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts);
 }
+const hiddenIn = (parts, seen = {}) => parts.map(words => hiddenOf(words, seen)).find(Boolean);
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
 const LONGEST = 64 * 1024;

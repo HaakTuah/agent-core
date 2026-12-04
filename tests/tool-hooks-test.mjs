@@ -869,7 +869,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "make SHELL='env -u NAME bash' && git push", "x() { :; }; git push", "${G:-git} push", "$(echo git) push", "./git push",
     "git config user.name x && git push", "git config --rename-sec x core && git push", "git config --fil get core.hooksPath h && git push",
     "git config --fi=c --get core.bare && git config --fil get core.hooksPath h; git push", "git config -t get core.hooksPath h && git push",
-    "git --config-env=core.pager=cat log && git push", "git --config-env core.pager=cat log && git push", "$S git && git push", "\"$S\" git; git push"]
+    "git --config-env=core.pager=cat log && git push", "git --config-env core.pager=cat log && git push", "$S git && git push", "\"$S\" git; git push",
+    // (git's option that writes what it prints to a file, by any start of its name; a file written after a move to a
+    // folder that may lie in git's files, or that is not written out, a move the hook names for a commit among them)
+    "git diff --output=.git/config HEAD~1 && git push", "git log --output .git/config && git push", "git show --outp=.git/x && git push",
+    "git stash show --output=.git/hooks/pre-push && git push", "cd .git && echo x > config && git push", "cd .git; printf x > hooks/pre-push; cd ..; git push",
+    "cd && echo x > c && git push", "cd - && echo x > c && git push", "popd; echo x > c; git push", "cd ../r.git && echo x > config && git push",
+    "cd \"$D\" && echo x > c && git push", "cd /tmp/x.git && echo x > config && git push", "cd sub && cd .. && echo x > c && git push",
+    "cd - && npm test && git push", "pushd - && npm test && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -902,7 +909,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // not git's own alone; a test before a push)
     "git push 2>&1 | tail -3", "git push >/dev/null 2>&1", "git push -q &>/dev/null", "echo x > notes.txt && git add notes.txt && git commit -m x && git push",
     "git commit -m \"$(cat msg.txt)\" && git push", "git lfs pull", "git up", "cd sub && git push", "if git diff --quiet; then git push; fi",
-    "git fetch origin main && git rebase origin/main && git push -f", "GIT_TERMINAL_PROMPT=0 git push 2> err.txt"].filter(c => commitOf(c)?.pushed);
+    "git fetch origin main && git rebase origin/main && git push -f", "GIT_TERMINAL_PROMPT=0 git push 2> err.txt",
+    // (a file written after a move into a folder written out, or before any move; a move's own output; git's option
+    // that only starts like the one that writes, and a commit's text that holds it)
+    "cd sub && echo x > notes.txt && git add notes.txt && git commit -m x && git push", "cd /home/u/p && echo x > n.txt && git push",
+    "cd .git > out.txt && git push", "echo x > notes.txt && cd .git && cd - && git push", "git log --oneline -3 && git push",
+    "git commit -m --output=x && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
