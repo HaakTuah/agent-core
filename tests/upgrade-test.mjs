@@ -717,7 +717,10 @@ function upgrade(p, from, ownChanges, expect) {
   const added = STEP_LEADS.filter(lead => (!before.includes(lead) || STAGES[lead]?.grew?.(from.sha, args => git(theCore, ...args))) && STAGES[lead]);
   // (a step the commit under test adds that asks something of every project, a check's own list to write, the sync
   // alone does not do: it is reported, it alone, and its mend as written, merged as the project's own pull request
-  // would be, makes it done)
+  // would be, makes it done; Python of its own added first, an error a `# type: ignore` would hide among it, for
+  // #1110's third step, after the sync's checks, whose licence scan asks a project's Python to be named first)
+  write(p.dir, "src/py/tool.py", ["import os", "", "", "def joined(a: str) -> str:", "    return os.sep + a", "", "", "hidden: int = \"s\"  # type: ignore", ""].join("\n"));
+  git(p.dir, "add", "-A");
   let r = steps();
   const here = stepsIn(p.dir);
   ok(here.status === r.status && here.out === r.out, `${p.name}: the steps read in this process are as the copy's program reads them`, `${r.out}\n---\n${here.out}`);
@@ -1051,8 +1054,6 @@ function seed(p, eol) {
   write(p.dir, "src/a/x.js", `import { y } from "../b/y.js";${eol}export const x = () => y;${eol}`);
   write(p.dir, "src/b/y.js", `import { x } from "../a/x.js";${eol}export const y = () => x;${eol}`);
   write(p.dir, "src/tall.js", `export function tall(a) {${eol}${`  a += 1;${eol}`.repeat(70)}  return a;${eol}}${eol}`);
-  // (Python of its own, an error a `# type: ignore` would hide among it: #1110's third step)
-  write(p.dir, "src/py/tool.py", ["import os", "", "", "def joined(a: str) -> str:", "    return os.sep + a", "", "", "hidden: int = \"s\"  # type: ignore", ""].join(eol));
   const manifest = path.join(p.dir, "core-manifest.md");
   fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(/^(Floor: whole\. Modules: .*?)`copilot\.md`, /m, "$1"));
   // its own suite, filtered as "12 November 2026, a sync and the project's own suites" asks: the copy, the manifest and

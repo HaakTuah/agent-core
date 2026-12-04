@@ -23,6 +23,7 @@ export default {
     pythonHeld(dir);
     run(dir, ["core/scripts/install.mjs", "types"]);
     if (!fs.existsSync(at(dir, `core/.packages/types/node_modules/${PYTHON_STEP.bin}`))) return;
+    fs.rmSync(at(dir, PYTHON_STEP.baseline)); // (the first baseline the check's own, as the step's writer has it write)
     const r = run(dir, ["core/scripts/types.mjs", PYTHON_STEP.config, "--write"]);
     if (r.status !== 0 || /did not run/u.test(r.stdout)) throw new Error(`types.mjs --write: ${r.stdout}${r.stderr}`);
   },
