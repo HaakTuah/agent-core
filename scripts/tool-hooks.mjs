@@ -109,13 +109,14 @@ const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote 
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
 const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
 const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
-// (a word that holds a redirection after its start (`x>f`), marked where it is pushed)
+// (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
+// the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped)
 function innerAt(words, inner, rest) {
   if (inner && rest) words.inner.add(words.length);
 }
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false;
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, kept = false;
   Object.assign(words, { built: new Set(), literal: new Set(), inner: new Set() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word;
@@ -125,15 +126,15 @@ function wordsOf(part) {
     if (rest || (quoted && !joins)) words.push(rest);
     fd ||= FD.has(nameOf(word));
     word = "";
-    quoted = built = braced = inner = false;
+    quoted = built = braced = inner = kept = false;
   };
   for (let k = 0; k < part.length; k++) {
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
-    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); word += part[++k] ?? ""; }
+    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); word += part[++k] ?? ""; kept = true; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); word += ch; } }
     else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; built ||= opens[0] === "$'" && slashed; }
     else if (/\s/u.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); inner ||= /[<>]/u.test(ch) && /[^\d&<>|]/u.test(word); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); inner ||= /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || ((quoted || kept) && word !== "")); word += ch; }
   }
   end();
   words.open = open || quote !== null;

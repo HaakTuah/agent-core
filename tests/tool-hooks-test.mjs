@@ -889,7 +889,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "while ! grep -q M config; do echo M > config; cd .git; done; cd ..; git push",
     "cd core core/.git && echo x > config && git push", "pushd sub .git && echo x > config && git push",
     // (a redirection with no space before it, alone and after a move)
-    "echo x>.git/config && git push", "cd .git && echo x>config && git push", "echo x 2>.git/config && git push"]
+    "echo x>.git/config && git push", "cd .git && echo x>config && git push", "echo x 2>.git/config && git push",
+    // (a quoted or escaped sign before a redirection with no space before it)
+    "echo \"|\">.git/config && git push", "echo '|'>.git/config && git push", "echo \\|>.git/config && git push",
+    "echo \"1|\">.git/config && git push", "echo 1\\|>.git/config && git push", "printf 'x %s' \"|\">.git/config && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
