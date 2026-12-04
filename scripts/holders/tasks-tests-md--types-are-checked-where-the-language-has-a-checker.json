@@ -1,0 +1,12 @@
+{
+  "rule": "tasks/tests.md: Types are checked where the language has a checker",
+  "holder": [
+    "check: scripts/types.mjs, in part",
+    "check: tests/types-test.mjs, in part",
+    "check: tests/upgrade-test.mjs, in part"
+  ],
+  "behind": [
+    "#1110"
+  ],
+  "number": "findings; outcome: robust"
+}
