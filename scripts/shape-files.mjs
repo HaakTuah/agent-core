@@ -21,14 +21,26 @@ export const tolerant = read => { try { return read(); } catch { return null; } 
 const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);
 const readable = f => isCode(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
-// repository), as standing() reads it.
-const onDisk = (f, root) => { try { return fs.lstatSync(path.join(root, f)).isFile(); } catch { return false; } };
+// repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
+// the link alone, but git for Windows takes a junction for a folder and lists what lies under it (#2041). `folders`
+// keeps what each folder on the way was found to be, for one listing.
+const onDisk = (f, root, folders) => {
+  const parts = f.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join("/");
+    if (!folders.has(dir)) folders.set(dir, (() => { try { const s = fs.lstatSync(path.join(root, dir)); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } })());
+    if (!folders.get(dir)) return false;
+  }
+  try { return fs.lstatSync(path.join(root, f)).isFile(); } catch { return false; }
+};
+// (the test of each file of one listing, sharing what it found of their folders)
+const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root, folders); };
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
-export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(f => isCode(f) && onDisk(f, root));
+export const codeListed = (config, root = ".") => lsFiles([...config.code, ...config.tests], root).filter(isCode).filter(onDiskIn(root));
 // The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
 // bug's test on its base: bug-fails-first.mjs, readsNone).
-export const testsListed = (config, root = ".") => lsFiles(config.tests, root).filter(f => onDisk(f, root));
+export const testsListed = (config, root = ".") => lsFiles(config.tests, root).filter(onDiskIn(root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
@@ -36,9 +48,9 @@ export const BOUND = 64 * MIB;
 
 // The project's files as they stand in the working folder: { texts, tests }, never through a link.
 export function standing(config, root = ".") {
-  const texts = {};
+  const texts = {}, onDiskHere = onDiskIn(root);
   for (const f of new Set([...lsFiles([...config.code, ...config.tests], root), ...lsFiles(PACKAGE_FILES, root)].filter(readable))) {
-    if (!onDisk(f, root)) continue; // (listed, not on disk, or a link)
+    if (!onDiskHere(f)) continue; // (listed, not on disk, a link, or under one)
     const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
     if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
     texts[f] = text;
