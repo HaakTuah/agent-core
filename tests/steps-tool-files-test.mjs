@@ -310,4 +310,17 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
   ok(typeof state?.key === "string" && stateMs < 5000, `the agent tools' files state, the same project: answered in ${stateMs} ms`, state);
 }
 
+// a step marked work whose check could not read the project is listed as not read, never as the agents' work (#2052)
+{
+  const d = dirs["an-npm-project"], step = STEPS.find(s => s.work), check = step.check;
+  const seen = () => { const f = attached(d, { fetched: path.join(tmp, "no-core") }); return [f.work.join("\n"), f.unread.join("\n")]; };
+  step.check = () => { throw new Error("planted"); };
+  let [work, unread] = [""];
+  try { [work, unread] = seen(); } finally { step.check = check; }
+  ok(!work.includes(step.lead) && unread.includes(`the step "${step.lead}"`), "a work step whose check throws stands under what was not read, not under the agents' work", `${work} | ${unread}`);
+  step.check = () => "due";
+  try { [work, unread] = seen(); } finally { step.check = check; }
+  ok(work.includes(step.lead) && !unread.includes(`the step "${step.lead}"`), "and one whose check reads and finds it due stays the agents' work", `${work} | ${unread}`);
+}
+
 done("steps-tool-files");
