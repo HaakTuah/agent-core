@@ -3,8 +3,8 @@
 // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
 // in, from the project's root: a tool, and no duty (no rule asks it before a push; #417). It runs, part by part:
 //
-// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks (what each holds, its
-//   own script says; the header of .github/workflows/copies.yml says them together);
+// - copies: the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (what each
+//   holds, its own script says; the header of .github/workflows/copies.yml says them together);
 // - description: the description check (pr-description.mjs), given the pull request's description in PR_BODY or a file;
 // - signatures and nuget, the package checks: first a look at whether the change touches what it reads, then npm's
 //   install and signature check, or NuGet's restore, each with its licence read, the restore only where the code is
@@ -71,6 +71,7 @@ export const COPIES = [
   ["Nothing new in how the code is put together", "shape.mjs", null, "SHAPE_BASE"],
   ["Each choice record a change adds is argued in full", "choices.mjs", null, "CHOICES_BASE"],
   ["Each file and part the core marks that a change touches is as the core writes it", "converge.mjs", null, "CONVERGE_BASE"],
+  ["No new type error in the project's own code, and its baseline only shrinks", "types.mjs", null, "TYPES_BASE"],
 ];
 
 function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }

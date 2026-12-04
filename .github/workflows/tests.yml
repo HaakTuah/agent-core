@@ -226,6 +226,10 @@ jobs:
         id: install
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs all
+      - name: The type checkers, for the type check that the sync's step 832 runs when the steps-write test writes it (#1110)
+        if: ${{ contains(matrix.parts, 'writes') }}
+        shell: bash
+        run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: zizmor, actionlint and ShellCheck, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580, #590)
         if: ${{ contains(matrix.parts, 'second') || contains(matrix.parts, 'third') }}
         timeout-minutes: 5

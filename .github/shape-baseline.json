@@ -173,7 +173,8 @@
     "not run: tests/stage-order-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; a folder that cannot be listed needs a user a folder can be shut to, which root and Windows are not (a platform).",
     "not run: tests/toolchain-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the fetches run where a trial's machine runs them, never on Windows (a platform).",
     "not run: tests/upgrade-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the rest starts from a release before the commit under test, which a clone with no history or no release before it does not hold (a clone's history).",
-    "not run: tests/work-saved-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; an origin that hangs and one that runs a command need the hook's sh and ssh as Linux has them, not Git Bash's (a platform)."
+    "not run: tests/work-saved-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; an origin that hangs and one that runs a command need the hook's sh and ssh as Linux has them, not Git Bash's (a platform).",
+    "not run: tests/git-guard-test.mjs -> not run:": "#2041: a work tree whose folder's name ends in a space cannot exist on Windows, which takes the space from a folder's name, so the case runs on every other system and says so where it cannot."
   },
   "listed": {
     "function: scripts/licence-commands.mjs#atCommand": {
@@ -211,6 +212,7 @@
     "not run: tests/runners-test.mjs -> not run:": true,
     "not run: tests/security-review-workflow-test.mjs -> not run:": true,
     "not run: tests/stage-order-test.mjs -> not run:": true,
+    "not run: tests/git-guard-test.mjs -> not run:": true,
     "not run: tests/toolchain-test.mjs -> not run:": true,
     "not run: tests/upgrade-test.mjs -> not run:": true,
     "not run: tests/work-saved-test.mjs -> not run:": true,
