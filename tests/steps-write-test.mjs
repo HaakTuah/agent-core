@@ -43,7 +43,7 @@ ok(r.status === 0 && r.stdout.startsWith("No step left a script could write") &&
 
 // ---- each step a writer does whole, taken out: done after --write, the rule files' words kept ----
 const lead = n => STEPS.find(s => s.lead.startsWith(n)).lead;
-const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what"].map(lead);
+const WHOLE = ["14 November 2026, the size marks' total", "16 November 2026, how code is put together", "18 November 2026, the shape check reads C#", "19 November 2026, the shape check reads the functions of JavaScript", "19 November 2026, the shape check reads the functions of Python", "19 November 2026, a project's own rules", "20 November 2026, no workflow holds a line break", "24 November 2026, the size marks read what", "1 December 2026, the project's own code has its types checked"].map(lead);
 ok(WHOLE.every(l => STEPS.find(s => s.lead === l).write && STAGES[l]), "each step a writer does whole has its writer and its stage", WHOLE.join("\n"));
 for (const l of WHOLE) {
   STAGES[l].stage(dir);
