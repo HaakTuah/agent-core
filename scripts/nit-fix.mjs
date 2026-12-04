@@ -13,9 +13,11 @@
 // Git and Node's own modules.
 //
 // Usage:  node scripts/nit-fix.mjs <the commit the findings were made on, its whole SHA> <place>...
-import { execFileSync } from "node:child_process";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
+import { guardProcess } from "./revision.mjs";
+import { gitExec } from "./git-entry.mjs";
+guardProcess();
 
 /** The lines on each side of a place a fix may touch too (a comment above it, a brace below). */
 export const SLACK = 3;
@@ -79,7 +81,7 @@ export function prove(base, texts, git) {
 if (guard(import.meta.url)) {
   const [base, ...texts] = process.argv.slice(2);
   if (!base) { console.error("usage: node scripts/nit-fix.mjs <the commit the findings were made on, its whole SHA> <path:line or path:first-last>..."); process.exit(2); }
-  const verdict = prove(base, texts, (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }));
+  const verdict = prove(base, texts, (args) => gitExec(args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }));
   if (!verdict.ok) { console.error(`FAIL ${verdict.why}`); process.exit(1); }
   console.log(verdict.line);
 }

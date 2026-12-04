@@ -1,7 +1,8 @@
 {
   "rule": "tasks/reviews.md: One fallback reviewer a pull request",
   "behind": [
-    "#1134.3"
+    "#1134.3",
+    "#2048"
   ],
   "number": "findings; outcome: fast"
 }
