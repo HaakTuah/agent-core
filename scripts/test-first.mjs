@@ -53,9 +53,11 @@ const TAIL = 1 << 16;
 
 // What a run's errors (`err`, their text) say node could not import, as it names it, or null: a module or a package not
 // found (ESM's ERR_MODULE_NOT_FOUND, CommonJS's MODULE_NOT_FOUND), or an export a module does not provide. `dir`, the
-// copy's folder, is cut from a path it names.
+// copy's folder, is cut from a path it names, and the rest of that path named with "/", as each line names a file
+// whatever the system (Windows' node names it with "\").
 export function unimported(err, dir = "") {
-  const text = String(err ?? ""), cut = s => (dir ? s.split(dir.replace(/\\/gu, "/")).join("").split(dir).join("") : s).replace(/^[/\\]+/u, "");
+  const text = String(err ?? ""), slashed = s => s.replace(/\\/gu, "/");
+  const cut = s => (dir && slashed(s).includes(slashed(dir)) ? slashed(s).split(slashed(dir)).join("") : s).replace(/^[/\\]+/u, "");
   const exported = /requested module '([^'\n]{1,300})' does not provide an export named '([^'\n]{1,200})'/u.exec(text);
   if (exported) return `${exported[2]}, which ${cut(exported[1])} does not export there`;
   const found = /Cannot find (?:module|package) '([^'\n]{1,300})'/u.exec(text);

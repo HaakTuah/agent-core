@@ -297,15 +297,19 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
   ok(unguarded.length === 0, "each script run on a head not yet proven the repository's own, and the sync and its look at whether the core moved, calls the guard at its top, before it starts any program", unguarded.join(", "));
 }
 
-// (the copy's folder is read from the manifest once for a project, not once for each tracked file: #1750, rule 5 of SECURITY.md)
+// (the copy's folder is read from the manifest once for a project, not once for each tracked file: #1750, rule 5 of
+// SECURITY.md; the moved paths, which read each of the files, timed against the same project with the kit's small
+// manifest, so the mark holds on a runner of any speed: one read of the 300 KB manifest takes about 1 ms on Linux, 20 s
+// or more for 20000 files, where Windows reads the files themselves in 7 to 15 s; #2041)
 {
   const many = kitIn(scratchDir("steps-copyat-once-"))("an-npm-project", { packages: "." }), MANY = 20000;
-  fs.appendFileSync(path.join(many, "core-manifest.md"), `\n${"A line of notes that only makes the manifest large.\n".repeat(6000)}`);
   fs.mkdirSync(path.join(many, "docs/many"), { recursive: true });
   for (let i = 0; i < MANY; i++) fs.writeFileSync(path.join(many, `docs/many/file-${i}.md`), "x\n");
   execFileSync("git", ["add", "-A"], { cwd: many });
+  const [, smallMs] = timed(() => movedPaths(project(many)));
+  fs.appendFileSync(path.join(many, "core-manifest.md"), `\n${"A line of notes that only makes the manifest large.\n".repeat(6000)}`);
   const [moved, movedMs] = timed(() => movedPaths(project(many)));
-  ok(movedMs < 5000, `the moved paths, ${MANY} tracked files beside a manifest of 300 KB: answered in ${movedMs} ms`, moved);
+  ok(movedMs < 2 * smallMs + 2000, `the moved paths, ${MANY} tracked files beside a manifest of 300 KB: answered in ${movedMs} ms, where the kit's manifest took ${smallMs} ms`, moved);
   const [state, stateMs] = timed(() => toolFilesState(project(many)));
   ok(typeof state?.key === "string" && stateMs < 5000, `the agent tools' files state, the same project: answered in ${stateMs} ms`, state);
 }

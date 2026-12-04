@@ -1107,7 +1107,7 @@ function toolHooks(p) {
     const there = fs.existsSync(where);
     ok(there, `${p.name}: the sync leaves ${tool}'s hook file ${file}`, "missing");
     const commands = there ? commandsOf(JSON.parse(fs.readFileSync(where, "utf8"))) : [];
-    const command = word => commands.find(c => c.endsWith(`-e "$f" ${word}'`));
+    const command = word => commands.find(c => c.endsWith(`/tool-hooks.mjs" ${word}'`));
     const hooks = Boolean(command("edit") && command("commit") && command("stop"));
     if (there) ok(hooks, `${p.name}: ${tool}'s file holds a command before an edit and a commit and at a stop`, commands.join("\n"));
     if (!hooks) return;
