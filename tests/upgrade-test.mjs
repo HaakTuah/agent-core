@@ -387,6 +387,11 @@ fs.mkdirSync(installedOnce.temp);
   const i3 = withInstall();
   const ran = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length;
   ok(ran === 2 && i1.passed && i2.passed && i3.passed, "an install step runs once for each set of lock files, and the job after it finds the packages in its own workspace", String(ran));
+  // (and anew once a file its script tests for stands, as the type checkers' install hangs on the project's config, #1110)
+  const tests = inst.replace("- run: cd core", "- run: if [ -f flag-1110 ]; then :; fi; cd core"), withFlag = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true }); return go(tests, { installed: { store: installs, temp: shared } }); };
+  const f1 = withFlag(); fs.writeFileSync(path.join(dir, "flag-1110"), ""); const f2 = withFlag(), f3 = withFlag();
+  const ranFlag = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length - ran;
+  ok(ranFlag === 2 && f1.passed && f2.passed && f3.passed, "and anew once a file its script tests for stands", String(ranFlag));
 }
 // A stand-in for GitHub's dependency review on a pull request against `baseSha` (#1310): each package it brings into an
 // npm lock file, or moves to another version, refused where its licence is on none of `allow-licenses` and its name in
