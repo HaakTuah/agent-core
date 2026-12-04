@@ -13,8 +13,7 @@
 //     step-checks-host.mjs, beside this file; #1092), run where the host was read (the daily look, and host.mjs at a
 //     sync) and left out elsewhere; one GitHub gave no answer for is said not read, never done or missing.
 // A step only the project's owner can do says so ("owner"): it is advisory, labelled `needs-owner` (labels.json, beside
-// this file), and the rest goes on. A step whose work is the project's agents' own, a reading of what the project holds
-// rather than a part of the core's wiring, says so ("work"): attached.mjs lists it apart, in the way of nothing (#1113). A step the project leaves undone on purpose is declared in its manifest's "Differences", on its owner's
+// this file), and the rest goes on. A step the project leaves undone on purpose is declared in its manifest's "Differences", on its owner's
 // word, by a line that quotes the step's lead ("13 November 2026, the core has moved"): such a step is not reported.
 // The sync runs this from the copy it has just written (sync.mjs, beside this file), so a sync reports every step
 // not done, a standing one too, and never fails over one: nothing waits on a step, and running it twice changes
