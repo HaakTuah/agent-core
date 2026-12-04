@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -614,6 +614,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   change(5);
   r = stop();
   ok(r.status === 0 && /was ended by SIGKILL/.test(r.stdout), "one ended by a signal of its own lets it end, naming the signal, not the time", `${r.status} ${r.stdout} ${r.stderr}`);
+  // (Git Bash on Windows gives a parent outside it the signal as an exit code, its number in the second byte)
+  ok(typeof endedBy === "function" && endedBy({ status: 9 << 8, signal: null }, true) === "SIGKILL" && endedBy({ status: (11 | 0x80) << 8, signal: null }, true) === "SIGSEGV"
+    && endedBy({ status: 15 << 8, signal: null }, false) === null && [137, 265, 1, 0, null].every(status => endedBy({ status, signal: null }, true) === null)
+    && endedBy({ status: null, signal: "SIGTERM" }, false) === "SIGTERM",
+    "on Windows, a quick check's exit code that holds a signal (Git Bash's form) is read as that signal; an exit of its own, 0 to 255, is not", "");
   quick("| *quick check* | `head -c 20000000 /dev/zero` |\n");
   change(6);
   r = stop();
@@ -1027,9 +1032,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by
   // word against every later word, it took seconds)
   const wide = `echo ${"a ".repeat(40_000)}; env ${"-i ".repeat(13_000)}git commit -m x`;
-  const reader = `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(String(m.commits(process.argv[1]))))`;
-  const read = spawnSync(process.execPath, ["-e", reader, wide], { encoding: "utf8", timeout: 3_000 });
-  ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.stderr}`);
+  // (given on its input, as the hook's own is: Windows refuses a command line past 32,767 characters)
+  const reader = `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(String(m.commits(require("node:fs").readFileSync(0, "utf8")))))`;
+  const read = spawnSync(process.execPath, ["-e", reader], { input: wide, encoding: "utf8", timeout: 3_000 });
+  ok(read.stdout === "true" && !read.signal, "a command twice the longest the hook reads (120 KB of words) is read in a moment, in one pass", `${read.stdout} ${read.signal} ${read.error?.code} ${read.stderr}`);
   // (a part of many gits, each read against the words before it or its options against those after, took 10 to 18
   // seconds at the longest the hook reads; read once a part, each is read in under a second, before a commit after it)
   const parts = [["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
