@@ -34,7 +34,7 @@ on:
   workflow_call:
     inputs:
       copies:
-        description: The copies check's config, a JSON file of the caller's (core/scripts/copies.mjs); given, the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks run.
+        description: The copies check's config, a JSON file of the caller's (core/scripts/copies.mjs); given, the copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks run.
         required: false
         type: string
         default: ""
@@ -345,11 +345,18 @@ jobs:
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' }}
         with:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
-      - name: The core's packages, installed from its lock file for the core's checks (#654), and the parser's where the copies checks run the shape check (#719)
+      - name: The core's packages, installed from its lock file for the core's checks (#654), the parser's where the copies checks run the shape check (#719), and the type checkers' where they run the type check (#1110)
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' }}
         env:
           COPIES: ${{ inputs.copies }}
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -n "$COPIES" ] && [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi; fi
+        # (the type checkers' only where the project holds the type check's config, which its sync writes: elsewhere the
+        # check reads nothing and says so, and the job fetches nothing for it)
+        run: |
+          [ -f "${CORE_AT}scripts/install.mjs" ] || exit 0
+          set --
+          if [ -n "$COPIES" ] && [ -f "${CORE_AT}.packages/parser/package.json" ]; then set -- all; fi
+          if [ -n "$COPIES" ] && [ -f .github/types.json ] && [ -f "${CORE_AT}.packages/types/package.json" ]; then [ "$#" -gt 0 ] || set -- npm; set -- "$@" types; fi
+          node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" "$@"
       # (the tools the workflow check runs, fetched at their pins into the runner's temporary folder, outside the
       # repository, as their own programs: zizmor by pip from PyPI by the sums the copy's .packages/requirements.txt names,
       # actionlint and ShellCheck, which actionlint runs over each step's script, from their makers' releases by the sums
@@ -367,7 +374,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
-      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks
+      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks
         if: ${{ !cancelled() && steps.core-at.outcome == 'success' && inputs.copies != '' }}
         timeout-minutes: 5
         env:
