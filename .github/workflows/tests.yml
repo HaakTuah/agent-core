@@ -276,6 +276,12 @@ jobs:
         env:
           SELECT_BASE: HEAD^1
         run: node scripts/printer.mjs node scripts/test-first.mjs
+      - name: DIAG env
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          node -e "const e=Object.entries(process.env);console.log('envbytes',e.reduce((a,[k,v])=>a+k.length+v.length+2,0));console.log(e.map(([k,v])=>[k.length+v.length,k]).sort((a,b)=>b[0]-a[0]).slice(0,8).join(' | '));console.log('TEMP',process.env.TEMP,process.env.TMP,require('os').tmpdir())"
+          whoami
       - name: The second the suites start at, for their time mark
         run: echo "SUITES_START=$(date +%s)" >> "$GITHUB_ENV"
       # (each test of tests/ that no line here runs itself, in the part tests/parts.json gives it, or its default there, each
