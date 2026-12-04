@@ -435,9 +435,9 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "add", "undiffed.js");
   r = commit("git commit -m x");
   ok(r.status === 2 && /undiffed\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: a commit the gate reads, of a file git takes as binary by an attribute, is read as text`, `${r.status} ${r.stderr}`);
-  const binary = [madeOne("undiffed.js", `export const k = "${key}";\n`), madeOne("nul.md", `a\0b\n${key}\n`)];
+  const binary = [madeOne("undiffed.js", `export const k = "${key}";\n`), madeOne("zero.md", `a\0b\n${key}\n`)];
   r = commit("ls");
-  ok(r.status === 2 && binary.every(sha => r.stderr.includes(sha.slice(0, 12))) && /undiffed\.js:1 holds a GitHub token/.test(r.stderr) && /nul\.md:2 holds a GitHub token/.test(r.stderr),
+  ok(r.status === 2 && binary.every(sha => r.stderr.includes(sha.slice(0, 12))) && /undiffed\.js:1 holds a GitHub token/.test(r.stderr) && /zero\.md:2 holds a GitHub token/.test(r.stderr),
     `${tool}: and a file git takes as binary, by an attribute or a NUL byte, is read as text`, `${r.status} ${r.stderr}`);
   git(dir, "reset", "-q", "--hard", base);
   // (one a reset left to git's reflog alone, and one under a remote's branch moved by hand: either can still be pushed)
