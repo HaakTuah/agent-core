@@ -5,7 +5,8 @@
 // JavaScript checked as written with types. What it finds is counted by file and error code and held as the linter's
 // findings are (lint.mjs, whose counting and baseline it takes), save a package a file imports that cannot be found,
 // which is not counted: the compiler is shown none of the project's own packages (types-hidden.mjs), so that the count
-// is the same whether they are installed where it runs (at a sync, by hand, in a job) or not:
+// is the same whether they are installed where it runs (at a sync, by hand, in a job) or not, nor any file outside the
+// project's root and its own install, so that no value of one reaches its report (SECURITY.md):
 // - never worse: a count above the baseline's, or a code in a file the baseline does not hold it in, fails, naming each
 //   error and the mend, save where it moved with a file; `--write` lowers the baseline (refused where the errors stand
 //   above it, so it only shrinks); and, where the workflow gives the branch a pull request merges into (TYPES_BASE), a
@@ -103,10 +104,10 @@ export function run(root, c, walked, install = INSTALL, limit = LIMIT) {
   if (!fs.existsSync(bin)) return { none: `TypeScript's compiler is not installed in ${c.tool}/` };
   const { files } = walked();
   if (!files.length) return { none: "the paths the config names hold no file the compiler reads" };
-  // (each file by name, "./" before it so that none is taken as an option; every node_modules but the install's hidden
-  // from it, so that the count is the same whether the project's packages are installed or not: types-hidden.mjs)
+  // (each file by name, "./" before it so that none is taken as an option; every node_modules but the install's, and
+  // every file outside the project and the install, hidden from it: types-hidden.mjs)
   const r = spawnSync(process.execPath, ["--import", HIDDEN, bin, ...OPTIONS, "--typeRoots", path.join(install, "node_modules", "@types"), ...files.map(f => `./${f}`)],
-    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: limit, killSignal: "SIGKILL", env: { ...process.env, TYPES_INSTALL: install } });
+    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: limit, killSignal: "SIGKILL", env: { ...process.env, TYPES_INSTALL: install, TYPES_ROOT: root } });
   if (/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT") return { none: `the compiler ran past its ${limit / 1000} s over ${files.length} files` };
   if (r.error || ![0, 1, 2].includes(r.status)) return { none: `the compiler gave no report (${r.error?.message || String(r.stderr).trim().split("\n")[0] || `status ${r.status}`})` };
   const result = found(String(r.stdout), root);

@@ -165,10 +165,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - a project's type check config (`.github/types.json`), and its own code that TypeScript's compiler reads: read by the
      type check (`scripts/types.mjs`), in every project's copies job, a fork's pull request's too; the config by the one
      reader, as JSON nested no deeper than 200, each path inside the project and its `"tool"` the install beside the
-     script alone; the compiler's report counted and printed only for the files the config's paths give it, never a file
-     of the copy's or outside the project that the code reaches; limits: the one reader's bound on the config, 256 MB of
-     the compiler's report, 180 s of its run, past which a copy is said not to be checked and the core fails; hostile
-     tests: `tests/types-test.mjs`.
+     script alone; the compiler shown no file outside the project's root and its own install, by its path or by what a
+     link leads to, nor a package of the project's (`scripts/types-hidden.mjs`), so that no value of one reaches its
+     report; that report counted and printed only for the files the config's paths give it, never a file of the copy's;
+     limits: 1 MiB of the config, 256 MB of the compiler's report, 180 s of its run, past which a copy is said not to be
+     checked and the core fails; hostile tests: `tests/types-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an

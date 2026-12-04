@@ -5,10 +5,10 @@
 // comment that turns the checker off fails, naming where it stands; a file given that the compiler did not list, and an
 // error of its setup, fail; the baseline is written and only ever lowered, and a branch's own baseline is no larger
 // than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; a config
-// that leaves the project fails; a package the compiler cannot find is not counted; and in a project, as checks.mjs
+// that leaves the project or runs past 1 MiB fails; a package the compiler cannot find is not counted; and in a project, as checks.mjs
 // runs it with no config named, .github/types.json is read, a project with none passes saying so, a pull request that
 // takes it out fails, and the core with none fails. The options the script gives are taken by the pinned compiler
-// where it is installed.
+// where it is installed, which reads no file outside the project and its install.
 //
 //   node tests/types-test.mjs
 import fs from "node:fs";
@@ -124,6 +124,10 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "/x" }));
   r = run(dir);
   ok(r.code === 1 && /does not name tool, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config that names a path outside the project fails", r.text);
+  // (a config past the one reader's mebibyte is not read, and none of it is printed)
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, paths: ["scripts", `LONG1110${"x".repeat(1 << 20)}`] }));
+  r = run(dir);
+  ok(r.code === 1 && !r.text.includes("LONG1110") && r.text.length < 2000 && mended(r.text, { from: root }), "a config past 1 MiB is not read, fails with its mend, and none of it is printed", r.text.slice(0, 300));
   // (a "tool" inside the project that is not the install beside the script, a compiler there or not, fails before
   // anything runs: the stand-in there would write ran.txt)
   fs.mkdirSync(path.join(dir, "elsewhere/node_modules/typescript/bin"), { recursive: true });
@@ -270,6 +274,26 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     ok(withIt === without && /TS2339/u.test(without),"the count is the same whether the project's packages are installed or not: the compiler is shown none of them", `without: ${without}; with: ${withIt}`);
   } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that the hiding is tried", "not installed");
   else console.log("(the hiding of the project's packages was not tried: the pinned compiler is not installed; install.mjs types)");
+}
+
+// The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file
+// outside it, reached by an import by its path or through a link inside the project, never reaches its report, where an error
+// of a project's own file would print it (Codex's review of 234411f0).
+{
+  const dir = scratchDir("types-confined-"), proj = path.join(dir, "proj");
+  fs.mkdirSync(path.join(dir, "outside"));
+  fs.mkdirSync(path.join(proj, "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "outside/secret.ts"), "export declare const k: \"LEAK1110VALUE\";\n");
+  fs.writeFileSync(path.join(proj, "src/a.ts"), "import { k } from \"../../outside/secret.js\";\nexport const n: 1 = k;\n");
+  fs.writeFileSync(path.join(proj, "src/c.ts"), "import { k } from \"./link.js\";\nexport const o: 1 = k;\n");
+  fs.symlinkSync(path.join(dir, "outside/secret.ts"), path.join(proj, "src/link.ts"));
+  const ran = compile(fs.realpathSync(proj), CONFIG, () => ({ files: ["src/a.ts", "src/c.ts"] }));
+  if (ran.result) {
+    const said = JSON.stringify(ran.result.by);
+    ok(!/LEAK1110/u.test(said) && ran.result.by["src/a.ts"]?.TS2307 && ran.result.by["src/c.ts"]?.TS2307 && ![...ran.result.listed].some(f => f.includes("outside")),
+      "the compiler reads no file outside the project, by its path or through a link, so no value of one reaches its report", said);
+  } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that its reads are tried", ran.none);
+  else console.log("(the compiler's reads outside the project were not tried: the pinned compiler is not installed; install.mjs types)");
 }
 
 console.log(failed ? `${failed} of ${count} assertions failed` : `${count} assertions on the type check`);

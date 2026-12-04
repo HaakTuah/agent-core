@@ -1,26 +1,38 @@
-// Loaded by types.mjs before TypeScript's compiler (node --import), in the compiler's own process alone: every path
-// inside a node_modules folder, save the compiler's own install (TYPES_INSTALL), reads as not there, so that the
-// compiler finds none of the project's packages and its count is the same whether they are installed where it runs (at
-// a sync, by hand, in a job that installs them) or not (#1110). The compiler at its pin reads the file system through
-// these calls of node:fs alone (its sys: statSync, readFileSync, readdirSync, realpathSync and its native), which are
-// wrapped here before it loads; tests/types-test.mjs holds it on the pinned compiler where it is installed.
+// Loaded by types.mjs before TypeScript's compiler (node --import), in the compiler's own process alone, so that the
+// compiler reads nothing but the project's own files and its own install (TYPES_INSTALL):
+// - every path inside a node_modules folder, save the install's, reads as not there, so that the compiler finds none of
+//   the project's packages and its count is the same whether they are installed where it runs (at a sync, by hand, in a
+//   job that installs them) or not (#1110);
+// - every path outside the project's root (TYPES_ROOT) and the install, by its own name or by what a link leads to,
+//   reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
+//   the compiler, whose error in a project's file can print a value it read there (floor rule 1; SECURITY.md).
+// The compiler at its pin reads the file system through these calls of node:fs alone (its sys: statSync, readFileSync,
+// readdirSync, realpathSync and its native), which are wrapped here before it loads; tests/types-test.mjs holds both on
+// the pinned compiler where it is installed.
 import fs from "node:fs";
 import path from "node:path";
 
-const install = process.env.TYPES_INSTALL;
-if (!install) throw new Error("types-hidden.mjs: TYPES_INSTALL names no install; it runs only as types.mjs runs it");
-const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-const shown = [...new Set([path.resolve(install), real(install)])].map(p => p + path.sep);
+const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
+if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");
+const { statSync, readFileSync, readdirSync, realpathSync } = fs;
+// (paths compared in one case where the file system, as Windows' and macOS's by default, holds names in any case)
+const folded = ["win32", "darwin"].includes(process.platform) ? p => p.toLowerCase() : p => p;
+const real = p => { try { return realpathSync(p); } catch { return path.resolve(p); } };
+const both = p => [...new Set([path.resolve(p), real(p)])].map(q => folded(q + path.sep));
+const shown = both(install), inside = [...both(root), ...shown];
+const within = (at, folders) => folders.some(s => folded(at + path.sep).startsWith(s));
+const allowed = at => within(at, inside) && (within(at, shown) || !folded(at).split(path.sep).includes("node_modules"));
+// (a path is hidden where it, or what a link leads to, lies outside the project and the install, or in a node_modules
+// folder but the install's)
 const hidden = p => {
   if (typeof p !== "string") return false;
   const at = path.resolve(p);
-  return at.split(path.sep).includes("node_modules") && !shown.some(s => (at + path.sep).startsWith(s));
+  return !allowed(at) || !allowed(real(at));
 };
 const gone = p => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT", errno: -2, path: p });
 
 // (each call as node:fs gives it, a hidden path refused as one that is not there; statSync told not to throw gives none)
 const refused = through => (p, ...rest) => { if (hidden(p)) throw gone(p); return through(p, ...rest); };
-const { statSync, readFileSync, readdirSync, realpathSync } = fs;
 Object.assign(fs, {
   statSync: (p, o) => (hidden(p) && o?.throwIfNoEntry === false ? undefined : refused(statSync)(p, o)),
   readFileSync: refused(readFileSync),
