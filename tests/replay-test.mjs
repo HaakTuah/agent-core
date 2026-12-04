@@ -197,6 +197,14 @@ const fresh = () => { fs.rmSync(packageFolder, { recursive: true, force: true })
 const runOf = (what, make) => { fresh(); make(); const sha = commit(lockRepo, what); fresh(); commit(lockRepo, `undo: ${what}`); let ran; return thrownBy(() => { ran = checkRun(lockRepo, sha, "node -e 0"); }) ?? ran; };
 const refusals = {
   "a package folder that is a link out of the worktree": runOf("link", () => { fs.rmSync(packageFolder, { recursive: true }); fs.symlinkSync(outside, packageFolder, "dir"); }),
+  // (as git for Windows checks a link out by default: a plain file, under which no lock file is seen; #2041)
+  "a package folder that is a link, checked out as a file where git makes no links": (() => {
+    const was = ["COUNT", "KEY_0", "VALUE_0"].map(k => [`GIT_CONFIG_${k}`, process.env[`GIT_CONFIG_${k}`]]);
+    Object.assign(process.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.symlinks", GIT_CONFIG_VALUE_0: "false" });
+    try { return runOf("link as a file", () => { fs.rmSync(packageFolder, { recursive: true }); fs.symlinkSync(outside, packageFolder, "dir"); }); } finally {
+      for (const [k, v] of was) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  })(),
   "an install folder in the commit": runOf("node_modules", () => write(lockRepo, ".packages/node_modules/x/index.js", "")),
   "a shrinkwrap": runOf("shrinkwrap", () => write(lockRepo, ".packages/npm-shrinkwrap.json", LOCK)),
   "an .npmrc line beside the core's two settings": runOf("npmrc", () => write(lockRepo, ".packages/.npmrc", "ignore-scripts=true\nregistry=https://registry.example.invalid/\n")),

@@ -68,8 +68,9 @@ import { licenceOk } from "../scripts/licences.mjs";
 import { compared } from "../scripts/release-trial.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
+import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
-const STEP_LEADS = STEPS.map(s => s.lead);
+const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -386,6 +387,11 @@ fs.mkdirSync(installedOnce.temp);
   const i3 = withInstall();
   const ran = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length;
   ok(ran === 2 && i1.passed && i2.passed && i3.passed, "an install step runs once for each set of lock files, and the job after it finds the packages in its own workspace", String(ran));
+  // (and anew once a file its script tests for stands, as the type checkers' install hangs on the project's config, #1110)
+  const tests = inst.replace("- run: cd core", "- run: if [ -f flag-1110 ]; then :; fi; cd core"), withFlag = () => { fs.rmSync(path.join(pkgs, "node_modules"), { recursive: true, force: true }); return go(tests, { installed: { store: installs, temp: shared } }); };
+  const f1 = withFlag(); fs.writeFileSync(path.join(dir, "flag-1110"), ""); const f2 = withFlag(), f3 = withFlag();
+  const ranFlag = fs.readFileSync(count, "utf8").split("\n").filter(l => l === "install").length - ran;
+  ok(ranFlag === 2 && f1.passed && f2.passed && f3.passed, "and anew once a file its script tests for stands", String(ranFlag));
 }
 // A stand-in for GitHub's dependency review on a pull request against `baseSha` (#1310): each package it brings into an
 // npm lock file, or moves to another version, refused where its licence is on none of `allow-licenses` and its name in
@@ -488,6 +494,8 @@ function checks(p, event, sha, { baseSha = "", title = "A change", body = BODY, 
 }
 const failures = results => results.filter(([, r]) => !r.passed).map(([where, r]) => `${where}: ${r.steps.filter(s => !s.passed).map(s => `${s.name}\n${s.out.trim().split("\n").slice(-8).join("\n")}`).join("\n")}`).join("\n");
 const started = results => results.filter(([, r]) => r.ran).map(([where]) => where).sort();
+// (all that the steps of a set of results printed)
+const outOf = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
 
 // Whether a step of a workflow of the project's ran, in a set of results.
 // (a step of the core's own, or one of those scripts/checks.mjs runs within it, which it names on a line "== <name>")
@@ -683,7 +691,7 @@ function upgrade(p, from, ownChanges, expect) {
   fs.writeFileSync(path.join(p.dir, ".github/workflows/own-core-checks.yml"), "name: own-core-checks\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  own:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: node core/scripts/workflows.mjs\n");
   git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a workflow of its own that runs the core's workflow check");
   const ownRun = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: main1, only: "own-core-checks.yml", ownToo: true });
-  const ownOut = ownRun.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
+  const ownOut = outOf(ownRun);
   ok(started(ownRun).length === 1 && !failures(ownRun) && /this check installed them first/u.test(ownOut) && !/::warning::(?!The workflow check did not run (?:zizmor|actionlint): it was not fetched)/u.test(ownOut),
     `${p.name}: a workflow of its own that runs the workflow check with no install step before it passes, the check installing the core's packages itself`, failures(ownRun) || ownOut);
   const unasked = stepsIn(p.dir);
@@ -722,6 +730,28 @@ function upgrade(p, from, ownChanges, expect) {
     // config or a rule file against the pull request's base run; the other workflows read nothing a mend changes)
     const onMend = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: unmended, only: copiesIn(p) });
     ok(!failures(onMend) && onMend.some(([, r]) => r.ran), `${p.name}: the pull request that makes those mends passes the copies workflow's checks, read against the project before it`, failures(onMend));
+    // (the type check of the project's own code, #1110: once its config and baseline stand, the copies job installs the
+    // compiler and runs it, and a pull request that adds a type error to the project's own code fails it)
+    if (asked.includes(TYPES_LEAD)) {
+      const typed = "No new type error in the project's own code, and its baseline only shrinks";
+      ok(ran(onMend, copiesIn(p), typed) && !/the type check did not run/u.test(outOf(onMend)), `${p.name}: with the type check's config written, the copies job runs it on the project's own code, and it passes`, failures(onMend) || outOf(onMend).split(/\r?\n/u).filter(l => /type/iu.test(l)).join("\n"));
+      // (the error in the first path the step wrote: a file of TypeScript in it where it is a folder, else a line added to
+      // that file, typed as its kind of file is, by a name no file of a seed holds)
+      const mended = git(p.dir, "rev-parse", "HEAD"), first = JSON.parse(fs.readFileSync(path.join(p.dir, ".github/types.json"), "utf8")).paths[0];
+      const folder = fs.statSync(path.join(p.dir, first)).isDirectory(), wrong = path.join(p.dir, first, ...(folder ? ["typed-wrong.ts"] : []));
+      fs.appendFileSync(wrong, /\.[cm]?tsx?$/u.test(wrong) ? "\nconst typedWrong1110: number = \"none\";\n" : "\n/** @type {number} */\nconst typedWrong1110 = \"none\";\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /TS2322/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own code fails it, naming the error`, failures(onWrong) || "passed");
+      // (code the paths written at the sync do not hold, added later, is not left unchecked)
+      git(p.dir, "reset", "-q", "--hard", mended);
+      fs.mkdirSync(path.join(p.dir, "typed-later"));
+      fs.writeFileSync(path.join(p.dir, "typed-later/a.ts"), "export const later = 1;\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "code outside the paths");
+      const onLater = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onLater) && /typed-later\/a\.ts/u.test(outOf(onLater)) && /outside the type check's paths/u.test(outOf(onLater)), `${p.name}: and one that adds code outside the paths the step wrote fails, naming it`, failures(onLater) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
   }
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
@@ -821,11 +851,10 @@ function parserUnnamed(p) {
   }
   const main0 = git(p.dir, "rev-parse", "HEAD");
   const pr = (from, what, change) => { git(p.dir, "checkout", "-q", "-B", "change", from); change(p.dir); git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", what); return git(p.dir, "rev-parse", "HEAD"); };
-  const shapeOut = results => results.flatMap(([, r]) => r.steps.map(x => x.out ?? "")).join("\n");
   const unnamed = pr(main0, "its own job that runs the shape check", dir => { write(dir, ".github/workflows/shape-staged.yml", SHAPE_STAGED); write(dir, "src/App/More.cs", "class More { void M(bool x) { if (x) { } } }\r\n"); });
   const read = checks(p, "pull_request", unnamed, { baseSha: main0, only: "shape-staged.yml", ownToo: true });
-  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(shapeOut(read)),
-    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${shapeOut(read).slice(-1500)}`);
+  ok(!failures(read) && read.some(([, r]) => r.ran) && !/::warning::The shape check did not read/u.test(outOf(read)),
+    `${p.name}: its own job that runs the shape check after the first install alone passes, the check installing the parser's packages itself and reading C#'s functions, warning nothing`, `${failures(read)}\n${outOf(read).slice(-1500)}`);
   git(p.dir, "checkout", "-q", "main"); git(p.dir, "branch", "-q", "-D", "change");
 }
 

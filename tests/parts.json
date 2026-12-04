@@ -232,6 +232,7 @@
     "tests/steps-vendored-test.mjs": "fresh",
     "tests/steps-own-configs-test.mjs": "steps",
     "tests/steps-write-test.mjs": "writes",
+    "tests/types-test.mjs": "writes",
     "tests/steps-write-tools-test.mjs": "writes",
     "tests/step-writers-crlf-test.mjs": "writes",
     "tests/steps-run-configs-test.mjs": "writes",

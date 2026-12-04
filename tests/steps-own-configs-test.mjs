@@ -107,6 +107,13 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   ok(/run by `vitest`/u.test(bugOf(vitest)?.why ?? "") && bugOf(vitest).check === "core/scripts/bug-fails-first.mjs" && !bugOf(nodeTest)
     && /names under "tests" no file node runs by itself/u.test(bugOf(goTests)?.why ?? ""),
     "the run of a bug's test on its base reads nothing where package.json's tests run by vitest or the shape check's \"tests\" hold no file node runs by itself, and something where node runs one", JSON.stringify({ vitest: bugOf(vitest), nodeTest: bugOf(nodeTest), goTests: bugOf(goTests) }));
+  // (the type check: read nothing where the project holds JavaScript of its own and no config names it, and something
+  // where the config stands; before any code of its own was added, nothing to read, so not named; #1110)
+  const typesOf = list => list.find(n => n.script === "scripts/types.mjs");
+  const typed = readNothing(bare, withTool, f => (f === ".github/types.json" ? "{}" : readsTests(f)));
+  ok(/of its own and no `\.github\/types\.json`/u.test(typesOf(nodeTest)?.why ?? "") && typesOf(nodeTest).check === "core/scripts/types.mjs"
+    && !typesOf(typed) && !typesOf(before.nothing),
+    "the type check reads nothing where the project's own JavaScript has no config, and something where one stands", JSON.stringify({ nodeTest: typesOf(nodeTest), typed: typesOf(typed) }));
   execFileSync("git", ["rm", "-q", "-r", "-f", "--", "go", "bin", "t"], { cwd: bare });
   // (a file of code the shape check does not read, a link or one listed and gone from the disk, makes it read nothing)
   fs.mkdirSync(path.join(bare, "ln"), { recursive: true });
