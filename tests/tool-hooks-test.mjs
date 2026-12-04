@@ -690,6 +690,31 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
 }
 {
+  // (text no shell can reach is data, never read as a command (#2026): a quoted word in a command that runs no git and
+  // only prints, reads or tests; a here-document that is a git commit's message in a command of plain parts; one `cat`
+  // prints where nothing runs a file it writes. Where anything may hand the text to a shell, a git's alias or hooks or a
+  // program given the file, it is read as before; "/x" stands for a folder outside the project)
+  const read = c => { const r = commitOf(c); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
+  const data = ["printf 'we commit and push\n. then\n' >> log && grep -c push log", "echo 'commit\n. x'", "printf 'bash s.sh commit' > /tmp/l",
+    "printf 'cd /x; git commit' | grep x", "cat <<'EOF'\n* item: commit with git\nEOF", "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF",
+    "{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
+    "{ cat <<'EOF'\nWhy? {a,b} ${x}\nEOF\nnode scripts/a.mjs --x; } > /tmp/pr.md && node scripts/before-ready.mjs"];
+  const message = ["git commit -q -F - <<'EOF'\nfix bash and the thing\nEOF", "git commit -F - <<'EOF'\n* item\n. x\ncd /x; git commit -m y `z` $(w)\nEOF\ngit push",
+    "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
+    "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF"];
+  const kept = ["printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
+    "printf 'cd /x; git commit -m x' > f; ./f", "printf 'cd /x; git commit -m x' > f; sh f", "watch 'cd /x; git commit -m x'", "eval 'cd /x; git commit -m x'",
+    "ssh h 'cd /x; git commit -m x'", "echo 'cd /x; git commit' | xargs -0 sh -c", "sh <<'EOF'\ncd /x; git commit -m x\nEOF", "cat <<'EOF' | bash\ncd /x; git commit -m x\nEOF",
+    "git commit -F - <<'EOF' | sh\n* x commit\nEOF", "git commit -F - <<EOF\n$(cd /x; git commit -m y)\nEOF", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n./x.sh",
+    "git ci -F - <<'EOF'\ncd /x; git commit\nEOF", "git log -F - <<'EOF'\ncd /x; git commit\nEOF", "GIT_DIR=. git commit -F - <<'EOF'\nx\nEOF",
+    "cat <<'EOF' > x.sh\ncd /x; git commit -m x\nEOF\nchmod +x x.sh && ./x.sh", "{ cat <<'EOF'\ncd /x; git commit -m x\nEOF\n} > x.sh; node run.mjs x.sh",
+    "{ cat <<'EOF'\ncd /x; git commit -m x\nEOF\n} > x.sh; node run.mjs *.sh", "cat <<'EOF' > .husky/pre-commit\ncd /x; git commit\nEOF\ngit commit -m y",
+    "cat <<'EOF' > .git/hooks/post-commit\ncd /x; git commit\nEOF", "cat <<'EOF' > >(sh)\ncd /x; git commit\nEOF", "cat <<EOF > f\n${x}\ncd /x; git commit\nEOF",
+    "cat <<'EOF' > \"$F\"\ncd /x; git commit\nEOF\n\"$F\"", "tee x.sh <<'EOF'\ncd /x; git commit\nEOF"];
+  const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
+  ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
+}
+{
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
   // or where it could not be git, it is no commit)
   const built = commitOf("git {commit,-m,x}").named;
