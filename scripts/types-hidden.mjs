@@ -3,8 +3,8 @@
 // - every path inside a node_modules folder, save the install's, reads as not there, so that the compiler finds none of
 //   the project's packages and its count is the same whether they are installed where it runs (at a sync, by hand, in a
 //   job that installs them) or not (#1110);
-// - every path outside the project's root (TYPES_ROOT) and the install, by its own name or by what a link leads to,
-//   reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
+// - every path that leads outside the project's root (TYPES_ROOT) and the install, every link followed and no name's
+//   case folded, reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
 //   the compiler, whose error in a project's file can print a value it read there (floor rule 1; SECURITY.md).
 // The compiler at its pin reads the file system through these calls of node:fs alone (its sys: statSync, readFileSync,
 // readdirSync, realpathSync and its native), which are wrapped here before it loads; tests/types-test.mjs holds both on
@@ -15,20 +15,16 @@ import path from "node:path";
 const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
 if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");
 const { statSync, readFileSync, readdirSync, realpathSync } = fs;
-// (paths compared in one case where the file system, as Windows' and macOS's by default, holds names in any case)
-const folded = ["win32", "darwin"].includes(process.platform) ? p => p.toLowerCase() : p => p;
-const real = p => { try { return realpathSync(p); } catch { return path.resolve(p); } };
-const both = p => [...new Set([path.resolve(p), real(p)])].map(q => folded(q + path.sep));
-const shown = both(install), inside = [...both(root), ...shown];
-const within = (at, folders) => folders.some(s => folded(at + path.sep).startsWith(s));
-const allowed = at => within(at, inside) && (within(at, shown) || !folded(at).split(path.sep).includes("node_modules"));
-// (a path is hidden where it, or what a link leads to, lies outside the project and the install, or in a node_modules
-// folder but the install's)
-const hidden = p => {
-  if (typeof p !== "string") return false;
-  const at = path.resolve(p);
-  return !allowed(at) || !allowed(real(at));
-};
+// (each path compared as the file system names it, every link followed and, where the system gives it, in the case its
+// names are stored in, never folded, since a volume may hold names apart by case alone; a path that is not there is
+// compared as written, and refused where that leaves the project)
+const real = p => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+const shown = [real(install) + path.sep], inside = [real(root) + path.sep, ...shown];
+const within = (at, folders) => folders.some(s => (at + path.sep).startsWith(s));
+const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path.sep).includes("node_modules"));
+// (a path is hidden where what it leads to lies outside the project and the install, or in a node_modules folder but
+// the install's)
+const hidden = p => typeof p === "string" && !allowed(real(path.resolve(p)));
 const gone = p => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT", errno: -2, path: p });
 
 // (each call as node:fs gives it, a hidden path refused as one that is not there; statSync told not to throw gives none)

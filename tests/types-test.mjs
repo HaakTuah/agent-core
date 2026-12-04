@@ -277,8 +277,9 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 }
 
 // The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file
-// outside it, reached by an import by its path or through a link inside the project, never reaches its report, where an error
-// of a project's own file would print it (Codex's review of 234411f0).
+// outside it, reached by an import by its path, through a link inside the project, or, on a volume that holds names
+// apart by case, in a folder whose name differs from the project's by case alone, never reaches its report, where an
+// error of a project's own file would print it (Codex's reviews of 234411f0 and 1c19c77).
 {
   const dir = scratchDir("types-confined-"), proj = path.join(dir, "proj");
   fs.mkdirSync(path.join(dir, "outside"));
@@ -287,11 +288,18 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(path.join(proj, "src/a.ts"), "import { k } from \"../../outside/secret.js\";\nexport const n: 1 = k;\n");
   fs.writeFileSync(path.join(proj, "src/c.ts"), "import { k } from \"./link.js\";\nexport const o: 1 = k;\n");
   fs.symlinkSync(path.join(dir, "outside/secret.ts"), path.join(proj, "src/link.ts"));
-  const ran = compile(fs.realpathSync(proj), CONFIG, () => ({ files: ["src/a.ts", "src/c.ts"] }));
+  // (where the volume holds PROJ apart from proj)
+  const cased = !fs.existsSync(path.join(dir, "PROJ"));
+  if (cased) {
+    fs.mkdirSync(path.join(dir, "PROJ"));
+    fs.writeFileSync(path.join(dir, "PROJ/secret.ts"), "export declare const k: \"LEAK1110CASED\";\n");
+    fs.writeFileSync(path.join(proj, "src/d.ts"), "import { k } from \"../../PROJ/secret.js\";\nexport const q: 1 = k;\n");
+  }
+  const ran = compile(fs.realpathSync(proj), CONFIG, () => ({ files: ["src/a.ts", "src/c.ts", ...(cased ? ["src/d.ts"] : [])] }));
   if (ran.result) {
     const said = JSON.stringify(ran.result.by);
-    ok(!/LEAK1110/u.test(said) && ran.result.by["src/a.ts"]?.TS2307 && ran.result.by["src/c.ts"]?.TS2307 && ![...ran.result.listed].some(f => f.includes("outside")),
-      "the compiler reads no file outside the project, by its path or through a link, so no value of one reaches its report", said);
+    ok(!/LEAK1110/u.test(said) && ran.result.by["src/a.ts"]?.TS2307 && ran.result.by["src/c.ts"]?.TS2307 && (!cased || ran.result.by["src/d.ts"]?.TS2307) && ![...ran.result.listed].some(f => /outside|PROJ/u.test(f)),
+      "the compiler reads no file outside the project, by its path, through a link or by a name that differs by case alone, so no value of one reaches its report", said);
   } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that its reads are tried", ran.none);
   else console.log("(the compiler's reads outside the project were not tried: the pinned compiler is not installed; install.mjs types)");
 }
