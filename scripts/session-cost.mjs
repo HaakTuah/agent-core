@@ -18,7 +18,7 @@
 //
 //   node core/scripts/session-cost.mjs
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
-//        the tokens of context the session's newest answer was given, against the hand-over mark (`markOf`): given where
+//        the tokens of context the session's newest answer of its own thread (no helper's, no side chain's) was given, against the hand-over mark (`markOf`): given where
 //        the session's tool shows it condenses (in a cloud session of Claude Code, the session tool's record gives it as
 //        `autocompact_state.threshold`), the mark sits MARGIN below that where it is lower than MARK
 import fs from "node:fs";
@@ -40,14 +40,16 @@ const DAYS_KEPT = 90;
 
 /** Every answer in the records given (each a transcript's text, one JSON object a line), by its id, its last count
  *  kept: its four counts, and its model's family or "". Into `made`, where given, the branch the record says each was
- *  made on. An id that begins with "#" is none: the tally keeps its split under such keys. */
-export function answersIn(records, made = new Map()) {
+ *  made on. `mainOnly` leaves out those the record marks as a side chain's (`isSidechain`: a helper's, not the session's
+ *  own). An id that begins with "#" is none: the tally keeps its split under such keys. */
+export function answersIn(records, made = new Map(), mainOnly = false) {
   const answers = new Map();
   for (const text of records) {
     for (const row of text.split("\n")) {
       if (!row.includes('"usage"')) continue;
       let entry;
       try { entry = JSON.parse(row); } catch { continue; }
+      if (mainOnly && entry?.isSidechain === true) continue;
       const message = entry?.message, usage = message?.usage;
       if (typeof message?.id !== "string" || message.id.startsWith("#") || !usage || typeof usage !== "object") continue;
       if (typeof entry.gitBranch === "string") made.set(message.id, entry.gitBranch);
@@ -176,11 +178,11 @@ export function records(home, session) {
 }
 
 /** The tokens of context the newest answer in a session's own record was given (its input, cache written and cache
- *  read), which "A builder hands over by its context" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
+ *  read), a side chain's answers left out since they are not the main thread's context (#2069), which "A builder hands over by its context" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
  *  none. */
 export function context(text) {
   let last = 0;
-  for (const [, counts] of answersIn([text])) last = counts[0] + counts[1] + counts[2];
+  for (const [, counts] of answersIn([text], new Map(), true)) last = counts[0] + counts[1] + counts[2];
   return last;
 }
 

@@ -158,6 +158,9 @@ ok(r.stdout.trim().endsWith("This pull request: 1 answers (Opus); tokens in 5, c
 ok(JSON.stringify(JSON.parse(fs.readFileSync(tallyOf(splitHome, session), "utf8"))["#pulls"]) === '[["lane-a",["q1","q2"]],["lane-b",["q3"]]]', "the tally keeps which pull request took which answer");
 
 ok(context(own) === 2001 && context(helper.split("\n")[0]) === 22 && context("") === 0, "the context: the newest answer's input, cache written and cache read; none, 0", `${context(own)}`);
+const side = (id, u) => JSON.stringify({ type: "assistant", isSidechain: true, message: { id, model: "claude-opus-9", usage: u } });
+const withSide = [answer("m1", "claude-opus-9", usage(1, 0, 100, 1)), side("s1", usage(1, 0, 9000, 1)), answer("m2", "claude-opus-9", usage(1, 0, 150, 1)), side("s2", usage(1, 0, 8000, 1))].join("\n");
+ok(context(withSide) === 151 && context(side("s3", usage(1, 0, 9000, 1))) === 0 && cost([withSide]).answers === 4, "the context is the main thread's: a side chain's answer, newest or not, is not read, yet it counts in the cost", `${context(withSide)}`);
 ok(ownRecord(blocked, session) === own && ownRecord(blocked, "not a session") === "", "a session's own record alone, none for an id of another shape");
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session }, "--context");
 ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "--context prints the newest answer's context against the mark", `${r.status} ${r.stdout}`);
