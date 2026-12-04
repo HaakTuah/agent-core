@@ -92,7 +92,7 @@ function refusal(name) {
   // (what the package list and lock file hold, read before npm runs: the npm that comes with the least Node fetches
   // whatever source a spec names, and runs its prepare script, whatever setting says otherwise)
   let faults;
-  try { faults = lockFaults(JSON.parse(readOwn(at("package.json"), { root })), JSON.parse(readOwn(at("package-lock.json"), { root, bound: LOCK_MAX })), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" }); }
+  try { faults = lockFaults(JSON.parse(readOwn(at("package.json"), { root })), JSON.parse(readOwn(at("package-lock.json"), { root, bound: LOCK_MAX })), { overrides: name === "mutation", platforms: name === "lint" || name === "unused" || name === "types" }); }
   catch (e) { faults = [`${lock} or ${own}/package.json cannot be read`]; }
   if (faults.length) return ownMend`${noSignInWhole(faults[0])}${faults.length > 1 ? `, and ${faults.length - 1} more` : ""}. Mend: write the package list and lock file as npm's own install from its registry writes them, with no other source`;
   const stray = strays(dir, at);
