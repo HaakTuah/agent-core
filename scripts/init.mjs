@@ -14,7 +14,7 @@
 //
 //   node <the clone>/scripts/init.mjs --owner <login> [--name <the project's name>] [--at <full SHA>]
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
-//                                     [--private] [--game] [--pages <its build workflow's name>] [--versions]
+//                                     [--private] [--game] [--pages <its build workflow's name>] [--versions] [--outline]
 //
 //   --owner    the owner's GitHub login: the *owner's account* (floor rule 4), the issue forms' assignee
 //   --name     the project's name in its rule files; left out, its folder's
@@ -30,6 +30,9 @@
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (README.md, point 5, "A game served by GitHub Pages")
 //   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
+//   --outline  it starts from an outline: its *purpose page*, docs/purpose.md, laid out empty under the headings
+//              outline.mjs reads, for the session that plans its queue to write (tasks/planning.md, "From an outline
+//              to a queue, one procedure")
 //   --no-verdict  ends without the copy's verdict (attached.mjs), for a test that reads the kit alone
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -93,7 +96,7 @@ export function linked(root, to) {
 export function options(argv) {
   const o = {};
   const VALUE = { "--owner": "owner", "--name": "name", "--npm": "packages", "--nuget": "nuget", "--at": "at", "--pages": "pages" };
-  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--no-verdict": "noVerdict" };
+  const FLAG = { "--private": "private", "--game": "game", "--versions": "versions", "--outline": "outline", "--no-verdict": "noVerdict" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a in FLAG) o[FLAG[a]] = true;

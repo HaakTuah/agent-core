@@ -19,6 +19,7 @@ import { markdownReader } from "../scripts/markdown.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
+import { PAGE, PARTS, pageFaults, pageOf } from "../scripts/outline.mjs";
 import { npmWithCache, root, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { parseBaseline, parseConfig } from "../scripts/shape.mjs";
 import { KIT_CONFIGS, call, configs, project } from "../scripts/steps.mjs";
@@ -29,7 +30,7 @@ const { ok, done } = tally();
 // ---- the list: each script that writes a file, and where its round trip stands ----
 // `here`: this test; else the test that holds it. Each is read back by the reader named.
 const WRITERS = {
-  "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', the one process and the fresh comparison"],
+  "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', outline.mjs's of the purpose page, the one process and the fresh comparison"],
   "converge.mjs": ["here", "the one process's files, the kit's as it renders them, which its own plan reads back as nothing to write"],
   "sync.mjs": ["here", "the manifest's Core: line and the calls' pins, read by the manifest's reader and the calls' reader"],
   "copies.mjs": ["here", "the copies baseline, read by the copies check"],
@@ -98,7 +99,7 @@ const md = await markdownReader();
 const CASES = [
   { args: ["--name", "An npm project", "--npm", "."] },
   { args: ["--name", "A game (the 2nd), its packages in a folder", "--npm", "web", "--game", "--pages", "Build (web)", "--versions"] },
-  { args: ["--name", "A private .NET project", "--nuget", ".", "--private"], crlf: true },
+  { args: ["--name", "A private .NET project", "--nuget", ".", "--private", "--outline"], crlf: true },
 ];
 const fenced = text => { let inFence = false; return text.split("\n").map(l => { if (/^ {0,3}(```|~~~)/u.test(l)) { inFence = !inFence; return null; } return inFence ? null : l; }); };
 const headsOf = text => fenced(text.replace(/\r\n/g, "\n")).flatMap(l => { const m = l !== null && /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u.exec(l); return m ? [`${m[1].length} ${m[2]}`] : []; });
@@ -180,6 +181,14 @@ for (const c of CASES) {
   const all = ["tasks", "roles/shared", "tools"].flatMap(d => fs.readdirSync(path.join(core, d)).filter(n => n.endsWith(".md")));
   ok(o.game ? taken === "all" : taken instanceof Set && !taken.has("game-design.md") && [...taken].every(n => all.includes(n)) && taken.has("cleaning.md"),
     `  the modules it takes read as written`, taken instanceof Set ? [...taken].join(" ") : String(taken));
+
+  // the *purpose page* of a project that starts from an outline (#1867, point 2): found where the manifest's reading
+  // names it, and read by outline.mjs with each of its headings found and nothing yet under any
+  if (o.outline) {
+    const said = pageFaults(held.read(pageOf(held.manifest)), PAGE);
+    ok(pageOf(held.manifest) === PAGE && PARTS.every(part => said.some(f => f.includes(`has nothing under "${part}"`))) && !said.some(f => f.includes("has no heading")),
+      `${o.name}: the purpose page is read by outline.mjs, each heading found`, said.join("\n"));
+  }
 
   // the one process and the fresh comparison: the kit's text read back as their own
   const { kit } = kits(held, null, k);

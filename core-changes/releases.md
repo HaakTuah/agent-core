@@ -131,8 +131,9 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   `tests/daily-try-file-test.mjs` (the owner's projects found with and without the sign-in, names masked, each runner
   cloning its one project alone, the clone keeping no sign-in, each runner's counts read from its own log alone, the
   projects' code given no key, a held project read as the trial reads it, a bug filed once from counts with no name and
-  noted again for a newer commit, the sign-in's issue filed and closed); that the look runs it, a project's code as a
-  user outside sudo, by `.github/workflows/own-look.yml`.
+  noted again for a newer commit, the sign-in's issue filed and closed); that the look runs it, by
+  `.github/workflows/own-look.yml`; a project's code as a user outside sudo, with nothing the job holds in its reach, by
+  `tests/job-holds-test.mjs`, in part.
 - **The core is measured as a feature is:** at each review of the core the owner asks for,
   `node core/scripts/core-cost.mjs --cost`, run in each project of the owner's, says what share of its merged PRs were
   the core's upkeep and what a PR took, and `node core/scripts/stand-in-record.mjs` the stand-in's verdicts and how
