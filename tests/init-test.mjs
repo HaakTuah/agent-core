@@ -669,7 +669,8 @@ ok(run(path.join(p.dir, "sub"), script, "--owner", "x").status === 1 && run(tmp,
 
 // One command takes the core in (#1113): without --no-verdict the kit ends with the copy's verdict, and in a repository
 // that held nothing of its own, no file and no commit, it records the reading against the core, there being nothing to
-// read, so the verdict is yes; a repository that held a file of its own is left its reading, which stands in the way.
+// read, so the verdict is yes; a repository that held a file of its own is left its reading, due, which the verdict
+// lists apart as the project's agents' work, in the way of nothing, so it ends attached too.
 const bare = fresh("an-empty-repository"), kept = fresh("one-with-a-readme"), unchecked = fresh("one-with-its-files-in-history");
 fs.writeFileSync(path.join(kept, "README.md"), "# Kept\n");
 // (as `git clone --no-checkout` leaves one: commits, and nothing in the folder or the index)
@@ -690,7 +691,8 @@ const staged = spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: bare
 ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the kit runs no command the project's own git settings name", staged.join(" "));
 ok(ve.status === 0 && /\nattached: yes\n/u.test(`${ve.out}\n`) && fs.existsSync(path.join(bare, "checks", "core-reading.json")) && ve.out.indexOf("attached: yes") > ve.out.indexOf("owner-guide.md"), "in an empty repository the starter kit records the reading and ends with attached: yes", ve.out.slice(-1500));
 const vu = inCore(unchecked, script, "--owner", "x");
-ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && /\nattached: no, \d+ things? in the way/u.test(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json")) && v.out.includes("project read against the core")), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict names it", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);
+const apart = out => /\nattached: yes\n(?:(?!In the way)[^])*?^The project's agents' to take, each a task of its own, in the way of nothing:\n- [^\n]*a project read against the core: A whole reading/mu.test(out);
+ok([[vk, kept], [vu, unchecked]].every(([v, dir]) => v.status === 0 && apart(v.out) && !fs.existsSync(path.join(dir, "checks", "core-reading.json"))), "in a repository that held a file of its own, in its folder or only in its commits, the reading is left to be made, and the verdict ends attached, naming it apart as the project's agents' work", `${vk.out.slice(-1500)}\n---\n${vu.out.slice(-1500)}`);
 // (and measured, #1113: a fifth more seconds and any byte more beside the release are named; the run itself, on the
 // commit under test: tests/upgrade-test.mjs)
 const grown = said({ sha: "a".repeat(40), seconds: 13, verdict: "attached: yes", bytes: 101 }, { sha: "b".repeat(40), seconds: 10, verdict: "attached: no, 1 thing in the way", bytes: 100 }, "release-8");
