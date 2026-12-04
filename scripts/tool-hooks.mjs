@@ -1038,12 +1038,13 @@ function rootOf(input) {
 
 // A path with its links followed (the file an edit through a link writes), a link to what does not exist yet too, as
 // far as the path exists, the rest as named (a link's target read from where its folder really lies); forty links
-// deep at most, as the system follows them.
+// deep at most, as the system follows them. Read by the system's own resolver, which on Windows also writes a short
+// name (C:\Users\RUNNER~1, a temp folder's say) long, as git names the root: Node's own leaves it short (#2041).
 function real(p, depth = 0) {
   const rest = [];
   for (let at = p; ; at = path.dirname(at)) {
-    try { return path.join(fs.realpathSync(at), ...rest); } catch {}
-    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
+    try { return path.join(fs.realpathSync.native(at), ...rest); } catch {}
+    try { if (depth < 40 && fs.lstatSync(at).isSymbolicLink()) return real(path.join(path.resolve(fs.realpathSync.native(path.dirname(at)), fs.readlinkSync(at)), ...rest), depth + 1); } catch {}
     if (path.dirname(at) === at) return p;
     rest.unshift(path.basename(at));
   }
