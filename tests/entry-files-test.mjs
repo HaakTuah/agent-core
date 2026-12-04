@@ -15,7 +15,7 @@ import { followLinks, ruleFiles } from "../scripts/rule-files.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
-const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
+const ok = (cond, what, d = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what} ${String(d).slice(0, 2500)}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = path.join(root, "scripts/entry-files.mjs"), SCRIPT_URL = pathToFileURL(SCRIPT).href;
 const reader = files => f => (f in files ? files[f] : null);
@@ -248,7 +248,7 @@ try {
   fs.writeFileSync(away, "@elsewhere.md\n");
   try {
     const swap = (f, make) => { fs.rmSync(path.join(dir, f), { recursive: true, force: true }); make(path.join(dir, f)); };
-    const refused = what => { const res = run({ ENTRY_BASE: "HEAD" }); ok(res.status === 1 && mended(res.out) && res.out.includes("stands here but is not read"), what); };
+    const refused = what => { const res = run({ ENTRY_BASE: "HEAD" }); ok(res.status === 1 && mended(res.out) && res.out.includes("stands here but is not read"), what, `${res.status} ${res.out}`); };
     swap("CLAUDE.md", f => fs.symlinkSync(away, f));
     refused("against a base that read it, an entry file that is a link leading out of the project fails, saying its mend");
     r = run();
