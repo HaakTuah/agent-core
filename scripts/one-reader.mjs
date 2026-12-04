@@ -14,7 +14,7 @@
 // read for what it holds, its escapes decoded, and a name written with an escape fails, its meaning not told. Where a /
 // may be division or start a regular expression (after a }, a condition's ), a > that may close type arguments, of,
 // yield or await), each script is read both ways, so that code taken for a regular expression is read too. Comments are
-// passed over, as is the reader itself. A module loaded by a name written as a template fails, its name not read; one
+// passed over, as are the reader itself and the type check's shim (PASSED). A module loaded by a name written as a template fails, its name not read; one
 // loaded by a name held or by a require that `createRequire` made cannot be told, as the core's own modules are loaded
 // so, and is left to review, as the core's own scripts are reviewed. Node's own modules and the lexer of the measures
 // (code-shape-lexer.mjs). This repository only: it reads the core's own scripts, which no project changes.
@@ -29,8 +29,10 @@ import { CORE_ROOT, ownText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 
 export const READER = "own-read.mjs";
-// (the reader itself, and this check, which names the reads as strings and reads through the reader alone)
-const PASSED = new Set([READER, "one-reader.mjs"]);
+// (the reader itself; this check, which names the reads as strings and reads through the reader alone; and the type
+// check's shim, loaded in the compiler's process alone, which reads nothing of its own but wraps the compiler's reads to
+// refuse what lies in a package folder, so it must name them; #1110)
+const PASSED = new Set([READER, "one-reader.mjs", "types-hidden.mjs"]);
 // (Node's names that read a file's content, whatever module object they are reached through)
 export const READS = new Set(["readFileSync", "readFile", "openSync", "createReadStream", "ReadStream", "FileReadStream", "readSync", "readvSync", "openAsBlob"]);
 // (the bindings of Node's file module that read where taken by name, and its promises)

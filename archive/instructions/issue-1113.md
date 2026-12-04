@@ -10,6 +10,9 @@ The index, and how an item is written: `archive/instructions.md`.
      commands, and large files read at every start cost more than they help. The builder's readings, not the owner's
      word: the kit records the reading against the core of a repository that holds nothing of its own, since nothing
      stands to be read; each number is read beside the newest release's; and a number that grew is named to the owner
-     with the release rather than failing anything, the bytes being held by the size caps. It stands behind "Taking the
-     core is measured at each release" in `core-changes/releases.md` and the kit's case in "A project is read against
-     the core once, then for what each release changes" in `tasks/cleaning.md`.
+     with the release rather than failing anything, the bytes being held by the size caps; and a reading due, whole or
+     for the rules a release changed, is listed apart in the verdict as the project's agents' work, in the way of
+     nothing, so a repository that holds anything ends attached too (the stand-in gave it as the owner's likely answer,
+     sure: the verdict says whether the core is held whole and wired, and the reading fails nothing). It stands
+     behind "Taking the core is measured at each release" in `core-changes/releases.md` and the kit's case in "A
+     project is read against the core once, then for what each release changes" in `tasks/cleaning.md`.

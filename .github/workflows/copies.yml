@@ -16,14 +16,18 @@
 # that only shrinks), which holds a project that has not written its config yet to the starter kit's own, with the
 # pull request's base as its baseline; and the choice records' check (the core's tasks/choices.md: a record a pull
 # request adds is argued on its lines "Looked for:", "The blind pick:" and "The judgment:", one that stood before listed
-# and never failed). A project calls it (workflow_call) on every pull request and push to main, docs-only changes
+# and never failed); and the type check (the core's tasks/tests.md, "Types are checked where the language has a checker":
+# TypeScript's compiler over the project's own code, its errors held to a baseline that only shrinks, where the project
+# holds .github/types.json, which its sync writes; with none, or no compiler installed, it says it did not run and
+# passes). A project calls it (workflow_call) on every pull request and push to main, docs-only changes
 # included, since the rule files are what it guards most, pinned to a full commit SHA ("How a project takes the core"
 # in README.md, point 5), or calls core.yml with its inputs copies and sizes, which runs the same in its one job (#376). It runs, through
 # the project's own core/scripts/checks.mjs, which holds their steps, its copies.mjs, pointers.mjs, reading-size.mjs,
-# workflows.mjs, entry-files.mjs, manifest-reads.mjs, shape.mjs and choices.mjs, with the configs the project names (the shape check's by its
+# workflows.mjs, entry-files.mjs, manifest-reads.mjs, shape.mjs, choices.mjs, converge.mjs and types.mjs, with the configs the project names (the shape check's by its
 # manifest's row, or where the starter kit writes it), on the core's one exact Node, with the core's packages installed
-# from its lock files first (core/scripts/install.mjs, the parser's by `all`): a YAML parser, a Markdown lexer and the
-# parser of other languages. Read-only, with no secret.
+# from its lock files first (core/scripts/install.mjs, the parser's by `all`, the type checkers' by `types` where the
+# project holds .github/types.json): a YAML parser, a Markdown lexer, the parser of other languages, and TypeScript's
+# compiler with Node's types. Read-only, with no secret.
 name: copies
 
 on:
@@ -75,8 +79,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ${{ env.CORE_AT }}.node-version # the one exact Node ("Node" in the core's tasks/updates.md)
-      - name: The core's packages, installed from its lock files for the copies check, the parser's for the shape check (#654, #719)
-        run: if [ -f "${CORE_AT}scripts/install.mjs" ]; then if [ -f "${CORE_AT}.packages/parser/package.json" ]; then node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" all; else node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs"; fi; fi
+      - name: The core's packages, installed from its lock files for the copies check, the parser's for the shape check, and the type checkers' for the type check (#654, #719, #1110)
+        # (the type checkers' only where the project holds the type check's config, which its sync writes: elsewhere the
+        # check reads nothing and says so, and the job fetches nothing for it)
+        run: |
+          [ -f "${CORE_AT}scripts/install.mjs" ] || exit 0
+          set --
+          if [ -f "${CORE_AT}.packages/parser/package.json" ]; then set -- all; fi
+          if [ -f .github/types.json ] && [ -f "${CORE_AT}.packages/types/package.json" ]; then [ "$#" -gt 0 ] || set -- npm; set -- "$@" types; fi
+          node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" "$@"
       # (the tools the workflow check runs, fetched at their pins outside the repository: the core's
       # scripts/workflow-tools.sh, ShellCheck, which actionlint runs, among them; where one cannot be fetched, the check says
       # it did not run it and decides nothing by it; #580, #590)
@@ -90,7 +101,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         run: if [ -f "${CORE_AT}scripts/lychee.sh" ]; then node "${CORE_AT}scripts/printer.mjs" bash "${CORE_AT}scripts/lychee.sh" >> "$GITHUB_ENV"; fi
-      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records' and core's files' checks (each its own script's, run through scripts/checks.mjs, which holds their steps)
+      - name: The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks (each its own script's, run through scripts/checks.mjs, which holds their steps)
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           CONFIG: ${{ inputs.config }}

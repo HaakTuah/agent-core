@@ -4,16 +4,22 @@
 // an error above the baseline fails, naming it and its mend; fewer pass, saying the baseline stands above them; a
 // comment that turns the checker off fails, naming where it stands; a file given that the compiler did not list, and an
 // error of its setup, fail; the baseline is written and only ever lowered, and a branch's own baseline is no larger
-// than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; and a config
-// that leaves the project fails. The options the script gives are taken by the pinned compiler where it is installed.
+// than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; a config
+// that leaves the project or runs past 1 MiB fails; a package the compiler cannot find is not counted; and in a project, as checks.mjs
+// runs it with no config named, .github/types.json is read, a project with none passes saying so, a pull request that
+// takes it out fails, and the core with none fails. The options the script gives are taken by the pinned compiler
+// where it is installed, which reads no file outside the project and its install.
 //
 //   node tests/types-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { check, found, run as compile, types } from "../scripts/types.mjs";
+import { project as stepsProject } from "../scripts/steps.mjs";
+import { pathsOf } from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 let count = 0, failed = 0;
@@ -53,8 +59,8 @@ function project({ tests = true, installed = true } = {}) {
   return dir;
 }
 const give = (dir, ...lines) => fs.writeFileSync(path.join(dir, "out.txt"), lines.join("\n"));
-const run = (dir, args = [".github/types.json"]) => {
-  const r = types(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")) });
+const run = (dir, args = [".github/types.json"], install = path.join(dir, ".packages/types")) => {
+  const r = types(args, { root: dir, env: {}, own: fs.existsSync(path.join(dir, "tests")), install });
   return { code: r.code, text: [...r.out, ...r.err].join("\n") };
 };
 const baseline = dir => JSON.parse(fs.readFileSync(path.join(dir, ".github/types-baseline.json"), "utf8"));
@@ -78,7 +84,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   give(dir, two[0]);
   r = run(dir);
   ok(r.code === 0 && /the baseline stands 1 errors above what is left/u.test(r.text), "fewer errors pass, saying the baseline stands above them", r.text);
-  const against = base => { try { return check(dir, CONFIG, { from: "origin/main", at: () => base, own: true }).join("\n"); } catch (e) { return `FAIL: ${e.message}`; } };
+  const against = base => { try { return check(dir, CONFIG, { from: "origin/main", at: () => base, own: true, install: path.join(dir, ".packages/types") }).join("\n"); } catch (e) { return `FAIL: ${e.message}`; } };
   ok(!/FAIL/u.test(against({ "scripts/a.mjs": { TS2339: 2 } })), "a baseline no larger than the branch it merges into passes");
   fs.writeFileSync(path.join(dir, ".github/types-baseline.json"), JSON.stringify({ "scripts/a.mjs": { TS2339: 2 }, "scripts/b.mjs": { TS2339: 1 } }));
   const failure = against({ "scripts/a.mjs": { TS2339: 2 } });
@@ -114,17 +120,188 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   r = run(dir);
   ok(r.code === 1 && /hold no file the compiler reads/u.test(r.text), "paths that hold no file the compiler reads read nothing, and fail in the core", r.text);
   r = run(dir, ["../elsewhere.json"]);
-  ok(r.code === 1 && /no config named/u.test(r.text), "a config outside the project fails", r.text);
+  ok(r.code === 1 && /\.\.\/elsewhere\.json is no path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config outside the project fails", r.text);
   fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "/x" }));
   r = run(dir);
   ok(r.code === 1 && /does not name tool, baseline, paths each as a path inside the project/u.test(r.text) && mended(r.text, { from: root }), "a config that names a path outside the project fails", r.text);
+  // (a config past the one reader's mebibyte is not read, and none of it is printed)
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, paths: ["scripts", `LONG1110${"x".repeat(1 << 20)}`] }));
+  r = run(dir);
+  ok(r.code === 1 && !r.text.includes("LONG1110") && r.text.length < 2000 && mended(r.text, { from: root }), "a config past 1 MiB is not read, fails with its mend, and none of it is printed", r.text.slice(0, 300));
+  // (a "tool" inside the project that is not the install beside the script, a compiler there or not, fails before
+  // anything runs: the stand-in there would write ran.txt)
+  fs.mkdirSync(path.join(dir, "elsewhere/node_modules/typescript/bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "elsewhere/node_modules/typescript/bin/tsc"), `require("node:fs").writeFileSync("ran.txt", "");\n${STAND_IN}`);
+  fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "export const a = 1;\n");
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ ...CONFIG, tool: "elsewhere" }));
+  r = run(dir);
+  ok(r.code === 1 && /"tool" names elsewhere, not the install beside the script that runs the check \(\.packages\/types\)/u.test(r.text) && mended(r.text, { from: root }) && !fs.existsSync(path.join(dir, "ran.txt")),
+    "a config whose tool names another compiler than the install beside the script fails, and runs none", r.text);
+}
+
+// A package imported by its name that the compiler cannot find is not counted, and the lines under it are no other
+// error's; a module imported by a path that it cannot find is.
+{
+  const r = found(["src/a.ts(1,17): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.", "  carried on.",
+    "src/a.ts(2,17): error TS2307: Cannot find module './gone.js' or its corresponding type declarations.", "src/a.ts"].join("\n"), path.resolve("/p"));
+  ok(r.by["src/a.ts"]?.TS2307?.length === 1 && /gone\.js'/u.test(r.by["src/a.ts"].TS2307[0].message) && !/carried/u.test(JSON.stringify(r.by)) && r.listed.size === 1,
+    "a package the compiler cannot find is not counted, whether the project's packages are installed or not; a module by a path is", JSON.stringify(r.by));
+}
+
+// In a project: the config at .github/types.json with the tool in its copy and the baseline in checks/, as the sync's
+// step writes it, read where no config is named, as checks.mjs runs it; and a project with none.
+{
+  const dir = project({ tests: false, installed: false });
+  fs.mkdirSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin/tsc"), STAND_IN);
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ tool: "core/.packages/types", baseline: "checks/types-baseline.json", paths: ["scripts"] }));
+  give(dir, two[0]);
+  const copy = path.join(dir, "core/.packages/types");
+  let r = run(dir, ["--write"], copy);
+  ok(r.code === 0 && JSON.parse(fs.readFileSync(path.join(dir, "checks/types-baseline.json"), "utf8"))["scripts/a.mjs"].TS2339 === 1, "in a project, with no config named, .github/types.json is read and its baseline written, its folder made where none stood", r.text);
+  give(dir, ...two);
+  r = run(dir, [], copy);
+  ok(r.code === 1 && /scripts\/a\.mjs TS2339 2 \(baseline 1\)/u.test(r.text) && mended(r.text, { from: root }), "and an error above it fails there, as in the core", r.text);
+  fs.rmSync(path.join(dir, ".github/types.json"));
+  r = run(dir, []);
+  ok(r.code === 0 && /did not run, and decides nothing: the project holds no \.github\/types\.json/u.test(r.text), "a project that holds no config is said not to be checked, and passes", r.text);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.invalid" };
+  const git = (...args) => gitExec(args, { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  fs.writeFileSync(path.join(dir, ".github/types.json"), "{}\n");
+  git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  fs.rmSync(path.join(dir, ".github/types.json"));
+  const gone = types([], { root: dir, env: { TYPES_BASE: base }, own: false }), said = gone.err.join("\n");
+  ok(gone.code === 1 && /\.github\/types\.json is gone, and [0-9a-f]{40} holds it/u.test(said) && mended(said, { from: root }), "a pull request that takes the config out fails, where the branch it merges into holds it", said);
+  const bare = project();
+  fs.rmSync(path.join(bare, ".github/types.json"));
+  r = run(bare, []);
+  ok(r.code === 1 && /there is no config at \.github\/types\.json/u.test(r.text) && mended(r.text, { from: root }), "in the core, no config fails", r.text);
+}
+
+// In a project, code git tracks outside the config's paths and outside the copy, which the paths written at the sync
+// left out: a pull request that adds a file of it fails, naming it, where the branch it merges into does not hold it;
+// one that stands there is named in a note, and passes; the copy's own code is no such file.
+{
+  const dir = project({ tests: false, installed: false });
+  fs.mkdirSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "core/.packages/types/node_modules/typescript/bin/tsc"), STAND_IN);
+  fs.writeFileSync(path.join(dir, "core/c.mjs"), "export const c = 1;\n");
+  fs.writeFileSync(path.join(dir, ".github/types.json"), JSON.stringify({ tool: "core/.packages/types", baseline: "checks/types-baseline.json", paths: ["scripts"] }));
+  const copy = path.join(dir, "core/.packages/types");
+  run(dir, ["--write"], copy);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.invalid" };
+  const git = (...args) => gitExec(args, { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  let r = types([], { root: dir, env: { TYPES_BASE: base }, own: false, install: copy });
+  ok(r.code === 0 && !/outside/u.test(r.out.join("\n")), "the copy's own code is not read as code outside the paths", [...r.out, ...r.err].join("\n"));
+  fs.mkdirSync(path.join(dir, "later"));
+  fs.writeFileSync(path.join(dir, "later/b.ts"), "export const b = 1;\n");
+  git("add", "-A");
+  r = types([], { root: dir, env: { TYPES_BASE: base }, own: false, install: copy });
+  const said = r.err.join("\n");
+  ok(r.code === 1 && /1 file of code this branch adds stands outside the type check's paths, so it is not checked: later\/b\.ts/u.test(said) && mended(said, { from: root }),
+    "a pull request that adds code outside the config's paths fails, naming it and its mend", said);
+  git("commit", "-q", "-m", "later");
+  r = types([], { root: dir, env: { TYPES_BASE: git("rev-parse", "HEAD") }, own: false, install: copy });
+  ok(r.code === 0 && /the project's own code outside \.github\/types\.json's paths is not checked \(1 file\): later\/b\.ts/u.test(r.out.join("\n")),
+    "where the branch it merges into holds that code, it is named in a note, and passes", [...r.out, ...r.err].join("\n"));
+}
+
+// The paths the sync's step writes go into a folder that holds a file of code git ignores (a generated one), which the
+// check's walk would read too, and take whole a folder that holds none.
+{
+  const dir = scratchDir("types-paths-");
+  for (const [f, text] of [["core/x.mjs", ""], ["src/a.ts", ""], ["src/gen.js", ""], ["lib/b.js", ""], ["lib/c.js", ""], [".gitignore", "src/gen.js\n"]]) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), text);
+  }
+  gitExec(["init", "-q"], { cwd: dir }); gitExec(["add", "-A"], { cwd: dir });
+  const paths = pathsOf(stepsProject(dir));
+  ok(paths.join() === "lib,src/a.ts", "the step's paths go into a folder that holds an ignored file of code, and take whole one that holds none", paths.join());
+}
+
+// An error in a file the compiler reached but was not given (the copy's, or one outside the project, by an import or a
+// reference) is neither counted nor printed: only the files the walk gave are the project's to mend.
+{
+  const dir = project();
+  give(dir, "core/scripts/x.mjs(1,1): error TS2322: Type 'string' is not assignable to type 'number'.", "../outside/s.ts(1,1): error TS2304: Cannot find name 'SECRETVALUE1110'.", "core/scripts/x.mjs", "../outside/s.ts");
+  const r = run(dir, [".github/types.json", "--write"]);
+  ok(r.code === 0 && JSON.stringify(baseline(dir)) === "{}" && !/SECRETVALUE1110|core\/scripts\/x/u.test(r.text), "an error in a file the compiler reached but was not given is neither counted nor printed", `${r.text} ${JSON.stringify(baseline(dir))}`);
+}
+
+// A compiler that runs past its bound is said not to have run, in a copy, and fails in the core.
+{
+  const dir = project({ tests: false });
+  fs.writeFileSync(path.join(dir, ".packages/types/node_modules/typescript/bin/tsc"), "setTimeout(() => {}, 60000);\n");
+  const install = path.join(dir, ".packages/types");
+  const said = check(dir, CONFIG, { own: false, install, limit: 500 }).join("\n");
+  ok(/did not run[^\n]*ran past its 0\.5 s/u.test(said), "a compiler that runs past its bound is said not to have run, in a copy", said);
+  let core = "";
+  try { check(dir, CONFIG, { own: true, install, limit: 500 }); } catch (e) { core = e.message; }
+  ok(/the type check read nothing: the compiler ran past its 0\.5 s/u.test(core), "and fails in the core, saying so", core);
 }
 
 // The options, given to the pinned compiler where it is installed, are taken with no error of its setup.
 {
   const real = fs.realpathSync(root), ran = compile(real, CONFIG, () => ({ files: ["scripts/started.mjs"] }));
   if (ran.result) ok(ran.result.bare.length === 0 && ran.result.listed.has(path.resolve(real, "scripts/started.mjs")), "the pinned compiler takes the options with no error of its setup, and lists the file it was given", JSON.stringify(ran.result.bare));
+  else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test", ran.none);
   else console.log(`(the pinned compiler's options were not tried: ${ran.none}; install.mjs types)`);
+  // (and a tsconfig.json at the project's root, which the pinned compiler would otherwise read in place of the files named)
+  const dir = scratchDir("types-tsconfig-");
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "src/a.ts"), "export const n: number = \"x\";\n");
+  const withConfig = compile(fs.realpathSync(dir), CONFIG, () => ({ files: ["src/a.ts"] }));
+  if (withConfig.result) ok(withConfig.result.bare.length === 0 && withConfig.result.by["src/a.ts"]?.TS2322?.length === 1, "beside a tsconfig.json at the project's root, the pinned compiler still reads and checks the files named", JSON.stringify(withConfig.result));
+}
+
+// The pinned compiler, where it is installed, is shown none of the project's own packages: a file that uses a package's
+// types gives the same count whether the package stands in the project's node_modules or not.
+{
+  const dir = scratchDir("types-hidden-");
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "src/a.ts"), "import { Base } from \"typed-pkg\";\nclass A extends Base {}\nexport const n: number = new A().m();\n");
+  const counted_ = () => { const ran = compile(fs.realpathSync(dir), CONFIG, () => ({ files: ["src/a.ts"] })); return ran.result ? JSON.stringify(ran.result.by) : null; };
+  const without = counted_();
+  if (without !== null) {
+    fs.mkdirSync(path.join(dir, "node_modules/typed-pkg"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules/typed-pkg/package.json"), JSON.stringify({ name: "typed-pkg", types: "index.d.ts" }));
+    fs.writeFileSync(path.join(dir, "node_modules/typed-pkg/index.d.ts"), "export declare class Base { m(): string }\n");
+    const withIt = counted_();
+    ok(withIt === without && /TS2339/u.test(without),"the count is the same whether the project's packages are installed or not: the compiler is shown none of them", `without: ${without}; with: ${withIt}`);
+  } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that the hiding is tried", "not installed");
+  else console.log("(the hiding of the project's packages was not tried: the pinned compiler is not installed; install.mjs types)");
+}
+
+// The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file
+// outside it, reached by an import by its path, through a link inside the project, or, on a volume that holds names
+// apart by case, in a folder whose name differs from the project's by case alone, never reaches its report, where an
+// error of a project's own file would print it (Codex's reviews of 234411f0 and 1c19c77).
+{
+  const dir = scratchDir("types-confined-"), proj = path.join(dir, "proj");
+  fs.mkdirSync(path.join(dir, "outside"));
+  fs.mkdirSync(path.join(proj, "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "outside/secret.ts"), "export declare const k: \"LEAK1110VALUE\";\n");
+  fs.writeFileSync(path.join(proj, "src/a.ts"), "import { k } from \"../../outside/secret.js\";\nexport const n: 1 = k;\n");
+  fs.writeFileSync(path.join(proj, "src/c.ts"), "import { k } from \"./link.js\";\nexport const o: 1 = k;\n");
+  fs.symlinkSync(path.join(dir, "outside/secret.ts"), path.join(proj, "src/link.ts"));
+  // (where the volume holds PROJ apart from proj)
+  const cased = !fs.existsSync(path.join(dir, "PROJ"));
+  if (cased) {
+    fs.mkdirSync(path.join(dir, "PROJ"));
+    fs.writeFileSync(path.join(dir, "PROJ/secret.ts"), "export declare const k: \"LEAK1110CASED\";\n");
+    fs.writeFileSync(path.join(proj, "src/d.ts"), "import { k } from \"../../PROJ/secret.js\";\nexport const q: 1 = k;\n");
+  }
+  const ran = compile(fs.realpathSync(proj), CONFIG, () => ({ files: ["src/a.ts", "src/c.ts", ...(cased ? ["src/d.ts"] : [])] }));
+  if (ran.result) {
+    const said = JSON.stringify(ran.result.by);
+    ok(!/LEAK1110/u.test(said) && ran.result.by["src/a.ts"]?.TS2307 && ran.result.by["src/c.ts"]?.TS2307 && (!cased || ran.result.by["src/d.ts"]?.TS2307) && ![...ran.result.listed].some(f => /outside|PROJ/u.test(f)),
+      "the compiler reads no file outside the project, by its path, through a link or by a name that differs by case alone, so no value of one reaches its report", said);
+  } else if (process.env.CI) ok(false, "the pinned compiler is installed in the job that runs this test, so that its reads are tried", ran.none);
+  else console.log("(the compiler's reads outside the project were not tried: the pinned compiler is not installed; install.mjs types)");
 }
 
 console.log(failed ? `${failed} of ${count} assertions failed` : `${count} assertions on the type check`);
