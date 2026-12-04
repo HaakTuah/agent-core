@@ -312,15 +312,16 @@ const submoduleKit = kit("a-submodule-carried-project", { packages: "." }, { at:
 
 // a step marked work whose check could not read the project is listed as not read, never as the agents' work (#2052)
 {
-  const d = dirs["an-npm-project"], step = STEPS.find(s => s.work), check = step.check;
-  const seen = () => { const f = attached(d, { fetched: path.join(tmp, "no-core") }); return [f.work.join("\n"), f.unread.join("\n")]; };
-  step.check = () => { throw new Error("planted"); };
-  let [work, unread] = [""];
-  try { [work, unread] = seen(); } finally { step.check = check; }
-  ok(!work.includes(step.lead) && unread.includes(`the step "${step.lead}"`), "a work step whose check throws stands under what was not read, not under the agents' work", `${work} | ${unread}`);
-  step.check = () => "due";
-  try { [work, unread] = seen(); } finally { step.check = check; }
-  ok(work.includes(step.lead) && !unread.includes(`the step "${step.lead}"`), "and one whose check reads and finds it due stays the agents' work", `${work} | ${unread}`);
+  const d = dirs["an-npm-project"], seen = () => { const f = attached(d, { fetched: path.join(tmp, "no-core") }); return { work: f.work.join("\n"), owner: f.owner.join("\n"), unread: f.unread.join("\n") }; };
+  const planted = (step, check) => { const kept = step.check; step.check = check; try { return seen(); } finally { step.check = kept; } };
+  const throws = () => { throw new Error("planted"); };
+  const work = STEPS.find(s => s.work), owner = STEPS.find(s => s.lead.startsWith("23 November 2026, the modules a project takes"));
+  for (const [kind, step, where] of [["work", work, "agents' work"], ["owner", owner, "owner's"]]) {
+    const found = planted(step, throws);
+    ok(!found[kind].includes(step.lead) && found.unread.includes(`the step "${step.lead}"`), `a ${kind} step whose check throws stands under what was not read, not under the ${where}`, JSON.stringify(found));
+  }
+  const due = planted(work, () => "due");
+  ok(due.work.includes(work.lead) && !due.unread.includes(`the step "${work.lead}"`), "and one whose check reads and finds it due stays the agents' work", JSON.stringify(due));
 }
 
 done("steps-tool-files");

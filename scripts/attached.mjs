@@ -120,8 +120,8 @@ function pointers(root, at, whole, said) {
 function steps(root, said) {
   const missed = notDone(root);
   for (const m of missed) {
-    if (m.owner) said.owner(`${m.lead}: ${m.mend}`);
-    else if (m.unread) said.unread(`the step "${m.lead}"`, m.mend);
+    if (m.unread) said.unread(`the step "${m.lead}"`, m.mend);
+    else if (m.owner) said.owner(`${m.lead}: ${m.mend}`);
     else if (m.work) said.work(`${m.lead}: ${m.mend}`);
     else said.way(`the step "${m.lead}"`, m.mend);
   }
