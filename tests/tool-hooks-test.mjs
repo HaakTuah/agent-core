@@ -588,6 +588,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const passed = ["git push -u origin main", "git add -A && git commit -m x && git push -u origin main", "npm test", "bash s.sh"].map(c => [c, hook(dir, c)]).filter(([, r]) => r.status !== 0);
   ok(!refused.length && !passed.length, "a command that pushes and runs a shell's script the hook does not read, or a command under another's name, or a program, is refused, saying to push alone; a plain push, and a program or a script with no push, go through",
     [...refused, ...passed].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+  // (a file written beside a push where the shell starts in git's folder, as an earlier command may leave it, is refused;
+  // the same from the work tree goes through)
+  const from = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const inside = from(path.join(dir, ".git"), "echo x > notes.txt && git push"), tree = from(dir, "echo x > notes.txt && git push");
+  ok(inside.status === 2 && /^Not run: the command pushes/u.test(inside.stderr) && tree.status === 0, "a file written beside a push from inside git's folder is refused, and from the work tree goes through", `${inside.status} ${inside.stderr} / ${tree.status} ${tree.stderr}`);
   const promisor = path.join(tmp, "promisor"), partial = path.join(tmp, "partial");
   fs.mkdirSync(promisor);
   fs.writeFileSync(path.join(promisor, "a.txt"), "one\n");
@@ -881,7 +886,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
     "while ! grep -q M config; do echo M > config; cd .git; done; git push", "until grep -q M config; do echo M > config; cd .git; done; git push",
-    "while ! grep -q M config; do echo M > config; cd .git; done; cd ..; git push"]
+    "while ! grep -q M config; do echo M > config; cd .git; done; cd ..; git push",
+    "cd core core/.git && echo x > config && git push", "pushd sub .git && echo x > config && git push",
+    // (a redirection with no space before it, alone and after a move)
+    "echo x>.git/config && git push", "cd .git && echo x>config && git push", "echo x 2>.git/config && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -919,7 +927,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // that only starts like the one that writes, and a commit's text that holds it)
     "cd sub && echo x > notes.txt && git add notes.txt && git commit -m x && git push", "cd /home/u/p && echo x > n.txt && git push",
     "git log --oneline -3 && git push",
-    "git commit -m --output=x && git push"].filter(c => commitOf(c)?.pushed);
+    "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
