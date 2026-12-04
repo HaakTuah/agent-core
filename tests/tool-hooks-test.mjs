@@ -591,8 +591,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // (a file written beside a push where the shell starts in git's folder, as an earlier command may leave it, is refused;
   // the same from the work tree goes through)
   const from = (cwd, command) => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "window", cwd, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const nest = path.join(dir, ".git", "nest");
+  fs.mkdirSync(nest); git(nest, "init", "-q"); fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
   const inside = from(path.join(dir, ".git"), "echo x > notes.txt && git push"), tree = from(dir, "echo x > notes.txt && git push");
-  ok(inside.status === 2 && /^Not run: the command pushes/u.test(inside.stderr) && tree.status === 0, "a file written beside a push from inside git's folder is refused, and from the work tree goes through", `${inside.status} ${inside.stderr} / ${tree.status} ${tree.stderr}`);
+  const nested = from(nest, "echo x > notes.txt && git push"), below = from(path.join(dir, "sub"), "echo x > notes.txt && git push");
+  fs.rmSync(nest, { recursive: true, force: true });
+  ok([inside, nested].every(r => r.status === 2 && /^Not run: the command pushes/u.test(r.stderr)) && tree.status === 0 && below.status === 0,
+    "a file written beside a push from inside git's folder, or from a repository made there, is refused, and from the work tree or a folder of it goes through",
+    [inside, nested, tree, below].map(r => `${r.status} ${r.stderr}`).join(" / "));
   const promisor = path.join(tmp, "promisor"), partial = path.join(tmp, "partial");
   fs.mkdirSync(promisor);
   fs.writeFileSync(path.join(promisor, "a.txt"), "one\n");
@@ -931,7 +937,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cd sub && echo x > notes.txt && git add notes.txt && git commit -m x && git push", "cd /home/u/p && echo x > n.txt && git push",
     "git log --oneline -3 && git push",
     "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push"].filter(c => commitOf(c)?.pushed);
-  const wrong = [...under, ...alike, ...pushed, ...plain];
+  // (where the environment sets CDPATH, a move to a folder not written from `/` or `./` before a write beside a push;
+  // one written from `./` goes through)
+  const had = process.env.CDPATH;
+  process.env.CDPATH = ".git";
+  const looked = ["cd hooks && echo x > pre-push && git push", "pushd hooks && echo x > pre-push && git push"].filter(c => !commitOf(c)?.pushed)
+    .concat(["cd ./sub && echo x > n.txt && git push"].filter(c => commitOf(c)?.pushed));
+  if (had === undefined) delete process.env.CDPATH; else process.env.CDPATH = had;
+  const wrong = [...under, ...alike, ...pushed, ...plain, ...looked];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",

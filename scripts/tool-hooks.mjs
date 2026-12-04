@@ -114,6 +114,8 @@ const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function innerAt(words, inner, rest) {
   if (inner && rest) words.inner.add(words.length);
 }
+// (`kept`: the word so far holds something quoted or escaped)
+const innerOf = (ch, word, kept) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (kept && word !== ""));
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
   let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, kept = false;
@@ -132,9 +134,9 @@ function wordsOf(part) {
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
     if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); word += part[++k] ?? ""; kept = true; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); word += ch; } }
-    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; built ||= opens[0] === "$'" && slashed; }
+    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = kept = true; built ||= opens[0] === "$'" && slashed; }
     else if (/\s/u.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); inner ||= /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || ((quoted || kept) && word !== "")); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, kept); word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -396,13 +398,14 @@ function hiddenOf(words, moved) {
   return null;
 }
 // (whether a part moves to a folder that may lie in git's files: a move whose one operand does not stay out, or that
-// takes none or two, as zsh's `cd old new` puts `new` in the place of `old` in the folder's path)
+// takes none or two, as zsh's `cd old new` puts `new` in the place of `old` in the folder's path; where the
+// environment sets `CDPATH`, one not written from `/` or `./`, which the shell may look up in a folder it names)
 const movesOut = words => {
   const heads = headsOf(words);
   return words.some((w, i) => {
     if (heads[i] !== i || !MOVES.has(w)) return false;
     const operands = words.filter((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined);
-    return operands.length !== 1 || !staysOut(operands[0]);
+    return operands.length !== 1 || !staysOut(operands[0]) || (!!process.env.CDPATH && !/^\.?\//u.test(operands[0]));
   });
 };
 // (a move's folder that keeps out of git's files: one written out, with no `..`, and no part of git's own name
@@ -1440,11 +1443,12 @@ function pathShown(file, terms) {
 }
 const blobAt = (root, sha, file) => { const r = git(root, ["--no-replace-objects", "show", `${sha}:${file}`], 4 * 1024 * 1024); return r.status === 0 ? r.stdout : null; };
 
-// (whether the command starts where a file it writes may lie in git's files: anywhere but the work tree, outside git's
-// folder, as an earlier command may have left the shell there)
-function away(input) {
-  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), r = git(start, ["rev-parse", "--is-inside-work-tree"]);
-  return r.status !== 0 || r.stdout.trim() !== "true";
+// (whether the command starts where a file it writes may lie in git's files: anywhere but the project's work tree,
+// outside git's folder, as an earlier command may have left the shell there, a repository made inside git's folder
+// counted as away)
+function away(input, root) {
+  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), r = git(start, ["rev-parse", "--is-inside-work-tree", "--show-toplevel"]);
+  return r.status !== 0 || r.stdout.trim() !== `true\n${root}`;
 }
 function commit(input) {
   const early = rootOf(input);
@@ -1453,7 +1457,7 @@ function commit(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input)) : null;
+  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input, early)) : null;
   if (made === null) return;
   const root = early;
   if (root === null) return;
