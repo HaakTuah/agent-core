@@ -203,7 +203,7 @@ git(sub, "commit", "-q", "-m", "s");
 const nested = path.join(tmp, "nested");
 const statuses = `for (const c of [["status"], ["diff", "--quiet"], ["add", "-A"], ["diff-files"]]) try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`;
 const filtered = (at, calls = statuses, top = sub) => {
-  git(at, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+  git(at, "config", "filter.f.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
   fs.writeFileSync(path.join(at, ".gitattributes"), "a filter=f\n");
   const file = path.join(at, "a"), { atime, mtimeMs } = fs.statSync(file);
   fs.utimesSync(file, atime, new Date(mtimeMs + 5000));
@@ -227,11 +227,14 @@ const literal = filtered(deepest, `for (const [c, env] of [[["--literal-pathspec
 ok(literal.ranBare && literal.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 2 && !fs.existsSync(nested),
   "and so is a call that reads its pathspecs literally, by git's option or by its variable", literal.r.stdout + literal.r.stderr);
 // (a work tree whose folder's name ends in a space has its submodules looked at all the same)
-const spaced = path.join(tmp, "spaced ");
-fs.cpSync(sub, spaced, { recursive: true });
-const ending = filtered(path.join(spaced, "s", "t"), statuses, spaced);
-ok(ending.ranBare && ending.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
-  "and so is one in a work tree whose folder's name ends in a space", ending.r.stdout + ending.r.stderr);
+if (process.platform === "win32") console.log("not run: a work tree whose folder's name ends in a space: Windows takes the space from a folder's name");
+else {
+  const spaced = path.join(tmp, "spaced ");
+  fs.cpSync(sub, spaced, { recursive: true });
+  const ending = filtered(path.join(spaced, "s", "t"), statuses, spaced);
+  ok(ending.ranBare && ending.r.stdout.split("\n").filter(l => /^true .*filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
+    "and so is one in a work tree whose folder's name ends in a space", ending.r.stdout + ending.r.stderr);
+}
 git(sub, "submodule", "init", "-q");
 git(sub, "submodule", "absorbgitdirs");
 const kept = filtered(inner);
@@ -252,7 +255,7 @@ fs.writeFileSync(path.join(embedded, "x"), "x\n");
 fs.writeFileSync(path.join(embedded, ".gitattributes"), "x filter=f\n");
 git(embedded, "add", "-A");
 git(embedded, "commit", "-q", "-m", "x");
-git(embedded, "config", "filter.f.clean", `${process.execPath} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
+git(embedded, "config", "filter.f.clean", `${JSON.stringify(process.execPath)} -e "require('fs').writeFileSync('${nested.replaceAll("\\", "/")}', '')"`);
 const added = viaEntry(`const fs = await import("node:fs"); for (const c of [["status"], ["add", "-A"], ["status"]]) { if (c[0] === "status" && fs.existsSync(${JSON.stringify(path.join(adds, ".git", "index"))})) { const f = ${JSON.stringify(path.join(embedded, "x"))}, { atime, mtimeMs } = fs.statSync(f); fs.utimesSync(f, atime, new Date(mtimeMs + 5000)); } try { e.gitExec(c, { stdio: "ignore" }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); } }`, adds);
 ok(/^ran\nran\ntrue .*filter\.f\.clean.*Mend: /u.test(added.stdout) && !fs.existsSync(nested), "a nested repository an add records as a submodule is looked at before the next call", added.stdout + added.stderr);
 // (a remote's address that names a program of git's for it, "<x>::", is refused; git's local transport still works)
