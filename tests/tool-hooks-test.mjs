@@ -25,7 +25,7 @@ const template = f => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../setup
 // Each tool's three commands, as its file in the kit holds them.
 const claude = template("claude-settings.json.tmpl").hooks, codex = template("codex-hooks.json.tmpl").hooks;
 const kiro = template("kiro-hook.json.tmpl").hooks;
-const kiroOf = w => kiro.find(h => h.action.command.endsWith(`-e "$f" ${w}'`));
+const kiroOf = w => kiro.find(h => h.action.command.endsWith(`/tool-hooks.mjs" ${w}'`));
 const TOOLS = {
   "Claude Code": { edit: claude.PreToolUse[1], commit: claude.PreToolUse[2], stop: claude.Stop[0].hooks[2], editTool: "Edit", shell: "Bash" },
   Codex: { edit: codex.PreToolUse[0], commit: codex.PreToolUse[1], stop: codex.Stop[0].hooks[1], editTool: "apply_patch", shell: "Bash" },
@@ -460,6 +460,38 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "reset", "-q", "--hard", base);
   git(dir, "branch", "-q", "-D", `side-${id}`);
   fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+}
+
+// A script past the command line every system takes still runs (#2041): main's copy grown past 128 KB, Linux's cap on one
+// word of a command line (Windows' is 32,767 characters for all its words), each tool's commands run it, the hook's JSON
+// still on its input, and leave none of the folder they wrote it in behind.
+{
+  const dir = project("grown");
+  fs.appendFileSync(path.join(dir, "core", "scripts", "tool-hooks.mjs"), `// ${"x".repeat(200_000)}\n`);
+  git(dir, "commit", "-q", "-am", "a script past every command line");
+  git(dir, "push", "-q", "origin", "main");
+  const marks = path.join(tmp, "grown-marks");
+  fs.mkdirSync(marks);
+  for (const [tool, t] of Object.entries(TOOLS)) {
+    const run = (h, input) => spawnSync("bash", ["-c", commandOf(h)], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", env: { ...env, TMPDIR: marks, CLAUDE_PROJECT_DIR: dir } });
+    const editOf = file => t.editTool === "apply_patch" ? { command: `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n*** End Patch\n` } : t.editTool === "fs_write" ? { path: path.join(dir, file) } : { file_path: path.join(dir, file) };
+    const before = fs.readdirSync(marks).filter(f => f.startsWith("tmp.")).length;
+    const r = run(t.edit, { session_id: `grown-${tool}`, cwd: dir, hook_event_name: "PreToolUse", tool_name: t.editTool, tool_input: editOf("AGENTS.md") });
+    const left = fs.readdirSync(marks).filter(f => f.startsWith("tmp.")).length - before;
+    ok(r.status === 2 && /AGENTS\.md is a protected file \(floor rule 3\)/.test(r.stderr) && left === 0, `${tool}: a script of main's past 128 KB runs, reading the hook's input, and its folder goes when it ends`, `${r.status} ${left} ${r.stderr.slice(0, 300)}`);
+  }
+}
+
+// Each command of the kit's and the core's own hook files that hands its script to bash or node as a word holds one
+// Windows can start (#2041): the copy here, which main's becomes, under 30,000 characters, the line's 32,767 less the
+// rest of the command; tool-hooks.mjs, past it, is written to a file instead.
+{
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const all = n => n && typeof n === "object" ? Object.entries(n).flatMap(([k, v]) => k === "command" && typeof v === "string" ? [v] : all(v)) : [];
+  const files = [".claude/settings.json", ".codex/hooks.json", ".kiro/hooks/work-saved.json", ".claude-plugin/plugin.json", "setup/template/claude-settings.json.tmpl", "setup/template/codex-hooks.json.tmpl", "setup/template/kiro-hook.json.tmpl"];
+  const handed = files.flatMap(f => all(JSON.parse(fs.readFileSync(path.join(root, f), "utf8"))).filter(c => /(?:-e|bash -c) "\$f"/u.test(c)).map(c => ({ f, script: /origin\/main:(?:core\/)?(scripts\/[\w.-]+)/u.exec(c)?.[1] })));
+  const big = handed.filter(h => !h.script || fs.statSync(path.join(root, h.script)).size >= 30_000);
+  ok(handed.length > 0 && !big.length, "each hook that hands its script to bash or node as a word hands one Windows' command line can take", big.map(h => `${h.f}: ${h.script}`).join(", "));
 }
 
 // How each hook fails, the same for every tool's command (Claude Code's run here): a safety hook refuses once what it
