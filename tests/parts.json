@@ -137,6 +137,7 @@
     "tests/own-description-test.mjs": "second",
     "tests/queue-only-test.mjs": "second",
     "tests/workflows-test.mjs": "second",
+    "tests/job-holds-test.mjs": "second",
     "tests/workflow-tools-test.mjs": "second",
     "tests/offline-test.mjs": "second",
     "tests/release-install-test.mjs": "second",
