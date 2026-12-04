@@ -69,8 +69,9 @@ import { compared } from "../scripts/release-trial.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
 import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
+import pythonStep, { PYTHON_STEP } from "../scripts/steps/833-the-project-s-own-python-has-its-types-checked.mjs";
 
-const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead;
+const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead, PYTHON_LEAD = pythonStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -752,6 +753,20 @@ function upgrade(p, from, ownChanges, expect) {
       ok(failures(onLater) && /typed-later\/a\.ts/u.test(outOf(onLater)) && /outside the type check's paths/u.test(outOf(onLater)), `${p.name}: and one that adds code outside the paths the step wrote fails, naming it`, failures(onLater) || "passed");
       git(p.dir, "reset", "-q", "--hard", mended);
     }
+    // (the type check of the project's own Python, #1110's third step: its config and baseline written by the step, the
+    // error a `# type: ignore` hid counted in it, the mend's pull request passing, and one that adds an error failing)
+    if (asked.includes(PYTHON_LEAD)) {
+      const config = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.config), "utf8"));
+      const held = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.baseline), "utf8"));
+      ok(config.language === "python" && config.paths.includes("src") && held["src/py/tool.py"]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
+        `${p.name}: Python's step writes its config and a baseline that counts the error a \`# type: ignore\` hid, and the copies job runs Pyright, passing`, JSON.stringify({ config, held }) + outOf(onMend).split(/\r?\n/u).filter(l => /Pyright|type/iu.test(l)).join("\n"));
+      const mended = git(p.dir, "rev-parse", "HEAD");
+      fs.writeFileSync(path.join(p.dir, "src/py/wrong.py"), "typed_wrong_1110: int = \"none\"\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error in Python");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /src\/py\/wrong\.py/u.test(outOf(onWrong)) && /reportAssignmentType/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own Python fails it, naming the error`, failures(onWrong) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
   }
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
@@ -1036,6 +1051,8 @@ function seed(p, eol) {
   write(p.dir, "src/a/x.js", `import { y } from "../b/y.js";${eol}export const x = () => y;${eol}`);
   write(p.dir, "src/b/y.js", `import { x } from "../a/x.js";${eol}export const y = () => x;${eol}`);
   write(p.dir, "src/tall.js", `export function tall(a) {${eol}${`  a += 1;${eol}`.repeat(70)}  return a;${eol}}${eol}`);
+  // (Python of its own, an error a `# type: ignore` would hide among it: #1110's third step)
+  write(p.dir, "src/py/tool.py", ["import os", "", "", "def joined(a: str) -> str:", "    return os.sep + a", "", "", "hidden: int = \"s\"  # type: ignore", ""].join(eol));
   const manifest = path.join(p.dir, "core-manifest.md");
   fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(/^(Floor: whole\. Modules: .*?)`copilot\.md`, /m, "$1"));
   // its own suite, filtered as "12 November 2026, a sync and the project's own suites" asks: the copy, the manifest and

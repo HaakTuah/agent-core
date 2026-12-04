@@ -26,13 +26,16 @@ export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir
 // scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs as it was (#1110); and Python's the same, where
 // the project holds Python of its own (step 833).
 export { TYPES };
-export const typesHeld = dir => {
+export const pythonHeld = dir => {
   const p = project(dir);
-  write(dir, TYPES, `${JSON.stringify(configFor(p), null, 2)}\n`);
-  write(dir, BASELINE, "{}\n");
   if (!own(p, PYTHON_STEP.code).length) return;
   write(dir, PYTHON_STEP.config, `${JSON.stringify(configFor(p, PYTHON_STEP), null, 2)}\n`);
   write(dir, PYTHON_STEP.baseline, "{}\n");
+};
+export const typesHeld = dir => {
+  write(dir, TYPES, `${JSON.stringify(configFor(project(dir)), null, 2)}\n`);
+  write(dir, BASELINE, "{}\n");
+  pythonHeld(dir);
 };
 // The manifest's line "Not taken:" without the module named, the line gone where it names no other.
 export const notTakenWithout = (text, name) => text.replace(/^Not taken: (.*?)\.?(\r?\n|$)/m, (all, items, end) => {

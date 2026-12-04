@@ -117,9 +117,9 @@ function bugWhy(root, read, { at, text, config }) {
 function typesWhy(root, read) {
   const tracked = trackedIn(root), copy = copyOf(root);
   if (tracked === null) return null;
-  const why = [[CODE, TYPES, "TypeScript or JavaScript"], [PYTHON, PYTHON_DEFAULT, "Python"]]
-    .filter(([code, config]) => tracked.some(f => code.test(f) && !f.startsWith(copy)) && read(config) === null)
-    .map(([, config, language]) => `the project holds ${language} of its own and no \`${config}\`, the type check's config, which names it`);
+  const why = [{ code: CODE, config: TYPES, language: "TypeScript or JavaScript" }, { code: PYTHON, config: PYTHON_DEFAULT, language: "Python" }]
+    .filter(({ code, config }) => tracked.some(f => code.test(f) && !f.startsWith(copy)) && read(config) === null)
+    .map(({ config, language }) => `the project holds ${language} of its own and no \`${config}\`, the type check's config, which names it`);
   return why.length ? why.join("; ") : null;
 }
 
