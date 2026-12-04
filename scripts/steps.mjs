@@ -91,7 +91,7 @@ export const declared = (p, step) => p.differences.some(l => l.includes(`"${step
 // A step's check run where the session fetched its tools ("fetched"), or null where one is not there.
 export const fetched = (step, env = process.env) => step.fetched?.tools.every(t => env[t]) ? step.fetched.check : null;
 
-// The steps not done in the project at `root`: each { lead, owner, cost, mend }. A check that throws is not read as
+// The steps not done in the project at `root`: each { lead, owner, work, cost, mend }. A check that throws is not read as
 // done: it is reported, with what went wrong. `host`, what GitHub answered (host.mjs's readHost), runs the steps read on
 // the host too; one of those that cannot read what it needs is listed in `hostUnread`, { lead, why }, and not reported.
 export function notDone(root, steps = STEPS, host = null) {
@@ -110,7 +110,7 @@ export function notDone(root, steps = STEPS, host = null) {
     }
     // (the entries and the checks say core/, the starter kit's path for the copy; a project that keeps it elsewhere is
     // told its own: #628. `unread`: its check could not read the project, which attached.mjs counts neither way)
-    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, cost: step.cost, mend: mendAt(mend, copy, own), unread });
+    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: mendAt(mend, copy, own), unread });
   }
   out.unread = p.unread;
   out.hostUnread = hostUnread;
