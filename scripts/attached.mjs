@@ -4,8 +4,9 @@
 // nothing (read-nothing.mjs, through steps.mjs), the manifest against the modules (manifest-reads.mjs) and, on a sync's
 // branch, whether the sync is pure (pure-sync.mjs, run from the core's side as its merger runs it: the release it moves
 // to, or the core's main). It prints one line first, `attached: yes`, or `attached: no` with how many things stand in
-// the way, then each with its mend; a step only the project's owner can take, and the wording of an issue form beside a
-// fresh start, are listed apart, advised, standing in the way of nothing (the core's part of AGENTS.md and CLAUDE.md,
+// the way, then each with its mend; a step only the project's owner can take, a step that is the project's agents' own
+// work (the reading of the project against the core, whole or for the rules changed; #1113), and the wording of an
+// issue form beside a fresh start, are listed apart, standing in the way of nothing (the core's part of AGENTS.md and CLAUDE.md,
 // which the sync writes, stands in the way where it differs); and what it could not read, and the checks that
 // read nothing here, it says, counted neither way. It
 // reports and fails nothing (core-changes/projects.md of the core, "Nothing locks a project"), and each part keeps its own check where
@@ -113,12 +114,14 @@ function pointers(root, at, whole, said) {
     said.way("a pointer", own`${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^)]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
 }
 
-// The steps not done (steps.mjs): the owner's advised, one whose check could not read the project not counted; and the
+// The steps not done (steps.mjs): the owner's advised, the project's agents' own work said, each in the way of nothing,
+// one whose check could not read the project not counted; and the
 // checks that read nothing here (read-nothing.mjs), said and not counted.
 function steps(root, said) {
   const missed = notDone(root);
   for (const m of missed) {
     if (m.owner) said.owner(`${m.lead}: ${m.mend}`);
+    else if (m.work) said.work(`${m.lead}: ${m.mend}`);
     else if (m.unread) said.unread(`the step "${m.lead}"`, m.mend);
     else said.way(`the step "${m.lead}"`, m.mend);
   }
@@ -205,10 +208,11 @@ function pureSync(root, at, bare, why, tmp, said) {
 
 // Each part read, none stopping another: a part that throws is said not read.
 export function attached(root, { fetched = null } = {}) {
-  const found = { way: [], owner: [], wording: [], unread: [], nothing: [] };
+  const found = { way: [], owner: [], work: [], wording: [], unread: [], nothing: [] };
   const said = {
     way: (part, what) => { found.way.push(`${part}: ${what}`); },
     owner: what => { found.owner.push(what); },
+    work: what => { found.work.push(what); },
     wording: what => { found.wording.push(what); },
     unread: (part, what) => { found.unread.push(`${part}: ${what}`); },
     nothing: what => { found.nothing.push(what); },
@@ -239,6 +243,7 @@ export function report(found) {
   return [verdict(found),
     ...list("In the way, each with its mend:", found.way),
     ...list("The owner's to take, advised, in the way of nothing:", found.owner),
+    ...list("The project's agents' to take, each a task of its own, in the way of nothing:", found.work),
     ...list("Wording beside a fresh start, the project's own to bring to the starter kit's or declare, advised, in the way of nothing:", found.wording),
     ...list(`Not read, so counted neither way (${CORE}'s checks that read them say why where they run):`, found.unread),
     ...list("Read nothing here, so the rules they hold are held by nothing here, counted neither way:", found.nothing)].join("\n");

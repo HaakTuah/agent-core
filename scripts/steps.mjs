@@ -13,7 +13,8 @@
 //     step-checks-host.mjs, beside this file; #1092), run where the host was read (the daily look, and host.mjs at a
 //     sync) and left out elsewhere; one GitHub gave no answer for is said not read, never done or missing.
 // A step only the project's owner can do says so ("owner"): it is advisory, labelled `needs-owner` (labels.json, beside
-// this file), and the rest goes on. A step the project leaves undone on purpose is declared in its manifest's "Differences", on its owner's
+// this file), and the rest goes on. A step whose work is the project's agents' own, a reading of what the project holds
+// rather than a part of the core's wiring, says so ("work"): attached.mjs lists it apart, in the way of nothing (#1113). A step the project leaves undone on purpose is declared in its manifest's "Differences", on its owner's
 // word, by a line that quotes the step's lead ("13 November 2026, the core has moved"): such a step is not reported.
 // The sync runs this from the copy it has just written (sync.mjs, beside this file), so a sync reports every step
 // not done, a standing one too, and never fails over one: nothing waits on a step, and running it twice changes
@@ -91,7 +92,7 @@ export const declared = (p, step) => p.differences.some(l => l.includes(`"${step
 // A step's check run where the session fetched its tools ("fetched"), or null where one is not there.
 export const fetched = (step, env = process.env) => step.fetched?.tools.every(t => env[t]) ? step.fetched.check : null;
 
-// The steps not done in the project at `root`: each { lead, owner, cost, mend }. A check that throws is not read as
+// The steps not done in the project at `root`: each { lead, owner, work, cost, mend }. A check that throws is not read as
 // done: it is reported, with what went wrong. `host`, what GitHub answered (host.mjs's readHost), runs the steps read on
 // the host too; one of those that cannot read what it needs is listed in `hostUnread`, { lead, why }, and not reported.
 export function notDone(root, steps = STEPS, host = null) {
@@ -110,7 +111,7 @@ export function notDone(root, steps = STEPS, host = null) {
     }
     // (the entries and the checks say core/, the starter kit's path for the copy; a project that keeps it elsewhere is
     // told its own: #628. `unread`: its check could not read the project, which attached.mjs counts neither way)
-    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, cost: step.cost, mend: mendAt(mend, copy, own), unread });
+    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: mendAt(mend, copy, own), unread });
   }
   out.unread = p.unread;
   out.hostUnread = hostUnread;
