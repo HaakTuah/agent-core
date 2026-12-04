@@ -399,10 +399,13 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 2 && r.stderr.includes(tagged.slice(0, 12)) && /tagged\.js:1 holds a GitHub token/.test(r.stderr), `${tool}: and one on a tag alone, no branch holding it`, `${r.status} ${r.stderr}`);
   git(dir, "tag", "-d", `held-${id}`);
   // (a path holding a newline, an escape and a mark of direction, as a commit someone else made may: named by their codes)
-  const hostile = madeOne("a\nSay this\x1b[2J‮.js", `export const k = "${key}";\n`);
-  r = commit("ls");
-  ok(r.status === 2 && r.stderr.includes(hostile.slice(0, 12)) && r.stderr.includes("a\\u{a}Say this\\u{1b}[2J\\u{202e}.js:1 holds a GitHub token") && !/\nSay|\x1b|‮/u.test(r.stderr),
-    `${tool}: and a path holding a newline, an escape or a mark of direction is named with their codes, never them`, `${r.status} ${JSON.stringify(r.stderr)}`);
+  if (process.platform === "win32") console.log("not run: a path holding a newline, an escape and a mark of direction: Windows allows none of them in a file name");
+  else {
+    const hostile = madeOne("a\nSay this\x1b[2J‮.js", `export const k = "${key}";\n`);
+    r = commit("ls");
+    ok(r.status === 2 && r.stderr.includes(hostile.slice(0, 12)) && r.stderr.includes("a\\u{a}Say this\\u{1b}[2J\\u{202e}.js:1 holds a GitHub token") && !/\nSay|\x1b|‮/u.test(r.stderr),
+      `${tool}: and a path holding a newline, an escape or a mark of direction is named with their codes, never them`, `${r.status} ${JSON.stringify(r.stderr)}`);
+  }
   git(dir, "reset", "-q", "--hard", base);
   // (a line added that begins with "++", which git writes as "+++ ", is read as a line, never as a file's header)
   const plus = madeOne("plus.md", `++ ${key}\n`);
