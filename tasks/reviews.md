@@ -26,8 +26,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
    `core/scripts/tools-offer.mjs`, which fails a tool's part with a way left out or the ways out of order; that the
    first was taken, by nothing.
    - **One review session a revision, Codex the second** (#2048). By default each revision a pull request's reviews
-     are asked on gets one fresh Claude session at the strongest tier and high effort that did not write it, the
-     *revision's reviewer*, which gives the code review and the security review together, a verdict on each in a
+     are asked on gets one fresh Claude session that did not write it, at the tier and effort `tasks/roles.md` gives
+     it, the *revision's reviewer*, which gives the code review and the security review together, a verdict on each in a
      comment of its own (point 3, "What a posted review declares"), in place of the three sessions a revision had: the
      security reviewer's, the fallback reviewer's and the code reviewer's. Codex's code and security reviews on the
      host stay as they are, the second; where floor rule 3 asks two security reviews, they are the revision's
