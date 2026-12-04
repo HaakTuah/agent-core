@@ -108,6 +108,10 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   ok(is(had([reviewed(1), note()]), false, "no code review") && is(had([note()]), false, "no code review"), "nor where the review of that commit found something blocking, or none ran");
   ok(is(had([reviewed(), note(undefined, "NONE")]), false, "no code review") && is(had([reviewed(), note(undefined, "OWNER", `Security review: none needed, ${HEAD}`)]), false, "no code review"), "nor from another account, or in a note of another kind");
   ok(is(had([said(`Code review: none needed, ${HEAD}`)]), false, "no code review"), "and a note that none is needed is no code review of the head it names");
+  const X = "b".repeat(40), H1 = "0".repeat(40), three = [commit(OLD, "8".repeat(40)), commit(X, OLD), commit(H1, X), commit(HEAD, H1)];
+  const proof = (head, on) => note(`Nit fix proved: ${head} on ${on}, each change within src/x.js:1.`);
+  ok(is(had([reviewed(), proof(H1, OLD), proof(HEAD, H1)], three), true, "only checked fixes") && is(had([reviewed(), proof(H1, OLD), proof(HEAD, X)], three), false, "no code review"),
+    "two proofs chain where one starts at the other's head, but not where it starts inside the other's run, a commit neither compared (#2067's review)");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];
   ok(is(had([reviewed(), note()], merged), false, "no code review"), "nor is a merge part of a nit's fix");
 }

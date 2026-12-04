@@ -84,7 +84,8 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more)]);
+  const reviewed = checkedOf(flat(comments), read.state, pull, bound, more);
+  const checked = new Set([...reviewed, ...nitFixes(flat(comments), commits, pull, bound, more, reviewed)]);
   const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
@@ -132,27 +133,40 @@ function checkedOf(list, state, pull, bound, more) {
 // proves, one that opens "Code review: none needed" (review-comments.mjs's postedKind), from an account
 // security-review.mjs counts and, where the pull request is held, as first posted, holding the line nit-fix.mjs prints
 // ("Nit fix proved: <head> on <the commit>"): each commit of the pull request's own from that head back to that
-// commit, one parent each; none where the line does not lead back to it so. A review of that commit stands across
+// commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a review
+// found nothing blocking in (`reviewed`, checkedOf's) nor the head of a proof that counts: a commit inside another
+// proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
 // them only where it found nothing blocking (fixesOf, reviewRan), as across a checked fix
-function nitFixes(list, commits, pull, bound, more) {
+function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
   const by = new Map(flat(commits).filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
-  const out = new Set();
-  for (const comment of list) {
-    if (typeof comment.body !== "string" || postedKind(comment.body) !== "none-needed" || !/^\s*(?:\*\*)?Code review:/u.test(comment.body)
-      || !WRITERS.includes(comment.author_association) || !whose(comment.user) || (bound && !asPosted(comment))) continue;
-    const proved = PROVED.exec(comment.body);
-    if (!proved) continue;
-    const walked = [];
-    for (let at = proved[1]; at !== proved[2];) {
-      const parents = by.get(at)?.parents;
-      if (!Array.isArray(parents) || parents.length !== 1 || typeof parents[0]?.sha !== "string" || walked.length >= by.size) { walked.length = 0; break; }
-      walked.push(at);
-      at = parents[0].sha;
+  const proofs = list.filter((comment) => typeof comment.body === "string" && postedKind(comment.body) === "none-needed" && /^\s*(?:\*\*)?Code review:/u.test(comment.body)
+    && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)))
+    .map((comment) => PROVED.exec(comment.body)).filter(Boolean)
+    .map((proved) => ({ head: proved[1], base: proved[2], walked: walkedOf(proved[1], proved[2], by) })).filter((proof) => proof.walked.length > 0);
+  const out = new Set(), anchors = new Set(reviewed);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const proof of proofs) {
+      if (proof.counted || !anchors.has(proof.base)) continue;
+      proof.counted = grew = true;
+      anchors.add(proof.head);
+      for (const sha of proof.walked) out.add(sha);
     }
-    for (const sha of walked) out.add(sha);
   }
   return out;
+}
+// the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);
+// none where the run does not reach `base` so
+function walkedOf(head, base, by) {
+  const walked = [];
+  for (let at = head; at !== base;) {
+    const parents = by.get(at)?.parents;
+    if (!Array.isArray(parents) || parents.length !== 1 || typeof parents[0]?.sha !== "string" || walked.length >= by.size) return [];
+    walked.push(at);
+    at = parents[0].sha;
+  }
+  return walked;
 }
 // the commits of the pull request's own after which a review that found nothing blocking still stands (#1134, point 1):
 // each with one parent, a commit of the pull request's, that a review checked (`checked`, checkedOf's); any other asks

@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROVED, SLACK, hunksOf, placeOf, within } from "../scripts/nit-fix.mjs";
+import { PROVED, SLACK, hunksOf, placeOf, rawOf, within } from "../scripts/nit-fix.mjs";
 import { scratchDir, withoutGitVars } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -59,6 +59,36 @@ fs.chmodSync(path.join(dir, "a.txt"), 0o755); git("add", "a.txt"); git("commit",
 ok(process.platform === "win32" || run(base, "a.txt:1").status === 1, "a mode changed fails");
 reset();
 ok(run(base, "a.txt:20").status === 1, "nothing changed since the commit fails");
+// What git's settings or a file's name could hide is read all the same (#2067's review): a folder's view, a submodule
+// set aside, a name git would read as a pattern
+fs.mkdirSync(path.join(dir, "sub")); fs.writeFileSync(path.join(dir, "sub", "s.txt"), "s\n"); git("add", "sub/s.txt"); git("commit", "-q", "-m", "folder");
+const inFolder = git("rev-parse", "HEAD");
+fs.writeFileSync(path.join(dir, "sub", "s.txt"), "s, mended\n"); fs.writeFileSync(path.join(dir, "b.txt"), numbered(10, { 5: "beyond" })); git("add", "sub/s.txt", "b.txt"); git("commit", "-q", "-m", "fix");
+git("config", "diff.relative", "true");
+r = spawnSync(process.execPath, [script, inFolder, "sub/s.txt:1"], { cwd: path.join(dir, "sub"), env, encoding: "utf8" });
+git("config", "--unset", "diff.relative");
+ok(r.status === 1 && /b\.txt/u.test(r.stderr), "a change outside the folder it runs from fails, though git's settings show only that folder", r.stderr + r.stdout);
+reset();
+git("update-index", "--add", "--cacheinfo", `160000,${base},mod`); git("commit", "-q", "-m", "a submodule");
+const withModule = git("rev-parse", "HEAD");
+commit("a.txt", numbered(40, { 20: "mended" }));
+git("update-index", "--cacheinfo", `160000,${"1".repeat(40)},mod`); git("commit", "-q", "-m", "the submodule moved");
+git("config", "diff.ignoreSubmodules", "all");
+r = run(withModule, "a.txt:20");
+git("config", "--unset", "diff.ignoreSubmodules");
+ok(r.status === 1 && /mod/u.test(r.stderr), "a submodule moved fails, though git's settings set submodules aside", r.stderr + r.stdout);
+reset();
+if (process.platform !== "win32") {
+  const magic = ":(exclude)z.txt";
+  fs.writeFileSync(path.join(dir, magic), "z\n"); git("add", "--", `:(literal)${magic}`); git("commit", "-q", "-m", "a name git reads as a pattern");
+  const withMagic = git("rev-parse", "HEAD");
+  fs.writeFileSync(path.join(dir, magic), "z, changed\n"); fs.writeFileSync(path.join(dir, "a.txt"), numbered(40, { 20: "mended" })); git("add", "--", `:(literal)${magic}`, "a.txt"); git("commit", "-q", "-m", "fix");
+  r = run(withMagic, "a.txt:20");
+  ok(r.status === 1 && /exclude/u.test(r.stderr), "a change to a file whose name git would read as a pattern fails, its lines read by its blobs", r.stderr + r.stdout);
+} else ok(true, "a name git reads as a pattern: not run: Windows takes no colon in a file's name");
+reset();
+ok(JSON.stringify(rawOf(`:100644 100644 ${"a".repeat(40)} ${"b".repeat(40)} M\0x y.txt\0junk\0z\0`)) === JSON.stringify([{ file: "x y.txt", before: "100644", after: "100644", from: "a".repeat(40), to: "b".repeat(40), status: "M" }, { file: "z", status: "?" }]) && hunksOf("diff --git a/x b/x\n").why,
+  "each entry of git's raw list is read with its modes and blobs, one of no such form fails, and a diff with no lines read is no nit's fix");
 git("switch", "-q", "-c", "side"); commit("b.txt", numbered(10, { 1: "side" })); git("switch", "-q", "main");
 commit("a.txt", numbered(40, { 20: "mended" }));
 git("merge", "-q", "--no-edit", "side");
