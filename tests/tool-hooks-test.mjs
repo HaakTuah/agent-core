@@ -876,7 +876,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git stash show --output=.git/hooks/pre-push && git push", "cd .git && echo x > config && git push", "cd .git; printf x > hooks/pre-push; cd ..; git push",
     "cd && echo x > c && git push", "cd - && echo x > c && git push", "popd; echo x > c; git push", "cd ../r.git && echo x > config && git push",
     "cd \"$D\" && echo x > c && git push", "cd /tmp/x.git && echo x > config && git push", "cd sub && cd .. && echo x > c && git push",
-    "cd - && npm test && git push", "pushd - && npm test && git push"]
+    "cd - && npm test && git push", "pushd - && npm test && git push", "cd .git > out.txt && git push", "echo x > notes.txt && cd .git && cd - && git push",
+    // (stash's flags before the option that writes; a write a loop runs again after its move)
+    "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
+    "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
+    "while ! grep -q M config; do echo M > config; cd .git; done; git push", "until grep -q M config; do echo M > config; cd .git; done; git push",
+    "while ! grep -q M config; do echo M > config; cd .git; done; cd ..; git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -913,7 +918,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a file written after a move into a folder written out, or before any move; a move's own output; git's option
     // that only starts like the one that writes, and a commit's text that holds it)
     "cd sub && echo x > notes.txt && git add notes.txt && git commit -m x && git push", "cd /home/u/p && echo x > n.txt && git push",
-    "cd .git > out.txt && git push", "echo x > notes.txt && cd .git && cd - && git push", "git log --oneline -3 && git push",
+    "git log --oneline -3 && git push",
     "git commit -m --output=x && git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));

@@ -378,18 +378,18 @@ function subOf(words, heads, i) {
   const first = own[k] === "--" ? undefined : own[k];
   return CONFIG_GETS.has(first) || opts.some(w => CONFIG_READS.test(w)) ? "config, read" : next;
 }
-// (`seen.moved`: whether an earlier part, or this one, moved to a folder that may lie in git's files, read once the
-// part's own redirections are, since the shell opens those before the move)
-function hiddenOf(words, seen = {}) {
+// (`moved`: whether any part of the command moves to a folder that may lie in git's files, wherever it stands, since
+// a loop runs a move before a write that stands ahead of it)
+function hiddenOf(words, moved) {
   if (words.defines) return HIDDEN;
-  const heads = headsOf(words), moved = seen.moved;
+  const heads = headsOf(words);
   for (let i = 0, sub; i < words.length; i++) {
     if (heads[i] === i) sub = isGit(words[i]) ? subOf(words, heads, i) : undefined;
-    if (heads[i] === i && MOVES.has(words[i]) && !staysOut(words.find((w, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined))) seen.moved = true;
     if (!plainAt(words, heads, i, sub, moved)) return HIDDEN;
   }
   return null;
 }
+const movesOut = words => { const heads = headsOf(words); return words.some((w, i) => heads[i] === i && MOVES.has(w) && !staysOut(words.find((x, j) => heads[j] === i && j > i && redirectAt(words, j) === undefined))); };
 // (a move's folder that keeps out of git's files: one written out, with no `..`, and no part of git's own name
 // (`.git`, `x.git`); none where the move names none (`cd`, `popd`) or an option (`cd -`))
 const staysOut = t => t !== undefined && /^[\w./-]+$/u.test(t) && !t.startsWith("-") && !t.split("/").some(p => p === ".." || /^\.git|\.git$/iu.test(p));
@@ -409,8 +409,9 @@ function plainAt(words, heads, i, sub, moved) {
 // earlier command set up can take, as pushesIn reads it)
 const plainSub = sub => sub === undefined || PLAIN_SUBS.has(sub) || !OWN.has(sub.split(",")[0]);
 // (git's option that writes what a command prints to a file it names, by any start of its name (`--outp=`), as
-// diff's options are read, never a commit's text)
-const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0]; return opt !== undefined && ("--output".startsWith(opt) || opt.startsWith("--output")) && !textAt(words, i, sub); };
+// diff's options are read, never a commit's text; stash's `show` and `list` take diff's and log's flags, so none of
+// its words is read as text)
+const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0]; return opt !== undefined && ("--output".startsWith(opt) || opt.startsWith("--output")) && (sub === "stash" || !textAt(words, i, sub)); };
 // (whether a redirection, or its target, keeps out of git's files, `moved` as hiddenOf reads it; undefined for any
 // other word)
 function redirectAt(words, i, moved) {
@@ -961,7 +962,7 @@ function windowOf(parts, unsure) {
   if (!parts.some(pushesIn)) return undefined;
   return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts);
 }
-const hiddenIn = (parts, seen = {}) => parts.map(words => hiddenOf(words, seen)).find(Boolean);
+const hiddenIn = parts => { const moved = parts.some(movesOut); return parts.map(words => hiddenOf(words, moved)).find(Boolean); };
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
 const LONGEST = 64 * 1024;
