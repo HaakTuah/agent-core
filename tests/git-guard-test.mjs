@@ -126,7 +126,7 @@ fs.rmSync(ran, { force: true });
 // (and each git a guarded process starts, inheriting it, runs in the folder it is run in, with no command the
 // repository's own settings name)
 const listed = inGuarded(`const { spawnSync } = await import("node:child_process"); const r = spawnSync("git", ["ls-files"], { encoding: "utf8" }); process.stdout.write(r.stdout + spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout);`);
-ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs.realpathSync(listed.stdout.split("\n")[1] || tmp) === fs.realpathSync(repo) && !fs.existsSync(ran),
+ok(runsBare && listed.status === 0 && listed.stdout.split("\n")[0] === "a" && fs.realpathSync.native(listed.stdout.split("\n")[1] || tmp) === fs.realpathSync.native(repo) && !fs.existsSync(ran),
   "a git that a guarded process starts lands in the folder it runs in and runs none of a command its settings name, where git started without the guard runs it", `ran unguarded: ${runsBare}; ${JSON.stringify(listed.stdout)} ${listed.stderr}`);
 // (a held script, imported, guards the process that imports it before its own code runs)
 const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(path.join(scripts, "check-runs.mjs")).href)}); console.log(process.env.GIT_DIR ?? "none", process.env.GIT_CONFIG_PARAMETERS ?? "")`], { cwd: repo, env: pointed, encoding: "utf8" });
@@ -216,7 +216,11 @@ const filtered = (at, calls = statuses, top = sub) => {
   return { ranBare, r };
 };
 const deep = filtered(deepest);
-ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => l.startsWith(`true git was not started in ${sub}: a submodule git may enter there (${deepest})`) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
+// (the submodule named as git names it, which on Windows may be the long form of a folder the test names by its short
+// one: the same folder, read by the system's own realpath)
+const sameFolder = (a, b) => { try { return fs.realpathSync.native(a) === fs.realpathSync.native(b); } catch { return false; } };
+const namesDeepest = l => { const m = /^true git was not started in (.*?): a submodule git may enter there \((.*?)\)'s /u.exec(l); return m !== null && sameFolder(m[1], sub) && sameFolder(m[2], deepest); };
+ok(deep.ranBare && deep.r.stdout.split("\n").filter(l => namesDeepest(l) && /filter\.f\.clean.*Mend: /u.test(l)).length === 4 && !fs.existsSync(nested),
   "a repository with a filled submodule, inside a filled submodule, whose own settings name a program is refused before git starts, naming the submodule", deep.r.stdout + deep.r.stderr);
 // (a call that reads its pathspecs literally, by git's option or its variable, still has every submodule looked at)
 const literal = filtered(deepest, `for (const [c, env] of [[["--literal-pathspecs", "status"], process.env], [["status"], { ...process.env, GIT_LITERAL_PATHSPECS: "1" }]]) try { e.gitExec(c, { stdio: "ignore", env }); console.log("ran"); } catch (err) { console.log(err.refused, err.message); }`);
