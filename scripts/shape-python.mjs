@@ -259,12 +259,15 @@ function tableKind(table, key) {
 // The packages the project's own requirements files and pyproject.toml files declare: { ships, declared }, each a
 // Map of the name pip compares (normal) to the name as declared. A requirements file named for development or tests
 // (requirements-dev.txt, test-requirements.txt) declares packages of development alone.
+// A requirements file by its name: one ending in .txt with "requirements" before it on the name's last line, read so,
+// since a pattern tried from each "requirements" would read on to the end of a name that breaks a line after it
+const requirementsFile = base => /\.txt$/iu.test(base) && /requirements/iu.test(base.slice(0, -4).split(/[\n\r\u2028\u2029]/u).at(-1));
 export function pythonPackages(texts) {
   const ships = new Map(), declared = new Map();
   const add = (names, shipped) => { for (const n of names) { declared.set(normal(n), n); if (shipped) ships.set(normal(n), n); } };
   for (const [file, text] of Object.entries(texts)) {
     const base = path.posix.basename(file);
-    if (/requirements.*\.txt$/iu.test(base)) add(requirements(text), !/dev|test/iu.test(base));
+    if (requirementsFile(base)) add(requirements(text), !/dev|test/iu.test(base));
     else if (base === "pyproject.toml") { const p = pyproject(text); add(p.ships, true); add(p.dev, false); }
   }
   return { ships, declared };

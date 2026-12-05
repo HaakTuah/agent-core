@@ -4,7 +4,7 @@
 // bugReadsNothing); done where a workflow on pull requests whose types hold `edited` and the four a ready pull request
 // runs on runs bug-fails-first.mjs in both its steps in one job, or where the manifest leaves bugs.md out.
 import { COST, onPullRequests } from "../step-checks.mjs";
-import { SUITE_RUN } from "../step-checks-ready.mjs";
+import { suiteRun } from "../step-checks-ready.mjs";
 import { copyAt, readable } from "../workflow-calls.mjs";
 import { leftOut } from "../reading.mjs";
 import { bugReadsNothing } from "../read-nothing.mjs";
@@ -21,9 +21,9 @@ const pullWorkflows = p => Object.values(p.workflows).filter(({ yaml }) => onPul
 export function bugTestRuns(p) {
   const copy = copyAt(p);
   if (leftOut(p.manifest ?? "").has("bugs.md")) return null;
-  readable(p, text => SUITE_RUN.test(text) || text.includes(SCRIPT));
+  readable(p, text => suiteRun(text) || text.includes(SCRIPT));
   const flows = pullWorkflows(p);
-  if (!flows.some(w => w.jobs.some(steps => steps.some(st => SUITE_RUN.test(st.run))))) return null;
+  if (!flows.some(w => w.jobs.some(steps => steps.some(st => suiteRun(st.run))))) return null;
   if (bugReadsNothing(p.root, p.manifest ?? "", f => p.read(f)) !== null) return null;
   const done = flows.some(w => BUG_TYPES.every(t => w.types.includes(t))
     && w.jobs.some(steps => ["--bugs", "--run"].every(mode => steps.some(st => st.run.includes(`${copy}scripts/${SCRIPT} ${mode}`)))));

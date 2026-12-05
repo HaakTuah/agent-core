@@ -223,7 +223,7 @@ for (const rf of RULES) {
   for (const b of parse(rf).blocks) {
     const own = parse(rf).heads.filter(h => h.i <= b.i).pop();
     // a link's destination, when it is in this repository, must be a tracked file or folder too
-    for (const m of byTool.has(rf) ? [] : b.text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    for (const m of byTool.has(rf) ? [] : b.text.matchAll(/\]\(([^)\s\]]+)\)/g)) {
       if (/^([a-z]+:|#)/i.test(m[1])) continue;
       count++;
       const p = posix.normalize(posix.join(posix.dirname(rf), m[1].split('#')[0])).replace(/\/$/, '');
