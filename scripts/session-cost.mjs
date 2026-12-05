@@ -203,23 +203,32 @@ export function contextLine(now, mark, point = 0) {
     : `Context now: ${n(now)} tokens, under the hand-over mark of ${n(mark)}.`;
 }
 
-/** The point the project sets for Claude Code to condense at (#2147): the variable CLAUDE_CODE_AUTO_COMPACT_WINDOW,
- *  which Claude Code reads first, else `autoCompactWindow` in the project's .claude/settings.json as the checkout holds
- *  it, at git's top level (or `cwd` outside git), each only as a whole number of tokens, 100,000 or more as Claude Code
- *  takes it; 0 where neither sets one, as where it is "auto" or cannot be read. A local or user setting that overrides
- *  it is not read: a context past the point says so (contextLine). */
+/** Where Claude Code condenses for a context window set by `autoCompactWindow`: 80% of the window less its 20,000
+ *  reserve, which three sessions' records give alike (`autocompact_state.threshold`, 5 December 2026: window 200,000,
+ *  144,000; window 270,000, 200,000; the model's own 1,000,000, 784,000; #2159). */
+export const pointOf = (window) => Math.floor((window - 20_000) * 0.8);
+
+/** The point the project sets for Claude Code to condense at (#2147): `autoCompactWindow` in the project's
+ *  .claude/settings.json as the checkout holds it, at git's top level (or `cwd` outside git), a whole number of tokens,
+ *  100,000 or more as Claude Code takes it, given as the point it makes (`pointOf`), since that setting is the context
+ *  window, not the point (#2159); 0 where it sets none, as where it is "auto" or cannot be read, and where the variable
+ *  CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to a number of tokens: Claude Code reads it first, and no formula gives its
+ *  point (280,000 made 257,600), so `--condenses` carries that session's own. A local or user setting that overrides
+ *  the project's is not read: a context past the point says so (contextLine). */
 export function setPoint(env = process.env, cwd = process.cwd()) {
   const tokens = (v) => {
     const m = /^([1-9]\d{0,8})$/u.exec(typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "");
     const t = m ? Number(m[1]) : 0;
     return t >= MIN_MARK ? t : 0;
   };
-  const fromEnv = tokens(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
-  if (fromEnv) return fromEnv;
+  if (tokens(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW)) return 0;
   let top = "";
   try { top = gitExec(["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (outside git: cwd) */ }
   const root = top || cwd;
-  try { return tokens(JSON.parse(ownText(path.join(root, ".claude", "settings.json"), { root, bound: MIB }) ?? "null")?.autoCompactWindow); } catch { return 0; }
+  try {
+    const window = tokens(JSON.parse(ownText(path.join(root, ".claude", "settings.json"), { root, bound: MIB }) ?? "null")?.autoCompactWindow);
+    return window ? pointOf(window) : 0;
+  } catch { return 0; }
 }
 
 /** A session's own record under Claude Code's folder, without its helpers', or "". */

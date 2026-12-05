@@ -17,14 +17,18 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   session when it fires (`create_trigger`, with `run_once_at` and `create_new_session_on_fire`), which disabled itself
   once fired, started one with no parent, its origin the scheduled task, but with no repository and without the tools
   that start, read or message sessions, its own message to another session refused: read on 30 November 2026 (#1858).
-- *Condenses at:* the point the project sets, `autoCompactWindow` in `.claude/settings.json` (200,000 from the kit; at
-  least 100,000, and never past the model's window), and a `SessionStart` hook with the matcher `compact`, which its
+- *Condenses at:* the point the project sets through `autoCompactWindow` in `.claude/settings.json`, which is the
+  context window, not the point: Claude Code condenses at 80% of it less 20,000, so the kit's 270,000 condenses at
+  200,000 (from three sessions' records on 5 December 2026, `autocompact_state.threshold`: a window of 200,000 gave
+  144,000, 270,000 gave 200,000, the model's own 1,000,000 gave 784,000; at least 100,000, and never past the model's
+  window; #2159), and a `SessionStart` hook with the matcher `compact`, which its
   documentation says fires after automatic and manual condensing alike (the first real one checks it: #2154), puts its
   hand-off back in its context (`roles/shared/work-flow.md`, "A
   session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
-  adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
-  (`200000`), which Claude Code reads before the setting: set once per account, it holds no secret. Where the session's
-  record shows it condenses past the point (`autocompact_state.threshold`), `session-cost.mjs --context --condenses
-  <it>` reads against that. Its documentation
+  adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
+  which Claude Code reads before the setting: set once per account, it holds no secret. Its point does not follow the
+  setting's formula (280000 made 257,600), so the value that lands at about 200,000 is read from a session's
+  `autocompact_state.threshold`, and `session-cost.mjs --context --condenses <it>` reads against that, as it does
+  wherever the record shows a point other than the project's. Its documentation
   (code.claude.com, the pages "Hooks reference", "Hooks", "Model configuration" and "Environment variables"), read on
   5 December 2026.
