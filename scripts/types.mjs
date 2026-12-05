@@ -75,20 +75,25 @@ export const DEFAULT = ".github/types.json";
 // Python's checker (#1110, its third step): Pyright, from the same install, run as its own program on Node with a config
 // of the check's own, written outside the project for the run and shown to it alone (types-hidden.mjs), so that no
 // pyrightconfig.json or pyproject.toml of the project's changes what is read or how strictly; its Python version and
-// system fixed, so that it starts no interpreter and reads no installed package (the stand-in's verdict on #1110); a
-// `# type: ignore` comment hides nothing (its errors counted), and a comment of Pyright's own that turns a check off
-// fails, as TypeScript's do.
+// system fixed, so that the count is the same whatever Python the runner or the project holds (it starts no
+// interpreter, since types-hidden.mjs refuses every child process, and reads no installed package); a `# type: ignore`
+// comment hides nothing (its errors counted), and a comment of Pyright's own that loosens it fails, as TypeScript's do.
 export const PYTHON = /\.pyi?$/u;
-// (each of a comment's settings read, its comma-separated modes and rules in any order: `# pyright: strict,
-// reportAssignmentType=false` turns a check off as a lone setting would)
-const PY_DIRECTIVE = /#\s*pyright\s*:(?:[^,]*,)*\s*(?:ignore|basic|report\w+\s*=\s*(?:false|none|information|warning))/iu;
+// (an allow-list: a `# pyright:` comment passes only where each of its comma-separated settings tightens the check, a
+// mode of `strict` or `standard` or a rule made an error; any other, `ignore`, `basic`, a rule lowered or any other
+// setting turned off, fails; and so does `no_type_check` wherever it stands, which as a decorator, by any name it is
+// imported as, hides every error of what it decorates)
+const TIGHT = String.raw`\s*(?:strict|standard|report\w+\s*=\s*(?:error|true))\s*`;
+const PY_DIRECTIVE = new RegExp(String.raw`#\s*pyright\s*:(?!${TIGHT}(?:,${TIGHT})*$)|\bno_type_check`, "iu");
 export const PYTHON_DEFAULT = ".github/types-python.json";
 const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.13", pythonPlatform: "Linux" };
-/** Each language's checker: its config where none is named, the endings it reads, the comments that turn it off, and
- *  its name. A config names its language ("language"; TypeScript where it names none). */
+/** Each language's checker: its config where none is named, the endings it reads, the lines that turn it off, its
+ *  name, and those lines as its failure counts them. A config names its language ("language"; TypeScript where it
+ *  names none). */
 export const LANGUAGES = {
-  typescript: { config: DEFAULT, code: CODE, directive: DIRECTIVE, name: "TypeScript's compiler" },
-  python: { config: PYTHON_DEFAULT, code: PYTHON, directive: PY_DIRECTIVE, name: "Pyright" },
+  typescript: { config: DEFAULT, code: CODE, directive: DIRECTIVE, name: "TypeScript's compiler", off: n => (n === 1 ? "comment turns" : "comments turn") },
+  python: { config: PYTHON_DEFAULT, code: PYTHON, directive: PY_DIRECTIVE, name: "Pyright",
+    off: n => `${n === 1 ? "line" : "lines"} (a \`# pyright:\` comment that does more than tighten it, or no_type_check) ${n === 1 ? "turns" : "turn"}` },
 };
 const languageOf = c => LANGUAGES[c.language ?? "typescript"];
 // (the compiler's run bounded, so that code too large to check in the copies step's time is said not to be checked
@@ -116,7 +121,7 @@ const shown = (root, file) => path.relative(root, path.resolve(root, file)).spli
 function configOf(root, file) {
   let c;
   try { c = parseBounded(readOwn(path.resolve(root, file), { root })); } catch (e) { if (e.code === "ENOTOWN") fail(e.message); fail(ownMend`${file} is no JSON config of the type check. Mend: write it as .github/types.json stands, with ${FIELDS.map(f => `"${f}"`).join(", ")}`); }
-  const ok = c && (c.language === undefined || Object.hasOwn(LANGUAGES, c.language)) && FIELDS.every(f => f === "paths" ? Array.isArray(c.paths) && c.paths.length > 0 && c.paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
+  const ok = c && (c.language === undefined || (typeof c.language === "string" && Object.hasOwn(LANGUAGES, c.language))) && FIELDS.every(f => f === "paths" ? Array.isArray(c.paths) && c.paths.length > 0 && c.paths.every(inProject) : typeof c[f] === "string" && inProject(c[f]));
   if (!ok) fail(ownMend`${file} does not name ${FIELDS.join(", ")} each as a path inside the project ("paths" a list of them), and "language", where it names one, as ${Object.keys(LANGUAGES).join(" or ")}. Mend: write it as .github/types.json stands`);
   return c;
 }
@@ -187,12 +192,12 @@ function readNothing(own, ran) {
 const lines = (by, worse) => worse.flatMap(w => by[w.file][w.rule].map(e => `  ${w.file}:${e.line} ${w.rule}: ${e.message}`));
 
 // A Failed where something kept errors out of the count: an error of the compiler's setup, a file it was given and did
-// not list as read, or a comment that turns it off.
-function unhidden(real, { files, hits }, { bare, listed }) {
+// not list as read, or a line that turns it off.
+function unhidden(real, { files, hits }, { bare, listed }, language) {
   if (bare.length) fail(ownMend`the compiler refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend OPTIONS in scripts/types.mjs to what the pinned compiler takes, in a pull request of its own`);
   const unread = files.filter(f => !listed.has(path.resolve(real, f)));
   if (unread.length) fail(ownMend`the compiler did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text the compiler reads, in a pull request of its own`);
-  if (hits.length) fail(ownMend`${hits.length} ${hits.length === 1 ? "comment turns" : "comments turn"} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the error it hid, in a pull request of its own`);
+  if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each comment out and mend the error it hid, in a pull request of its own`);
 }
 
 function written(real, c, by, then) {
@@ -215,7 +220,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   let walked = { files: [], hits: [] };
   const ran = run(real, c, () => (walked = directives(real, c, languageOf(c))), install, limit);
   if (ran.none) return readNothing(own, ran);
-  unhidden(real, walked, ran.result);
+  unhidden(real, walked, ran.result, languageOf(c));
   // (errors counted in the files the walk gave alone: never in a file of the copy's, or outside the project, that the
   // code reaches by an import or a reference, whose errors the project may not mend)
   const given = new Set(walked.files.map(f => shown(real, f)));

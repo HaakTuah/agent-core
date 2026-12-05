@@ -169,8 +169,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      script alone; the compiler shown no file outside the project's root and its own install, by its path or by what a
      link leads to, nor a package of the project's (`scripts/types-hidden.mjs`), so that no value of one reaches its
      report; Pyright run by a config of the check's own, written into a folder made for the run and removed after, Python
-     3.13 on Linux fixed for it so that it starts no interpreter, and no project's `pyproject.toml` or
-     `pyrightconfig.json` read; no child process started in either checker's process; that report counted and printed
+     3.13 on Linux fixed for it so that its count does not hang on the Python the runner or the project holds, and no
+     project's `pyproject.toml` or `pyrightconfig.json` read; no child process started in either checker's process, so
+     that Pyright starts no interpreter; a `# pyright:` comment that does more than tighten the check, and
+     `no_type_check`, failing; that report counted and printed
      only for the files the config's paths give it, never a file of the copy's;
      limits: 1 MiB of the config, 256 MB of the compiler's report, 180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`.

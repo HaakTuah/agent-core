@@ -243,6 +243,52 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   ok(/the type check read nothing: the compiler ran past its 0\.5 s/u.test(core), "and fails in the core, saying so", core);
 }
 
+// Python's config and Pyright's run, from a stand-in for Pyright (#1110, its third step): a "language" of another type,
+// or one the check does not know, fails as a config it cannot read; an error of Pyright's setup (its status 3 or 4)
+// fails, naming it; an end with no report, a run past its bound and paths that hold no Python are each said not to
+// have run, in a copy, and fail in the core.
+{
+  const PY = { ...CONFIG, language: "python", baseline: ".github/types-python-baseline.json", paths: ["src"] };
+  const python = ({ tests = true, standIn = "process.exit(0);\n", config = PY } = {}) => {
+    const dir = project({ tests, installed: false });
+    fs.mkdirSync(path.join(dir, "src"));
+    fs.writeFileSync(path.join(dir, "src/a.py"), "x: int = 1\n");
+    fs.writeFileSync(path.join(dir, ".github/types-python.json"), JSON.stringify(config));
+    fs.writeFileSync(path.join(dir, ".github/types-python-baseline.json"), "{}\n");
+    fs.mkdirSync(path.join(dir, ".packages/types/node_modules/pyright"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".packages/types/node_modules/pyright/index.js"), standIn);
+    return dir;
+  };
+  const py = dir => run(dir, [".github/types-python.json"]);
+  for (const language of [["python"], { python: 1 }, 1, "rust", "Python", "__proto__"]) {
+    const r = py(python({ config: { ...PY, language } }));
+    ok(r.code === 1 && /"language", where it names one, as typescript or python/u.test(r.text) && mended(r.text, { from: root }), `a config whose "language" is ${JSON.stringify(language)} fails, naming the languages it may name`, r.text);
+  }
+  let r = py(python({ standIn: "process.stderr.write(\"Config file could not be read\\n\"); process.exit(3);\n" }));
+  ok(r.code === 1 && /refused its setup[^\n]*Config file could not be read/u.test(r.text) && mended(r.text, { from: root }), "an error of Pyright's setup (its status 3) fails, naming it", r.text);
+  r = py(python({ standIn: "process.exit(4);\n" }));
+  ok(r.code === 1 && /refused its setup[^\n]*status 4/u.test(r.text), "and so does its status 4, said by its status where it printed nothing", r.text);
+  const noReport = "process.stdout.write(\"not a report\"); process.exit(0);\n";
+  r = py(python({ tests: false, standIn: noReport }));
+  ok(r.code === 0 && /did not run[^\n]*Pyright gave no report/u.test(r.text), "a Pyright that ends with no report is said not to have run, in a copy", r.text);
+  r = py(python({ standIn: noReport }));
+  ok(r.code === 1 && /the type check read nothing: Pyright gave no report/u.test(r.text) && mended(r.text, { from: root }), "and fails in the core, saying so", r.text);
+  const slow = python({ tests: false, standIn: "setTimeout(() => {}, 60000);\n" }), install = path.join(slow, ".packages/types");
+  const said = check(slow, PY, { own: false, install, limit: 500 }).join("\n");
+  ok(/did not run[^\n]*Pyright ran past its 0\.5 s over 1 files/u.test(said), "a Pyright that runs past its bound is said not to have run, in a copy", said);
+  let core = "";
+  try { check(slow, PY, { own: true, install, limit: 500 }); } catch (e) { core = e.message; }
+  ok(/the type check read nothing: Pyright ran past its 0\.5 s/u.test(core), "and fails in the core, saying so", core);
+  const empty = python({ tests: false });
+  fs.rmSync(path.join(empty, "src/a.py"));
+  fs.writeFileSync(path.join(empty, "src/a.txt"), "x: int = \"s\"\n");
+  r = py(empty);
+  ok(r.code === 0 && /did not run[^\n]*hold no file Pyright reads/u.test(r.text), "paths that hold no Python are said not to have been read, in a copy", r.text);
+  fs.mkdirSync(path.join(empty, "tests"));
+  r = py(empty);
+  ok(r.code === 1 && /read nothing: the paths the config names hold no file Pyright reads/u.test(r.text), "and fail in the core", r.text);
+}
+
 // The options, given to the pinned compiler where it is installed, are taken with no error of its setup.
 {
   const real = fs.realpathSync(root), ran = compile(real, CONFIG, () => ({ files: ["scripts/started.mjs"] }));
@@ -320,13 +366,18 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 
 // The pinned Pyright, where it is installed: run by the check's own config, so that a project's pyproject.toml that
 // turns it off loosens nothing and a `# type: ignore` hides nothing; a comment of Pyright's own that turns it off fails;
-// and a value of a file outside the project, reached through a link, never reaches its report.
+// and a value of a file outside the project, reached through a link, never reaches its report; nor does it start an
+// interpreter, which with the check's own config it would, but for types-hidden.mjs (the fallback review of 74f1874).
 {
   const off = LANGUAGES.python.directive;
-  ok(["x = 1  # pyright: ignore", "# pyright: basic", "# pyright: reportAssignmentType=false", "# pyright: strict, reportAssignmentType=false",
-    "#pyright:strict,reportGeneralTypeIssues = warning", "# pyright: reportUnusedImport=true, basic"].every(l => off.test(l))
-    && !["# pyright: strict", "# pyright: strict, reportAssignmentType=error", "# pyright: standard, reportUnusedImport=true"].some(l => off.test(l)),
-    "a `# pyright:` comment that turns a check off is found among any of its settings, and one that only tightens is not");
+  // (an allow-list: what Pyright honours that loosens it, a mode, a rule lowered, any other setting turned off, and
+  // no_type_check however imported, each fails; only a mode that tightens and a rule made an error pass)
+  const loosening = ["x = 1  # pyright: ignore", "# pyright: basic", "# pyright: reportAssignmentType=false", "# pyright: strict, reportAssignmentType=false",
+    "#pyright:strict,reportGeneralTypeIssues = warning", "# pyright: reportUnusedImport=true, basic", "# pyright: analyzeUnannotatedFunctions=false",
+    "# pyright: strictParameterNoneValue=false", "# pyright: disableBytesTypePromotions=false", "# pyright: strict, enableTypeIgnoreComments=true", "# pyright:",
+    "@typing.no_type_check", "@no_type_check", "from typing import no_type_check as checked", "from typing_extensions import no_type_check_decorator"];
+  ok(loosening.every(l => off.test(l)) && !["# pyright: strict", "# pyright: strict, reportAssignmentType=error", "# pyright: standard, reportUnusedImport=true", "x = 1  # pyright: strict\r"].some(l => off.test(l)),
+    "a `# pyright:` comment passes only where each of its settings tightens the check, and no_type_check fails however it is imported", JSON.stringify(loosening.filter(l => !off.test(l))));
   const dir = scratchDir("types-python-"), outside = scratchDir("types-python-out-");
   fs.mkdirSync(path.join(dir, "src"));
   fs.mkdirSync(path.join(outside, "leak"));
@@ -346,6 +397,16 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     fs.symlinkSync(path.join(root, ".packages/types"), path.join(dir, ".packages/types"));
     const r = types([".github/types-python.json", "--write"], { root: dir, env: {}, own: false, install: path.join(root, ".packages/types") });
     ok(r.code === 1 && /turns the type checker off/u.test(r.err.join("\n")) && /src\/a\.py:1/u.test(r.err.join("\n")), "a `# pyright: ignore` comment fails, naming its line", JSON.stringify(r));
+    fs.writeFileSync(path.join(dir, "src/a.py"), "import typing as t\n\n\n@t.no_type_check\ndef f() -> None:\n    y: int = \"s\"\n");
+    const decorated = types([".github/types-python.json", "--write"], { root: dir, env: {}, own: false, install: path.join(root, ".packages/types") });
+    ok(decorated.code === 1 && /turns the type checker off/u.test(decorated.err.join("\n")) && /src\/a\.py:4/u.test(decorated.err.join("\n")), "a no_type_check decorator, which hides every error of what it decorates, fails, naming its line", JSON.stringify(decorated));
+    // (a stand-in Python first on PATH, which marks that it started: Pyright, its child processes refused, starts none)
+    const bin = scratchDir("types-python-bin-"), mark = path.join(bin, "started");
+    for (const name of ["python", "python3"]) { fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho started > "${mark}"\n`); fs.chmodSync(path.join(bin, name), 0o755); }
+    const was = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${was}`;
+    try { compile(fs.realpathSync(dir), PY, () => ({ files: ["src/a.py"] })); } finally { process.env.PATH = was; }
+    ok(!fs.existsSync(mark), "the pinned Pyright starts no interpreter, a Python first on PATH left unstarted");
   } else if (process.env.CI) ok(false, "the pinned Pyright is installed in the job that runs this test", ran.none);
   else console.log(`(Pyright was not tried: ${ran.none}; install.mjs types)`);
 }

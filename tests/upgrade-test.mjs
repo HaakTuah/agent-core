@@ -70,6 +70,7 @@ import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.
 import { eventFile } from "../scripts/check.mjs";
 import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 import pythonStep, { PYTHON_STEP } from "../scripts/steps/833-the-project-s-own-python-has-its-types-checked.mjs";
+import { leftOut } from "../scripts/reading.mjs";
 
 const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead, PYTHON_LEAD = pythonStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
@@ -725,7 +726,12 @@ function upgrade(p, from, ownChanges, expect) {
   const here = stepsIn(p.dir);
   ok(here.status === r.status && here.out === r.out, `${p.name}: the steps read in this process are as the copy's program reads them`, `${r.out}\n---\n${here.out}`);
   const asked = reported(r.out);
-  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it (${asked.length})`, r.out);
+  // (Python's step, #1110's third, asked by the Python this test seeded after `pending` was read, whether or not the
+  // release under test is the first to carry it, so read apart: asked wherever the manifest takes tests.md, and then
+  // its assertions below never skipped)
+  const seeded = !leftOut(fs.readFileSync(path.join(p.dir, "core-manifest.md"), "utf8")).has("tests.md");
+  ok(asked.includes(PYTHON_LEAD) === seeded, `${p.name}: with Python of its own and no config of Python's type check, Python's step is ${seeded ? "" : "not "}reported, as its manifest ${seeded ? "takes" : "leaves out"} tests.md`, r.out);
+  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (lead === PYTHON_LEAD || (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead)))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it, or Python's (${asked.length})`, r.out);
   const unmended = git(p.dir, "rev-parse", "HEAD");
   for (const lead of asked) STAGES[lead].mend(p.dir);
   if (asked.length) {
