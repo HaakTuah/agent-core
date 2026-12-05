@@ -1201,8 +1201,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
   // commits are refused)
   const input = `${`git commit -F - ${"<<a ".repeat(16)}\n${"a\n".repeat(16)}`.repeat(570)}cd /x; git commit -qm y`;
-  const lines = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => { const t = Date.now(), r = m.commitOf(${JSON.stringify(input)}); process.stdout.write(String(Date.now() - t < 3_000 && r?.places.length > 32)); })`],
-    { encoding: "utf8", timeout: 20_000 });
+  const lines = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => { const c = require("node:fs").readFileSync(0, "utf8"), t = Date.now(), r = m.commitOf(c); process.stdout.write(String(Date.now() - t < 3_000 && r?.places.length > 32)); })`],
+    { input, encoding: "utf8", timeout: 20_000 });
   ok(input.length > 64_000 && lines.stdout === "true" && !lines.signal, "many lines each of a commit's message on its input in sixteen here-documents, at the longest the hook reads, are read in a moment", `${lines.stdout} ${lines.signal} ${lines.stderr}`);
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
   // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
