@@ -59,7 +59,8 @@ const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.
 const sessions = readWithHidden(root, "tools/claude-sessions.md");
 ok(/^- \*Starts a session:\*/mu.test(sessions) && check(text).wrong.length === 0, "Claude Code's file of a session of its own holds the line with its day, and passes");
 ok(says(check(cell(startsRow, "Codex", "carried: `tools/other-builders.md`")), "holds no line *Starts a session:*"), "a carried cell of that row whose file holds no such line fails, saying its mend");
-const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : readWithHidden(root, f)) });
+// (with a dated line *Condenses at:* after it, which the row of the condensing point reads in the same file)
+const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? `${to}\n\n- *Condenses at:* set, read on 5 December 2026.\n` : readWithHidden(root, f)) });
 ok(says(withSessions("- *Starts a session:* yes, by its command.\n\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*")
   && says(withSessions("- *Starts a session:* yes, by its command.\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*"),
   "a line that says no day before its item ends fails, a day in a later item or paragraph not counting for it");
@@ -70,6 +71,15 @@ ok(says(withSessions("A note that names, as its prose wraps,\n*Starts a session:
   && withSessions("A paragraph.\n\n*Starts a session:* yes, read on 20 November 2026.\n").wrong.length === 0
   && withSessions("- *Starts a session:* yes, as\n  #492 asks; read on 20 November 2026.\n").wrong.length === 0,
   "the label counts only as a list item's lead or at a paragraph's start, and its item ends at a heading, not at a line that opens with an issue's number");
+// (the row of the condensing point: #2147, point 3; #2155)
+const condenseRow = "The point a session condenses at, and its hand-off given again after each condense (#2147)";
+ok(/^- \*Condenses at:\*/mu.test(sessions) && says(check(cell(condenseRow, "Kiro", "carried: `tools/other-builders.md`")), "holds no line *Condenses at:*"),
+  "a carried cell of the condensing point whose file holds no dated line *Condenses at:* fails, saying its mend, and Claude Code's, which holds one, passes");
+const condensing = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : readWithHidden(root, f)) });
+ok(says(condensing(sessions.replace(/\*Condenses at:\*/gu, "Condenses at:")), "setup/template/claude-settings.json.tmpl and scripts/work-saved.sh and tools/claude-sessions.md hold no line *Condenses at:*")
+  && says(condensing(sessions.replace(/read on\s+5 December 2026/gu, "read lately")), "hold no line *Condenses at:*")
+  && check(cell(condenseRow, "Codex", "cannot: developers.openai.com, its page on configuration, read 5 December 2026")).wrong.length === 0,
+  "a cell of several files passes where one holds the dated line, fails naming them all where none does or its day is gone, and a cannot with its page and day passes");
 // (Kiro's part as it stands, read through `read`, with its ways' lines written anew)
 const kiro = readWithHidden(root, "tools/kiro.md");
 const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : readWithHidden(root, f)) });
