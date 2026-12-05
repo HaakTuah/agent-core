@@ -73,7 +73,7 @@ const ELSEWHERE = {
   "release-trial.mjs": "the core's own record of a release's trial",
   "evidence.mjs": "the core's own evidence page, which its own check alone reads",
   "daily-try.mjs": "its clones, logs and counts, in a folder of the runner's outside every repository",
-  "replay.mjs": "a replay's copy, brief and record, in a folder outside every repository, read by replay-read.mjs alone",
+  "replay.mjs": "a replay's or a queue line's copy, brief, record and setup's commit, and the staged cases' clone of a setup, each in a new folder under the temporary folder outside every repository, read by replay-read.mjs and the trial's own runs alone",
   "replay-read.mjs": "the blind packets and their key, in the replays' folder outside every repository, read by itself alone",
   "replay-run.mjs": "two empty settings files in a run's own home in the temporary folder, given to npm and removed after the run",
 };

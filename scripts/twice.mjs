@@ -111,7 +111,7 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   const copyFiles = listCopy(copyDir), copySet = new Set(copyFiles);
   const copyFolders = new Set(copyFiles.flatMap(f => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
   // (the library that carries the core is another repository's, whose files this never reads as the project's own)
-  const library = line.library ? `${line.library.replace(/\/+$/u, "")}/` : null;
+  const library = line.library ? `${line.library.replace(/(?<!\/)\/+$/u, "")}/` : null;
   const outside = own.listed.filter(f => !f.startsWith(copy) && !(library && f.startsWith(library)));
   const markdown = outside.filter(f => /\.md$/iu.test(f) && !whole(f) && !SKIP.test(f) && !linked({ root }, f));
   const coreMarkdown = copyFiles.filter(f => /\.md$/iu.test(f) && !/^(?:setup\/template|archive|reports|words|inventory|choices)\//u.test(f));

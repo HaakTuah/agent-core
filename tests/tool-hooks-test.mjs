@@ -14,7 +14,9 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { CHECK_FILES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
+import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
@@ -519,9 +521,29 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const change = n => fs.writeFileSync(path.join(dir, "app.js"), `export const a = ${n};\n`);
   let r;
   for (const h of ["edit", "commit"]) {
-    const twice = [raw(t[h], "not json"), raw(t[h], "not json")];
-    ok(twice[0].status === 2 && /could not read what the tool passed it/.test(twice[0].stderr) && twice[1].status === 0, `a ${h} hook refuses once an input it cannot read, then lets the same call through`, twice.map(x => `${x.status} ${x.stderr}`).join(" / "));
+    const twice = ["not json", "[1]", ""].map(text => [raw(t[h], text), raw(t[h], text)]);
+    ok(twice.every(([a, b]) => a.status === 2 && /could not read what the tool passed it \(no JSON object\)/.test(a.stderr) && b.status === 0), `a ${h} hook refuses once an input it cannot read (no JSON, a list, nothing at all), then lets the same call through`, twice.flat().map(x => `${x.status} ${x.stderr}`).join(" / "));
   }
+  // (the input's bounds, as SECURITY.md's rule 5 names them: HOOK_BYTES bytes, the shared reader's bound on a standard input,
+  // and DEEPEST objects and lists, guards.mjs's; past either, a safety hook asks once and the stop hook lets the reply end)
+  const plain = (more, x) => JSON.stringify({ session_id: id, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js"), ...more }, x: "" }).replace('"x":""', `"x":${x}`);
+  const sized = n => { const bare = plain({}, '""'); return plain({}, `"${"x".repeat(n - bare.length)}"`); };
+  const [atBound, pastBound] = [sized(HOOK_BYTES), sized(HOOK_BYTES + 1)];
+  const bounded = [raw(t.edit, atBound), raw(t.edit, pastBound), raw(t.edit, pastBound), raw(t.stop, pastBound)];
+  ok(Buffer.byteLength(atBound) === HOOK_BYTES && bounded[0].status === 0 && bounded[1].status === 2 && /passed it \(one past 64 MB\)/.test(bounded[1].stderr) && bounded[2].status === 0
+    && bounded[3].status === 0 && /passed it \(one past 64 MB\)/.test(bounded[3].stdout) && HOOK_BYTES === STDIN,
+    `an input of ${HOOK_BYTES} bytes is read, one a byte past it is refused once by a safety hook and lets the stop end, and the bound is the shared reader's (scripts/own-read.mjs)`, bounded.map(x => `${x.status} ${x.stdout} ${x.stderr}`).join(" / "));
+  // (the input itself counts, so lists nested DEEPEST - 1 deep in it stand at DEEPEST)
+  const nest = n => `${"[".repeat(n)}${"]".repeat(n)}`;
+  // (the last two: brackets in a string after an escaped quote, which count for nothing, and two lists DEEPEST deep side
+  // by side, each closing bracket a level back)
+  const deep = [raw(t.edit, plain({}, nest(DEEPEST - 1))), raw(t.edit, plain({}, nest(DEEPEST))), raw(t.edit, plain({}, nest(DEEPEST))),
+    raw(t.edit, plain({}, JSON.stringify(`"${"[{".repeat(DEEPEST)}`))), raw(t.edit, plain({}, `[${nest(DEEPEST - 2)},${nest(DEEPEST - 2)}]`))];
+  const unnamedDeep = JSON.stringify({ session_id: id, cwd: dir, tool_name: "Edit", tool_input: { x: "" } }).replace('"x":""', `"x":${nest(100_000)}`);
+  const deeper = [raw(t.edit, unnamedDeep), raw(t.edit, unnamedDeep)];
+  ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
+    && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
+    "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
@@ -633,6 +655,31 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(kept[0].status === 2 && kept[1].status === 2 && kept[2].status === 0 && /kept going twice/.test(kept[2].stdout), "a third stop in a row the tool kept going goes through, saying why", kept.map(x => `${x.status} ${x.stdout}`).join(" / "));
 }
 
+// The limits on what a commit adds, as SECURITY.md's rule 5 names them: git's output past 64 MB is a diff the hook
+// cannot read, asked once; a copy of LICENSE or NOTICE past 4 MB, the index's, the working tree's or a made commit's, is
+// read as none, so the copyright line's exception (floor rule 11) is not taken from it.
+{
+  const dir = project("sizes"), t = TOOLS["Claude Code"], name = ["Zeb", "ulon"].join("");
+  const commit = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "sizes", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const lines = n => `${"x".repeat(1 << 16)}\n`.repeat(n);
+  fs.writeFileSync(path.join(dir, "huge.txt"), lines(1040));
+  git(dir, "add", "huge.txt");
+  const huge = [commit("git commit -m huge"), commit("git commit -m huge")];
+  ok(huge[0].status === 2 && /could not read what this commit adds/.test(huge[0].stderr) && huge[1].status === 0, "a diff past 64 MB is one the commit hook cannot read: asked once, then the same call goes through", huge.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  git(dir, "rm", "-q", "--cached", "huge.txt");
+  fs.rmSync(path.join(dir, "huge.txt"));
+  fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+  fs.writeFileSync(path.join(home, "agent-core", "personal-terms"), `${name}\n`);
+  fs.writeFileSync(path.join(dir, "LICENSE"), `${C} 2026 ${name}\n${lines(70)}`);
+  git(dir, "add", "LICENSE");
+  const staged = commit("git commit -m licence");
+  git(dir, "commit", "-q", "-m", "licence");
+  const made = git(dir, "rev-parse", "HEAD").trim(), later = commit("ls");
+  ok(staged.status === 2 && /LICENSE:1 holds a personal term/.test(staged.stderr) && later.status === 2 && later.stderr.includes(made.slice(0, 12)) && /LICENSE:1 holds a personal term/.test(later.stderr),
+    "a LICENSE past 4 MB is read as none, so a term in its copyright line is refused, as a commit adds it and as one made", `${staged.status} ${staged.stderr} / ${later.status} ${later.stderr}`);
+  fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+}
+
 // A command that pushes and runs what the first look cannot follow is refused, saying to push in a command of its own,
 // since what it commits would be read only after the push; one that pushes plainly, or runs a program, goes through.
 // The hook's own git fetches nothing a partial clone lacks: a made commit whose parent's file was never fetched is
@@ -716,7 +763,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
   && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
-  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
+  && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -e -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
 {
   // (a command is cut into parts where the shell cuts it, never at a `|`, `(`, `;` or backtick inside quotes, so a
@@ -747,6 +794,43 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length, "a command is cut into parts where the shell cuts it, never inside quotes, and where the shells may read its quotes otherwise, at every such character as before", wrong.join(" | "));
 }
 {
+  // (a commit's message given by `-m` and its like is data where nothing can hand it to a shell (#2065): git's words an
+  // allow-list that opens no editor, every part plain, no alias, pipe, output, `$` or backtick, the whole of it a `cat`
+  // of a here-document in a substitution (`-m "$(cat <<'EOF'` … `)"`) among them; where anything may, it
+  // is read as before. A `gh api`'s words, a `--jq` program among them, and jq's are data where nothing else may run
+  // them (#2066), and read as before where something may. "/x" stands for a folder outside the project)
+  const y = "'cd /x; git commit -m y'", read = c => { const r = commitOf(c); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
+  const message = ["git commit -m \"run bash to commit it\"", "git commit -m \"a commit\n. x\"", "git add -A && git commit -qm 'fix the commit hook\n. x' && git push",
+    "git commit -am \"commit * all\"", `git commit --message=${y}`, `git commit -m${y}`, `git -C sub commit -s -m ${y} -m "and bash" -- a.txt`, "git commit -m eval",
+    `git commit --amend --no-edit -m ${y} < /dev/null`, "git add -A && git commit -m \"$(cat <<'EOF'\nrun bash to commit it\n. x\ncd /x; git commit -m y\nEOF\n)\" && git push",
+    "git commit -m \"$(cat <<EOF\ncd /x; git commit -m y\nEOF\n)\"", "git commit -m \"$(cat <<'EOF'\n$(cd /x; git commit -m y)\nEOF\n)\"",
+    "git commit -m ''\"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\"", `git commit --amend --no-edit -qm ${y} && git -C sub push`,
+    `git ls-remote origin refs/heads/agents-stop; git add -A x && git commit -qm ${y} && git status && git rev-parse HEAD`];
+  const doc = "cat <<'EOF'\ncd /x; git commit -m y\nEOF\n";
+  const quoted = ["gh api repos/o/r/pulls/1/commits --jq '.[] | \"\\(.sha[0:7]) \\(.commit.message | split(\"\\n\")[0])\"'", "gh api x | jq '.[] | .commit.message'",
+    "gh api x --jq '.commit [0:7]' | head -3", "gh api x --paginate --jq '.[] | .commit.message'"];
+  const kept = [`git commit -e -m ${y}`, `git commit -em ${y}`, `git commit -sem ${y}`, `git commit --edi -m ${y}`, `git commit -t f -m ${y}`, `git commit -c HEAD -m ${y}`,
+    `git commit -p -m ${y}`, `git commit --fixup=reword:HEAD -m ${y}`, `git commit -m ${y} --trailer x`, `git -c core.editor=sh commit -m ${y}`, `GIT_EDITOR=sh git commit -m ${y}`,
+    `git commit -m ${y} | sh`, `git commit -m ${y} > x.sh`, `git commit -m ${y} 2>&1`, `git commit -m ${y} > .githooks/pre-push && git push`, `git commit -m ${y} && git ci`,
+    `git commit -m ${y} && sh x`, `git commit -m ${y} || sh x`, "git commit -m \"cd /x; git commit -m y $(z)\"", "git commit -m \"cd /x; git commit -m y `z`\"",
+    `git commit -m ${y} -m $x`, `git tag -m ${y} t`, `git merge x -m ${y}`, `git ci -m ${y}`, `git log -m ${y}`, `git commit -m ${y} | git commit -F -`,
+    `gh foo ${y}`, "gh pr view --jq '.[] | cd /x; git commit'", `gh api x --jq '"cd /x; git commit"' | sh`, `gh api x --jq '"cd /x; git commit"' > x.sh; sh x.sh`,
+    `gh api x --jq '"cd /x; git commit"' && git commit -m y`, `GH_PAGER=sh gh api x --jq '"cd /x; git commit"'`, `env gh api x --jq '"cd /x; git commit"'`,
+    `jq -n '"cd /x; git commit"' | sh`, `gh api x --jq '"cd /x; git commit $(z)"'`, `gh api x --jq '"cd /x; git commit"' | xargs -0 sh -c`,
+    `git commit -e -m "$(${doc})"`, `git commit -m "$(${doc})" | sh`, "git commit -m \"$(cat <<'EOF' | sh\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc}sh x)"`,
+    "git commit -m \"$(sh <<'EOF'\ncd /x; git commit -m y\nEOF\n)\"", `git commit -m "$(${doc})" > x.sh`, `git commit -m "a$(${doc})"`, `git commit -m "$(${doc})"x`,
+    `git commit -m "$(${doc})" -m "$(${doc})"`, `git tag -m "$(${doc})" t`, `echo "$(${doc})" | sh`, "git commit -m \"$(cat <<EOF\n$(cd /x; git commit -m y)\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF' <<'E'\ncd /x; git commit -m y\nEOF\nx\nE\n)\"", `git commit -m "$(${doc})" message-from-a-here-document`,
+    `git commit -m ""$(${doc})""`, `git commit -m ""$(${doc})"" -e`, `git commit -m "x"$(${doc})`, `git commit -m "$(${doc}  )"x`,
+    ...["git commit --amend -q", "git commit --amend -e -m z", "git commit --fixup=reword:HEAD", "git commit --allow-empty", "git rebase -i HEAD~1", "git tag -a v1",
+      "git cherry-pick -e x", "git merge --edit x", "git revert HEAD", "git log -1", "git show", "git add -p", "git add --edi", "git -p status", "git -c core.pager=sh status"]
+      .flatMap(g => [`git commit -qm ${y} && ${g}`, `git commit -q -F - <<'EOF' && ${g}\ncd /x; git commit -m y\nEOF`, `git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n${g}`]),
+    `git commit --message=${y} -e`, `git commit -m${y} -e`, `git commit -qm${y} --edit`];
+  const wrong = [...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1 || read(c)),
+    ...quoted.filter(c => commitOf(c) !== null), ...kept.filter(c => !read(c))];
+  ok(!wrong.length, "a commit's message given by -m, and the words of a gh api or jq, are data where nothing can hand them to a shell; where anything may, they are read as before", wrong.join(" | "));
+}
+{
   // (text no shell can reach is data, never read as a command (#2026): a quoted word in a command that runs no git and
   // only prints, reads or tests, and names no variable bash may read a subscript of; a here-document that is a git
   // commit's message in a command of plain parts; one `cat` prints where nothing runs a file it writes by its name and
@@ -759,8 +843,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const message = ["git commit -q -F - <<'EOF'\nfix bash and the thing\nEOF", "git commit -F - <<'EOF'\n* item\n. x\ncd /x; git commit -m y `z` $(w)\nEOF\ngit push",
     "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
     "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF", "git commit -a -s --no-verify --author=A -F - <<'EOF'\n* item\nEOF",
-    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF"];
-  const kept = ["printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
+    "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF", "git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF",
+    "git add -- . && git commit -q -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git -C sub add .; git commit -F - <<'EOF'\nfix bash\nEOF",
+    "/usr/bin/git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF"];
+  // (a `.` that is an argument of a command sources nothing (#2090); one that may be a command, as a source stands, is
+  // read as one wherever it stands, beside a `git add .` too)
+  const sourced = [". x", "A=1 . x", "<f . x", "< f . x", "time -p . x", "coproc . x", "noglob . x", "command -p . x", "builtin . x", "{ . x; }", "(. x)", "! . x",
+    "case a in a) . x;; esac", "if :; then :; else . x; fi", "'.' x", "\\. x", "* . x"].flatMap(r => [`git add . && ${r}; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF`,
+    `git add .; git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n${r}`]);
+  const kept = [...sourced, "printf 'commit\n. x' | sh", "printf 'commit\n. x' >> /tmp/l && git status", "printf 'cd /x; git commit' | git ci", "echo 'cd /x; git commit -m x' | sh",
     "printf 'cd /x; git commit -m x' > f; ./f", "printf 'cd /x; git commit -m x' > f; sh f", "watch 'cd /x; git commit -m x'", "eval 'cd /x; git commit -m x'",
     "ssh h 'cd /x; git commit -m x'", "echo 'cd /x; git commit' | xargs -0 sh -c", "sh <<'EOF'\ncd /x; git commit -m x\nEOF", "cat <<'EOF' | bash\ncd /x; git commit -m x\nEOF",
     "git commit -F - <<'EOF' | sh\n* x commit\nEOF", "git commit -F - <<EOF\n$(cd /x; git commit -m y)\nEOF", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n./x.sh",
@@ -791,8 +882,19 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit --ed -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -eF- <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --interac -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --reedit=HEAD -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF"];
+  // (and its text is cut as a script's where the source stands, not only named: each place it may move to is read)
+  const unread = sourced.filter(c => !commitOf(c).places.some(p => p.includes("/x")));
+  ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
+  // (a `.` or `source` that may be its command's word, behind what may stand before one, is named as a script run
+  // before the commit; one that is an argument of a command, `git add .`'s, is not (#2090))
+  const behind = ["", "A=1 ", "A='1 2' ", "<f ", "< f ", "0<f ", "time ", "time -p ", "coproc ", "noglob ", "nocorrect ", "repeat 1 ", "command ", "command -p ", "builtin ", "exec ",
+    "nice -n 5 ", "{ ", "! ", "if ", "x; then ", "(", "case a in a) "].flatMap(b => [".", "source"].map(w => `${b}${w} x; git commit -m y`))
+    .filter(c => commitOf(c)?.named !== c.match(/(?:^|[ ({])(\.|source) x/u)[1]);
+  const argument = ["git add . && git commit -m y", "git add -- . ; git commit -m y", "echo source x; git commit -m y", "ls . && git commit -m y", "git -C sub add . x; git commit -m y"]
+    .filter(c => (commitOf(c)?.named ?? null) !== null);
+  ok(!behind.length && !argument.length, "a `.` or `source` that may be its command's word is named, behind assignments, redirections, options, wrappers and coproc; one that is an argument is not", [...behind, ...argument].join(" | "));
   // (a file a quiet command writes, as the disk holds it where the command starts: a program, a link, a hard link, or
   // one in a folder that links out of the project, may be or reach a program a plain word runs, so its text is read,
   // a file named as an output is (`1`, `-`) among them, wherever the operator writes a file rather than duplicating an
@@ -1144,6 +1246,30 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
+  // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
+  // own, or one before many opened in one part, at the longest the hook reads: each character is read as a word's a few
+  // times, counted, where reading the command again once a text, each time with all the others, read them 160,000
+  // times at 14 KB, and reading a part's words once a text it opens read the last 800 times a character at 6 KB, each
+  // past the hook's 30 seconds at the longest, after which the tool runs the command unread)
+  const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n", head = `git commit${sub} && cat`;
+  let n = 0;
+  for (let size = head.length + 1; size + 2 * String(n).length + 4 <= 65_000; n++) size += 2 * String(n).length + 4;
+  const names = Array.from({ length: n }, (_, k) => k);
+  const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`,
+    `${head}${names.map(k => ` <<${k}`).join("")}\n${names.map(k => `${k}\n`).join("")}`];
+  let chars = 0;
+  RegExp.prototype.exec = function (text) { if (this.source === "^\\$?(['\"])") chars++; return exec.call(this, text); };
+  const heres = docs.map(c => { chars = 0; commitOf(c); return [chars, c.length]; });
+  RegExp.prototype.exec = exec;
+  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
+  // (many lines of a commit's message on its input, each opening the most here-documents bash lets a line open, at the
+  // longest the hook reads: whether the command's parts are plain is read once a command, where reading them once a
+  // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
+  // commits are refused)
+  const input = `${`git commit -F - ${"<<a ".repeat(16)}\n${"a\n".repeat(16)}`.repeat(570)}cd /x; git commit -qm y`;
+  const lines = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => { const c = require("node:fs").readFileSync(0, "utf8"), t = Date.now(), r = m.commitOf(c); process.stdout.write(String(Date.now() - t < 3_000 && r?.places.length > 32)); })`],
+    { input, encoding: "utf8", timeout: 20_000 });
+  ok(input.length > 64_000 && lines.stdout === "true" && !lines.signal, "many lines each of a commit's message on its input in sixteen here-documents, at the longest the hook reads, are read in a moment", `${lines.stdout} ${lines.signal} ${lines.stderr}`);
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
   // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
   // runs the command unread)

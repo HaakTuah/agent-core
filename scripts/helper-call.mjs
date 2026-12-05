@@ -7,11 +7,11 @@
 // the call would overrule its definition's, and so does a helper of a plug-in's own type, for the same reason (its name
 // holds a colon, as in `codex:codex-rescue`, which Claude Code keeps for a plug-in's types and allows in no other
 // name): a plug-in that hands work to another tool does it through such a helper. Neither goes on with the effort max,
-// which is refused on every call but a fork's: a caller can always ask for less. Max is judged from the call alone,
-// before any step that can fail. A project keeps each definition as .claude/agents/<name>.md, the file named as its
-// `name:` line says, holding its model and its effort: the hook only looks whether a file of that name is there,
-// comparing the type with the names it finds (never making a path of it), and what the file holds is the review's of
-// the PR that changes it.
+// which is refused on every call but a fork's and one past the input's bound (HOOK_BYTES below), which goes on unread:
+// a caller can always ask for less. Max is judged from the call alone, before any step that can fail. A project keeps
+// each definition as .claude/agents/<name>.md, the file named as its `name:` line says, holding its model and its
+// effort: the hook only looks whether a file of that name is there, comparing the type with the names it finds (never
+// making a path of it), and what the file holds is the review's of the PR that changes it.
 // It never traps a session (as work-saved.sh lets a second stop through): a call refused for a field left out goes on
 // when it is made again with the same prompt in the same session, so a caller that cannot pass the field (an older
 // Claude Code, a model fixed by a setting, a type defined elsewhere) loses one call and no more. An empty file in the
@@ -90,6 +90,21 @@ export function firstTry(input, dir = os.tmpdir()) {
   try { fs.writeFileSync(mark, "", { flag: "wx" }); return true; } catch { return false; }
 }
 
+// The most of the hook's input read: HOOK_BYTES bytes, the core's shared reader's bound on a standard input
+// (scripts/own-read.mjs, STDIN), written again here, since this text imports nothing beside it (a test holds the two
+// in step); past it, the call goes on unread. It is held to no depth: only the call's own fields are taken, as text,
+// nothing beneath them is walked, and the parse reads a nested value without recursion. Its first HOOK_BYTES + 1 bytes are
+// read at most, so one past HOOK_BYTES is known by its length and never held whole; null where it is past or cannot be read.
+export const HOOK_BYTES = 64 * 1024 * 1024;
+export function inputText(fd = 0) {
+  const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+  let got = 0;
+  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
+  catch (e) { if (e?.code !== "EOF") return null; }
+  return got > HOOK_BYTES ? null : buffer.toString("utf8", 0, got);
+}
+
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way). The
 // exit code is set rather than exited with, so the reason reaches stderr whole.
 // Asked here as started.mjs asks, since this text imports nothing beside it.
@@ -99,7 +114,8 @@ if (direct()) {
   else {
     let why = null;
     const own = type => defines(process.env.CLAUDE_PROJECT_DIR || process.cwd(), type);
-    try { why = refusal(fs.readFileSync(0, "utf8"), own, firstTry); } catch { /* no input to read: the call goes on */ }
+    const text = inputText();
+    if (text !== null) why = refusal(text, own, firstTry); // (no input to read, or one past HOOK_BYTES: the call goes on)
     if (why) { console.error(why); process.exitCode = 2; }
   }
 }

@@ -87,7 +87,7 @@ function signedIn(p, lock) {
 
 // The folder of NuGet's files: Dependabot's directory where it names one, "/" being the root itself; else the
 // solution's or project file's folder (`built`).
-const nugetFolder = (named, built) => named ? named[1].replace(/\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
+const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
 // The starter kit's options for a project set up as `p` is, its kind as its files, calls and host give it (steps.mjs reads it), and the pin its manifest names;
 // `unread`, with its mend, where the host could not say whether the repository is private (`host`, as privateOf gives
@@ -101,7 +101,7 @@ export function kind(p, host = privateOf(p.root)) {
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
-  if (folder !== undefined) o.packages = String(folder).replace(/\/+$/, "") || ".";
+  if (folder !== undefined) o.packages = String(folder).replace(/(?<!\/)\/+$/, "") || ".";
   const built = shallowest(/\.(sln|slnx|csproj|fsproj|vbproj)$/i);
   const named = /package-ecosystem:\s*"?nuget"?[^\S\n]*\n\s*directory:\s*"?\/?([^"\n]*)"?/.exec(p.read(".github/dependabot.yml") ?? "");
   if (nugetCalled(p) || built) o.nuget = nugetFolder(named, built);

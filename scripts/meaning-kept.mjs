@@ -34,7 +34,7 @@ const DESIGN = /^Design check:[ \t]*([0-9a-f]{40})(?![0-9a-f])/u;
 // taken out of backticks, a closing "." dropped.
 export function pathsOf(body) {
   const lines = String(body ?? "").split(/\r\n|\r|\n/u).filter(l => l.trimStart().startsWith(LINE));
-  return lines.flatMap(l => l.trimStart().slice(LINE.length).split(/[,\s]+/u)).map(p => p.replace(/^`+|[`.]+$/gu, "")).filter(Boolean);
+  return lines.flatMap(l => l.trimStart().slice(LINE.length).split(/[,\s]+/u)).map(p => p.replace(/^`+/u, "").replace(/(?<![`.])[`.]+$/u, "")).filter(Boolean);
 }
 
 // Of `asked` (paths that ask the yes), those the newest design check among `notes` (countedOf's, in the host's order)

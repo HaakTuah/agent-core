@@ -1,7 +1,8 @@
 // Tests the check of what the core offers each agent tool (scripts/tools-offer.mjs; tasks/tools.md, "What the core
 // offers one tool, it offers each"; #467): the core's own table passes, and each kind of wrong cell, a tool with no
 // column, a file no cell names, a map with no day, a session of its own whose file says no day (#492) and a part that leaves out a way a review is asked, or names the ways
-// out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397). Its tests workflow runs it on every pull
+// out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397); and the table
+// is read with its part in the hidden place (#692, point 13's plan, step 4). Its tests workflow runs it on every pull
 // request here. Node's own modules.
 //
 //   node tests/tools-offer-test.mjs
@@ -9,6 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { readWithHidden } from "../scripts/hidden.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { PLACE, TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
@@ -53,10 +56,10 @@ ok(kit.wrong.length === 2 && kit.wrong[0].startsWith("setup/template/kiro-steeri
 ok(says(check(cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`")), "says no day its documentation was read"), "a map whose part says no day its documentation was read fails");
 // (the row of a session of its own, its file read through `read` with its line written anew: #492)
 const startsRow = "Starts a session of its own, for the adviser (`roles/adviser.md`)";
-const sessions = fs.readFileSync(path.join(root, "tools/claude-sessions.md"), "utf8");
+const sessions = readWithHidden(root, "tools/claude-sessions.md");
 ok(/^- \*Starts a session:\*/mu.test(sessions) && check(text).wrong.length === 0, "Claude Code's file of a session of its own holds the line with its day, and passes");
 ok(says(check(cell(startsRow, "Codex", "carried: `tools/other-builders.md`")), "holds no line *Starts a session:*"), "a carried cell of that row whose file holds no such line fails, saying its mend");
-const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const withSessions = to => check(text, { read: f => (f === "tools/claude-sessions.md" ? to : readWithHidden(root, f)) });
 ok(says(withSessions("- *Starts a session:* yes, by its command.\n\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*")
   && says(withSessions("- *Starts a session:* yes, by its command.\n- Another item, read on 20 November 2026.\n"), "holds no line *Starts a session:*"),
   "a line that says no day before its item ends fails, a day in a later item or paragraph not counting for it");
@@ -68,8 +71,8 @@ ok(says(withSessions("A note that names, as its prose wraps,\n*Starts a session:
   && withSessions("- *Starts a session:* yes, as\n  #492 asks; read on 20 November 2026.\n").wrong.length === 0,
   "the label counts only as a list item's lead or at a paragraph's start, and its item ends at a heading, not at a line that opens with an issue's number");
 // (Kiro's part as it stands, read through `read`, with its ways' lines written anew)
-const kiro = fs.readFileSync(path.join(root, "tools/kiro.md"), "utf8");
-const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const kiro = readWithHidden(root, "tools/kiro.md");
+const withKiro = to => check(text, { read: f => (f === "tools/kiro.md" ? to : readWithHidden(root, f)) });
 ok(WAYS.every(w => kiro.includes(w)) && withKiro(kiro).wrong.length === 0, "each tool's part says how a review is asked by each way, and passes");
 ok(says(withKiro(kiro.replace("*Through a plug-in:*", "Through a plug-in:")), 'by the way "*Through a plug-in:*"'), "a part that leaves out a way fails, naming it and saying its mend");
 const swapped = kiro.replace("*Side by side:*", "\u0000").replace("*On the host:*", "*Side by side:*").replace("\u0000", "*On the host:*");
@@ -78,13 +81,31 @@ const heading = to => text.replace("Kiro (`tools/kiro.md`)", `Kiro (\`${to}\`)`)
 ok(says(check(heading("tools")), "which is no file in the repository") && says(check(heading("../outside.md")), "which is no file in the repository"), "a heading that names a folder, or a file outside the repository, as a part fails, saying its mend");
 // (tasks/ways.md as it stands, read through `read`, with a part written anew: tasks/ways.md, "A way of running sessions
 // has a part of its own")
-const waysText = fs.readFileSync(path.join(root, "tasks/ways.md"), "utf8");
-const withWays = to => check(text, { read: f => (f === "tasks/ways.md" ? to : fs.readFileSync(path.join(root, f), "utf8")) });
+const waysText = readWithHidden(root, "tasks/ways.md");
+const withWays = to => check(text, { read: f => (f === "tasks/ways.md" ? to : readWithHidden(root, f)) });
 ok(withWays(waysText).wrong.length === 0 && (waysText.match(/^## /gmu) ?? []).length === 3, "each way's part holds its labels in order, and passes");
 ok(says(withWays(waysText.replace("- *Floor:*", "-")), "the part `cloud` holds *Task:*, *State:*, *Review:*, *Installs:*, where each part holds"), "a part that leaves out a label fails, naming it and saying its mend");
 ok(says(withWays(waysText.replace("- *Task:* the owner starts", "- *Statex:* x\n- *Task:* the owner starts").replace("- *State:* none given", "- *Task:* none given")), "the part `terminal` holds"), "a part with a label twice or out of order fails");
 ok(says(withWays(waysText.replace("## A plain terminal: `terminal`", "## A plain terminal")), "names no way") && says(withWays(waysText.replace("`terminal`", "`cloud`")), "has two parts"), "a heading that names no way, or a way named twice, fails");
 ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs:* a terminal")), "line *Installs:* is in no form read here"), "a line *Installs:* in no form read fails");
+
+{
+  // (the hidden place, #692 point 13's plan, step 4: the table's file and each tool's part are read with what a trial's
+  // setup moved of them there, and a file of tasks/ or core-changes/ that stands there alone is found too)
+  const at = scratchDir("tools-offer-hidden-"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
+  put(home, "# Tools\n");
+  ok(wrong({ root: at, tools, tracked: [home] }).wrong.some(w => w.includes("No file of tasks/ or core-changes/ holds a table")), "a table's file whose table is gone fails");
+  put(`hidden/${home}`, text); fs.mkdirSync(path.join(at, "tools"));
+  ok(!wrong({ root: at, tools, tracked: [home, `hidden/${home}`] }).wrong.some(w => w.includes("holds a table") || w.includes("holds no table")), "and passes that point where the table stands in its hidden part");
+  fs.rmSync(path.join(at, home));
+  ok(!wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong.some(w => w.includes("holds a table") || w.includes("holds no table")), "and where its file stands in the hidden place alone");
+  // (a tool's part a setup moved there whole still stands for the column that names it and the cells that name it)
+  const lost = w => w.some(l => l.includes("which is no file in the repository") || /names tools\/\S+, which is not there/u.test(l));
+  ok(lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "a tool's part that stands nowhere fails");
+  for (const f of fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md"))) put(`hidden/tools/${f}`, readWithHidden(root, `tools/${f}`));
+  ok(!lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "and one that stands in the hidden place alone is there");
+  fs.rmSync(at, { recursive: true, force: true });
+}
 
 // (the table moved out of its file, as a split of the reading may move it (#692, point 5): `to` the files that hold it
 // then, each with the text given, every other file of the checkout as it stands, the table's own file without it)

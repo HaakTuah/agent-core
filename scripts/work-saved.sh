@@ -14,7 +14,19 @@ mode=$1
 # by its slot alone, not by the command main's manifest gives, and the stop switch, a project's own, is not read; #1116,
 # point 2)
 plugin=; [ "${2:-}" = --plugin ] && plugin=1
-input=$(cat 2>/dev/null || true)
+# The hook's input, read up to 64 MB, the core's shared reader's bound on a standard input (scripts/own-read.mjs,
+# STDIN), written again here, since the hook runs alone (its test holds the two in step): its first 64 MB and one byte
+# at most, so one past the bound is known by its length and never held whole, and is an input the hook cannot read, so
+# a stop lets the reply end. Its bytes are counted exactly: a NUL, which $(…) drops, is read as a space, an x put after
+# it keeps the newlines at its end, which $(…) drops too, and it is read, cut and counted in the C locale, which keeps
+# the memory near its size (the user's locale set back after).
+bound=$((64 * 1024 * 1024))
+had=${LC_ALL+1} was=${LC_ALL-}
+LC_ALL=C
+{ input=$(head -c $((bound + 1)) 2>/dev/null | tr '\000' ' '; printf x); } 2>/dev/null
+input=${input%x} bytes=${#input}
+if [ -n "$had" ]; then LC_ALL=$was; else unset LC_ALL; fi
+[ "$mode" = stop ] && [ "$bytes" -gt "$bound" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
 g rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0

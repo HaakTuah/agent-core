@@ -101,8 +101,8 @@ const TOP = new Set([...fs.readdirSync(new URL("..", import.meta.url)).filter(n 
 // which is then its own whatever its name: a project that keeps the copy elsewhere often has its own core/ folder.
 export const mendAt = (text, copy, own = () => false) => copy === "core/" ? text
   : text.replace(/(?<![\w./-])core\/([\w.-]*)([\w./-]*)/gu, (hit, name, rest) => {
-    const at = `core/${name}${rest}`.replace(/\.+$/u, "").replace(/\/$/u, "");
-    return (!name || TOP.has(name.replace(/\.+$/u, ""))) && !(at !== "core" && own(at)) ? copy + hit.slice("core/".length) : hit;
+    const at = `core/${name}${rest}`.replace(/(?<!\.)\.+$/u, "").replace(/\/$/u, "");
+    return (!name || TOP.has(name.replace(/(?<!\.)\.+$/u, ""))) && !(at !== "core" && own(at)) ? copy + hit.slice("core/".length) : hit;
   });
 /** The copy's path as the pattern of a regular expression. */
 export const inCopy = copy => copy.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");

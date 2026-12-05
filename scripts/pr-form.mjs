@@ -62,7 +62,7 @@ const words = s => String(s).toLowerCase().replace(/[`*"“”'‘’]/gu, "").r
 // alone; null where each has one, or none is asked.
 export function formMend(body, asked) {
   if (!asked.length) return null;
-  const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reading only:\**(?!\*)\s*(?!\s)(.*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
+  const part = partOf(body), lines = (part ?? []).map(l => /(?:^|[\s*-])Reading only:\**(?!\*)\s*(?!\s)([^]*)$/u.exec(l)?.[1]).filter(x => x !== undefined).map(words);
   const given = r => { const lead = `${words(r.lead)}:`; return lines.some(l => l.startsWith(lead) && (l.slice(lead.length).match(/\p{L}{2,}/gu) ?? []).length >= 2); };
   const lacking = asked.filter(r => !given(r));
   if (!lacking.length) return null;
