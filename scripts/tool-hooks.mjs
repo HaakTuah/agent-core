@@ -507,11 +507,12 @@ const TEXT_NAMES = "body|title|subject|notes";
 const TEXT_OPTS = new RegExp(`^(?:-[A-Za-z]*m|--?(?:${TEXT_NAMES}|b|t))$`, "u"), TEXT_FULL = new RegExp(`^--(?:${TEXT_NAMES}|description)$`, "u");
 const TEXTS = /^--(?:m(?:e(?:s(?:s(?:a(?:ge?)?)?)?)?)?|t(?:r(?:a(?:i(?:l(?:er?)?)?)?)?)?|a(?:u(?:t(?:h(?:or?)?)?)?)?)$/u;
 function pushesIn(words) {
-  const heads = headsOf(words);
+  const heads = headsOf(words), subs = new Map();
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
-  for (let i = 0, end = -1; i < words.length; i++) {
+  for (let i = 0, end = -1, at = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, heads))) return true;
+    if (heads[i] >= 0 || WRAPS.has(nameOf(words[i]))) at = heads[i] >= 0 ? heads[i] : i;
+    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
     if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
@@ -530,22 +531,21 @@ function pushesIn(words) {
 const SCRIPT_SHORT = new Map([["env", /^-[A-Za-z]*?S/u], ...["su", "runuser", "script", "flock", ...SHELLS].map(p => [p, /^-[A-Za-z]*?c/u]),
   ...["ssh", "scp", "sftp"].map(p => [p, /^-[A-Za-z]*?o/u]), ["rsync", /^-[A-Za-z]*?e/u]]);
 const OPTION = /^-[\w-]/u, PUSH_WORD = /(?:(?<![\w.-])|(?<=(?:^|[^\w.-])git-))(?:push|send-pack)(?![\w.-])/u;
-const programAt = (words, heads, i) => {
-  if (heads[i] >= 0) return heads[i];
-  for (let k = i - 1; k >= 0; k--) if (heads[k] === k || (heads[k] < 0 && WRAPS.has(nameOf(words[k])))) return k;
-  return -1;
-};
 const readsAs = w => {
   const bare = w.replace(/\$?["']|\\/gu, "");
   return [w, bare, bare.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+/gu, "")];
 };
-const scriptPushes = (words, i, heads) => {
-  const at = programAt(words, heads, i), program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
+// (`at`: the word of the program the word is given to, its command's or the wrapper's whose options it stands among;
+// git's command word read once a git, in `subs`)
+const scriptPushes = (words, i, at, subs) => {
+  if (!/[\s$`]/u.test(words[i]) || !words[i].includes("p")) return false;
+  const program = at < 0 ? "" : isGit(words[at]) ? "git" : nameOf(words[at]);
   const w = words[i].replace(/\\_/gu, " "), opt = /^--[^=\s]+(?==)/u.exec(w)?.[0], prev = words[i - 1] ?? "";
-  const short = program === "git" ? RUNS_OF.get(optionsOf(words, at + 1).next) : SCRIPT_SHORT.get(program);
+  if (program === "git" && !subs.has(at)) subs.set(at, optionsOf(words, at + 1).next);
+  const short = program === "git" ? RUNS_OF.get(subs.get(at)) : SCRIPT_SHORT.get(program);
   const script = opt === undefined ? (short ? w.replace(short, "") : w) : TEXTS.test(opt) || TEXT_FULL.test(opt) ? w : w.slice(opt.length + 1);
   const text = (program === "git" || program === "gh") && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
-  return /[\s$`]/u.test(w) && !OPTION.test(script) && !text && readsAs(script).some(t => PUSH_WORD.test(t));
+  return !OPTION.test(script) && !text && readsAs(script).some(t => PUSH_WORD.test(t));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
