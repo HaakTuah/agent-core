@@ -1290,6 +1290,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; sudo -u x su y -c'git push'", "./s.sh; env -u X flock l -c'git push'", "./s.sh; echo a | xargs -I{} script -qc'git push' /dev/null",
     "./s.sh; find . -exec script -qc'git push' /dev/null \\;", "./s.sh; timeout -s KILL 5 rsync -e'git push' a b", "./s.sh; sudo -g g ssh -oProxyCommand='git push' h",
     "./s.sh; python3 -c'import os; os.system(\"git push\")'", "./s.sh; perl -e'system \"git push\"'", "./s.sh; tar -I'git push' -cf a b", "./s.sh; busybox sh -c'git push'",
+    // (git or gh only an argument an interpreter or another program is given, whose text after `-m` or `--body` is no
+    // message of theirs)
+    "./s.sh; sh -c 'eval \"$2\"' x git -m 'git push'", "./s.sh; python3 -c 'import os,sys; os.system(sys.argv[3])' git -m 'git push'",
+    "./s.sh; node r.js git -m 'sh s.sh; git push'", "./s.sh; node r.js gh --body 'sh s.sh; git push'", "./s.sh; sudo -u x node r.js git -m 'git push'",
+    "./s.sh; xargs -I {} gh pr create --body 'the push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1359,6 +1364,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; git commit -m '-; a push'", "./s.sh; rsync -e'ssh -p 2' a b",
     // (gh's text past a wrapper's value or a runner; a pattern, a fill or a parameter in a script that spells no push)
     "./s.sh; sudo -u r gh pr create --body 'the push'", "./s.sh; xargs gh pr create --body 'the push'", "./s.sh; grep -rn 'pu* x' .",
+    "./s.sh; xargs -n 1 gh pr create --body 'the push'", "./s.sh; timeout -s KILL 5 gh pr create --body 'the push'",
+    "./s.sh; find . -exec gh pr comment 1 --body 'the push' \\;",
     "./s.sh; echo \"the $x done\"", "./s.sh; ls 'a b?'", "./s.sh; python3 -c'print(1)'", "./s.sh; ssh -oProxyCommand='nc %h %p' h",
     "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",

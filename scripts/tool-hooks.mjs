@@ -552,16 +552,25 @@ const patternPushes = t => t.split(/[\s;&|()<>]+/u).some(word => word.length <= 
     return pieces.filter(p => p !== "*" && p !== "?").length >= 3 && PUSH_NAMES.some(name => globbed(pieces, name));
   }));
 // (for each word, the word of the program it is given to: its command's, or the wrapper's whose options it stands
-// among, or a program that runs a joined script, git or gh standing past its command's word (`sudo -u me env …`,
-// `xargs sh …`, `sudo -u me git rebase …`), save among the words of a command that only touches data or of git's, as
-// `envAt` reads `env`, carried along in one pass)
+// among, or a program that runs a joined script standing past its command's word (`sudo -u me env …`, `xargs sh …`),
+// save among the words of a command that only touches data or of git's, as `envAt` reads `env`; and git or gh where
+// what stands before it runs it as its command: a wrapper's value or `xargs` or `parallel`, only options and numbers
+// between (`sudo -u me git rebase …`, `xargs -n 1 gh …`), or a find's or an fd's option that runs a command, never an
+// argument an interpreter or another program is given (`node r.js git -m …`); carried along in one pass)
+const runsGit = (words, heads, i, optsOnly) => {
+  const head = heads[i], runner = nameOf(words[head]);
+  if (!OWNED.has(programName(words, i))) return false;
+  if (optsOnly && (heads.wrapped.has(head) || FEEDS.has(runner))) return true;
+  return (runner === "find" && EXECS.has(words[i - 1])) || (FD.has(runner) && FD_EXECS.has(words[i - 1]));
+};
 function programsOf(words, heads) {
   const at = [];
-  for (let i = 0; i < words.length; i++) {
-    const head = heads[i], before = at[i - 1] ?? -1, name = nameOf(words[i]);
-    const runs = head >= 0 && head !== i && (SCRIPT_SHORT.has(name) || OWNED.has(programName(words, i)))
-      && !DATA.has(nameOf(words[head])) && !isGit(words[head]);
-    at.push(runs ? i : head >= 0 ? (head !== i && before > head ? before : head) : WRAPS.has(name) ? i : before);
+  for (let i = 0, optsOnly = true; i < words.length; i++) {
+    const head = heads[i], before = at[i - 1] ?? -1, name = nameOf(words[i]), past = head >= 0 && head !== i;
+    if (!past) optsOnly = true;
+    const runs = past && !DATA.has(nameOf(words[head])) && !isGit(words[head]) && (SCRIPT_SHORT.has(name) || runsGit(words, heads, i, optsOnly));
+    at.push(runs ? i : head >= 0 ? (past && before > head ? before : head) : WRAPS.has(name) ? i : before);
+    if (past) optsOnly &&= /^[-+\d]/u.test(words[i]);
   }
   return at;
 }
