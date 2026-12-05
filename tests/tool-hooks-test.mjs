@@ -1425,7 +1425,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push",
     // (a pattern in a path that keeps too little of a name to be git's push program)
     "npm test && rm -rf dist/*", "make && ls build/*", "./build.sh && cp out/* /tmp/x", "npm run build && cp -r public/* dist/",
-    "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* ."].filter(c => commitOf(c)?.pushed);
+    "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* .",
+    "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
   ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }

@@ -561,15 +561,15 @@ const readsAs = w => {
 // name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
 // assignment: a refusal on the safe side where such a word is data)
 // (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program, read in each
-// reading and past its openers and closers. Where its folder is written out (no fill, pattern or `git` in it, and no
-// move in the script), its last part must keep a dash and three letters, or four letters, written out (`[t]` one), so
-// a plain one (`dist/*`, `out/*.exe`) is data; any other folder (a fill's, `./…` after a cd) is read whatever its last
-// part keeps. A bare name with no dash, `gi*`, is read as before)
+// reading and past its openers and closers. Where its folder is written out (no fill or pattern, no part `git` or
+// `git-…`, no move in the script), its last part must keep a dash and three letters, or four letters, written out
+// (`[t]` one), so a plain one (`dist/*`, `out/*.exe`, `.github/workflows/*`) is data; any other folder (a fill's,
+// `./…` after a cd) is read whatever its last part keeps. A bare name with no dash, `gi*`, is read as before)
 const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
 const pushFile = (w, moved) => {
   const path = w.replace(/[)`]+$/u, ""), cut = path.lastIndexOf("/"), last = path.slice(cut + 1), folder = path.slice(0, Math.max(cut, 0));
   const letters = last.replace(/\[([A-Za-z])\]/gu, "$1").replace(/\[[^\]]*\]/gu, "").replace(/[^A-Za-z]/gu, "").length;
-  const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !/git/iu.test(folder);
+  const written = !moved && /^[\w./~+@:,-]*$/u.test(folder) && !folder.split("/").some(p => /^git(?:-|$)/iu.test(p));
   return /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(path, PUSH_FILES) && (!written || letters >= (last.includes("-") ? 3 : 4));
 };
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
