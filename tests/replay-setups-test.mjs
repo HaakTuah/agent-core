@@ -15,7 +15,8 @@ import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
-import { MAIN_REF, applySetup, briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
+import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
+import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 

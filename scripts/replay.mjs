@@ -55,7 +55,7 @@ import { changedOf, kindOf } from "./builder-trial.mjs";
 import { runsReader } from "./review-checks.mjs";
 import { TRIAL } from "./release-trial.mjs";
 import { pages } from "./stand-in-record.mjs";
-import { leadsOut, liesOutside } from "./guards.mjs";
+import { liesOutside } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
@@ -63,8 +63,9 @@ import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
 import { SETUPS, WORD, branchOf, idOf, partFit, recordOf, sha256 } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
-import { applyOps, parseOps } from "./replay-ops.mjs";
-import { MIB, ownText } from "./own-read.mjs";
+import { MAIN_REF, applySetup } from "./replay-start.mjs";
+import { parseOps } from "./replay-ops.mjs";
+import { ownText } from "./own-read.mjs";
 guardProcess();
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
@@ -187,10 +188,6 @@ function issueLines(issue, heading, notes, left) {
 
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 
-/** The ref the agent tools' hooks take their scripts from (.claude/settings.json, .codex/hooks.json), and the start
- *  hook what to read: kept in the copy at its start, so its hooks run there as in the core's clone, with no remote
- *  behind it, and print the setup's own reading. */
-export const MAIN_REF = "refs/remotes/origin/main";
 
 /** Whether `dir` lies under the system's temporary folder `tmp`, by the real place of the nearest folder of it that
  *  stands. */
@@ -236,37 +233,6 @@ export function cloneReplay(source, dest, { branch, base }) {
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.appendFileSync(exclude, `${OWN_FILES.map(f => `/${f}`).join("\n")}\n`);
   } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); throw e; }
-}
-
-// (a file of the copy as an operation reads it, through the one reader: its text, or null where nothing stands there;
-// a link out of the copy, a folder or a file past the bound is refused)
-const readIn = dest => f => {
-  const at = path.join(dest, f), text = ownText(at, { root: dest, bound: 16 * MIB });
-  if (text !== null) return text;
-  if (fs.existsSync(at) || leadsOut(dest, at)) throw new Error(own`${f} is no file of the copy's own (a folder, a link out of it, or past 16 MiB). Mend: leave that base out`);
-  return null;
-};
-
-/** The setup's list `text` (replay-ops.mjs) applied to the copy at `dest`, made by cloneReplay: the files it changes
- *  written and committed on its branch, by a fixed name at the base's own time, so the same list on the same base
- *  gives the same commit, and MAIN_REF moved there. The copy's start, or its base where the list changes nothing. It
- *  throws, naming each operation that does not apply and why, where any does not, having written nothing. */
-export function applySetup(dest, text) {
-  const { ops, bad } = parseOps(text), read = readIn(dest);
-  const { files, notApplied } = applyOps(read, ops);
-  const faults = [...bad.map(b => `${b.line} (${b.why})`), ...notApplied.map(n => `${n.op.line} (${n.why})`)];
-  if (faults.length) throw new Error(own`the setup's list does not apply to this base: ${faults.join("; ")}. Mend: leave this base out, named with that reason, and take the next of its kind`);
-  if (!files.size) return git(dest, ["rev-parse", "HEAD"]);
-  const out = [...files.keys()].find(f => leadsOut(dest, path.join(dest, f)));
-  if (out) throw new Error(own`${out} leads out of the copy through a link. Mend: leave that base out`);
-  for (const [f, body] of files) { fs.mkdirSync(path.dirname(path.join(dest, f)), { recursive: true }); fs.writeFileSync(path.join(dest, f), body); }
-  git(dest, ["add", "--", ...files.keys()]);
-  const when = git(dest, ["log", "-1", "--format=%cI", "HEAD"]), who = { NAME: "replay", EMAIL: "replay@example.invalid" };
-  const env = { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, ...Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap(r => Object.entries(who).map(([k, v]) => [`GIT_${r}_${k}`, v]))) };
-  gitExec(["-c", "commit.gpgsign=false", "-c", `core.hooksPath=${os.devNull}`, "commit", "--quiet", "--no-verify", "-m", "The copy's start"], { cwd: dest, env, stdio: ["ignore", "pipe", "pipe"] });
-  const start = git(dest, ["rev-parse", "HEAD"]);
-  git(dest, ["update-ref", MAIN_REF, start]);
-  return start;
 }
 
 /** The clone the staged cases of a setup run from (security finding 2 of #2082's last reviews), at `dest`, a folder
