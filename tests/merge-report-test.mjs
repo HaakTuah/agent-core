@@ -1,7 +1,8 @@
 // Checks the merge-report hook (scripts/merge-report.mjs; roles/builder.md, "A builder reports its merge when it
 // happens"; #1181): on a record of a builder an orchestrator started, put on auto-merge, it refuses the turn's end once
 // where no check-in was set since and lets it end where one was; it lets every turn end at the second ask, in a session
-// no orchestrator started, and wherever it cannot read the record; and the program says so by its exit. Run by the
+// no orchestrator started, and wherever it cannot read the record; and the program says so by its exit. Before a shell
+// command (tasks/reviews.md, "Cleared reviews end the edits"), it asks once before a commit or push. Run by the
 // core's tests workflow (.github/workflows/tests.yml). The records are invented, in Claude Code's transcript form.
 //
 //   node tests/merge-report-test.mjs
@@ -9,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, MAX, WHY, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { COMMAND, COMMIT_COMMAND, EDITS, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -80,6 +81,44 @@ ok(run(JSON.stringify({ transcript_path: file, stop_hook_active: true })).status
 ok(JSON.parse(run("", ["--command"]).stdout) === COMMAND, "--command prints the hook's command");
 const settings = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "..", ".claude", "settings.json"), "utf8"));
 ok(settings.hooks.Stop.some(s => s.hooks?.some(h => h.command === COMMAND.replace(":core/scripts/", ":scripts/"))), "the core's .claude/settings.json runs it, letter for letter, as a Stop hook, from main's scripts/");
+
+// before a shell command (tasks/reviews.md, point 5, "Cleared reviews end the edits"; #2043, point 2): a commit or
+// push refused once where auto-merge stands on, in any session; the very same command made again at once goes on
+const COMMIT = "git commit -m 'Fix the nit'", PUSH = "git -C . push -u origin claude/x";
+const refusedAs = command => {
+  const id = `toolu_${++n}`;
+  return [
+    { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: `PreToolUse:Bash hook error: [command hook 4]: ${EDITS}` }] } },
+  ];
+};
+ok(editRefusal(record(ORCH, ON), COMMIT) === EDITS && editRefusal(record(ORCH, sh(AUTO)), PUSH) === EDITS && editRefusal(record(brief("Fix the bug."), ON), COMMIT) === EDITS,
+  "a commit or a push, auto-merge on, is refused, in a session an orchestrator started or not");
+ok(/nit's fix/u.test(EDITS) && /update from main/u.test(EDITS) && /check that failed after/u.test(EDITS) && /blocking finding made on the head after it cleared/u.test(EDITS) && /very same command again/u.test(EDITS),
+  "the reason names the three pushes the rule lets through, a late blocking finding's fix, and how to go on");
+ok(editRefusal(record(ORCH), COMMIT) === null && editRefusal(record(ORCH, ON, call("mcp__github__disable_pr_auto_merge")), PUSH) === null && editRefusal(record(ORCH, ON, sh("gh pr merge 7 --merge")), PUSH) === null,
+  "no auto-merge, or auto-merge turned off or the pull request merged since, refuses nothing");
+ok(["git status", "git log --oneline -3", "git commit-tree x", 'echo "git push"', "npm run commit", "gh pr merge 7 --auto"].every(c => editRefusal(record(ORCH, ON), c) === null),
+  "a command that neither commits nor pushes, or names them only in quotes, is let through");
+ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -c a.b=c --no-pager push") && !commits("git commit-tree x") && !commits(null),
+  "a commit or push is read in any command of the line, git's options before it skipped");
+ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), COMMIT) === null, "the very same command made again at once goes on");
+ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), PUSH) === EDITS && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh("git status")), COMMIT) === EDITS
+  && editRefusal(record(ORCH, ON, refusedAs(COMMIT), call("Read"), refusedAs(PUSH)), COMMIT) === EDITS,
+  "another command, or the same one after another shell call, is asked again");
+ok(editRefusal(record(ORCH, ON, call("Bash", { command: COMMIT }, true)), COMMIT) === EDITS, "a call that failed for another reason is no refusal");
+const asked = path.join(tmp, "asked.jsonl");
+fs.writeFileSync(asked, record(ORCH, ON));
+const shellInput = command => JSON.stringify({ transcript_path: asked, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
+ok(verdict(shellInput(PUSH), undefined, "commit") === EDITS && verdict(shellInput(PUSH)) === WHY && verdict(shellInput("git status"), undefined, "commit") === null,
+  "the hook's input is read for the command where it is given \"commit\", for the turn's end otherwise");
+const pushed = run(shellInput(PUSH), ["commit"]);
+ok(pushed.status === 2 && pushed.stderr.includes("Cleared reviews end the edits") && run(shellInput("git status"), ["commit"]).status === 0 && run("", ["commit"]).status === 0,
+  "the program refuses with exit 2, the reason on stderr, and lets through what it does not refuse or cannot read");
+const evaluated = spawnSync(process.execPath, ["--input-type=module", "-e", fs.readFileSync(script, "utf8"), "commit"], { input: shellInput(PUSH), encoding: "utf8" });
+ok(evaluated.status === 2 && evaluated.stderr.includes("Cleared reviews end the edits"), "given as text, as the hook runs main's copy, its first argument is the word");
+ok(JSON.parse(run("", ["--command", "commit"]).stdout) === COMMIT_COMMAND && COMMIT_COMMAND === COMMAND.replace(`"$f"'`, `"$f" commit'`), "--command commit prints that hook's command");
+ok(settings.hooks.PreToolUse.some(s => s.matcher === "Bash" && s.hooks?.some(h => h.command === COMMIT_COMMAND.replace(":core/scripts/", ":scripts/"))), "the core's .claude/settings.json runs it before a shell command, from main's scripts/");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");

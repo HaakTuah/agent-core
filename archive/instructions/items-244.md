@@ -160,6 +160,7 @@ The index, and how an item is written: `archive/instructions.md`.
      pull requests merge in a line" in `roles/shared/work-flow.md`, "A new lane only where it merges sooner" in
      `roles/orchestrator.md`, and "The merge line follows the host" and "Where the front waits behind the cap, runs far
      from their turn are cancelled" in `tasks/hosts.md`.
+     Changed by: #2043.2.
 260. **19 November 2026**, #457, point 1, built as #715 orders it. A test reaches a real clock or another process
      only where the clock or the process is what it guards, counted by the shape check with the share of the tests'
      time each takes, those that stood listed and a new one failing, since in a project of another owner (#426) the

@@ -53,6 +53,9 @@ const events = reviewEvents([
 ok(same(events.map(e => [e.sha ?? null, e.blocking]), [[null, false], [sha("e"), true], [sha("c"), false], [sha("d"), false], ["aaaaaaaaaa", false], [sha("a"), true], [sha("c"), false]]),
   "the heads read: a review asked, each posted review's commit with its blocking count, a receipt of Codex's and each find's own commit; a note, a quote, another account's ask or receipt and an ask in a fence are none",
   JSON.stringify(events));
+ok(same(events.map(e => [e.asked === true, e.answered === true]), [[true, false], [false, true], [false, true], [false, true], [false, true], [false, true], [false, true]])
+  && reviewEvents([issue(OWNER, `Code review: ${sha("d")}\n\nNothing to say.`, 26)], [], OWNER)[0].answered === false,
+  "an ask is marked asked, each review that answered answered; a posted review whose count cannot be read is not", JSON.stringify(events));
 ok(same(roundsOf(events, COMMITS), { rounds: 3, blocking: 2 }), "the comments of one pull request fold into its rounds");
 // Codex's summary: the newest head each of its reviews read, where it says that review completed
 const summary = (code, security) => issue(CODEX, `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify({ code_review: code, security_review: security })} -->\n`, 40);
@@ -90,7 +93,7 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
 // of that round or a later one names, unchanged since an earlier round, as the head's diff from each round's commit reads.
 {
   const five = [commit("a", 0, "0"), commit("b", 10, "a"), commit("c", 20, "b"), commit("e", 30, "c"), commit("d", 40, "e")];
-  const round = (c, files = [], blocking = false) => ({ sha: sha(c), blocking, files });
+  const round = (c, files = [], blocking = false) => ({ sha: sha(c), blocking, answered: true, files });
   ok(same(roundHeads([round("c"), round("a"), round("b"), round("a")], five).map(h => [h.sha[0], h.events.length]), [["a", 2], ["b", 1], ["c", 1]]),
     "the rounds stand in the order their commits were made, each with the reviews read on it");
   const asked = [], since = { a: ["x.mjs", "y.mjs"], b: ["y.mjs"], c: [] }, changed = s => (asked.push(s[0]), since[s[0]] ? new Set(since[s[0]]) : null);
@@ -104,7 +107,7 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
   ok(same(gone, { rounds: 4, files: [], unread: [1] }), "a file changed since every round it could be read from is not listed, and a round whose changes could not be read is named", JSON.stringify(gone));
   const text = loopLines([{ number: 7, title: "A lane", ...at4 }, { number: 8, title: "Other", ...gone }, { number: 9, title: "Unread", problem: "rate limit" }]);
   ok(text.startsWith("At round 4 of review or past it (tasks/reviews.md, point 6, \"Loops end by themselves\"): 2 open. Its builder files each finding its reviewer says is new")
-    && text.includes("does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. It chooses, saying which in the pull request: repair the one blocker it names, simplify the approach, or park the work, its line \"Waits on:\" saying what would end the loop. The orchestrator escalates a builder that does not.")
+    && text.includes("does not fix it there, so that it holds no merge; a security finding, or one a failing test shows, still blocks and is fixed. It chooses, saying which in the pull request: repair the one blocker it names, simplify the approach, or park the work: it stops, the pull request left open, its line \"Waits on:\" saying what would end the loop, and hands its line back to the orchestrator. The orchestrator escalates a builder that does not.")
     && text.includes(`\n  #7 (A lane): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: x.mjs (since round 2, ${"b".repeat(12)}), y.mjs (since round 3, ${"c".repeat(12)}), w.mjs (since round 1, ${"a".repeat(12)})\n`)
     && text.includes("\n  #8 (Other): 4 rounds; files a finding of round 4 or later names, unchanged since an earlier round: none read; the changes since round 1 could not be read\n")
     && text.endsWith("\n  #9 (Unread): its rounds could not be read (rate limit)"),
@@ -116,8 +119,13 @@ ok(roundsLines(counted, all, null, few).endsWith("- the most rounds among them: 
   ok(same(afterCleared(nit), [3]) && same(afterCleared(roundHeads([round("a", [], true), round("b", [], true), round("c")], five)), [])
     && same(afterCleared(roundHeads([round("a"), round("b"), round("c", [], true), round("e")], five)), [2, 3]) && same(afterCleared([]), []),
     "a round whose round before it found nothing blocking is named, one after a blocker's round is not, and the first never");
+  // (a round of asks alone, or of a review whose count cannot be read, cleared nothing: #2073's code review)
+  const onlyAsked = { ...round("b"), answered: undefined, asked: true }, unread = { ...round("b"), answered: false };
+  ok(same(afterCleared(roundHeads([round("a", [], true), onlyAsked, round("c")], five)), []) && same(afterCleared(roundHeads([round("a", [], true), unread, round("c")], five)), [])
+    && same(afterCleared(roundHeads([round("a", [], true), onlyAsked, round("b"), round("c")], five)), [3]),
+    "a round where a review was only asked, or answered in lines that cannot be read, is not one that cleared; one where an ask was answered is");
   const cleared = loopLines([{ number: 1907, title: "A lane", rounds: 3, after: [3] }, { number: 5, title: "Two", rounds: 4, after: [2, 4] }]);
-  ok(cleared.startsWith("No pull request at its round 4 of review or past it.\nAsked again after a round that found nothing blocking (tasks/reviews.md, point 5, \"Cleared reviews end the edits\"): 2 open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main or a failing check's mend; the orchestrator asks its builder which, and stops one that edits on.")
+  ok(cleared.startsWith("No pull request at its round 4 of review or past it.\nAsked again after a round that found nothing blocking (tasks/reviews.md, point 5, \"Cleared reviews end the edits\"): 2 open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main or a failing check's mend; the orchestrator asks its builder which, and escalates one that does not say.")
     && cleared.endsWith("\n  #1907 (A lane): round 3 of 3\n  #5 (Two): rounds 2, 4 of 4") && loopLines([{ ...at4, number: 7, title: "A lane", after: [] }]).split("\n").length === 2,
     "each such pull request is named with its rounds, beside the loops, its mend in words a session acts on; one with none is not", cleared);
   ok(same(pathsIn("Blocking: `scripts/a.mjs:12` breaks, and `tests/b.mjs:3-9`, `scripts/a.mjs`.\n> `quoted.mjs`\n```\n`fenced.mjs`\n```\n`node x --y` <!-- `hidden.mjs` -->"), ["scripts/a.mjs", "tests/b.mjs"]),

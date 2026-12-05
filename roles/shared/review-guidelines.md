@@ -6,10 +6,11 @@ project's own guidelines, its `SECURITY.md` and the floor.
 ## How a review passes
 
 - **Every reviewer** lists everything that keeps the work from 10, each point concrete (a file and line, or a design
-  section) and marked **blocking** or not, and scores the work from 1 to 10 where `tasks/reviews.md`, point 3, asks it.
-  A 10 is a list with nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves
-  nothing behind, its tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool
-  gives priorities and no score, its P0 and P1 block, and what blocks here is P1 or P0.
+  section) and marked **blocking** or not, and scores the work from 1 to 10, save on a routine pull request while
+  the trial of `tasks/reviews.md`, point 3, "A routine pull request's reviews leave the score out", runs. A 10 is a
+  list with nothing blocking open: the work does all of the task's text, keeps every standing rule, leaves nothing
+  behind, its tests prove it, and a demanding expert would hand it over as it stands. Where a reviewer's tool gives
+  priorities and no score, its P0 and P1 block, and what blocks here is P1 or P0.
 - **A finding names its rule** (#254): every reviewer ends each finding that the change breaks a
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
   the repository`); a plain bug's has none. It does not mean one without it blocks less. Reason: what reviews find

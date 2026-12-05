@@ -101,7 +101,9 @@ const fileOf = comment => typeof comment.path === "string" && comment.path ? [co
 // the commit the review names (a posted review's first line, the commit a receipt of Codex's names, the one a find of
 // Codex's was made on, and the one each review its summary says completed read, the newest alone, as its app keeps it)
 // and at the time it was asked or posted, read where no commit is named. A review asked is a line
-// "@codex review" alone, in a comment of the owner's account; a note that no security review is needed is none.
+// "@codex review" alone, in a comment of the owner's account, marked `asked`; a note that no security review is needed
+// is none. A review that answered is marked `answered`: a posted review whose blocking count is read, a receipt of
+// Codex's, a review its summary says completed, and a find of Codex's.
 // Each posted review and each find of Codex's also gives `files`: the paths its findings name (findingPaths), or the
 // file an inline find is on (#1182).
 export function reviewEvents(issueComments, inline, owner) {
@@ -109,15 +111,15 @@ export function reviewEvents(issueComments, inline, owner) {
   const out = [];
   for (const c of issueComments) {
     const kind = mine(c) ? postedKind(c.body) : null;
-    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, files: findingPaths(c.body) });
-    else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false });
-    else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false });
+    if (["security", "code", "design"].includes(kind)) out.push({ sha: named(firstLine(c.body))[0], at: c.at, blocking: blockingOf(c.body) > 0, answered: blockingOf(c.body) !== null, files: findingPaths(c.body) });
+    else if (mine(c) && lines(seen(c.body)).some(l => l.trim() === "@codex review")) out.push({ at: c.at, blocking: false, asked: true });
+    else if (codexs(c) && RECEIPT.test(c.body)) out.push({ sha: REVIEWED.exec(c.body)?.[1], at: c.at, blocking: false, answered: true });
   }
   const { state } = codexState(issueComments);
-  for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false });
+  for (const review of [state?.code_review, state?.security_review]) if (review?.status === "completed" && review.commit_sha) out.push({ sha: review.commit_sha, blocking: false, answered: true });
   for (const c of [...inline, ...issueComments]) {
     const find = codexFind(c);
-    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, files: fileOf(c) });
+    if (find) out.push({ sha: c.original_commit_id ?? c.commit_id, at: c.at, blocking: find.blocking, answered: true, files: fileOf(c) });
   }
   return out;
 }

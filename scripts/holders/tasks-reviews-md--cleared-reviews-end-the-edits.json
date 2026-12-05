@@ -1,6 +1,9 @@
 {
   "rule": "tasks/reviews.md: Cleared reviews end the edits",
-  "holder": "check: scripts/stalled.mjs, in part",
+  "holder": [
+    "check: scripts/merge-report.mjs, in part",
+    "check: scripts/stalled.mjs, in part"
+  ],
   "behind": [
     "#2043.2"
   ],
