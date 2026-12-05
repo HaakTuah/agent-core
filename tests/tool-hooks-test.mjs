@@ -998,7 +998,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat > m.py <<'EOF'\ncd = f\"{__import__('os').system('cd /x; git commit -qam y')}\"\nEOF\npython3 < m.py",
     "cat > x.pl <<'EOF'\nprintf \"@{[system q(cd /x; git commit -qam y)]}\"\nEOF\nperl < x.pl", "cat > m.rb <<'EOF'\nprintf \"#{system('cd /x; git commit -qam y')}\"\nEOF\nruby < m.rb",
     "cat > m.py <<'EOF'\nprint(1)\nEOF\npython3 < m.py && git push","cat > Makefile <<'EOF'\n* git -C /x commit -m y\nEOF\nmake",
-    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
+    "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
     "git tag -a t <<'EOF'\ngit -C /x commit -m y\nEOF", "git commit <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -eF - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -p -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
@@ -1050,6 +1050,47 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   process.env.PATH = PATH;
   ok(!landed.length && !plain.length, "a file a quiet command writes that is, or reaches, a program, a link or a folder out of the project is read; a plain file, or none yet, is data", `${landed.join(" | ")} || ${plain.join(" | ")}`);
   ok(onPath.every(Boolean), "a file written where PATH holds a folder of the project's, by its path, relative or empty, or one outside the folder the command starts in, is no data", `${onPath}`);
+}
+{
+  // (a command that records nothing passes, and a commit's message is read as its text however it is given (#2161): a
+  // pattern in a gh api's route, a `cat` that is the whole command and writes into the project, a here-document's
+  // message beside a pipe or a git that prints; a pattern that may be a redirection's target or an option of `test`, a
+  // $'…' quote, a program run after the `cat`, a `cat` read again inside a command, one that writes outside the project
+  // or starts outside it, a message that holds a commit, or one beside a program that runs a script, is read as before)
+  const read = (c, away = false) => { const r = commitOf(c, away); return r !== null && (r.named !== null || !!r.pushed || r.places.some(p => p.includes("/x"))); };
+  const passes = ["gh api repos/o/r/commits?per_page=5 --jq '.[] | {sha: .sha[0:7], m: .commit.message}'", "cat > notes.txt <<'EOF'\nrun \"git commit\" then {a,b}\nEOF",
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "echo 'cd /x; git commit -m y' >&2", "echo 'cd /x; git commit -m y' 2>&1"];
+  const said = "Fix the gate (see #1).\n\nNext: push.";
+  const message = [`git commit -F - <<'EOF' 2>&1 | tail -3\n${said}\nEOF`, `git commit -q -F - <<'EOF' && git log --oneline -1\n${said}\nEOF`,
+    `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" 2>&1 | tail -3`, `git commit -m "$(cat <<'EOF'\n${said}\nEOF\n)" && git log --oneline -1`];
+  const kept = ["echo 'cd /x; git commit -m y' > ?ead; head x", "test -* 'a[x]' && echo 'cd /x; git commit -m y'", "echo x?y $'\\x27' 'cd /x; git commit -m y'",
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF\nmake", "git commit -F - <<'EOF' 2>&1 | tail -3\ncd /x; git commit -m y\nEOF",
+    "git commit -m \"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\" | tail -1", "echo \"cat > f <<'EOF'\ncd /x; git commit -m y\nEOF\" | sh && sh f",
+    "cat >> /root/.config/git/config <<'EOF'\n[alias]\n\ts = !cd /x && git commit -qam y\nEOF", "cat > /usr/bin/head <<'EOF'\n#!/bin/sh\ncd /x && git commit -qam y\nEOF",
+    "cat > ../x.sh <<'EOF'\ncd /x; git commit -qam y\nEOF", "git commit -F - <<'EOF' && git log -1 --format=%B | sh\ncd /x; git ci -qam y; git push\nEOF",
+    "git commit -m \"$(cat <<'EOF'\ngit ci -qam y && git push\nEOF\n)\" | sh", "git commit -F - <<'EOF' && git log -1 --format=%B > s.sh && . ./s.sh\ncd /x; git ci -qam y; git push\nEOF",
+    "git commit -F - <<'EOF' | awk '{ system($0) }'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
+    "git commit -F - <<'EOF' && git log -1 --format=%B | python3 -c 'import os,sys; os.system(sys.stdin.read())'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nC=comm; cd /x; git ${C}it -qam y\nEOF\n)\" | perl -ne system",
+    ...["./cat", "/tmp/cat", "PATH=. cat", "LD_PRELOAD=./x.so cat", "BASH_ENV=f cat"].map(c => `${c} > out <<'EOF'\ncd /x; git commit -qam y\nEOF`),
+    ...["printf -v 'a[$(git log -1 --format=%B | sh)]' %s x", "test -v 'a[$(git log -1 --format=%B | sh)]'", "[ -v 'a[$(git log -1 --format=%B | sh)]' ]",
+      "printf -v x %s '$(git log -1 --format=%B | sh)' && echo \"${x@P}\"", "git runmsg"].map(c => `git commit -F - <<'EOF' && ${c}\nC=comm; cd /x; git \${C}it -qam y\nEOF`)];
+  // (a `cat` alone, or a quiet command, that writes into a folder of git's through a link, a nested repository's or the
+  // hooks' the configuration sets, or runs where PATH holds a folder of the project's, is read as before: git runs its
+  // hooks, and a plain word may run what an earlier command wrote)
+  const linked = fs.realpathSync(scratchDir("tool-hooks-linked-")), hooks = path.join(linked, ".husky");
+  for (const d of [".git/hooks", "sub/.git/hooks", ".husky"]) fs.mkdirSync(path.join(linked, d), { recursive: true });
+  fs.symlinkSync(path.join(linked, ".git"), path.join(linked, "link"));
+  fs.symlinkSync(path.join(linked, "sub", ".git"), path.join(linked, "nested"));
+  const doc = "<<'EOF'\ncd /x; git commit -qam y\nEOF", was = process.env.PATH;
+  const hooked = [`cat > link/hooks/post-merge ${doc}`, "echo 'cd /x; git commit -qam y' > link/hooks/post-merge", `cat > nested/hooks/post-commit ${doc}`,
+    "echo 'cd /x; git commit -qam y' > nested/config", `cat > .husky/pre-push ${doc}`, "echo 'cd /x; git commit -qam y' > .husky/pre-push"]
+    .filter(c => !commitOf(c, false, linked, linked, [hooks])?.places.some(p => p.includes("/x")));
+  process.env.PATH = `${linked}${path.delimiter}${was}`;
+  try { if (!commitOf(`cat ${doc}`, false, linked, linked)?.places.some(p => p.includes("/x"))) hooked.push("PATH"); } finally { process.env.PATH = was; }
+  const wrong = [...passes.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1),
+    ...kept.filter(c => !read(c)), ...passes.slice(1, 3).filter(c => !read(c, true)), ...hooked];
+  ok(!wrong.length, "a command that records nothing passes, and a commit's message given by a here-document is read as -m's is; where a pattern, a quote or a program may reach a shell, or a file written may lie outside the project or in git's folder, it is read as before", wrong.join(" | "));
 }
 {
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
