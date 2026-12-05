@@ -1439,7 +1439,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "python3 gen.py && git add docs/* && git commit -m x", "./build.sh && cp out/*.exe /tmp/x", "./build.sh && ls .cache/* src/*.js", "./s.sh; su x -c'rm -rf dist/*'", "./s.sh; cp ~/out/* .",
     "npm test && ls .github/workflows/*", "node scripts/x.mjs && git add .github/workflows/* && git commit -m x",
     // (a move into a folder written out, a `-D` or braces that move nothing, before such a pattern)
-    "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "npm install -D x && rm -rf dist/*",
+    "cd app && npm test && rm -rf dist/*", "cd web; npm run build && cp -r public/* dist/", "tsc -D x && rm -rf dist/*",
     "npm test && cp {a,b}.txt out/ && ls out/*", "cd app && python3 gen.py && git add docs/* && git commit -m x", "./s.sh; cd sub && rm -rf dist/*",
     "./s.sh; gh pr create --body 'see {a,b}' && rm -rf dist/*"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
