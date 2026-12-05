@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HIDDEN, withHidden } from "./hidden.mjs";
+import { HIDDEN, filesWithHidden, withHidden } from "./hidden.mjs";
 import { MODULES } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -92,8 +92,9 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
     // (AGENTS.md with its hidden part, and each folder of the modules where it stands, in the hidden place or both, so
     // that a trial's setup that moved them there is read as the core it holds: hidden.mjs; a folder in neither fails)
     agents = withHidden(root, "AGENTS.md") ?? readOwn(path.join(root, "AGENTS.md"), { root });
-    const names = d => { const at = [d, `${HIDDEN}/${d}`].filter(p => fs.existsSync(path.join(root, p))); return new Set((at.length ? at : [d]).flatMap(p => fs.readdirSync(path.join(root, p)))); };
-    modules = MODULES.flatMap(d => [...names(d)].filter(f => f.endsWith(".md")).sort().map(f => `${d}/${f}`));
+    const gone = MODULES.find(d => ![d, `${HIDDEN}/${d}`].some(p => fs.existsSync(path.join(root, p))));
+    if (gone) throw new Error(`${gone} stands nowhere`);
+    modules = MODULES.flatMap(d => filesWithHidden(root, d).map(f => `${d}/${f}`));
   } catch (e) {
     return { status: 1, out: [], err: [own`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }

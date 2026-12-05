@@ -85,6 +85,12 @@ jobs:
           package-manager-cache: false # (no cache restored over the checkout before the check: the proof of path-only.mjs runs main's code)
       - name: The core's packages, installed from its lock file for the core's description check (#654)
         run: node scripts/printer.mjs node scripts/install.mjs
+      # (here, since this required check runs again when a pull request's base changes, an edit, so one opened into a
+      # trial's branch and turned to main is checked; on a pull request into main alone, keyed on its base: a trial's
+      # branches hold rules there by design; #692, point 13's plan, step 4)
+      - name: The hidden place stands empty on a pull request into main
+        if: ${{ github.base_ref == 'main' }}
+        run: node scripts/printer.mjs node scripts/hidden.mjs --empty
       - name: The description has its parts, and where the rules change, what holds the change and what it asks
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

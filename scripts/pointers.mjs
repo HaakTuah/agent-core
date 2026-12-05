@@ -50,7 +50,7 @@ import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.m
 import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
-import { HIDDEN } from "./hidden.mjs";
+import { HIDDEN, mirrored } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -95,7 +95,7 @@ const HOME = CORE ? "" : corePath(".") || "core/";
 // (a file of the core's that a trial's setup moved whole to the hidden place is listed by the path it mirrors, its own
 // text read as nothing and its hidden part after it (parse), so that a pointer to it leads somewhere and its own
 // pointers are read, as before the move; hidden.mjs)
-const ALONE = new Set(tracked.filter(f => f.startsWith(`${HOME}${HIDDEN}/`)).map(f => HOME + f.slice(`${HOME}${HIDDEN}/`.length)).filter(f => !tracked.includes(f)));
+const ALONE = new Set(tracked.map(f => mirrored(f, HOME)).filter(f => !tracked.includes(f)));
 tracked.push(...ALONE);
 // The pull request's base as a commit (POINTERS_BASE, as the copies workflow sets it), or null where none is set.
 function baseCommit() {

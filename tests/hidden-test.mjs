@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { HIDDEN, andHidden, filesWithHidden, held, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { rulesHere, toolOf } from "../scripts/strength.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -57,5 +58,10 @@ ok(andHidden(project, "AGENTS.md", "own") === "own" && andHidden(made, "AGENTS.m
 put("scripts/core-path.mjs", "// the core's own"); put(`${HIDDEN}/AGENTS.md`, "the *slot*: `x`\n");
 ok(andHidden(made, "AGENTS.md", "own") === "own\n\nthe *slot*: `x`\n" && andHidden(made, "AGENTS.md", null) === "the *slot*: `x`\n" && andHidden(made, "AGENTS.md", "", f => f) === `${HIDDEN}/AGENTS.md`,
   "in the core its hidden part goes after it, or stands alone where it read as nothing, read by the reader given", JSON.stringify(andHidden(made, "AGENTS.md", "own")));
+// (a reader of the slots taught so, the mutation tool's: its row found in the core's hidden part, never in a project's)
+put("AGENTS.md", "@floor/security.md\n"); put(`${HIDDEN}/AGENTS.md`, "the *mutation tool*: `node run-it.mjs {lines}`\n");
+fs.writeFileSync(path.join(project, "AGENTS.md"), "@floor/security.md\n"); fs.writeFileSync(path.join(project, HIDDEN, "AGENTS.md"), "the *mutation tool*: `node run-it.mjs {lines}`\n");
+ok(JSON.stringify(toolOf(rulesHere(made).text)) === JSON.stringify(toolOf(`the *mutation tool*: \`node run-it.mjs {lines}\`\n`)) && toolOf(rulesHere(made).text) !== null && toolOf(rulesHere(project).text) === null,
+  "the mutation tool's row is read from the core's hidden part, and a project's own folder of that name is never read", JSON.stringify(toolOf(rulesHere(made).text)));
 
 done("the hidden place");

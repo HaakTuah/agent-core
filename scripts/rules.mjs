@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { HERE, leftOut, regular } from "./reading.mjs";
-import { HIDDEN, UNDER, filesWithHidden } from "./hidden.mjs";
+import { HIDDEN, UNDER, filesWithHidden, mirrored } from "./hidden.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -76,11 +76,12 @@ function marked(file, from) {
   }
   return { back: back.sort((a, b) => a.line - b.line), rest };
 }
-// Where the marked rule `b` goes back in `lines`: its line in the rule it names; -1 where that rule stands nowhere.
+// Where the marked rule `b` goes back in `lines`: its line in the rule it names; -1 where that rule stands nowhere, or
+// its line lies outside that rule's text.
 function placeOf(file, lines, b) {
   const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
   const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
-  return at < 0 || b.line < 2 ? -1 : at + b.line - 1;
+  return at < 0 || b.line < 2 || b.line > p.text.split("\n").length + 1 ? -1 : at + b.line - 1;
 }
 // The rules of `file`, its own text `own` and its part in the hidden place `hidden` (each null where none stands): each
 // rule of the hidden part that a line UNDER (hidden.mjs) stands right above, put back in its own text, in the rule that
@@ -139,7 +140,7 @@ function rulesAtRead(git, commit, agents) {
   // reads them: a file's own rules, then its hidden part's)
   const roots = [...(agents ? ["AGENTS.md", HERE] : []), ...FOLDERS];
   const tree = new Set(git("ls-tree", "-r", "--name-only", "--end-of-options", commit, "--", ...roots, ...roots.map(f => `${HIDDEN}/${f}`)).split("\n").filter(Boolean));
-  const of = folders => [...new Set([...tree].map(f => (f.startsWith(`${HIDDEN}/`) ? f.slice(HIDDEN.length + 1) : f))
+  const of = folders => [...new Set([...tree].map(f => mirrored(f))
     .filter(f => folders.includes(path.posix.dirname(f)) && f.endsWith(".md")))].sort();
   const files = [...(agents ? ["AGENTS.md", ...of([HERE])] : []), ...of(FOLDERS)];
   const at = p => (tree.has(p) ? git("show", `${commit}:${p}`) : null);

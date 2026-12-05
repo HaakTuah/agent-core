@@ -4,8 +4,9 @@
 // read the rules (rules.mjs, holders.mjs, rule.mjs) and the checks that read a rule file's or AGENTS.md's text find it
 // under its old key and give it whole where its check fires. A file may stand in both places, a part of it in each, or
 // in the hidden place alone. On `main` it stands empty, so nothing any session reads and nothing any check gives
-// changes there: `--empty` fails where it holds anything, run by the tests workflow on a pull request into `main` alone,
-// so a trial's own branches and the runs of their checks never meet it. Node's own modules and the core's scripts beside it.
+// changes there: `--empty` fails where it holds anything, run by the own-description workflow, a required check that
+// runs again when a pull request's base changes, on one into `main` alone, so a trial's own branches and the runs of
+// their checks never meet it. Node's own modules and the core's scripts beside it.
 //
 //   node scripts/hidden.mjs --empty   fails where the hidden place, at the root of the repository it lies in, holds anything
 import fs from "node:fs";
@@ -20,10 +21,14 @@ import { own } from "./own-mend.mjs";
 
 export const HIDDEN = "hidden";
 
+/** The path a path `f` of the hidden place stands for, the place under `home` (a project's copy's folder, with its
+ *  slash; the core's own: ""): `hidden/tasks/a.md` for `tasks/a.md`; `f` itself where it lies outside the place. */
+export const mirrored = (f, home = "") => (f.startsWith(`${home}${HIDDEN}/`) ? home + f.slice(`${home}${HIDDEN}/`.length) : f);
+
 /** The line a setup writes in the hidden place right above a rule it moved out of another rule left in the file, an
  *  item of it: `<!-- under "<that rule's lead>", line <n> -->`, n the line of that rule's text, counted from its first,
- *  on which the moved rule's first line stood before the move; rules.mjs (rulesWithHidden) puts the rule back there, so
- *  that hiding an item shortens no rule a check gives whole. */
+ *  on which the moved rule's first line stood before any item of that rule was moved; rules.mjs (rulesWithHidden) puts
+ *  the rule back there, so that hiding an item shortens no rule a check gives whole. */
 export const UNDER = /^<!-- under "(.+)", line (\d+) -->$/u;
 
 /** The texts of `file` (a path from `root`), apart: the file's own, then the hidden place's part of it, each where it

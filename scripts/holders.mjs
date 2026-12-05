@@ -41,7 +41,7 @@ import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { HERE } from "./reading.mjs";
-import { HIDDEN } from "./hidden.mjs";
+import { HIDDEN, filesWithHidden } from "./hidden.mjs";
 import { FOLDERS, ROOT, ownFile, rules } from "./rules.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { CASES } from "./staged.mjs";
@@ -72,8 +72,7 @@ const part = v => (v !== null && typeof v === "object" && !Array.isArray(v) ? v 
 export function ruleFilesOf(root) {
   const out = [HIDDEN, "."].some(at => fs.existsSync(path.join(root, at, "AGENTS.md"))) ? ["AGENTS.md"] : [];
   for (const folder of [HERE, ...FOLDERS]) {
-    const names = new Set([folder, `${HIDDEN}/${folder}`].flatMap(at => (fs.existsSync(path.join(root, at)) ? fs.readdirSync(path.join(root, at)) : [])));
-    out.push(...[...names].filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`));
+    out.push(...filesWithHidden(root, folder).map(f => `${folder}/${f}`));
   }
   return out;
 }

@@ -28,7 +28,7 @@ import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { HIDDEN, filesWithHidden, readWithHidden } from "./hidden.mjs";
+import { HIDDEN, filesWithHidden, mirrored, readWithHidden } from "./hidden.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -42,7 +42,7 @@ export const PLACE = /^(?:tasks|core-changes)\/[^/]+\.md$/u;
 // The files of PLACE that hold the table, of `tracked`, git's files, each read by `read(file)`.
 export const tableFiles = (tracked, read) => tracked.filter(f => PLACE.test(f)).filter(f => table(read(f)) !== null);
 // `tracked`, git's files, each standing in the hidden place by the path it mirrors, each once (hidden.mjs).
-const shown = tracked => [...new Set(tracked.map(f => (f.startsWith(`${HIDDEN}/`) ? f.slice(HIDDEN.length + 1) : f)))];
+const shown = tracked => [...new Set(tracked.map(f => mirrored(f)))];
 // Whether `f` (a path from `root`, inside it) stands there, or at the hidden place by the same path: a file (`file`) or
 // either kind.
 const stands = (root, f, file = false) => [f, `${HIDDEN}/${f}`].some(p => {
