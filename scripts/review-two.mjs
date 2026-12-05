@@ -60,8 +60,8 @@ export function pinsAlone(file, pinned = USES) {
     && hunk["-"].every((line, i) => bare(line) !== undefined && bare(line) === bare(hunk["+"][i]) && pin(line) !== pin(hunk["+"][i])));
 }
 // whether a posted review holds what comment-only.mjs printed on this head: comments and steps' names alone
-const ALONE = /^\s*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/mu;
-export const commentsAlone = (body, sha) => typeof body === "string" && ALONE.test(body) && new RegExp(`^\\s*checked head ${sha}(?![0-9a-f])`, "mu").test(body);
+const ALONE = /^[^\S\n\r\u2028\u2029]*(?:comments and steps' names alone in \.github\/|nothing changed in \.github\/)/mu;
+export const commentsAlone = (body, sha) => typeof body === "string" && ALONE.test(body) && new RegExp(`^[^\\S\\n\\r\\u2028\\u2029]*checked head ${sha}(?![0-9a-f])`, "mu").test(body);
 
 // the commits power.mjs read as light, from the file it wrote (POWER, set by the workflow where it ran), or undefined
 // where it did not run or wrote no list, so that a review stands as before
