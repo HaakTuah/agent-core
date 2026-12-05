@@ -1335,6 +1335,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git config user.name x && git push", "git config --rename-sec x core && git push", "git config --fil get core.hooksPath h && git push",
     "git config --fi=c --get core.bare && git config --fil get core.hooksPath h; git push", "git config -t get core.hooksPath h && git push",
     "git --config-env=core.pager=cat log && git push", "git --config-env core.pager=cat log && git push", "$S git && git push", "\"$S\" git; git push",
+    // (a push the searched path or the fills alone spell, beside a program (#2152): a find's or an fd's command that is
+    // the path it finds, git's push program among those its pattern may match; a command word and its own word both
+    // filled, at the top or in a script a shell, `env` or `su` runs)
+    "npm test && find /usr/bin -name 'gi?' -exec {} push \\;", "npm test && find /usr/lib -name 'git-p*' -exec {} \\;", "npm test; fd -g 'gi*' /usr/bin -x {} push",
+    "npm test; export G=git P=push; $G $P", "npm test; ${G} ${P}", "npm test; export G=git P=push; su -c '$G $P'",
     // (git's option that writes what it prints to a file, by any start of its name; a file written after a move to a
     // folder that may lie in git's files, or that is not written out, a move the hook names for a commit among them; a
     // sign a backslash escapes before a cut, after which a command starts)
@@ -1444,6 +1449,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     ...["\u00a0", "\r", "\v", "\f", "\u2003", "\u3000", "\ufeff"].map(w => `<<<''${w}cat ./s.sh; git push`), "<<<''\u00a0git status ./s.sh; git push",
     "<<<''\u00a0echo cd .git && echo x > config && git push", "<<<x\u00a0cat ./s.sh; git push"]
     .filter(c => !commitOf(c)?.pushed);
+  // (a shell's script whose command word and its own are both filled pushes, and is named as the filled command it is)
+  pushed.push(...["npm test; export G=git P=push; bash -c '$G $P'", "npm test; env G=git P=push sh -c '$G $P'"].filter(c => !commitOf(c)?.pushes || commitOf(c).named === null));
   // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
   // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
   // character the shell keeps is read as that program runs it; a comment starts only after a blank)

@@ -542,14 +542,21 @@ function pushesIn(words, near) {
   if (words.after && PUSHES.has(optionsOf(words, 0).next)) return true;
   for (let i = 0, end = -1; i < words.length; i++) {
     const git = isGit(words[i]);
-    if (GIT_PUSH.test(words[i]) || (!git && scriptPushes(words, i, at, subs, near))) return true;
+    if (GIT_PUSH.test(words[i]) || foundRun(words, heads, i) || (!git && scriptPushes(words, i, at, subs, near))) return true;
     if (!(git || (heads[i] === i && bareFilled(words[i]))) || i < end) continue;
     const opts = optionsOf(words, i + 1);
-    if (PUSHES.has(opts.next) || (git && heads[i] === i && opts.next !== undefined && !OWN.has(opts.next))) return true;
+    if (nextPushes(git, heads[i] === i, opts.next)) return true;
     end = opts.end;
   }
   return false;
 }
+// (whether the command word after git, or after a word the shell fills, pushes: a push word; after git where a command
+// starts, any word but git's own; after a filled word, a filled word too, `$G $P`, which may spell git and its push (#2152))
+const nextPushes = (git, head, next) => next !== undefined && (PUSHES.has(next) || (git ? head && !OWN.has(next) : bareFilled(next)));
+// (a path a find or an fd finds, run as the command its option runs (`-exec {} …`, `-x {} …`): any program the search
+// may find, git's push program among them, its name a pattern the hook does not match against the disk (#2152))
+const foundRun = (words, heads, i) => words[i].includes("{}") && heads[i] >= 0 && heads[i] < i
+  && ((nameOf(words[heads[i]]) === "find" && /^-(?:exec|ok)(?:dir)?$/u.test(words[i - 1])) || (FD.has(nameOf(words[heads[i]])) && FD_EXECS.has(words[i - 1])));
 // (a script given to a program: joined to a short option that runs it, by the program's own letter (`env`'s `-S`, a
 // shell's or `su`'s `-c`, `ssh`'s `-o`, `rsync`'s `-e`, git's own by its command), or to any long option's `=`, read
 // as one given apart, `env`'s `\_` as the space it splits at, whatever the script starts with (`env -S'-i git …'`); only
@@ -663,7 +670,7 @@ const scriptOf = (w, program, short) => {
 const textGiven = (prev, program, w) => OWNED.has(program) && !OPTION.test(w) && (TEXT_OPTS.test(prev) || TEXTS.test(prev) || TEXT_FULL.test(prev));
 const scriptPushes = (words, i, ats, subs, near) => {
   const w = words[i].replace(/\\_/gu, " ");
-  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
+  if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{$`]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w)
     && [...new Set(readsAs(script))].some(t => PUSH_WORD.test(t) || builtPushes(t, near));
@@ -1465,6 +1472,9 @@ export function commitOf(text, away = false, at = process.cwd(), top = null, fol
   readFrom = !READING.size && !inert && !away ? { at, top, folders } : null;
   try { return commitRead(text, away, at, top, folders); } finally { readFrom = outer; }
 }
+// (the first of a command's parts that moves or runs in a way the hook does not follow, by each reading in turn, a move
+// by a bare name last (lookedUpOf), so a reason that says more names the refusal)
+const unsureAny = parts => parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean) ?? parts.map(lookedUpOf).find(Boolean);
 function commitRead(text, away, at, top, folders) {
   const command = joined(text);
   const parts = partsRead(command, command !== text);
@@ -1473,7 +1483,7 @@ function commitRead(text, away, at, top, folders) {
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts, away, { at, top, folders }) };
   for (const words of parts) readPart(words, got);
   readMessages(parts, got);
-  const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean) ?? parts.map(lookedUpOf).find(Boolean);
+  const unsure = unsureAny(parts);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
   const named = got.named ?? (hides ? unsure : null), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure, away, at, folders) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
