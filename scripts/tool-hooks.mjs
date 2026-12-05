@@ -560,17 +560,17 @@ const readsAs = w => {
 // one at the top: a fill, a backtick, a pattern or braces, at any depth, which may make the push word; git there is its
 // name, or, wherever it stands, a word the shell fills or a pattern that may be git (`$G`, `gi${E}t`, `g?t`), never an
 // assignment: a refusal on the safe side where such a word is data)
-// (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program; a bare name
-// with none, `gi*`, is read as before)
+// (a path, or a name with a dash, whose last part is a pattern or braces that may be git's push program, read in each
+// reading and past its openers and closers; a bare name with none, `gi*`, is read as before)
 const PUSH_FILES = ["push", "send-pack", "http-push"].flatMap(p => [`git-${p}`, `git-${p}.exe`]);
-const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(w, PUSH_FILES);
+const pushFile = w => /(?<!\\)[*?[{]/u.test(w) && /[/-]/u.test(w) && couldBeGit(w.replace(/[)`]+$/u, ""), PUSH_FILES);
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
 const builtPushes = t => {
   const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, ""));
   for (let k = 0, end = -1; k < ws.length; k++) {
     const named = ws[k].search(/(?:^|\/)git-/u);
-    if (named >= 0 && BUILDS.test(ws[k].slice(named))) return true;
+    if ((named >= 0 && BUILDS.test(ws[k].slice(named))) || pushFile(ws[k])) return true;
     if (k < end || !mayBeGit(ws[k])) continue;
     end = optionsEnd(ws, k + 1);
     if (BUILDS.test(raws[end] ?? "")) return true;
@@ -628,7 +628,7 @@ const scriptPushes = (words, i, ats, subs) => {
   if (!/[\s$`\\*?[{]|git-/u.test(w.replace(/["']/gu, "")) || !/p|git|[\\*?[{]/u.test(w)) return false;
   const at = ats[i], program = ats.valued.has(at) ? "" : programName(words, at), script = scriptOf(w, program, shortOf(words, at, program, subs));
   return script !== null && !textGiven(words[i - 1] ?? "", program, w)
-    && (readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t)) || script.replace(/["']/gu, "").split(/[\s;&|<>]+/u).some(pushFile));
+    && readsAs(script).some(t => PUSH_WORD.test(t) || builtPushes(t));
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
 // command that is not git and does not only touch data, before a word that may be "commit" with no git between, or
