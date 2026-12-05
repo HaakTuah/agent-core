@@ -6,9 +6,9 @@
 // - every path that leads outside the project's root (TYPES_ROOT) and the install, every link followed and no name's
 //   case folded, reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
 //   the compiler, whose error in a project's file can print a value it read there (floor rule 1; SECURITY.md).
-// The compiler at its pin reads the file system through these calls of node:fs alone (its sys: statSync, readFileSync,
-// readdirSync, realpathSync and its native), which are wrapped here before it loads; tests/types-test.mjs holds both on
-// the pinned compiler where it is installed.
+// The checkers at their pins reach the file system by path through these calls of node:fs (statSync, lstatSync,
+// existsSync, readFileSync, openSync, whose descriptor readSync reads, readdirSync, realpathSync and its native), each
+// wrapped here before they load; tests/types-test.mjs holds each call, and both on the pinned checkers where installed.
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +18,7 @@ guardProcess();
 
 const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
 if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");
-const { statSync, readFileSync, readdirSync, realpathSync } = fs;
+const { statSync, lstatSync, existsSync, readFileSync, openSync, readdirSync, realpathSync } = fs;
 // (each path compared as the file system names it, every link followed and, where the system gives it, in the case its
 // names are stored in, never folded, since a volume may hold names apart by case alone; a path that is not there is
 // compared as written, and refused where that leaves the project)
@@ -32,11 +32,16 @@ const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path
 const hidden = p => typeof p === "string" && !allowed(real(path.resolve(p)));
 const gone = p => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT", errno: -2, path: p });
 
-// (each call as node:fs gives it, a hidden path refused as one that is not there; statSync told not to throw gives none)
+// (each call as node:fs gives it, a hidden path refused as one that is not there; statSync or lstatSync told not to
+// throw gives none, and existsSync says it is not there)
 const refused = through => (p, ...rest) => { if (hidden(p)) throw gone(p); return through(p, ...rest); };
+const stat = through => (p, o) => (hidden(p) && o?.throwIfNoEntry === false ? undefined : refused(through)(p, o));
 Object.assign(fs, {
-  statSync: (p, o) => (hidden(p) && o?.throwIfNoEntry === false ? undefined : refused(statSync)(p, o)),
+  statSync: stat(statSync),
+  lstatSync: stat(lstatSync),
+  existsSync: p => !hidden(p) && existsSync(p),
   readFileSync: refused(readFileSync),
+  openSync: refused(openSync),
   readdirSync: refused(readdirSync),
   realpathSync: Object.assign(refused(realpathSync), { native: refused(realpathSync.native) }),
 });
