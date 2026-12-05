@@ -70,11 +70,14 @@ export function ways(part, text) {
 // The table: { tools: [{ name, part, issue }], rows: [{ what, cells: [text] }] }, `issue` the column's cell of the row
 // ISSUES ("#<n>", "none", or "" where there is no such row), which is no row of what is offered; or null where `text`
 // holds none.
+// A heading's tool name: the cell with what stands from its first "(" left out where the cell ends in ")" (read in one
+// pass, since a pattern tried from each "(" would read on to the end of a cell with no ")" at its end)
+const nameOf = h => { const cut = h.trimEnd().endsWith(")") ? h.indexOf("(") : -1; return cut < 0 ? h : h.slice(0, cut).trimEnd(); };
 export function table(text) {
   const lines = String(text).split(/\r?\n/u), at = lines.findIndex(l => /^\|\s*What the core offers\s*\|/u.test(l));
   if (at < 0) return null;
   const cells = l => l.trim().replace(/^\||\|$/gu, "").split("|").map(c => c.trim());
-  const tools = cells(lines[at]).slice(1).map(h => ({ name: h.replace(/\s*\(.*\)\s*$/u, ""), part: /`([^`]+)`/u.exec(h)?.[1] ?? null }));
+  const tools = cells(lines[at]).slice(1).map(h => ({ name: nameOf(h), part: /`([^`]+)`/u.exec(h)?.[1] ?? null }));
   const rows = [];
   for (const l of lines.slice(at + 2)) {
     if (!l.trim().startsWith("|")) break;

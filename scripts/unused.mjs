@@ -42,7 +42,7 @@ const KINDS = ["exports", "nsExports"];
 /** The findings of knip's JSON report in the folders `paths` as { file: { kind: [{ name, line }] } }, each file's path with
  *  "/" between its parts, `skip` (the file that tells it read something) left out. */
 export function found(report, paths, skip = "") {
-  const by = {}, counts = file => paths.some(p => file === p || file.startsWith(`${p.replace(/\/+$/u, "")}/`));
+  const by = {}, counts = file => paths.some(p => file === p || file.startsWith(`${p.replace(/(?<!\/)\/+$/u, "")}/`));
   for (const issue of report.issues ?? []) {
     const file = String(issue.file).replace(/\\/gu, "/");
     if (file === skip || !counts(file)) continue;
@@ -81,7 +81,7 @@ export function run(root, c) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "core-unused-"));
   try {
     const files = copied(root, c.reads, tmp);
-    const told = `${c.paths[0].replace(/\/+$/u, "")}/unused-read-${randomUUID().slice(0, 8)}.mjs`;
+    const told = `${c.paths[0].replace(/(?<!\/)\/+$/u, "")}/unused-read-${randomUUID().slice(0, 8)}.mjs`;
     fs.mkdirSync(path.dirname(path.join(tmp, told)), { recursive: true });
     fs.writeFileSync(path.join(tmp, told), "export const readByKnip = 1;\n");
     fs.writeFileSync(path.join(tmp, "package.json"), '{ "name": "core-scripts", "private": true }\n');

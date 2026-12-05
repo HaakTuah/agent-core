@@ -53,7 +53,7 @@ export const latest = checks => [...checks.reduce((by, c) => { const k = `${c?.a
 // files: then the billed minutes may count jobs GitHub does not bill.
 export function selfHosted(root = ".") {
   const dir = path.join(root, ".github", "workflows");
-  try { return fs.readdirSync(dir).filter(f => /\.ya?ml$/u.test(f)).some(f => /^\s*runs-on:.*self-hosted/mu.test(readOwn(path.join(dir, f), { root }))); } catch { return false; }
+  try { return fs.readdirSync(dir).filter(f => /\.ya?ml$/u.test(f)).some(f => /^[^\S\n\r\u2028\u2029]*runs-on:.*self-hosted/mu.test(readOwn(path.join(dir, f), { root }))); } catch { return false; }
 }
 
 export const median = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? (s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2)) : null; };
