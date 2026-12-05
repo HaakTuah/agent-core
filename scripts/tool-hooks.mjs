@@ -579,16 +579,20 @@ const OPEN = "a quote or a backslash the hook cannot read whole", LOOSE = "moves
 function readPart(words, got) {
   const scripts = scriptsOf(words);
   for (let i = 0, end = -1; i < words.length; i++) {
-    const w = words[i];
-    if (words.texts?.has(i)) continue;
-    if (scripts.has(i) && !isGit(w)) { quotedAt(w, got); continue; }
-    if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
-    else if (isGit(w) && i >= end) end = gitAt(words, i, got);
-    else if (GIT_COMMIT.test(w)) place(got, []);
-    else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
+    if (scripts.has(i) && !isGit(words[i])) quotedAt(words[i], got);
+    else if (!words.texts?.has(i)) end = wordAt(words, i, end, got);
   }
   builtAt(words, got);
   if (words.open && wordsOf(words.at(-1) ?? "").some(w => MOVES.has(w))) got.named ??= OPEN;
+}
+// (one word of a part, read as readPart says, `end` where the last git's options end, given back as it stands after)
+function wordAt(words, i, end, got) {
+  const w = words[i];
+  if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
+  else if (isGit(w) && i >= end) return gitAt(words, i, got);
+  else if (GIT_COMMIT.test(w)) place(got, []);
+  else if (/\s/u.test(w) && w.includes("commit")) quotedAt(w, got);
+  return end;
 }
 // (the script a shell is given by `-c` among its leading options, as any shell reads them, `-o` and `+o` taking the
 // next word: read again as a command of its own whatever it holds, since what it is given after it, "commit" say, may
@@ -993,21 +997,22 @@ function keptAt(words, around, text) {
 const MESSAGE_OPTS = new Set(["-q", "--quiet", "-a", "--all", "-s", "--signoff", "-n", "--no-verify", "--amend", "--allow-empty", "--no-edit"]);
 const MESSAGE_SET = /^--(?:author|date|cleanup)=/u, GIVEN = /^(?:-[aqsn]*m|--message)$/u, JOINED = /^(?:-[aqsn]*m|--message=)./su;
 function messageOf(words, k) {
-  const texts = [];
-  let input = false, paths = false;
+  const given = { input: false, texts: [] };
   while (words[k] === "-C" && /^[\w./]/u.test(words[k + 1] ?? "")) k += 2;
   if (words[k] !== "commit") return null;
-  for (k++; k < words.length; k++) {
-    const w = words[k];
-    if (paths || !w.startsWith("-")) continue;
-    if ((w === "-F" || w === "--file") && words[k + 1] === "-") { input = true; k++; }
-    else if (w === "-F-" || w === "--file=-") input = true;
-    else if (GIVEN.test(w) && k + 1 < words.length) texts.push(++k);
-    else if (JOINED.test(w)) texts.push(k);
-    else if (w === "--") paths = true;
-    else if (!MESSAGE_OPTS.has(w) && !MESSAGE_SET.test(w)) return null;
-  }
-  return { input, texts };
+  for (k++; k < words.length && words[k] !== "--"; k++) if (words[k].startsWith("-") && (k = optionAt(words, k, given)) < 0) return null;
+  return given;
+}
+// (reads git's option at `k` into what messageOf gathers, and gives back where the words it takes end, -1 for one off
+// the list)
+function optionAt(words, k, given) {
+  const w = words[k];
+  if ((w === "-F" || w === "--file") && words[k + 1] === "-") given.input = true;
+  else if (w === "-F-" || w === "--file=-") given.input = true;
+  else if (GIVEN.test(w) && k + 1 < words.length) given.texts.push(k + 1);
+  else if (JOINED.test(w)) given.texts.push(k);
+  else return MESSAGE_OPTS.has(w) || MESSAGE_SET.test(w) ? k : -1;
+  return w === "-F" || w === "--file" || GIVEN.test(w) ? k + 1 : k;
 }
 // (the words of a command that give a `git commit` its message (messageOf's `texts`), set on each part as `texts`
 // where nothing in the command can hand them to a shell, as keptAt reads a message on git's input: every part plain as
