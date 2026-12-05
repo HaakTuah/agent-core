@@ -783,9 +783,19 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat > m.py <<'EOF'\ncd = f\"{__import__('os').system('cd /x; git commit -qam y')}\"\nEOF\npython3 < m.py",
     "cat > x.pl <<'EOF'\nprintf \"@{[system q(cd /x; git commit -qam y)]}\"\nEOF\nperl < x.pl", "cat > m.rb <<'EOF'\nprintf \"#{system('cd /x; git commit -qam y')}\"\nEOF\nruby < m.rb",
     "cat > m.py <<'EOF'\nprint(1)\nEOF\npython3 < m.py && git push","cat > Makefile <<'EOF'\n* git -C /x commit -m y\nEOF\nmake",
-    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file"];
+    "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
+    "git tag -a t <<'EOF'\ngit -C /x commit -m y\nEOF", "git commit <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x <<'EOF'\ncd /x; git commit -m y\nEOF",
+    "git commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -eF - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -p -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
+    "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
+    "printf 'git -C /x commit -qm y\n' > tools/head; head f", "> tools/head printf 'git -C /x commit -qm y\n'; head f", "printf 'cd /x; git commit -qm y' >> bin/grep && grep x f"];
+  // (where PATH holds a folder of the project's, a file the command writes may be run, or read, by a program a plain
+  // word runs, so nothing written is data; with none there, the same command's quoted text is)
+  const lib = "printf 'git -C /x commit -qm y\n' > tools/lib.sh; head f", PATH = process.env.PATH;
+  const onPath = [`${process.cwd()}/tools`, "tools", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return read(lib); });
+  process.env.PATH = PATH;
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
+  ok(onPath.every(Boolean) && commitOf(lib) === null, "a file written where PATH holds a folder of the project's, by its path, relative or empty, is no data; with none there, it is", `${onPath} ${JSON.stringify(commitOf(lib))}`);
 }
 {
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,

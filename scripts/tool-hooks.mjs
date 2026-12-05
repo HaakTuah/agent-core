@@ -934,7 +934,7 @@ function bodiesAt(s) {
 // (whether a here-document's text is data: one READS's program reads alone, as above, or one no shell can reach)
 const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may) || (b.literal && keptAt(words, around, around.text.slice(b.from, b.to)));
 // (a here-document's text, with no `$` the shell would expand in it, that no shell can reach is data too: the message
-// of a git that keeps it (its command one of TEXT_SUBS, `git commit -F -`), whatever it holds, where the command,
+// of a git that keeps it (its command one of TEXT_SUBS, taking the message from its input: fromInput), whatever it holds, where the command,
 // outside each text, holds no runner, pipe, `>`, `$` or backtick (RUNS) and every part of it is plain as HIDDEN's reading
 // says, so nothing in it runs a program that could read the message back; or the text `cat` prints (printedAt) where it
 // reads as no commit (inertOf). The parts are the command's own, cut where it cuts, each text and its delimiter's line
@@ -942,9 +942,18 @@ const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may) ||
 function keptAt(words, around, text) {
   const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w)), head = words[at] ?? "", { outside, outer } = around;
   const parts = (around.parts ??= [-1, ...outer].map((c, k) => wordsOf(outside.slice(c + 1, outer[k] ?? outside.length))));
-  if (isGit(head)) return TEXT_SUBS.has(optionsOf(words, at + 1).next) && !around.runs && parts.every(p => hiddenOf(p, false) === null);
+  if (isGit(head)) {
+    const { next, end } = optionsOf(words, at + 1);
+    return TEXT_SUBS.has(next) && fromInput(words.slice(end + 1)) && !around.runs && parts.every(p => hiddenOf(p, false) === null);
+  }
   return nameOf(head) === "cat" && printedAt(outside, parts) && inertOf(text);
 }
+// (whether git's words after its command word take the message from its input (`-F -`, `-F-`, `--file=-`, `--file -`)
+// and open no editor or prompt that would read the rest of it: no `-e`, `-p`, `-i` or `-c`, alone or among other
+// letters, nor `--edit`, `--patch`, `--interactive` or `--reedit-message`, since an editor such as `sh -s` runs what its
+// input holds; without such an option git opens the editor on the text, never taking it as the message)
+const fromInput = words => words.some((w, k) => w === "-F-" || w === "--file=-" || ((w === "-F" || w === "--file") && words[k + 1] === "-"))
+  && !words.some(w => /^--(?:edit|patch|interactive|reedit-message)(?:=|$)/u.test(w) || /^-[A-Za-z]*[epic][A-Za-z]*$/u.test(w));
 // (whether what `cat` prints reaches no shell: the command runs no git, whose hooks may run a file it writes, holds no
 // runner, pipe, `$`, backtick or `>(`, writes into none of git's files, and gives no other word the name of a file it
 // writes, nor a pattern that may match one, so no program it runs is handed the text by its name. A program may still
@@ -1048,7 +1057,9 @@ const hiddenIn = (parts, away) => { const moved = away || parts.some(movesOut); 
 // every part plain as HIDDEN's reading says, so it runs no program, script, shell, wrapper or runner, sets nothing up
 // and pipes only into what prints, reads or tests, a file it writes only in the project's own folder, as keptOut reads
 // it, never from the root, where it might overwrite a program a plain word runs (`> /usr/bin/wc`), and none where the
-// command starts outside the project (`away`) or moves at all; no word, quoted or not, holding a `$` or backtick, nor
+// command starts outside the project (`away`) or moves at all, nor any where PATH holds a folder of the project's
+// (pathInProject), nor one named as a command it runs (commandOf), a folder that links out of the project perhaps on
+// PATH (`> tools/head; head f`); no word, quoted or not, holding a `$` or backtick, nor
 // one the shell builds (a $'…' with a backslash may spell either), nor a `-v` given to `test`, `[` or `printf`: bash runs
 // a `$(…)` in an array's subscript where these name a variable (`test -v 'a[$(…)]'`), or in the value of one a subscript
 // names (`[ -v 'b[x]' ]`), and in a value it expands as a prompt (`${x@P}`). A quoted word in such a command is data,
@@ -1057,9 +1068,28 @@ const hiddenIn = (parts, away) => { const moved = away || parts.some(movesOut); 
 const NAMES = new Set(["test", "[", "printf"]);
 const quietOf = (parts, away) => {
   const moved = away || parts.some(words => words.some(w => MOVES.has(w)));
-  return !inert && parts.every(words => !words.some(w => isGit(w) || /[$`]/u.test(w)) && !words.built.size
-    && !(words.some(w => NAMES.has(w)) && words.some(w => w.startsWith("-v"))) && hiddenOf(words, moved) === null);
+  if (inert || !parts.every(words => !words.some(w => isGit(w) || /[$`]/u.test(w)) && !words.built.size
+    && !(words.some(w => NAMES.has(w)) && words.some(w => w.startsWith("-v"))) && hiddenOf(words, moved) === null)) return false;
+  const names = new Set(parts.map(commandOf).filter(Boolean).map(nameOf)), { files } = writesOf(parts);
+  return !(files.length && pathInProject()) && !files.some(t => names.has(nameOf(t)));
 };
+// (whether a folder on PATH may lie in the project, where a file the command writes may be, or be read by, a program a
+// plain word runs (a wrapper `tools/head` that sources `tools/lib.sh`): one empty or relative, which the shell takes
+// from where it stands, or one inside the project's folder, its links followed)
+function pathInProject() {
+  const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  const root = real(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  return (process.env.PATH ?? "").split(path.delimiter).some(d => !d || !path.isAbsolute(d) || `${real(d)}${path.sep}`.startsWith(`${root}${path.sep}`));
+}
+// (a part's command word: its first that sets no variable, starts no block and is no redirection or its target)
+function commandOf(words) {
+  for (let k = 0; k < words.length; k++) {
+    const r = REDIRECT.exec(words[k]);
+    if (r) { if (words[k] === r[0]) k++; continue; }
+    if (!ASSIGNS.test(words[k]) && !STARTS.has(words[k])) return words[k];
+  }
+  return undefined;
+}
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
 const LONGEST = 64 * 1024;
