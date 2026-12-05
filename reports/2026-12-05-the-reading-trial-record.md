@@ -18,7 +18,7 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 
 | Setup | Commit | Its list of changes |
 | --- | --- | --- |
-| A | *S* | none: `main`'s reading at *S* |
+| A | *S*, with step 4's two readers (the plan, "Step 4's two readers") | that patch alone: `main`'s reading at *S* |
 | B | step 6 | step 6 |
 | C | step 7 | step 7, from the changes of the reading's branch below |
 | D | step 8 | step 8 |

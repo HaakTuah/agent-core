@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { rules } from "../scripts/rules.mjs";
-import { LIMITS, conditions, cuts, total, tree as readTree } from "../scripts/read-total.mjs";
+import { LIMITS, agreedTopics, conditions, cuts, total, tree as readTree } from "../scripts/read-total.mjs";
 import { spawnSync } from "../scripts/check-runs.mjs";
 import { prProject } from "../scripts/hostile.mjs";
 
@@ -154,6 +154,20 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   thrown = null;
   try { total(readTree(null, dir), []); } catch (e) { thrown = e; }
   ok(thrown && mended(`FAIL: ${thrown.message}`) && Date.now() - slow < 5000, "read-total: five thousand modules added are refused with their mend, within 5 s");
+}
+
+// the agreed moves' config (.github/read-total.json, #2141), a pull request's input: any shape but a list of entries each
+// holding a list of topic paths names no topic
+{
+  const good = '{"agreed":[{"topics":["floor/topics/reviews.md"]}]}';
+  ok(agreedTopics(good).join() === "floor/topics/reviews.md", "read-total: a config of the right shape names its topics");
+  const bad = [
+    '{"agreed":[{"topics":"floor/topics/reviews.md"}]}', '{"agreed":{"topics":["floor/topics/reviews.md"]}}', '{"agreed":[null]}',
+    '{"agreed":[{"topics":[7]}]}', '{"agreed":[{"topics":["../x.md"]}]}', '{"agreed":[{"topics":["/etc/passwd"]}]}',
+    `{"agreed":[{"topics":["floor/topics/${"a".repeat(500)}.md"]}]}`, '{"agreed":[{"topics":["floor/topics/a.md"]},{"topics":"x"}]}',
+    `{"agreed":[${Array.from({ length: 30 }, () => '{"topics":[]}').join()}]}`, `{"agreed":${"[".repeat(5000)}`, "not json", "", "null", "[]",
+  ];
+  ok(bad.every(t => agreedTopics(t).length === 0), "read-total: a config of the wrong type, too long, a path out of the folder, nested too deep, no JSON or nothing names no topic");
 }
 
 process.exit(failed ? 1 : 0);

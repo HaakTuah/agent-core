@@ -22,7 +22,7 @@ change at no loss of quality; the rules held whole by a check (`scripts/holders.
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
 | #1118, #1113 to #1116, #1119 to #1121, #1110 | rule builder; one PR each | |
-| #2147 | rule builder; one at a time with `reading-692` | |
+| #2141 | rule builder; one at a time with `reading-692` | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #1118's line; #692's 8 to 12, built |
 | #812 | builder; on Sonnet (#767); `tests.yml` timing | |
 | #767 | rule builder; point 5, then the second trial's result | the second trial's twenty, for point 4 |

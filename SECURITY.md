@@ -49,7 +49,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      files the total read sums and reads for a cut or a join (`scripts/read-total.mjs`, which prints each name, as
      `scripts/reading.mjs` prints a changed path, with its control and bidirectional formatting characters written out
      as `\uXXXX`, and reads a link, what is no regular file of the checkout's own, and a name a rule
-     file gives that is absolute or holds a ".." segment as no file); limits: 64 MB of git's answer (256 MB for the
+     file gives that is absolute or holds a ".." segment as no file; and the config of agreed floor moves,
+     `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits: 64 MB of git's answer (256 MB for the
      comments proof, the selection and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
      reported unread), and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
@@ -382,8 +383,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
      nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; none of its
      own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
-   - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start and at a stop
-     (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
+   - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start, after it condenses (#2147) and at
+     a stop (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
      is taken, the key `stop_hook_active` set to `true`, at any depth, matched on the text (a field's text that spells
      it holds its quotes escaped, so is not it), and nothing else in it is read, run or followed; an input within the
      bound that lacks the key, none at all among them, is a first stop, refused once where work is not yet on the host;

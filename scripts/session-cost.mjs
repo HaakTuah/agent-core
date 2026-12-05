@@ -18,8 +18,11 @@
 //
 //   node core/scripts/session-cost.mjs
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
-//        the tokens of context the session's newest answer was given, against the hand-over mark (`markOf`): given where
-//        the session's tool shows it condenses (in a cloud session of Claude Code, the session tool's record gives it as
+//        the tokens of context the session's newest answer was given: against the point the project sets for Claude
+//        Code to condense at (`setPoint`), where it sets one and --condenses gives no higher one, or the point
+//        --condenses gives where the variable CLAUDE_CODE_AUTO_COMPACT_WINDOW sets the session's, a context past it
+//        asking a hand-over; else against the hand-over mark (`markOf`): given where the session's tool shows it
+//        condenses (in a cloud session of Claude Code, the session tool's record gives it as
 //        `autocompact_state.threshold`), the mark sits MARGIN below that where it is lower than MARK
 import fs from "node:fs";
 import os from "node:os";
@@ -176,7 +179,7 @@ export function records(home, session) {
 }
 
 /** The tokens of context the newest answer in a session's own record was given (its input, cache written and cache
- *  read), which "A builder hands over by its context" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
+ *  read), which "A session condenses and goes on" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
  *  none. */
 export function context(text) {
   let last = 0;
@@ -184,16 +187,60 @@ export function context(text) {
   return last;
 }
 
-/** The hand-over mark of "A builder hands over by its context" (roles/shared/work-flow.md; #1505, point 2): MARK, or
+/** The hand-over mark of "A session condenses and goes on" (roles/shared/work-flow.md; #1505, point 2), where the
+ *  project sets no point to condense at: MARK, or
  *  MARGIN below `condenses`, where the session's tool shows it condenses and that is lower, but never under MIN_MARK, since a fresh builder's first answer stood at about 64,000 tokens (27 November 2026) and its first gates come after, a lower mark would have each fresh one hand over again at its first gate; MARK where it shows none (the command refuses a `condenses` that would give less than MIN_MARK). */
 export const MARK = 200_000, MARGIN = 20_000, MIN_MARK = 100_000;
 export const markOf = (condenses) => (Number.isSafeInteger(condenses) && condenses >= MIN_MARK + MARGIN ? Math.min(MARK, condenses - MARGIN) : MARK);
 
-/** The line --context prints: the context now, against the mark. */
-export function contextLine(now, mark) {
+/** The line --context prints: the context now, against the point the project sets to condense at, where it sets one
+ *  (a session within it condenses there and goes on, handing nothing over; one past it shows its tool does not condense
+ *  there, as an older build or a setting that overrides the project's, and hands over: #2147, point 3), else against
+ *  the mark. */
+export function contextLine(now, mark, point = 0) {
+  if (point && now <= point) return `Context now: ${n(now)} tokens; the session condenses at about ${n(point)}, as its project sets, and goes on: no hand-over.`;
+  if (point) return `Context now: ${n(now)} tokens, past the point of ${n(point)} its project sets, so its tool does not condense there: hand over at the next passed gate.`;
   return now > mark ? `Context now: ${n(now)} tokens, past the hand-over mark of ${n(mark)}: hand over at the next passed gate.`
     : `Context now: ${n(now)} tokens, under the hand-over mark of ${n(mark)}.`;
 }
+
+/** A whole number of tokens of 100,000 or more, as Claude Code takes a context window, else 0. */
+const tokensOf = (v) => {
+  const m = /^([1-9]\d{0,8})$/u.exec(typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "");
+  const t = m ? Number(m[1]) : 0;
+  return t >= MIN_MARK ? t : 0;
+};
+
+/** Where Claude Code condenses for a context window set by `autoCompactWindow`: the window less its 20,000 reserve,
+ *  times `pct`, the whole percentage of CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, but never past the window less 33,000, which
+ *  is the point where the percentage is unset (its documentation; the readings and the sources:
+ *  tools/claude-sessions.md, "Condenses at:"; #2159). */
+export const pointOf = (window, pct = 100) => Math.min(Math.floor((window - 20_000) * pct / 100), window - 33_000);
+
+/** The point the project sets for Claude Code to condense at (#2147): `autoCompactWindow` in the project's
+ *  .claude/settings.json as the checkout holds it, at git's top level (or `cwd` outside git), a whole number of tokens,
+ *  100,000 or more as Claude Code takes it, given as the point it makes (`pointOf`), since that setting is the context
+ *  window, not the point (#2159), under the percentage `env` gives in CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (Claude's cloud
+ *  sets 80); 0 where it sets none, as where it is "auto" or cannot be read, where the percentage is no whole number of 1
+ *  to 100, and where the variable CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to a number of tokens: Claude Code reads it
+ *  first, so `--condenses` carries that session's own point. A local or user setting that overrides the project's is
+ *  not read: a context past the point says so (contextLine). */
+export function setPoint(env = process.env, cwd = process.cwd()) {
+  if (tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW)) return 0;
+  const raw = typeof env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === "string" ? env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE.trim() : "";
+  if (raw && !/^(?:[1-9]\d?|100)$/u.test(raw)) return 0;
+  let top = "";
+  try { top = gitExec(["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (outside git: cwd) */ }
+  const root = top || cwd;
+  try {
+    const window = tokensOf(JSON.parse(ownText(path.join(root, ".claude", "settings.json"), { root, bound: MIB }) ?? "null")?.autoCompactWindow);
+    return window ? pointOf(window, raw ? Number(raw) : 100) : 0;
+  } catch { return 0; }
+}
+
+/** The point of a session the variable CLAUDE_CODE_AUTO_COMPACT_WINDOW sets, which no formula of ours gives: the
+ *  `--condenses` its tool shows, where `env` sets the variable and the point is given; else 0. */
+export const variablePoint = (env, shown) => (tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) && shown ? shown : 0);
 
 /** A session's own record under Claude Code's folder, without its helpers', or "". */
 export function ownRecord(home, session) {
@@ -251,7 +298,9 @@ if (started(import.meta.url)) {
         process.exitCode = 2;
       } else {
         const now = context(ownRecord(home, process.env.CLAUDE_CODE_SESSION_ID));
-        if (now) console.log(contextLine(now, markOf(at >= 0 ? Number(given) : undefined)));
+        const shown = at >= 0 ? Number(given) : 0, viaVariable = variablePoint(process.env, shown), point = setPoint() || viaVariable;
+        // (the settings' point is set aside where the session's tool shows it condenses past it: it does not condense there)
+        if (now) console.log(contextLine(now, markOf(at >= 0 ? shown : undefined), shown > point && !viaVariable ? 0 : point));
       }
     } else if (file) {
       const text = tallyText(file), made = new Map();

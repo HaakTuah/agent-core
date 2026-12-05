@@ -5,7 +5,8 @@
 // that a cut that helps a kind no recent pull request was of still counts. Beside it, a project's half: the same roles'
 // starts and kinds as a project's copy reads them, `core-changes/` left out and every file of it that they name counted,
 // and no merged pull request, the core's history being no project's (#1778). With --compare, on a cut or a join (CUT,
-// cuts below) it fails unless the two halves' sum goes down, no reader of either reads more, and none loses a file that
+// cuts below) it fails unless the two halves' sum goes down, no reader of either reads more (save a merged pull request's
+// that reads more only by opening a topic of a floor move the owner agreed to, .github/read-total.json; #2141), and none loses a file that
 // still stands, save one a line `Never needed:` of the description (PR_BODY) names and says why; a split by place
 // (cuts below) is held to the sum and the last alone (core-changes/rules.md, "A file is taken or left whole"); a move
 // between two files that both stand is not seen, and stays with the reviews. --candidates lists the files several kinds open, most read first, for the core's audit.
@@ -21,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
 import { FLOOR, FLOOR_WHEN, HERE, STEPS, budget, gather, kindsOf, reading, shown, taken, textOf } from "./reading.mjs";
-import { asText } from "./guards.mjs";
+import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
@@ -234,10 +235,28 @@ export function neverNeeded(body) {
 // weigh the two halves together, the core's and a project's; a split by place, where every file added is one and none
 // is taken out, is held to the first and the third alone (core-changes/rules.md, "A file is taken or left whole").
 export const both = t => t.sum + t.project.sum;
+// The topics of the moves of the floor the owner agreed to, each move named with its issue in .github/read-total.json (#2141)
+// A config of any other shape, or past its bounds, names none: every entry must be a list of topic paths, or none counts.
+export function agreedTopics(text) {
+  try {
+    const { agreed } = parseBounded(text ?? "");
+    const ok = Array.isArray(agreed) && agreed.length <= 20 && agreed.every(m => m && Array.isArray(m.topics) && m.topics.length <= 20 && m.topics.every(t => typeof t === "string" && /^floor\/topics\/[a-z0-9-]{1,60}\.md$/u.test(t)));
+    return ok ? agreed.flatMap(m => m.topics) : [];
+  } catch { return []; }
+}
+const AGREED = agreedTopics(ownText(path.join(ROOT, ".github/read-total.json"), { root: ROOT }));
+// A merged pull request's reader reads more only by opening an agreed topic that is new on the head, by no more than that
+// opening costs: the case the agreed design names, no rise of another kind.
+function agreedRise(name, b, h, base, head, agreed) {
+  if (!/ of [0-9a-f]{7}$/u.test(name)) return false;
+  const extra = h.files.filter(f => !b.files.includes(f));
+  return extra.length > 0 && extra.every(f => agreed.includes(f) && !base.named.has(f) && head.named.has(f))
+    && h.cost - b.cost <= extra.reduce((s, f) => s + counted(Buffer.from(head.read(f) ?? "")) + OPEN, 0);
+}
 const list = names => names.map(shown).join(", ");
 // (what a cut or a join does, as its failure says it)
 const howOf = (added, gone) => [added.length ? `adds ${list(added)}, holding text the base's files held` : "", gone.length ? `takes out ${list(gone)}, its text standing in another` : ""].filter(Boolean).join(", and ");
-export function conditions(base, head, body = "") {
+export function conditions(base, head, body = "", agreed = AGREED) {
   const { added, gone, byPlace } = cuts(base, head);
   if (!added.length && !gone.length) return { cut: false, failures: [] };
   const never = neverNeeded(body), failures = [], how = howOf(added, gone);
@@ -245,7 +264,7 @@ export function conditions(base, head, body = "") {
   const none = { files: [], bytes: 0, opens: 0, cost: 0 }, split = !gone.length && byPlace.length === added.length;
   for (const [name, b] of [...base.readers, ...base.project.readers]) {
     const h = head.readers.get(name) ?? head.project.readers.get(name) ?? none;
-    if (h.cost > b.cost && !split) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
+    if (h.cost > b.cost && !split && !agreedRise(name, b, h, base, head, agreed)) failures.push(ownMend`${shown(name)} reads more after this cut or join: ${kb(b.bytes)} in ${b.opens} files before, ${kb(h.bytes)} in ${h.opens} after. Mend: move what it reads back where it read it, or cut along another seam, so that no reader reads more`);
     const lost = b.files.filter(f => head.named.has(f) && !h.files.includes(f) && !never.has(f));
     if (lost.length) failures.push(ownMend`${shown(name)} no longer reads ${list(lost)}, which it read before and which still stands. Mend: have the reading script call it for that reader again, or, where that reader never needed it, add to the description a line \`Never needed:\` naming it in backticks and saying why, then push`);
   }
