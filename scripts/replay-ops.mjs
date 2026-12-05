@@ -1,0 +1,101 @@
+// The operations that make a setup of #692's point 13 trial from a base's own reading (step 2 of
+// reports/2026-12-05-the-reading-trial-plan.md): a list, one operation a line, each naming a rule by its key, as
+// rules.mjs names it, or a file and a heading, so the same list applies to any base whose text takes it:
+//   move `<file>: <lead>` to <F>          the rule's text, its own items with it, taken out of its file and added at
+//                                         the end of F (made where it stands not), its indent taken off
+//   split <F> at heading <H> to <G>       the section headed H (to the next heading of its level or above) taken out of
+//                                         F into G, a new file, its heading G's title and the headings under it raised
+//                                         by as many levels
+// Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
+// apply (a rule or heading not there, or there twice, a file made already) is named with why, and the rest still apply,
+// so a base left out of the trial is left out for each reason at once. Pure: it reads through the function it is given
+// and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs beside it.
+//
+//   import { applyOps, parseOps } from "./replay-ops.mjs";
+import { rulesOf } from "./rules.mjs";
+
+/** A path an operation names: relative, of letters, digits and . _ / - alone, no part empty, "." or "..", and none
+ *  ".git", so no operation reaches out of the copy or into its repository. */
+export function pathFit(p) {
+  if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+$/u.test(p)) return false;
+  return p.split("/").every(part => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+}
+
+const bare = s => s.trim().replace(/^`(.*)`$/u, "$1").trim();
+// (a key may hold backticks of its own, as "floor/security.md: 12. `main` is the owners'" does: it runs to the last "` to ")
+const MOVE = /^move `(.+)` to (\S+)$/u;
+const SPLIT = /^split (\S+) at heading (.+) to (\S+)$/u;
+
+/** The operations of a list's text: { ops, bad }, ops [{ kind, line, ... }] in order (a move's `file`, `lead`, `key`
+ *  and `to`; a split's `file`, `heading` and `to`), bad [{ line, why }] for each line that reads as none. */
+export function parseOps(text) {
+  const ops = [], bad = [];
+  for (const raw of String(text ?? "").replace(/\r\n/gu, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const move = MOVE.exec(line), split = SPLIT.exec(line);
+    if (move) {
+      const at = move[1].indexOf(": "), file = at < 0 ? "" : move[1].slice(0, at), lead = at < 0 ? "" : move[1].slice(at + 2).trim(), to = bare(move[2]);
+      if (!pathFit(file) || !lead) bad.push({ line, why: "its rule is named by no key of the form `<file>: <lead>`" });
+      else if (!pathFit(to)) bad.push({ line, why: `${to} is no path inside the copy` });
+      else ops.push({ kind: "move", line, file, lead, key: `${file}: ${lead}`, to });
+    } else if (split) {
+      const [file, heading, to] = [bare(split[1]), bare(split[2]), bare(split[3])];
+      if (![file, to].every(pathFit) || !heading) bad.push({ line, why: "its file or new file is no path inside the copy, or it names no heading" });
+      else ops.push({ kind: "split", line, file, heading, to });
+    } else bad.push({ line, why: "it reads as neither \"move `<file>: <lead>` to <F>\" nor \"split <F> at heading <H> to <G>\"" });
+  }
+  return { ops, bad };
+}
+
+const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
+// (the text again, where a cut left two blank lines together or one at an end: one blank line between parts, one newline at the end)
+const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
+
+// (a move: the rule's lines found where its text stands, once; out of its file, onto the end of `to`)
+function move(op, read) {
+  const text = read(op.file);
+  if (text === null) return { why: `${op.file} is not there` };
+  if (op.to === op.file) return { why: `${op.key} is moved to the file it stands in` };
+  const found = rulesOf(op.file, text).filter(r => r.key === op.key);
+  if (found.length !== 1) return { why: found.length ? `two rules are named ${op.key}` : `no rule is named ${op.key}` };
+  const lines = linesOf(text), own = found[0].text.split("\n");
+  const at = lines.flatMap((_, i) => lines.slice(i, i + own.length).join("\n").trimEnd() === found[0].text ? [i] : []);
+  if (at.length !== 1) return { why: `the text of ${op.key} stands twice in ${op.file}` };
+  const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
+  const target = read(op.to);
+  return { files: [[op.file, tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)])],
+    [op.to, tidy([...(target === null ? [] : linesOf(target)), "", ...moved])]] };
+}
+
+// (a split: the heading found once outside a fence; its section, to the next heading of its level or above, into `to`)
+function split(op, read) {
+  const text = read(op.file);
+  if (text === null) return { why: `${op.file} is not there` };
+  if (read(op.to) !== null) return { why: `${op.to} stands already` };
+  const lines = linesOf(text), headings = [];
+  let fence = false;
+  lines.forEach((l, i) => { if (/^ *```/u.test(l)) fence = !fence; const m = !fence && /^(#{1,6}) +(.+?) *#* *$/u.exec(l); if (m) headings.push({ i, level: m[1].length, title: m[2] }); });
+  const found = headings.filter(h => h.title === op.heading);
+  if (found.length !== 1) return { why: found.length ? `two headings of ${op.file} read ${op.heading}` : `no heading of ${op.file} reads ${op.heading}` };
+  const [h] = found, end = headings.find(x => x.i > h.i && x.level <= h.level)?.i ?? lines.length;
+  const inside = new Set(headings.filter(x => x.i > h.i && x.i < end).map(x => x.i));
+  const body = lines.slice(h.i + 1, end).map((l, j) => inside.has(h.i + 1 + j) ? l.replace(/^(#{1,6})/u, marks => "#".repeat(marks.length - h.level + 1)) : l);
+  return { files: [[op.file, tidy([...lines.slice(0, h.i), ...lines.slice(end)])], [op.to, tidy([`# ${h.title}`, ...body])]] };
+}
+
+const KINDS = { move, split };
+
+/** The operations applied in order to the files `read(path)` gives (their text, or null where none stands): { files,
+ *  notApplied }, files a Map of each path changed to its new text, notApplied [{ op, why }] for each that does not
+ *  apply, which changes nothing. */
+export function applyOps(read, ops) {
+  const files = new Map(), notApplied = [];
+  const now = p => files.has(p) ? files.get(p) : read(p);
+  for (const op of ops) {
+    const r = KINDS[op.kind](op, now);
+    if (r.why) notApplied.push({ op, why: r.why });
+    else for (const [p, text] of r.files) files.set(p, text);
+  }
+  return { files, notApplied };
+}

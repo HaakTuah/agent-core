@@ -63,7 +63,7 @@ ok(quickCheckOf("the *quick check*: `node a.mjs && node b.mjs`; the rest") === "
 
 // --- the record, read from a folder the rebuilding session can write in ---
 const good = { pr: 7, issue: 3, kind: "script", base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high", made: "x" };
-ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
+ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, line: null, base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
   && recordFrom({ ...good, effort: undefined }).effort === null && recordFrom({ ...good, effort: null }).effort === null,
   "a record of the right shape gives the fields the reader reads, and nothing else: no command it holds");
 const refused = {
@@ -96,7 +96,7 @@ ok(insideRepository(path.join(source, "sub"), source) && insideRepository(source
   "a folder inside a repository is refused, one outside every repository is not");
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
-cloneReplay(source, dest, { pr: 7, base });
+cloneReplay(source, dest, { branch: "replay/7", base });
 ok(git(dest, "remote") === "" && !/^remote\./mu.test(git(dest, "config", "--list", "--local")), "the replay's copy is left no remote, read from git remote and its settings");
 const holds = sha => { try { git(dest, "cat-file", "-e", sha); return true; } catch { return false; } };
 ok(same(git(dest, "for-each-ref", "--format=%(refname)").split("\n"), ["refs/heads/replay/7", "refs/remotes/origin/main"]) && git(dest, "rev-parse", "HEAD") === base && git(dest, "rev-parse", "refs/remotes/origin/main") === base && !holds(merged) && !git(dest, "log", "--all", "--reflog", "--format=%H").includes(merged),
@@ -146,7 +146,7 @@ write(folder, "B-7/replay.json", JSON.stringify(recordOf(recorded)));
 write(folder, "A-6/replay.json", JSON.stringify(recordOf({ ...recorded, pr: 6, base: merged })));
 if (escaped) write(folder, `${escaped}/replay.json`, "{");
 const changed = readFolder(folder, source, null, () => [{ conclusion: "success" }]);
-ok(changed.unread.includes("B-7 (its replay.json names another setup or pull request than its folder)") && changed.unread.includes("A-6 (its base is not the first parent of its merge in the core's clone)")
+ok(changed.unread.includes("B-7 (its replay.json names another setup, pull request or line than its folder)") && changed.unread.includes("A-6 (its base is not the first parent of its merge in the core's clone)")
   && !changed.rows.some(r => r.pr === 6 || r.setup === "B") && !changed.unread.join("").includes("\u001b") && (!escaped || changed.unread.some(u => u.includes("\\u001b]0;title\\u0007"))),
   "a record that names another setup or pull request than its folder, or a base not its merge's first parent, is not read, and a folder's name is printed with its control characters written out", JSON.stringify(changed.unread));
 for (const made of ["B-7", "A-6", ...(escaped ? [escaped] : [])]) fs.rmSync(path.join(folder, made), { recursive: true });
@@ -228,7 +228,7 @@ const written = writeBlind(folder, "seed", source);
 const packet = path.join(folder, "blind", "7"), files = fs.readdirSync(packet).sort();
 const key = JSON.parse(fs.readFileSync(path.join(folder, "blind-key", "7.json"), "utf8"));
 const texts = files.map(f => fs.readFileSync(path.join(packet, f), "utf8")).join("\n");
-ok(same(written, [7]) && same(files, ["V.diff", "W.diff"]) && same(Object.values(key).sort(), ["A", "merged"]) && Object.keys(key).every(l => LETTERS.includes(l)),
+ok(same(written, ["7"]) && same(files, ["V.diff", "W.diff"]) && same(Object.values(key).sort(), ["A", "merged"]) && Object.keys(key).every(l => LETTERS.includes(l)),
   "the packet holds a diff for the merged change and each setup's rebuild, each under a letter, and the key maps them", JSON.stringify({ files, key }));
 ok(!/SECRET-MESSAGE|Read for it|Push nothing|replay\.json|"setup"|claude|opus/u.test(texts) && texts.includes("+++ b/c.txt") && texts.includes("+++ b/b.txt") && !/^\+\+\+ b\/(?:brief\.md|replay\.json|reviews\/)/mu.test(texts),
   "it holds the diffs alone: no commit message, brief, record, review, tool or model", texts.slice(0, 400));
