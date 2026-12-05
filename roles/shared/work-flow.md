@@ -47,7 +47,7 @@ owner creates from any device to stop its agents and deletes to let them go on.
 - **A session condenses and goes on** (#2147). By default a builder or an orchestrator condenses where its project
   sets and goes on, rereading its hand-off after each: an orchestrator its lease issue's current text, a builder its
   PR's description and newest `Next:`. The one condition that changes it: where `core/scripts/session-cost.mjs
-  --context` says to hand over, or one that condensed more than once cannot pick up from its hand-off, it stops at its
+  --context` says to hand over, or one that condensed several times cannot pick up from its hand-off, it stops at its
   next passed gate (a builder's: checks green, a review answered; an orchestrator's: a wake's end), its hand-off note
   current (`tasks/tools.md`) for a fresh one. It does not mean it stops mid-step, nor that a builder no orchestrator
   started stops. Reason: on 5 December 2026 the core's orchestrator handed over nine times in eight hours, about $1.60
