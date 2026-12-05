@@ -381,13 +381,19 @@ write(briefs, "good.md", brief);
 write(briefs, "long.md", "x".repeat(1024 * 1024 + 1));
 fs.linkSync(path.join(copyB, "tasks", "a.md"), path.join(briefs, "hard.md"));
 fs.symlinkSync(path.join(copyB, "tasks"), path.join(tmp, "into-copy"), "dir");
+// (a link to a file of a repository that stands inside the link's own folder, which lies outside every one: Codex's
+// code review of 687fc4e)
+const linkRun = path.join(tmp, "run");
+write(path.join(linkRun, "copy"), "brief.md", brief);
+git(path.join(linkRun, "copy"), "init", "-q");
+fs.symlinkSync(path.join("copy", "brief.md"), path.join(linkRun, "frozen.md"));
 // (--at given as no commit, so the run stops after the brief, before the host is read)
 const briefSays = file => cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder, "--brief", file).stderr;
 const goodBrief = briefSays(path.join(briefs, "good.md"));
 // (the linked folder's file has one name, so git's own word alone refuses it)
-const badBriefs = [path.join(briefs, "long.md"), path.join(briefs, "hard.md"), path.join(tmp, "into-copy", "b.md")].map(briefSays);
+const badBriefs = [path.join(briefs, "long.md"), path.join(briefs, "hard.md"), path.join(tmp, "into-copy", "b.md"), path.join(linkRun, "frozen.md")].map(briefSays);
 ok(!goodBrief.includes("--brief takes") && goodBrief.includes("--at takes a commit's whole name") && badBriefs.every(e => e.includes("--brief takes the brief --write-brief made")),
-  "a brief past a MiB, one with a second name in a copy, and one reached through a folder linked into a copy are refused; one of the trial's own is taken", JSON.stringify([goodBrief, badBriefs]));
+  "a brief past a MiB, one with a second name in a copy, one reached through a folder linked into a copy, and a link to a repository's file below the link's own folder are refused; one of the trial's own is taken", JSON.stringify([goodBrief, badBriefs]));
 
 const briefCli = file => cli("--line", "12", "--notes-before", "2026-12-05T00:00:00Z", "--write-brief", file);
 const inRepoBrief = briefCli(path.join(source, "brief.md")), upBrief = briefCli(`${folder}${path.sep}..${path.sep}brief.md`), outBrief = briefCli(path.join(outside, "brief.md"));

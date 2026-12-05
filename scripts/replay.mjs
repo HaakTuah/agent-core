@@ -393,9 +393,14 @@ function listGiven(args) {
 // (--brief: the brief --write-brief made, from outside every git repository, or null where none is given)
 function briefGiven(args) {
   if (!args.includes("--brief")) return null;
-  const file = value(args, "--brief"), folder = file ? path.dirname(path.resolve(file)) : null;
-  // (outside every repository as git itself tells, so a link into a copy's folder is refused; a file with a second name is none)
-  const brief = folder && fs.existsSync(folder) && !insideRepository(folder, rootOrFail()) ? ownText(path.resolve(file), { root: folder, single: true }) : null;
+  const file = value(args, "--brief");
+  // (the file's real place, every link on its way and the file's own name followed, so a link to a copy's file, or
+  // through a folder linked into one, is judged where it leads; outside every repository as git itself tells; read there
+  // alone, so nothing the check did not see is read; a file with a second name is none)
+  let real = null;
+  try { real = file ? fs.realpathSync.native(path.resolve(file)) : null; } catch { real = null; }
+  const folder = real && path.dirname(real);
+  const brief = folder && !insideRepository(folder, rootOrFail()) ? ownText(real, { root: folder, single: true, linked: false }) : null;
   if (brief === null) fail(own`--brief takes the brief --write-brief made for this build, a file of at most a MiB outside every git repository, since a copy's own files are its builder's to write. Mend: make it with --write-brief and give its path after --brief`);
   return brief;
 }
