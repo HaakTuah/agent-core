@@ -66,7 +66,7 @@ const FRAME = /^\s+at\s/u;
 
 // One section's lines: `out` what its script printed (its failure's lines where it failed), `day` the day it ran.
 export function section(m, args, out, day) {
-  const all = String(out).replace(/\r\n/gu, "\n").split("\n").filter(l => !FRAME.test(l)).map(l => scrub(l.replace(/\s+$/u, "")).replaceAll("````", "'''"));
+  const all = String(out).replace(/\r\n/gu, "\n").split("\n").filter(l => !FRAME.test(l)).map(l => scrub(l.trimEnd()).replaceAll("````", "'''"));
   const kept = (m.pick ? m.pick(all) : all).map(l => (l.length > WIDE ? `${l.slice(0, WIDE)}… (cut: run the command to read it whole)` : l));
   while (kept.length && !kept.at(-1)) kept.pop();
   while (kept.length && !kept[0]) kept.shift();

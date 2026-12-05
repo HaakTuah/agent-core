@@ -84,7 +84,7 @@ function scriptParts(text, parts) {
     // (a script that runs is read, to the file's end where it holds "<!--", and covers what it read; one of data covers
     // only its own tag, since it may be only text, in a comment or a value, before a script that runs)
     const type = attribute(tag.attributes, "type") ?? "";
-    if (/json|template|importmap|speculationrules|^text\/(html|plain|markdown)$/iu.test(type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/gu, ""))) covered = tag.end + 1;
+    if (/json|template|importmap|speculationrules|^text\/(html|plain|markdown)$/iu.test(type.replace(/^[\t\n\f\r ]+/u, "").replace(/(?<![\t\n\f\r ])[\t\n\f\r ]+$/u, ""))) covered = tag.end + 1;
     else {
       if (text.slice(tag.end + 1, stop).includes("<!--")) stop = text.length;
       parts.push(text.slice(tag.end + 1, stop));
