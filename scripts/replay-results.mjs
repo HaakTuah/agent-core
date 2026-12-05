@@ -23,8 +23,10 @@ export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]
 export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
 // (the tools whose input names a file the session opened)
 const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
-// (a shell command that reads a folder through: grep with a recursive flag, or a tool recursive by default)
-const RECURSIVE = /(?:^|[\s;|&(])(?:(?:e|f)?grep\b[^;|&]*?\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s)|(?:rg|ag|ack)\b)/u;
+// (whether a part of a shell command, as its words, reads the folders it names through: grep with a recursive flag, or
+// rg, ag or ack, recursive by default)
+const reads = ([command, ...rest]) => ["rg", "ag", "ack"].includes(command)
+  || ["grep", "egrep", "fgrep"].includes(command) && rest.some(w => /^-[a-zA-Z]*[rR][a-zA-Z]*$|^--recursive$/u.test(w));
 
 /** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
  *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
@@ -110,9 +112,14 @@ function usesIn(row) {
 // names, the path Grep searches, or each word of a shell command)
 const namedBy = use => {
   const { input } = use, shell = use.name === "Bash" && typeof input.command === "string";
-  const names = OPENS.has(use.name) ? [input.file_path ?? input.notebook_path] : use.name === "Grep" ? [input.path ?? "."]
-    : shell ? input.command.split(/[\s'"`;|&<>()]+/u) : [];
-  return names.filter(n => typeof n === "string" && n).map(n => [n, use.name === "Grep" || (shell && RECURSIVE.test(input.command))]);
+  if (shell) return input.command.split(/[;&|\n]+/u).flatMap(part => {
+    const words = part.split(/[\s'"`<>()]+/u).filter(Boolean), through = reads(words);
+    // (a recursive search's folders are its path words: not the command, a flag, nor the first other word, its pattern)
+    const pattern = through ? words.findIndex((w, i) => i > 0 && !w.startsWith("-")) : -1;
+    return words.map((w, i) => [w, through && i > 0 && i !== pattern && !w.startsWith("-")]);
+  });
+  const names = OPENS.has(use.name) ? [input.file_path ?? input.notebook_path] : use.name === "Grep" ? [input.path ?? "."] : [];
+  return names.filter(n => typeof n === "string" && n).map(n => [n, use.name === "Grep"]);
 };
 
 /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
