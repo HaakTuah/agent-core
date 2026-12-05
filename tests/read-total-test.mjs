@@ -1,4 +1,4 @@
-// Tests for the total read (scripts/read-total.mjs; tasks/cleaning.md, "A cut or a join lowers the total read"; #469):
+// Tests for the total read (scripts/read-total.mjs; core-changes/cleaning.md, "A cut or a join lowers the total read"; #469):
 // on a small core held in memory, a cut that lets a kind of task read less passes the three conditions, and one that
 // makes a reader read more, that raises the sum, or that leaves a reader without a file it read fails, each saying its
 // mend, save a file the description says was never needed; a change that adds or takes out no file is no cut. A
