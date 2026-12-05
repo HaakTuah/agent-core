@@ -120,7 +120,8 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   three places, told apart by folder: what every project and the core read (`floor/`, `roles/`, `tasks/` and `tools/`,
   the folder for a kind of project that #484's point 11 makes among them); what a project reads and the core does not
   (`setup/`: how a project takes the core in and keeps in step with it, and how the machine its agents run on is set
-  up); and what the core alone reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
+  up, its rule files in `setup/rules/`, which the reading script reads in a project alone); and what the core alone
+  reads (`core-changes/`). Whoever adds a rule file to the core, or moves one, puts it in
   the place of those who read it, and a file of `core-changes/` opens "Read in the core by", as no file of the first
   place does. The one condition that changes it: a file that holds lines for two of the places stands where it does
   until "A file is taken or left whole" splits it, and until no file of `core-changes/` holds a line a project reads,
