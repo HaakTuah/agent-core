@@ -182,7 +182,7 @@ export function policy(config = {}) {
  */
 export function licenceOk(expression, allow) {
   if (typeof expression !== "string") return false;
-  expression = expression.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
+  expression = expression.replace(/^[ \t\r\n]+/u, "").replace(/(?<![ \t\r\n])[ \t\r\n]+$/u, "");
   if (!expression || /[^\x20-\x7e]/u.test(expression)) return false;
   if (allow.has(expression)) return true;
   const tokens = expression.match(/\(|\)|[^ ()]+/gu) ?? [];

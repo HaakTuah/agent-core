@@ -4,8 +4,13 @@
 // shape, and treats any other as not read: the shape is checked here, once, where it enters. Node's own modules alone.
 import crypto from "node:crypto";
 
-/** A setup's letter. */
-export const SETUPS = /^[A-D]$/u;
+/** A setup's name: its letter, A to D, or A2, the noise's build, A built a second time by fresh sessions (the plan's
+ *  A', "The decision rule and the noise"). */
+export const SETUPS = /^(?:[A-D]|A2)$/u;
+/** The noise's build's name. */
+export const NOISE = "A2";
+/** Whether a setup reads its base's own reading, with no list applied: A and its second build. */
+export const ownReading = setup => setup === "A" || setup === NOISE;
 /** A tool's, a model's or an effort's name. */
 export const WORD = /^[A-Za-z][\w.-]{0,39}$/u;
 const NUMBER = /^[1-9]\d{0,8}$/u;
@@ -43,7 +48,7 @@ const is = (shape, v) => typeof v === "string" && shape.test(v);
 /** The fields of a parsed replay.json the reader reads, or null where one has another shape: a replay's `pr` a pull
  *  request's number and `merged` a whole commit name, its `line` and `part` none; a queue line's `line` an issue's
  *  number, its `part` one partFit takes or none, its `pr` and `merged` none; `brief` the SHA-256 of its brief or none; `base` a whole commit name (so git can never read one as an option), and `start` one or
- *  none (then the base), `setup` a letter A to D, `tool` and `model` words, `effort` a word or none. No command is read
+ *  none (then the base), `setup` a setup's name (A to D, or A2), `tool` and `model` words, `effort` a word or none. No command is read
  *  from it: replay-run.mjs. */
 export function recordFrom(raw) {
   const r = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -63,9 +68,9 @@ const kindOf = r => number(r.pr) && is(SHA, r.merged) && none(r.line) && none(r.
 // (its base, setup, tool, model and effort each of its shape)
 const builtBy = r => is(SHA, r.base) && is(SETUPS, r.setup) && is(WORD, r.tool) && is(WORD, r.model) && (none(r.effort) || is(WORD, r.effort));
 
-const LETTER = /^[V-Z]$/u;
+const LETTER = /^[U-Z]$/u;
 
-/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter V to Z mapped to "merged" or a setup, no
+/** A blind key, blind-key/<id>.json, as writeBlind writes it: each letter U to Z mapped to "merged" or a setup, no
  *  label twice; null where it has another shape, so its verdict is not read. */
 export function keyFrom(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
