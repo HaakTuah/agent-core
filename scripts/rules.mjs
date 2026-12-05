@@ -62,34 +62,44 @@ export function rulesOf(file, text) {
 // Whether a rule's file is the core's own: its AGENTS.md, or a file of HERE, where most of that file's rules stand by
 // theme (#1202).
 export const ownFile = file => file === "AGENTS.md" || String(file).startsWith(`${HERE}/`);
+const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
+// The rules of the hidden part's lines `from` that a line UNDER stands right above, each { lead, line, text: its lines },
+// by line, and the part's other lines (`rest`).
+function marked(file, from) {
+  const back = [], rest = [];
+  for (let i = 0; i < from.length; i++) {
+    const m = UNDER.exec(from[i]), [r] = m ? rulesOf(file, from.slice(i + 1).join("\n")) : [];
+    if (!r || r.text.split("\n")[0] !== from[i + 1]) { rest.push(from[i]); continue; }
+    const n = r.text.split("\n").length;
+    back.push({ lead: m[1], line: Number(m[2]), text: from.slice(i + 1, i + 1 + n) });
+    i += n;
+  }
+  return { back: back.sort((a, b) => a.line - b.line), rest };
+}
+// Where the marked rule `b` goes back in `lines`: its line in the rule it names; -1 where that rule stands nowhere.
+function placeOf(file, lines, b) {
+  const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
+  const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
+  return at < 0 || b.line < 2 ? -1 : at + b.line - 1;
+}
 // The rules of `file`, its own text `own` and its part in the hidden place `hidden` (each null where none stands): each
 // rule of the hidden part that a line UNDER (hidden.mjs) stands right above, put back in its own text, in the rule that
 // line names at the line of that rule's text it names, as it stood before it was moved, those of one rule in the order of
 // those lines, and the rest read apart, after the own text's rules; a rule whose named rule stands nowhere in the own
 // text, the rule it was moved out of hidden too, is read apart with that rest.
 export function rulesWithHidden(file, own, hidden) {
-  const lines = own === null ? null : String(own).replace(/\r\n/gu, "\n").split("\n"), rest = [], back = [];
-  const from = hidden === null ? [] : String(hidden).replace(/\r\n/gu, "\n").split("\n");
-  for (let i = 0; i < from.length; i++) {
-    const m = UNDER.exec(from[i]), [r] = m && lines ? rulesOf(file, from.slice(i + 1).join("\n")) : [];
-    if (!r || r.text.split("\n")[0] !== from[i + 1]) { rest.push(from[i]); continue; }
-    const n = r.text.split("\n").length;
-    back.push({ lead: m[1], line: Number(m[2]), text: from.slice(i + 1, i + 1 + n) });
-    i += n;
-  }
-  for (let left = back.sort((a, b) => a.line - b.line), placed = true; left.length && placed;) {
+  if (own === null || hidden === null) return [own, hidden].filter(t => t !== null).flatMap(t => rulesOf(file, t));
+  const lines = linesOf(own), { back: left, rest } = marked(file, linesOf(hidden));
+  // (one placed may be the rule another names, so each pass places what it can, until a pass places nothing)
+  for (let placed = true; left.length && placed;) {
     placed = false;
     for (const b of [...left]) {
-      const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
-      const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
-      if (at < 0 || b.line < 2) continue;
-      lines.splice(at + b.line - 1, 0, ...b.text);
-      left.splice(left.indexOf(b), 1);
-      placed = true;
+      const at = placeOf(file, lines, b);
+      if (at < 0) continue;
+      lines.splice(at, 0, ...b.text); left.splice(left.indexOf(b), 1); placed = true;
     }
-    if (!placed) for (const b of left) rest.push(...b.text);
   }
-  return [...(lines ? rulesOf(file, lines.join("\n")) : []), ...(hidden === null ? [] : rulesOf(file, rest.join("\n")))];
+  return [...rulesOf(file, lines.join("\n")), ...rulesOf(file, [...rest, ...left.flatMap(b => b.text)].join("\n"))];
 }
 
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
