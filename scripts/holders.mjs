@@ -12,6 +12,7 @@
 // step where the rule is broken, or opens an issue by itself; or GitHub's setting that refuses it>", "audit" (the
 // scheduled audit reads it) or "describes" (it only points elsewhere or says what is protected, and binds no one), each
 // with ", in part" where it holds some of the rule and the rest has none.
+// A rule a trial's setup moved to the hidden place (hidden.mjs) keeps its key and its entry, as rules.mjs reads it.
 // A rule with no entry has no holder. Each staged case names the rules it holds in its own file. A rule with none is listed, in the core's monthly state report
 // (state-report.mjs), until it gains one or goes on the owner's word. A hook (HOOKS) holds no rule alone: one whose
 // only holders are hooks is listed with them (tasks/tools.md, "Hooks save time; checks are the guarantee"). It fails where an entry names a rule that no
@@ -43,6 +44,7 @@ import { OWN, ownHolders, ownMain, ownReport, writeOwn } from "./holders-own.mjs
 import { NUMBER } from "./outcomes.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { HERE } from "./reading.mjs";
+import { HIDDEN, namesWithHidden } from "./hidden.mjs";
 import { FOLDERS, ROOT, ownFile, rules } from "./rules.mjs";
 import { shapeFaults } from "./schemas.mjs";
 import { CASES } from "./staged.mjs";
@@ -68,12 +70,12 @@ export function named(root) {
 const part = v => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : {});
 
 // The rule files a pointer to the archive may not stand in: the core's own, its AGENTS.md and the files of HERE, and
-// the files of the floor and the modules, as rules.mjs reads them.
+// the files of the floor and the modules, as rules.mjs reads them, each by its own path where it stands there, in the
+// hidden place (hidden.mjs) or both.
 export function ruleFilesOf(root) {
-  const out = fs.existsSync(path.join(root, "AGENTS.md")) ? ["AGENTS.md"] : [];
+  const out = [HIDDEN, "."].some(at => fs.existsSync(path.join(root, at, "AGENTS.md"))) ? ["AGENTS.md"] : [];
   for (const folder of [HERE, ...FOLDERS]) {
-    const dir = path.join(root, folder);
-    if (fs.existsSync(dir)) out.push(...fs.readdirSync(dir).filter(f => f.endsWith(".md")).sort().map(f => `${folder}/${f}`));
+    out.push(...namesWithHidden(root, folder).map(f => `${folder}/${f}`));
   }
   return out;
 }
@@ -90,7 +92,9 @@ function behindWrong(root, behind) {
     if (!Array.isArray(list)) continue; // (the schema says it is no list, and a key in no form)
     for (const n of list.filter(n => inForm(n) && !reasons.has(n))) wrong.push(ownMend`${FILE}/${entryFile(key)} ("behind"): core archive ${n} is no item of the archive. Mend: name an item that stands in archive/instructions/, or add the item first, keyed by its issue (archive/instructions.md)`);
   }
-  for (const f of files) {
+  // (each file's own path and its hidden part's, wherever anything stands there, a link among them)
+  const stands = p => { try { return Boolean(fs.lstatSync(path.join(root, p))); } catch { return false; } };
+  for (const f of files.flatMap(f => [f, `${HIDDEN}/${f}`].filter(stands))) {
     const text = own(root, f);
     if (text === null) { wrong.push(ownMend`${f} is no regular file of the checkout's own within a mebibyte, so it is not read for a pointer to the archive. Mend: make it a plain file there, in place of anything else, within a mebibyte`); continue; }
     text.split(/\r?\n/u).forEach((line, i) => {

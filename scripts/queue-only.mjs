@@ -47,6 +47,7 @@ import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, ownText } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 guardProcess();
@@ -244,7 +245,7 @@ if (started(import.meta.url)) {
   const repo = String(process.env.REPO ?? process.env.GITHUB_REPOSITORY ?? "");
   // (the default branch's manifest, checked out here: AGENTS.md in the core, core-manifest.md in a project; core-path.mjs)
   const prefix = copyHeld(".") ?? "";
-  const manifest = ownText(prefix ? "core-manifest.md" : "AGENTS.md") ?? "";
+  const manifest = (prefix ? ownText("core-manifest.md") : andHidden(".", "AGENTS.md", ownText("AGENTS.md"), ownText)) ?? "";
   const owner = ownerAt(manifest, prefix, repo), progress = progressOf(manifest);
   // (the progress file as the default branch's commit holds it, from git, so that a link is never followed)
   const shown = gitSync(["show", `HEAD:${progress}`], { encoding: "utf8", maxBuffer: LARGEST + 1 });

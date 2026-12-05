@@ -46,6 +46,7 @@ import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
+import { andHidden } from "./hidden.mjs";
 guardProcess();
 // (the baseline, read whole, as the copies check reads its own: a project's list of survivors can pass a mebibyte)
 const BASELINE = 64 * MIB;
@@ -61,7 +62,8 @@ export const unlinked = file => { try { return notLinked(file); } catch (e) { co
 // The project's rules: its manifest, else (the core) its AGENTS.md; and where the core's scripts lie from its root.
 export function rulesHere(root = ".") {
   for (const [file, home] of [["core-manifest.md", null], ["AGENTS.md", ""]]) {
-    const text = ownText(path.join(root, file), { root });
+    // (the core's AGENTS.md with its part in the hidden place, hidden.mjs)
+    const own = ownText(path.join(root, file), { root }), text = file === "AGENTS.md" ? andHidden(root, file, own) : own;
     if (text !== null) return { text, home: home ?? pathIn(text) };
   }
   return { text: "", home: "core/" };

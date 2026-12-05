@@ -1,5 +1,6 @@
 // One rule, whole, for the session that needs it (core-changes/holders.md, "A rule is given whole, never the check";
-// #692, point 9): the rule's text as rules.mjs beside this file reads it, its own items with it, each line joined as one;
+// #692, point 9): the rule's text as rules.mjs beside this file reads it (one a trial's setup hid, hidden.mjs, under its
+// old key), its own items with it, each line joined as one;
 // its citations taken out (a bracket that holds only pointers: an issue, a point, a rule's number, a file's path, a
 // quoted title of a rule or heading of the core), so no pointer is left to follow; its "Held by" sentence left out, so
 // the session is given the rule and never how a check finds a breach or where it stops; in a project, each path of the
@@ -13,6 +14,7 @@
 //   (in a project: node core/scripts/rule.mjs ..., from its root)
 import path from "node:path";
 import { corePath, manifestText, MANIFEST } from "./core-path.mjs";
+import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -27,9 +29,9 @@ const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmp
 // The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
 const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
   "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
-const QUOTE = /"([^"]+)"|“([^”]+)”/gu;
+const QUOTE = /"([^"]+)"|“([^“”]+)”/gu;
 // (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
-const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
+const key = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").toLowerCase();
 
 /** The titles a quoted citation may name: each rule's lead and each heading of the files `texts` holds. */
 export function titlesOf(all, texts = []) {
@@ -68,7 +70,7 @@ export function uncited(line, titles) {
 
 // (a line's spaces mended where something was taken out: none before a stop that ends a word's run, one between words,
 // its indent kept)
-const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/ +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
+const tidy = line => { const indent = /^\s*/u.exec(line)[0]; return indent + line.slice(indent.length).replace(/(?<! ) +([.,;:])(?=\s|$)/gu, "$1").replace(/ {2,}/gu, " "); };
 
 // ---- what holds it, left out ----
 
@@ -244,13 +246,14 @@ export function ofCheck(all, holdersOf, check) {
 
 /** What the script needs, read once from `cwd` (the project's root, or the core's own) and the core at `root`. */
 export function context(cwd = process.cwd(), root = ROOT) {
-  // (each a file of the core's own, read so that a link out of it is not followed)
+  // (each a file of the core's own, read so that a link out of it is not followed; a rule file with its hidden part,
+  // hidden.mjs, so that a rule or the slots a trial's setup moved there are read under their old file)
   const read = p => ownText(p, { root });
   const all = rules(root, { agents: true });
-  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => read(path.join(root, f))));
+  const titles = titlesOf(all, [...new Set(all.map(r => r.file))].map(f => withHidden(root, f)));
   const defaults = slotDefaults(read(path.join(root, "README.md")));
   const manifest = manifestText(path.join(cwd, MANIFEST));
-  const own = manifest === null ? coreSlots(read(path.join(root, "AGENTS.md"))) : manifestSlots(manifest);
+  const own = manifest === null ? coreSlots(withHidden(root, "AGENTS.md")) : manifestSlots(manifest);
   // (a value is given as a rule is, its citations taken out)
   const values = new Map([...defaults].map(([n, v]) => [n, own.get(n) ?? v]));
   for (const [n, v] of own) if (!values.has(n)) values.set(n, v);

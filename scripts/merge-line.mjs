@@ -20,6 +20,7 @@ import { aRepository, oneLine } from "./guards.mjs";
 import { ghApi } from "./labels.mjs";
 import { Refused, json, line, measure, refuse } from "./merge-line-measure.mjs";
 import { ownText } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { MANIFEST, rulesFile } from "./core-path.mjs";
 import { held } from "./releases.mjs";
 import { started } from "./started.mjs";
@@ -167,7 +168,7 @@ export function cancel({ repo, keep, manifest = null, gh = ghApi }) {
 // read as a row of one; null elsewhere.
 export function coreOwn(root = ".") {
   const at = name => `${root}/${name}`;
-  const text = ownText(at("AGENTS.md"), { root });
+  const text = andHidden(root, "AGENTS.md", ownText(at("AGENTS.md"), { root }), f => ownText(at(f), { root }));
   if (!fs.existsSync(at("scripts/merge-line.mjs")) || text === null) return null;
   const m = /the \*users get\*:\s+`(merges|releases)`/u.exec(text);
   return m ? `| *users get* | \`${m[1]}\` |\n` : null;

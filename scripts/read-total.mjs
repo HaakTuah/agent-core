@@ -180,7 +180,7 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
 const kb = n => `${(n / 1024).toFixed(1)} KB`;
 // A text's sentences, its lines joined and its list marks and spacing set aside, so that a move whose lines are wrapped
 // anew is still seen.
-const linesOf = text => new Set(textOf(text).replace(/^\s*(?:[-*+]|\d+\.)\s+/gmu, "").replace(/\s+/gu, " ").split(/(?<=[.;:!?])\s/u).map(l => l.trim()).filter(l => l.length >= CUT.long));
+const linesOf = text => new Set(textOf(text).replace(/^[^\S\n\r\u2028\u2029]*(?:[-*+]|\d+\.)\s+/gmu, "").replace(/\s+/gu, " ").split(/(?<=[.;:!?])\s/u).map(l => l.trim()).filter(l => l.length >= CUT.long));
 // The sentences of all the texts given, gathered once.
 const allOf = texts => new Set(texts.flatMap(t => [...linesOf(t)]));
 // The share of `mine`'s sentences that stand in `there` (a set of sentences), and how many.

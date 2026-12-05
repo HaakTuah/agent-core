@@ -84,6 +84,7 @@ import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, writt
 import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
+import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
@@ -173,7 +174,7 @@ function baseOf() {
 // Where the config is: the one named, else the one the project's rules name (its manifest; in the core, its
 // AGENTS.md), else the kit's; null where the project has none yet.
 function configAt(named, self, base) {
-  const at = named ?? where(rulesManifest() ?? manifestText("AGENTS.md"));
+  const at = named ?? where(rulesManifest() ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText));
   if (fs.existsSync(notLinked(at))) return aFile(at);
   if (named) refuse(`there is no config at ${at}`, `write it as the starter kit does (core/setup/template/shape.json.tmpl), then node ${self} ${at} --first`);
   const was = base ? baseFiles(base, named) : null; // (where the base's own manifest places it, if this one moved it)
@@ -207,7 +208,7 @@ function unwritten(self, base) {
 // compared with the old one: the config one named on the command line (the workflow's), else the one the base's
 // manifest (in the core, its AGENTS.md) names; the baseline where that config names it.
 function baseFiles(base, named) {
-  const own = where((coreItself() ? null : base.show("core-manifest.md")) ?? base.show("AGENTS.md"));
+  const own = where((coreItself() ? null : base.show("core-manifest.md")) ?? andHidden(".", "AGENTS.md", base.show("AGENTS.md"), base.show));
   const at = named !== null && base.show(named) !== null ? named : own; // (a config newly named is compared with the old)
   const config = base.show(at), baseline = config === null ? null : tolerant(() => parseConfig(config, base.name).baseline);
   return { at, config, baseline: baseline === null ? null : base.show(baseline) };
