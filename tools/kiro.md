@@ -36,8 +36,8 @@ With none of these, a new chat in its editor is handed the brief.
   window at which a session condenses (80 unset), which a workspace's `.kiro/settings/cli.json` sets for it; its editor
   condenses as a conversation nears the model's limit, by no setting stated. A Post Compaction hook (its editor from
   1.4.121, its command line from 3.1.0) runs once the summary has replaced the older history, its output added to the
-  conversation, so it can give the hand-off again. The starter kit sets no point and writes no such hook (#2172). Its
-  pages "Compaction", "Hook types" and "Settings" (kiro.dev), read on 5 December 2026.
+  conversation, where a hook may restate the hand-off. Neither that point nor such a hook is in the starter kit yet
+  (#2172). Its pages "Compaction", "Hook types" and "Settings" (kiro.dev), read on 5 December 2026.
 - **Its includes:** `#[[file:<path>]]` pulls in a whole file; one with a line range pulls in part, and counts for
   nothing where a file is read whole (`scripts/entry-files.mjs`).
 - **Its folder:** .kiro (steering, hooks, its agents), which floor rule 3 protects.
