@@ -8,6 +8,7 @@ import { MOST, UNREAD, inFolder, parse, wholeOf, where } from "./choices-records
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 guardProcess();
 
 // The records' check (#515): of the records at the head (`head`, a records file's text), those the base (`base`, its
@@ -57,7 +58,9 @@ export function atCommit(commit, file, root = ".") {
 export function baseRecords(base, root = ".") {
   const manifest = atCommit(base, "core-manifest.md", root);
   if (manifest === undefined || manifest === LINK) return manifest;
-  const rules = manifest ?? atCommit(base, "AGENTS.md", root);
+  // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs; a link kept as one)
+  const agents = manifest === null ? atCommit(base, "AGENTS.md", root) : null, at = f => { const t = atCommit(base, f, root); return t === LINK ? null : t; };
+  const rules = manifest ?? (agents === LINK ? agents : andHidden(root, "AGENTS.md", agents, at));
   const file = where(rules === LINK ? "" : rules ?? "");
   const text = file ? atCommit(base, file, root) : null;
   if (typeof text !== "string") return text;

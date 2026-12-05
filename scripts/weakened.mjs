@@ -21,6 +21,7 @@ import { whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { andHidden } from "./hidden.mjs";
 guardProcess();
 
 export const LINE = "Tests changed:";
@@ -103,7 +104,8 @@ export function baseOf(dir = ".", ref = null) {
 export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
   if (typeof base !== "string" || !base || base.startsWith("-")) return null;
   const git = gitIn(dir);
-  const manifest = git("show", `${base}:core-manifest.md`) ?? git("show", `${base}:AGENTS.md`);
+  // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
+  const manifest = git("show", `${base}:core-manifest.md`) ?? andHidden(dir, "AGENTS.md", git("show", `${base}:AGENTS.md`), f => git("show", `${base}:${f}`));
   if (manifest === null) return null;
   const at = where(manifest), text = git("show", `${base}:${at}`);
   if (text === null) return null;

@@ -18,6 +18,7 @@ import { formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
 import { ownText } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { plainPath } from "./choices-records.mjs";
 import { own } from "./own-mend.mjs";
 import { guard } from "./mend.mjs";
@@ -143,7 +144,7 @@ function pageFile(manifest, page, at) {
 // project's (--page).
 export function run({ repo = repoOf(), page } = {}) {
   const itself = coreItself();
-  const { text: manifest, unread } = itself ? { text: ownText("AGENTS.md"), unread: null } : manifestRead("core-manifest.md");
+  const { text: manifest, unread } = itself ? { text: andHidden(".", "AGENTS.md", ownText("AGENTS.md"), ownText), unread: null } : manifestRead("core-manifest.md");
   const at = itself ? "" : corePath(".");
   const { file, fail } = pageFile(manifest, page, at), progress = progressOf(manifest);
   if (unread) return { lines: [`FAIL: ${unread}`], code: 1 };
