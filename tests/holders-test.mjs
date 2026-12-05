@@ -115,6 +115,9 @@ ok(momentsBad.wrong.length === 5 && momentsBad.wrong.some(w => w.includes("(\"mo
   "moments: a key that is no rule, a moment in no form, and a check's firing held by a workflow, by a check in part or by the host's setting beside the audit each fail, saying the mend; \"task\", and a firing held whole by the core's own script or test, pass", momentsBad.wrong.join("\n"));
 const momentsNone = holders(project({}, { moments: { "tasks/x.md: Numbered": "fires before the post" } }), []);
 ok(momentsNone.wrong.length === 1 && momentsNone.wrong[0].includes("moment \"fires before the post\", but none of its holders"), "a check's firing fails for a rule with no holder at all", momentsNone.wrong.join("\n"));
+let momentsOdd;
+try { momentsOdd = holders(project({}, { moments: { "tasks/x.md: Numbered": null, "tasks/x.md: Its own item": 3, "tasks/x.md: A last item": false } }), []); } catch (e) { momentsOdd = { wrong: [], threw: e }; }
+ok(!momentsOdd.threw && momentsOdd.wrong.length === 3 && momentsOdd.wrong.every(w => /"moments", ".*" must be string\. Mend: /u.test(w)), "a moment that is no string, on a rule that stands, is refused once by the schema with its mend, and the check goes on", momentsOdd.threw ?? momentsOdd.wrong.join("\n"));
 // (#1138, part 1: "check fires" where no holder is a check, a number the pruning can never move)
 const fires = "check fires; outcome: robust";
 const still = holders(project({ "tasks/x.md: 1. A rule of a paragraph": "audit", "tasks/x.md: A rule inside it": "describes", "tasks/x.md: Numbered": "check: scripts/a-check.mjs, in part", "tasks/x.md: Its own item": ["audit", "check: GitHub's ruleset"] },

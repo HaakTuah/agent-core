@@ -136,7 +136,7 @@ function momentsWrong(root, moments, of) {
   for (const [key, m] of Object.entries(moments)) {
     if (!keys.has(key)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
     else if (typeof m === "string" && m && !MOMENTS.includes(m)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment"): "${m}" is in no form it reads. Mend: write ${MOMENTS.map(x => `"${x}"`).join(", ").replace(/, (?=[^,]*$)/u, " or ")}, the latest moment early enough for the rule to reach a session (core-changes/holders.md, "A rule reaches a session at the latest moment early enough")`);
-    else if (m.startsWith("fires") && !(of(key) ?? []).some(before)) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "${key}" the moment "${m}", but none of its holders is a check that holds it whole and can run before the act, so no session is given the rule before it acts. Mend: name under "holder" that check, a script, test or hook of the core's own that fails where the rule is broken, or give the rule the moment "start", where it stays shown, or "task"`);
+    else if (typeof m === "string" && m.startsWith("fires") && !(of(key) ?? []).some(before)) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "${key}" the moment "${m}", but none of its holders is a check that holds it whole and can run before the act, so no session is given the rule before it acts. Mend: name under "holder" that check, a script, test or hook of the core's own that fails where the rule is broken, or give the rule the moment "start", where it stays shown, or "task"`);
   }
   return wrong;
 }
