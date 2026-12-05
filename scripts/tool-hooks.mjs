@@ -1243,16 +1243,12 @@ function keptAt(words, around, text) {
   if (isGit(head)) return inputOf(words, around) && !words.built.size && !around.runs && (around.plain ??= parts.every(p => hiddenOf(p, false) === null && showsNone(p)));
   return nameOf(head) === "cat" && (around.printed ??= printedAt(outside, parts)) && (loneAt(parts, around) || inertOf(text));
 }
-// (whether a `cat` is the whole command read at the top, every file it writes landing in the project as quietOf's do
-// (landsAll) and, its folder's links followed, outside git's (`link/hooks/…` where `link` is `.git`), whose hooks git
-// runs, so nothing runs a program that could find what it writes before the hook reads it; read once a command)
+// (whether a `cat` is the whole command read at the top, a plain one (HIDDEN: never one a path or a setting before it
+// may make another program), every file it writes landing in the project as quietOf's do (landsAll), so nothing runs a
+// program that could find what it writes before the hook reads it; read once a command)
 function loneAt(parts, around) {
   if (readFrom === null || READING.size || inert || parts.filter(p => p.length).length !== 1) return false;
-  const { at, top } = readFrom, own = realOf(path.join(top ?? at, ".git")), start = realOf(at);
-  return (around.lone ??= landsAll(parts, at, top) && writesOf(parts).files.every(t => {
-    const full = path.resolve(start, t);
-    return !within(own, path.join(realOf(path.dirname(full)), path.basename(full)));
-  }));
+  return (around.lone ??= !unplainOf(parts).length && landsAll(parts, readFrom.at, readFrom.top));
 }
 // (whether a part is a `git commit` that takes its message on its input, read once a part however many texts it opens)
 function inputOf(words, around) {
@@ -1568,7 +1564,8 @@ const within = (folder, p) => p === folder || p.startsWith(`${folder}${path.sep}
 // from where it stands, or one inside the project's folder, its links followed)
 const pathInProject = project => (process.env.PATH ?? "").split(path.delimiter).some(d => !d || !path.isAbsolute(d) || within(project, realOf(d)));
 // (whether a file a command writes, by its path from the folder the command starts in, as the disk holds it now, lands
-// in the project and on no program: its folder, links followed, inside the project's, and the file, where it stands,
+// in the project and on no program: its folder, links followed, inside the project's and outside git's own
+// (`link/hooks/…` where `link` is `.git`), whose hooks git runs, and the file, where it stands,
 // a plain file that is no link, no program and no hard link, any of which may be, or reach, a program outside the
 // project a plain word runs (`out` linked to a `head` on PATH))
 function landsIn(project, start, t) {
@@ -1576,7 +1573,8 @@ function landsIn(project, start, t) {
   let st = null;
   try { st = fs.lstatSync(full); } catch { /* none there: the write makes a plain file */ }
   if (st !== null && (!st.isFile() || st.nlink > 1 || (st.mode & 0o111) !== 0)) return false;
-  return within(project, realOf(path.dirname(full)));
+  const folder = realOf(path.dirname(full));
+  return within(project, folder) && !within(realOf(path.join(project, ".git")), path.join(folder, path.basename(full)));
 }
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
