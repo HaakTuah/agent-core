@@ -67,9 +67,27 @@ Passed over, each for its reason:
 
 The orchestrator gives none of the ten a lane until this record's last step merges.
 
+## The replays (the plan's "A replay's setup" and "The lines")
+
+`node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --before S --seed 692` on a full clone reads 674 merged
+pull requests from 20 November 2026, 447 with an issue to rebuild from: 181 bug fixes, 68 tests, 91 rules and 107
+scripts. Replays come only from those whose base already holds step 4 as its own code, `2a26bd5` (#2137's merge, the
+last of step 4's) among its ancestors (the owner agreed on 5 December 2026:
+https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7445434427). Two do, both bug fixes:
+
+| Replay | Issue | Base, the commit before its merge | Its setups |
+| --- | --- | --- | --- |
+| #2123 | #2121 | `2a26bd5` | the readers' patch; B, the base's own `holders.mjs` naming 19 rules, with `B.patch`; C, `B.ops` with `C.patch`; D, `D.ops`'s files the base holds with `D.patch`: each applies whole |
+| #2139 | #2138 | `cb794a4` | the same, each applying whole, B's list again 19 rules |
+
+Neither merged pull request changed a file step 4 changes. The other 445 are left out, all for one reason: each base
+comes before `2a26bd5`, so it holds step 4 only as *S*'s code, which no replay is given. Three of each kind would be
+twelve; the shortfall, one bug fix, three tests, three rules and three scripts, is made up by the added queue lines
+below.
+
 ## Still to come
 
-- the replays of wave 1, by step 9, and of wave 2 where called;
+- wave 2's lines, where called, named before its first build;
 - the commit of `main` the trial's tools run from, at the first build;
 - each build's measures, the blind keys after the verdicts, the noise's spread and each comparison's verdict with its
   numbers (steps 10 and 11).
