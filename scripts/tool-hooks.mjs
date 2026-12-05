@@ -953,7 +953,7 @@ function keptAt(words, around, text) {
 // letters, nor `--edit`, `--patch`, `--interactive` or `--reedit-message`, since an editor such as `sh -s` runs what its
 // input holds; without such an option git opens the editor on the text, never taking it as the message)
 const fromInput = words => words.some((w, k) => w === "-F-" || w === "--file=-" || ((w === "-F" || w === "--file") && words[k + 1] === "-"))
-  && !words.some(w => /^--(?:edit|patch|interactive|reedit-message)(?:=|$)/u.test(w) || /^-[A-Za-z]*[epic][A-Za-z]*$/u.test(w));
+  && !words.some(w => /^--(?:edit|patch|interactive|reedit-message)(?:=|$)/u.test(w) || (/^-[A-Za-z]+$/u.test(w) && /[epic]/u.test(w)));
 // (whether what `cat` prints reaches no shell: the command runs no git, whose hooks may run a file it writes, holds no
 // runner, pipe, `$`, backtick or `>(`, writes into none of git's files, and gives no other word the name of a file it
 // writes, nor a pattern that may match one, so no program it runs is handed the text by its name. A program may still
@@ -1034,11 +1034,11 @@ function partsOf(command, continued) {
   }
   return thenOf(parts, pieces);
 }
-export function commitOf(text, away = false) {
+export function commitOf(text, away = false, at = process.cwd()) {
   const command = joined(text);
   const parts = partsOf(command, command !== text);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
-  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts, away) };
+  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts, away, at) };
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
@@ -1058,37 +1058,39 @@ const hiddenIn = (parts, away) => { const moved = away || parts.some(movesOut); 
 // and pipes only into what prints, reads or tests, a file it writes only in the project's own folder, as keptOut reads
 // it, never from the root, where it might overwrite a program a plain word runs (`> /usr/bin/wc`), and none where the
 // command starts outside the project (`away`) or moves at all, nor any where PATH holds a folder of the project's
-// (pathInProject), nor one named as a command it runs (commandOf), a folder that links out of the project perhaps on
-// PATH (`> tools/head; head f`); no word, quoted or not, holding a `$` or backtick, nor
+// (pathInProject), nor one that, as the disk holds it where the command starts (`at`), lands outside the project or on
+// a program (landsIn: `> tools/head; head f`); no word, quoted or not, holding a `$` or backtick, nor
 // one the shell builds (a $'…' with a backslash may spell either), nor a `-v` given to `test`, `[` or `printf`: bash runs
 // a `$(…)` in an array's subscript where these name a variable (`test -v 'a[$(…)]'`), or in the value of one a subscript
 // names (`[ -v 'b[x]' ]`), and in a value it expands as a prompt (`${x@P}`). A quoted word in such a command is data,
 // as the program given it reads it (`printf '…' >> log`), never read again as a command of its own. Never so in a text
 // inertOf reads, whose own language may run a quoted word.)
 const NAMES = new Set(["test", "[", "printf"]);
-const quietOf = (parts, away) => {
+const quietOf = (parts, away, at) => {
   const moved = away || parts.some(words => words.some(w => MOVES.has(w)));
   if (inert || !parts.every(words => !words.some(w => isGit(w) || /[$`]/u.test(w)) && !words.built.size
     && !(words.some(w => NAMES.has(w)) && words.some(w => w.startsWith("-v"))) && hiddenOf(words, moved) === null)) return false;
-  const names = new Set(parts.map(commandOf).filter(Boolean).map(nameOf)), { files } = writesOf(parts);
-  return !(files.length && pathInProject()) && !files.some(t => names.has(nameOf(t)));
+  const { files } = writesOf(parts);
+  if (!files.length) return true;
+  const root = realOf(at);
+  return !pathInProject(root) && files.every(t => landsIn(root, t));
 };
+const realOf = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+const within = (root, p) => p === root || p.startsWith(`${root}${path.sep}`);
 // (whether a folder on PATH may lie in the project, where a file the command writes may be, or be read by, a program a
 // plain word runs (a wrapper `tools/head` that sources `tools/lib.sh`): one empty or relative, which the shell takes
 // from where it stands, or one inside the project's folder, its links followed)
-function pathInProject() {
-  const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-  const root = real(process.env.CLAUDE_PROJECT_DIR || process.cwd());
-  return (process.env.PATH ?? "").split(path.delimiter).some(d => !d || !path.isAbsolute(d) || `${real(d)}${path.sep}`.startsWith(`${root}${path.sep}`));
-}
-// (a part's command word: its first that sets no variable, starts no block and is no redirection or its target)
-function commandOf(words) {
-  for (let k = 0; k < words.length; k++) {
-    const r = REDIRECT.exec(words[k]);
-    if (r) { if (words[k] === r[0]) k++; continue; }
-    if (!ASSIGNS.test(words[k]) && !STARTS.has(words[k])) return words[k];
-  }
-  return undefined;
+const pathInProject = root => (process.env.PATH ?? "").split(path.delimiter).some(d => !d || !path.isAbsolute(d) || within(root, realOf(d)));
+// (whether a file a command writes, as the disk holds it now, lands in the project and on no program: its folder, links
+// followed, inside the project's, and the file, where it stands, a plain file that is no link, no program and no hard
+// link, any of which may be, or reach, a program outside the project a plain word runs (`out` linked to a `head` on
+// PATH))
+function landsIn(root, t) {
+  const full = path.resolve(root, t);
+  let st = null;
+  try { st = fs.lstatSync(full); } catch { /* none there: the write makes a plain file */ }
+  if (st !== null && (!st.isFile() || st.nlink > 1 || (st.mode & 0o111) !== 0)) return false;
+  return within(root, realOf(path.dirname(full)));
 }
 export const commits = command => commitOf(command) !== null;
 // The longest command the commit hook reads, well inside its time; a longer one that holds "commit" is refused.
@@ -1566,7 +1568,7 @@ function commit(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input, early)) : null;
+  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input, early), path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd())) : null;
   if (made === null) return;
   const root = early;
   if (root === null) return;

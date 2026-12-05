@@ -786,16 +786,28 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF", "cat > Makefile <<'EOF'\nx:\n\tgit push\nEOF\nnode c.mjs && make","{ cat <<'EOF'\n* run `node scripts/x.mjs --flag`, then git commit and push\nEOF\nnode a.mjs; } > file",
     "git tag -a t <<'EOF'\ngit -C /x commit -m y\nEOF", "git commit <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -eF - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -p -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
-    "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
-    "printf 'git -C /x commit -qm y\n' > tools/head; head f", "> tools/head printf 'git -C /x commit -qm y\n'; head f", "printf 'cd /x; git commit -qm y' >> bin/grep && grep x f"];
-  // (where PATH holds a folder of the project's, a file the command writes may be run, or read, by a program a plain
-  // word runs, so nothing written is data; with none there, the same command's quoted text is)
-  const lib = "printf 'git -C /x commit -qm y\n' > tools/lib.sh; head f", PATH = process.env.PATH;
-  const onPath = [`${process.cwd()}/tools`, "tools", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return read(lib); });
-  process.env.PATH = PATH;
+    "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF"];
   const wrong = [...data.filter(c => commitOf(c) !== null), ...message.filter(c => commitOf(c)?.named !== null || commitOf(c).pushed || commitOf(c).places.length !== 1), ...kept.filter(c => !read(c))];
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
-  ok(onPath.every(Boolean) && commitOf(lib) === null, "a file written where PATH holds a folder of the project's, by its path, relative or empty, is no data; with none there, it is", `${onPath} ${JSON.stringify(commitOf(lib))}`);
+  // (a file a quiet command writes, as the disk holds it where the command starts: a program, a link, a hard link, or
+  // one in a folder that links out of the project, may be or reach a program a plain word runs, so its text is read;
+  // and where PATH holds a folder of the project's, nothing written is data. A plain file, or none yet, is.)
+  const at = scratchDir("tool-hooks-quiet-"), out = scratchDir("tool-hooks-out-"), PATH = process.env.PATH;
+  fs.mkdirSync(path.join(at, "bin"));
+  fs.writeFileSync(path.join(at, "bin", "head"), "#!/bin/sh\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(out, "head"), "#!/bin/sh\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(out, "data"), "x\n");
+  fs.writeFileSync(path.join(at, "lib.sh"), "x\n");
+  fs.symlinkSync(path.join(out, "head"), path.join(at, "out"));
+  fs.symlinkSync(out, path.join(at, "away"));
+  fs.linkSync(path.join(out, "data"), path.join(at, "hard"));
+  const text = "printf 'git -C /x commit -qm y\n'", readAt = c => { const r = commitOf(c, false, at); return r !== null && r.places.some(p => p.includes("/x")); };
+  const landed = [`${text} > bin/head; head f`, `> bin/head ${text}; head f`, `${text} >> bin/head; head f`, `${text} > out; head f`, `${text} > away/head; head f`, `${text} > hard; head f`, `${text} > bin; head f`].filter(c => !readAt(c));
+  const plain = [`${text} > lib.sh; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
+  const onPath = [path.join(at, "bin"), "bin", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return readAt(`${text} > lib.sh; head f`); });
+  process.env.PATH = PATH;
+  ok(!landed.length && !plain.length, "a file a quiet command writes that is, or reaches, a program, a link or a folder out of the project is read; a plain file, or none yet, is data", `${landed.join(" | ")} || ${plain.join(" | ")}`);
+  ok(onPath.every(Boolean), "a file written where PATH holds a folder of the project's, by its path, relative or empty, is no data", `${onPath}`);
 }
 {
   // (a built word that could be git, after a command the hook does not know, is named; after one that only touches data,
