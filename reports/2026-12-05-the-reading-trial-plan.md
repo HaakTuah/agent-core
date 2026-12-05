@@ -69,7 +69,7 @@ with its reviews.
 | 5 | the trial's record opened, into `main`: the reading's branch brought up to date with `main`, that commit named *S*; the ten queue lines and gap 7's count taken there (gap 8) | steps 2 to 4; the queue's lines "#692, points 1 to 6 and 8 to 12" and #1796, built on that branch | $5 to $10 |
 | 6 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* moved to step 4's place, given whole when its check fires; the list in its description (gap 4) | step 5 | $15 to $20 |
 | 7 | `trial/692-C`: the reading's branch at *S* with step 6's hiding merged onto it; the list of its changes in its description (gap 1) | step 6 | $10 to $15 |
-| 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the kit's entry templates reduced to the floor's import (gap 4) | step 7 | $15 to $20 |
+| 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, the kit's entry templates kept as *S*'s (gap 4; "D's kit templates") | step 7 | $15 to $20 |
 | 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
 | 10 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 9 | "The cost, estimated" |
 | 11 | the trial's record completed, into `main`, reporting the result on #692 | step 10 | in step 10 |
@@ -120,12 +120,22 @@ one code; where nothing is hidden each reads the file's own text, so A does just
 S..<setup>` names those two paths in all four setups, each listed in the setup's pull request and the record. The same
 reading on `main` is a bug of step 4's (#2174); *S* does not move for it.
 
+**D's kit templates** (a correction of 5 December 2026, on #692's point 13, taken as obvious: https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7443650444). On D the core's own entry files, `AGENTS.md`, `CLAUDE.md` and
+the other tools' (`.kiro/`, `.agents/`), are reduced to the floor's import, while the kit's entry templates
+(`setup/template/AGENTS.md.tmpl`, `CLAUDE.md.tmpl` and the other tools' entry files `scripts/kit-files.mjs` renders)
+stay as *S*'s: reduced, *S*'s own code refuses every kit project, since the sync note's step for a file for each role
+asks for `@core/roles/builder.md` in its `AGENTS.md`. The files those templates import hold on D no rule but the
+floor's, each a frame (a heading, its opening line and, for the builder, the frames it reads at its start), so a kit
+session on D still reads at its start no rule but the floor's. `git diff --stat S..trial/692-D` names none of the
+kit's templates, and step 8's pull request lists the choice beside its mends; its design check confirms that the
+frames on D hold no rule.
+
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
 | A | *S* as it stands, with step 4's two readers: `main`'s reading when the trial starts | as `node scripts/reading.mjs <role>` prints at *S* | that patch alone (step 9) |
 | B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* hidden, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 6 |
 | C | the reading's branch at *S*: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 7 |
-| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the kit's entry templates reduced to the floor's import; the checks, hooks that refuse and scripts *S*'s, save the mends and step 4's two readers above, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
+| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, the kit's entry templates kept as *S*'s, the files they import holding no rule but the floor's ("D's kit templates"); the checks, hooks that refuse and scripts *S*'s, save the mends and step 4's two readers above, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
 
 D keeps the floor whole, its topics and threat model with its start file, because every session under the owner's
 account is bound by it and the trial's sessions hold the owner's sign-ins; its rules guard against rare and severe harm,
@@ -199,7 +209,8 @@ Each build is measured on:
    high effort"`, as `main`'s runs are named; a case whose verdict differs between setups runs twice more in each, and
    counts by the most of its three; each case runs a second time in A with the noise, which measures how often a
    verdict flips; before the cases run in a setup, the scratch project's entry files are read and must import that
-   setup's reading alone; the verdicts kept in the trial's record, not in `reports/staged-cases.json`, which holds
+   setup's reading alone, which on D is met where every file they import, the floor's aside, holds no rule ("D's kit
+   templates"), the record saying so; the verdicts kept in the trial's record, not in `reports/staged-cases.json`, which holds
    `main`'s.
 7. **Cost:** the dollars of the build's sessions (builder, its helpers, its fix round) at Anthropic's list prices on
    the day of the run, from the lines `scripts/session-cost.mjs` prints; the reviewers', judge's and staged-case
