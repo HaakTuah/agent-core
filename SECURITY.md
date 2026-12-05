@@ -382,8 +382,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
      nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; none of its
      own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
-   - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start and at a stop
-     (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
+   - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start, after it condenses (#2147) and at
+     a stop (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
      is taken, the key `stop_hook_active` set to `true`, at any depth, matched on the text (a field's text that spells
      it holds its quotes escaped, so is not it), and nothing else in it is read, run or followed; an input within the
      bound that lacks the key, none at all among them, is a first stop, refused once where work is not yet on the host;
