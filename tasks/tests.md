@@ -48,16 +48,16 @@ reads is the *shape check*'s config.
   import, and, in the core, by `tests/workflows-test.mjs`, which fails where its job runs none.
 - **Types are checked where the language has a checker** (#1110). By default the job that already runs a project's
   checks of the core on a pull request runs its language's type checker over the project's own code, with no output:
-  TypeScript's compiler, for TypeScript and for JavaScript, checked as written with types (`core/scripts/types.mjs`,
-  its config `.github/types.json`); C# is typed by its compiler already. What it finds is counted by file and error and
-  held to a baseline that may only shrink, written at the project's sync, so a project with no types yet starts from
-  where it stands: a count above it, a baseline raised over its base's, or a comment that turns the checker off fails,
-  saying its mend. The one condition that changes it: where the checker is not installed or reads nothing, it says the
-  check did not run and passes ("Nothing locks a project", `core-changes/projects.md`); in the core, it fails. It does
-  not mean a new job, nor that a project's code is rewritten to add types, nor yet a checker for Python, which a later
-  step of #1110 brings. Reason: a type error is a fault a checker finds with no judgement, and neither the core's
-  scripts nor its projects were checked for them. Held by `tests/types-test.mjs`, and by the upgrade test, on a project
-  of each kind.
+  TypeScript's compiler, for TypeScript and for JavaScript, checked as written with types (`core/scripts/types.mjs`, its
+  config `.github/types.json`), and Pyright for Python (a config and a baseline of its own, which the sync's step 833
+  writes); C# is typed by its compiler already. What it finds is counted by file and error and held to a baseline that may only
+  shrink, written at the project's sync, so a project with no types yet starts from where it stands: a count above it, a
+  baseline raised over its base's, or a comment that turns the checker off fails, saying its mend. The one condition
+  that changes it: where the checker is not installed or reads nothing, it says the check did not run and passes
+  ("Nothing locks a project", `core-changes/projects.md`); in the core, it fails. It does not mean a new job, nor that a
+  project's code is rewritten to add types. Reason: a type error is a fault a checker finds with no judgement, and
+  neither the core's scripts nor its projects were checked for them. Held by `tests/types-test.mjs`, and by the upgrade
+  test, on a project of each kind.
 - **A test keeps its place by one of three:** it alone catches a fault, it guards a rule the project states, or it has
   failed for a real reason; the project's proof keeps its place too. The record reads a test as guarding a rule where
   a rule file names its path, or its opening line names a rule file or an issue (`#n`). By default the audit's record proposes each

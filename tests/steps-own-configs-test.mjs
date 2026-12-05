@@ -114,6 +114,16 @@ ok(nugetMend.includes("`config/licences.json` has a \"nuget\" part") && !/checks
   ok(/of its own and no `\.github\/types\.json`/u.test(typesOf(nodeTest)?.why ?? "") && typesOf(nodeTest).check === "core/scripts/types.mjs"
     && !typesOf(typed) && !typesOf(before.nothing),
     "the type check reads nothing where the project's own JavaScript has no config, and something where one stands", JSON.stringify({ nodeTest: typesOf(nodeTest), typed: typesOf(typed) }));
+  // (and Python of its own with no config of Python's: named beside JavaScript's, and alone where TypeScript's config stands)
+  fs.mkdirSync(path.join(bare, "py"), { recursive: true });
+  fs.writeFileSync(path.join(bare, "py", "m.py"), "x: int = 1\n");
+  execFileSync("git", ["add", "--", "py/m.py"], { cwd: bare });
+  const pyBoth = readNothing(bare, withTool, readsTests), pyAlone = readNothing(bare, withTool, f => (f === ".github/types.json" ? "{}" : readsTests(f)));
+  const pyTyped = readNothing(bare, withTool, f => (/^\.github\/types(?:-python)?\.json$/u.test(f) ? "{}" : readsTests(f)));
+  ok(/JavaScript of its own and no `\.github\/types\.json`.*; .*Python of its own and no `\.github\/types-python\.json`/u.test(typesOf(pyBoth)?.why ?? "")
+    && /^the project holds Python of its own and no `\.github\/types-python\.json`/u.test(typesOf(pyAlone)?.why ?? "") && !typesOf(pyTyped),
+    "the type check reads nothing of the project's own Python where no config of Python's stands, said beside JavaScript's, and something where both stand", JSON.stringify({ pyBoth: typesOf(pyBoth), pyAlone: typesOf(pyAlone) }));
+  execFileSync("git", ["rm", "-q", "-r", "-f", "--", "py"], { cwd: bare });
   execFileSync("git", ["rm", "-q", "-r", "-f", "--", "go", "bin", "t"], { cwd: bare });
   // (a file of code the shape check does not read, a link or one listed and gone from the disk, makes it read nothing)
   fs.mkdirSync(path.join(bare, "ln"), { recursive: true });

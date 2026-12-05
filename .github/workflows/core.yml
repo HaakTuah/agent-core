@@ -355,7 +355,7 @@ jobs:
           [ -f "${CORE_AT}scripts/install.mjs" ] || exit 0
           set --
           if [ -n "$COPIES" ] && [ -f "${CORE_AT}.packages/parser/package.json" ]; then set -- all; fi
-          if [ -n "$COPIES" ] && [ -f .github/types.json ] && [ -f "${CORE_AT}.packages/types/package.json" ]; then [ "$#" -gt 0 ] || set -- npm; set -- "$@" types; fi
+          if [ -n "$COPIES" ] && { [ -f .github/types.json ] || [ -f .github/types-python.json ]; } && [ -f "${CORE_AT}.packages/types/package.json" ]; then [ "$#" -gt 0 ] || set -- npm; set -- "$@" types; fi
           node "${CORE_AT}scripts/printer.mjs" node "${CORE_AT}scripts/install.mjs" "$@"
       # (the tools the workflow check runs, fetched at their pins into the runner's temporary folder, outside the
       # repository, as their own programs: zizmor by pip from PyPI by the sums the copy's .packages/requirements.txt names,
