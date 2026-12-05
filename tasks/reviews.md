@@ -147,7 +147,8 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      "Code review:" or "Design check:" covers one kind of review, and declares what it found on two lines of their own:
      "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
      ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
-     10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The one
+     10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The review line
+     is the comment's very first line, an opener line ("From a reviewer session, on #n:"), if any, after the three. The one
      condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
      does not mean that the lines change what blocks or what a builder mends (point 5; #315), that they stand in for the
      findings written out, that Codex's own reviews, read by their badges, are asked anything, nor that a comment

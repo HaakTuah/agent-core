@@ -31,9 +31,9 @@ Read at the start of every task.
 - **Labels and openers say who wrote what:** whoever files or acts on an issue gives it one state
   label and, where the *owner's account* filed it, one sender: the owner's voice (`by:owner`, `by:chat`, `by:design`) or
   an agent's; topics are the project's own short list. An agent's issue says "Found while:", its role and task; an
-  agent's comment opens with a line of the list, naming its task ("From a builder session, on #241:"), and "Taken in:"
-  where it quotes an instruction of the owner's it takes in. The list: `core/scripts/labels.json`; its check:
-  `labels.mjs` beside it. It does not mean a label proves anything: any session can set one, and the PR that queues an
+  agent's comment opens with a line of the list, naming its task ("From a builder session, on #241:"; a review's, after its verdicts), and "Taken in:"
+  where it quotes an owner's instruction it takes in. The list: `core/scripts/labels.json`; check:
+  `labels.mjs`. It does not mean a label proves anything: any session can set one, and the PR that queues an
   item is what is trusted. Reason: every session posts as the owner, who could not see what was taken in.
   - In an item of the owner's voice what binds stands under "The owner's word" (quoted) or "What it is" (a design the
     owner agreed to), a view under "The session's view (not a decision)", which no review holds a PR to, and an outside
