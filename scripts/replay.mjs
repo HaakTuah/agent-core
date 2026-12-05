@@ -130,16 +130,18 @@ export function underGit(dir) {
 }
 
 /** Whether `dir` lies inside a git repository, as its folders (by its letters and by the real place of the nearest
- *  folder of it that stands) or git tell, or inside `root` (liesOutside). Outside only where git, run there, says it
- *  finds no repository: a git that fails otherwise (a refusal, as of a repository another account owns, or a look
- *  that stops it) refuses, since it found none only by failing to look. */
+ *  folder of it that stands) or git tell, or inside `root` (liesOutside). Outside only where git, run there and
+ *  looking up every folder to the top (no ceiling, across file systems), says it finds no repository in any: a git
+ *  that fails otherwise (a refusal, as of a repository another account owns, one a GIT_DIR names, or a look that stops
+ *  it) refuses, since it found none only by failing to look. */
 export function insideRepository(dir, root) {
   let at = path.resolve(dir);
   while (!fs.existsSync(at)) at = path.dirname(at);
   if (underGit(dir) || underGit(fs.realpathSync(at)) || !liesOutside(root, dir)) return true;
+  const env = Object.fromEntries(Object.entries({ ...process.env, GIT_DISCOVERY_ACROSS_FILESYSTEM: "1", LC_ALL: "C", LANGUAGE: "C" }).filter(([name]) => name !== "GIT_CEILING_DIRECTORIES"));
   let probe;
-  try { probe = gitSync(["rev-parse", "--git-dir"], { cwd: at, encoding: "utf8", env: { ...process.env, LC_ALL: "C", LANGUAGE: "C" }, stdio: ["ignore", "pipe", "pipe"] }); } catch { return true; }
-  return !(probe.status === 128 && /^fatal: not a git repository \(or any\b/mu.test(probe.stderr ?? ""));
+  try { probe = gitSync(["rev-parse", "--git-dir"], { cwd: at, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }); } catch { return true; }
+  return !(probe.status === 128 && /^fatal: not a git repository \(or any of the parent directories\): /mu.test(probe.stderr ?? ""));
 }
 
 /** brief.md: what the builder of a replay reads. `issue` { number, title, body }, `notes` [{ login, at, body }] posted

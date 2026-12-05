@@ -111,8 +111,15 @@ if (process.platform !== "win32") {
   const found = withGit("git-finds-none", "fatal: not a git repository (or any of the parent directories): .git", [linked, path.join(linked, "new"), outside]);
   const failed = withGit("git-refuses", "fatal: detected dubious ownership in repository", [outside]);
   fs.rmSync(path.join(source, "sub"), { recursive: true });
-  ok(JSON.stringify([found, failed]) === JSON.stringify([[true, true, false], [true]]),
-    "a folder linked into a repository is refused by its real place where git finds none there, and where git fails but by finding no repository, a folder is refused, not taken as outside");
+  // (a bare repository, which holds no .git, above a ceiling the caller sets: git looks past it, up to the top)
+  const bare = path.join(tmp, "bare.git"), under = path.join(bare, "inner", "x"), CEILING = process.env.GIT_CEILING_DIRECTORIES;
+  git(tmp, "init", "-q", "--bare", bare);
+  fs.mkdirSync(under, { recursive: true });
+  process.env.GIT_CEILING_DIRECTORIES = path.join(bare, "inner");
+  let ceiled;
+  try { ceiled = insideRepository(under, outside); } finally { if (CEILING === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = CEILING; }
+  ok(JSON.stringify([found, failed, ceiled]) === JSON.stringify([[true, true, false], [true], true]),
+    "a folder linked into a repository is refused by its real place where git finds none there; where git fails but by finding no repository, a folder is refused, not taken as outside; and git looks past a ceiling the caller sets");
 }
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
