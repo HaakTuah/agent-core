@@ -6,12 +6,14 @@
 // the section. Whether a reason holds stays with the reviews. This repository only: no project runs it, though
 // manifest-reads.mjs, beside this file, reads this section's list with it. Its tests workflow runs it on every pull
 // request here and every push to main (.github/workflows/tests.yml). It checks the repository it lies in, from any
-// directory; Node's own modules only.
+// directory, with what a trial's setup moved to the hidden place (hidden.mjs) read where it stood; Node's own modules
+// and the scripts beside it.
 //
 //   node scripts/own-modules.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { HIDDEN, withHidden } from "./hidden.mjs";
 import { MODULES } from "./reading.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -87,8 +89,11 @@ export function faults(agents, modules) {
 export function report(root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) {
   let agents, modules;
   try {
-    agents = readOwn(path.join(root, "AGENTS.md"), { root });
-    modules = MODULES.flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith(".md")).map(f => `${d}/${f}`));
+    // (AGENTS.md with its hidden part, and each folder of the modules where it stands, in the hidden place or both, so
+    // that a trial's setup that moved them there is read as the core it holds: hidden.mjs; a folder in neither fails)
+    agents = withHidden(root, "AGENTS.md") ?? readOwn(path.join(root, "AGENTS.md"), { root });
+    const names = d => { const at = [d, `${HIDDEN}/${d}`].filter(p => fs.existsSync(path.join(root, p))); return new Set((at.length ? at : [d]).flatMap(p => fs.readdirSync(path.join(root, p)))); };
+    modules = MODULES.flatMap(d => [...names(d)].filter(f => f.endsWith(".md")).sort().map(f => `${d}/${f}`));
   } catch (e) {
     return { status: 1, out: [], err: [own`FAIL: AGENTS.md or a folder of the modules could not be read (${e.message}). Mend: run it from a clone of the core, where both stand`] };
   }

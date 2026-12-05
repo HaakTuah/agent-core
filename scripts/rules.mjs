@@ -3,12 +3,15 @@
 // named by its file and that lead ("floor/security.md: 1. Nothing secret in the repository"). Its text runs to the next
 // rule at its own depth or above, a heading, or a line that leaves its item, so an item's own items are part of it as
 // well as rules of their own. What holds each is named in scripts/holders/, beside this file (holders.mjs); a staged case
-// names the rules it holds (staged/, staged.mjs). Node's own modules, and reading.mjs beside it for the files.
+// names the rules it holds (staged/, staged.mjs). A rule a trial's setup moved to the hidden place (hidden.mjs, beside
+// this file) is read there, under the same key, after the file's own rules. Node's own modules, and reading.mjs and
+// hidden.mjs beside it for the files.
 //
 //   import { rules, ruleKey } from "./rules.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { HERE, leftOut, realFiles, regular } from "./reading.mjs";
+import { HERE, leftOut } from "./reading.mjs";
+import { HIDDEN, filesWithHidden, partsOf } from "./hidden.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -59,14 +62,14 @@ export function rulesOf(file, text) {
 // theme (#1202).
 export const ownFile = file => file === "AGENTS.md" || String(file).startsWith(`${HERE}/`);
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
-// rules as well, those of its AGENTS.md and of HERE, which a staged case may hold.
+// rules as well, those of its AGENTS.md and of HERE, which a staged case may hold. Each file's rules are read from its
+// own text, then from the hidden place's part of it, apart (hidden.mjs).
 export function rules(root = ROOT, { agents = false } = {}) {
   const out = [];
   // (only real folders and files are read, a link at any depth read as nothing, as reading.mjs reads them; #848)
-  const own = agents ? regular(root, "AGENTS.md") : null;
-  if (own !== null) out.push(...rulesOf("AGENTS.md", own));
-  if (agents) for (const f of realFiles(root, HERE, new Set())) out.push(...rulesOf(`${HERE}/${f}`, regular(root, `${HERE}/${f}`) ?? ""));
-  for (const folder of FOLDERS) for (const f of realFiles(root, folder, new Set())) out.push(...rulesOf(`${folder}/${f}`, regular(root, `${folder}/${f}`) ?? ""));
+  const read = file => { for (const text of partsOf(root, file)) out.push(...rulesOf(file, text)); };
+  if (agents) read("AGENTS.md");
+  for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS) for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
   return out;
 }
 
@@ -91,11 +94,14 @@ export function rulesAt(root, commit, { agents = false, git = gitAt(root) } = {}
   return AT.get(key).map(r => ({ ...r }));
 }
 function rulesAtRead(git, commit, agents) {
-  const files = git("ls-tree", "-r", "--name-only", "--end-of-options", commit, "--", ...FOLDERS).split("\n")
-    .filter(f => FOLDERS.includes(path.posix.dirname(f)) && f.endsWith(".md")).sort();
-  if (agents) files.unshift(...git("ls-tree", "-r", "--name-only", "--end-of-options", commit, "--", HERE).split("\n").filter(f => path.posix.dirname(f) === HERE && f.endsWith(".md")).sort());
-  if (agents && git("ls-tree", "--name-only", "--end-of-options", commit, "--", "AGENTS.md").trim()) files.unshift("AGENTS.md");
-  return files.flatMap(f => rulesOf(f, git("show", `${commit}:${f}`)));
+  // (each path of the commit's tree and of the hidden place's, the latter read as the path it stands for, as rules()
+  // reads them: a file's own rules, then its hidden part's)
+  const roots = [...(agents ? ["AGENTS.md", HERE] : []), ...FOLDERS];
+  const tree = new Set(git("ls-tree", "-r", "--name-only", "--end-of-options", commit, "--", ...roots, ...roots.map(f => `${HIDDEN}/${f}`)).split("\n").filter(Boolean));
+  const of = folders => [...new Set([...tree].map(f => (f.startsWith(`${HIDDEN}/`) ? f.slice(HIDDEN.length + 1) : f))
+    .filter(f => folders.includes(path.posix.dirname(f)) && f.endsWith(".md")))].sort();
+  const files = [...(agents ? ["AGENTS.md", ...of([HERE])] : []), ...of(FOLDERS)];
+  return files.flatMap(f => [f, `${HIDDEN}/${f}`].filter(p => tree.has(p)).flatMap(p => rulesOf(f, git("show", `${commit}:${p}`))));
 }
 
 // A short fingerprint of a rule's text, which changes when any word of it does: what a staged case's run records, so

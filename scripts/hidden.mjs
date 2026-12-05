@@ -1,0 +1,68 @@
+// The hidden place (#692, point 13's plan, step 4): a folder, HIDDEN, that no session is pointed to, where a trial's
+// setup moves a rule's text out of the file a session reads, under the same path below it (a rule of
+// `roles/builder.md` to `hidden/roles/builder.md`, one of `AGENTS.md` to `hidden/AGENTS.md`), so that the scripts that
+// read the rules (rules.mjs, holders.mjs, rule.mjs) and the checks that read a rule file's or AGENTS.md's text find it
+// under its old key and give it whole where its check fires. A file may stand in both places, a part of it in each, or
+// in the hidden place alone. On `main` it stands empty, so nothing any session reads and nothing any check gives
+// changes there: `--empty` fails where it holds anything, run by the tests workflow on a pull request into `main` alone,
+// so a trial's own branches and the runs of their checks never meet it. Node's own modules and reading.mjs beside it.
+//
+//   node scripts/hidden.mjs --empty   fails where the hidden place, at the root of the repository it lies in, holds anything
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { realFiles, regular } from "./reading.mjs";
+import { asText } from "./guards.mjs";
+import { guard } from "./mend.mjs";
+import { own } from "./own-mend.mjs";
+
+export const HIDDEN = "hidden";
+
+/** The texts of `file` (a path from `root`), apart: the file's own, then the hidden place's part of it, each where it
+ *  is a regular file of the checkout's own (reading.mjs, regular). What rules.mjs reads rules from, so that no rule runs
+ *  on from one into the other. */
+export const partsOf = (root, file) => [regular(root, file), regular(root, `${HIDDEN}/${file}`)].filter(t => t !== null);
+
+/** The text of `file` as a check reads it: its parts (partsOf) joined; null where neither stands. */
+export function withHidden(root, file) {
+  const parts = partsOf(root, file);
+  return parts.length ? parts.join("\n\n") : null;
+}
+
+/** The Markdown files of `folder` (a path from `root`), by name, sorted: those standing there and those standing under
+ *  the hidden place at the same path, each name once, a link at either place read as nothing (reading.mjs, realFiles). */
+export function filesWithHidden(root, folder, links = new Set()) {
+  return [...new Set([...realFiles(root, folder, links), ...realFiles(root, `${HIDDEN}/${folder}`, links)])].sort();
+}
+
+/** What stands at the hidden place under `root`, each by its path from `root`, at most `most`: [] where nothing stands
+ *  there or it is an empty folder; the place itself where it is no folder (a file, a link). */
+export function held(root, most = 20) {
+  let s;
+  try { s = fs.lstatSync(path.join(root, HIDDEN)); } catch { return []; }
+  if (!s.isDirectory()) return [HIDDEN];
+  const out = [], queue = [HIDDEN];
+  while (queue.length && out.length < most) {
+    const dir = queue.shift();
+    for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      out.push(`${dir}/${e.name}`);
+      if (e.isDirectory()) queue.push(`${dir}/${e.name}`);
+    }
+  }
+  return out.slice(0, most);
+}
+
+/** The check's lines and exit code, for the repository at `root`: { status, out, err }. */
+export function report(root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) {
+  const found = held(root);
+  if (!found.length) return { status: 0, out: [`the hidden place, ${HIDDEN}/, stands empty`], err: [] };
+  return { status: 1, out: [], err: [own`FAIL: the hidden place, ${HIDDEN}/, holds ${found.join(", ")}, and on main it stands empty, so that no rule a session reads is hidden outside a trial. Mend: put each rule's text back in the file its key names, or merge the change into a trial's branch, never into main`] };
+}
+
+if (guard(import.meta.url)) {
+  const { status, out, err } = process.argv.includes("--empty") ? report()
+    : { status: 1, out: [], err: [own`FAIL: say what to check. Mend: run \`node scripts/hidden.mjs --empty\``] };
+  for (const line of err) console.error(asText(line));
+  for (const line of out) console.log(asText(line));
+  process.exitCode = status;
+}
