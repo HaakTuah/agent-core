@@ -839,6 +839,49 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     "the hook's own git fetches nothing a partial clone lacks: a made commit it cannot read so is asked once, and nothing is fetched", `${unfetched} ${lazy.map(r => `${r.status} ${r.stderr}`).join(" / ")} ${local()}`);
 }
 
+// A command that commits and pushes is refused where its commit runs something as the repository stands when the
+// command starts (#2152): a commit's hook that can run, in git's folder or the one the configuration names, through a
+// file it includes too; an editor where the commit may open one; a program that watches the index, a filter, a
+// trailer's command, a program that signs. Each passes as a commit alone, and a commit and push with none of them.
+{
+  const dir = project("runs"), t = TOOLS["Claude Code"];
+  const hook = command => spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: "runs", cwd: dir, tool_name: "Bash", tool_input: { command } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const both = "git commit -qm x && git push", alone = "git commit -qm x";
+  const says = (r, what) => r.status === 2 && r.stderr.startsWith("Not run: the command commits and pushes") && r.stderr.includes(what) && /push in the next/u.test(r.stderr);
+  const plain = [both, "git commit --amend --no-edit && git push", "git commit -F msg.txt && git push", "git commit -C HEAD && git push", "git commit --fixup HEAD && git push"].map(c => [c, hook(c)]);
+  const asked = ["git commit && git push", "git commit -e -m x && git push", "git commit -qam x --edit && git push", "git commit -c HEAD && git push", "git commit --fixup=amend:HEAD && git push",
+    "git commit -m x && git commit --amend && git push", "git commit --ree HEAD && git push"].map(c => [c, hook(c), "an editor"]);
+  asked.push(["git commit -S -m x && git push", hook("git commit -S -m x && git push"), "a program that signs"], ["git commit --gpg-s -m x && git push", hook("git commit --gpg-s -m x && git push"), "a program that signs"]);
+  const hooks = path.join(dir, ".git", "hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, "pre-commit.sample"), "#!/bin/sh\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(hooks, "pre-push"), "#!/bin/sh\n", { mode: 0o755 });
+  if (process.platform !== "win32") fs.writeFileSync(path.join(hooks, "post-commit"), "#!/bin/sh\n", { mode: 0o644 });
+  plain.push([`${both} (a sample, a push's hook, one that cannot run)`, hook(both)]);
+  fs.writeFileSync(path.join(hooks, "commit-msg"), "#!/bin/sh\n", { mode: 0o755 });
+  asked.push(["git's own hooks", hook(both), "a hook"]);
+  const lone = hook(alone);
+  fs.rmSync(path.join(hooks, "commit-msg"));
+  fs.mkdirSync(path.join(dir, "tools", "h"), { recursive: true }); fs.writeFileSync(path.join(dir, "tools", "h", "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "more.cfg"), "[core]\n\thooksPath = tools/h\n");
+  git(dir, "config", "include.path", "../more.cfg");
+  asked.push(["a hooks folder a file the configuration includes names", hook(both), "a hook"]);
+  git(dir, "config", "--unset", "include.path");
+  for (const [key, value, what] of [["core.fsmonitor", "tools/m", "a program that watches the index"], ["filter.x.clean", "tools/f", "a filter"], ["filter.x.process", "tools/f", "a filter"],
+    ["trailer.x.cmd", "tools/t", "a trailer's command"], ["commit.gpgSign", "true", "a program that signs"]]) {
+    git(dir, "config", key, value);
+    asked.push([`${key} set`, hook(both), what]);
+    if (key === "commit.gpgSign") plain.push([`${key} set, with no push`, hook(alone)]);
+    git(dir, "config", "--unset", key);
+  }
+  git(dir, "config", "core.fsmonitor", "true"); git(dir, "config", "commit.gpgsign", "false");
+  plain.push(["git's own index monitor, signing off", hook(both)]);
+  git(dir, "config", "--unset", "core.fsmonitor"); git(dir, "config", "--unset", "commit.gpgsign");
+  const wrong = [...plain.filter(([, r]) => r.status !== 0), ...asked.filter(([, r, what]) => !says(r, what)), ...(lone.status === 0 ? [] : [["the commit alone", lone]])];
+  ok(!wrong.length, "a commit and push in one command is refused where the commit runs a hook, an editor, an index monitor, a filter, a trailer's command or a signing program, saying to push in the next; the commit alone, and a commit and push with none of them, go through",
+    wrong.map(([c, r]) => `${c}: ${r.status} ${r.stderr}`).join(" / "));
+}
+
 // The parts, read alone.
 ok(protectedPath("docs/AGENTS.md", "") && protectedPath("core/floor/security.md", "") && protectedPath(".kiro/hooks/a.json", "") && !protectedPath("src/app.js", "") && !protectedPath("floor/x.md", ""),
   "protected: a rule file in any folder, the copy of the core, a tool's folder; not the project's own code, nor a floor/ of a project's");

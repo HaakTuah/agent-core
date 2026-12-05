@@ -748,7 +748,7 @@ function wordAt(words, i, end, got) {
   const w = words[i];
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
-  else if (GIT_COMMIT.test(w)) place(got, []);
+  else if (GIT_COMMIT.test(w)) { place(got, []); asksOf(words, i + 1, got); }
   else if (/[\s\x1c-\x1f\x85]|\\_/u.test(w) && readsAs(w)[1].includes("commit")) new Set([w, w.replace(JOINED_TEXT, "")].flatMap(t => [t, t.replace(/\\_/gu, " ")])).forEach(t => quotedAt(t, got));
   return end;
 }
@@ -848,7 +848,37 @@ function gitAt(words, i, got) {
   else if (opts.next !== "commit") return opts.end;
   got.named ??= opts.named;
   place(got, opts.dirs);
+  asksOf(words, opts.end + 1, got);
   return opts.end;
+}
+// (what a commit's own options ask git to run (#2152): an editor where one may open (`-e`, `--edit`, `-c`,
+// `--reedit-message`, or no message given by `-m`, `-F`, `-C`, `--fixup` or `--no-edit`), and a program that signs
+// (`-S`, `--gpg-sign`); a long name read as git reads it, by any start that is that name's alone; commitRuns reads them)
+const LONG = [["--edit", 3, "edits"], ["--reedit-message", 5, "edits"], ["--gpg-sign", 3, "signs"], ["--message", 3, "given"],
+  ["--file", 5, "given"], ["--reuse-message", 5, "given"], ["--fixup", 5, "given"], ["--no-edit", 6, "given"]];
+function asksOf(words, from, got) {
+  const asks = { edits: false, signs: false, given: false };
+  for (let k = from; k < words.length && words[k] !== "--"; k++) {
+    if (words.texts?.has(k) || !/^-./u.test(words[k])) continue;
+    if (words[k].startsWith("--")) longAsks(words, k, asks);
+    else shortAsks(words[k], asks);
+  }
+  got.edits ||= asks.edits || !asks.given;
+  got.signs ||= asks.signs;
+}
+// (a long option's ask; a fixup that amends or rewords opens the editor, a message given or not)
+function longAsks(words, k, asks) {
+  const w = words[k], name = w.split("=")[0];
+  for (const [full, least, ask] of LONG) asks[ask] ||= name.length >= least && full.startsWith(name);
+  const value = w.includes("=") ? w.slice(w.indexOf("=") + 1) : words[k + 1] ?? "";
+  asks.edits ||= name.length >= 5 && "--fixup".startsWith(name) && /^(?:amend|reword):/u.test(value);
+}
+// (short options joined in one word, up to the first that takes a value, the rest of the word that value)
+function shortAsks(w, asks) {
+  const [, flags, valued] = /^-([^mFCctS]*)([mFCctS]?)/u.exec(w);
+  asks.edits ||= flags.includes("e") || valued === "c";
+  asks.given ||= valued !== "" && "mFC".includes(valued);
+  asks.signs ||= valued === "S";
 }
 // (whether `xargs` or `parallel` before a git gives it its command: where git has none of its own, or `parallel`, or an
 // `xargs` with a replace string (`-I`, `-i`, `-J`, `--replace`), may put any word there)
@@ -1436,7 +1466,8 @@ function commitRead(text, away, at, top, folders) {
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
   const named = got.named ?? (hides ? unsure : null), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure, away, at, folders) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
-  return window === undefined ? { named, places: got.places } : { named: window, places: got.places, pushed: true };
+  if (window !== undefined) return { named: window, places: got.places, pushed: true };
+  return { named, places: got.places, pushes: parts.some(partPushes()), edits: Boolean(got.edits), signs: Boolean(got.signs) };
 }
 // (whether each commit's message a here-document gives (messageAt) is read as `-m`'s text is (readMessages): where the
 // command is read at the top and every part of it is plain as HIDDEN's reading says (a git, `tail`, `grep`), each file
@@ -2106,6 +2137,39 @@ function hooksOf(top, common) {
   const set = (r.status === 0 ? r.stdout.split("\n") : []).filter(l => l && !l.startsWith("command\t")).at(-1)?.split("\t").slice(1).join("\t");
   return set ? path.resolve(top, set) : path.join(common, "hooks");
 }
+// What a commit runs, read where it runs (#2152): as the project's repository stands when the command that commits
+// starts, through every file its configuration includes, git reading them: a hook of a commit's in its hooks' folder
+// (hooksOf), a program that watches the index (`core.fsmonitor`, save git's own), a filter that cleans what is staged,
+// a trailer's command, a program that signs where signing is on, and an editor where the commit may open one (asksOf).
+// Where the command also pushes, any of them may commit more before the push, read only at the next command; so the
+// push waits for a command of its own. Writing a hook stays free (husky's among them): a commit runs it where the hook
+// reads what it made before any push. It costs two git processes, only where a command commits and pushes.
+const COMMIT_HOOKS = ["pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-rewrite",
+  "post-index-change", "reference-transaction", "pre-auto-gc", "post-checkout", "post-merge"];
+const SET_RUNS = "^(core\\.fsmonitor|commit\\.gpgsign|filter\\..+\\.(clean|process)|trailer\\..+\\.(cmd|command))$";
+const OFF = /^(?:false|no|off|0|)$/iu, ON = /^(?:true|yes|on|1)$/iu;
+const runnable = p => { try { const s = fs.statSync(p); return s.isFile() && (process.platform === "win32" || (s.mode & 0o111) !== 0); } catch { return false; } };
+function commitRuns(root, made) {
+  const [common] = revParse(root, ["--git-common-dir"]), set = setOf(root), keys = [...set.keys()], monitor = set.get("core.fsmonitor") ?? "";
+  return [[made.edits, "an editor"], [common && COMMIT_HOOKS.some(h => runnable(path.join(hooksOf(root, common), h))), "a hook"],
+    [!OFF.test(monitor) && !ON.test(monitor), "a program that watches the index"], [keys.some(k => k.startsWith("filter.")), "a filter"],
+    [keys.some(k => k.startsWith("trailer.")), "a trailer's command"], [made.signs || ON.test(set.get("commit.gpgsign") ?? ""), "a program that signs"]]
+    .flatMap(([on, what]) => on ? [what] : []);
+}
+// (the settings of SET_RUNS as the repository stands, each key's last value, the hook's own settings aside)
+function setOf(root) {
+  const r = git(root, ["config", "--show-scope", "--get-regexp", SET_RUNS]), set = new Map();
+  for (const line of r.status === 0 ? r.stdout.split("\n") : []) {
+    const [scope, ...rest] = line.split("\t"), entry = rest.join("\t"), cut = entry.indexOf(" ");
+    if (scope && scope !== "command" && entry) set.set(entry.slice(0, cut < 0 ? entry.length : cut).toLowerCase(), cut < 0 ? "" : entry.slice(cut + 1));
+  }
+  return set;
+}
+// (the refusal where a command commits and pushes and its commit runs something, else none)
+function runsBefore(root, made) {
+  const runs = made.pushes ? commitRuns(root, made) : [];
+  return runs.length ? `Not run: the command commits and pushes, and its commit runs ${runs.join(", ")}, as the repository is set up or the commit asks, which may commit more than the hook reads, read only at the next command, after the push (floor rules 1 and 11). Commit in this command and push in the next, once the hook has read what the commit made.` : null;
+}
 function commit(input) {
   const early = rootOf(input);
   if (early !== null && (madeOf(early, input), process.exitCode === 2)) return;
@@ -2125,6 +2189,8 @@ function commit(input) {
   // or names a home or a variable the hook does not read, is in no repository)
   const off = offOf(root, input, made);
   if (off) return say(2, off);
+  const runs = runsBefore(root, made);
+  if (runs) return say(2, runs);
   const lines = added(root, moreThanCommit(command)), terms = readTerms();
   if (lines === null) return unreadCommit(root, input, command, "diff");
   // (where the terms cannot be read, the secrets are still read, every time; the terms' fault is asked once)
