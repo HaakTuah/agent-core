@@ -7,12 +7,13 @@
 //                                         F into G, a new file, its heading G's title and the headings under it raised
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
-// apply (a rule or heading not there, or there twice, or in a file's front matter, a file made already, a move after
+// apply (a rule or heading not there, or there twice, or in a file's front matter or one whose front matter cannot be
+// read for certain, a file made already, a move after
 // which a rule of either file would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is
 // read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
 // a paragraph rule) is named with why, and the rest still apply, so a base left out of the trial is left out for each
-// reason at once. Pure: it reads through the function it is given and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs and
-// kit-skills.mjs beside it.
+// reason at once. Pure: it reads through the function it is given and writes nothing; replay.mjs writes what it gives
+// into a replay's copy. Node's own modules, and rules.mjs and kit-skills.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
 import { FORMS, named } from "./kit-skills.mjs";
@@ -65,8 +66,16 @@ export function parseOps(text) {
 }
 
 const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
-// (the lines a file's front matter takes, a skill's name and description: from a first line "---" to the next, 0 where none)
-const frontOf = lines => lines[0] === "---" ? lines.indexOf("---", 1) + 1 : 0;
+// (the lines a file's front matter takes, a skill's name and description, read so as to take more, never less: from a
+// first line "---" to the next line that is "---" alone, 0 where the first line is no start of front matter, null
+// where readers differ (entry-files.mjs's fenced reads each form): one never closed, or a first line that only looks
+// like a start: holding ---, past a byte-order mark too, or opening with +++, or a lone { or })
+const frontOf = text => {
+  const lines = linesOf(text);
+  if (lines[0] === "---") { const end = lines.indexOf("---", 1); return end < 0 ? null : end + 1; }
+  return /^[\p{C}\p{Z}\uFFFD]*(?:\+\+\+|[{}][ \t]*$)/u.test(lines[0]) || lines[0].includes("---") ? null : 0;
+};
+const unsureFront = file => `the front matter of ${file} cannot be read for certain`;
 // (the text again, where a cut left two blank lines together or one at an end: one blank line between parts, one newline at the end)
 const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
 
@@ -80,7 +89,9 @@ function move(op, read) {
   const lines = linesOf(text), own = found[0].text.split("\n");
   const at = lines.flatMap((_, i) => lines.slice(i, i + own.length).join("\n").trimEnd() === found[0].text ? [i] : []);
   if (at.length !== 1) return { why: `the text of ${op.key} stands twice in ${op.file}` };
-  if (at[0] < frontOf(lines)) return { why: `${op.key} stands in the front matter of ${op.file}` };
+  const front = frontOf(text);
+  if (front === null) return { why: unsureFront(op.file) };
+  if (at[0] < front) return { why: `${op.key} stands in the front matter of ${op.file}` };
   const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
   const target = read(op.to), from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
   const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
@@ -117,7 +128,9 @@ function split(op, read) {
   const found = headings.filter(h => h.title === op.heading);
   if (found.length !== 1) return { why: found.length ? `two headings of ${op.file} read ${op.heading}` : `no heading of ${op.file} reads ${op.heading}` };
   const [h] = found, end = headings.find(x => x.i > h.i && x.level <= h.level)?.i ?? lines.length;
-  if (h.i < frontOf(lines)) return { why: `the heading ${op.heading} stands in the front matter of ${op.file}` };
+  const front = frontOf(text);
+  if (front === null) return { why: unsureFront(op.file) };
+  if (h.i < front) return { why: `the heading ${op.heading} stands in the front matter of ${op.file}` };
   const inside = new Set(headings.filter(x => x.i > h.i && x.i < end).map(x => x.i));
   const body = lines.slice(h.i + 1, end).map((l, j) => inside.has(h.i + 1 + j) ? l.replace(/^(#{1,6})/u, marks => "#".repeat(marks.length - h.level + 1)) : l);
   return { files: [[op.file, tidy([...lines.slice(0, h.i), ...lines.slice(end)])], [op.to, tidy([`# ${h.title}`, ...body])]] };

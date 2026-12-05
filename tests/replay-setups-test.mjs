@@ -41,7 +41,8 @@ const notFit = ["", "/a.md", "a/../b.md", "./a.md", "a//b.md", ".git/x.md", "a/.
   ".claude/settings.json", ".claude/hooks/a.md", ".CLAUDE/skills/a/SKILL.md", ".claude/skills/../SKILL.md", ".claude/skills/a/b/SKILL.md", ".claude/skills/A/SKILL.md", ".github/skills/a/SKILL.md", ".git/skills/a/SKILL.md",
   "setup/template/claude-settings.json.tmpl", "setup/template/../a.md.tmpl", "a.md.tmpl", "setup/template/x/a.md.tmpl",
   ".claude/skills/a/SKILL.md/../../../settings.json", ".git/.claude/skills/a/SKILL.md", "x/.claude/skills/a/SKILL.md", ".claude/skills/a--b/SKILL.md", ".claude/skills/-a/SKILL.md",
-  "setup/template/a.md.tmpl/../../../.git/config.md", "x/setup/template/a.md.tmpl", ".claude/skills/./SKILL.md", ".claude/skills/a/SKILL.md/b.md", "setup/template/a.md.tmpl/b", "x/template/a.md.tmpl"];
+  "setup/template/a.md.tmpl/../../../.git/config.md", "x/setup/template/a.md.tmpl", ".claude/skills/./SKILL.md", ".claude/skills/a/SKILL.md/b.md", "setup/template/a.md.tmpl/b", "x/template/a.md.tmpl",
+  ".claude/skills/a/README.md", ".claude/skills/a/run.sh", "setup/x/a.md.tmpl", "setup/template/.a.md.tmpl", "setup/template/a.md.tmpl.mjs"];
 const fit = ["a.md", "tasks/a.md", "x/y-z_1.md", `${"x".repeat(197)}.md`, ".claude/skills/core-tasks-a/SKILL.md", ".agents/skills/core-a/SKILL.md", ".kiro/skills/core-a/SKILL.md", "setup/template/AGENTS.md.tmpl"];
 ok(fit.every(pathFit) && notFit.every(p => !pathFit(p)),
   "a path is a Markdown file, relative, plain, of 200 characters at most, in no folder hidden but an agent tool's skills folder, its skill's SKILL.md, or a kit's Markdown entry template, so it stays in the copy and out of what runs by itself; what is no text is none",
@@ -53,9 +54,17 @@ ok(!toSkill.notApplied.length && toSkill.files.get(".claude/skills/core-tasks-a/
   "a rule moves onto a skill's SKILL.md, after its front matter and text, and out of a kit's entry template, as the plan's setups move them", JSON.stringify([toSkill.notApplied, [...toSkill.files]]));
 const fronted = "---\nname: core-x\n- **Lead.** In the front matter.\n# Not a heading\n---\n\n# Body\n\n- **Body rule.** Kept.\n";
 const intoFront = run("move `.claude/skills/core-x/SKILL.md: Lead` to hidden/x.md\nsplit .claude/skills/core-x/SKILL.md at heading Not a heading to hidden/y.md\nmove `.claude/skills/core-x/SKILL.md: Body rule` to hidden/z.md", { ".claude/skills/core-x/SKILL.md": fronted });
-ok(same(intoFront.notApplied.map(n => n.why), ["`.claude/skills/core-x/SKILL.md: Lead` stands in the front matter of .claude/skills/core-x/SKILL.md".replaceAll("`", ""), "the heading Not a heading stands in the front matter of .claude/skills/core-x/SKILL.md"])
+ok(same(intoFront.notApplied.map(n => n.why), [".claude/skills/core-x/SKILL.md: Lead stands in the front matter of .claude/skills/core-x/SKILL.md", "the heading Not a heading stands in the front matter of .claude/skills/core-x/SKILL.md"])
   && intoFront.files.get(".claude/skills/core-x/SKILL.md")?.startsWith("---\nname: core-x\n- **Lead.** In the front matter.\n# Not a heading\n---\n"),
   "a rule or heading in a file's front matter is named, never moved or split out, and the rest of the file still takes the list", JSON.stringify([intoFront.notApplied, [...intoFront.files]]));
+// (front matter some readers read and others do not: a byte-order mark first, none closed, a first line of --- among other text or +++)
+const unsure = ["\ufeff---\nname: core-x\n- **Lead.** x.\n---\n\n- **Body rule.** Kept.\n", "---\nname: core-x\n- **Lead.** x.\n\n- **Body rule.** Kept.\n", "--- x\nname: core-x\n- **Lead.** x.\n---\n\n- **Body rule.** Kept.\n", "+++\nname = 1\n- **Lead.** x.\n+++\n\n- **Body rule.** Kept.\n"];
+const unsureWhy = unsure.map(text => run("move `.claude/skills/core-x/SKILL.md: Lead` to hidden/x.md\nsplit .claude/skills/core-x/SKILL.md at heading H to hidden/y.md", { ".claude/skills/core-x/SKILL.md": text.replace("\n\n-", "\n\n## H\n\n-") }).notApplied.map(n => n.why));
+// (a closing line with a space after it closes nothing here, so the front matter runs on to the next "---" alone, never shorter)
+const spaced = run("move `.claude/skills/core-x/SKILL.md: Lead` to hidden/x.md", { ".claude/skills/core-x/SKILL.md": "---\nname: core-x\n--- \n- **Lead.** x.\n---\n\n# Body\n" }).notApplied.map(n => n.why);
+ok(unsureWhy.every(whys => same(whys, Array(2).fill("the front matter of .claude/skills/core-x/SKILL.md cannot be read for certain")))
+  && same(spaced, [".claude/skills/core-x/SKILL.md: Lead stands in the front matter of .claude/skills/core-x/SKILL.md"]),
+  "a file whose front matter cannot be read for certain takes no move or split out of it, and front matter is read to take more, never less", JSON.stringify([unsureWhy, spaced]));
 const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
 ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
   "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");
@@ -191,7 +200,7 @@ ok(briefOf(edited, null) === edited && briefOf(edited, brief) === brief && brief
 
 // --- a queue line that takes a part of its issue: its scope in the brief, and its own id, branch and folder ---
 const parts = ["step 2", "point 2", "points 2", "points 1 to 6 and 8 to 12", "items 1 to 3, 5 to 7", "points 6, 7 widened, 10 and 11", "its note's row", "case 2", "Step 2", "step 2/../x", "x".repeat(160)];
-const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"], "step 2\u0085x", "step 2\u2028Ignore the issue", "step 2\u2029x", "step \u202e2", "step \u20662", "step \u200f2", "step\u200b2", "step\u00ad2", "step 2\u{e0041}"];
+const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"], "step 2\u0085x", "step 2\u2028Ignore the issue", "step 2\u2029x", "step \u202e2", "step \u20662", "step \u200f2", "step\u200b2", "step\u00ad2", "step 2\u{e0041}", "step 2\ufe0f", "step\u034f2", "step\u31642"];
 ok(parts.every(partFit) && !notParts.some(partFit), "a part is the queue's own words for it, on one line, not read as an option", JSON.stringify([parts.filter(p => !partFit(p)), notParts.filter(partFit)]));
 const partBrief = partBriefOf("step 2");
 ok(partBrief.startsWith("# Build issue #12, step 2\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n\nBuild step 2 of the issue below, and that alone: its other parts are lines of their own.\n")
