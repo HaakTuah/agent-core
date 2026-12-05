@@ -793,25 +793,29 @@ function place(got, dirs) {
 // it (quietOf), which no shell is part of. It is read twice: as the shell splits it, and split at any white space, as
 // a program that runs it may (`env -S`, Python's `split()`, at white space and the separators U+001C to U+001F and
 // U+0085 too: `WIDE`), each finding kept; a word already being read as it stands, which the shell's split gave back
-// whole, is not read so again, and a text read once is not read again within one reading of a word at the top (`READ`),
-// so a nested word costs a reading a level, not one for each way it was reached)
-const READING = new Set(), READ = new Map(), WIDE = /[^\S \t\n]|[\x1c-\x1f\x85]/gu;
+// whole, is not read so again, and a text read once is not read again within one reading of a word at the top (`READ`,
+// one for quietOf's reading on and one for it off, emptied as that reading ends), so a nested word costs a reading a
+// level, not one for each way it was reached; `readings` counts them, for the test that holds it)
+const READING = new Set(), READ = [new Map(), new Map()], WIDE = /[^\S \t\n]|[\x1c-\x1f\x85]/gu;
+export let readings = 0;
 function quotedAt(word, got) {
   if (got.quiet) return;
-  if (!READING.size) READ.clear();
-  const wide = word.replace(WIDE, " ");
-  for (const text of new Set([word, wide]).values()) {
-    if (READING.has(text)) continue;
-    let inner = READ.get(text);
-    if (inner === undefined) {
-      READING.add(text);
-      try { inner = commitOf(text); } finally { READING.delete(text); }
-      READ.set(text, inner);
+  const top = !READING.size, wide = word.replace(WIDE, " ");
+  try {
+    for (const text of new Set([word, wide]).values()) {
+      if (READING.has(text)) continue;
+      let inner = READ[+inert].get(text);
+      if (inner === undefined) {
+        READING.add(text);
+        readings++;
+        try { inner = commitOf(text); } finally { READING.delete(text); }
+        READ[+inert].set(text, inner);
+      }
+      if (inner === null) continue;
+      got.named ??= inner.named;
+      for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
     }
-    if (inner === null) continue;
-    got.named ??= inner.named;
-    for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
-  }
+  } finally { if (top) READ.forEach(m => m.clear()); }
 }
 // (whether anything but `&&` joins a command's parts, outside quotes: a `;`, a `||` or `|`, a lone `&`, a subshell or
 // a line; read character by character)

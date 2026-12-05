@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, readings, termsOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -272,8 +272,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const many = spawnSync("bash", ["-c", commandOf(t.commit)], chain(2_000)), some = spawnSync("bash", ["-c", commandOf(t.commit)], chain(32));
   const spread = commit(`${Array.from({ length: 40 }, (_, i) => `cd x${i} && cd ..`).join(" && ")} && git commit -m x`);
   ok(many.status === 2 && /more commits, or moves through more folders, than the 32 the hook checks/.test(many.stderr) && /fewer commits and moves/.test(many.stderr) && some.status === 0 && !some.signal && spread.status === 2 && /more commits, or moves through more folders/.test(spread.stderr), `${tool}: a command of more commits or folders than the hook checks in its time is refused in a moment, saying its mend; one of as many as it checks goes through`, `${many.status} ${many.signal} ${many.stderr.slice(0, 300)} ${some.status} ${some.signal} ${some.stderr.slice(0, 300)} ${spread.status} ${spread.stderr.slice(0, 300)}`);
-  // (a word nested in words, each read again both ways, is read once a level, so a long one is refused in a moment
-  // where it passes the folders the hook checks, every time, never past the hook's budget)
+  // (a word nested in words, each read again both ways, is refused where it passes the folders the hook checks, every
+  // time, never past the hook's budget; that it is read once a level is held by the count of readings below)
   let nested = "git commit -m x\u00a0y";
   for (let d = 0; d < 14; d++) nested = `./r -m"${nested.replace(/[\\"$`]/gu, c => `\\${c}`)}" commit`;
   const deep = [0, 1].map(() => commit(`./r -m'${nested}' commit; git commit -m x`));
@@ -1235,10 +1235,19 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "env -S 'git\r-C\r/x\rcommit -m y'", "echo\u00a0#$[x]; git push"].filter(c => { try { return commitOf(c) === null; } catch { return true; } });
   const split = ["env -S 'git\v-C\v/x\vcommit -m y'", "python3 -c 'x' 'git\x1c-C\x1c/x\x1ccommit -m y'", "python3 -c 'x' 'git\x85-C\x85/x\x85commit -m y'",
     // (and as it stands, where the program keeps the white space in a word, as `env -S` keeps a no-break space)
-    "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'"].filter(c => !commitOf(c).places.some(d => d.some(f => f.startsWith("/x"))));
-  const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'").places.some(d => d.includes("/x\u00a0b"));
-  ok(!again.length && !split.length && stands && commitOf("sh -c 'x\u00a0commit'").named === "sh -c",
-    "a word read again as a command is read as the shell splits it and as a program may, a text once in a reading; a comment starts only after a blank", `${[...again, ...split].join(" | ")} ${stands}`);
+    "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'",
+    // (and one a program splits at a character the shell keeps, with no blank of the shell's in the word)
+    "python3 -c x 'git\x1c-C\x1c/x\x1ccommit'", "python3 -c x 'git\x85-C\x85/x\x85commit'"].filter(c => !commitOf(c)?.places.some(d => d.some(f => f.startsWith("/x"))));
+  const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'")?.places.some(d => d.includes("/x\u00a0b"));
+  // (a word nested ten deep, each level read both ways, costs a few readings a level, not a doubling at each)
+  let nested = "git commit -m x\u00a0y";
+  for (let d = 0; d < 10; d++) nested = `./r -m"${nested.replace(/[\\"$`]/gu, c => `\\${c}`)}" commit`;
+  const before = readings;
+  commitOf(`./r -m'${nested}' commit; git commit -m x`);
+  const read = readings - before;
+  ok(!again.length && !split.length && stands && commitOf("sh -c 'x\u00a0commit'")?.named === "sh -c" && read <= 10 * 12,
+    "a word read again as a command is read as the shell splits it and as a program may, a text once in a reading; a comment starts only after a blank",
+    `${[...again, ...split].join(" | ")} ${stands} ${read} readings ten deep`);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
     // (a value that is a commit's text, not a program: a message, a trailer, an author)
