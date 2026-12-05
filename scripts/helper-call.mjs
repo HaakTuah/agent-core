@@ -97,20 +97,12 @@ export function firstTry(input, dir = os.tmpdir()) {
 // read at most, so one past HOOK_BYTES is known by its length and never held whole; null where it is past or cannot be read.
 export const HOOK_BYTES = 64 * 1024 * 1024;
 export function inputText(fd = 0) {
-  const chunks = [];
-  let total = 0;
-  try {
-    while (total <= HOOK_BYTES) {
-      const chunk = Buffer.alloc(Math.min(1 << 16, HOOK_BYTES + 1 - total));
-      let n;
-      // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
-      try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }
-      if (n === 0) break;
-      chunks.push(chunk.subarray(0, n));
-      total += n;
-    }
-  } catch { return null; }
-  return total > HOOK_BYTES ? null : Buffer.concat(chunks).toString("utf8");
+  const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+  let got = 0;
+  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
+  catch (e) { if (e?.code !== "EOF") return null; }
+  return got > HOOK_BYTES ? null : buffer.toString("utf8", 0, got);
 }
 
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way). The

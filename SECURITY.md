@@ -350,14 +350,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      file, a regular file alone, else one it cannot read; and of the quick check, `main`'s command, 240 s and 16 MB of
      its output (`QUICK_TIME`), past which the reply ends unchecked; hostile tests: `tests/tool-hooks-test.mjs`.
    - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
-     both model and effort"), run from `main`'s copy as text, so past the shared reader below: only the call's tool
-     name, its type, model, effort and prompt and the session's id are taken, as text, the prompt and the id only
-     hashed to name a mark, with the names in the project's `.claude/agents`, whose files it never opens; nothing in
-     them is run or followed, and whatever it cannot read lets the call go on, the effort max refused before any step
-     that can fail; limits: 64 MB of the input (`HOOK_BYTES`, written again from the shared reader's `STDIN`, a test
-     holding the two in step), past which the call goes on unread; none on its depth, since nothing beneath the call's
-     own fields is walked and the parse reads a nested value without recursion; hostile tests:
-     `tests/helper-call-test.mjs`.
+     both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
+     prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names
+     in the project's `.claude/agents`, whose files it never opens; nothing in them is run or followed, and whatever it
+     cannot read lets the call go on, the effort max refused before any step that can fail; limits: the input's bytes
+     as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
+     nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; hostile
+     tests: `tests/helper-call-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

@@ -1899,20 +1899,12 @@ export const HOOK_BYTES = 64 * 1024 * 1024, DEEPEST = 200;
 // (its first HOOK_BYTES + 1 bytes at most, so one past HOOK_BYTES is known by its length and never held whole; null where it
 // cannot be read)
 function inputBytes(fd = 0) {
-  const chunks = [];
-  let total = 0;
-  try {
-    while (total <= HOOK_BYTES) {
-      const chunk = Buffer.alloc(Math.min(1 << 16, HOOK_BYTES + 1 - total));
-      let n;
-      // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
-      try { n = fs.readSync(fd, chunk, 0, chunk.length, null); } catch (e) { if (e.code === "EOF") break; throw e; }
-      if (n === 0) break;
-      chunks.push(chunk.subarray(0, n));
-      total += n;
-    }
-  } catch { return null; }
-  return Buffer.concat(chunks);
+  const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+  let got = 0;
+  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
+  catch (e) { if (e?.code !== "EOF") return null; }
+  return buffer.subarray(0, got);
 }
 // (only objects and lists are kept on its stack, so a long flat list costs one pass)
 const tooDeep = value => {
