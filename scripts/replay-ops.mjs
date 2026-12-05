@@ -8,12 +8,12 @@
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
 // apply (a rule or heading not there, or there twice, or in a file's front matter, or out of or onto one whose front matter cannot be
-// read for certain, a file made already, a move after
+// read for certain, a file made already, a move after which the front matter of either file would read otherwise, or after
 // which a rule of either file would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is
 // read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
 // a paragraph rule) is named with why, and the rest still apply, so a base left out of the trial is left out for each
 // reason at once. Pure: it reads through the function it is given and writes nothing; replay.mjs writes what it gives
-// into a replay's copy. Node's own modules, and rules.mjs and kit-skills.mjs beside it.
+// into a replay's copy. Node's own modules, and rules.mjs, kit-skills.mjs and front-fence.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
 import { fenced } from "./front-fence.mjs";
@@ -93,6 +93,9 @@ function move(op, read) {
   if (target !== null && frontOf(target) === null) return { why: unsureFront(op.to) };
   const from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
   const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
+  // (the front matter of either file as before, so a cut that leaves a block at a file's start makes none)
+  const fenceMoved = [[op.file, text, from], [op.to, target ?? "", to]].find(([, a, b]) => JSON.stringify(fenced(a)) !== JSON.stringify(fenced(b)));
+  if (fenceMoved) return { why: `after it, the front matter of ${fenceMoved[0]} would read otherwise than before` };
   const otherwise = readsOtherwise(op, { was: found[0].text, moved: moved.join("\n").trimEnd() }, { text, from }, { target, to });
   return otherwise.length ? { why: `after it, ${otherwise.join(" and ")} would read otherwise than before` } : { files: [[op.file, from], [op.to, to]] };
 }

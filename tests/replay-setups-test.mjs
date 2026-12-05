@@ -61,7 +61,7 @@ ok(same(intoFront.notApplied.map(n => n.why), [".claude/skills/core-x/SKILL.md: 
 // none closed, a first line of --- among other text, +++, blank lines first, an empty one, a first line holding
 // = yaml =, a closing line with a space after it)
 const body = "- **Lead.** x.\n---\n\n- **Body rule.** Kept.\n";
-const unsure = ["﻿---\nname: core-x\n", "---\nname: core-x\n- **Lead.** x.\n\n- **Body rule.** Kept.\n", "--- x\nname: core-x\n", "+++\nname = 1\n- **Lead.** x.\n+++\n\n- **Body rule.** Kept.\n",
+const unsure = ["\ufeff---\nname: core-x\n", "---\nname: core-x\n- **Lead.** x.\n\n- **Body rule.** Kept.\n", "--- x\nname: core-x\n", "+++\nname = 1\n- **Lead.** x.\n+++\n\n- **Body rule.** Kept.\n",
   "\n---\nname: core-x\n", "---\n---\n", "= yaml =\nname: core-x\n", "---\nname: core-x\n--- \n"]
   .map(head => head.endsWith("Kept.\n") ? head : `${head}${body}`);
 const unsureWhy = unsure.map(text => run("move `.claude/skills/core-x/SKILL.md: Lead` to hidden/x.md\nsplit .claude/skills/core-x/SKILL.md at heading H to hidden/y.md", { ".claude/skills/core-x/SKILL.md": text.replace("\n\n-", "\n\n## H\n\n-") }).notApplied.map(n => n.why));
@@ -70,6 +70,10 @@ const ontoUnsure = run("move `tasks/a.md: An item rule` to hidden/x.md", { "hidd
 ok(unsureWhy.every(whys => same(whys, Array(2).fill("the front matter of .claude/skills/core-x/SKILL.md cannot be read for certain")))
   && same(ontoUnsure, ["the front matter of hidden/x.md cannot be read for certain"]),
   "a file whose front matter cannot be read for certain takes no move or split out of it, nor a move onto it", JSON.stringify([unsureWhy, ontoUnsure]));
+// (a move that leaves a block of body text at its file's start, which every reader then takes for front matter)
+const madeFront = run("move `tasks/a.md: An item rule` to hidden/x.md", { "tasks/a.md": "- **An item rule.** x.\n\n---\nname: core-x\n---\n\n- **Kept.** y.\n" }).notApplied.map(n => n.why);
+ok(same(madeFront, ["after it, the front matter of tasks/a.md would read otherwise than before"]),
+  "a move after which either file's front matter would read otherwise than before is named, not applied", JSON.stringify(madeFront));
 const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
 ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
   "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");
