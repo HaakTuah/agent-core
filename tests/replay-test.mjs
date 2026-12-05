@@ -63,7 +63,7 @@ ok(quickCheckOf("the *quick check*: `node a.mjs && node b.mjs`; the rest") === "
 
 // --- the record, read from a folder the rebuilding session can write in ---
 const good = { pr: 7, issue: 3, kind: "script", base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high", made: "x" };
-ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, line: null, base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
+ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, line: null, base: "a".repeat(40), start: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
   && recordFrom({ ...good, effort: undefined }).effort === null && recordFrom({ ...good, effort: null }).effort === null,
   "a record of the right shape gives the fields the reader reads, and nothing else: no command it holds");
 const refused = {

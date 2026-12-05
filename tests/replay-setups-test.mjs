@@ -150,7 +150,7 @@ ok(brief.startsWith("# Build issue #12\n\nBuild this in this repository; commit 
   && !/replay|pull request|setup/iu.test(brief) && lineBrief(issue, [], 0) === lineBrief({ ...issue }, [], 0),
   "a queue line's brief is the issue as it stands, the owner's notes and the plan's one fixed line, naming no setup, the same text from the same input", brief);
 const lineRecord = recordOf({ line: 12, issue: 12, base, setup: "A", tool: "claude", model: "opus", made: "x" });
-ok(same(recordFrom(lineRecord), { pr: null, line: 12, base, merged: null, setup: "A", tool: "claude", model: "opus", effort: null }) && idOf(recordFrom(lineRecord)) === "line-12"
+ok(same(recordFrom(lineRecord), { pr: null, line: 12, base, start: base, merged: null, setup: "A", tool: "claude", model: "opus", effort: null }) && idOf(recordFrom(lineRecord)) === "line-12"
   && [{ pr: 7 }, { merged: base }, { line: "12" }, { line: 0 }].every(change => recordFrom({ ...lineRecord, ...change }) === null),
   "a line's record reads with no pull request and no merge; one with either, or a number of another shape, does not");
 const lines = path.join(tmp, "lines");
@@ -158,7 +158,7 @@ fs.mkdirSync(lines);
 for (const [setup, at, from] of [["A", base, source], ["B", start, copyB]]) {
   const dir = path.join(lines, `${setup}-line-12`);
   cloneReplay(from, dir, { branch: "line/12", base: at });
-  write(dir, "replay.json", JSON.stringify(recordOf({ ...lineRecord, setup, base: at })));
+  write(dir, "replay.json", JSON.stringify(recordOf({ ...lineRecord, setup, base: at, start: at })));
   write(dir, "brief.md", brief);
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build, SECRET-MESSAGE");
@@ -171,6 +171,28 @@ const lineKey = JSON.parse(fs.readFileSync(path.join(lines, "blind-key", "line-1
 const lineTexts = fs.readdirSync(path.join(lines, "blind", "line-12")).map(f => fs.readFileSync(path.join(lines, "blind", "line-12", f), "utf8"));
 ok(same(Object.values(lineKey).sort(), ["A", "B"]) && lineTexts.length === 2 && lineTexts.every(t => t.includes("+++ b/src/built.js") && !/tasks\/|hidden\/|SECRET-MESSAGE|brief|replay\.json/u.test(t)),
   "its packet holds each setup's diff from its own start alone, the setup's change and the brief not in it, and no merged letter", JSON.stringify(lineTexts));
+
+// --- a replay built from a setup's start: the setup's change is never the rebuild's ---
+const withOps = path.join(tmp, "with-ops");
+fs.mkdirSync(withOps);
+for (const [setup, list] of [["A", ""], ["B", LIST]]) {
+  const dir = path.join(withOps, `${setup}-7`);
+  cloneReplay(source, dir, { branch: "replay/7", base });
+  const at = applySetup(dir, list);
+  write(dir, "replay.json", JSON.stringify(recordOf({ pr: 7, issue: 3, base, start: at, merged: later, setup, tool: "claude", model: "opus", made: "x" })));
+  write(dir, "src/built.js", `built in ${setup}\n`);
+  commit(dir, "the build");
+}
+const opsRead = readFolder(withOps, source, null, () => [{ conclusion: "failure" }], "node -e 0");
+const opsRow = setup => opsRead.rows.find(r => r.setup === setup);
+ok(["A", "B"].every(s => opsRow(s)?.added === 1 && opsRow(s).removed === 0 && opsRow(s).overlap === 0 && opsRow(s).twice === 0) && opsRow("merged")?.added === 1 && !opsRead.unread.length,
+  "a rebuild is read from its copy's start: B's split and move are neither its lines nor its commits, and the merged change is read from its base", JSON.stringify(opsRead));
+ok(same(recordFrom(recordOf({ pr: 7, base, merged: later, setup: "A", tool: "c", model: "o" })).start, base) && recordFrom({ ...recordOf({ pr: 7, base, merged: later, setup: "A", tool: "c", model: "o" }), start: "--output=x" }) === null,
+  "a record with no start starts at its base, and one whose start has another shape is not read");
+writeBlind(withOps, "seed", source);
+const opsTexts = fs.readdirSync(path.join(withOps, "blind", "7")).map(f => fs.readFileSync(path.join(withOps, "blind", "7", f), "utf8"));
+ok(opsTexts.length === 3 && opsTexts.filter(t => t.includes("+++ b/src/built.js")).length === 2 && !opsTexts.some(t => /tasks\/|hidden\//u.test(t)),
+  "its blind packet holds each setup's diff from its start, the setup's own change in none", JSON.stringify(opsTexts));
 
 // --- each mode's folder: new, under the system's temporary folder ---
 const outside = path.join(path.parse(tmp).root, `replay-not-temporary-${process.pid}`);

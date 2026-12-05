@@ -14,7 +14,8 @@
 //             before the merge and nothing later, on a branch replay/<pr> there (the reading takes the merged change
 //             from this clone); brief.md, the issue as GitHub gives it now and the owner's notes on it posted before
 //             the pull request opened; and replay.json, what the reading needs. With --ops <file>, the setup's list
-//             (replay-ops.mjs) applied to that commit's own reading and committed on the branch, the copy's start;
+//             (replay-ops.mjs) applied to that commit's own reading and committed on the branch, the copy's start,
+//             which replay.json records beside the base, so the reading counts the rebuild from it alone;
 //   --line    the same for a queue line (#692's point 13 plan, "The lines"), makes <dir>/<name>-line-<issue>/ at the
 //             commit given, on a branch line/<issue>, its brief the issue as it stands, the owner's notes on it posted
 //             before the time given and one fixed line, the same text in every setup;
@@ -376,7 +377,7 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   try { cloneReplay(root, dest, { branch, base }); } catch (e) { fail(e.message); }
   try { start = o.ops === null ? base : applySetup(dest, o.ops); } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); fail(e.message); }
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
-  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, made: new Date().toISOString() }), null, 2)}\n`);
+  fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
     `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`].join("\n"));
 }

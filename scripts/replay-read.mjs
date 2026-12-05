@@ -3,9 +3,10 @@
 // and the blind verdicts on it, and, with --blind, the packets a blind judge reads; a queue line's build (replay.mjs's
 // --line) the same, with no merge to set it against. Per replay it reads
 //   paths and lines  `git diff --numstat` of the merged change (base to merge, in the core's clone) and of the rebuild
-//                    (base to `replay/<pr>`, or a line's `line/<issue>`, in its copy), OWN_FILES left out; the overlap
-//                    is the paths both changed over those either changed;
-//   work done twice  the rebuild's commits after its base, as review-checks.mjs's checksOn reads the host's checks: its
+//                    (the copy's start, its setup's list committed on the base, to `replay/<pr>`, or a line's
+//                    `line/<issue>`, in its copy), OWN_FILES left out, so the setup's own change is never the
+//                    rebuild's; the overlap is the paths both changed over those either changed;
+//   work done twice  the rebuild's commits after its start, as review-checks.mjs's checksOn reads the host's checks: its
 //                    the command --check gives, else the base's quick check, never one of the replay's own, run on
 //                    each commit but the last as replay-run.mjs says (exit code 0 passes, else, or where it cannot
 //                    start, it fails), a head that failed and was then changed counted; none named, not read;
@@ -186,9 +187,9 @@ const reviewFiles = dir => { const at = path.join(dir, "reviews");
 export function readReplay(dir, record, source, runsOf = checkRun, check = null) {
   const tip = tipOf(dir, record);
   const merged = record.merged ? numstatOf(git(source, ["diff", "--numstat", "--no-renames", record.base, record.merged])) : null;
-  const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.base, tip, "--", ".", ...EXCLUDED])) : null;
+  const rebuilt = tip ? numstatOf(git(dir, ["diff", "--numstat", "--no-renames", record.start, tip, "--", ".", ...EXCLUDED])) : null;
   const command = tip ? commandFor(source, record.base, check) : null;
-  const checks = command ? checksOn(commitsOf(dir, record.base, tip), sha => runsOf(dir, sha, command)) : null;
+  const checks = command ? checksOn(commitsOf(dir, record.start, tip), sha => runsOf(dir, sha, command)) : null;
   return { id: idOf(record), pr: record.pr, line: record.line, setup: record.setup, tool: record.tool, model: record.model, effort: record.effort ?? null,
     overlap: rebuilt && merged ? overlapOf(merged.paths, rebuilt.paths) : null, added: rebuilt?.added ?? null, removed: rebuilt?.removed ?? null,
     twice: checks?.failed ?? null, mergedLines: merged, ...reviewsOf(reviewFiles(dir)) };
@@ -255,8 +256,8 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
 const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${path.relative(folder, at)} leads out of the replay folder, through a link`); return at; };
 
 /** The blind packets: for each pull request replayed or queue line built in `folder`, <folder>/blind/<id>/<letter>.diff
- *  for the merged change, a replay's alone (read in `source`, the core's clone), and each setup's build, `git diff`
- *  alone, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`. The ids written. */
+ *  for the merged change, a replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
+ *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`. The ids written. */
 export function writeBlind(folder, seed, source) {
   const byId = new Map();
   for (const r of replaysIn(folder).filter(r => r.record)) byId.set(idOf(r.record), [...(byId.get(idOf(r.record)) ?? []), r]);
@@ -264,7 +265,7 @@ export function writeBlind(folder, seed, source) {
   for (const [id, builds] of byId) {
     const { record } = builds[0];
     const diffs = record.merged ? { merged: git(source, ["diff", "--no-color", "--no-renames", record.base, record.merged]) } : {};
-    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.base, tip, "--", ".", ...EXCLUDED]) : ""; }
+    for (const r of builds) { const tip = tipOf(r.dir, r.record); diffs[r.record.setup] = tip ? git(r.dir, ["diff", "--no-color", "--no-renames", r.record.start, tip, "--", ".", ...EXCLUDED]) : ""; }
     const key = lettersFor(seed, id, Object.keys(diffs)), at = inside(folder, path.join(folder, "blind", id));
     fs.rmSync(at, { recursive: true, force: true });
     fs.mkdirSync(inside(folder, at), { recursive: true });
