@@ -7,8 +7,9 @@ import { own } from "./own-mend.mjs";
 
 // who posts the review a waiting status asks for, and when, the actor first, since a commit status shows only a short
 // description (#395; tasks/reviews.md, point 3). Where Codex's app starts the review by itself (its summary holds
-// a security review, or cannot be read), the fallback reviewer, after its own check of the newest commit, never Codex asked by
-// a comment, which it answers with a code review; elsewhere, the security reviewer the project uses, asked again.
+// a security review, or cannot be read), the revision's reviewer (tasks/reviews.md, point 1; #2048), after its own check
+// of the newest commit, never Codex asked by a comment, which it answers with a code review, and the fallback reviewer
+// where Codex's never began; elsewhere, the security reviewer the project uses, asked again.
 // (what a posted review carries, which the count of reviews reads: its kind and the whole SHA it read, and the lines
 // "Blocking findings: N." and "Other findings: M." (or "No blocking finding.", "No other finding."; #299, #403), "⏎"
 // between them for a new line, named here as one so that each mend says it whole within GitHub's 140 characters, the
@@ -18,7 +19,7 @@ import { own } from "./own-mend.mjs";
 export const NEW_LINE = "⏎";
 export const form = kind => [`${kind} review: <whole SHA>`, "Blocking findings: N.", "Other findings: M."].join(NEW_LINE);
 const FORM = form("Security");
-export const CHECKS = `fallback reviews, posts ${FORM}`;
+export const CHECKS = `reviewer reviews, posts ${FORM}`;
 export const HIDDEN = own`Codex open finding hidden. Mend: ${CHECKS}`;
 export function mendsFor(read) {
   const app = read.unread === true || (read.review !== null && typeof read.review === "object");
