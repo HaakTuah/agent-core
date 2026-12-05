@@ -192,7 +192,8 @@ const moved = s => s.hit >= CUT.lines && s.share >= CUT.share;
 
 // The files added and taken out that make a cut or a join: { added, gone, byPlace }, each [file], renames and new or
 // dropped text left out (CUT); `byPlace`, the files added whose folder is another place than the base's file that held
-// the most of their text (placeOf; #1778).
+// the most of their text (placeOf; #1778), never the entry file, which stands in no place's folder: a move out of it is
+// a cut held to every condition.
 export function cuts(base, head) {
   const added = [...head.named].filter(f => !base.named.has(f)), gone = [...base.named].filter(f => !head.named.has(f));
   const of = new Map([...added.map(f => [`+${f}`, linesOf(head.read(f))]), ...gone.map(f => [`-${f}`, linesOf(base.read(f))])]);
@@ -212,7 +213,7 @@ export function cuts(base, head) {
   return {
     added: cut,
     gone: gone.filter(g => !renamed.has(g) && moved(standIn(of.get(`-${g}`), headAll))),
-    byPlace: cut.filter(a => { const f = from(a); return f !== null && placeOf(f) !== placeOf(a); }),
+    byPlace: cut.filter(a => { const f = from(a); return f !== null && f !== ENTRY && placeOf(f) !== placeOf(a); }),
   };
 }
 

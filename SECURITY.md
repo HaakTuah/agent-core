@@ -53,9 +53,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      comments proof, the selection and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
      reported unread), and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
-     alone is counted, and 8 MB of all their text, 200 rule files, 100 kinds of task, 300 names they give (the files
-     of the core's own folder a project's half follows from a file it reads taken only among those 200, each file
-     scanned once a tree) and 16
+     alone is counted, and 8 MB of all their text, 200 rule files (the only files of the core's own folder a project's
+     half follows from a file it reads, each file scanned once a tree), 100 kinds of task, 300 names they give and 16
      million steps of each tree's tries, past which it fails with its mend; and of each file of Python or C# the
      selection reads through the shape check's readers (`scripts/shape-readers.mjs`), 500,000 characters of Python
      and 200,000 of C#, past which the parser reads none of it (neither functions, imports nor tokens), 2 s for the

@@ -127,10 +127,13 @@ ok(got.split && got.failures.some(f => /in a project, the role builder, at its s
 got = conditions(...afterOf(split("core-changes/more.md")), NEVER);
 ok(got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
   "a split within one place is a cut like any, held to the second condition too", got.failures.join("\n"));
-// (the core's entry file is the core's alone: its lines moved to the core's own folder are a cut within one place)
-got = conditions(...afterOf({ ...placed, "AGENTS.md": text("# A", "agents", 5), "core-changes/more.md": text("# M\n\nRead in the core by a builder of a rule: the kind `rule`.", "agents", 5, 5) }), NEVER);
-ok(placeOf("AGENTS.md") === "core" && got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
-  "lines of the core's entry file moved to the core's own folder are no split by place: the entry file stands in the core's place, and the cut is held to the second condition", got.failures.join("\n"));
+// (the core's entry file stands in no place's folder: its lines moved to the core's own folder or to a shared one are a
+// cut held to the second condition, never a split by place)
+for (const to of ["core-changes/more.md", "tasks/more.md"]) {
+  got = conditions(...afterOf({ ...placed, "AGENTS.md": text("# A", "agents", 5), [to]: text("# M\n\nRead when a rule is written: the kind `rule`.", "agents", 5, 5) }), NEVER);
+  ok(placeOf("AGENTS.md") === "core" && got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
+    `lines of the core's entry file moved to ${to} are no split by place, and the cut is held to the second condition`, got.failures.join("\n"));
+}
 
 // (the core's own: its history gives tasks with their paths, and the script runs on its tree)
 const own = tasks("HEAD", 3);
