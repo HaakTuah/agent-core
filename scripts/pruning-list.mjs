@@ -95,7 +95,7 @@ function closing({ all, numbers, now, early, unread }) {
 // return) or "describes" (it binds no one, and the holders' list should say so); "by", the queued issue that builds the
 // check or case, or "project" for a check a project of that kind keeps (none where no issue is filed yet, since its upkeep
 // does not pay yet or the owner's answer comes first); "why"; and, beside a case, a move or a removal, "form", a slightly
-// different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (core-changes/rules.md,
+// different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (tasks/rules.md,
 // "A rule is written in the form a check can hold"; #887). A floor rule is never proposed to go. Each pruning's session
 // brings the folder up to date (core-changes/holders.md, "Rules are pruned by their numbers"; #545).
 export function readUnheld(root = ROOT) {
@@ -107,7 +107,7 @@ export function readUnheld(root = ROOT) {
 // A value of the file as one line of plain text, so that no value can stand as a line of the list of its own.
 const flat = v => String(v ?? "").replace(/\s+/gu, " ").trim();
 
-// Beside a proposal, the form a check could hold (core-changes/rules.md, "A rule is written in the form a check can hold"; #887):
+// Beside a proposal, the form a check could hold (tasks/rules.md, "A rule is written in the form a check can hold"; #887):
 // its "form", a slightly different form of the rule whose breach a check reads without guessing, or its "noForm", why
 // none exists. A proposal of a check, which holds the rule as worded, and one that it describes, which binds no one,
 // need neither, a check's form printed where one is given, as a rewording a check would hold.
@@ -120,7 +120,7 @@ const form = x => flat(x.form) ? ` A form a check could hold: ${flat(x.form)}.` 
 // where every such proposal carries one.
 export function formsMend(proposals) {
   const lacking = Object.entries(proposals ?? {}).filter(([, x]) => ["case", "move", "goes"].includes(x?.mark) && !flat(x.form) && !flat(x.noForm)).map(([key]) => key);
-  return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (core-changes/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
+  return lacking.length ? own`the pruning cannot end while ${lacking.length} proposal${lacking.length === 1 ? "" : "s"} for a case, a move or a removal give${lacking.length === 1 ? "s" : ""} neither form nor why none exists: ${lacking.map(k => `${UNHELD}/${entryFile(k)} (${flat(k)})`).join("; ")}. Mend: in each file, add "form", a slightly different form of the rule whose breach a check reads without guessing, or "noForm", why none exists (tasks/rules.md, "A rule is written in the form a check can hold"), and run --record again` : null;
 }
 
 // The list's leading lines: each rule of `all` whose key `none` (holders.mjs's rules with no holder) names, those

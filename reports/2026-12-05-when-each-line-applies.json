@@ -618,6 +618,11 @@
    "fb649d8ab7": "always",
    "454aed3004": "always"
   },
+  "setup/rules/holders.md": {
+   "9ea55d5d36": "project",
+   "c445445c89": "project",
+   "637e1568a5": "project"
+  },
   "tasks/choices.md": {
    "e3ffa74409": "always",
    "a3c90ac68f": "always",
@@ -1012,6 +1017,14 @@
    "20f480b621": "always",
    "e9fdc18958": "always",
    "f83106f5d7": "always"
+  },
+  "tasks/rules.md": {
+   "cc83a52b33": "always",
+   "334836c845": "always",
+   "53885d5bfb": "always",
+   "f249a81746": "always",
+   "6d1af33354": "always",
+   "389d75d7e6": "always"
   },
   "tasks/screens.md": {
    "b1f78b3428": "kind:screen",
