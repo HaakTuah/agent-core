@@ -38,7 +38,6 @@
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
-    "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
     "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
     "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
     "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },

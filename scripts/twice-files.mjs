@@ -1,5 +1,5 @@
 // The files and the pointers of what a project holds twice (twice.mjs, beside this file, which reads the rest, gives
-// the project `p` it reads and makes the corrections; tasks/cleaning.md, "The reading asks what a project holds
+// the project `p` it reads and makes the corrections; setup/rules/cleaning.md, "The reading asks what a project holds
 // twice"; #1087): the files outside the copy equal byte for byte to one of the core's, and which of them may go, and the
 // pointers in the project's own text. It reads and writes nothing itself but what git's object ids ask, and git's hash of
 // each file it compares. Node's own

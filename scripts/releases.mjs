@@ -15,7 +15,7 @@ import { aRepository, logged } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { modulesOf } from "./manifest-reads.mjs";
 import { ownText } from "./own-read.mjs";
-import { MODULES } from "./reading.mjs";
+import { MODULES, THERE } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
@@ -168,7 +168,7 @@ export function newestRelease(pin, dir) {
 }
 
 // Whether a copy at `old` is older than the core's last two releases: a commit of main from before the second newest
-// release, so that a sync from it jumps past two at least (tasks/cleaning.md, "A project is read against the core
+// release, so that a sync from it jumps past two at least (setup/rules/cleaning.md, "A project is read against the core
 // once, then for what each release changes"; #464). False where the core has cut fewer than two, or `old` is no
 // commit of main there.
 export function jumped(old, dir) {
@@ -243,14 +243,14 @@ export const OWN_FILES = ["QUEUE.md", ".github/workflows/own-description.yml", "
   ".github/workflows/tests.yml"];
 
 // What never matters to a project (#242; README.md, point 1): a list exact and short, never a guess. A module its
-// manifest's "Modules:" line does not name and its "Not taken:" line does (any other module matters: one the list
-// forgot, or every one where the line says "all" or cannot be read), a test of the core's own scripts (which nothing a
+// manifest's "Modules:" line does not name and its "Not taken:" line does (and its lines in setup/rules/; any other
+// module matters: one the list forgot, or every one where the line says "all" or cannot be read), a test of the core's own scripts (which nothing a
 // project runs names: releases-test.mjs), under tests/, which the copy leaves out, or under scripts/, where releases
 // before #527 held them, the core's own issue forms, and OWN_FILES. Every other file of the core is something the
 // project takes.
 export function matters(file, manifest) {
   if (/^scripts\/[^/]+-test\.mjs$/.test(file) || file.startsWith("tests/") || file.startsWith(".github/ISSUE_TEMPLATE/") || OWN_FILES.includes(file)) return false;
-  const module = MODULES.includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
+  const module = [...MODULES, THERE].includes(file.slice(0, Math.max(0, file.lastIndexOf("/")))) && file.endsWith(".md") ? file.slice(file.lastIndexOf("/") + 1) : undefined;
   const { taken, notTaken } = modulesOf(manifest);
   return !(module && taken instanceof Set && !taken.has(module) && notTaken.has(module));
 }

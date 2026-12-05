@@ -79,11 +79,9 @@
    "389d75d7e6": "always",
    "8d7cef5249": "core",
    "e4086b11e2": "core",
-   "6780b2fc4e": "core",
-   "ffc6dd7255": "core",
-   "ef472e3aca": "core",
+   "45a06c2606": "core",
    "19c1c27cfd": "core",
-   "5be843bb99": "core",
+   "16cd4f105d": "core",
    "56a1ebb8ba": "core"
   },
   "floor/security.md": {
@@ -325,7 +323,7 @@
   },
   "roles/auditor.md": {
    "6a71951418": "always",
-   "76e3064d63": "always",
+   "3f61080b20": "always",
    "4740249a55": "always",
    "ef6e0af5de": "always",
    "c02f27a11e": "always",
@@ -626,10 +624,10 @@
   "tasks/choices.md": {
    "e3ffa74409": "always",
    "a3c90ac68f": "always",
-   "9cf47b65db": "always",
+   "6c97b2ba7d": "always",
    "5045b8a6e4": "always",
-   "e29d583a5d": "always",
-   "0e0a85e7c6": "always",
+   "4cd1948deb": "always",
+   "f04646e2c2": "always",
    "44884468f0": "always",
    "7a07d2fa1d": "always",
    "5f51e318fa": "always",
@@ -641,7 +639,7 @@
    "cea989807a": "always",
    "a91395de0f": "always",
    "ba59c92014": "always",
-   "6b482c2483": "always",
+   "f4b32fd737": "always",
    "69cedae61d": "always",
    "ae4136ed87": "always",
    "a2a2785b3e": "always",
@@ -654,17 +652,14 @@
    "0be2adbebd": "always",
    "67060e6274": "always",
    "545c51cbb2": "always",
-   "58371e8f7c": "always",
-   "6c97b2ba7d": "always",
-   "4cd1948deb": "always",
-   "f04646e2c2": "always"
+   "58371e8f7c": "always"
   },
   "tasks/cleaning.md": {
    "8cc1a1f52b": "always",
    "22cd6cc58b": "always",
    "47237e6901": "always",
    "26e60665ac": "always",
-   "9f9fc39f2c": "always",
+   "48f9fcf731": "always",
    "ed958feba9": "always",
    "63cec03d98": "always",
    "97422ee192": "always",
@@ -674,7 +669,7 @@
    "48745a9aa4": "always",
    "64111493c5": "always",
    "3aea4674a3": "always",
-   "d5c2c4d9c2": "always",
+   "3d62112935": "always",
    "fad29408ab": "always",
    "f090e1597e": "always",
    "42a0fbf9cc": "always",
@@ -685,28 +680,20 @@
    "73b6050bed": "always",
    "b6e512e29d": "always",
    "a023f85722": "always",
+   "d0bf6e60e9": "always",
+   "d6f2bfb672": "always",
+   "d28fb5e109": "always",
    "b7b04570da": "core",
    "3f4c911465": "always",
    "35795d0fb7": "always",
    "6749877d7d": "always",
-   "dd22b86ac5": "project",
-   "efbde346b3": "project",
-   "d03a808308": "project",
-   "c91a0b060a": "project",
    "4d0f2a306e": "always",
    "30e3432bf8": "always",
    "72aa10c225": "always",
    "c270634b82": "always",
    "b74f5ca4c9": "always",
-   "0d41f027b3": "core",
-   "5371b1ce54": "core",
-   "48f9fcf731": "always",
-   "3d62112935": "always",
-   "d0bf6e60e9": "always",
-   "d6f2bfb672": "always",
-   "d28fb5e109": "always",
-   "5a282d1fa8": "project",
-   "7ddf2d206c": "core"
+   "7ddf2d206c": "core",
+   "5371b1ce54": "core"
   },
   "tasks/code-shape.md": {
    "b6bbaa1cdc": "always",
@@ -881,7 +868,6 @@
   "tasks/moves.md": {
    "3117f2d372": "always",
    "ae8e245931": "always",
-   "7631378846": "project",
    "c21f21bcc1": "always",
    "4a37f36b6b": "always",
    "e8947f06ec": "always",
@@ -897,7 +883,7 @@
    "8b25c6d8ee": "always",
    "67c630d3f6": "always",
    "4f1965e678": "always",
-   "5823b9efc6": "always"
+   "6fa2773d8a": "always"
   },
   "tasks/planning.md": {
    "70c48f65b3": "always",
@@ -1135,21 +1121,19 @@
   "tasks/updates.md": {
    "db1a9bfc72": "always",
    "0b65f97357": "always",
-   "935486e4f3": "project",
    "2a2c2c7427": "always",
    "b8acf33c45": "always",
-   "78977e0bba": "always",
+   "b9c04b1809": "always",
    "4f8fa974a9": "core",
    "5958fccef8": "always",
    "e7a1280c7f": "always",
+   "76f414ebe5": "always",
    "4e5cb03695": "always",
    "de33059a5d": "always",
    "44d8d904b2": "always",
    "91c92fbf75": "core",
    "a4873259d5": "always",
-   "ed610aa140": "always",
-   "b9c04b1809": "always",
-   "76f414ebe5": "always"
+   "ed610aa140": "always"
   },
   "tasks/ways.md": {
    "3e709a74eb": "always",
@@ -1336,6 +1320,25 @@
    "5fd996b15c": "core",
    "07bc82d5da": "core",
    "3d987a11a6": "core"
+  },
+  "setup/rules/cleaning.md": {
+   "1b9d622f34": "project",
+   "90b4d1678e": "project",
+   "dd22b86ac5": "project",
+   "efbde346b3": "project",
+   "5a282d1fa8": "project",
+   "c91a0b060a": "project"
+  },
+  "setup/rules/moves.md": {
+   "155613ede4": "project",
+   "dbffba8b29": "project",
+   "162f7af6ca": "project",
+   "49b3017a39": "project"
+  },
+  "setup/rules/updates.md": {
+   "ba39bb98ac": "project",
+   "7023db8627": "project",
+   "935486e4f3": "project"
   }
  }
 }
