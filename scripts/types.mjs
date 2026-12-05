@@ -56,7 +56,7 @@ const isCore = isCoreAt(import.meta.url);
 // a pull request may change, names a program for the check to run; a config's "tool" names this one or fails)
 export const INSTALL = fileURLToPath(new URL("../.packages/types/", import.meta.url));
 const HIDDEN = new URL("./types-hidden.mjs", import.meta.url).href;
-const real_ = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+const real_ = p => { const abs = path.resolve(p); try { return fs.realpathSync.native(abs); } catch { const up = path.dirname(abs); return up === abs ? abs : path.join(real_(up), path.basename(abs)); } }; // a path not there yet keeps its nearest existing folder's long name
 const FIELDS = ["tool", "baseline", "paths"];
 // (the endings the compiler reads where JavaScript is allowed, and the comments that turn it off, written so that this
 // file holds none itself)
@@ -222,7 +222,7 @@ const total = now => Object.values(now).reduce((s, codes) => s + Object.values(c
 /** The check, from the project's root `root`: its output lines, or a Failed. `from` is the branch a pull request merges
  *  into, whose baseline the project's may not exceed; `at` reads it. */
 export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL, limit = LIMIT } = {}) {
-  const real = fs.realpathSync(root);
+  const real = fs.realpathSync.native(root);
   const ours = path.relative(real, real_(install)).split(path.sep).join("/");
   if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
   let walked = { files: [], hits: [] };

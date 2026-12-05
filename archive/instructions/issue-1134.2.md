@@ -8,4 +8,4 @@ The index, and how an item is written: `archive/instructions.md`.
      again. It stands behind "A finding that does not block starts no round" in `tasks/reviews.md`, point 5.
      The owner asked for an audit of every review the rules ask for, to find what could be removed so the work
      costs less and goes faster, and agreed to the points as the issue sets them out.
-     Changed by: #2048.
+     Changed by: #2048, #2043.2.

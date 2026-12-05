@@ -82,6 +82,7 @@ The index, and how an item is written: `archive/instructions.md`.
      the owner asked whether to use it as a rule. Decided: Told yes, once Codex's reviews are clean on the head commit,
      since auto-merge waits only for the checks GitHub knows of, and the reviews are not among them, the owner agreed to
      everything.
+     Changed by: #2043.2.
 
 136. **10 November 2026** (the core). Asked: On Claude's table of models and effort, the owner asked why everything was
      high, whether it warranted that, and why the Haiku effort was not set, since an unset effort had just been seen to
@@ -225,6 +226,7 @@ The index, and how an item is written: `archive/instructions.md`.
      outcome was: every finding is blocking or not, the score stays with every reviewer that can give one, and a tool's
      own grades are read as one or the other.
      Changes: 21.
+     Changed by: #2043.2.
 
 156. **12 November 2026** (the core, in the design chat). Asked: Once a project of another owner had taken the core, set
      up otherwise than the games. Decided: The session was to investigate and make sure that no hook, check or rule

@@ -48,6 +48,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' tool-hooks.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-hooks.mjs\" commit",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" PreToolUse 'Bash' merge-report.mjs commit || node \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-report.mjs\" commit",
+            "timeout": 20
           }
         ]
       }

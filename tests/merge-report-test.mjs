@@ -1,7 +1,9 @@
 // Checks the merge-report hook (scripts/merge-report.mjs; roles/builder.md, "A builder reports its merge when it
 // happens"; #1181): on a record of a builder an orchestrator started, put on auto-merge, it refuses the turn's end once
 // where no check-in was set since and lets it end where one was; it lets every turn end at the second ask, in a session
-// no orchestrator started, and wherever it cannot read the record; and the program says so by its exit. Run by the
+// no orchestrator started, and wherever it cannot read the record; and the program says so by its exit. Before a shell
+// command (tasks/reviews.md, "Cleared reviews end the edits"), it asks once before a commit, a push or auto-merge
+// turned off, never in a helper. Run by the
 // core's tests workflow (.github/workflows/tests.yml). The records are invented, in Claude Code's transcript form.
 //
 //   node tests/merge-report-test.mjs
@@ -9,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, MAX, WHY, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { COMMAND, COMMIT_COMMAND, EDITS, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -50,7 +52,7 @@ ok(refusal(record(ORCH, sh(AUTO))) === WHY && refusal(record(ORCH, sh(AUTO.repla
 ok(refusal(record(ORCH, sh(AUTO), sh("gh api -X DELETE repos/o/r/pulls/7/ccr/auto_merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=merge"))) === null && refusal(record(ORCH, sh(AUTO), sh("gh pr merge 7 --merge"))) === null,
   "and DELETE on it, a REST merge or gh's merge after it turns it off");
 ok(kind("Bash", { command: "gh api repos/o/r/pulls/7/ccr/auto_merge" }) === null && kind("Bash", { command: "gh api repos/o/r/pulls/7/merge" }) === null && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/merge/x" }) === null, "a read of those paths, or another path below them, is none");
-ok(kind("Bash", { command: 'git commit -m "Fixes #1617; gh pr merge 12 --auto and gh pr merge --disable-auto"' }) === null && kind("Bash", { command: "git commit -m 'names gh pr merge'" }) === null && kind("Bash", { command: "echo gh pr merge 12" }) === null && kind("Bash", { command: 'git commit -m "x" && gh pr merge 12 --auto' }) === "on" && kind("Bash", { command: "gh pr merge --disable-auto" }) === "off" && kind("Bash", { command: "gh pr merge 12" }) === "off", "a commit message that names gh pr merge reads null; real calls read as before");
+ok(kind("Bash", { command: 'git commit -m "Fixes #1617; gh pr merge 12 --auto and gh pr merge --disable-auto"' }) === null && kind("Bash", { command: "git commit -m 'names gh pr merge'" }) === null && kind("Bash", { command: "echo gh pr merge 12" }) === null && kind("Bash", { command: 'git commit -m "x" && gh pr merge 12 --auto' }) === "on" && kind("Bash", { command: "gh pr merge --disable-auto" }) === "off" && kind("Bash", { command: "gh pr merge 12" }) === "merge", "a commit message that names gh pr merge reads null; real calls read as before");
 ok(kind("Bash", { command: `gh api -X PUT repos/o/r/pulls/7/update-branch && ${AUTO}` }) === "on" && kind("Bash", { command: `${AUTO}; gh pr merge 7 --disable-auto` }) === "off", "on one line, the last command that does anything is what it does");
 // (a subscription, or a call that turns auto-merge off, to another pull request than the one put on auto-merge is none)
 const sub = pullNumber => call("mcp__claude-code-remote__subscribe_pr_activity", { pullNumber });
@@ -80,6 +82,63 @@ ok(run(JSON.stringify({ transcript_path: file, stop_hook_active: true })).status
 ok(JSON.parse(run("", ["--command"]).stdout) === COMMAND, "--command prints the hook's command");
 const settings = JSON.parse(fs.readFileSync(path.join(path.dirname(script), "..", ".claude", "settings.json"), "utf8"));
 ok(settings.hooks.Stop.some(s => s.hooks?.some(h => h.command === COMMAND.replace(":core/scripts/", ":scripts/"))), "the core's .claude/settings.json runs it, letter for letter, as a Stop hook, from main's scripts/");
+
+// before a shell command (tasks/reviews.md, point 5, "Cleared reviews end the edits"; #2043, point 2): a commit or
+// push refused once where auto-merge stands on, in any session; the very same command made again at once goes on
+const COMMIT = "git commit -m 'Fix the nit'", PUSH = "git -C . push -u origin claude/x";
+const refusedAs = command => {
+  const id = `toolu_${++n}`;
+  return [
+    { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: `PreToolUse:Bash hook error: [command hook 4]: ${EDITS}` }] } },
+  ];
+};
+ok(editRefusal(record(ORCH, ON), COMMIT) === EDITS && editRefusal(record(ORCH, sh(AUTO)), PUSH) === EDITS && editRefusal(record(brief("Fix the bug."), ON), COMMIT) === EDITS,
+  "a commit or a push, auto-merge on, is refused, in a session an orchestrator started or not");
+ok(/nit's fix/u.test(EDITS) && /update from main/u.test(EDITS) && /check that failed after/u.test(EDITS) && /blocking finding made on the head after it cleared/u.test(EDITS) && /very same command again/u.test(EDITS),
+  "the reason names the three pushes the rule lets through, a late blocking finding's fix, and how to go on");
+ok(editRefusal(record(ORCH), COMMIT) === null && editRefusal(record(ORCH, ON, sh("gh pr merge 7 --merge")), PUSH) === null && editRefusal(record(ORCH, ON, call("mcp__github__merge_pull_request", { pullNumber: 7 })), PUSH) === null,
+  "no auto-merge, or the pull request merged since, refuses nothing");
+// (roles/shared/work-flow.md, point 1: a push after auto-merge turns it off first, so the call that turns it off is
+// asked too, and turning it off ends nothing)
+const OFF = "gh pr merge 7 --disable-auto", DELETE = "gh api -X DELETE repos/o/r/pulls/7/ccr/auto_merge";
+ok(editRefusal(record(ORCH, ON), OFF) === EDITS && editRefusal(record(ORCH, sh(AUTO)), DELETE) === EDITS && editRefusal(record(ORCH, ON), "gh pr merge 8 --disable-auto") === null,
+  "the call that turns auto-merge off for that pull request is asked, one for another is not");
+ok(editRefusal(record(ORCH, ON, call("mcp__github__disable_pr_auto_merge", { pullNumber: 7 })), PUSH) === EDITS && editRefusal(record(ORCH, sh(AUTO), sh(DELETE)), COMMIT) === EDITS,
+  "a commit or push after auto-merge was turned off, by any tool, is still asked");
+ok(editRefusal(record(ORCH, ON, refusedAs(OFF), sh(OFF)), PUSH) === null && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh(COMMIT)), PUSH) === null
+  && editRefusal(record(ORCH, ON, refusedAs(OFF), sh(OFF), call("mcp__github__enable_pr_auto_merge", { pullNumber: 7 })), PUSH) === EDITS,
+  "once a command was made again so, nothing more is asked until auto-merge is turned on again");
+ok(/turned off first/u.test(EDITS) && /keeps it on/u.test(EDITS) && /work-flow\.md, point 1/u.test(EDITS), "the reason agrees with work-flow.md: the push after auto-merge turns it off first, save the update");
+ok(["git status", "git log --oneline -3", "git commit-tree x", 'echo "git push"', "npm run commit", "gh pr merge 7 --auto"].every(c => editRefusal(record(ORCH, ON), c) === null),
+  "a command that neither commits nor pushes, or names them only in quotes, is let through");
+ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -c a.b=c --no-pager push") && !commits("git commit-tree x") && !commits(null),
+  "a commit or push is read in any command of the line, git's options before it skipped");
+ok(!commits(`git${"\t-C\t--".repeat(20000)}x`) && !commits(`git\t-${"--\t-".repeat(20000)}`) && commits(`git${" -C a".repeat(20000)} push`),
+  "a long line of options is read word by word, at once, never by a pattern that backtracks (CodeQL's alert on 81ed5c0)");
+ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), COMMIT) === null, "the very same command made again at once goes on");
+ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), PUSH) === EDITS && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh("git status")), COMMIT) === EDITS
+  && editRefusal(record(ORCH, ON, refusedAs(COMMIT), call("Read"), refusedAs(PUSH)), COMMIT) === EDITS,
+  "another command, or the same one after another shell call, is asked again");
+ok(editRefusal(record(ORCH, ON, call("Bash", { command: COMMIT }, true)), COMMIT) === EDITS, "a call that failed for another reason is no refusal");
+const asked = path.join(tmp, "asked.jsonl");
+fs.writeFileSync(asked, record(ORCH, ON));
+const shellInput = command => JSON.stringify({ transcript_path: asked, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
+ok(verdict(shellInput(PUSH), undefined, "commit") === EDITS && verdict(shellInput(PUSH)) === WHY && verdict(shellInput("git status"), undefined, "commit") === null,
+  "the hook's input is read for the command where it is given \"commit\", for the turn's end otherwise");
+ok(verdict(shellInput("git status"), () => { throw new Error("read"); }, "commit") === null && verdict(shellInput(PUSH), () => record(ORCH, ON), "commit") === EDITS,
+  "the record is read only for a command the hook asks about");
+// (a helper's hook is given its parent's record, its own calls not in it: it is never asked, a repeated command too)
+const helperInput = command => JSON.stringify({ ...JSON.parse(shellInput(command)), agent_id: "agent_1", agent_type: "general-purpose" });
+ok(verdict(helperInput(PUSH), undefined, "commit") === null && verdict(helperInput(OFF), undefined, "commit") === null && run(helperInput(COMMIT), ["commit"]).status === 0,
+  "a helper's commit, push or call that turns auto-merge off goes on, the parent's record showing auto-merge on");
+const pushed = run(shellInput(PUSH), ["commit"]);
+ok(pushed.status === 2 && pushed.stderr.includes("Cleared reviews end the edits") && run(shellInput("git status"), ["commit"]).status === 0 && run("", ["commit"]).status === 0,
+  "the program refuses with exit 2, the reason on stderr, and lets through what it does not refuse or cannot read");
+const evaluated = spawnSync(process.execPath, ["--input-type=module", "-e", fs.readFileSync(script, "utf8"), "commit"], { input: shellInput(PUSH), encoding: "utf8" });
+ok(evaluated.status === 2 && evaluated.stderr.includes("Cleared reviews end the edits"), "given as text, as the hook runs main's copy, its first argument is the word");
+ok(JSON.parse(run("", ["--command", "commit"]).stdout) === COMMIT_COMMAND && COMMIT_COMMAND === COMMAND.replace(`"$f"'`, `"$f" commit'`), "--command commit prints that hook's command");
+ok(settings.hooks.PreToolUse.some(s => s.matcher === "Bash" && s.hooks?.some(h => h.command === COMMIT_COMMAND.replace(":core/scripts/", ":scripts/"))), "the core's .claude/settings.json runs it before a shell command, from main's scripts/");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");

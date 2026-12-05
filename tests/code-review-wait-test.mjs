@@ -119,6 +119,17 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const p1OnB = [{ id: 1, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-red?style=flat)</sub></sub>  A finding**", commit_id: B }];
   ok(is(onBy({ findings: [] }), true, "only checked fixes") && is(onBy({ findings: p1OnB }), false, "no code review"),
     "nor where Codex's code review of its commit holds a blocking finding, though a posted review passed it (#2067's review)");
+  const runningOnB = { ...summary(), body: summary({ ...running, commit_sha: B }).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) };
+  ok(is(judge({ commits: onB.length, changed_files: code.length, ...pull }, [reviewed(), said(`Code review: ${B}\nBlocking findings: 0.\nOther findings: 0.`), runningOnB, proof(HEAD, B)], onB, code, [], true, undefined, null, { findings: [] }), false, "no code review"),
+    "nor while Codex's code review of its commit is still running, though a posted review passed it (#2071)");
+  // (two proofs in a chain: Codex's code review running, or blocking, on the first proof's head bars it as the next's
+  // start, as it bars a reviewed commit; #2073's reviews)
+  const chained = [commit(OLD, "8".repeat(40)), commit(H1, OLD), commit(HEAD, H1)];
+  const codexOnH1 = (state) => ({ ...summary(), body: summary({ ...state, commit_sha: H1 }).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) });
+  const onH1 = (state, findings) => judge({ commits: chained.length, changed_files: code.length, ...pull }, [reviewed(), codexOnH1(state), proof(H1, OLD), proof(HEAD, H1)], chained, code, [], true, undefined, null, { findings });
+  const p1OnH1 = [{ ...p1OnB[0], commit_id: H1 }];
+  ok(is(onH1(done, []), true, "only checked fixes") && is(onH1(running, []), false, "no code review") && is(onH1(done, p1OnH1), false, "no code review"),
+    "and a proof on another proof's head counts only where Codex's code review of that head is neither running nor blocking (#2071)");
   ok(is(had([reviewed(), said(`Security review: none needed, ${HEAD}\nNo blocking finding.\nNo other finding.`)]), false, "no code review"),
     "and a note that none is needed, its lines written or not, checks no commit: it declares nothing (point 3, \"What a posted review declares\")");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];
@@ -236,6 +247,18 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([...ran, later2(`Security review: ${HEAD}\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Design check: ${HEAD}\n${full}`)], line, tasks, { ...core, created_at: stanced }), true, "a code review has run")
     && is(had([...ran, { ...later2(`Code review: of ${HEAD}\n${full}`, "NONE"), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
     "one that declares its stance, in bold too, or a newer one that does, keeps it; one posted before the stance's day, a security review, a design check and another account's review are not asked it");
+  // from the trial's day a review on a routine pull request, each code review saying "Stance: regular.", is asked no
+  // score (tasks/reviews.md, "A routine pull request's reviews leave the score out, on trial"; #2043, point 2)
+  const trial = (body, when = "2026-12-05T09:00:00Z") => now(body, "OWNER", when);
+  ok(is(had([...ran, trial(`Code review: of ${HEAD}\nStance: regular.\n${lines}`)]), true, "a code review has run")
+    && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: regular.\n${lines}`), trial(`Security review: ${HEAD}\n${lines}`)]), true, "a code review has run")
+    && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: adversarial.\n${lines}`)]), false, "Code review lacks lines")
+    && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: adversarial.\n${lines}`), trial(`Security review: ${HEAD}\n${lines}`)]), false, "lacks lines")
+    && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: regular.\n${lines}`, "2026-12-04T23:59:59Z")]), false, "Code review lacks lines")
+    && is(had([...ran, trial(`Security review: ${HEAD}\n${lines}`)]), false, "Security review lacks lines")
+    // (the hard work's first code review adversarial, a later fix check regular: still the hard work)
+    && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: adversarial.\n${full}`, "2026-12-05T10:00:00Z"), trial(`Code review: of ${HEAD}\nStance: regular.\n${full}`, "2026-12-05T11:00:00Z"), trial(`Design check: ${HEAD}\n${lines}`, "2026-12-05T12:00:00Z")], line, tasks, { ...core, created_at: "2026-12-05T12:00:00Z" }), false, "Design check lacks lines"),
+    "from the trial's day a routine pull request's reviews, each code review saying \"Stance: regular.\", are asked no score; the hard work's are, an adversarial code review followed by a regular one among them, and so is a review posted before that day or with no code review to say");
 }
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);

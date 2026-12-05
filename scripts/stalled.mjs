@@ -9,8 +9,9 @@
 // where the way gives it"; #397), --states names a JSON file of each lane's pull request number or branch to its state,
 // one of STATES: a lane given there is printed by that state and never judged by the clock. Then it names each lane at
 // its fourth round of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"; #1182), with the mend
-// and the files a finding of such a round names that are unchanged since an earlier round (review-rounds.mjs, loopOf).
-// It prints one line when none has stalled and one when none is in a loop, reads only, posts nothing and always exits
+// and the files a finding of such a round names that are unchanged since an earlier round (review-rounds.mjs, loopOf),
+// and each lane with a round asked after one that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews
+// end the edits"; afterCleared), for the orchestrator to ask its builder why. It prints one line when none has stalled and one when none is in a loop, reads only, posts nothing and always exits
 // 0 where it could read: what to do with a stalled lane stays the orchestrator's. gh and Node's own modules.
 //
 //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
@@ -21,7 +22,7 @@ import { parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
-import { LOOP, loopLines, loopOf, roundsOf } from "./review-rounds.mjs";
+import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-rounds.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -175,7 +176,8 @@ export function changedSince(repo, api, sha, head) {
 }
 
 // The lanes, as openPulls gives them, at round LOOP of review or past it (tasks/reviews.md, point 6, "Loops end by
-// themselves"; #1182), each with loopOf's answer, or a problem where its comments, commits or files could not be read.
+// themselves"; #1182), each with loopOf's answer, or a problem where its comments, commits or files could not be read;
+// and those, in a loop or not, with a round asked after one that found nothing blocking (`after`, afterCleared's).
 // The reviews counted are those review-record.mjs counts, posted by `owner`'s account or Codex's. Reads only.
 export function loops(repo, api, pulls, owner) {
   const out = [];
@@ -186,10 +188,14 @@ export function loops(repo, api, pulls, owner) {
       const inline = paged(api, `repos/${repo}/pulls/${p.number}/comments`, `.[] | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, path, user: ${user}, body} | @json`);
       const commits = paged(api, `repos/${repo}/pulls/${p.number}/commits`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json", 3);
       const events = reviewEvents(comments, inline, owner);
-      if (roundsOf(events, commits).rounds < LOOP) continue;
+      const heads = roundHeads(events, commits), after = afterCleared(heads);
+      if (heads.length < LOOP) {
+        if (after.length) out.push({ number: p.number, title: p.title, rounds: heads.length, after });
+        continue;
+      }
       const own = new Set(paged(api, `repos/${repo}/pulls/${p.number}/files`, ".[] | .filename | @json"));
       const kept = events.map(e => ({ ...e, files: (e.files ?? []).filter(f => own.has(f)) }));
-      out.push({ number: p.number, title: p.title, ...loopOf(kept, commits, sha => changedSince(repo, api, sha, p.sha)) });
+      out.push({ number: p.number, title: p.title, ...loopOf(kept, commits, sha => changedSince(repo, api, sha, p.sha)), after });
     } catch (e) { out.push({ number: p.number, title: p.title, problem: String(e.message ?? e).split("\n")[0].slice(0, 200) }); }
   }
   return out;

@@ -147,15 +147,29 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      "Code review:" or "Design check:" covers one kind of review, and declares what it found on two lines of their own:
      "Blocking findings: N." or "No blocking finding.", and "Other findings: M." or "No other finding.", and its score
      ("Every reviewer" in `roles/shared/review-guidelines.md`) on a third: "Score: S of 10.", S a whole number from 1 to
-     10 (#710). Whoever posts it, session or reviewer, writes all three. The one condition that changes it: a note that
-     no review is needed ("Security review: none needed") declares nothing. It does not mean that the lines change what
-     blocks or what a builder mends (point 5; #315), that they stand in for the findings written out, that Codex's own
-     reviews, read by their badges, are asked anything, nor that a comment covering two kinds is read as both. Reason:
-     run on 10 to 15 November 2026, the count of what the reviews find read 4 of 24 posted security reviews, their
-     wording varying, and the findings that do not block are to be counted before #315 is decided; the score was written
-     in as many forms, and no count read it. Held by the `code-review` status, which waits while the newest posted
-     review of a kind declares no line, its score asked from 20 November (`core/scripts/review-marks.mjs`; #551);
-     `core/scripts/review-record.mjs` counts one without its line as "not read".
+     10 (#710). Whoever posts it, session or reviewer, writes all three, the score as the next rule says. The one
+     condition that changes it: a note that no review is needed ("Security review: none needed") declares nothing. It
+     does not mean that the lines change what blocks or what a builder mends (point 5; #315), that they stand in for the
+     findings written out, that Codex's own reviews, read by their badges, are asked anything, nor that a comment
+     covering two kinds is read as both. Reason: run on 10 to 15 November 2026, the count of what the reviews find read
+     4 of 24 posted security reviews, their wording varying, and the findings that do not block are to be counted before
+     #315 is decided; the score was written in as many forms, and no count read it. Held by the `code-review` status,
+     which waits while the newest posted review of a kind declares no line, its score asked from 20 November
+     (`core/scripts/review-marks.mjs`; #551); `core/scripts/review-record.mjs` counts one without its line as "not
+     read".
+   - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
+     declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
+     routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
+     the score out; one with no posted code review is still asked it. The trigger of its end: once twenty
+     routine pull requests have merged since that day, the next pruning (`core-changes/holders.md`, "Rules are pruned
+     by their numbers") sets them beside as many routine pull requests merged before it, on rounds and blocking
+     findings per pull request (`scripts/review-record.mjs`) and bugs that reached `main` from them (the issues
+     labelled `correction` that name them under "Brought in by:"), ending the trial where they took more rounds or let
+     more bugs reach `main` per pull request, else proposing it as the rule for the owner's yes (floor rule 3). It
+     does not mean a reviewer lists less of what keeps the work from 10, nor that a reader takes a missing score as any number: `scripts/replay-read.mjs` reads it
+     as "-". Reason: on #1907 a test label's fix took the score from 9 to 10 and a round of reviews, and no count acts
+     on a routine pull request's score. Held, in part, by `core/scripts/review-marks.mjs`, which asks no score of such
+     a review; the comparison at the pruning, by nothing yet.
 4. **The design check:** once before the merge, a fresh reviewer judges the work against the design alone, and its
    "Readings taken" as the stand-in would.
    - **It goes down the lines** (#305). By default, where the pull request's entry has "Done when"
@@ -173,17 +187,27 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
 5. **When a PR passes,** whatever its score: every blocking point fixed. A review from anyone else is advisory.
    - **A finding that does not block starts no round** (#1134, point 2). By default it is fixed only in a commit a
      blocking finding's fix makes anyway, or in a revision point 3 lets go unreviewed ("A fix of a nit gets no new
-     review"). The one condition that changes it: neither; then the builder lists it
-     in one follow-up issue for the pull request, or answers it with why it is wrong. It does not mean a security
-     finding is dealt with but as floor rule 9 says. Reason: a round for what holds no merge is a review of every check again.
-     Held by none yet.
+     review"). The one condition that changes it: neither; then the builder answers it in the pull request with why it
+     is left, in a line, or lists it in one follow-up issue for the pull request (#2043, point 2). It does not mean a
+     security finding is dealt with but as floor rule 9 says. Reason: a round for what holds no merge is a review of
+     every check again. Held as the next rule says.
+   - **Cleared reviews end the edits** (#2043, point 2). By default a builder edits its pull request while a review or a
+     required check holds it. The trigger is auto-merge turned on, when `roles/shared/work-flow.md`, point 1, says:
+     after it the builder pushes nothing more but a nit's fix point 3 lets go unreviewed, an update from `main` or the
+     mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
+     that, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
+     a run reproduces, is waived. Reason: on #1907 a test label's nit, nothing blocking open and the behaviour
+     unchanged, cost a fresh code review and two security reviews. Held, in part, by Claude Code's hook before a shell
+     command (`scripts/merge-report.mjs`), which asks once before a commit, a push or auto-merge turned off where the
+     session's record shows auto-merge turned on since, and, in any tool, by `scripts/stalled.mjs`, which names at the orchestrator's wake each round asked
+     after one that found nothing blocking, for it to ask the builder which of these it was.
 6. **Rounds end:** after a fix, one request to its reviewer and a security check only as point 3 says; a PR is never
    marked draft and ready again to rerun its reviews.
    - **Loops end by themselves** (#1134, point 5). By default a blocking finding holds the merge. The one condition
      that changes it: after the third round, a new finding in code an earlier round read, unchanged since (`git diff
-     --quiet <the commit it named> HEAD -- <the file>`); the builder files it in point 5's follow-up issue, unfixed,
-     and it holds no merge. It does not mean a security finding, or one a failing test shows, stops blocking. Reason:
-     47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
+     --quiet <the commit it named> HEAD -- <the file>`); the builder files it in a follow-up issue for the pull
+     request, unfixed, and it holds no merge. It does not mean a security finding, or one a failing test shows, stops
+     blocking. Reason: 47 of 371 pull requests took six rounds or more, one 67. Held, in part, by `scripts/stalled.mjs`, as the next
      rule says; which finding is new, by no check.
    - **A pull request's rounds are read while it is reviewed** (#1182). By default a pull request's rounds are counted
      only at the reviews of the core and at the pruning (`scripts/review-rounds.mjs`: "nothing fails or waits for it").
@@ -192,9 +216,12 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      file open, and lists what it can read exactly: each file a finding of that round or a later one names (the file a
      find of Codex's is on, or a path in a code span of a numbered finding of a posted review that declares one) that
      the pull request changes and that has not changed since an earlier round read it (`git diff --quiet <that round's
-     commit> HEAD -- <file>`). Which finding is new, the reviewer says. The builder files such a finding in the pull
-     request's follow-up issue and does not fix it there, save a security finding or one a failing test shows; the
-     orchestrator gives the builder the line and escalates a builder that does not. It does not mean that a pull request
+     commit> HEAD -- <file>`). Which finding is new, the reviewer says. The builder files such a finding in a follow-up
+     issue for the pull request and does not fix it there, save a security finding or one a failing test shows, and
+     chooses, saying which in the pull request: repair the one blocker it names, simplify the approach, or park the
+     work: it stops, the pull request left open, its line `Waits on:` saying what would end the loop, and hands its
+     line back to the orchestrator (#2043, point 2); the orchestrator gives the builder the line and escalates a
+     builder that does not. It does not mean that a pull request
      fails for its count of rounds, or that a finding's newness is guessed; what still blocks, the rule above says.
      Reason: the escalation after three rounds, held by reading alone, was not followed: #1131 went past nine rounds
      with 18 asks of Codex, and #1153 about ten. Held by `scripts/stalled.mjs`, its test reading a pull request at its

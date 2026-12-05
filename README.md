@@ -199,7 +199,7 @@ the project, the yeses it asks, the stop switch, what it costs and the settings 
      holding its model and effort, goes on without the two, and so does a helper of a plug-in's own type), and
      `merge-report.mjs` as a second Stop hook (it refuses once the end of a builder's turn where its record shows its
      pull request on auto-merge and no check-in set since: `roles/builder.md`, "A builder reports its merge when it
-     happens"). And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
+     happens"), and before a shell command, for `tasks/reviews.md`, point 5, "Cleared reviews end the edits". And `tool-hooks.mjs` in Claude Code's, Codex's and Kiro's hook files, before an edit,
      before a commit and at a stop (`tasks/tools.md`, #1115), the personal terms read from the owner's own file outside
      every repository (`~/.config/agent-core/personal-terms`, one a line, as the secret `PERSONAL_TERMS` holds them).
    - **The copies and licence checks:** `copies.mjs` and `licences.mjs` as its copies and licence checks with configs

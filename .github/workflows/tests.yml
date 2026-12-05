@@ -203,8 +203,10 @@ jobs:
     # holds it on a runner half again as slow, as #232 and #387 gave the Windows jobs room (#1291). And every Windows
     # job, whose parts outgrew 15: on main's hourly run at 6ce2fd2 sync took 14.6 on the newest Node and was cancelled
     # past 15 on the least, no case failing, as in 3 of the last 5 full runs, and by #1577's run on both Nodes sync took
-    # up to 17.7 and projects 13.5, so 22 holds the room until #812 makes them faster or splits them)
-    timeout-minutes: ${{ (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && contains(matrix.parts, 'projects') && github.event_name == 'pull_request' || matrix.os == 'windows-latest') && 22 || 15 }}
+    # up to 17.7 and projects 13.5, so 22 held the room. On 5 December 2026, beside a concurrent run, the writes job took 21.5 minutes on
+    # its re-run and its least-Node twin was cancelled at 22 twice with no case failing, as main's own writes job, about 21, stood
+    # at the limit: so the Windows jobs have 30, the Linux strength-check job keeping 22, until #812 makes them faster or splits them)
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || (matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && contains(matrix.parts, 'projects') && github.event_name == 'pull_request' && 22 || 15) }}
     # (on Linux, but in the part network, each step runs with the network cut off, loopback still up, so a test that
     # reaches it fails there, saying its mend where its output shows the fetch refused, or stalls until its time runs
     # out; a step that must reach it names its own shell, bash, and

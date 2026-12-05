@@ -9,3 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
      past nine rounds and #1153 about ten. It stands behind "A pull request's rounds are read while it is reviewed" in
      `tasks/reviews.md`, point 6. The adviser set out to the owner that the three-round escalation was not followed on
      #1131 and #1153 and proposed a check counting a pull request's rounds; the owner agreed, for release 7.
+     Changed by: #2043.2.

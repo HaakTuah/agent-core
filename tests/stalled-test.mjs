@@ -103,16 +103,18 @@ ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-
     if (/\/pulls\/7\/files\?/.test(route)) return json(["x.mjs", "y.mjs", "z.mjs", "w.mjs"]);
     const m = /compare\/(\w)\w+\.\.\.(\w+)$/.exec(route);
     if (m) return JSON.stringify({ a: ["ahead", 0, 3, ["y.mjs", "z.mjs", "w.mjs"]], b: ["ahead", 0, 2, ["z.mjs", "w.mjs"]], c: ["ahead", 0, 4, ["z.mjs", "w.mjs", "new.mjs", "old.mjs"]] }[m[1]]);
-    if (/\/issues\/8\/comments\?/.test(route)) return json([review("a", "`x.mjs`")]);
+    // (#8, as on #1907: a round with a blocker, one that cleared, then a nit reviewed again; tasks/reviews.md, point 5)
+    if (/\/issues\/8\/comments\?/.test(route)) return json([review("a", "`x.mjs`"), ...["b", "c"].map(c => ({ at: at(59), user: owner, body: `Code review: ${sha(c)}\n\nBlocking findings: 0.\nOther findings: 1.` }))]);
     if (/\/8\//.test(route)) return route.includes("/commits") ? json(commits) : "";
     throw new Error("rate limit");
   };
   const pulls = [7, 8, 9].map(number => ({ number, title: `t${number}`, ref: `lane/${number}`, sha: sha("d"), own: true }));
   const got = loops(repo, api, [...pulls, { number: 10, ref: "dependabot/x", sha: sha("d"), own: true }, { number: 11, ref: "fork", sha: sha("d"), own: false }], "o");
   ok(JSON.stringify(got) === JSON.stringify([
-    { number: 7, title: "t7", rounds: 4, files: [{ file: "x.mjs", round: 1, sha: sha("a") }, { file: "y.mjs", round: 2, sha: sha("b") }], unread: [] },
+    { number: 7, title: "t7", rounds: 4, files: [{ file: "x.mjs", round: 1, sha: sha("a") }, { file: "y.mjs", round: 2, sha: sha("b") }], unread: [], after: [] },
+    { number: 8, title: "t8", rounds: 3, after: [3] },
     { number: 9, title: "t9", problem: "rate limit" },
-  ]), "a pull request at its fourth round lists each file its finding names that the pull request changes and that has not changed since an earlier round; one at its first is left out, one that cannot be read is named, and Dependabot's and a fork's are not read", JSON.stringify(got));
+  ]), "a pull request at its fourth round lists each file its finding names that the pull request changes and that has not changed since an earlier round; one below it is named only with the rounds asked after one that found nothing blocking, one that cannot be read is named, and Dependabot's and a fork's are not read", JSON.stringify(got));
   ok(!asked.some(r => /\/pulls\/8\/files|\/(10|11)\//.test(r)) && asked.filter(r => r.includes("/compare/")).length === 3,
     "the files and the comparisons are read only of a pull request in a loop, each round's once");
 }
