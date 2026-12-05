@@ -121,7 +121,8 @@ S..<setup>` names those two paths in all four setups, each listed in the setup's
 reading on `main` is a bug of step 4's (#2174); *S* does not move for it.
 
 **D's kit templates** (a correction of 5 December 2026, on #692's point 13, taken as obvious: https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7443650444). On D the core's own entry files, `AGENTS.md`, `CLAUDE.md` and
-the other tools' (`.kiro/`, `.agents/`), are reduced to the floor's import, while the kit's entry templates
+the other tools' (`.kiro/`, `.agents/`), are reduced to the floor's import, `AGENTS.md` keeping beside it the sentence
+and the slot "D's `AGENTS.md`" names, while the kit's entry templates
 (`setup/template/AGENTS.md.tmpl`, `CLAUDE.md.tmpl` and the other tools' entry files `scripts/kit-files.mjs` renders)
 stay as *S*'s: reduced, *S*'s own code refuses every kit project, since the sync note's step for a file for each role
 asks for `@core/roles/builder.md` in its `AGENTS.md`. The files those templates import hold on D no rule but the
