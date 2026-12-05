@@ -12,10 +12,10 @@ const NUMBER = /^[1-9]\d{0,8}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 /** The part of its issue a queue line takes, as the queue names it, in whatever words ("step 2", "items 1 to 3, 5 to
  *  7", "its note's row"), so that line is built alone and read apart from the issue's other lines: one line of at most
- *  160 characters, no control character, line or paragraph separator, nor mark that turns a text's direction, no space
- *  at either end, not opening with "-" (an option), holding a letter or a digit. */
+ *  160 characters, no control character, line or paragraph separator, nor character of format (an invisible one, a
+ *  mark that turns a text's direction, a tag), no space at either end, not opening with "-" (an option), holding a letter or a digit. */
 export const partFit = p => typeof p === "string" && p.length <= 160 && /[A-Za-z0-9]/u.test(p)
-  && !/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(p) && p === p.trim() && !p.startsWith("-");
+  && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(p) && p === p.trim() && !p.startsWith("-");
 // (a part as it stands in an id, a branch and a folder: its words, lower case, a hyphen for the rest, cut at 40, and
 // the first 8 of its SHA-256, so two parts never share one: "items-1-to-3-5-to-7-0c1f2a9e")
 const slug = part => `${part.toLowerCase().replace(/[^a-z0-9]+/gu, "-").slice(0, 40).replace(/^-|-$/gu, "") || "part"}-${sha256(part).slice(0, 8)}`;

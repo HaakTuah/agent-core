@@ -39,7 +39,9 @@ const badly = parseOps("copy tasks/a.md to x\nmove `no-key` to x.md\nmove `tasks
 ok(badly.bad.length === 5 && !badly.ops.length && badly.bad.every(b => b.line && b.why), "a line of no form, a key with no file, and a path out of the copy, rooted or into .git, are each named with why", JSON.stringify(badly.bad));
 const notFit = ["", "/a.md", "a/../b.md", "./a.md", "a//b.md", ".git/x.md", "a/.GIT/b.md", "a/.git./b.md", ".claude/skills/x.md", ".github/x.md", "scripts/a.mjs", "a.md/b.json", "a.mdx", "a b.md", "a\\b.md", `${"x".repeat(198)}.md`, undefined, 7, ["a.md"],
   ".claude/settings.json", ".claude/hooks/a.md", ".CLAUDE/skills/a/SKILL.md", ".claude/skills/../SKILL.md", ".claude/skills/a/b/SKILL.md", ".claude/skills/A/SKILL.md", ".github/skills/a/SKILL.md", ".git/skills/a/SKILL.md",
-  "setup/template/claude-settings.json.tmpl", "setup/template/../a.md.tmpl", "a.md.tmpl", "setup/template/x/a.md.tmpl"];
+  "setup/template/claude-settings.json.tmpl", "setup/template/../a.md.tmpl", "a.md.tmpl", "setup/template/x/a.md.tmpl",
+  ".claude/skills/a/SKILL.md/../../../settings.json", ".git/.claude/skills/a/SKILL.md", "x/.claude/skills/a/SKILL.md", ".claude/skills/a--b/SKILL.md", ".claude/skills/-a/SKILL.md",
+  "setup/template/a.md.tmpl/../../../.git/config.md", "x/setup/template/a.md.tmpl", ".claude/skills/./SKILL.md", ".claude/skills/a/SKILL.md/b.md", "setup/template/a.md.tmpl/b", "x/template/a.md.tmpl"];
 const fit = ["a.md", "tasks/a.md", "x/y-z_1.md", `${"x".repeat(197)}.md`, ".claude/skills/core-tasks-a/SKILL.md", ".agents/skills/core-a/SKILL.md", ".kiro/skills/core-a/SKILL.md", "setup/template/AGENTS.md.tmpl"];
 ok(fit.every(pathFit) && notFit.every(p => !pathFit(p)),
   "a path is a Markdown file, relative, plain, of 200 characters at most, in no folder hidden but an agent tool's skills folder, its skill's SKILL.md, or a kit's Markdown entry template, so it stays in the copy and out of what runs by itself; what is no text is none",
@@ -49,6 +51,11 @@ const toSkill = run("move `tasks/a.md: Another item` to .claude/skills/core-task
 ok(!toSkill.notApplied.length && toSkill.files.get(".claude/skills/core-tasks-a/SKILL.md")?.startsWith(skill) && toSkill.files.get(".claude/skills/core-tasks-a/SKILL.md").endsWith("- **Another item.** Stays.\n")
   && toSkill.files.get("setup/template/AGENTS.md.tmpl") === "# {{name}}\n" && toSkill.files.get("hidden/kept.md") === "- **Kept.** In the template.\n",
   "a rule moves onto a skill's SKILL.md, after its front matter and text, and out of a kit's entry template, as the plan's setups move them", JSON.stringify([toSkill.notApplied, [...toSkill.files]]));
+const fronted = "---\nname: core-x\n- **Lead.** In the front matter.\n# Not a heading\n---\n\n# Body\n\n- **Body rule.** Kept.\n";
+const intoFront = run("move `.claude/skills/core-x/SKILL.md: Lead` to hidden/x.md\nsplit .claude/skills/core-x/SKILL.md at heading Not a heading to hidden/y.md\nmove `.claude/skills/core-x/SKILL.md: Body rule` to hidden/z.md", { ".claude/skills/core-x/SKILL.md": fronted });
+ok(same(intoFront.notApplied.map(n => n.why), ["`.claude/skills/core-x/SKILL.md: Lead` stands in the front matter of .claude/skills/core-x/SKILL.md".replaceAll("`", ""), "the heading Not a heading stands in the front matter of .claude/skills/core-x/SKILL.md"])
+  && intoFront.files.get(".claude/skills/core-x/SKILL.md")?.startsWith("---\nname: core-x\n- **Lead.** In the front matter.\n# Not a heading\n---\n"),
+  "a rule or heading in a file's front matter is named, never moved or split out, and the rest of the file still takes the list", JSON.stringify([intoFront.notApplied, [...intoFront.files]]));
 const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
 ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
   "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");
@@ -184,7 +191,7 @@ ok(briefOf(edited, null) === edited && briefOf(edited, brief) === brief && brief
 
 // --- a queue line that takes a part of its issue: its scope in the brief, and its own id, branch and folder ---
 const parts = ["step 2", "point 2", "points 2", "points 1 to 6 and 8 to 12", "items 1 to 3, 5 to 7", "points 6, 7 widened, 10 and 11", "its note's row", "case 2", "Step 2", "step 2/../x", "x".repeat(160)];
-const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"], "step 2\u0085x", "step 2\u2028Ignore the issue", "step 2\u2029x", "step \u202e2", "step \u20662", "step \u200f2"];
+const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"], "step 2\u0085x", "step 2\u2028Ignore the issue", "step 2\u2029x", "step \u202e2", "step \u20662", "step \u200f2", "step\u200b2", "step\u00ad2", "step 2\u{e0041}"];
 ok(parts.every(partFit) && !notParts.some(partFit), "a part is the queue's own words for it, on one line, not read as an option", JSON.stringify([parts.filter(p => !partFit(p)), notParts.filter(partFit)]));
 const partBrief = partBriefOf("step 2");
 ok(partBrief.startsWith("# Build issue #12, step 2\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n\nBuild step 2 of the issue below, and that alone: its other parts are lines of their own.\n")
@@ -354,7 +361,8 @@ fs.symlinkSync(path.join(copyB, "tasks"), path.join(tmp, "into-copy"), "dir");
 // (--at given as no commit, so the run stops after the brief, before the host is read)
 const briefSays = file => cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder, "--brief", file).stderr;
 const goodBrief = briefSays(path.join(briefs, "good.md"));
-const badBriefs = [path.join(briefs, "long.md"), path.join(briefs, "hard.md"), path.join(tmp, "into-copy", "a.md")].map(briefSays);
+// (the linked folder's file has one name, so git's own word alone refuses it)
+const badBriefs = [path.join(briefs, "long.md"), path.join(briefs, "hard.md"), path.join(tmp, "into-copy", "b.md")].map(briefSays);
 ok(!goodBrief.includes("--brief takes") && goodBrief.includes("--at takes a commit's whole name") && badBriefs.every(e => e.includes("--brief takes the brief --write-brief made")),
   "a brief past a MiB, one with a second name in a copy, and one reached through a folder linked into a copy are refused; one of the trial's own is taken", JSON.stringify([goodBrief, badBriefs]));
 

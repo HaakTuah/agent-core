@@ -7,34 +7,35 @@
 //                                         F into G, a new file, its heading G's title and the headings under it raised
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
-// apply (a rule or heading not there, or there twice, a file made already, a move after which a rule of either file
-// would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is read as its text, so a list
-// moves a file's item rules before its paragraph rules, and none onto a file that ends in a paragraph rule) is named
-// with why, and the rest still apply,
-// so a base left out of the trial is left out for each reason at once. Pure: it reads through the function it is given
-// and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs and
+// apply (a rule or heading not there, or there twice, or in a file's front matter, a file made already, a move after
+// which a rule of either file would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is
+// read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
+// a paragraph rule) is named with why, and the rest still apply, so a base left out of the trial is left out for each
+// reason at once. Pure: it reads through the function it is given and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs and
 // kit-skills.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
-import { FORMS } from "./kit-skills.mjs";
+import { FORMS, named } from "./kit-skills.mjs";
 import { rulesOf } from "./rules.mjs";
 
-/** A path an operation names, of letters, digits and . _ / - alone, at most 200, relative, no part empty, "." or "..":
- *  a Markdown file (".md") in no folder that opens with a dot; or one of the other Markdown the plan's setups change
- *  ("The setups"), each by its whole shape: a skill's SKILL.md in an agent tool's skills folder, as kit-skills.mjs
- *  writes them (".claude/skills/<name>/SKILL.md"), and a kit's entry template ("setup/template/<name>.md.tmpl"). So no
- *  operation reaches out of the copy, into its repository (".git", or ".git." as Windows reads it), into what runs by
- *  itself there (a tool's settings or hooks, .github) or into code: an operation writes only a rule's text and headings,
- *  never a skill's front matter. What else a setup changes, code and data (scripts/reading.mjs with its data, the keys of
- *  scripts/holders/), is no operation by rule key: step 9 carries it as the plan carries step 4's change, a patch every
- *  copy takes ("A replay's setup"), and proves the list and the patch together give the setup's tree. */
+/** A path an operation names, of letters, digits and . _ / - alone, at most 200, relative, no part empty, "." or "..",
+ *  checked first for every path: a Markdown file (".md") in no folder that opens with a dot; or one of the other
+ *  Markdown the plan's setups change ("The setups"), each by its whole shape, part by part: a skill's SKILL.md in an
+ *  agent tool's skills folder, its name as kit-skills.mjs names one (".claude/skills/<name>/SKILL.md"), and a kit's
+ *  Markdown template ("setup/template/<name>.md.tmpl"). So no operation reaches out of the copy, into its repository
+ *  (".git", or ".git." as Windows reads it), into what runs by itself there (a tool's settings or hooks, .github) or into
+ *  code; and none reaches into a file's front matter (applyOps). What else a setup changes is no operation by rule key
+ *  (its code and data, as setup C's scripts/reading.mjs, and the import lines D reduces its entry files to): step 9
+ *  carries it as a patch of that setup's own beside its list, as the plan carries step 4's change to the scripts in
+ *  every copy ("A replay's setup"), and proves the list and the patch together give the setup's tree. */
 export function pathFit(p) {
   if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+$/u.test(p)) return false;
-  if (SKILL.test(p) || TEMPLATE.test(p)) return true;
-  return p.endsWith(".md") && p.split("/").every(part => part !== "" && !part.startsWith("."));
+  const parts = p.split("/");
+  if (parts.some(part => part === "" || part === "." || part === "..")) return false;
+  if (parts.length === 4 && FORMS.some(f => f.folder === `${parts[0]}/${parts[1]}`) && named(parts[2]) && parts[3] === "SKILL.md") return true;
+  if (parts.length === 3 && parts[0] === "setup" && parts[1] === "template" && /^[A-Za-z0-9_-]+\.md\.tmpl$/u.test(parts[2])) return true;
+  return p.endsWith(".md") && parts.every(part => !part.startsWith("."));
 }
-const SKILL = new RegExp(`^(?:${FORMS.map(f => f.folder.replaceAll(".", "\\.")).join("|")})/[a-z0-9-]{1,64}/SKILL\\.md$`, "u");
-const TEMPLATE = /^setup\/template\/[A-Za-z0-9_-]+\.md\.tmpl$/u;
 
 const bare = s => s.trim().replace(/^`(.*)`$/u, "$1").trim();
 // (a key may hold backticks of its own, as "floor/security.md: 12. `main` is the owners'" does: it runs to the last "` to ")
@@ -64,6 +65,8 @@ export function parseOps(text) {
 }
 
 const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
+// (the lines a file's front matter takes, a skill's name and description: from a first line "---" to the next, 0 where none)
+const frontOf = lines => lines[0] === "---" ? lines.indexOf("---", 1) + 1 : 0;
 // (the text again, where a cut left two blank lines together or one at an end: one blank line between parts, one newline at the end)
 const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
 
@@ -77,6 +80,7 @@ function move(op, read) {
   const lines = linesOf(text), own = found[0].text.split("\n");
   const at = lines.flatMap((_, i) => lines.slice(i, i + own.length).join("\n").trimEnd() === found[0].text ? [i] : []);
   if (at.length !== 1) return { why: `the text of ${op.key} stands twice in ${op.file}` };
+  if (at[0] < frontOf(lines)) return { why: `${op.key} stands in the front matter of ${op.file}` };
   const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
   const target = read(op.to), from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
   const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
@@ -113,6 +117,7 @@ function split(op, read) {
   const found = headings.filter(h => h.title === op.heading);
   if (found.length !== 1) return { why: found.length ? `two headings of ${op.file} read ${op.heading}` : `no heading of ${op.file} reads ${op.heading}` };
   const [h] = found, end = headings.find(x => x.i > h.i && x.level <= h.level)?.i ?? lines.length;
+  if (h.i < frontOf(lines)) return { why: `the heading ${op.heading} stands in the front matter of ${op.file}` };
   const inside = new Set(headings.filter(x => x.i > h.i && x.i < end).map(x => x.i));
   const body = lines.slice(h.i + 1, end).map((l, j) => inside.has(h.i + 1 + j) ? l.replace(/^(#{1,6})/u, marks => "#".repeat(marks.length - h.level + 1)) : l);
   return { files: [[op.file, tidy([...lines.slice(0, h.i), ...lines.slice(end)])], [op.to, tidy([`# ${h.title}`, ...body])]] };

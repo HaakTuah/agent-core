@@ -13,8 +13,8 @@
 //   --setup   makes <dir>/<name>-<pr>/: a repository with no remote holding this one's history up to the commit
 //             before the merge and nothing later, on a branch replay/<pr> there (the reading takes the merged change
 //             from this clone); brief.md, the issue as GitHub gives it now and the owner's notes on it posted before
-//             the pull request opened; and replay.json, what the reading needs. With --ops <file>, the setup's list
-//             (replay-ops.mjs) applied to that commit's own reading and committed on the branch, the copy's start,
+//             the pull request opened; and replay.json, what the reading needs. With --ops <file>, which setup A
+//             never takes and every other setup must, the setup's list (replay-ops.mjs), at least one operation, applied to that commit's own reading and committed on the branch, the copy's start,
 //             which replay.json records beside the base, so the reading counts the rebuild from it alone;
 //   --line    the same for a queue line (#692's point 13 plan, "The lines"), makes <dir>/<name>-line-<issue>/ at the
 //             commit given, on a branch line/<issue>, its brief the issue as it stands, the owner's notes on it posted
@@ -42,8 +42,8 @@
 // Git, gh and Node's own modules.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
-//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
-//   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
+//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>, B to D alone] [--brief <file>]
+//   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>, B to D alone] [--brief <file>]
 //   node scripts/replay.mjs --setup <pr> | --line <issue> [--part <part>] --notes-before <time> --write-brief <file>
 //   node scripts/replay.mjs --staged <commit> --dir <folder>
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
@@ -273,7 +273,9 @@ export function stagedClone(source, dest, commit) {
 }
 
 /** The setups' branches (the plan's "The setups": `trial/692-A` to `-D`, never merged) as a clone of the core knows
- *  them, which only an account that can write to the core fills, as it fills MAIN_REF. */
+ *  them, which only an account that can write to the core fills. Unlike main, no ruleset guards them: a session that
+ *  holds a write sign-in can push one with no review or check, so the trial stages each setup at the commit its own
+ *  reviewed pull request (steps 6 to 8) names, and nothing here proves that it does. */
 export const SETUP_REFS = /^refs\/remotes\/origin\/trial\/692-[A-D]$/u;
 
 /** Whether `commit` is a commit of the clone at `root` on the line of MAIN_REF, or with `setups` of a setup's branch

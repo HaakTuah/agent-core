@@ -302,7 +302,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
      line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: one on the line of
      main or of a setup's branch (`trial/692-A` to `-D`) as the trial's clone knows them, never one trusted by its
-     author's name; a review and a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     author's name (a setup's branch, unlike main, has no ruleset, so any session with a write sign-in can push one:
+     the trial stages a setup at the commit its reviewed pull request names, which nothing checks); a review and a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
