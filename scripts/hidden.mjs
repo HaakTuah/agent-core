@@ -64,9 +64,12 @@ export function report(root = path.resolve(path.dirname(fileURLToPath(import.met
   return { status: 1, out: [], err: [own`FAIL: the hidden place, ${HIDDEN}/, holds ${found.join(", ")}, and on main it stands empty, so that no rule a session reads is hidden outside a trial. Mend: put each rule's text back in the file its key names, or merge the change into a trial's branch, never into main`] };
 }
 
+/** What a run with the arguments `argv` gives: report()'s, or, given nothing to check, a failure with its mend. */
+export const run = (argv, root) => (argv.includes("--empty") ? report(root)
+  : { status: 1, out: [], err: [own`FAIL: say what to check. Mend: run \`node scripts/hidden.mjs --empty\``] });
+
 if (guard(import.meta.url)) {
-  const { status, out, err } = process.argv.includes("--empty") ? report()
-    : { status: 1, out: [], err: [own`FAIL: say what to check. Mend: run \`node scripts/hidden.mjs --empty\``] };
+  const { status, out, err } = run(process.argv.slice(2));
   for (const line of err) console.error(asText(line));
   for (const line of out) console.log(asText(line));
   process.exitCode = status;

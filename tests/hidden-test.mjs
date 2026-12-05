@@ -5,16 +5,13 @@
 // core's own checkout, so that it passes on a trial's branch whose place holds rules as on main. Node's own modules.
 //
 //   node tests/hidden-test.mjs
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { HIDDEN, filesWithHidden, held, partsOf, readWithHidden, report, withHidden } from "../scripts/hidden.mjs";
+import { HIDDEN, filesWithHidden, held, partsOf, readWithHidden, report, run, withHidden } from "../scripts/hidden.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
-const SCRIPT = fileURLToPath(new URL("../scripts/hidden.mjs", import.meta.url));
 const made = scratchDir("hidden-test-");
 const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
 
@@ -48,8 +45,8 @@ ok(full.status === 1 && full.out.length === 0 && full.err.length === 1 && full.e
   && ["hidden/tasks", "hidden/tasks/a.md", "hidden/tasks/sub/d.md"].every(p => full.err[0].includes(p)), "a place holding files fails, naming what it holds and saying its mend", full.err[0]);
 ok(held(made, 2).length === 2, "and names at most as many as it is asked");
 
-// ---- the script as the workflow runs it, given nothing to check ----
-const bare = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
-ok(bare.status === 1 && mended(bare.stderr), "run with nothing to check it fails, saying its mend", bare.stderr);
+// ---- the script's arguments ----
+const bare = run([], made), asked = run(["--empty"], made);
+ok(bare.status === 1 && mended(bare.err.join("\n")) && asked.status === 1 && asked.err[0] === full.err[0], "run with nothing to check it fails, saying its mend; with --empty it checks the place", bare.err.join("\n"));
 
 done("the hidden place");
