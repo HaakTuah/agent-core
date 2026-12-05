@@ -469,10 +469,13 @@ const MAIN = "refs/remotes/origin/main";
 // The paths of a change that are the project's own: in a project, not those of the core's copy, which a sync moves and
 // the core's own pull request held to its reading.
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
+// The commit a change is read from: `base`, left out where the branch left the remote's main; undefined where git
+// gives none.
+const baseOf = (dir, base) => base || git(dir, "merge-base", MAIN, "HEAD")?.trim() || undefined;
 // The paths changed since `base` (a commit; left out, where the branch left the remote's main): committed or not, new
 // files too, a renamed file by both its names, each as it is spelled (-z: git quotes none of them).
 export function changed(dir, base) {
-  const from = base || git(dir, "merge-base", MAIN, "HEAD")?.trim();
+  const from = baseOf(dir, base);
   if (!from) return null;
   const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z");
   return diff === null ? null : [...new Set(`${diff}\0${fresh ?? ""}`.split("\0").filter(Boolean))];
@@ -515,23 +518,29 @@ async function taskOf(argv, dir, lib, self) {
     }
   }
   const paths = many(argv, "--path");
+  let base;
   if (argv.includes("--changed")) {
     const got = changed(dir, many(argv, "--changed")[0]);
     if (got === null) notes.push("the changed paths could not be read from git: give each with --path");
-    else paths.push(...got);
+    else { paths.push(...got); base = baseOf(dir, many(argv, "--changed")[0]); }
   }
   const prefix = coreAt(dir), own = ownOf(paths, prefix);
-  return { kinds: [...given, ...await powered(dir, prefix, own)], named, paths: own, notes };
+  return { kinds: [...given, ...await powered(dir, prefix, own, base)], named, paths: own, notes };
 }
 // The kind `power` (floor/topics/protected-files.md): [{ kind, why }] where a path given is in what runs with power, as
-// scripts/power.mjs, beside this file, reads the set from the checkout on disk, the core's copy left out (a path no
-// longer there runs nothing). The command line's alone: the start hook, handed this file on its input, can import
-// nothing beside it, and names what the paths call for by their patterns alone.
+// scripts/power.mjs, beside this file, reads the set from the checkout on disk and, where the paths are those changed
+// since `base`, from that commit's tree too, as the pull request's check reads both, so that a file of power deleted
+// or moved out of the set counts; the core's copy left out. A base git cannot resolve to a commit adds nothing.
+// The command line's alone: the start hook, handed this file on its input, can import nothing beside it, and names
+// what the paths call for by their patterns alone.
 export const POWER = "power";
-async function powered(dir, prefix, paths) {
+async function powered(dir, prefix, paths, base) {
   if (!paths.length) return [];
-  const { setOf, diskTree } = await import("./power.mjs");
-  const set = setOf({ ...diskTree(dir), copy: prefix || undefined }), hit = paths.find(p => set.has(p));
+  const { setOf, diskTree, gitTree } = await import("./power.mjs");
+  const copy = prefix || undefined, sets = [setOf({ ...diskTree(dir), copy })];
+  const at = base === undefined ? null : git(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`)?.trim();
+  if (at && /^[0-9a-f]{40,64}$/u.test(at)) sets.push(setOf({ ...gitTree(at, dir), copy }));
+  const hit = paths.find(p => sets.some(set => set.has(p)));
   return hit === undefined ? [] : [{ kind: POWER, why: `the path ${shown(hit)}, which runs with power (scripts/power.mjs)` }];
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config

@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-reviews
-description: "Read with `tasks/reviews.md`, and by whoever plans the queue or syncs the core: the kinds `review` and `planning`; the path `core-manifest.md`."
+description: "Read with `tasks/reviews.md`, by whoever plans the queue or syncs the core, and by whoever changes a proof below: the kinds `review` and `planning`; the paths `core-manifest.md`, `scripts/pure-sync.mjs`, `scripts/queue-only.mjs` and `scripts/pure-revert.mjs`."
 ---
 # The core's `floor/topics/reviews.md`
 

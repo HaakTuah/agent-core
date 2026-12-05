@@ -1,7 +1,8 @@
 # The floor, by topic: reviews
 
-Read with `tasks/reviews.md`, and by whoever plans the queue or syncs the core: the kinds `review` and `planning`; the
-path `core-manifest.md`.
+Read with `tasks/reviews.md`, by whoever plans the queue or syncs the core, and by whoever changes a proof below: the
+kinds `review` and `planning`; the paths `core-manifest.md`, `scripts/pure-sync.mjs`, `scripts/queue-only.mjs` and
+`scripts/pure-revert.mjs`.
 
 **8. Reviews look for breaks of any floor rule:** the PRs that need none of their own; the rest: `floor/security.md`.
 - A PR that `scripts/pure-sync.mjs`, `queue-only.mjs` or `pure-revert.mjs`, run from the core's `main`, proves one of
