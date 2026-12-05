@@ -12,7 +12,6 @@
   ],
   "past": {
     "tests/backtracking-test.mjs": { "mark": 46848, "why": "Its list LEFT, the patterns held until #2100 mends them, is more than half of it and shrinks with that issue; tests/ holds the core's tests alone (#614), so the list has no other home, and the reader of patterns and of their search is one job a reader takes in at once." },
-    "core-changes/holders.md": { "mark": 22131, "why": "One reader's: whoever writes or changes a rule names in one step its holder, its archive item and, once #692's reading moves, its moment and how it is given. The archive's rules apart would spare only the taker of a state report or a pruning, while every writer of a rule would open both, and the reading script calls both for the same kinds and paths." },
     "scripts/fresh.mjs": { "mark": 24437, "why": "One reader's: what the starter kit writes against what a project holds, its kind, its units and each difference's mend read by their headings; no part of it stands alone for a reader of the rest, the mends being said once here for attached.mjs too." },
     "scripts/attached.mjs": { "mark": 21147, "why": "One verdict, each part read by its heading and run through the script that already reads it; none stands alone for a reader of the rest." },
     "tests/steps-fresh-test.mjs": { "mark": 28238, "why": "One suite of fresh.mjs, its cases in order of what each reads; a reader of one difference reads that case by its comment, and a split would copy the scratch projects they share." },
@@ -39,10 +38,6 @@
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
-    "tasks/cleaning.md": { "mark": 23083, "why": "the question of a split is asked in #1132" },
-    "tasks/code-shape.md": { "mark": 28394, "why": "the question of a split is asked in #1853" },
-    "tasks/reviews.md": { "mark": 21736, "why": "the question of a split is asked in #1156" },
-    "tasks/tools.md": { "mark": 21896, "why": "the question of a split is asked in #1778" },
     ".github/sizes.json": { "mark": 21377, "why": "A list scripts read whole and a session reads by the path of the one line it adds, found by searching; split, a script would read two files and no one less" },
     ".github/workflows/security-review.yml": { "mark": 29919, "why": "One job that each project calls pinned, its shell inline so that nothing the pull request checks out runs with its token; a session reads the step it changes, found by its name, and a second called workflow would start a second job, billed a whole minute on a private repository's free plan" },
     "scripts/staged.mjs": { "mark": 30534, "why": "the question of a split is asked in #1157" },
@@ -98,10 +93,6 @@
     "choices/030-one-parser-tree-sitter-carried-in-the-copy.md": {
       "mark": 22196,
       "why": "#870: a choice record is one argued text, its trial and its options read together; it was split from CHOICES.md, whole as it stood."
-    },
-    "tasks/game-design.md": {
-      "mark": 25119,
-      "why": "#441: the game rules split into a base and a file for each kind (#484, points 6 and 7)."
     },
     "tests/upgrade-test.mjs": {
       "mark": 123905,
@@ -235,10 +226,6 @@
     "tests/size-test.mjs": {
       "mark": 28199,
       "why": "One script's cases (size.mjs) and the size.yml steps that run it, on the one scratch core it sets up; split, each file would write it again, adding to the suite's time (tasks/tests.md), and a session changing the script reads every case."
-    },
-    "tasks/tests.md": {
-      "mark": 25951,
-      "why": "#943: the selection's rules apart from those of the suites' time and of the run of a tree that passed."
     },
     "tests/select-csharp-compile-test.mjs": { "mark": 22990, "why": "#1401 added the cases of a target of messages; #1472 moved the cases of what git holds beside the texts to tests/select-csharp-held-test.mjs; what is left is the cases of an MSBuild file, whose helpers (reach, the fixtures) each file would write again." },
     "tests/select-test.mjs": {
