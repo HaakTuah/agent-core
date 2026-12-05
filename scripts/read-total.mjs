@@ -128,10 +128,17 @@ const COPY = "core/";
 // text, and each file of the core's own folder (HERE) that one of them names in backticks, where a project's session is
 // sent by a pointer though the reading script leaves the folder out (#1778).
 const SENT = new RegExp(`\`(${HERE}/[^\`\\s]+\\.md)\``, "gu");
-const theirs = (t, files) => { const own = files.filter(f => f !== ENTRY); return [...new Set([...own, ...own.flatMap(f => [...(t.read(f) ?? "").matchAll(SENT)].map(m => m[1]))])]; };
+// `sentBy` gives a file's names once for each tree, only those among the modules gathered (`known`), so that their
+// count is bounded by LIMITS.files and no reader scans a file again.
+const sentBy = (t, known, memo = new Map()) => f => {
+  if (!memo.has(f)) memo.set(f, [...new Set([...(t.read(f) ?? "").matchAll(SENT)].map(m => m[1]).filter(n => known.has(n)))]);
+  return memo.get(f);
+};
+const theirs = (files, sent) => { const own = files.filter(f => f !== ENTRY); return [...new Set([...own, ...own.flatMap(sent)])]; };
 // The place a file stands in, by its folder (core-changes/rules.md, "Where a file stands says whom it is for"): the
-// core alone, a project alone, or every project and the core.
-export const placeOf = f => (f.startsWith(`${HERE}/`) ? "core" : f.startsWith("setup/") ? "project" : "shared");
+// core alone, a project alone, or every project and the core. The entry file is the core's alone: in a project it is
+// the copy of the core's and none of the project's.
+export const placeOf = f => (f === ENTRY || f.startsWith(`${HERE}/`) ? "core" : f.startsWith("setup/") ? "project" : "shared");
 
 // Each role's start and each kind of task on a library, by name after `who`, its files as `seen` gives them.
 function starts(t, lib, roles, kinds, who = "", seen = files => files) {
@@ -161,8 +168,9 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within }))));
   if (within.over) throw new Error(ownMend`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
   // (a project's half: the same roles, and the kinds its modules name, with the other side's)
+  const sent = sentBy(t, new Set(Object.keys(all.modules)));
   const theirKinds = [...new Set([...kindsOf(mine).keys(), ...(like?.project.kinds ?? [])])].sort();
-  const project = { readers: starts(t, mine, roles, theirKinds, "in a project, ", files => theirs(t, files)), kinds: theirKinds };
+  const project = { readers: starts(t, mine, roles, theirKinds, "in a project, ", files => theirs(files, sent)), kinds: theirKinds };
   const sumOf = m => [...m.values()].reduce((s, c) => s + c.cost, 0);
   project.sum = sumOf(project.readers);
   const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(all.roles), ...Object.keys(all.modules)].filter(f => t.size(f) !== null));

@@ -43,6 +43,14 @@ const { tmp, p, NAMES, run, lines, link, outside } = prProject("read-total");
   slow = Date.now();
   const placed = cuts(manyBase, total(memory(copied), [], manyBase));
   ok(placed.byPlace.length === 98 && Date.now() - slow < 5000, `read-total: 98 files added each holding 500 sentences of the base's 98 are each told where they came from within 5 s (${Date.now() - slow} ms)`);
+  // (start modules each filled with distinct names in the core's own folder, read by a reader of each of 96 kinds: a
+  // project's half reads each file's names once, and only those of modules gathered; #1778)
+  const sent = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`tasks/t${i}.md`, `# T\n\nRead at the start by the tool \`x\`.\n\n${Array.from({ length: 40000 }, (_, j) => `\`core-changes/a${i}x${j}.md\``).join(" ")}\n`]));
+  const kinds = { "tasks/k.md": `# K\n\nRead when anything is done: ${Array.from({ length: 96 }, (_, i) => `the kind \`k${i}\``).join(", ")}.\n` };
+  slow = Date.now();
+  const named = total(memory({ ...base, ...sent, ...kinds }), []);
+  ok(named.project.readers.size >= 96 && [...named.project.readers.values()].every(r => !r.files.some(f => f.startsWith("core-changes/"))) && Date.now() - slow < 5000,
+    `read-total: 7 start modules each naming 40,000 files of the core's own folder that stand nowhere, read by a project's ${named.project.readers.size} readers, take ${Date.now() - slow} ms, within 5 s`);
   ok(!run(base).cut && !run({}).failures.some(f => !mended(`FAIL: ${f}`)) && JSON.stringify(cuts(total(memory({}), []), total(memory({}), []))) === JSON.stringify({ added: [], gone: [], byPlace: [] }), "read-total: nothing at all is no cut, and each failure on an empty tree says its mend");
 }
 
