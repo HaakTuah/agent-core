@@ -28,6 +28,9 @@ ok(!within([{ start: 10, removed: 1, added: 1 }], []), "a file no place names fa
 const one = [{ first: 20, last: 20 }], cap = 1 + 2 * SLACK;
 ok(within([{ start: 19, removed: 0, added: 3 }, { start: 20, removed: 0, added: cap - 3 }], one) && !within([17, 18, 19, 20, 21, 22].map((start) => ({ start, removed: 0, added: cap })), one) && !within([{ start: 19, removed: 0, added: 4 }, { start: 20, removed: 0, added: cap - 3 }], one),
   "the lines added by all the hunks a place takes count together, so insertions after neighbouring lines, each a hunk of git's, add no more than the widened place holds (#2067's review)");
+const six = [17, 18, 19, 20, 21, 22].map((start) => ({ start, removed: 0, added: cap }));
+ok(!within(six, Array(6).fill(one[0])) && !within(six, [{ first: 20, last: 20 }, { first: 20, last: 21 }, { first: 19, last: 20 }]) && within([{ start: 17, removed: 0, added: 2 }, { start: 30, removed: 0, added: cap }], [{ first: 20, last: 20 }, { first: 30, last: 30 }]),
+  "a place named twice, or places that overlap, are one place, giving no more room; places apart each keep their own (#2067's review)");
 
 // ---- the script, in a scratch repository ----
 const dir = scratchDir("nit-fix-");

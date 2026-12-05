@@ -115,6 +115,10 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const B = "b".repeat(40), onB = [commit(OLD, "8".repeat(40)), commit(B, OLD), commit(HEAD, B)];
   ok(is(had([reviewed(), said(`Security review: ${B}\nBlocking findings: 0.\nOther findings: 0.`), proof(HEAD, B)], onB), false, "no code review"),
     "nor where its commit passed a review of another kind alone, no code review finding nothing blocking in it (#2067's review)");
+  const onBy = (more) => judge({ commits: onB.length, changed_files: code.length, ...pull }, [reviewed(), said(`Code review: ${B}\nBlocking findings: 0.\nOther findings: 0.`), { ...summary(), body: summary({ ...done, commit_sha: B }).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) }, proof(HEAD, B)], onB, code, [], true, undefined, null, more);
+  const p1OnB = [{ id: 1, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-red?style=flat)</sub></sub>  A finding**", commit_id: B }];
+  ok(is(onBy({ findings: [] }), true, "only checked fixes") && is(onBy({ findings: p1OnB }), false, "no code review"),
+    "nor where Codex's code review of its commit holds a blocking finding, though a posted review passed it (#2067's review)");
   ok(is(had([reviewed(), said(`Security review: none needed, ${HEAD}\nNo blocking finding.\nNo other finding.`)]), false, "no code review"),
     "and a note that none is needed, its lines written or not, checks no commit: it declares nothing (point 3, \"What a posted review declares\")");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];

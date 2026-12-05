@@ -57,15 +57,22 @@ export function rawOf(text) {
   return out;
 }
 
-// Whether every hunk of a file lies within one place named in it, widened by SLACK: its old lines (or, where it only
-// adds, the line it adds after and the next) inside, and no more lines added, by all the hunks a place takes together,
-// than the widened place holds (git gives insertions after neighbouring lines as hunks of their own)
+// Whether every hunk of a file lies within the places named in it, each widened by SLACK and those that meet or
+// overlap joined into one, so a place named twice gives no more room: its old lines (or, where it only adds, the line
+// it adds after and the next) inside one, and no more lines added, by all the hunks it takes together, than it holds
+// (git gives insertions after neighbouring lines as hunks of their own)
 export function within(hunks, places) {
-  const room = places.map(({ first, last }) => last - first + 1 + 2 * SLACK);
+  const spans = [];
+  for (const { first, last } of [...places].sort((a, b) => a.first - b.first)) {
+    const lo = first - SLACK, hi = last + SLACK, prev = spans.at(-1);
+    if (prev && lo <= prev.hi + 1) prev.hi = Math.max(prev.hi, hi);
+    else spans.push({ lo, hi });
+  }
+  const room = spans.map(({ lo, hi }) => hi - lo + 1);
   return hunks.every(({ start, removed, added }) => {
-    const hi = removed === 0 ? start + 1 : start + removed - 1;
-    const at = places.findIndex(({ first, last }, i) => start >= first - SLACK && hi <= last + SLACK && added <= room[i]);
-    if (at < 0) return false;
+    const end = removed === 0 ? start + 1 : start + removed - 1;
+    const at = spans.findIndex(({ lo, hi }) => start >= lo && end <= hi);
+    if (at < 0 || added > room[at]) return false;
     room[at] -= added;
     return true;
   });

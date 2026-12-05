@@ -83,7 +83,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, clearOf(flat(comments), read.state?.code_review, pull, bound, more))]);
+  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, anchorsOf(flat(comments), read.state?.code_review, pull, bound, more))]);
   const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
@@ -154,6 +154,13 @@ function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
     }
   }
   return out;
+}
+// the commits a nit's fix may start from: those a code review found nothing blocking in (clearOf's), save the one
+// Codex's completed code review holds a blocking finding on, whatever a posted review said of it
+function anchorsOf(list, review, pull, bound, more) {
+  const anchors = clearOf(list, review, pull, bound, more);
+  if (review !== null && typeof review === "object" && review.status === "completed" && typeof review.commit_sha === "string" && !codexClear(review, list, more?.findings)) anchors.delete(review.commit_sha);
+  return anchors;
 }
 // the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);
 // none where the run does not reach `base` so
