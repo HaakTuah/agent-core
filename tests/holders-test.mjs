@@ -1,5 +1,5 @@
 // Tests rules.mjs (what counts as a rule, and its text) and holders.mjs (what holds each and what fails: the entries'
-// files, the bound on reading, the list's form, the numbers), on rule files and holders written in a scratch folder, and
+// files, the bound on reading, the list's form, the numbers, a rule moved to the hidden place), on rule files and holders written in a scratch folder, and
 // on the core's own; the script as a check is run once on a copy with no packages. Its tests workflow runs it on every
 // pull request here, after the core's install: the file's form is read by ajv (schemas.mjs). Split by the part of
 // holders.mjs each case tests (#852): the archive's cases are in holders-archive-test.mjs, a project's own rules and the

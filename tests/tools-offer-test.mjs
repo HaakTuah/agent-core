@@ -1,7 +1,8 @@
 // Tests the check of what the core offers each agent tool (scripts/tools-offer.mjs; tasks/tools.md, "What the core
 // offers one tool, it offers each"; #467): the core's own table passes, and each kind of wrong cell, a tool with no
 // column, a file no cell names, a map with no day, a session of its own whose file says no day (#492) and a part that leaves out a way a review is asked, or names the ways
-// out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397). Its tests workflow runs it on every pull
+// out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397); and the table
+// is read with its part in the hidden place (#692, point 13's plan, step 4). Its tests workflow runs it on every pull
 // request here. Node's own modules.
 //
 //   node tests/tools-offer-test.mjs
@@ -9,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
 import { TABLE, TOOL_DIRS, WAYS, table, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
@@ -83,6 +85,16 @@ ok(says(withWays(waysText.replace("- *Floor:*", "-")), "the part `cloud` holds *
 ok(says(withWays(waysText.replace("- *Task:* the owner starts", "- *Statex:* x\n- *Task:* the owner starts").replace("- *State:* none given", "- *Task:* none given")), "the part `terminal` holds"), "a part with a label twice or out of order fails");
 ok(says(withWays(waysText.replace("## A plain terminal: `terminal`", "## A plain terminal")), "names no way") && says(withWays(waysText.replace("`terminal`", "`cloud`")), "has two parts"), "a heading that names no way, or a way named twice, fails");
 ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs:* a terminal")), "line *Installs:* is in no form read here"), "a line *Installs:* in no form read fails");
+
+{
+  // (the hidden place, #692 point 13's plan, step 4: the table and each tool's part are read with what a trial's setup
+  // moved of them there)
+  const at = scratchDir("tools-offer-hidden-"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
+  put(TABLE, "# Tools\n");
+  ok(wrong({ root: at, tools, tracked: [] }).wrong.some(w => w.includes("holds no table")), "a table's file whose table is gone fails");
+  put(`hidden/${TABLE}`, text); fs.mkdirSync(path.join(at, "tools"));
+  ok(!wrong({ root: at, tools, tracked: [] }).wrong.some(w => w.includes("holds no table")), "and passes that point where the table stands in its hidden part");
+}
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

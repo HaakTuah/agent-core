@@ -4,7 +4,8 @@
 // its description the module's opening within the format's 1,024 characters and its body a pointer to the module in the
 // copy; the core's whole files by their path; and, in a project the starter kit writes from a scratch copy of the core,
 // the skills written, the one process's plan with nothing more to write, and a skill whose module the manifest then
-// leaves out taken out, a project's own skill and one it changed kept. Git and Node's own modules.
+// leaves out taken out, a project's own skill and one it changed kept; and the core's own (own-skills.mjs), its
+// AGENTS.md read with its part in the hidden place (#692, point 13's plan, step 4). Git and Node's own modules.
 //
 //   node tests/kit-skills-test.mjs
 import fs from "node:fs";
@@ -126,5 +127,19 @@ fs.writeFileSync(path.join(dir, gonePath), "x\n");
 const wrote = ownWrite(dir, { want: small, stand: new Map([[gonePath, "x\n"]]) });
 ok(JSON.stringify(wrote) === JSON.stringify([keys[0], gonePath].sort()) && fs.readFileSync(path.join(dir, keys[0]), "utf8") === small.get(keys[0]) && !fs.existsSync(path.join(dir, path.dirname(gonePath))),
   "  where none stands, it writes each skill and takes out one no module gives", JSON.stringify(wrote));
+{
+  // (the hidden place, #692 point 13's plan, step 4: AGENTS.md's "Not taken" read with what a trial's setup moved of it
+  // there, so that a module it leaves out is still left out)
+  const at = scratchDir("own-skills-hidden-");
+  const putIn = (f, t) => { fs.mkdirSync(path.dirname(path.join(at, f)), { recursive: true }); fs.writeFileSync(path.join(at, f), t); };
+  putIn("AGENTS.md", "@floor/security.md\n");
+  putIn("hidden/AGENTS.md", "## The core this repository takes\n\nNot taken, each for its reason:\n\n- `tasks/bugs.md`: none here.\n");
+  putIn("floor/security.md", "# The floor\n"); putIn("tasks/bugs.md", "# Mending a bug\n\nRead when a bug is mended: the kind `bug`.\n");
+  let read = null, why = "";
+  try { read = ownRead(at); } catch (e) { why = e.message; }
+  ok(read !== null && read.want.size === 0, "  it reads AGENTS.md's \"Not taken\" with its part in the hidden place, and renders no skill of a module left out there", why || JSON.stringify([...(read?.want.keys() ?? [])]));
+  putIn("hidden/AGENTS.md", "## The core this repository takes\n\nNot taken, each for its reason:\n\n- `tasks/other.md`: none here.\n");
+  ok(ownRead(at).want.size > 0, "  and renders the skill of one it takes", JSON.stringify([...ownRead(at).want.keys()]));
+}
 
 done("each tool's file for a module read on need");

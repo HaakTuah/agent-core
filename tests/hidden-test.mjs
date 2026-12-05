@@ -1,0 +1,55 @@
+// Tests the hidden place (scripts/hidden.mjs; #692, point 13's plan, step 4): a file's own text and its hidden part read
+// apart and joined, a folder's files read where they stand, in the hidden place or both, a link at either place read as
+// nothing; and the check that fails where the place holds anything, a file, a folder of files or anything standing in
+// its stead, saying its mend, and passes where it is not there or an empty folder. On scratch folders alone, never the
+// core's own checkout, so that it passes on a trial's branch whose place holds rules as on main. Node's own modules.
+//
+//   node tests/hidden-test.mjs
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { HIDDEN, filesWithHidden, held, partsOf, readWithHidden, report, withHidden } from "../scripts/hidden.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const SCRIPT = fileURLToPath(new URL("../scripts/hidden.mjs", import.meta.url));
+const made = scratchDir("hidden-test-");
+const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
+
+// ---- what the scripts read ----
+ok(HIDDEN === "hidden" && withHidden(made, "tasks/a.md") === null && partsOf(made, "tasks/a.md").length === 0, "where neither part stands there is no text");
+let thrown = null;
+try { readWithHidden(made, "tasks/a.md"); } catch (e) { thrown = e; }
+ok(thrown?.code === "ENOENT", "and the reader that stands in for readOwn throws as it does", thrown?.message);
+put("tasks/a.md", "- **Rule one.** Here.\n");
+ok(withHidden(made, "tasks/a.md") === "- **Rule one.** Here.\n" && readWithHidden(made, "tasks/a.md") === withHidden(made, "tasks/a.md"), "a file with no hidden part reads as it stands");
+put(`${HIDDEN}/tasks/a.md`, "- **Rule two.** Moved.\n");
+ok(JSON.stringify(partsOf(made, "tasks/a.md")) === JSON.stringify(["- **Rule one.** Here.\n", "- **Rule two.** Moved.\n"]), "its parts are its own text, then the hidden place's, apart");
+ok(withHidden(made, "tasks/a.md") === "- **Rule one.** Here.\n\n\n- **Rule two.** Moved.\n", "and joined, its own first, by a blank line", JSON.stringify(withHidden(made, "tasks/a.md")));
+put(`${HIDDEN}/tasks/b.md`, "**Alone.** Only here.\n");
+ok(withHidden(made, "tasks/b.md") === "**Alone.** Only here.\n", "a file that stands in the hidden place alone reads as its part there");
+put("tasks/c.txt", "no"); put(`${HIDDEN}/tasks/sub/d.md`, "a folder's, not the folder's own");
+ok(JSON.stringify(filesWithHidden(made, "tasks")) === JSON.stringify(["a.md", "b.md"]), "a folder's Markdown files are those standing there and in the hidden place, each once, sorted", JSON.stringify(filesWithHidden(made, "tasks")));
+let linked = true;
+try { put("outside.md", "**Outside.** A link's.\n"); fs.symlinkSync(path.join(made, "outside.md"), path.join(made, HIDDEN, "tasks", "e.md")); } catch { linked = false; }
+ok(!linked || (withHidden(made, "tasks/e.md") === null && !filesWithHidden(made, "tasks").includes("e.md")), "a link in the hidden place reads as nothing, as reading.mjs reads one where the rules stand");
+
+// ---- the check that the place stands empty ----
+const empty = scratchDir("hidden-test-empty-");
+ok(held(empty).length === 0 && report(empty).status === 0 && report(empty).out[0] === "the hidden place, hidden/, stands empty", "where the place is not there it passes");
+fs.mkdirSync(path.join(empty, HIDDEN));
+ok(report(empty).status === 0, "and where it is an empty folder");
+fs.rmSync(path.join(empty, HIDDEN), { recursive: true }); fs.writeFileSync(path.join(empty, HIDDEN), "a file in its stead");
+ok(JSON.stringify(held(empty)) === JSON.stringify([HIDDEN]) && report(empty).status === 1, "a file standing in its stead fails");
+const full = report(made);
+ok(full.status === 1 && full.out.length === 0 && full.err.length === 1 && full.err[0].startsWith("FAIL: ") && mended(full.err[0])
+  && ["hidden/tasks", "hidden/tasks/a.md", "hidden/tasks/sub/d.md"].every(p => full.err[0].includes(p)), "a place holding files fails, naming what it holds and saying its mend", full.err[0]);
+ok(held(made, 2).length === 2, "and names at most as many as it is asked");
+
+// ---- the script as the workflow runs it, given nothing to check ----
+const bare = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
+ok(bare.status === 1 && mended(bare.stderr), "run with nothing to check it fails, saying its mend", bare.stderr);
+
+done("the hidden place");

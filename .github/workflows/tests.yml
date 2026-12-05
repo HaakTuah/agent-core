@@ -47,7 +47,7 @@
 # the run's token, given to it on a push alone, that token reading checks besides the contents; tasks/tests.md, "A tree
 # that passed is not run again"; #457); the upgrade test and the staged cases, which read the release tags and the day,
 # never in the tree, run on every push; and the checks of the core itself, each a step of its own after the suites, run
-# every time.
+# every time, but the one that the hidden place stands empty (scripts/hidden.mjs), on a pull request into main alone.
 # After them, on Linux, in the job of the suite projects on the pin, the core's mutation tool, Stryker, installed
 # there from its own lock file in tests/mutation/, puts faults into the lines a pull request changes and runs the tests
 # that name each file against them (scripts/strength.mjs with scripts/stryker.mjs; tasks/code-shape.md, "How strong the
@@ -321,6 +321,11 @@ jobs:
       - name: What holds each rule names only rules that stand
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/holders.mjs
+      # (on a pull request into main alone, keyed on its base: a trial's branches, and the runs of their checks outside
+      # this workflow, hold rules there by design; #692, point 13's plan, step 4)
+      - name: The hidden place stands empty on a pull request into main
+        if: ${{ !cancelled() && contains(matrix.parts, 'third') && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        run: node scripts/printer.mjs node scripts/hidden.mjs --empty
       - name: The core takes each of its own modules, or its AGENTS.md gives its reason
         if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/own-modules.mjs
