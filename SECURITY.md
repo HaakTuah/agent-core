@@ -331,8 +331,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      is read no further, 4,194,304 characters of a line (`LINE`), 10,000 characters of a shell line (`LONGEST`), past
      which a shell line in the record is read as doing nothing, and a line of the record or the input nested past 200
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
-     as no JSON; none of its own on the input's size, which Claude Code writes for one call and hands whole, its one
-     long field, the shell line, held by `LONGEST`; hostile tests: `tests/merge-report-test.mjs`.
+     as no JSON; 64 MB of the input (`HOOK_BYTES`, the bound of the tool hooks' input below), past which it is unread,
+     so the turn ends and the command goes on; hostile tests: `tests/merge-report-test.mjs`.
    - what an agent tool hands the core's hooks before an edit, before a shell command and at a stop, which the tool
      writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
      `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
@@ -361,6 +361,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
      nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; none of its
      own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
+   - what Claude Code, Codex or Kiro hands the work-saved hook at a session's start and at a stop
+     (`scripts/work-saved.sh`; #2107), run from `main`'s copy as the hooks above are: only whether a stop follows one
+     is taken, the key `stop_hook_active` set to `true` matched on the text, never as a field's text that spells it, and
+     nothing else in it is read, run or followed; an input within the bound that lacks the key, none at all among
+     them, is a first stop, refused once where work is not yet on the host;
+     limits: 64 MB of the input (`bound`, the tool hooks' `HOOK_BYTES` written again, a test holding it to the shared
+     reader's `STDIN`), past which it is unread and a stop lets the reply end; none on its depth, since it is not
+     parsed; none of its own on time for it, matched once; hostile tests: `tests/work-saved-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

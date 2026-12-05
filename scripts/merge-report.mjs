@@ -16,7 +16,7 @@
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
 // lines in the record (`isSidechain`) are not the builder's and are skipped.
 // It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot
-// read (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
+// read (no input, one past HOOK_BYTES, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
 // too, and a command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell
 // line past LONGEST does nothing in the record, while the hook's own command past it is asked about as one that may
 // commit or push.
@@ -265,6 +265,20 @@ export function verdict(text, read = file => fs.readFileSync(file, "utf8"), mode
   } catch { return null; }
 }
 
+// The most of the hook's input read: HOOK_BYTES bytes, the core's shared reader's bound on a standard input
+// (scripts/own-read.mjs, STDIN), written again here as DEEPEST is (a test holds the two in step). Its first
+// HOOK_BYTES + 1 bytes are read at most, so one past HOOK_BYTES is known by its length and never held whole, and is an
+// input the hook cannot read: the turn ends, and the command goes on. Null where it is past or cannot be read.
+export const HOOK_BYTES = 64 * 1024 * 1024;
+export function inputText(fd = 0) {
+  const buffer = Buffer.allocUnsafe(HOOK_BYTES + 1);
+  let got = 0;
+  // (a pipe on Windows ends with the error EOF, where elsewhere a read of none ends it)
+  try { for (let n; got < buffer.length && (n = fs.readSync(fd, buffer, got, buffer.length - got, null)) > 0;) got += n; }
+  catch (e) { if (e?.code !== "EOF") return null; }
+  return got > HOOK_BYTES ? null : buffer.toString("utf8", 0, got);
+}
+
 // Run as a program (also when node is given this text itself, with no file: the hook runs main's copy that way, its
 // arguments then from the first, where node gave the text no name of a file).
 const evaluated = /\/\[eval\d*\]$/u.test(import.meta.url);
@@ -273,8 +287,8 @@ if (direct()) {
   const args = process.argv.slice(evaluated ? 1 : 2);
   if (args[0] === "--command") console.log(JSON.stringify(args[1] === "commit" ? COMMIT_COMMAND : COMMAND));
   else {
-    let why = null;
-    try { why = verdict(fs.readFileSync(0, "utf8"), undefined, args[0]); } catch { /* no input to read: it goes on */ }
+    const text = inputText();
+    const why = text === null ? null : verdict(text, undefined, args[0]); // (no input to read, or one past HOOK_BYTES: it goes on)
     if (why) { console.error(why); process.exitCode = 2; }
   }
 }

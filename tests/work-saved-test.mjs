@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { STDIN } from "../scripts/own-read.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -38,6 +39,16 @@ r = hook("stop", project);
 ok(r.status === 2 && /1 file\(s\) not committed, such as note\.txt/.test(r.stderr), "a file not committed keeps the reply from ending, and says which", `${r.status} ${r.stderr}`);
 r = hook("stop", project, '{"stop_hook_active": true}');
 ok(r.status === 0, "a second stop in a row goes through", `${r.status} ${r.stderr}`);
+// (the input's bound, as SECURITY.md's rule 5 names it: STDIN bytes, the shared reader's bound on a standard input, read
+// and the stop refused; a byte past it unread, so the reply ends, a newline at its end counted too)
+const sized = n => `{"x":"${"x".repeat(n - 9)}"}\n`;
+const bounded = [sized(STDIN), sized(STDIN + 1)].map(input => hook("stop", project, input).status);
+ok(bounded.join() === "2,0", `an input of ${STDIN} bytes is read, and one a byte past it lets the reply end`, bounded.join());
+// (only the key itself, true, lets a second stop through: not nothing at all, the wrong type, nor a field's text that
+// spells it; the key on a line of its own, or after another, does)
+const kept = ["", "[]", '{"stop_hook_active": "true"}', '{"m": "<b>x</b>, \\"stop_hook_active\\": true"}', '{"m": "../x\\n\\"stop_hook_active\\":true"}'].map(input => hook("stop", project, input).status);
+const through = ['{\n  "a": 1,\n  "stop_hook_active": true\n}', '{"a":1,"stop_hook_active":true}'].map(input => hook("stop", project, input).status);
+ok(kept.join() === "2,2,2,2,2" && through.join() === "0,0", "only the key itself, true, is a second stop: nothing at all, the wrong type and a field's text that spells it are refused once", `${kept} / ${through}`);
 r = hook("start", project);
 ok(r.status === 0 && /not committed/.test(r.stdout), "at a session's start it reports and stops nothing", `${r.status} ${r.stdout}`);
 // what to read: at the start, what the branch's changed paths call for, as the reading script's copy merged into main
