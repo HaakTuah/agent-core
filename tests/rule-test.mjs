@@ -91,6 +91,9 @@ const near = [rule, { file: "tasks/x.md", lead: "Its own", key: "tasks/x.md: Its
 ok(pointed(rule, 'As `roles/b.md`, "Another", says, and "Its own", floor rule 8, `roles/b.md`\'s "Another" again, "A rule", `roles/b.md`, "No such" and "Its own".', near).map(r => r.key).join("|") ===
   "roles/b.md: Another|floor/security.md: 8. Reviews look|floor/topics/reviews.md: 8. Reviews: none|tasks/x.md: Its own",
   "the rules a text names are those by a file and a quoted lead, by a rule of the floor's number (its part in the start file and each a topic of the floor holds, none of another file) or by a lead of its own file, each once, never itself nor a title that is no rule");
+const topic = { file: "floor/topics/protected-files.md", lead: "3. The protected files", key: "floor/topics/protected-files.md: 3. The protected files", text: "**3. The protected files.** Of rule 8's one." };
+ok(pointed(topic, "Of rule 8's one.", [topic, ...near]).map(r => r.key).join("|") === "floor/security.md: 8. Reviews look|floor/topics/reviews.md: 8. Reviews: none" && !pointed(near[0], "Of rule 8's one.", near).length,
+  "in a topic of the floor, as in its start file, a bare \"rule 8\" names the floor's rule 8; in any other file it names none");
 ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "Its own".' }, { titles, all: near, copy: "core/" }) ===
   '**A rule.** As `core/roles/b.md`, "Another", says, and "Its own".\n\nIt names `core/roles/b.md`, "Another":\n**Another.** Text.\n\nIt names `core/tasks/x.md`, "Its own":\n**Its own.** Mine.',
   "each rule a rule names is given whole after it, one level deep, its citations and holder out and its path the copy's");

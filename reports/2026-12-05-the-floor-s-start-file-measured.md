@@ -8,12 +8,12 @@ to the files read in their case; each rule keeps at least a pointer at the start
 publishes, so no kind of task reaches its case. Every row of the earlier record that the move leaves in the file
 stands as measured there.
 
-**Read:** `floor/security.md` on the branch `reading-692` with #1796's move, 7,874 bytes in 53 blocks, keyed as
+**Read:** `floor/security.md` on the branch `reading-692` with #1796's move, 7,832 bytes in 53 blocks, keyed as
 `node scripts/applies.mjs --blocks floor/security.md` gives them. **Both counts** (#593, point 10): 3 blocks are new, and
 all 3 are tested below.
 
 | Key | Bytes | First words | Can any task break it? | Caught at that moment, with its mend, by | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `5d82728b11` | 118 | Its procedure (the owner's yes, two security reviews fo… | yes: a task that changes a protected file finds here that a procedure binds it, and where | none | stays |
+| `cb30129546` | 76 | Its procedure, the owner's yes in it: `floor/topics/prot… | yes: a task that changes a protected file finds here that a procedure binds it, and where | none | stays |
 | `2cad8ee6d9` | 71 | The PRs that need no review of their own: `floor/topics/… | yes: a task that leaves a pull request unreviewed on its own reading, with no proof | pure-sync.mjs, queue-only.mjs, pure-revert.mjs, in part: a proof a session runs, not a gate | stays |
 | `7d9108f5f0` | 92 | Excepted: the repository's own account, and the names fl… | yes: a task writing a name finds here that only those listed are excepted | personal-terms.yml and issue-terms.mjs, in part, after the push or post | stays |

@@ -183,7 +183,7 @@ export function joined(text) {
 const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^”]+)”)|\bfloor rule (\d+)\b/gu;
 /** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
  *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
- *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"): its
+ *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own files, "rule 8"): its
  *  part in the floor's start file and each part a topic of the floor holds under that number (#1796). A
  *  pointer to a file or a heading alone names none. */
 export function pointed(rule, text, all) {
@@ -200,7 +200,7 @@ export function pointed(rule, text, all) {
     const anywhere = all.filter(r => key(r.lead) === asked);
     add(mine ?? (anywhere.length === 1 ? anywhere[0] : null));
   }
-  if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) byNumber(m[1]).forEach(add);
+  if (rule.file === "floor/security.md" || rule.file.startsWith("floor/topics/")) for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) byNumber(m[1]).forEach(add);
   return out;
 }
 
