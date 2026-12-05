@@ -1,5 +1,5 @@
-// Loaded by types.mjs before TypeScript's compiler (node --import), in the compiler's own process alone, so that the
-// compiler reads nothing but the project's own files and its own install (TYPES_INSTALL):
+// Loaded by types.mjs before TypeScript's compiler or Pyright (node --import), in the checker's own process alone, so
+// that the compiler reads nothing but the project's own files and its own install (TYPES_INSTALL):
 // - every path inside a node_modules folder, save the install's, reads as not there, so that the compiler finds none of
 //   the project's packages and its count is the same whether they are installed where it runs (at a sync, by hand, in a
 //   job that installs them) or not (#1110);
@@ -12,6 +12,9 @@
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { guardProcess } from "./revision.mjs";
+
+guardProcess();
 
 const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
 if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");

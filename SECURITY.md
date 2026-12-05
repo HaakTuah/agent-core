@@ -168,8 +168,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reader, as JSON nested no deeper than 200, each path inside the project and its `"tool"` the install beside the
      script alone; the compiler shown no file outside the project's root and its own install, by its path or by what a
      link leads to, nor a package of the project's (`scripts/types-hidden.mjs`), so that no value of one reaches its
-     report; Pyright run by a config of the check's own, written into a folder made for the run and removed after, its
-     Python version and system fixed so that it starts no interpreter, and no project's `pyproject.toml` or
+     report; Pyright run by a config of the check's own, written into a folder made for the run and removed after, Python
+     3.13 on Linux fixed for it so that it starts no interpreter, and no project's `pyproject.toml` or
      `pyrightconfig.json` read; no child process started in either checker's process; that report counted and printed
      only for the files the config's paths give it, never a file of the copy's;
      limits: 1 MiB of the config, 256 MB of the compiler's report, 180 s of its run, past which a copy is said not to be
