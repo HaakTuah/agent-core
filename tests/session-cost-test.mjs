@@ -184,7 +184,7 @@ const settingsAt = (dir, settings) => { fs.mkdirSync(path.join(dir, ".claude"), 
 const setProject = scratchDir("session-cost-set-");
 settingsAt(setProject, { autoCompactWindow: 200000 });
 ok(setPoint({}, nowhere) === 0 && setPoint({}, setProject) === 200000, "the point: none where nothing sets it; the committed settings' autoCompactWindow where they set it");
-ok(setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, setProject) === 300000 && setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250k" }, nowhere) === 250000, "the variable comes first, a suffix k read as thousands");
+ok(setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, setProject) === 300000 && setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250k" }, nowhere) === 0, "the variable comes first, only as a whole number of tokens");
 ok(setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "99999" }, setProject) === 200000 && setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "auto" }, nowhere) === 0, "a variable Claude Code would not take leaves the settings' point, or none");
 for (const bad of [{ autoCompactWindow: "auto" }, { autoCompactWindow: 99999 }, { autoCompactWindow: 2.5e5 + 0.5 }, {}, "not JSON"]) {
   settingsAt(setProject, bad);
@@ -195,9 +195,16 @@ spawnSync("git", ["init", "-q"], { cwd: setClone, env: { PATH: process.env.PATH,
 settingsAt(setClone, { autoCompactWindow: 200000 });
 fs.mkdirSync(path.join(setClone, "sub"));
 ok(setPoint({}, path.join(setClone, "sub")) === 200000, "read at git's top level, wherever in the checkout the script runs");
-ok(contextLine(250000, 200000, 200000) === "Context now: 250,000 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.", "where the project sets a point, the line names it and asks no hand-over");
+for (const given of ["setup/template/claude-settings.json.tmpl", ".claude/settings.json"]) {
+  const point = JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../${given}`, import.meta.url)), "utf8")).autoCompactWindow;
+  ok(point === 200000, `${given} sets the point "A session condenses and goes on" names, about 200,000 tokens (#2147)`, String(point));
+}
+ok(contextLine(200000, 200000, 200000) === "Context now: 200,000 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.", "where the project sets a point and the context is within it, the line names it and asks no hand-over");
+ok(contextLine(200001, 300000, 200000) === "Context now: 200,001 tokens, past the point of 200,000 its project sets, so its tool does not condense there: hand over at the next passed gate.", "a context past the point set, the tool not condensing there, asks a hand-over, whatever the mark");
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" }, "--context");
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", "as a program, the point set is read", `${r.status} ${r.stdout}`);
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" }, "--context", "--condenses", "224000");
-ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", "as a program, the point set goes before any --condenses", `${r.status} ${r.stdout}`);
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, where the session's record shows where it condenses, --condenses goes before the point set", `${r.status} ${r.stdout}`);
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the session's cost line`);
 process.exitCode = failed ? 1 : 0;

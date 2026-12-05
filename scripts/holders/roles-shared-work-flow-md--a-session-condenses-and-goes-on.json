@@ -1,6 +1,6 @@
 {
   "rule": "roles/shared/work-flow.md: A session condenses and goes on",
-  "holder": ["check: setup/template/claude-settings.json.tmpl, in part", "check: scripts/session-cost.mjs, in part"],
+  "holder": ["check: tests/session-cost-test.mjs, in part", "check: scripts/session-cost.mjs, in part"],
   "behind": [
     "#2147",
     "#750.7",

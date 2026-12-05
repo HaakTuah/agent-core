@@ -44,14 +44,14 @@ owner creates from any device to stop its agents and deletes to let them go on.
 - A session runs the *quick check* before its first change; a failure there is a bug outside its task ("Bugs don't
   wait"), and the task goes on with what does not hang on it. It does not mean the whole suite. Reason: one that
   starts on a broken `main` cannot tell its own faults from those it inherited.
-- **A session condenses and goes on** (#2147). By default a builder or an orchestrator condenses at the point its
-  project sets and goes on, reading its hand-off again after each condense: an orchestrator its lease issue's current
-  text, a builder its PR's description and its branch's newest `Next:`. The one condition that changes it: where
-  `core/scripts/session-cost.mjs --context` names a hand-over mark, or a session that condensed more than once cannot
-  pick up from its hand-off, it stops at its next passed gate (past that mark), its hand-off note current
-  (`tasks/tools.md`), and a fresh one starts from the note. It does not mean it stops mid-step, nor that one no
-  orchestrator started stops. Reason: on 5 December 2026 the core's orchestrator handed over nine times in eight hours,
-  about $1.60 a start. Held, in part, by the kit's Claude settings and `session-cost.mjs`.
+- **A session condenses and goes on** (#2147). By default a builder or an orchestrator condenses where its project
+  sets and goes on, rereading its hand-off after each: an orchestrator its lease issue's current text, a builder its
+  PR's description and newest `Next:`. The one condition that changes it: where `core/scripts/session-cost.mjs
+  --context` says to hand over, or one that condensed more than once cannot pick up from its hand-off, it stops at its
+  next passed gate (a builder's: checks green, a review answered; an orchestrator's: a wake's end), its hand-off note
+  current (`tasks/tools.md`) for a fresh one. It does not mean it stops mid-step, nor that a builder no orchestrator
+  started stops. Reason: on 5 December 2026 the core's orchestrator handed over nine times in eight hours, about $1.60
+  a start. Held, in part, by the kit's settings and `session-cost.mjs`.
 - A builder session that no orchestrator started, and the orchestrator on every wake, first checks whether the core
   has moved (`core/scripts/core-moved.mjs --dry`) and syncs it if so (`core/scripts/sync.mjs`, then each step and
   difference it reports), between tasks, a floor change at once (`tasks/planning.md`); where checks cost money, not on a day a sync PR was already opened. Then both read what reviews left after a merge (`tasks/reviews.md`, point 2), and take up a check failed on `main`'s newest commit that no running session owns (`tasks/tests.md`).

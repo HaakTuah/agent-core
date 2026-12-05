@@ -9,4 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
      agreed to the issue's seven points, found by an audit of 39 merged pull requests, and asked that they be a
      priority. It stands behind "A builder hands over by its context" in `roles/shared/work-flow.md` and "Hand over at
      once" in `roles/orchestrator.md`.
-        Changed by: #2147.
+     Changed by: #2147.
