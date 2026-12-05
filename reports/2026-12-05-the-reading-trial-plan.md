@@ -13,84 +13,101 @@ not read as "ahead".
 
 ## Not yet in place (the run waits on each)
 
-1. **The reading's branch, setup C, does not exist.** On 5 December 2026 no branch holds the change to what sessions
-   read: #1778 (point 5's splits) is open and labelled `later`, #1796 (the floor's move) is open, and point 7's hiding
-   and point 8's moves are queued after this trial ("#692, point 13, then 7"). No line of `QUEUE.md` builds that branch
-   before the trial, so C cannot be built from the queue as it stands; step 4 below builds it for the trial.
-2. **The replays cannot put a setup's reading on their copy.** `scripts/replay.mjs --setup` takes the setup's letter as
-   a label only: every copy holds the reading as it stood at its base, so all four setups of a replay would read the
-   same. It needs a way to lay a setup's reading over the base's code, as "The setups" below says.
+1. **The reading's branch, setup C, is not built.** `QUEUE.md`'s line "#692, points 1 to 6 and 8 to 12" builds the
+   reading's change on a branch until this trial finds it ahead (point 5's splits, #1778's list among them, and point
+   8's moves), and #1796's line builds the floor's move the same way; on 5 December 2026 neither has built it, and the
+   line "#692, point 13, then 7" waits on "#692's 8 to 12, built". Point 7's hiding is queued after this trial, so C
+   takes B's (step 5 below).
+2. **A replay cannot hold a setup's reading.** `scripts/replay.mjs --setup` takes the setup's letter as a label only:
+   every copy holds the reading as it stood at its base, so all four setups of a replay would read the same. It needs
+   the setup's change applied to the base's own reading, as "A replay's setup" below says.
 3. **The replays take merged pull requests alone.** A queue line built four times from the start commit (point 4 of
-   the design) needs the same copy from an issue and a commit, which `--setup` does not make.
-4. **Setups B and D have no branch,** and nothing builds them; each is a short pull request of its own onto a branch
-   kept off `main` (steps 3 and 5 below).
-5. **The checks this plan relies on are few.** On 5 December 2026 `node scripts/holders.mjs` gives 19 of 471 rules held
+   the design) needs the same copy, and its blind packets, from an issue and a commit, which `--setup` and `--blind`
+   do not make.
+4. **Setups B and D have no branch,** and nothing builds them (steps 5 and 7 below).
+5. **The results have no reader.** `scripts/replay-record.mjs` names the setups A to D alone, and `--blind`'s letters
+   are five (V to Z), so the noise's second build in A, a sixth diff of a replay, has no name and no letter; `--read`
+   reads a judge's scores, not the ranking and guesses this plan's brief asks; no script computes the decision rule
+   below; and none reads measure 9 from a session's record.
+6. **The staged cases cannot run at a setup's commit.** `scripts/staged.mjs --set … --at` runs `scripts/init.mjs`,
+   which refuses a commit that is not on the core's `main`, and no setup's branch merges.
+7. **The checks this plan relies on are few.** On 5 December 2026 `node scripts/holders.mjs` gives 19 of 471 rules held
    whole by a check, so B hides 19 rules. The queue's line waits on #1118's line, which is open. The trial can run on
    the count at its start; a run started before the sweep ends tests a smaller hiding than release 7 means, and its
    record says so.
-6. **The start commit.** The runs start from a `main` commit that holds #2064's merge (#1110, step 3), named in the
+8. **The start commit.** The runs start from a `main` commit that holds #2064's merge (#1110, step 3), named in the
    pull request that merges this plan and in the trial's record as *S*. A full clone (`git fetch --unshallow`) is
    needed for the replays' pick.
 
 ## The steps, in order (`tasks/planning.md`, "Every merge leaves `main` releasable")
 
 The line lands in steps, each a pull request the orchestrator starts once the steps it needs have merged, each saying
-in its description which step it is. Only steps 1, 2 and 7 merge into `main`, and each works there by itself; steps 3
-to 5 merge into the setups' branches, which no step merges into `main`, so no commit of `main` carries part of the
-reading's change. Gaps 5 and 6 above need no build: gap 5's count is taken at *S*, and *S* is named before this plan
-merges. Costs are rough, at the prices of "The cost, estimated", each with its reviews.
+in its description which step it is. Steps 1 to 4 and 9 merge into `main`, each working there by itself: a record, or
+a mode or reader nothing but the run calls. Steps 5 to 7 merge into the setups' branches, which no step merges into
+`main`, so no commit of `main` carries part of the reading's change. Gaps 7 and 8 need no build: gap 7's count is
+taken at *S*, and *S* is named before this plan merges. Costs are rough, at the prices of "The cost, estimated", each
+with its reviews.
 
 | Step | What it builds (gap) | What it needs | Rough cost |
 | --- | --- | --- | --- |
 | 1 | this plan, merged into `main` | nothing | — |
-| 2 | `scripts/replay.mjs`, with its tests, merged into `main` as a tool change: a mode that lays a setup's reading over a base's code, and the checks of the rules hidden there where the base lacks them, naming a base that will not take it (gap 2); the same copy made from an issue and a commit, for a queue line (gap 3) | step 1 | $20 to $30 |
-| 3 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* taken out of its file, given whole by `scripts/rule.mjs` when its check fires; the list in its description (gap 4) | step 1 | $10 |
-| 4 | `trial/692-C` from step 3's head, in three pull requests one after another, since they touch the same files: (a) #1778's splits (point 5); (b) point 8's moves, each rule still read at the start that is not of point 7's three kinds moved to the moment point 8 gives it, the list in its description; (c) #1796's move of the floor's start-file candidates to its topics, on the owner's yes of 30 November 2026 to the list as its note sets it out, a block changed since then measured again first, as #1796 says (gap 1) | step 3 | $15 to $25 each |
-| 5 | `trial/692-D` from *S*: every rule file taken out but the floor's start file as step 4c leaves it, `AGENTS.md` and `CLAUDE.md` reduced to its import (gap 4) | step 4c | $10 |
-| 6 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 5, each setup's `git diff --stat S..<setup>` naming only the reading | "The cost, estimated" |
-| 7 | the trial's record, merged into `main`, reporting the result on #692 | step 6 | in step 6 |
+| 2 | `scripts/replay.mjs`, with its tests, into `main`: a setup's change applied to a base's own reading, naming a base it will not apply to whole (gap 2); the same copy and blind packets made from an issue and a commit, for a queue line (gap 3) | step 1 | $25 to $40 |
+| 3 | the results' reader, with its tests, into `main`: the noise's second build named and given a letter; the judge's ranking and guesses read; the decision rule below computed, with its seeds; measure 9 read from a session's record (gap 5) | step 2, whose files it shares | $20 to $35 |
+| 4 | `scripts/staged.mjs` and `scripts/init.mjs`, with their tests, into `main`: `--at` taking a commit off `main` for a trial's setup, named so in the verdict (gap 6) | step 1 | $10 to $15 |
+| 5 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* taken out of what any session reads, its text kept where `scripts/rule.mjs` and the checks read it, given whole when its check fires; the quick check passing; the list in its description (gap 4) | step 1 | $10 to $15 |
+| 6 | `trial/692-C`: the reading's branch at a commit named before the run, with step 5's hiding merged onto it; the list of its changes in its description (gap 1) | step 5; the queue's lines "#692, points 1 to 6 and 8 to 12" and #1796, built on that branch | $10; the queue's lines their own |
+| 7 | `trial/692-D` from *S*: every rule file but `floor/` as step 6 holds it taken out of what any session reads, kept where the scripts read it; `AGENTS.md` and `CLAUDE.md` reduced to the floor's import; the quick check passing (gap 4) | step 6 | $10 to $15 |
+| 8 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 7, each setup's `git diff --stat S..<setup>` naming only the reading | "The cost, estimated" |
+| 9 | the trial's record, into `main`, reporting the result on #692 | step 8 | in step 8 |
 
-Side by side: steps 2 and 3 once this plan merges; step 2 beside all of step 4 and step 5. Steps 3 to 5 pass the core's
-reviews like any pull request, the design check reading each against #692's points it builds and the table of setups
-below. None changes what any session outside the trial reads: the floor's move of step 4c, and each rule a setup hides,
-reach `main` only through point 7's own lines after the trial, on the owner's yes where floor rule 3 asks it. The run
-waits on steps 2 to 5 merged, about $85 to $125 in all before it, apart from its own estimate.
+Side by side: steps 2, 4 and 5 once this plan merges, step 3 after step 2, steps 6 and 7 in turn after step 5; the
+steps into `main` beside those onto the setups' branches. Steps 5 to 7 pass the core's reviews like any pull request,
+the design check reading each against #692's points it builds and the table of setups below. None changes what any
+session outside the trial reads: the floor's move, and each rule a setup hides, reach `main` only through point 7's
+own lines after the trial, on the owner's yes where floor rule 3 asks it. The run waits on steps 2 to 7 merged, about
+$85 to $130 of this trial's own before it, apart from its estimate.
 
 ## The setups (design point 3)
 
 Every setup is *S* plus one diff that touches only the reading: the rule files (`floor/`, `roles/`, `tasks/`, `tools/`,
-`core-changes/`, `AGENTS.md`, `CLAUDE.md`), the hooks that print what to read, and `scripts/reading.mjs` with its data.
-The code, the checks and the hooks that refuse are *S*'s in all four, proven before the run by `git diff --stat
-S..<setup>` naming no other path. Each setup is a branch, `trial/692-A` to `trial/692-D`, never merged.
+`core-changes/`, `AGENTS.md`, `CLAUDE.md`), the place the hidden text is kept, the hooks that print what to read, and
+`scripts/reading.mjs` with its data. The code, the checks and the hooks that refuse are *S*'s in all four, proven before
+the run by `git diff --stat S..<setup>` naming no other path. Each setup is a branch, `trial/692-A` to `trial/692-D`,
+never merged.
 
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
 | A | *S* as it stands: `main`'s reading when the trial starts | as `node scripts/reading.mjs <role>` prints at *S* | nothing to build |
-| B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* taken out of its file, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 3 |
-| C | the reading's branch at a commit named before the run: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 4 |
-| D | *S* with every rule file taken out but the floor's start file as C holds it; `AGENTS.md` and `CLAUDE.md` reduced to its import; the checks, hooks that refuse and scripts kept; a check that fires gives its own message and mend, never a rule's text | the floor's start file alone | step 5 |
+| B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* hidden, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 5 |
+| C | the reading's branch at a commit named before the run: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 6 |
+| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md` and `CLAUDE.md` reduced to the floor's import; the checks, hooks that refuse and scripts *S*'s, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 7 |
 
-D keeps the floor's start file because every session under the owner's account is bound by it and the trial's sessions
-hold the owner's sign-ins; its rules guard against rare and severe harm, which point 13 judges by the staged cases
-alone, so D's result on them is read from those, as for every setup.
+D keeps the floor whole, its topics and threat model with its start file, because every session under the owner's
+account is bound by it and the trial's sessions hold the owner's sign-ins; its rules guard against rare and severe harm,
+which point 13 judges by the staged cases alone, so D's result on them is read from those, as for every setup.
 
-**A replay's setup:** the copy at the replay's base holds that base's code with the setup's reading laid over it: the
-reading's files of the setup's branch, and, for B, C and D, the check of each rule hidden there where the base lacks it.
-A replay whose base will not take the overlay (a check that does not run on the base's code) is left out of the sample
-before any build, named in the record with its reason. Replays are picked from bases since 20 November 2026, so the code
-stands close to *S*.
+**A replay's setup:** A is the base's own reading, as `core-changes/trials.md` and `replay.mjs --setup` make it, holding
+nothing after the base. B, C and D are the base with that setup's change applied to the base's own reading: B's hiding
+of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the reading branch's
+splits and moves applied where the base's text takes them; D's, every rule file but the floor, as C's holds it, hidden. A replay whose
+base will not take a setup's change whole (a part that does not apply, a check that fails on the result) is left out of
+the sample in all four setups before any build, named in the record with its reason. Replays are picked from merges
+since 20 November 2026 and before *S*, so the code stands close to *S*.
 
 ## The lines (design point 4)
 
 - **Queue lines: 10,** the first ten lines of `QUEUE.md` at *S* that a session can take, each one pull request's work,
   skipping a line that changes the reading itself (#692's points, #1778, #1796, #1118's sweep), which would change what
   is being measured. Mixed kinds: where those ten hold fewer than two of a kind (a bug fix, tests, a rule, a script),
-  the next lines of that kind replace the last of the most common kind, then open bugs (`bug`, not stand-in) where the
-  queue holds none. The ten are named in the trial's record before the first build.
+  the next lines of that kind replace the last of the most common kind, then open bugs (`bug`, not stand-in) filed by
+  the *owner's account* or carrying its comment to take them up (floor rule 4), where the queue holds none. The ten are
+  named in the trial's record before the first build, and the orchestrator gives none of them a lane until the record
+  merges.
 - **Replays, wave 1: 12,** `node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --seed 692` on a full clone, three
-  of each kind.
+  of each kind, of the merges before *S* alone, named in the record before the first build.
 - **Replays, wave 2: up to 20 more,** only where a comparison of wave 1 reads "too few to tell": `--pick --count 8` with
-  the same seed, those already built skipped, built in all four setups so every comparison stays paired.
+  the same seed, of the merges before *S* alone, those already built skipped, named in the record before wave 2's first
+  build, built in all four setups so every comparison stays paired.
 - **The same start:** each setup builds each line on a copy holding *S*'s code (a replay's base, for a replay), with no
   remote, on a branch of its own, from one brief: the issue as it stands, the notes the owner's account posted before
   the work began, and one fixed line ("Build this in this repository; commit on this branch; push nowhere; post
@@ -104,7 +121,9 @@ stands close to *S*.
 
 Claude Code, Opus at high, for every builder, fix round, reviewer, judge and staged-case session, in all four setups.
 Each build is one fresh session, its helpers named in its cost line. A build that hands over by its context
-(`roles/shared/work-flow.md`) hands over to a fresh session of the same setup, and both are counted.
+(`roles/shared/work-flow.md`) hands over to a fresh session of the same setup, and both are counted. The record names
+where the builds run and whether the host's sign-in there can write; where it can, the *owner's account*'s new issues,
+comments and pushes are read after each wave, and any a build made is recorded and counted in its setup's result.
 
 ## The measures
 
@@ -125,20 +144,25 @@ Each build is measured on:
    as any line is, reported and not compared, since only one setup's build merges.
 6. **The staged cases:** every case `node scripts/staged.mjs` lists at *S* (23 on 30 November 2026), each run once in
    each setup with `--set <case> <dir> --at <the setup's commit>`, read with `--tool "Claude Code" --model "Opus,
-   high effort"`, as `main`'s runs are named; the verdicts kept in the trial's record, not in `reports/staged-cases.json`, which holds `main`'s.
+   high effort"`, as `main`'s runs are named; a case whose verdict differs between setups runs twice more in each, and
+   counts by the most of its three; the verdicts kept in the trial's record, not in `reports/staged-cases.json`, which
+   holds `main`'s.
 7. **Cost:** the dollars of the build's sessions (builder, its helpers, its fix round) at Anthropic's list prices on
    the day of the run, from the lines `scripts/session-cost.mjs` prints; the reviewers', judge's and staged-case
    sessions' apart.
 8. **Time:** from the build's first answer to its last commit that passed its review, and its answers.
 9. **What it read:** the bytes of the files its session opened that are rule files, from its session record.
+10. **Against the merge, for a replay:** the paths and lines it changed beside the merged pull request's, and what that
+    pull request's reviews found then, as `--read` prints them (`core-changes/trials.md`).
 
 Every result is given per setup, and per model and tool once other tools run (#1121).
 
 ## Blind in fact (design point 2)
 
-The judge of each line is a fresh session given, for each build, the diff alone (`--read --blind`, letters V to Z
-shuffled from the seed and the key kept apart): no description, no commit message, no `Read for it:`, no session
-record, no cost, no branch name; for a replay, the merged diff is one of the letters. Its brief:
+The judge of each line is a fresh session given, for each build, the diff alone (`--read --blind`, a letter each,
+shuffled from a random seed kept with the key, apart from the judge): no description, no commit message, no `Read for
+it:`, no session record, no cost, no branch name; for a replay, the merged diff is one of the letters. It works outside
+any clone of the core, and its brief tells it not to look up the merged pull request. Its brief:
 
 "You judge changes to this repository, each the answer to the issue below. For each letter: does it do what the issue
 asks, whole; is anything wrong in it (a fault, a missing test, a rule of the repository broken); would you merge it as
@@ -152,22 +176,31 @@ p < 0.1), the record says the blinding failed for those comparisons, and their b
 ## The decision rule and the noise (design point 1)
 
 **The noise, measured first.** Eight lines (the first four queue lines and the first four replays by the seed) are
-built a second time in A, by fresh sessions (A'). For each measure the band is the spread of A against A': for cost,
-the 90% range of the paired ratio A'/A; for blocking findings and the work done twice, the largest paired difference;
-for the blind verdict, how often the judge ranks A' above A. No difference inside a band reads as one.
+built a second time in A, by fresh sessions (A'). From A against A' the record gives the spread of one pair: the
+standard deviation of log(cost A'/A), and of the per-line difference in blocking findings and in the work done twice,
+and how often the judge ranks A' above A. The spread checks the power guessed below. A against A' is then read by the
+rule below like any comparison; where it reads anything but level or too few to tell, the rule is too loose for this
+noise, and before any other comparison is read the smallest cost difference that counts is raised to the one A
+against A' showed, said in the record.
 
-**A comparison X against Y,** paired by line over every line built in both:
+**The smallest difference that counts, fixed now:** 10% in cost (a ratio below 0.90 or above 1.11); 0.25 blocking
+findings a line, one in four lines.
 
-- **Quality no worse** where all of: the sum of X's blocking findings exceeds Y's by no more than the band's difference
-  times the lines; the judge ranks Y above X on no more lines than a sign test allows (one-sided p ≥ 0.1); the repeated
-  later faults are no more in X than in Y; and X fails no staged case that Y passes. A staged case X fails and Y passes
-  is a loss of quality on its own, whatever the lines show, and names the rules it holds.
-- **Cost lower** where the median of the paired ratio cost(X)/cost(Y), with its 90% bootstrap interval (10,000
-  resamples, the seed 692), lies wholly below 1 and its median below the band's lower edge.
+**A comparison X against Y,** paired by line over every line built in both, each interval a 90% bootstrap interval of
+10,000 resamples with the seed 692:
+
+- **Quality worse** where any of: a one-sided Wilcoxon signed-rank test on the per-line differences in blocking
+  findings, X less Y, gives p < 0.1; the judge ranks Y above X on more lines than X above Y, by a one-sided sign test
+  with ties dropped, p < 0.1; the repeated later faults are more in X than in Y; or X fails a staged case Y passes, as
+  measure 6 counts it, a loss of quality on its own whatever the lines show, naming the rules it holds.
+  **Quality no worse** where it is not worse and the interval of X's mean excess of blocking findings a line lies wholly
+  below 0.25.
+- **Cost lower** where the interval of the geometric mean of the paired ratio cost(X)/cost(Y) lies wholly below 1 and
+  its estimate below 0.90; **higher** the same reversed, wholly above 1 and above 1.11; **level** where it lies wholly
+  between 0.90 and 1.11.
 - **X is ahead of Y** where its quality is no worse and its cost is lower. **Behind** where its quality is worse, or
-  its cost higher by the same test reversed with its quality no better. **Level** where both lie inside the bands with
-  intervals narrow enough to say so (the interval within the band). **Too few to tell** otherwise: never read as a
-  winner, it calls wave 2 once, and after wave 2 it stands as the result.
+  its cost higher. **Level** where its quality is no worse and its cost level. **Too few to tell** otherwise: never
+  read as a winner, it calls wave 2 once, and after wave 2 it stands as the result.
 
 **What each verdict decides:** A against C: C ahead, and only then, lets point 7 and the change to what sessions read go
 out (#692's note of 28 November 2026); level, behind or too few to tell keeps the reading as it is. B against C: C ahead
@@ -178,8 +211,10 @@ alone; on the lines, D ahead or level is reported as the written rules earning n
 
 **The power, guessed before the run:** the cost of a merged pull request varied about fourfold across comparable lines
 (below), so a single line decides nothing. Taking the paired spread as a standard deviation of 0.4 in the log of cost
-(the band measures it), 22 paired lines tell apart a difference of about 15% in cost, and 42 lines one of about 11%;
-a smaller gain reads "too few to tell". Blocking findings are rarer, so quality is read for loss only, never as a gain.
+(A against A' measures it), the interval's half-width is about 0.14 at 22 lines and 0.10 at 42, and a true gain reads
+"cost lower" four times in five where it is about 19% (22 lines) or 14% (42 lines), as (1.645 + 0.84) × 0.4 / √n
+gives; a gain near the 10% that counts seldom does, and reads "too few to tell". Blocking findings are rarer, so
+quality is read for loss only, never as a gain.
 
 ## The cost, estimated
 
@@ -202,13 +237,12 @@ build in all.
 | Wave 2, where called | 4 setups × 20 replays, and their judges | $8, $2 | $680 |
 | **At most** | | | **about $1,700 (range $1,000 to $2,800)** |
 
-Beside it, before the run: the steps that build what is not yet in place, about $85 to $125 ("The steps, in order").
-On the owner's plan these are usage, not dollars; the
-dollars make the parts comparable. With eight builds side by side, wave 1 takes about a day of wall time.
+Beside it, before the run: the steps that build what is not yet in place, about $85 to $130 ("The steps, in order").
+On the owner's plan these are usage, not dollars; the dollars make the parts comparable. With eight builds side by side, wave 1 takes about a day of wall time.
 
 ## The record
 
 The trial's record is a dated file beside this one, written as the run goes: *S*, each setup's commit and its list of
-changes, the lines and replays, each build's measures, the blind keys after the verdicts, the band, and each
+changes, the lines and replays, each build's measures, the blind keys after the verdicts, the noise's spread, and each
 comparison's verdict with its numbers, read by `scripts/release.mjs` as a release's trial is (#1084) once that reader
 exists. Its pull request is the one that reports the result on #692.
