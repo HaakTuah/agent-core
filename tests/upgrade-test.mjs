@@ -69,8 +69,10 @@ import { compared } from "../scripts/release-trial.mjs";
 import { evaluate, pathsLetThrough, runWorkflow } from "../scripts/workflow-run.mjs";
 import { eventFile } from "../scripts/check.mjs";
 import typesStep from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
+import pythonStep, { PYTHON_STEP } from "../scripts/steps/833-the-project-s-own-python-has-its-types-checked.mjs";
+import { leftOut } from "../scripts/reading.mjs";
 
-const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead;
+const STEP_LEADS = STEPS.map(s => s.lead), TYPES_LEAD = typesStep.lead, PYTHON_LEAD = pythonStep.lead;
 const reported = out => out.split("\n").filter(l => l.startsWith("- ")).map(l => STEP_LEADS.find(lead => l.startsWith(`- ${lead}:`) || l.startsWith(`- ${lead} (`))).filter(Boolean);
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -716,12 +718,20 @@ function upgrade(p, from, ownChanges, expect) {
   const added = STEP_LEADS.filter(lead => (!before.includes(lead) || STAGES[lead]?.grew?.(from.sha, args => git(theCore, ...args))) && STAGES[lead]);
   // (a step the commit under test adds that asks something of every project, a check's own list to write, the sync
   // alone does not do: it is reported, it alone, and its mend as written, merged as the project's own pull request
-  // would be, makes it done)
+  // would be, makes it done; Python of its own added first, an error a `# type: ignore` would hide among it, for
+  // #1110's third step, after the sync's checks, whose licence scan asks a project's Python to be named first)
+  write(p.dir, "src/py/tool.py", ["import os", "", "", "def joined(a: str) -> str:", "    return os.sep + a", "", "", "hidden: int = \"s\"  # type: ignore", ""].join("\n"));
+  git(p.dir, "add", "-A");
   let r = steps();
   const here = stepsIn(p.dir);
   ok(here.status === r.status && here.out === r.out, `${p.name}: the steps read in this process are as the copy's program reads them`, `${r.out}\n---\n${here.out}`);
   const asked = reported(r.out);
-  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it (${asked.length})`, r.out);
+  // (Python's step, #1110's third, asked by the Python this test seeded after `pending` was read, whether or not the
+  // release under test is the first to carry it, so read apart: asked wherever the manifest takes tests.md, and then
+  // its assertions below never skipped)
+  const seeded = !leftOut(fs.readFileSync(path.join(p.dir, "core-manifest.md"), "utf8")).has("tests.md");
+  ok(asked.includes(PYTHON_LEAD) === seeded, `${p.name}: with Python of its own and no config of Python's type check, Python's step is ${seeded ? "" : "not "}reported, as its manifest ${seeded ? "takes" : "leaves out"} tests.md`, r.out);
+  ok(r.status === 0 && asked.every(lead => STAGES[lead] && (lead === PYTHON_LEAD || (added.includes(lead) ? STAGES[lead].asked : pending.includes(lead)))), `${p.name}: after the sync, the steps not done are those the release adds that it asks of every project, or not done before it, or Python's (${asked.length})`, r.out);
   const unmended = git(p.dir, "rev-parse", "HEAD");
   for (const lead of asked) STAGES[lead].mend(p.dir);
   if (asked.length) {
@@ -752,7 +762,26 @@ function upgrade(p, from, ownChanges, expect) {
       ok(failures(onLater) && /typed-later\/a\.ts/u.test(outOf(onLater)) && /outside the type check's paths/u.test(outOf(onLater)), `${p.name}: and one that adds code outside the paths the step wrote fails, naming it`, failures(onLater) || "passed");
       git(p.dir, "reset", "-q", "--hard", mended);
     }
+    // (the type check of the project's own Python, #1110's third step: its config and baseline written by the step, the
+    // error a `# type: ignore` hid counted in it, the mend's pull request passing, and one that adds an error failing)
+    if (asked.includes(PYTHON_LEAD)) {
+      const config = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.config), "utf8"));
+      const held = JSON.parse(fs.readFileSync(path.join(p.dir, PYTHON_STEP.baseline), "utf8"));
+      ok(config.language === "python" && config.paths.includes("src") && held["src/py/tool.py"]?.reportAssignmentType === 1 && /Pyright read/u.test(outOf(onMend)),
+        `${p.name}: Python's step writes its config and a baseline that counts the error a \`# type: ignore\` hid, and the copies job runs Pyright, passing`, JSON.stringify({ config, held }) + outOf(onMend).split(/\r?\n/u).filter(l => /Pyright|type/iu.test(l)).join("\n"));
+      const mended = git(p.dir, "rev-parse", "HEAD");
+      fs.writeFileSync(path.join(p.dir, "src/py/wrong.py"), "typed_wrong_1110: int = \"none\"\n");
+      git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a type error in Python");
+      const onWrong = checks(p, "pull_request", git(p.dir, "rev-parse", "HEAD"), { baseSha: mended, only: copiesIn(p) });
+      ok(failures(onWrong) && /src\/py\/wrong\.py/u.test(outOf(onWrong)) && /reportAssignmentType/u.test(outOf(onWrong)), `${p.name}: and a pull request that adds a type error to its own Python fails it, naming the error`, failures(onWrong) || "passed");
+      git(p.dir, "reset", "-q", "--hard", mended);
+    }
   }
+  // (the Python taken out again, with what its step wrote, so that the project's later pull requests, whose licence scan
+  // asks it named, read as before)
+  for (const f of ["src/py", PYTHON_STEP.config, PYTHON_STEP.baseline]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true });
+  git(p.dir, "add", "-A");
+  if (git(p.dir, "status", "--porcelain")) git(p.dir, "commit", "-q", "-m", "the Python taken out again");
   r = stepsIn(p.dir);
   ok(r.status === 0 && r.out.includes("Every step a check reads is done"), `${p.name}: and with each such step mended as it words it, every step a check reads is done`, r.out);
   // one verdict (#1081): synced whole, each step done, it reads attached; a pointer left at a path the core has left, and
