@@ -141,7 +141,8 @@ stashes=$(g stash list 2>/dev/null | wc -l | tr -d ' ')
 if [ ${#issues[@]} -gt 0 ]; then
   msg="Work not yet on GitHub in ${PWD##*/}: $(IFS=';'; printf '%s' "${issues[*]}" | sed 's/;/; /g')."
   if [ "$mode" = stop ]; then
-    printf '%s' "$input" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+    # (the input matched in the C locale too, as it was read)
+    printf '%s' "$input" | LC_ALL=C grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
     echo "$msg Commit and push it to the task's branch before ending (\"Push after every commit\" in the core's roles/shared/work-flow.md), or say in your last message why it must stay." >&2
     exit 2
   fi
