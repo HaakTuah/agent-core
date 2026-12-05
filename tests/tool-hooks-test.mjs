@@ -1227,9 +1227,16 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const again = ["git commit -m x; : 'commit\u00a0'", "git commit -m x; : 'commit\r'", "./s.sh; git push; : 'commit\u00a0'", "sh -c 'x\u00a0commit'",
     "bash -c 'git\u00a0commit'", "echo 'commit\u00a0' > f; git commit -m x", "env -S 'git\v-C\v/x\vcommit -m y'", "env -S 'git\f-C\f/x\fcommit -m y'",
     "env -S 'git\r-C\r/x\rcommit -m y'", "echo\u00a0#$[x]; git push"].filter(c => { try { return commitOf(c) === null; } catch { return true; } });
-  const split = ["env -S 'git\v-C\v/x\vcommit -m y'", "env -S 'git\u00a0-C\u00a0/x\u00a0commit -m y'"].filter(c => !commitOf(c).places.some(d => d.includes("/x")));
-  ok(!again.length && !split.length && commitOf("sh -c 'x\u00a0commit'").named === "sh -c",
-    "a word read again as a command is read as the shell splits it and as a program may, once each; a comment starts only after a blank", [...again, ...split].join(" | "));
+  const split = ["env -S 'git\v-C\v/x\vcommit -m y'", "python3 -c 'x' 'git\x1c-C\x1c/x\x1ccommit -m y'", "python3 -c 'x' 'git\x85-C\x85/x\x85commit -m y'",
+    // (and as it stands, where the program keeps the white space in a word, as `env -S` keeps a no-break space)
+    "env -S 'git -C /x\u00a0b commit -m y'", "./r 'git -C /x\u00a0b commit -m y'"].filter(c => !commitOf(c).places.some(d => d.some(f => f.startsWith("/x"))));
+  const stands = commitOf("env -S 'git -C /x\u00a0b commit -m y'").places.some(d => d.includes("/x\u00a0b"));
+  // (a word nested in words, each read both ways, is read once a level, so a long one is read in a moment)
+  let nested = "git commit -m x\u00a0y";
+  for (let d = 0; d < 14; d++) nested = `./r -m"${nested.replace(/[\\"$`]/gu, c => `\\${c}`)}" commit`;
+  const began = Date.now(), deep = commitOf(`./r -m'${nested}' commit; git commit -m x`), took = Date.now() - began;
+  ok(!again.length && !split.length && stands && commitOf("sh -c 'x\u00a0commit'").named === "sh -c" && deep !== null && took < 3000,
+    "a word read again as a command is read as the shell splits it and as a program may, a text once in a reading; a comment starts only after a blank", `${[...again, ...split].join(" | ")} ${stands} ${took} ms`);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
     // (a value that is a commit's text, not a program: a message, a trailer, an author)

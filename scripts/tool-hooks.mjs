@@ -609,7 +609,7 @@ function wordAt(words, i, end, got) {
   if (w === "cd" || w === "pushd") moveTo(words, words.findIndex((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)), got);
   else if (isGit(w) && i >= end) return gitAt(words, i, got);
   else if (GIT_COMMIT.test(w)) place(got, []);
-  else if (/\s/u.test(w) && w.includes("commit")) [w, w.replace(JOINED_TEXT, "")].filter((t, k) => !k || t !== w).forEach(t => quotedAt(t, got));
+  else if (/[\s\x1c-\x1f\x85]/u.test(w) && w.includes("commit")) [w, w.replace(JOINED_TEXT, "")].filter((t, k) => !k || t !== w).forEach(t => quotedAt(t, got));
   return end;
 }
 // (an option's name joined to its text (`--message=…`, `-m…`, `-am…`), taken off before the text is read again, so its
@@ -791,17 +791,23 @@ function place(got, dirs) {
 }
 // (a quoted word, or a shell's `-c` script, read again as a command of its own; none in a command where nothing can run
 // it (quietOf), which no shell is part of. It is read twice: as the shell splits it, and split at any white space, as
-// a program that runs it may (`env -S`, a script's own split), each finding kept; a word already being read as it
-// stands, which the shell's split gave back whole, is not read so again)
-const READING = new Set();
+// a program that runs it may (`env -S`, Python's `split()`, at white space and the separators U+001C to U+001F and
+// U+0085 too: `WIDE`), each finding kept; a word already being read as it stands, which the shell's split gave back
+// whole, is not read so again, and a text read once is not read again within one reading of a word at the top (`READ`),
+// so a nested word costs a reading a level, not one for each way it was reached)
+const READING = new Set(), READ = new Map(), WIDE = /[^\S \t\n]|[\x1c-\x1f\x85]/gu;
 function quotedAt(word, got) {
   if (got.quiet) return;
-  const wide = word.replace(/[^\S \t\n]/gu, " ");
+  if (!READING.size) READ.clear();
+  const wide = word.replace(WIDE, " ");
   for (const text of new Set([word, wide]).values()) {
     if (READING.has(text)) continue;
-    READING.add(text);
-    let inner;
-    try { inner = commitOf(text); } finally { READING.delete(text); }
+    let inner = READ.get(text);
+    if (inner === undefined) {
+      READING.add(text);
+      try { inner = commitOf(text); } finally { READING.delete(text); }
+      READ.set(text, inner);
+    }
     if (inner === null) continue;
     got.named ??= inner.named;
     for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
