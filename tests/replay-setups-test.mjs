@@ -37,7 +37,13 @@ ok(same(parsed.ops.map(o => [o.kind, o.file, o.key ?? o.heading, o.to]), [["move
   "a list reads one operation a line, a move by its rule's key and a split by its file and heading, backticks or none; blank and # lines are none");
 const badly = parseOps("copy tasks/a.md to x\nmove `no-key` to x.md\nmove `tasks/a.md: A paragraph rule` to ../out.md\nsplit /etc/x at heading H to y.md\nmove `.git/config: x` to y.md");
 ok(badly.bad.length === 5 && !badly.ops.length && badly.bad.every(b => b.line && b.why), "a line of no form, a key with no file, and a path out of the copy, rooted or into .git, are each named with why", JSON.stringify(badly.bad));
-ok(["a.md", "tasks/a.md", "x/y-z_1.md"].every(pathFit) && ["", "/a", "a/../b", "./a", "a//b", ".git/x", "a/.GIT", "a b", "a\\b", "x".repeat(201)].every(p => !pathFit(p)), "a path is relative, plain and stays in the copy");
+ok(["a.md", "tasks/a.md", "x/y-z_1.md", "x".repeat(200)].every(pathFit) && ["", "/a", "a/../b", "./a", "a//b", ".git/x", "a/.GIT", "a b", "a\\b", "x".repeat(201), undefined, 7, ["a.md"]].every(p => !pathFit(p)),
+  "a path is relative, plain, of 200 characters at most, and stays in the copy; what is no text is none");
+const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
+ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
+  "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");
+const loose = ["xmove `tasks/a.md: A` to b.md", "move `tasks/a.md: A` to b.md and more", "xsplit a.md at heading H to b.md", "split a.md at heading H to b.md and", "move `tasks/a.md` to b.md", "move `: A` to b.md", "move `tasks/a.md: ` to b.md"];
+ok(parseOps(loose.join("\n")).bad.length === loose.length && !parseOps(loose.join("\n")).ops.length, "a line with more before or after its operation, or a key with no file or no lead, is no operation");
 
 const moved = run("move `tasks/a.md: A paragraph rule` to hidden/kept.md\nmove `tasks/a.md: An item rule` to hidden/kept.md\nmove `tasks/a.md: `main` is kept` to hidden/kept.md");
 const a = moved.files.get("tasks/a.md"), kept = moved.files.get("hidden/kept.md");
