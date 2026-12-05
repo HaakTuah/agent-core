@@ -20,9 +20,14 @@ import { own } from "./own-mend.mjs";
 
 export const HIDDEN = "hidden";
 
+/** The line a setup writes in the hidden place right above a rule it moved out of another rule left in the file, an
+ *  item of it: `<!-- under "<that rule's lead>", line <n> -->`, n the line of that rule's text, counted from its first,
+ *  on which the moved rule's first line stood before the move; rules.mjs (rulesWithHidden) puts the rule back there, so
+ *  that hiding an item shortens no rule a check gives whole. */
+export const UNDER = /^<!-- under "(.+)", line (\d+) -->$/u;
+
 /** The texts of `file` (a path from `root`), apart: the file's own, then the hidden place's part of it, each where it
- *  is a regular file of the checkout's own (reading.mjs, regular). What rules.mjs reads rules from, so that no rule runs
- *  on from one into the other. */
+ *  is a regular file of the checkout's own (reading.mjs, regular). */
 export const partsOf = (root, file) => [regular(root, file), regular(root, `${HIDDEN}/${file}`)].filter(t => t !== null);
 
 /** The text of `file` as a check reads it: its parts (partsOf) joined; null where neither stands. */

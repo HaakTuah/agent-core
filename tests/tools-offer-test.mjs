@@ -99,6 +99,12 @@ ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs
   ok(!wrong({ root: at, tools, tracked: [home, `hidden/${home}`] }).wrong.some(w => w.includes("holds a table") || w.includes("holds no table")), "and passes that point where the table stands in its hidden part");
   fs.rmSync(path.join(at, home));
   ok(!wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong.some(w => w.includes("holds a table") || w.includes("holds no table")), "and where its file stands in the hidden place alone");
+  // (a tool's part a setup moved there whole still stands for the column that names it and the cells that name it)
+  const lost = w => w.some(l => l.includes("which is no file in the repository") || /names tools\/\S+, which is not there/u.test(l));
+  ok(lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "a tool's part that stands nowhere fails");
+  for (const f of fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md"))) put(`hidden/tools/${f}`, readWithHidden(root, `tools/${f}`));
+  ok(!lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "and one that stands in the hidden place alone is there");
+  fs.rmSync(at, { recursive: true, force: true });
 }
 
 // (the table moved out of its file, as a split of the reading may move it (#692, point 5): `to` the files that hold it

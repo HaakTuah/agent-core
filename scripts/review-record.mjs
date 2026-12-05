@@ -43,7 +43,7 @@ import { started } from "./started.mjs";
 import { HERE, realFiles, regular } from "./reading.mjs";
 import { HIDDEN, filesWithHidden } from "./hidden.mjs";
 import { coreItself } from "./core-path.mjs";
-import { ROOT, rules, rulesOf } from "./rules.mjs";
+import { ROOT, rules, rulesWithHidden } from "./rules.mjs";
 import { pages } from "./stand-in-record.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -83,11 +83,11 @@ export function foundTwice(pulls, since = null) {
 // The rules that stand, keyed as ruleOf keys a finding's line: those of the floor, the roles and the modules of the core
 // at `core` (rules.mjs), and those of the AGENTS.md and SECURITY.md at the root of the project at `project`, its own,
 // with, in the core's own repository, the files of core-changes/ beside its AGENTS.md (#1202), read as rules.mjs reads
-// them, each with its part in the hidden place there (hidden.mjs), read apart; null where they cannot be read.
+// them, each with its part in the hidden place there (hidden.mjs; rules.mjs, rulesWithHidden); null where they cannot be read.
 export function standing(core = ROOT, project = process.cwd()) {
   try {
     const itself = coreItself(project), hiddenOf = f => (itself ? regular(project, `${HIDDEN}/${f}`) : null);
-    const read = (f, text) => [text, hiddenOf(f)].filter(t => typeof t === "string").flatMap(t => rulesOf(f, t));
+    const read = (f, text) => rulesWithHidden(f, typeof text === "string" ? text : null, hiddenOf(f));
     const own = ["AGENTS.md", "SECURITY.md"].filter(f => fs.existsSync(path.join(project, f)))
       .flatMap(f => read(f, readOwn(path.join(project, f), { root: project })))
       .concat((itself ? filesWithHidden : realFiles)(project, HERE, new Set()).flatMap(f => read(`${HERE}/${f}`, regular(project, `${HERE}/${f}`) ?? "")));

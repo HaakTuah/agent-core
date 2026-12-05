@@ -4,14 +4,15 @@
 // rule at its own depth or above, a heading, or a line that leaves its item, so an item's own items are part of it as
 // well as rules of their own. What holds each is named in scripts/holders/, beside this file (holders.mjs); a staged case
 // names the rules it holds (staged/, staged.mjs). A rule a trial's setup moved to the hidden place (hidden.mjs, beside
-// this file) is read there, under the same key, after the file's own rules. Node's own modules, and reading.mjs and
-// hidden.mjs beside it for the files.
+// this file) is read there, under the same key, after the file's own rules; one an item of a rule left in its file, put
+// back in that rule's text where it stood (rulesWithHidden), so that hiding it shortens no rule a session is given.
+// Node's own modules, and reading.mjs and hidden.mjs beside it for the files.
 //
 //   import { rules, ruleKey } from "./rules.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { HERE, leftOut } from "./reading.mjs";
-import { HIDDEN, filesWithHidden, partsOf } from "./hidden.mjs";
+import { HERE, leftOut, regular } from "./reading.mjs";
+import { HIDDEN, UNDER, filesWithHidden } from "./hidden.mjs";
 import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -61,13 +62,43 @@ export function rulesOf(file, text) {
 // Whether a rule's file is the core's own: its AGENTS.md, or a file of HERE, where most of that file's rules stand by
 // theme (#1202).
 export const ownFile = file => file === "AGENTS.md" || String(file).startsWith(`${HERE}/`);
+// The rules of `file`, its own text `own` and its part in the hidden place `hidden` (each null where none stands): each
+// rule of the hidden part that a line UNDER (hidden.mjs) stands right above, put back in its own text, in the rule that
+// line names at the line of that rule's text it names, as it stood before it was moved, those of one rule in the order of
+// those lines, and the rest read apart, after the own text's rules; a rule whose named rule stands nowhere in the own
+// text, the rule it was moved out of hidden too, is read apart with that rest.
+export function rulesWithHidden(file, own, hidden) {
+  const lines = own === null ? null : String(own).replace(/\r\n/gu, "\n").split("\n"), rest = [], back = [];
+  const from = hidden === null ? [] : String(hidden).replace(/\r\n/gu, "\n").split("\n");
+  for (let i = 0; i < from.length; i++) {
+    const m = UNDER.exec(from[i]), [r] = m && lines ? rulesOf(file, from.slice(i + 1).join("\n")) : [];
+    if (!r || r.text.split("\n")[0] !== from[i + 1]) { rest.push(from[i]); continue; }
+    const n = r.text.split("\n").length;
+    back.push({ lead: m[1], line: Number(m[2]), text: from.slice(i + 1, i + 1 + n) });
+    i += n;
+  }
+  for (let left = back.sort((a, b) => a.line - b.line), placed = true; left.length && placed;) {
+    placed = false;
+    for (const b of [...left]) {
+      const p = rulesOf(file, lines.join("\n")).find(r => r.lead === b.lead);
+      const at = p ? lines.findIndex((_, i) => lines.slice(i, i + p.text.split("\n").length).join("\n") === p.text) : -1;
+      if (at < 0 || b.line < 2) continue;
+      lines.splice(at + b.line - 1, 0, ...b.text);
+      left.splice(left.indexOf(b), 1);
+      placed = true;
+    }
+    if (!placed) for (const b of left) rest.push(...b.text);
+  }
+  return [...(lines ? rulesOf(file, lines.join("\n")) : []), ...(hidden === null ? [] : rulesOf(file, rest.join("\n")))];
+}
+
 // Every rule of the floor and the modules under `root` (the core's own, by default); with `agents`, the core's own
 // rules as well, those of its AGENTS.md and of HERE, which a staged case may hold. Each file's rules are read from its
-// own text, then from the hidden place's part of it, apart (hidden.mjs).
+// own text, then from the hidden place's part of it (rulesWithHidden).
 export function rules(root = ROOT, { agents = false } = {}) {
   const out = [];
   // (only real folders and files are read, a link at any depth read as nothing, as reading.mjs reads them; #848)
-  const read = file => { for (const text of partsOf(root, file)) out.push(...rulesOf(file, text)); };
+  const read = file => out.push(...rulesWithHidden(file, regular(root, file), regular(root, `${HIDDEN}/${file}`)));
   if (agents) read("AGENTS.md");
   for (const folder of agents ? [HERE, ...FOLDERS] : FOLDERS) for (const f of filesWithHidden(root, folder)) read(`${folder}/${f}`);
   return out;
@@ -101,7 +132,8 @@ function rulesAtRead(git, commit, agents) {
   const of = folders => [...new Set([...tree].map(f => (f.startsWith(`${HIDDEN}/`) ? f.slice(HIDDEN.length + 1) : f))
     .filter(f => folders.includes(path.posix.dirname(f)) && f.endsWith(".md")))].sort();
   const files = [...(agents ? ["AGENTS.md", ...of([HERE])] : []), ...of(FOLDERS)];
-  return files.flatMap(f => [f, `${HIDDEN}/${f}`].filter(p => tree.has(p)).flatMap(p => rulesOf(f, git("show", `${commit}:${p}`))));
+  const at = p => (tree.has(p) ? git("show", `${commit}:${p}`) : null);
+  return files.flatMap(f => rulesWithHidden(f, at(f), at(`${HIDDEN}/${f}`)));
 }
 
 // A short fingerprint of a rule's text, which changes when any word of it does: what a staged case's run records, so

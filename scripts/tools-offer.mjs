@@ -28,7 +28,7 @@ import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
 import { asText, parseBounded } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { HIDDEN, readWithHidden } from "./hidden.mjs";
+import { HIDDEN, filesWithHidden, readWithHidden } from "./hidden.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -43,6 +43,12 @@ export const PLACE = /^(?:tasks|core-changes)\/[^/]+\.md$/u;
 export const tableFiles = (tracked, read) => tracked.filter(f => PLACE.test(f)).filter(f => table(read(f)) !== null);
 // `tracked`, git's files, each standing in the hidden place by the path it mirrors, each once (hidden.mjs).
 const shown = tracked => [...new Set(tracked.map(f => (f.startsWith(`${HIDDEN}/`) ? f.slice(HIDDEN.length + 1) : f)))];
+// Whether `f` (a path from `root`, inside it) stands there, or at the hidden place by the same path: a file (`file`) or
+// either kind.
+const stands = (root, f, file = false) => [f, `${HIDDEN}/${f}`].some(p => {
+  const at = path.resolve(root, p);
+  return at.startsWith(path.resolve(root) + path.sep) && fs.existsSync(at) && (!file || fs.statSync(at).isFile());
+});
 // The folders a tool keeps its own files in, and the files at a project's root a tool reads first.
 export const TOOL_DIRS = [".claude", ".claude-plugin", ".codex", ".kiro", ".agents", ".agent"];
 const TOOL_ROOT = ["GEMINI.md", ...Object.values(ENTRY_FILES)];
@@ -92,7 +98,7 @@ export function table(text) {
 
 // The files of a tool's own the core holds: [{ file, by }], `by` the names that count as naming it.
 export function toolFiles(root, tracked) {
-  const parts = fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md")).map(f => ({ file: `tools/${f}`, by: [`tools/${f}`] }));
+  const parts = filesWithHidden(root, "tools").map(f => ({ file: `tools/${f}`, by: [`tools/${f}`] }));
   const templates = FILES.filter(([, to]) => ofTool(to)).map(([from, to]) => ({ file: `${TEMPLATES}/${from}`, by: [`${TEMPLATES}/${from}`], to }));
   // (a skill of the core's own is named by the script that writes each from its module, as a file is by its template)
   const own = tracked.filter(ofTool).map(f => ({ file: f, by: [f, ...templates.filter(t => t.to === f).map(t => t.file), ...(SKILLS.test(f) ? [SKILLS_BY] : [])] }));
@@ -105,7 +111,7 @@ export function toolFiles(root, tracked) {
 function carriedWrong({ root, what, cell, where, read }) {
   const out = [];
   for (const m of cell.matchAll(/`([^`][^`/]*\/[^`]+|[^`/]+\.(?:md|json|mjs|sh|tmpl))`/gu)) {
-    if (!fs.existsSync(path.join(root, m[1]))) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
+    if (!stands(root, m[1])) out.push(ownMend`${where} names ${m[1]}, which is not there. Mend: name the file that carries it as it now stands`);
     else if (MAP.test(what) && m[1].startsWith("tools/") && !new RegExp(`read on ${DAY}`, "u").test(read(m[1]))) out.push(ownMend`${where}: its map, ${m[1]}, says no day its documentation was read. Mend: write in it "read on <the day>", the day the models were read from the tool's documentation`);
     else if (STARTS.test(what) && !startsDated(read(m[1]))) out.push(ownMend`${where}: ${m[1]} holds no line ${LABEL} that says the day its documentation was read. Mend: write in it the line ${LABEL}, whether and how a session of the tool starts a session of its own and whether that one goes on once its starter is archived, from the tool's documentation, ending with its pages and "read on <the day>"`);
   }
@@ -126,8 +132,7 @@ export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read =
   for (const name of tools.filter(n => !t.tools.some(x => x.name === n))) out.push(ownMend`${home}: the tool ${name}, of scripts/staged-tools.json, has no column in the table. Mend: add its column, its part in the heading ("${name} (\`tools/<its part>.md\`)"), and fill each cell as carried, cannot or not yet`);
   for (const x of t.tools) if (x.part) {
     named.add(x.part);
-    const at = path.resolve(root, x.part);
-    if (!at.startsWith(path.resolve(root) + path.sep) || !fs.existsSync(at) || !fs.statSync(at).isFile()) out.push(ownMend`${home}: the column ${x.name} names its part ${x.part}, which is no file in the repository. Mend: name in the heading the tool's part as it stands under tools/`);
+    if (!stands(root, x.part, true)) out.push(ownMend`${home}: the column ${x.name} names its part ${x.part}, which is no file in the repository. Mend: name in the heading the tool's part as it stands under tools/`);
     else out.push(...ways(x.part, read(x.part)));
   }
   for (const r of t.rows) r.cells.forEach((cell, i) => {

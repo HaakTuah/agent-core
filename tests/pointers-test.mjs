@@ -265,6 +265,12 @@ try {
   const lost = core("tasks/a.md", "# A module\n\nAs \"Kept apart\" in `tasks/b.md` says, point 2.\n");
   const hidden = core("hidden/tasks/b.md", "**Kept apart.** Words.\n\n1. One.\n2. Two.\n");
   ok(lost.status === 1 && /"kept apart" is no heading/i.test(lost.out) && hidden.status === 0, "a lead-in and its point that stand only in the hidden place's part of a file are found there", `${lost.out}\n${hidden.out}`);
+  // (and a file a setup moved there whole: a pointer to it leads somewhere, and its own pointers are read)
+  fs.rmSync(path.join(coreDir, "tasks/b.md"));
+  const whole = core("hidden/tasks/b.md", "# B\n\n**Kept apart.** Words.\n\n1. One.\n2. Two.\n");
+  const its = core("hidden/tasks/b.md", "# B\n\n**Kept apart.** As `tasks/gone.md` says.\n\n1. One.\n2. Two.\n");
+  ok(whole.status === 0 && its.status === 1 && /tasks\/gone\.md/u.test(its.out), "a file standing in the hidden place alone is cited by its old path, and its own pointers are read", `${whole.out}\n${its.out}`);
+  put("tasks/b.md", "# B\n\nNothing here.\n");
   fs.rmSync(path.join(coreDir, "hidden"), { recursive: true });
   put("tasks/a.md", "# A module\n\nNothing cited.\n");
   // (the core's own agent tools' files are read too, and there a broken pointer fails)

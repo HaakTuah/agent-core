@@ -83,12 +83,20 @@ const BOUND = 1 << 20, place = AT ? placeAt(AT) : null, atCommit = AT ? readAt(A
 // SECURITY.md gives an agent tool's files, a link inside the project followed; anything else reads as empty, and a rule
 // file so is failed below)
 const own = f => ownText(f, { bound: BOUND });
-const text = f => (AT ? atBounded(f) ?? "" : own(f) ?? "");
+const text = f => (ALONE.has(f) ? "" : AT ? atBounded(f) ?? "" : own(f) ?? "");
 // (a submodule's files too, at their paths from here: a library that carries the core brings its copy so; core-path.mjs)
 let tracked;
 try { tracked = (AT ? git(['ls-tree', '-r', '-z', '--name-only', AT]) : git(['ls-files', '-z', '--recurse-submodules'])).split('\0').filter(Boolean); }
 catch (e) { console.error(ownMend`FAIL: ${logged(`git could not list the tracked paths${AT ? ` at ${AT}` : ""} (${e.code ?? e.message.split("\n")[0]})`)}. Mend: run \`git ls-files\` here and mend what it reports (an unreadable index, a submodule not set up, more paths than the 256 MB the check reads), then run this again`); process.exit(1); }
 const CORE = process.argv.includes("--core");
+// the floor's files and the archive's item files, the core's own here or a project's copy of them, at the path its
+// manifest names (core-path.mjs)
+const HOME = CORE ? "" : corePath(".") || "core/";
+// (a file of the core's that a trial's setup moved whole to the hidden place is listed by the path it mirrors, its own
+// text read as nothing and its hidden part after it (parse), so that a pointer to it leads somewhere and its own
+// pointers are read, as before the move; hidden.mjs)
+const ALONE = new Set(tracked.filter(f => f.startsWith(`${HOME}${HIDDEN}/`)).map(f => HOME + f.slice(`${HOME}${HIDDEN}/`.length)).filter(f => !tracked.includes(f)));
+tracked.push(...ALONE);
 // The pull request's base as a commit (POINTERS_BASE, as the copies workflow sets it), or null where none is set.
 function baseCommit() {
   const from = process.env.POINTERS_BASE;
@@ -113,7 +121,7 @@ for (const rf of RULES.filter(f => !tracked.includes(f))) { console.error(ownMen
 // compares it with the work tree, a link by its text, stood before the check read it: noted, as "Nothing locks a
 // project" asks; one the pull request brings or changes fails)
 const stoodAtBase = f => { const sha = process.env.POINTERS_BASE ? baseCommit() : null; if (!sha) return false; try { git(["diff", "--quiet", sha, "--", `:(literal)${f}`]); return true; } catch { return false; } };
-for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null)) {
+for (const rf of RULES.filter(f => !AT && tracked.includes(f) && !ALONE.has(f) && own(f) === null)) {
   const said = `the rule file ${rf} is no regular file of the project's own of at most ${BOUND >> 20} MiB (a link that leads out of the project or to no file, or a file past that size)`, mend = `make it a file of the project's own, or a link to one inside the project, and keep it under ${BOUND >> 20} MiB`;
   if (stoodAtBase(rf)) { console.log(`note ${logged(said)} (the pull request's base held it as it stands, so it fails nothing: ${mend})`); continue; }
   console.error(ownMend`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
@@ -121,9 +129,6 @@ for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = new Set(tracked.flatMap(f => f.split('/').slice(0, -1).map((_, i, p) => p.slice(0, i + 1).join('/') + '/')));
 const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
-// the floor's files and the archive's item files, the core's own here or a project's copy of them, at the path its
-// manifest names (core-path.mjs)
-const HOME = CORE ? "" : corePath(".") || "core/";
 const FLOOR = tracked.filter(f => f.startsWith(`${HOME}floor/`) && f.endsWith(".md"));
 const ITEMS = tracked.filter(f => new RegExp(`^${HOME}archive/instructions/(?:items-\\d+|issue-\\d+(?:\\.\\d+)?)\\.md$`).test(f));
 

@@ -94,6 +94,25 @@ const commits = {
   } finally { fs.rmSync(made, { recursive: true, force: true }); }
 }
 {
+  // (an item moved to the hidden place out of a rule left in its file, under the line that says where it stood, is put
+  // back there: each rule's text, its parent's too, as before the move, in a folder and at a commit alike)
+  const before = "1. **Parent.** Opens.\n   - **Child one.** a,\n     more.\n   - **Child two.** b.\n   - plain c.\n2. **Next.** z.\n";
+  const after = "1. **Parent.** Opens.\n   - plain c.\n2. **Next.** z.\n";
+  const moved = "- **Rule four.** Apart.\n<!-- under \"Parent\", line 4 -->\n   - **Child two.** b.\n<!-- under \"Parent\", line 2 -->\n   - **Child one.** a,\n     more.\n<!-- under \"Gone\", line 2 -->\n   - **Orphan.** o.\n";
+  const made = scratchDir("rules-hidden-item-test-");
+  try {
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true }); fs.writeFileSync(path.join(made, f), t); };
+    put("tasks/b.md", before); const was = rules(made);
+    put("tasks/b.md", after); put("hidden/tasks/b.md", moved);
+    const { git } = repository({ [ID("e")]: { "tasks/b.md": after, "hidden/tasks/b.md": moved } });
+    for (const [where, now] of [["a folder", rules(made)], ["a commit", rulesAt("/r8", ID("e"), { git })]]) {
+      const text = new Map(now.map(r => [r.key, r.text]));
+      ok(was.every(r => text.get(r.key) === r.text) && now.map(r => r.lead).join() === "Parent,Child one,Child two,Next,Rule four,Orphan",
+        `${where}: a hidden item is back in its parent's text where it stood, one whose parent stands nowhere read apart: ${now.map(r => r.lead)}`);
+    }
+  } finally { fs.rmSync(made, { recursive: true, force: true }); }
+}
+{
   const other = repository({ [A]: { [one]: "- **Elsewhere.** Another repository, the same id.\n" } });
   const { git } = repository(commits);
   ok(leads(rulesAt("/r4", A, { git })) === "Rule one" && leads(rulesAt("/r5", A, { git: other.git })) === "Elsewhere" && leads(rulesAt("/r4", A, { git })) === "Rule one",
