@@ -18,17 +18,23 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   once fired, started one with no parent, its origin the scheduled task, but with no repository and without the tools
   that start, read or message sessions, its own message to another session refused: read on 30 November 2026 (#1858).
 - *Condenses at:* the point the project sets through `autoCompactWindow` in `.claude/settings.json`, which is the
-  context window, not the point: Claude Code condenses at 80% of it less 20,000, so the kit's 270,000 condenses at
-  200,000 (from three sessions' records on 5 December 2026, `autocompact_state.threshold`: a window of 200,000 gave
-  144,000, 270,000 gave 200,000, the model's own 1,000,000 gave 784,000; at least 100,000, and never past the model's
-  window; #2159), and a `SessionStart` hook with the matcher `compact`, which its
+  context window, not the point: Claude Code condenses at the window less its 20,000 reserve, times the percentage in
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which Claude's cloud sets to 80 in its sessions (no variable of the owner's sets
+  it), so the kit's 270,000 condenses there at 200,000 (three sessions' records on 5 December 2026,
+  `autocompact_state.threshold`, all from that one environment: a window of 200,000 gave 144,000, 270,000 gave
+  200,000, the model's own 1,000,000 gave 784,000; at least 100,000; #2159). Where the variable is unset it condenses
+  at the window less 33,000, as its documentation gives it (400,000 at about 367,000; not measured here), so 270,000
+  makes about 237,000, which `session-cost.mjs` names as the point; a window of 233,000 would make 200,000 there and
+  170,400 in the cloud, so the kit keeps 270,000 and a project outside the cloud reads its own point from a
+  session's record. A `SessionStart` hook with the matcher `compact`, which its
   documentation says fires after automatic and manual condensing alike (the first real one checks it: #2154), puts its
   hand-off back in its context (`roles/shared/work-flow.md`, "A
   session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
   adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
-  which Claude Code reads before the setting: set once per account, it holds no secret. Its point does not follow the
-  setting's formula (280000 made 257,600), so the value that lands at about 200,000 is read from a session's
-  `autocompact_state.threshold`, and `session-cost.mjs --context --condenses <it>` reads against that, as it does
-  wherever the record shows a point other than the project's. Its documentation
+  which Claude Code reads before the setting: set once per account, it holds no secret. Its point is not the
+  setting's (280000 made 257,600, which is no part of the reading above), so the value that lands at about 200,000 is
+  read from a session's `autocompact_state.threshold`, and `session-cost.mjs --context --condenses <it>` takes that as
+  the session's point, condensing there and going on, as it does wherever the record shows a point other than the
+  project's. Its documentation
   (code.claude.com, the pages "Hooks reference", "Hooks", "Model configuration" and "Environment variables"), read on
   5 December 2026.

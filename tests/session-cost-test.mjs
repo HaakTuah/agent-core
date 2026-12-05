@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BEGUN, branches, context, contextLine, cost, keep, keptIn, line, MARGIN, MARK, markOf, MIN_MARK, NO_BRANCH, ownRecord, pointOf, pullBranch, records, setPoint, split, splitIn, tallyOf } from "../scripts/session-cost.mjs";
+import { BEGUN, branches, context, contextLine, cost, keep, keptIn, line, MARGIN, MARK, markOf, MIN_MARK, NO_BRANCH, ownRecord, pointOf, pullBranch, records, setPoint, split, splitIn, tallyOf, variablePoint } from "../scripts/session-cost.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -180,41 +180,52 @@ r = run({ CLAUDE_CONFIG_DIR: blocked }, "--context");
 ok(r.status === 0 && r.stdout === "" && !r.stderr, "--context says nothing where it cannot tell", `${r.status} ${r.stdout}`);
 
 // ---- the point the project sets to condense at (#2147, #2159) ----
-// `autoCompactWindow` is the context window; Claude Code condenses at 80% of it less a 20,000 reserve. Measured on 5 December 2026
-// from the sessions' own records (`autocompact_state.threshold`): window 200,000 -> 144,000; 270,000 -> 200,000; 1,000,000 -> 784,000.
-ok(pointOf(200000) === 144000 && pointOf(270000) === 200000 && pointOf(1000000) === 784000, "the point a window makes, as three sessions' records measured it (#2159)");
+// `autoCompactWindow` is the context window; Claude Code condenses at the window less a 20,000 reserve, times the percentage of
+// CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (Claude's cloud sets 80), but never past the window less 33,000, the point without a percentage.
+// Measured on 5 December 2026 in one such environment (`autocompact_state.threshold`): window 200,000 -> 144,000; 270,000 -> 200,000;
+// 1,000,000 -> 784,000.
+const cloud = { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "80" };
+ok(pointOf(200000, 80) === 144000 && pointOf(270000, 80) === 200000 && pointOf(1000000, 80) === 784000, "the point a window makes under the cloud's 80%, as three sessions' records measured it (#2159)");
+ok(pointOf(270000) === 237000 && pointOf(400000) === 367000 && pointOf(1000000) === 967000 && pointOf(270000, 100) === pointOf(270000) && pointOf(270000, 95) === 237000, "without the percentage, the window less 33,000 as Claude Code's documentation gives it; a percentage never takes it past that");
 const settingsAt = (dir, settings) => { fs.mkdirSync(path.join(dir, ".claude"), { recursive: true }); fs.writeFileSync(path.join(dir, ".claude", "settings.json"), typeof settings === "string" ? settings : JSON.stringify(settings)); };
 const setProject = scratchDir("session-cost-set-");
 settingsAt(setProject, { autoCompactWindow: 270000 });
-ok(setPoint({}, nowhere) === 0 && setPoint({}, setProject) === 200000, "the point: none where nothing sets it; the committed settings' window, as the point it makes, where they set one");
-ok(setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, setProject) === 0 && setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250k" }, nowhere) === 0, "the variable, which Claude Code reads first and whose point no formula gives, sets none: --condenses carries it");
-ok(setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "99999" }, setProject) === 200000 && setPoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "auto" }, nowhere) === 0, "a variable Claude Code would not take leaves the settings' point, or none");
+ok(setPoint(cloud, nowhere) === 0 && setPoint(cloud, setProject) === 200000, "the point: none where nothing sets it; the committed settings' window, as the point it makes, where they set one");
+ok(setPoint({}, setProject) === 237000 && setPoint({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "" }, setProject) === 237000 && setPoint({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "100" }, setProject) === 237000, "without the percentage the point is the documented default, which the kit's window makes about 237,000");
+for (const bad of ["80.5", "0", "101", "eighty", "-80", "8e1", "80%"]) ok(setPoint({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: bad }, setProject) === 0, `a percentage that is no whole number of 1 to 100 sets no point: ${bad}`);
+ok(setPoint({ ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, setProject) === 0 && setPoint({ ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250k" }, nowhere) === 0, "the variable, which Claude Code reads first and whose point no formula gives, sets none: --condenses carries it");
+ok(setPoint({ ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "99999" }, setProject) === 200000 && setPoint({ ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "auto" }, nowhere) === 0, "a variable Claude Code would not take leaves the settings' point, or none");
+ok(variablePoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000" }, 257600) === 257600 && variablePoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000" }, 0) === 0 && variablePoint({}, 257600) === 0 && variablePoint({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "auto" }, 257600) === 0, "where the variable is set, the point the session's tool shows is its point; else none");
 for (const bad of [{ autoCompactWindow: "auto" }, { autoCompactWindow: 99999 }, { autoCompactWindow: 2.5e5 + 0.5 }, {}, "not JSON"]) {
   settingsAt(setProject, bad);
-  ok(setPoint({}, setProject) === 0, `settings that set no whole window of 100,000 or more set no point: ${JSON.stringify(bad)}`);
+  ok(setPoint(cloud, setProject) === 0, `settings that set no whole window of 100,000 or more set no point: ${JSON.stringify(bad)}`);
 }
 const setClone = scratchDir("session-cost-top-");
 spawnSync("git", ["init", "-q"], { cwd: setClone, env: { PATH: process.env.PATH, HOME: setClone, GIT_CONFIG_NOSYSTEM: "1" } });
 settingsAt(setClone, { autoCompactWindow: 270000 });
 fs.mkdirSync(path.join(setClone, "sub"));
-ok(setPoint({}, path.join(setClone, "sub")) === 200000, "read at git's top level, wherever in the checkout the script runs");
+ok(setPoint(cloud, path.join(setClone, "sub")) === 200000, "read at git's top level, wherever in the checkout the script runs");
 for (const given of ["setup/template/claude-settings.json.tmpl", ".claude/settings.json"]) {
   const window = JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../${given}`, import.meta.url)), "utf8")).autoCompactWindow;
-  ok(pointOf(window) === 200000, `${given} sets the window that makes the point "A session condenses and goes on" names, about 200,000 tokens (#2147, #2159)`, String(window));
+  ok(pointOf(window, 80) === 200000, `${given} sets the window that makes the point "A session condenses and goes on" names, about 200,000 tokens, under the cloud's 80% (#2147, #2159)`, String(window));
 }
 ok(contextLine(200000, 200000, 200000) === "Context now: 200,000 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.", "where the project sets a point and the context is within it, the line names it and asks no hand-over");
 ok(contextLine(200001, 300000, 200000) === "Context now: 200,001 tokens, past the point of 200,000 its project sets, so its tool does not condense there: hand over at the next passed gate.", "a context past the point set, the tool not condensing there, asks a hand-over, whatever the mark");
 settingsAt(setProject, { autoCompactWindow: 270000 });
-r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, cwd: setProject }, "--context");
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, ...cloud, cwd: setProject }, "--context");
 ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", "as a program, the point the settings' window makes is read and named, not the window", `${r.status} ${r.stdout}`);
-r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, cwd: setProject }, "--context", "--condenses", "224000");
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, cwd: setProject }, "--context");
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 237,000, as its project sets, and goes on: no hand-over.\n", "as a program, without the percentage, the documented default's point is named", `${r.status} ${r.stdout}`);
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, ...cloud, cwd: setProject }, "--context", "--condenses", "224000");
 ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, where the session's tool shows it condenses past the point set, --condenses goes before it", `${r.status} ${r.stdout}`);
 for (const at of ["200000", "150000"]) {
-  r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, cwd: setProject }, "--context", "--condenses", at);
+  r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, ...cloud, cwd: setProject }, "--context", "--condenses", at);
   ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 200,000, as its project sets, and goes on: no hand-over.\n", `as a program, where the session's tool shows it condenses at ${at}, at or under the point set, the point holds`, `${r.status} ${r.stdout}`);
 }
-r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000", cwd: setProject }, "--context", "--condenses", "257600");
-ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, with the variable set, the point is the session's own, from --condenses, not the settings'", `${r.status} ${r.stdout}`);
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000", cwd: setProject }, "--context", "--condenses", "257600");
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens; the session condenses at about 257,600, as its project sets, and goes on: no hand-over.\n", "as a program, with the variable set, the point is the session's own, from --condenses, and the session condenses there and goes on", `${r.status} ${r.stdout}`);
+r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session, ...cloud, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000", cwd: setProject }, "--context");
+ok(r.status === 0 && r.stdout === "Context now: 2,001 tokens, under the hand-over mark of 200,000.\n", "as a program, with the variable set and no --condenses, the mark stands", `${r.status} ${r.stdout}`);
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the session's cost line`);
 process.exitCode = failed ? 1 : 0;
