@@ -16,7 +16,7 @@ import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf, rulesWithHidden } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
 import { MAIN_REF, applySetup } from "../scripts/replay-start.mjs";
-import { briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
+import { SETUPS_FILE, briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, namedSetup, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, startsFrom, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
@@ -399,30 +399,47 @@ const lookalike = git(source, "rev-parse", "HEAD");
 git(source, "checkout", "-q", "-b", "setup-b", base);
 write(source, "tasks/a.md", "# A\n\nRead when a task touches the path `lib/`.\n");
 const setupB = commit(source, "setup B, by its builder");
-git(source, "update-ref", "refs/remotes/origin/trial/692-B", setupB);
+// (a commit added on the setup's branch after its reviewed one, its tip moved there with no review: the security
+// finding on #2132)
+write(source, "scripts/core-path.mjs", "process.exit(0);\n");
+const movedTip = commit(source, "a later commit on setup B's branch");
+git(source, "update-ref", "refs/remotes/origin/trial/692-B", movedTip);
 git(source, "update-ref", "refs/remotes/origin/trial/other", outsiders);
+// (the trial's record on main, as the tool clone knows it: setup B's reviewed commit with its tree; C an outsider's
+// commit given a tree it does not hold; E, no setup, a commit with its own tree)
+const treeOf = c => git(source, "rev-parse", `${c}^{tree}`);
+git(source, "checkout", "-q", "--detach", later);
+write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: setupB, tree: treeOf(setupB) }, C: { commit: outsiders, tree: treeOf(setupB) }, E: { commit: lookalike, tree: treeOf(lookalike) } } })}\n`);
+git(source, "update-ref", MAIN_REF, commit(source, "the trial's record"));
 git(source, "checkout", "-q", "main");
-ok(heldBy(source, base) && heldBy(source, base, { setups: true }) && heldBy(source, setupB, { setups: true }) && !heldBy(source, setupB)
-  && ![lookalike, outsiders, start, "f".repeat(40)].some(c => heldBy(source, c, { setups: true })),
-  "a commit of main, or with setups of a setup's branch, is one a copy or the staged cases may run from; an outsider's commit is not, by the name \"replay\" nor on another branch, nor a copy's start this clone does not hold", JSON.stringify([lookalike, outsiders, start]));
+// (the same file beside main's, uncommitted, naming the moved tip: what the clone's own folder holds is not main's)
+write(source, SETUPS_FILE, `${JSON.stringify({ setups: { B: { commit: movedTip, tree: treeOf(movedTip) } } })}\n`);
+ok(heldBy(source, base) && heldBy(source, later) && ![setupB, movedTip, lookalike, outsiders, start, "f".repeat(40)].some(c => heldBy(source, c)),
+  "a commit of main is one a copy is made from; a setup's commit is not, nor an outsider's, by the name \"replay\" nor on another branch, nor a copy's start this clone does not hold", JSON.stringify([lookalike, outsiders, start]));
+const namedOf = c => namedSetup(source, c);
+ok(same(namedOf(setupB), { setup: "B", tree: treeOf(setupB) })
+  && [[movedTip, "none of the setups' commits"], [base, "none of the setups' commits"], [lookalike, "none of the setups' commits"], [outsiders, "is not the one"], ["f".repeat(40), "none of the setups' commits"]].every(([c, why]) => namedOf(c).why?.includes(why)),
+  "the staged cases run from a setup's commit alone as the trial's record on main names it, holding its tree: not a later commit on its branch's line nor its tip, not a commit of main, not one the record names for no setup, not one whose tree the record does not name, and not one the clone's own uncommitted file names",
+  JSON.stringify([movedTip, base, lookalike, outsiders].map(namedOf)));
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), ...args], { cwd: source, encoding: "utf8" });
-const made = cli("--staged", base, "--dir", folder), again = cli("--staged", base, "--dir", folder), notTemp = cli("--staged", base, "--dir", outside), inRepo = cli("--staged", base, "--dir", path.join(source, "in"));
-ok(made.status === 0 && fs.existsSync(path.join(folder, `staged-${base}`, ".git")) && again.status === 1 && again.stderr.includes("stands already")
-  && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
-  "--staged makes its folder once, and refuses one that stands, one outside the temporary folder and one inside a repository, making none", JSON.stringify([made.stderr, again.stderr, notTemp.stderr, inRepo.stderr]));
 const fetchHead = path.join(source, ".git", "FETCH_HEAD"), objectsOf = () => git(source, "count-objects", "-v");
 fs.rmSync(fetchHead, { force: true });
 const objects = objectsOf(), refs = git(source, "for-each-ref", "--format=%(refname) %(objectname)");
-const fromSetup = cli("--staged", setupB, "--dir", folder), outsider = cli("--staged", outsiders, "--dir", folder), byName = cli("--staged", lookalike, "--dir", folder);
+const made = cli("--staged", setupB, "--dir", folder), again = cli("--staged", setupB, "--dir", folder), notTemp = cli("--staged", setupB, "--dir", outside), inRepo = cli("--staged", setupB, "--dir", path.join(source, "in"));
+ok(made.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB && made.stdout.includes("setup B's commit")
+  && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
+  && again.status === 1 && again.stderr.includes("stands already") && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
+  "--staged takes the setup's commit the record on main names, writing nothing into this clone, makes its folder once, and refuses one that stands, one outside the temporary folder and one inside a repository, making none",
+  JSON.stringify([made.stderr, again.stderr, notTemp.stderr, inRepo.stderr]));
+const stagedRefused = [movedTip, base, outsiders, lookalike].map(c => cli("--staged", c, "--dir", folder));
 const linked = path.join(folder, "lnk");
 fs.symlinkSync(outside, linked, "dir");
-const throughLink = cli("--staged", base, "--dir", `${linked}${path.sep}..${path.sep}made`);
-ok(fromSetup.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB
-  && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
-  && [outsider, byName].every(r => r.status === 1 && r.stderr.includes("on the line of neither main nor a setup's branch")) && ![outsiders, lookalike].some(c => fs.existsSync(path.join(folder, `staged-${c}`)))
+const throughLink = cli("--staged", setupB, "--dir", `${linked}${path.sep}..${path.sep}made`);
+ok(stagedRefused.every(r => r.status === 1 && r.stderr.includes("the staged cases would run its scripts")) && ![movedTip, base, outsiders, lookalike].some(c => fs.existsSync(path.join(folder, `staged-${c}`)))
   && throughLink.status === 1 && throughLink.stderr.includes("holds \"..\"") && !fs.existsSync(path.join(folder, "made")) && !fs.existsSync(outside),
-  "--staged takes a setup branch's commit, writing nothing into this clone, and refuses an outsider's commit, by the name \"replay\" too, and a --dir through a link and \"..\"",
-  JSON.stringify([fromSetup.stderr, outsider.stderr, byName.stderr, throughLink.stderr]));
+  "--staged refuses its branch's moved tip, a commit of main, an outsider's commit, by the name \"replay\" too, and one whose tree the record does not name, making no folder, and a --dir through a link and \"..\"",
+  JSON.stringify([...stagedRefused.map(r => r.stderr), throughLink.stderr]));
+fs.rmSync(path.join(source, SETUPS_FILE));
 fs.rmSync(linked);
 write(tmp, "bad.ops", "copy a to b\n");
 const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "B", "--tool", "claude", "--model", "opus", "--dir", folder, "--ops", path.join(tmp, "bad.ops"));
