@@ -121,6 +121,8 @@ const waysOf = node => {
   return [...by].map(([to, ranges]) => ({ to, chars: refa.CharSet.empty(0x10ffff).union(ranges) }));
 };
 const shown = chars => String.fromCodePoint([0x61, 0x20, 0x30, 0x2d, 0x0a].find(c => chars.has(c)) ?? chars.ranges.find(r => r.max >= 0x21 && r.min <= 0x7e)?.min ?? chars.ranges[0].min);
+// A text as JSON shows it, with the two line ends JSON leaves raw escaped too.
+const shownText = text => JSON.stringify(text).replace(/[\u2028\u2029]/gu, c => `\\u${c.codePointAt(0).toString(16)}`);
 const backwards = text => [...text].reverse().join("");
 function searchOf(literal) {
   if (regexpParser.parseLiteral(literal).flags.sticky) return null;
@@ -287,7 +289,7 @@ const LEFT = [
 
 const MEND = "Mend: rewrite it so that no two repeats can read the same character where one meets the other: narrow one's class to what the other cannot read (\\s to [ \\t] where no line break can come), take the run between optional parts into one repeat (\\s*(?:-\\s*)? for \\s*-?\\s*), or end the first at a lookahead the next cannot pass (\\s*(?!\\s)(.*) where the first never gives back); each rewrite reads every text it read before as it did. Where the text is bounded, as by a length checked before, list it in LEFT in tests/backtracking-test.mjs with why";
 
-const SEARCHED = "Mend: let no start read past where the next could begin: leave out of what runs on the character it starts with (\\(([^()]*)\\) for \\(([^)]*)\\)), let what runs on end where the text does (\"(?:\\\\[^]|[^\"\\\\])*\"? for \"(?:\\\\.|[^\"\\\\])*\", then read whether it closed), anchor it where only one start can match (^, or the flag y), or read the text in one pass in code (trimEnd() for \\s+$); say in its pull request where a rewrite reads any text otherwise than before. Where the text is bounded, as by a length checked before, list it in LEFT in tests/backtracking-test.mjs with why";
+const SEARCHED = "Mend: let no start read past where the next could begin: leave out of what runs on the character it starts with (\\(([^()]*)\\) for \\(([^)]*)\\)), read what could start a run inside one as part of what comes before it (\\\\[^]|\"(?:\\\\[^]|[^\"\\\\])*\" for \"(?:\\\\.|[^\"\\\\])*\", an escaped quote never a start), anchor it where only one start can match (^, or the flag y), or read the text in one pass in code (trimEnd() for \\s+$); say in its pull request where a rewrite reads any text otherwise than before. Where the text is bounded, as by a length checked before, list it in LEFT in tests/backtracking-test.mjs with why";
 const LARGE = `Mend: split it into patterns tried one after another, each small enough to read, or list it in LEFT in tests/backtracking-test.mjs with why`;
 
 // The faults of the scripts of `files` ({ file: text }), against `left` (LEFT's entries): each as
@@ -304,10 +306,13 @@ function faults(files, left) {
       try { its = faultsOf(literal); }
       catch (e) { found.push(`${file}:${line}: the pattern ${literal} cannot be read (${e.message}). Mend: write it as the script means it to run, a pattern its flags allow, which the script would otherwise refuse when it runs`); continue; }
       try { search = searchOf(literal); }
-      catch (e) { if (!(e instanceof refa.TooManyNodesError)) throw e; search = "large"; }
+      catch (e) {
+        if (!(e instanceof refa.TooManyNodesError)) { found.push(`${file}:${line}: the pattern ${literal} cannot be read for its search (${e.message}). Mend: write it with what the search reader reads (no flag v), or list it in LEFT in tests/backtracking-test.mjs with why`); continue; }
+        search = "large";
+      }
       const mends = [its.length ? MEND : null, search === "large" ? LARGE : search ? SEARCHED : null].filter(Boolean).join(" ");
       if (search === "large") its.push(`its search passes ${STATES} states of an automaton, too many to read`);
-      else if (search) its.push(`tried from each start of a text that repeats ${JSON.stringify(search.pump)}, then ends ${JSON.stringify(search.tail)}, it reads on to the end and finds no match, so a whole search takes time in step with the square of the text's length`);
+      else if (search) its.push(`tried from each start of a text that repeats ${shownText(search.pump)}, then ends ${shownText(search.tail)}, it reads on to the end and finds no match, so a whole search takes time in step with the square of the text's length`);
       if (!its.length) continue;
       const entry = left.find(e => e.file === file && e.pattern === literal);
       if (entry) { seen.add(entry); continue; }
@@ -334,7 +339,7 @@ function faults(files, left) {
   // runs stop where the next start would begin, or that has one start alone, and one that moves its start along a run
   // of one character, which scslre's kinds by default let through.
   const old = [String.raw`/"(?:\\.|[^"\\])*"|'[^']*'/gu`, String.raw`/\bgh\s+api\b.*\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/u`, String.raw`/\s+$/u`, String.raw`/\(([^)]*)\)/u`];
-  const near = [String.raw`/\\[^]|"(?:\\[^]|[^"\\])*"?|'[^']*'/gu`, String.raw`/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu`, String.raw`/"[^"]*"/u`, String.raw`/\(([^()]*)\)/u`, String.raw`/^\bgh\s+api\b.*\/pulls\//u`, String.raw`/\s+$/y`, String.raw`/^\s+$/u`, String.raw`/[^)]{1,300}\)/u`];
+  const near = [String.raw`/\\[^]|"(?:\\[^]|[^"\\])*"|'[^']*'/gu`, String.raw`/\\[^]|"(?:\\[^]|[^"\\])*"?|'[^']*'/gu`, String.raw`/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu`, String.raw`/"[^"]*"/u`, String.raw`/\(([^()]*)\)/u`, String.raw`/^\bgh\s+api\b.*\/pulls\//u`, String.raw`/\s+$/y`, String.raw`/^\s+$/u`, String.raw`/[^)]{1,300}\)/u`];
   const searched = faults({ "scripts/old.mjs": old.map(p => `x.match(${p});`).join("\n") + "\n", "scripts/near.mjs": near.map(p => `x.match(${p});`).join("\n") + "\n" }, []);
   ok(searched.found.length === old.length && old.every((p, i) => searched.found[i].startsWith(`scripts/old.mjs:${i + 1}: the pattern ${p} `) && /in step with the square of the text's length\. Mend: let no start read past/u.test(searched.found[i])),
     "a pattern that, tried from each start, reads on to the end of the text and finds no match fails, with the mend: the two of merge-report.mjs before #2086, and runs of one character", searched.found.join("\n"));
@@ -342,6 +347,9 @@ function faults(files, left) {
     "the same mended, one whose run cannot pass the next start, one with one start alone (^ or the flag y) and one whose run is bounded pass", searched.found.join("\n"));
   const witness = searchOf(old[1]);
   ok(witness && witness.pump.includes("gh") && witness.pump.includes("api"), "the text it names repeats what each start reads on from", JSON.stringify(witness));
+  const flagged = faults({ "scripts/v.mjs": "x.match(/a/v);\n" }, []);
+  ok(flagged.found.length === 1 && /^scripts\/v\.mjs:1: the pattern \/a\/v cannot be read for its search \(.*\)\. Mend: /u.test(flagged.found[0]), "a pattern the search reader cannot read fails by file, line and pattern, with the mend, never as a bare error", JSON.stringify(flagged));
+  ok(shownText("\u2028a") === String.raw`"\u2028a"`, "a text shown with a line end JSON leaves raw shows it escaped", shownText("\u2028a"));
   const spelt = faults({ "scripts/s.mjs": [String.raw`new RegExp("^\"(a+)+\"$");`, String.raw`new RegExp('^\"(a+)+$');`, String.raw`new RegExp("^a/(b+)+$");`, String.raw`new RegExp("^a\\/(b+)+$");`, String.raw`new RegExp('^\'(a+)+$');`].join("\n") + "\n" }, []);
   ok(spelt.patterns === 4 && spelt.unread === 1 && [1, 2, 3, 4].every(n => spelt.found.some(f => f.startsWith(`scripts/s.mjs:${n}: `) && f.includes("doubling"))),
     "a pattern written as a string that holds an escaped double quote, a slash or an escaped slash is read; one in single quotes with a single quote escaped is counted as unread", JSON.stringify(spelt));
