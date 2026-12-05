@@ -795,7 +795,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   // (a file a quiet command writes, as the disk holds it where the command starts: a program, a link, a hard link, or
   // one in a folder that links out of the project, may be or reach a program a plain word runs, so its text is read,
   // a file named as an output is (`1`, `-`) among them, wherever the operator writes a file rather than duplicating an
-  // output; and where PATH holds a folder of the project's, nothing written is data. A plain file, or none yet, is.)
+  // output, and one whose name starts with a quoted or escaped sign, which no operator takes in; and where PATH holds a
+  // folder of the project's, nothing written is data. A plain file, or none yet, is.)
   const at = scratchDir("tool-hooks-quiet-"), out = scratchDir("tool-hooks-out-"), PATH = process.env.PATH;
   fs.mkdirSync(path.join(at, "bin"));
   fs.writeFileSync(path.join(at, "bin", "head"), "#!/bin/sh\n", { mode: 0o755 });
@@ -804,13 +805,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   fs.writeFileSync(path.join(at, "lib.sh"), "x\n");
   fs.symlinkSync(path.join(out, "head"), path.join(at, "out"));
   fs.symlinkSync(out, path.join(at, "away"));
-  for (const name of ["1", "2", "-"]) fs.symlinkSync(path.join(out, "head"), path.join(at, name));
+  for (const name of ["1", "2", "-", "&1", "&1-", "&"]) fs.symlinkSync(path.join(out, "head"), path.join(at, name));
   fs.linkSync(path.join(out, "data"), path.join(at, "hard"));
   const text = "printf 'git -C /x commit -qm y\n'", readAt = c => { const r = commitOf(c, false, at); return r !== null && r.places.some(p => p.includes("/x")); };
   const landed = [`${text} > bin/head; head f`, `> bin/head ${text}; head f`, `${text} >> bin/head; head f`, `${text} > out; head f`, `${text} > away/head; head f`, `${text} > hard; head f`, `${text} > bin; head f`,
     `${text} > 1; head f`, `${text} >> 2; head f`, `${text} > -; head f`, `${text} 2> 1; head f`, `${text} &> 1; head f`, `${text} &>> 2; head f`,
-    `${text} >| -; head f`, `${text} <> 1; head f`].filter(c => !readAt(c));
-  const plain = [`${text} > lib.sh; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
+    `${text} >| -; head f`, `${text} <> 1; head f`, `${text} >'&1'; head f`, `${text} >"&1"; head f`, `${text} >\\&1; head f`,
+    `${text} 2>'&1'; head f`, `${text} >'&1-'; head f`, `${text} >'&' 1; head f`].filter(c => !readAt(c));
+  const plain = [`${text} > lib.sh; head f`, `${text} > 'lib.sh'; head f`, `${text} >> log && grep -c y log`, `${text} > bin/new; head f`].filter(c => commitOf(c, false, at) !== null);
   fs.mkdirSync(path.join(at, "sub"));
   const onPath = [path.join(at, "bin"), "bin", ""].map(d => { process.env.PATH = `${d}${path.delimiter}${PATH}`; return readAt(`${text} > lib.sh; head f`); });
   process.env.PATH = `${path.join(at, "bin")}${path.delimiter}${PATH}`;
@@ -875,6 +877,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   const given = ["bash -s commit <<< 'git \"$1\" -m x'", "echo 'git \"$1\" -m x' | bash -s commit", "bash <(echo 'git \"$1\" -m x') commit",
     "sh -es commit < x.sh", "bash -s -- commit", "bash -- x.sh commit", "zsh 2>/dev/null x.sh commit", "bash x.sh 2>&1 commit",
     "bash x.sh >&2 commit", "bash x.sh 2>&1 >&2 commit", "bash x.sh &> log commit", "bash x.sh >| log commit", "bash &>log x.sh commit",
+    "bash \\>x commit", "bash '<'x commit",
     "printf commit | xargs bash s.sh", "printf commit | xargs sh -s", "printf 's.sh commit' | xargs bash", "fd commit -x bash s.sh", "fd commit -X bash s.sh",
     "fd commit --exec=bash s.sh", "fd commit -Hxbash s.sh", "find . -name commit -exec bash s.sh \\;", "parallel bash s.sh ::: commit",
     "printf commit | xargs -n 1 bash", "printf commit | xargs -tn 1 bash", "printf commit | xargs --max-args 1 bash", "printf commit | xargs -0 -- bash",
@@ -1013,12 +1016,14 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git config --fi=c --get core.bare && git config --fil get core.hooksPath h; git push", "git config -t get core.hooksPath h && git push",
     "git --config-env=core.pager=cat log && git push", "git --config-env core.pager=cat log && git push", "$S git && git push", "\"$S\" git; git push",
     // (git's option that writes what it prints to a file, by any start of its name; a file written after a move to a
-    // folder that may lie in git's files, or that is not written out, a move the hook names for a commit among them)
+    // folder that may lie in git's files, or that is not written out, a move the hook names for a commit among them; a
+    // sign a backslash escapes before a cut, after which a command starts)
     "git diff --output=.git/config HEAD~1 && git push", "git log --output .git/config && git push", "git show --outp=.git/x && git push",
     "git stash show --output=.git/hooks/pre-push && git push", "cd .git && echo x > config && git push", "cd .git; printf x > hooks/pre-push; cd ..; git push",
     "cd && echo x > c && git push", "cd - && echo x > c && git push", "popd; echo x > c; git push", "cd ../r.git && echo x > config && git push",
     "cd \"$D\" && echo x > c && git push", "cd /tmp/x.git && echo x > config && git push", "cd sub && cd .. && echo x > c && git push",
     "cd .git && echo x > 1 && git push", "cd .git && echo x >| - && git push", "cd .git && echo x &> 2 && git push",
+    "echo \\>&./x && git push", "echo x\\<&./x && git push", "echo \\>|./x && git push",
     "cd - && npm test && git push", "pushd - && npm test && git push", "cd .git > out.txt && git push", "echo x > notes.txt && cd .git && cd - && git push",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
@@ -1064,10 +1069,11 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git push 2>&1 | tail -3", "git push >/dev/null 2>&1", "git push -q &>/dev/null", "echo x > notes.txt && git add notes.txt && git commit -m x && git push",
     "git commit -m \"$(cat msg.txt)\" && git push", "git lfs pull", "git up", "cd sub && git push", "if git diff --quiet; then git push; fi",
     "git fetch origin main && git rebase origin/main && git push -f", "GIT_TERMINAL_PROMPT=0 git push 2> err.txt",
-    // (a file written after a move into a folder written out, or before any move, and an output duplicated after one;
-    // a move's own output; git's option that only starts like the one that writes, and a commit's text that holds it)
+    // (a file written after a move into a folder written out, or before any move, and an output duplicated after any;
+    // an escaped sign given as text; a move's own output; git's option that only starts like the one that writes, and a commit's text that holds it)
     "cd sub && echo x > notes.txt && git add notes.txt && git commit -m x && git push", "cd /home/u/p && echo x > n.txt && git push",
-    "cd sub && echo x >&2 && git push", "cd sub && echo x 2>&1 && git push",
+    "cd .. && echo x >&2 && git push", "cd .. && git log --oneline -3 2>&1 && git push", "cd .. && git status 2>&1 | tail -3 && git push",
+    "echo \\>x && git push",
     "git log --oneline -3 && git push",
     "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push"].filter(c => commitOf(c)?.pushed);
   // (where the environment sets CDPATH, a move to a folder not written from `/` or `./` before a write beside a push;

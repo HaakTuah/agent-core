@@ -104,7 +104,8 @@ const PARTS = /[;&|()`\n]/u;
 // `open` where the part ends inside a quote or on a backslash; a $'…' quote read as a '…' one and a $"…" quote as a
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
 // read, or a {…} outside quotes holding a `,` or a `..`; `literal`, those holding a `$` or `~` the shell keeps as
-// written, in a '…' quote or after a backslash, or a `~` in a "…" one)
+// written, in a '…' quote or after a backslash, or a `~` in a "…" one; `plain`, each word's length before the first
+// character quoted or escaped in it (Infinity where none), the start where alone the shell reads an operator)
 const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote === null || /^[$`"\\]$/u.test(part[k + 1] ?? ""));
 // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
@@ -115,29 +116,31 @@ const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function innerAt(words, inner, rest) {
   if (inner && rest) words.inner.add(words.length);
 }
-// (`kept`: the word so far holds something quoted or escaped)
-const innerOf = (ch, word, kept) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (kept && word !== ""));
+// (`bare`: where the word so far first holds something quoted or escaped, Infinity where nothing is)
+const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (bare < Infinity && word !== ""));
 function wordsOf(part) {
   const words = [], slashed = part.includes("\\");
-  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, kept = false;
-  Object.assign(words, { built: new Set(), literal: new Set(), inner: new Set() });
+  let word = "", quote = null, quoted = false, open = false, built = false, braced = false, fd = false, inner = false, bare = Infinity;
+  Object.assign(words, { built: new Set(), literal: new Set(), inner: new Set(), plain: new Map() });
   const end = () => {
     const joins = fd && FD_JOINED.exec(word), rest = joins ? joins[2] ?? joins[4] : word;
     if (joins) words.push(joins[1] ?? `-${joins[3]}`);
     if ((built || (braced && BRACES.test(word))) && (rest || (quoted && !joins))) words.built.add(words.length);
     innerAt(words, inner, rest);
+    words.plain.set(words.length, Math.max(0, bare - (word.length - rest.length)));
     if (rest || (quoted && !joins)) words.push(rest);
     fd ||= FD.has(nameOf(word));
     word = "";
-    quoted = built = braced = inner = kept = false;
+    quoted = built = braced = inner = false;
+    bare = Infinity;
   };
   for (let k = 0; k < part.length; k++) {
     const ch = part[k], opens = quote === null && OPENS.exec(part.slice(k, k + 2));
-    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); word += part[++k] ?? ""; kept = true; }
+    if (escapes(part, k, quote)) { open ||= k + 1 === part.length; literalAt(words, part[k + 1], "'"); bare = Math.min(bare, word.length); word += part[++k] ?? ""; }
     else if (quote) { if (ch === quote) quote = null; else { literalAt(words, ch, quote); word += ch; } }
-    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = kept = true; built ||= opens[0] === "$'" && slashed; }
+    else if (opens) { [, quote] = opens; k += opens[0].length - 1; quoted = true; bare = Math.min(bare, word.length); built ||= opens[0] === "$'" && slashed; }
     else if (/\s/u.test(ch)) end();
-    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, kept); word += ch; }
+    else { braced ||= /[{*?[]/u.test(ch); inner ||= innerOf(ch, word, bare); word += ch; }
   }
   end();
   words.open = open || quote !== null;
@@ -203,6 +206,9 @@ function shellAt(words, i, name) {
 // leads, its next operand or how the command ends, is read from the end of the parts `then` joins once (leadsOf), so a
 // long chain of such parts, or of lone redirections, is read in one pass; #1861)
 const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
+// (the redirection a word of a part starts with, read from its unquoted start alone (wordsOf's `plain`), as the shell
+// reads one: a quoted or escaped sign is a word's text, never an operator's)
+const redirectOf = (words, i) => REDIRECT.exec((words[i] ?? "").slice(0, words.plain?.get(i)));
 function givenAt(words, k, input) {
   for (let w = words, operands = 0; ; ) {
     const lead = leadsOf(w)[k];
@@ -225,7 +231,7 @@ function leadsIn(w, next) {
   leads[w.length] = next?.[0] ?? { ends: false };
   leads[w.length + 1] = next?.[1] ?? { ends: false };
   for (let k = w.length - 1; k >= 0; k--) {
-    const r = REDIRECT.exec(w[k]), alone = r?.[0] === w[k];
+    const r = redirectOf(w, k), alone = r?.[0] === w[k];
     if (startsAt(w, k)) leads[k] = { ends: false };
     else if (alone && k + 1 === w.length && !w.then) leads[k] = { ends: r[0] === "<" };
     else if (r) leads[k] = leads[k + (alone ? 2 : 1)];
@@ -435,7 +441,7 @@ const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0
 // (whether a redirection, or its target, keeps out of git's files, `moved` as hiddenOf reads it; undefined for any
 // other word)
 function redirectAt(words, i, moved) {
-  const r = REDIRECT.exec(words[i]), alone = i > 0 && REDIRECT.exec(words[i - 1])?.[0] === words[i - 1];
+  const r = redirectOf(words, i), alone = i > 0 && redirectOf(words, i - 1)?.[0] === words[i - 1];
   if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1], moved, DUPS.test(r[0]));
   if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i], moved, alone ? DUPS.test(words[i - 1]) : words.dups);
   return undefined;
@@ -705,9 +711,9 @@ function prefixIn(words, at) {
   const p = { feed: [], replaces: [], exec: [], fd: [], runs: [] };
   let { feed, replaces, exec, fd } = at;
   const run = { ...at.run };
-  for (const w of words) {
+  for (const [i, w] of words.entries()) {
     const name = nameOf(w);
-    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd); p.runs.push(runsOf(run, w));
+    p.feed.push(feed); p.replaces.push(replaces); p.exec.push(exec); p.fd.push(fd); p.runs.push(runsOf(run, words, i));
     if (FEEDS.has(name)) [feed, replaces, run.want, run.value] = [true, name === "parallel", name === "xargs" ? "xargs" : "first", null];
     else if (REPLACES.test(w)) replaces = true;
     if (EXECS.has(w) || FD_EXECS.has(w)) [exec, run.want, run.value] = [w, "first", null];
@@ -726,9 +732,9 @@ function prefixIn(words, at) {
 // reading says, so the reading fails toward naming a shell.)
 const XARGS_LONG = ["arg-file", "delimiter", "max-args", "max-procs", "max-chars", "process-slot-var"];
 const xargsValued = w => /^-[^-adEIJLnPRsS]*[adEIJLnPRsS]$/u.test(w) || (/^--[^=]+$/u.test(w) && XARGS_LONG.some(o => o.startsWith(w.slice(2))));
-function runsOf(run, w) {
+function runsOf(run, words, i) {
   if (!run.want) return false;
-  const value = run.value, r = REDIRECT.exec(w);
+  const value = run.value, w = words[i], r = redirectOf(words, i);
   run.value = null;
   if (value === "sure") return false;
   if (r) {
@@ -988,7 +994,7 @@ function writesOf(parts) {
   const out = [], given = [];
   for (const p of parts) {
     for (let k = 0; k < p.length; k++) {
-      const r = REDIRECT.exec(p[k]), target = r && (p[k].slice(r[0].length) || p[++k]);
+      const r = redirectOf(p, k), target = r && (p[k].slice(r[0].length) || p[++k]);
       if (!r) given.push(p[k]);
       if (r && /^\d*<>?$/u.test(r[0])) given.push(target ?? "");
       if (r && !INPUT.test(r[0]) && !another(target ?? "", DUPS.test(r[0]))) out.push(target ?? "");
@@ -1025,12 +1031,14 @@ function piecesOf(command, continued) {
 // (a command's parts, each told whether it follows the close of a substitution, `$(…)` or a backtick's, that stood where
 // git could, and what filledOf finds in it; one cut at the `&` or `|` of a redirection (`>&`, `<&`, `&>`, `>|`) is
 // given the next as `then`, its words read on by givenAt, and told whether that cut duplicates or closes an output
-// (`dups`: `>&`, `<&`), where alone its first word may name one)
-const redirectCut = (piece, sep, next) => (sep === "&" && (/[<>]$/u.test(piece) || next.startsWith(">"))) || (sep === "|" && piece.endsWith(">"));
+// (`dups`: `>&`, `<&`, a `>` or `<` no other stands before), where alone its first word may name one; a sign a backslash
+// escapes is a word's text, and its cut a command's)
+const signed = (piece, signs) => signs.includes(piece.at(-1)) && /(?:^|[^\\])(?:\\\\)*$/u.test(piece.slice(0, -1));
+const redirectCut = (piece, sep, next) => (sep === "&" && (signed(piece, "<>") || next.startsWith(">"))) || (sep === "|" && signed(piece, ">"));
 function thenOf(parts, pieces) {
   for (let k = 2; k < pieces.length; k += 2) if (redirectCut(pieces[k - 2], pieces[k - 1], pieces[k])) {
     [parts[k / 2 - 1].then, parts[k / 2].before] = [parts[k / 2], parts[k / 2 - 1]];
-    parts[k / 2].dups = pieces[k - 1] === "&" && /[<>]$/u.test(pieces[k - 2]);
+    parts[k / 2].dups = pieces[k - 1] === "&" && signed(pieces[k - 2], "<>") && !/[<>][<>]$/u.test(pieces[k - 2]);
   }
   return parts;
 }
