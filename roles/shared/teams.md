@@ -43,8 +43,8 @@ from owners other than the one whose session wrote it, its line `Waits on: the o
 writer approve it?` with the label `needs-owner`, and its builder goes on with the next task. The count is the host's
 alone, read from its protection of `main`, never from a file a change could edit. It does not mean that an agent
 approves, under any owner's login: an approval is a person's own. Reason: whether each change is approved is the team's
-choice, and its host already enforces it. Held by GitHub's ruleset on the default branch, which refuses the merge
-without them.
+choice, and its host already enforces it. Held, in part, by GitHub's ruleset on the default branch, which refuses the merge
+without them; that an agent approves under no owner's login, by nothing yet.
 
 **An employer's rules come first.** Where the organisation that holds a project sets rules on the
 tools, models or data its work may use, they come before any of the core's: an owner writes them in the project's own
