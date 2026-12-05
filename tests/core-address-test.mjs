@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE, CORE_SOURCE, OWNER } from "../scripts/core-address.mjs";
+import { withHidden } from "../scripts/hidden.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
@@ -35,7 +36,7 @@ for (const f of list(".github/workflows")) {
 
 // where GitHub needs it written out: each follows the one place
 const templates = list(".github/ISSUE_TEMPLATE");
-const slot = read("AGENTS.md").match(/\*owner's account\*: `([^`]+)`/u)?.[1];
+const slot = withHidden(root, "AGENTS.md").match(/\*owner's account\*: `([^`]+)`/u)?.[1];
 ok(slot === OWNER, `AGENTS.md fills the *owner's account* with ${slot}, core-address.mjs says ${OWNER}`);
 for (const f of templates.filter(f => f.endsWith(".md"))) {
   const assignee = read(f).match(/^assignees: (.+?)\r?$/mu)?.[1];

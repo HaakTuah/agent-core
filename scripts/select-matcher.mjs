@@ -8,11 +8,32 @@
 // or the step n on, as "**/" is nothing or a run that ends in "/", the choice made before the run, never inside it).
 const LINE_END = /[\n\r\u2028\u2029]/u; // (where a wildcard of git's default stops, as "." does in a regular expression)
 const literal = c => ({ one: ch => ch === c });
+// The parts of a pathspec with git's default wildcards, as split(/(\*+|\?|\[!?[^\]]+\])/u) gives them, read in one pass:
+// a pattern tried from each "[" would read on to the end of a spec with no "]" after it.
+function partsOf(spec) {
+  const parts = [];
+  let text = "", close = -1;
+  for (let i = 0; i < spec.length;) {
+    let end = -1;
+    if (spec[i] === "*") for (end = i; spec[end + 1] === "*";) end++;
+    else if (spec[i] === "?") end = i;
+    else if (spec[i] === "[" && i + 1 < spec.length && spec[i + 1] !== "]") {
+      // (the first "]" after one character at least; once there is none, there is none for any "[" after)
+      if (close <= i) { const at = spec.indexOf("]", i + 2); close = at < 0 ? Infinity : at; }
+      if (close !== Infinity) end = close;
+    }
+    if (end < 0) { text += spec[i++]; continue; }
+    parts.push(text, spec.slice(i, end + 1));
+    text = "";
+    i = end + 1;
+  }
+  return [...parts, text];
+}
 // One part of a pathspec with git's default wildcards: "*" any run (across folders too), "?" one character, "[...]"
 // one of a set ("[!...]" one not in it), anything else itself.
 function wild(spec) {
   const steps = [];
-  for (const p of spec.split(/(\*+|\?|\[!?[^\]]+\])/u)) {
+  for (const p of partsOf(spec)) {
     if (/^\*+$/u.test(p)) steps.push({ run: ch => !LINE_END.test(ch) }); // (a run of stars is one star)
     else if (p === "?") steps.push({ one: ch => !LINE_END.test(ch) });
     else if (/^\[!?[^\]]+\]$/u.test(p)) {

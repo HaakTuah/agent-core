@@ -143,8 +143,19 @@ function orExpr(ps) {
   return v;
 }
 
-/** A text with each `${{ }}` in it filled in. */
-export const fill = (text, contexts, state) => (typeof text === "string" ? text.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, e) => str(evaluate(e, contexts, state))) : text);
+/** A text with each `${{ }}` in it filled in, each to the first }} after it, read in one pass: a pattern tried from each
+ *  ${{ would read on to the end of a text with no }} after it. */
+export function fill(text, contexts, state) {
+  if (typeof text !== "string") return text;
+  let out = "", at = 0;
+  for (let open; (open = text.indexOf("${{", at)) >= 0;) {
+    const close = text.indexOf("}}", open + 3);
+    if (close < 0) break;
+    out += text.slice(at, open) + str(evaluate(text.slice(open + 3, close), contexts, state));
+    at = close + 2;
+  }
+  return out + text.slice(at);
+}
 /** Whether an `if` holds: a whole `${{ }}`, or an expression written bare. Left out: success(). */
 export function holds(cond, contexts, state) {
   if (cond === undefined || cond === null) return !state.failed;

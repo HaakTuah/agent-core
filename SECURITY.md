@@ -181,7 +181,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
-     entry file's front matter by the YAML reader, `scripts/parse-yaml.mjs`);
+     entry file's front matter, found by `scripts/front-fence.mjs`, by the YAML reader, `scripts/parse-yaml.mjs`);
      limits: 1 MB of a file, past which it is not read, 4,096 characters of an entry file's front matter, past which it fails as
      not read for certain, 40 links followed from one path, and of the copies check's code
      8 MB of a file, of its prose 1 MB, and 256 MB of each of its two runs, a file counted once however many links lead
@@ -286,14 +286,25 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
-   - a replay's folder, which the session that rebuilds a merged pull request writes in, and the blind packets' folder,
+   - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
+     blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
      key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
-     are its folder's name and its base its merge's first parent in the core's clone, else named not read, a folder's
-     name printed with its control characters written out; a review and
-     a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setup A
+     and for any other the one commit made on it by the name "replay", the copy's origin/main, on its branch's line and
+     the one that branch holds (each checked against the copy's own refs, which its session can move, so a session that
+     forges its start and moves them too can still show its setup's change blind, until step 3's reader makes each
+     start again from its base and its setup's list), and every build of one pull request or queue line on one base and
+     briefed with one text (its SHA-256), else named not read and left out of the blind packets, a folder's name printed
+     with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
+     `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
+     repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
+     line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: one on the line of
+     main or of a setup's branch (`trial/692-A` to `-D`) as the trial's clone knows them, never one trusted by its
+     author's name (a setup's branch, unlike main, has no ruleset, so any session with a write sign-in can push one:
+     the trial stages a setup at the commit its reviewed pull request names, which nothing checks); a review and a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads
@@ -304,7 +315,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-setups-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails
@@ -333,6 +344,34 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
      as no JSON; none of its own on the input's size, which Claude Code writes for one call and hands whole, its one
      long field, the shell line, held by `LONGEST`; hostile tests: `tests/merge-report-test.mjs`.
+   - what an agent tool hands the core's hooks before an edit, before a shell command and at a stop, which the tool
+     writes from the agent's call and so holds what outsiders' text led it to, and what a commit may add: read by
+     `scripts/tool-hooks.mjs` (#1115, #1861), run from `main`'s copy alone, so past the shared reader below, as the
+     merge-report hook is; only the paths an edit names (a field, or the files a patch names), the shell command, the
+     session's id (else the record's path), the folder and whether a stop follows one are taken from the input, the
+     whole of an edit's input, and of any input a safety hook cannot read, kept only hashed, to name a mark, and the
+     lines a commit may add (git's diff of what is staged and not staged, and of each commit made that `main` lacks,
+     with its message, author and committer), the files git does not track yet, the copies of LICENSE and NOTICE and the
+     owner's terms file are read for a secret or a personal term alone, nothing in them run or followed; what a safety
+     hook (edit, commit) cannot read it refuses once, and the stop hook lets the reply end; limits: 64 MB of the input
+     (`HOOK_BYTES`, written again from the shared reader's `STDIN`) and 200 deep (`DEEPEST`, from `scripts/guards.mjs`),
+     a test holding each in step, past either an input it cannot read; 64 KB of a command and 32 commits or folders on
+     its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 64 MB of git's output, past which
+     what it gives is unread; 4 MB of a file read beside git, looked at as a regular file, then read by its path, an
+     untracked file past it skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
+     as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, looked at as a regular
+     file, then read by its path, else one it cannot read; and of the quick check, `main`'s command, 240 s and 16 MB of
+     its output (`QUICK_TIME`), past which the reply ends unchecked; no time limit of its own on reading and checking
+     the input, the tool's timeout for the hook its only one, and a run that passes that timeout does not block the
+     call; hostile tests: `tests/tool-hooks-test.mjs`.
+   - what Claude Code hands the helper hook before a helper starts (`scripts/helper-call.mjs`; `tools/claude.md`, "Pass
+     both model and effort"), run as the hooks above are: only the call's tool name, its type, model, effort and
+     prompt and the session's id are taken, as text, the prompt and the id only hashed to name a mark, with the names
+     in the project's `.claude/agents`, whose files it never opens; nothing in them is run or followed, and whatever it
+     cannot read lets the call go on, the effort max refused before any step that can fail; limits: the input's bytes
+     as the core's hooks bound them (`HOOK_BYTES`), past which the call goes on unread; none on its depth, since
+     nothing beneath the call's own fields is walked and the parse reads a nested value without recursion; none of its
+     own on time, as above; hostile tests: `tests/helper-call-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

@@ -84,14 +84,27 @@ function exprEnd(text, i) {
 }
 // A value whose reading changes nothing: a name, or names joined by ".", String() of a name, a number, true or false.
 const NAME = "[A-Za-z_$][\\w$]*", SIMPLE = new RegExp(`^(?:${NAME}(?:\\.${NAME})*|String\\(${NAME}\\)|\\d[\\d_]*|true|false)$`, "u");
+// The holes of a template's text, each ${ up to the first } after it: what each holds, and the text with them taken out.
+function holes(text) {
+  const inner = [];
+  let rest = "", at = 0;
+  for (let i = text.indexOf("${"); i >= 0; i = text.indexOf("${", at)) {
+    const j = text.indexOf("}", i + 2);
+    if (j < 0) break;
+    inner.push(text.slice(i + 2, j));
+    rest += text.slice(at, i);
+    at = j + 1;
+  }
+  return { inner, rest: rest + text.slice(at) };
+}
 // What an argument written as `source` is: a string ("text", its value), a template ("template", its text before any
 // ${}, each ${} a value above; "text" where it holds none), a spread, or anything else ("other", its text); a backslash
 // leaves it unread, so "other".
 function argument(source) {
   const string = /^(?:"([^"\\\n]*)"|'([^'\\\n]*)')$/u.exec(source), template = /^`([^`\\]*)`$/u.exec(source);
   if (string) return { kind: "text", value: string[1] ?? string[2] };
-  const parts = template && [...template[1].matchAll(/\$\{([^}]*)\}/gu)];
-  if (parts?.length && parts.every((p) => SIMPLE.test(p[1].trim())) && !template[1].replace(/\$\{[^}]*\}/gu, "").includes("${")) return { kind: "template", head: template[1].slice(0, template[1].indexOf("${")) };
+  const parts = template && holes(template[1]);
+  if (parts?.inner.length && parts.inner.every((p) => SIMPLE.test(p.trim())) && !parts.rest.includes("${")) return { kind: "template", head: template[1].slice(0, template[1].indexOf("${")) };
   if (template && !template[1].includes("${")) return { kind: "text", value: template[1] };
   return { kind: source.startsWith("...") ? "spread" : "other", raw: source };
 }
@@ -193,7 +206,7 @@ function standsAlone(text, i) {
 // (above), which an import of the file's opening names from node:child_process, and which the code after the opening
 // uses nowhere but in calls that stand alone.
 function directCall(text, i) {
-  const call = /([\w$]+)\s*\(\s*$/u.exec(text.slice(0, i)), name = call?.[1], { imports, end } = opening(text);
+  const call = /(?<![\w$])([\w$]+)\s*\(\s*$/u.exec(text.slice(0, i)), name = call?.[1], { imports, end } = opening(text);
   const rest = text.slice(end);
   if (!DIRECT_CALLS.has(name) || call.index < end || !standsAlone(rest, call.index - end)) return false;
   return imports.some((line) => IMPORT.exec(line)?.[1].split(",").some((entry) => entry.trim() === name)) &&
@@ -208,8 +221,10 @@ function localClone(text, m) {
   const array = arrayAt(text, m.index + m[0].lastIndexOf("["));
   return Boolean(array) && array.args[0]?.value === "clone" && localArguments(array.args) && callCloses(text, array.end) && (entry ? entryCall(text, entry[1]) : directCall(text, m.index));
 }
+// What stands between a line's first "{" and the "}" after it, or null where none closes.
+const braced = (line) => { const i = line.indexOf("{"), j = i < 0 ? -1 : line.indexOf("}", i); return j < 0 ? null : line.slice(i + 1, j); };
 // Whether `name` is one of the core's entry for git (git-entry.mjs), imported by that name from it.
-const entryCall = (text, name) => opening(text).imports.some((line) => /from\s*["']\.\/git-entry\.mjs["']/u.test(line) && /\{([^}]*)\}/u.exec(line)?.[1].split(",").some((entry) => entry.trim() === name));
+const entryCall = (text, name) => opening(text).imports.some((line) => /from\s*["']\.\/git-entry\.mjs["']/u.test(line) && braced(line)?.split(",").some((entry) => entry.trim() === name));
 // git's own options that take the next argument as their value, and some that take none, read before its subcommand.
 const GIT_VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source", "--shallow-file"]);
 const GIT_FLAGS = new Set(["-p", "-P", "--paginate", "--no-pager", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs"]);

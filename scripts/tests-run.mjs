@@ -37,7 +37,7 @@ export const TESTS = "tests";
 export const TEST = /^[\w.-]+-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
-const RUN = /(?:^|[\s;&|(])node\s+(?:-\S+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
+const RUN = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
 
 // The tests the workflow's text runs itself, by a line that is no comment, as `node [<option> …] tests/<file>`,
 // wherever on the line (a run line, a loop, a command another script starts after `--`): the set of their paths.

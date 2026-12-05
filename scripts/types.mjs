@@ -254,7 +254,7 @@ function ownCode(real, install, code) {
   try { tracked = gitExec([...SAFE, "ls-files", "-z"], { cwd: real, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0"); } catch { return []; }
   return tracked.filter(f => f && code.test(f) && !under(f, copy));
 }
-const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+|\/+$/gu, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
+const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+/u, "").replace(/(?<!\/)\/+$/u, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
 
 // In a copy, the files of code git tracks outside the config's paths and outside the copy, which the paths written at the sync left out since they came later: a Failed where the branch a pull
 // request merges into (`from`) does not hold one, so that new code is never left unchecked; else their names, for a
