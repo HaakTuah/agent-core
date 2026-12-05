@@ -71,9 +71,14 @@ ok(unsureWhy.every(whys => same(whys, Array(2).fill("the front matter of .claude
   && same(ontoUnsure, ["the front matter of hidden/x.md cannot be read for certain"]),
   "a file whose front matter cannot be read for certain takes no move or split out of it, nor a move onto it", JSON.stringify([unsureWhy, ontoUnsure]));
 // (a move that leaves a block of body text at its file's start, which every reader then takes for front matter)
+// (and a split that leaves a line some readers take for front matter's start first in its file, or titles its new file
+// so: the code review of fb76f5c)
 const madeFront = run("move `tasks/a.md: An item rule` to hidden/x.md", { "tasks/a.md": "- **An item rule.** x.\n\n---\nname: core-x\n---\n\n- **Kept.** y.\n" }).notApplied.map(n => n.why);
-ok(same(madeFront, ["after it, the front matter of tasks/a.md would read otherwise than before"]),
-  "a move after which either file's front matter would read otherwise than before is named, not applied", JSON.stringify(madeFront));
+const splitFront = [run("split tasks/a.md at heading A to tasks/c.md", { "tasks/a.md": "## A\n\nx\n\n## a --- b\n\ny\n" }), run("split tasks/a.md at heading a --- b to tasks/c.md", { "tasks/a.md": "# T\n\n## a --- b\n\ny\n" })]
+  .map(r => [r.notApplied.map(n => n.why), r.files.size]);
+ok(same(madeFront, ["after it, the front matter of tasks/a.md would read otherwise than before"])
+  && same(splitFront, [[["after it, the front matter of tasks/a.md would read otherwise than before"], 0], [["after it, the front matter of tasks/c.md would read otherwise than before"], 0]]),
+  "a move or split after which either file's front matter would read otherwise than before is named, not applied", JSON.stringify([madeFront, splitFront]));
 const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
 ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
   "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");

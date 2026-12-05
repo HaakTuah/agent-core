@@ -58,7 +58,7 @@ import { pages } from "./stand-in-record.mjs";
 import { leadsOut, liesOutside } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
 import { SETUPS, WORD, branchOf, idOf, partFit, recordOf, sha256 } from "./replay-record.mjs";
@@ -129,12 +129,17 @@ export function underGit(dir) {
   }
 }
 
-/** Whether `dir` lies inside a git repository, as its folders or git tell, or inside `root` (liesOutside). */
+/** Whether `dir` lies inside a git repository, as its folders (by its letters and by the real place of the nearest
+ *  folder of it that stands) or git tell, or inside `root` (liesOutside). Outside only where git, run there, says it
+ *  finds no repository: a git that fails otherwise (a refusal, as of a repository another account owns, or a look
+ *  that stops it) refuses, since it found none only by failing to look. */
 export function insideRepository(dir, root) {
-  if (underGit(dir) || !liesOutside(root, dir)) return true;
   let at = path.resolve(dir);
   while (!fs.existsSync(at)) at = path.dirname(at);
-  try { gitExec(["rev-parse", "--git-dir"], { cwd: at, stdio: ["ignore", "pipe", "ignore"] }); return true; } catch { return false; }
+  if (underGit(dir) || underGit(fs.realpathSync(at)) || !liesOutside(root, dir)) return true;
+  let probe;
+  try { probe = gitSync(["rev-parse", "--git-dir"], { cwd: at, encoding: "utf8", env: { ...process.env, LC_ALL: "C", LANGUAGE: "C" }, stdio: ["ignore", "pipe", "pipe"] }); } catch { return true; }
+  return !(probe.status === 128 && /^fatal: not a git repository \(or any\b/mu.test(probe.stderr ?? ""));
 }
 
 /** brief.md: what the builder of a replay reads. `issue` { number, title, body }, `notes` [{ login, at, body }] posted

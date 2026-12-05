@@ -8,7 +8,7 @@
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
 // apply (a rule or heading not there, or there twice, or in a file's front matter, or out of or onto one whose front matter cannot be
-// read for certain, a file made already, a move after which the front matter of either file would read otherwise, or after
+// read for certain, a file made already, a move or split after which the front matter of either file would read otherwise, or after
 // which a rule of either file would read otherwise than before, as rules.mjs reads it: a rule after a paragraph rule is
 // read as its text, so a list moves a file's item rules before its paragraph rules, and none onto a file that ends in
 // a paragraph rule) is named with why, and the rest still apply, so a base left out of the trial is left out for each
@@ -71,6 +71,10 @@ const linesOf = text => String(text).replace(/\r\n/gu, "\n").split("\n");
 // finds them: 0 where the file has none, null where readers differ on where it stands or ends)
 const frontOf = text => { const f = fenced(text); return f.unsure ? null : f.lines.length && f.lines.length + 2; };
 const unsureFront = file => `the front matter of ${file} cannot be read for certain`;
+// (why an operation is not applied where the front matter of a file of `pairs` [file, before, after] reads otherwise
+// after than before, as fenced reads it, so a cut that leaves a block or a line readers differ on at a file's start
+// makes none; undefined where none does)
+const frontMoved = pairs => { const file = pairs.find(([, a, b]) => JSON.stringify(fenced(a)) !== JSON.stringify(fenced(b)))?.[0]; return file && `after it, the front matter of ${file} would read otherwise than before`; };
 // (the text again, where a cut left two blank lines together or one at an end: one blank line between parts, one newline at the end)
 const tidy = lines => `${lines.join("\n").replace(/\n{3,}/gu, "\n\n").replace(/^\n+/u, "").trimEnd()}\n`;
 
@@ -93,9 +97,8 @@ function move(op, read) {
   if (target !== null && frontOf(target) === null) return { why: unsureFront(op.to) };
   const from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
   const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
-  // (the front matter of either file as before, so a cut that leaves a block at a file's start makes none)
-  const fenceMoved = [[op.file, text, from], [op.to, target ?? "", to]].find(([, a, b]) => JSON.stringify(fenced(a)) !== JSON.stringify(fenced(b)));
-  if (fenceMoved) return { why: `after it, the front matter of ${fenceMoved[0]} would read otherwise than before` };
+  const fenceMoved = frontMoved([[op.file, text, from], [op.to, target ?? "", to]]);
+  if (fenceMoved) return { why: fenceMoved };
   const otherwise = readsOtherwise(op, { was: found[0].text, moved: moved.join("\n").trimEnd() }, { text, from }, { target, to });
   return otherwise.length ? { why: `after it, ${otherwise.join(" and ")} would read otherwise than before` } : { files: [[op.file, from], [op.to, to]] };
 }
@@ -134,7 +137,9 @@ function split(op, read) {
   if (h.i < front) return { why: `the heading ${op.heading} stands in the front matter of ${op.file}` };
   const inside = new Set(headings.filter(x => x.i > h.i && x.i < end).map(x => x.i));
   const body = lines.slice(h.i + 1, end).map((l, j) => inside.has(h.i + 1 + j) ? l.replace(/^(#{1,6})/u, marks => "#".repeat(marks.length - h.level + 1)) : l);
-  return { files: [[op.file, tidy([...lines.slice(0, h.i), ...lines.slice(end)])], [op.to, tidy([`# ${h.title}`, ...body])]] };
+  const left = tidy([...lines.slice(0, h.i), ...lines.slice(end)]), made = tidy([`# ${h.title}`, ...body]);
+  const fenceMoved = frontMoved([[op.file, text, left], [op.to, "", made]]);
+  return fenceMoved ? { why: fenceMoved } : { files: [[op.file, left], [op.to, made]] };
 }
 
 const KINDS = { move, split };

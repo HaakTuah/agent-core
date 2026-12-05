@@ -94,6 +94,26 @@ git(source, "remote", "add", "origin", "https://example.invalid/core.git");
 const folder = path.join(tmp, "replays");
 ok(insideRepository(path.join(source, "sub"), source) && insideRepository(source, source) && !insideRepository(folder, source),
   "a folder inside a repository is refused, one outside every repository is not");
+if (process.platform !== "win32") {
+  // (a git run with `says` on its standard error at rev-parse: no repository found, or a refusal, as of a repository
+  // another account owns; each folder read with it first on the path)
+  const outside = path.join(tmp, "outside"), linked = path.join(outside, "link");
+  fs.mkdirSync(path.join(source, "sub"));
+  fs.mkdirSync(outside);
+  fs.symlinkSync(path.join(source, "sub"), linked);
+  const withGit = (name, says, dirs) => {
+    const bin = path.join(tmp, name), PATH = process.env.PATH;
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" rev-parse "*) echo '${says}' >&2; exit 128;; esac\nexit 0\n`, { mode: 0o755 });
+    process.env.PATH = `${bin}${path.delimiter}${PATH}`;
+    try { return dirs.map(dir => insideRepository(dir, bin)); } finally { process.env.PATH = PATH; }
+  };
+  const found = withGit("git-finds-none", "fatal: not a git repository (or any of the parent directories): .git", [linked, path.join(linked, "new"), outside]);
+  const failed = withGit("git-refuses", "fatal: detected dubious ownership in repository", [outside]);
+  fs.rmSync(path.join(source, "sub"), { recursive: true });
+  ok(JSON.stringify([found, failed]) === JSON.stringify([[true, true, false], [true]]),
+    "a folder linked into a repository is refused by its real place where git finds none there, and where git fails but by finding no repository, a folder is refused, not taken as outside");
+}
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
 cloneReplay(source, dest, { branch: "replay/7", base });
