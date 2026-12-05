@@ -26,7 +26,7 @@ const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
 // (whether a part of a shell command, as its words, reads the folders it names through: grep with a recursive flag, or
 // rg, ag or ack, recursive by default)
 const reads = ([command, ...rest]) => ["rg", "ag", "ack"].includes(command)
-  || ["grep", "egrep", "fgrep"].includes(command) && rest.some(w => /^-[a-zA-Z]*[rR][a-zA-Z]*$|^--recursive$/u.test(w));
+  || ["grep", "egrep", "fgrep"].includes(command) && rest.some(w => w === "--recursive" || /^-[a-zA-Z]+$/u.test(w) && /[rR]/u.test(w));
 
 /** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
  *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
