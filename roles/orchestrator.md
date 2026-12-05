@@ -91,8 +91,8 @@ nothing yet.
   bound to it.
   - It first checks that the session cleaned up and does so for one that could not.
   - Never deleted; never one the owner works in or that waits only on the owner's yes.
-- **A new lane only where it merges sooner** (#702). By default each independent entry gets a lane, cleaning its share
-  by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
+- **A new lane only where it merges sooner** (#702). By default each independent entry chosen gets a lane, cleaning
+  its share by the codebase's state where the look's cleaning issue stands (`tasks/cleaning.md`): most while in debt, a quarter
   while paying down. Where a PR opened now could not merge before the wait ahead is over (the ready PRs times a
   merge's time: `core/scripts/merge-line.mjs --measure`), it starts none and keeps its builders on the line: the next few
   kept ready, what makes a merge faster, long or blocked work others wait on. It does not mean a session idles where a
