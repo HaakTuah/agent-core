@@ -2,7 +2,8 @@
 // from its start commit S by what reports/2026-12-05-the-reading-trial-setups/ holds, the readers' patch all four take,
 // then the setup's list (scripts/replay-ops.mjs, committed by replay-start.mjs's applySetup as on a replay's copy) and
 // its own patch, gives the tree of its branch trial/692-A to -D byte for byte (the tree's hash); the readers' patch
-// changes the two readers alone, and B's patch the mends alone, none of the reading. It reads S from this clone: where
+// changes the two readers alone, and B's patch the mends alone, none of the reading; and each setup's recorded commit,
+// where this clone holds it, holds that tree, so a branch moved after its record shows. It reads S from this clone: where
 // the clone holds it not (a shallow checkout), it says so and asserts nothing, and `git fetch --unshallow origin main`
 // lets it run. On scratch repositories that borrow this clone's objects and write none of their own into it.
 //
@@ -45,6 +46,9 @@ if (gitSync(["cat-file", "-e", `${record.start}^{commit}`], { cwd: root, env }).
     } catch (e) { why = e.message; }
     const tree = why ? "" : git(dir, "write-tree");
     ok(!why && tree === setup.tree, `setup ${name}: S, the readers' patch${setup.ops ? `, ${setup.ops} applied whole and ${setup.patch}` : " alone"} give its tree byte for byte (${setup.tree})`, why || tree);
+    const held = gitSync(["rev-parse", "--verify", "-q", `${setup.commit}^{tree}`], { cwd: root, env, encoding: "utf8" });
+    if (held.status === 0) ok(held.stdout.trim() === setup.tree, `setup ${name}: its recorded commit, ${setup.commit}, holds that tree`, held.stdout.trim());
+    else console.log(`Not run here: setup ${name}'s commit, ${setup.commit}, is not in this clone. Mend: git fetch origin trial/692-${name}, then run this again`);
   }
 }
 done("the trial's setups made from S");

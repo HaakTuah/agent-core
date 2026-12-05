@@ -18,10 +18,16 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 
 | Setup | Commit | Its list of changes |
 | --- | --- | --- |
-| A | *S*, with step 4's two readers (the plan, "Step 4's two readers") | that patch alone: `main`'s reading at *S* |
-| B | step 6 | step 6 |
-| C | step 7 | step 7, from the changes of the reading's branch below |
-| D | step 8 | step 8 |
+| A | `trial/692-A` (#2187), *S* with step 4's two readers (the plan, "Step 4's two readers") | `readers.patch` alone: `main`'s reading at *S* |
+| B | `trial/692-B`, `3566bab` (#2176) | `readers.patch`; `B.ops`, 19 moves to `hidden/`; `B.patch`, its mends |
+| C | `trial/692-C`, `d47a56d` (#2177) | `readers.patch`; `B.ops`, the reading branch's moves; `C.patch`, its other paths, from the changes of the reading's branch below |
+| D | `trial/692-D`, `952783e` (#2171) | `readers.patch`; `D.ops`, 50 rule files hidden below their frames; `D.patch`, #1796's floor move, the entry files and the frames' residue |
+
+Step 9 gives each setup as operations on *S* (gap 4): the lists and patches stand in
+`reports/2026-12-05-the-reading-trial-setups/`, and `setups.json` there names each one's list, patch, commit and tree.
+`tests/trial-setups-test.mjs` proves each, made from *S* by `scripts/replay-start.mjs`'s `applySetup` and `git apply`,
+gives its branch's tree byte for byte. That test runs on a full clone; in a shallow checkout it says it was not run.
+Step 9 does not touch `replay.mjs --staged`, so Codex's advisory finding on it (#2132) is left for step 10.
 
 The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
 (#1796's move, #2140); 977bd0e, 020275e, 0d293ee and c71f54f (#692, point 8); abffa9e (after #2109); 4f32ff7, 97fc6e0,
