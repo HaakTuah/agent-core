@@ -940,7 +940,8 @@ const lineEndIn = (text, at) => (text.indexOf("\n", at) + 1 || text.length + 1) 
 function bodiesAt(s) {
   const lineEnd = at => lineEndIn(s.text, at);
   const outside = blanked(s.text, s.bodies.map(b => [b.from, lineEnd(b.to)])), outer = [...s.cuts].sort((a, b) => a - b);
-  const around = { text: s.text, outside, outer, runs: RUNS.test(outside), parts: null };
+  const docs = s.bodies.flatMap(b => catDocOf(b, s.text) ?? []);
+  const around = { text: s.text, outside, outer, runs: RUNS.test(outside), parts: null, doc: docs.length === 1 ? docs[0] : null };
   for (const b of s.bodies) {
     const next = outer.find(c => c > b.at) ?? s.text.length, prev = outer.findLast(c => c < b.at) ?? -1;
     const words = wordsOf(s.text.slice(prev + 1, next)), name = words.find(w => !ASSIGNS.test(w)) ?? "", base = name.slice(name.lastIndexOf("/") + 1);
@@ -954,37 +955,43 @@ function bodiesAt(s) {
 }
 // (whether a here-document's text is data: one READS's program reads alone, as above, or one no shell can reach)
 const dataAt = (b, alone, words, around) => (alone && !around.runs && !b.may)
-  || (b.literal && (keptAt(words, around, around.text.slice(b.from, b.to)) || substitutedAt(b, around.text)));
+  || (b.literal && (keptAt(words, around, around.text.slice(b.from, b.to)) || substitutedAt(b, around)));
 // (whether a here-document's text, with no `$` the shell would expand in it, is the whole of the message a `git commit`
 // is given in double quotes by a `cat` alone in a substitution (`-m "$(cat <<'EOF'`, the text, `EOF`, `)"`), its
 // delimiter's line and the line after the text holding nothing else: data where the command, the substitution taken as
-// a plain message (MARK), keeps it (messagesOf; #2065). One such text is read a command, a later one within that
-// reading as before, so many are read in one pass.)
-let substituting = false;
+// a plain message (MARK), keeps it (messagesOf; #2065). Read only where the command holds one such text (catDocOf,
+// counted once before any is read): with two, the `$` of the other's substitution leaves no part plain (keepsText), so
+// each is read as before, and the command read again once at most, never once a text. The command read again holds
+// none, so it reads none again.)
 const MARK = "message-from-a-here-document", CAT_DOC = /"\$\([ \t]*cat[ \t]+$/u, CLOSE = /^\n[ \t]*\)"/u;
 const DOC_LINE = /^<<-?[ \t]*(?:[\w.-]|'[\w.-]*'|"[\w.-]*"|\\[\w.-])+[ \t]*\n$/u;
-function substitutedAt(b, text) {
-  const before = CAT_DOC.exec(text.slice(0, b.at)), end = lineEndIn(text, b.to), after = CLOSE.exec(text.slice(end));
-  if (substituting || !before || !after || !DOC_LINE.test(text.slice(b.at, b.from))) return false;
-  substituting = true;
-  try {
-    const parts = partsOf(`${text.slice(0, before.index + 1)}${MARK}${text.slice(end + after[0].length - 1)}`, false);
-    messagesOf(parts);
-    const marks = parts.flatMap(words => words.flatMap((w, i) => (w === MARK ? [words.texts?.has(i) ?? false] : [])));
-    return marks.length > 0 && marks.every(Boolean);
-  } finally { substituting = false; }
+function substitutedAt(b, around) {
+  const { text, doc } = around;
+  if (doc?.body !== b) return false;
+  const parts = partsOf(`${text.slice(0, doc.open + 1)}${MARK}${text.slice(doc.close - 1)}`, false);
+  messagesOf(parts);
+  const marks = parts.flatMap(words => words.flatMap((w, i) => (w === MARK ? [words.texts?.has(i) ?? false] : [])));
+  return marks.length > 0 && marks.every(Boolean);
+}
+// (where a here-document's text is the whole of a `cat` alone in a substitution in double quotes, as substitutedAt
+// reads: the `"` that opens it and the end of the `)"` that closes it, each read in the 64 characters beside the text,
+// so a command of many texts is read in one pass; null where it is not, or where the blanks run past them)
+function catDocOf(b, text) {
+  const from = Math.max(0, b.at - 64), before = CAT_DOC.exec(text.slice(from, b.at)), end = lineEndIn(text, b.to);
+  const after = CLOSE.exec(text.slice(end, end + 64));
+  return before && after && DOC_LINE.test(text.slice(b.at, b.from)) ? { body: b, open: from + before.index, close: end + after[0].length } : null;
 }
 // (a here-document's text, with no `$` the shell would expand in it, that no shell can reach is data too: the message
 // of a `git commit` that keeps it (messageOf's `input`), whatever it holds, where the command,
 // outside each text, holds no runner, pipe, `>`, `$` or backtick (RUNS) and every part of it is plain as HIDDEN's reading
 // says, so nothing in it runs a program that could read the message back; or the text `cat` prints (printedAt) where it
 // reads as no commit (inertOf). The parts are the command's own, cut where it cuts, each text and its delimiter's line
-// left out, read once a command.)
+// left out, read once a command, as is where what `cat` prints may reach.)
 function keptAt(words, around, text) {
   const at = words.findIndex(w => !ASSIGNS.test(w) && !STARTS.has(w)), head = words[at] ?? "", { outside, outer } = around;
   const parts = (around.parts ??= [-1, ...outer].map((c, k) => wordsOf(outside.slice(c + 1, outer[k] ?? outside.length))));
   if (isGit(head)) return !!messageOf(words, at + 1)?.input && !words.built.size && !around.runs && parts.every(p => hiddenOf(p, false) === null);
-  return nameOf(head) === "cat" && printedAt(outside, parts) && inertOf(text);
+  return nameOf(head) === "cat" && (around.printed ??= printedAt(outside, parts)) && inertOf(text);
 }
 // (how the words of a git from `k` on give a commit its message, read as an allow-list, each word written out whole,
 // so no spelling git also takes (a unique start of a long option, short ones off the list run together) opens an

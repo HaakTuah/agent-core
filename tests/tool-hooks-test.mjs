@@ -1173,6 +1173,16 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const counted = lone.map(c => { reads = 0; const named = commitOf(c)?.named ?? null; return [named, reads, c.split(" ").length]; });
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
+  // (many here-documents a `cat` gives a commit's message in a substitution, or one among many others, at the longest
+  // the hook reads: each here-document is read about once, counted, where reading the command again once a text, each
+  // time with all the others, read them 160,000 times at 14 KB and took longer than the hook's 30 seconds at 37 KB)
+  const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n";
+  const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`];
+  let opened = 0;
+  RegExp.prototype.exec = function (text) { if (this.source.startsWith("^<<(-?)")) opened++; return exec.call(this, text); };
+  const heres = docs.map(c => { opened = 0; commitOf(c); return [opened, c.split("<<").length - 1]; });
+  RegExp.prototype.exec = exec;
+  ok(heres.every(([n, made]) => n <= 2 * made), "many here-documents giving a commit's message in a substitution, at the longest the hook reads, are read with each read about once", JSON.stringify(heres));
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
   // in one process of its own: read in quadratic time, one took 50 seconds, past the hook's 30, after which the tool
   // runs the command unread)
