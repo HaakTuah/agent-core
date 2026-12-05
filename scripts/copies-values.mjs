@@ -42,13 +42,10 @@ export const keyOf = v => crypto.createHash("sha256").update(v).digest("hex").sl
 export const listForm = l => !!l && typeof l === "object" && !Array.isArray(l) && Object.entries(l).every(([h, n]) => /^[0-9a-f]{12}$/u.test(h) && Number.isInteger(n) && n >= 1);
 const PIN = /(?<![0-9A-Za-z_])(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{40})(?![0-9A-Za-z_])/gu;
 // (whether a line's text before a pin ends in "uses:", a run of what names an action or image, then "@" or "@sha256:",
-// spaces or a quote between: each run read once from its start, "uses:" sought within it or before it)
-const usesBefore = before => {
-  const m = /(?<![^\s"'@])([^\s"'@]+)@(?:sha256:)?$/u.exec(before);
-  if (!m) return false;
-  const i = m[1].indexOf("uses:");
-  return (i >= 0 && i + "uses:".length < m[1].length) || /uses:[ \t]*["']?$/u.test(before.slice(0, m.index));
-};
+// spaces or a quote between: read backwards from the pin's own index, never past the "@" or space that ends the run
+// before it, so a line of many pins is read once, not once a pin)
+const USES = /(?<=uses:[ \t]*["']?[^\s"'@]+@(?:sha256:)?)/uy;
+const usesAt = (line, at) => { USES.lastIndex = at; return USES.test(line); };
 const CORE_PIN = /^Core: \S+ at $/u;
 const LOCKS = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "packages.lock.json", "Cargo.lock", "poetry.lock", "Pipfile.lock", "uv.lock", "Gemfile.lock", "composer.lock", "go.sum"];
 // (the licence audit's config, by the kit's file name: the "version" of a tool fetched by its checksum is that pin,
@@ -63,7 +60,7 @@ export function pinsIn(text) {
   const found = new Map();
   String(text).split("\n").forEach((line, i) => {
     for (const m of line.matchAll(PIN)) {
-      if (/^\d+$/u.test(m[0]) || usesBefore(line.slice(0, m.index)) || CORE_PIN.test(line.slice(0, m.index))) continue;
+      if (/^\d+$/u.test(m[0]) || usesAt(line, m.index) || CORE_PIN.test(line.slice(0, m.index))) continue;
       const v = m[0].toLowerCase();
       if (!found.has(v)) found.set(v, i + 1);
     }
