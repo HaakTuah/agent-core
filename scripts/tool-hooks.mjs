@@ -282,6 +282,17 @@ function unsureOf(words) {
   }
   return words.filled;
 }
+// (a part's `cd` or `pushd`, where it is the command's word, to a folder by a bare name (#2152): the shell looks it up
+// first in each folder a CDPATH names, which the shell's own start-up may set where the hook cannot see it; never one
+// written from `/`, `.`, `~`, a drive or a variable, `-` or a stack's `+N`, which no CDPATH looks up. Read after every
+// other reading of a part, so a reason that says more names the refusal.)
+const LOOKED_UP = "a folder by a bare name, which the shell may look up in a CDPATH set where the hook cannot see it (write it from `./`: `cd ./sub`)";
+const MOVES_BY_NAME = new Set(["cd", "pushd"]), operandOf = (words, i) => words.find((x, k) => k > i && !/^-(?:-|[LPe@]+)$/u.test(x)) ?? "/";
+function lookedUpOf(words) {
+  if (!words.some(w => MOVES_BY_NAME.has(w.slice(w.lastIndexOf("/") + 1)))) return undefined;
+  const heads = headsOf(words);
+  return words.some((w, i) => heads[i] === i && MOVES_BY_NAME.has(w.slice(w.lastIndexOf("/") + 1)) && !/^(?:[/.~$]|[A-Za-z]:[\\/]|-$|[+-]\d+$)/u.test(operandOf(words, i))) ? LOOKED_UP : undefined;
+}
 // (a command run under another's name that the command itself sets up, after which any word may run any program, a
 // shell or git among them: a shell function it defines (`f() …`, partsOf's `defines`, or `function f`), an alias, a
 // `hash` (whose `-p` pins a name to any file) or an `enable` where a command starts, a `builtin`, `command` or `exec`
@@ -1462,7 +1473,7 @@ function commitRead(text, away, at, top, folders) {
   const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts, away, { at, top, folders }) };
   for (const words of parts) readPart(words, got);
   readMessages(parts, got);
-  const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
+  const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean) ?? parts.map(lookedUpOf).find(Boolean);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
   const named = got.named ?? (hides ? unsure : null), window = named === null || (!got.places.length && !hides) ? windowOf(parts, unsure, away, at, folders) : undefined;
   if (!got.places.length && !hides && window === undefined) return null;
@@ -1521,7 +1532,7 @@ function readMessages(parts, got) {
 // does not follow left out, since it commits nothing)
 function windowOf(parts, unsure, away, at, folders) {
   if (!parts.some(partPushes())) return undefined;
-  return (unsure === "popd" || unsure === "CDPATH" ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
+  return (unsure === "popd" || unsure === "CDPATH" || unsure === LOOKED_UP ? undefined : unsure) ?? hiddenIn(parts, away, at, folders);
 }
 // (`folders`, placeOf's: a file written by its path that, as the disk holds it, lands in one of git's folders, through
 // a link or a folder git keeps its files in under another name, read from the start and from each folder a move leads
