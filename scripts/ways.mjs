@@ -4,7 +4,7 @@
 // or setting the way writes into an agent tool's own folder, in backticks as the agent-tools check names it ("hook
 // Stop: <its command>"). Read by the agent-tools check (agent-tools.mjs, what a way installs), by the staged cases
 // (staged.mjs, the names a run may give) and by the tools' offer (tools-offer.mjs, which fails a part out of form).
-// The module beside this file's folder, so a project reads its copy's. Node's own modules and own-read.mjs beside it.
+// The module beside this file's folder, so a project reads its copy's. Node's own modules, and own-read.mjs and hidden.mjs beside it.
 //
 //   import { readWays, waysOf } from "./ways.mjs";
 import { CORE_ROOT } from "./own-read.mjs";
