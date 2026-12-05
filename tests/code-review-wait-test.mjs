@@ -95,6 +95,15 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
     "nor where its summary says it found something and none of it on that commit is read here; one whose findings read here block nothing stands");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, MAIN, OLD), commit(HEAD, M)];
   ok(is(had([said(`Code review: of ${OLD}\nBlocking findings: 0.\nOther findings: 0.`)], merged), false, "no code review"), "a merge of the pull request's own commit into another line is no fix it stands across");
+  // (Codex's code review of the commit a posted review passed is read as anchorsOf reads it for a nit's fix: #2074)
+  const passed = said(`Code review: of ${OLD}\nBlocking findings: 0.\nOther findings: 0.`);
+  const carried = (state, findings) => judge({ commits: line.length, changed_files: 1, ...pull }, [ofOld(summary({ ...state, commit_sha: OLD })), passed, ...checks], line, code, [], true, undefined, null, { findings });
+  ok(is(carried(done, []), true, "only checked fixes") && is(carried(running, []), false, "no code review") && is(carried(done, codexFinds("P1")), false, "no code review") && is(carried(done, undefined), false, "no code review"),
+    "a posted review that found nothing blocking stands across a checked fix only where Codex's code review of its commit is neither running, blocking nor unread (#2074)");
+  const B = "b".repeat(40), viaB = [commit(OLD, "8".repeat(40)), commit(B, OLD), commit(HEAD, B)];
+  const across = (state, findings) => judge({ commits: viaB.length, changed_files: 1, ...pull }, [ofOld(summary({ ...state, commit_sha: B })), passed, said(`Security review: of ${B}\nBlocking findings: 0.\nOther findings: 0.`), ...checks], viaB, code, [], true, undefined, null, { findings });
+  ok(is(across(done, []), true, "only checked fixes") && is(across(running, []), false, "no code review") && is(across(done, codexFinds("P1", { commit_id: B })), false, "no code review"),
+    "nor across a fix a posted review checked while Codex's code review of that fix is running or blocking (#2074)");
 }
 // A nit's fix needs no review (#2048, point 3): a note that opens "Code review: none needed" and holds the line
 // nit-fix.mjs printed lets a code review of the commit it names, that found nothing blocking, stand across the fix
@@ -182,7 +191,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
   const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
   const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];
-  ok(is(had(fixed, round), true, "only checked fixes") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
+  // (Codex's findings given, as the workflow gives them: unread, its review of OLD would bar the carry, #2074)
+  ok(is(had(fixed, round, code, owned, [], true, null, { findings: [] }), true, "only checked fixes") && is(had(fixed, round), false, "no code review") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
     "a review that blocks is settled by a later one of its fix, and the review then stands across the checked fixes after it; with no review of its fix it holds");
   ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)], line, code, owned, [], false), true, `before this check came, so not waited for: ${BLOCKS}`), "a pull request from before the check is told of a review that blocks, never held");
   ok(is(had([...ran, now(`Design check: ${OLD}\n${lines}`), now(`Code review: of ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run")
