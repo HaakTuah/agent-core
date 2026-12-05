@@ -77,10 +77,10 @@ export const EDITS = `This session's record shows its pull request put on auto-m
   `main, the mend of a check that failed after, or the fix of a blocking finding made on the head after it cleared, ` +
   `each pushed with auto-merge turned off first, save the update, which keeps it on (the core's ` +
   `roles/shared/work-flow.md, point 1). A shell line longer than ${LONGEST} characters is not read, so it is asked ` +
-  `about too. Where this is one of them, or a line so long that neither commits, pushes nor turns auto-merge off, or ` +
-  `the pull request has merged or closed and this is other work, make the very same command again: it goes on, and nothing more is asked until auto-merge is turned ` +
-  `on again. Otherwise leave the pull request as it stands and answer a finding that does not block with a line ` +
-  `saying why. Asked once.`;
+  `about too. Where this is one of them, or a line so long that it neither commits, pushes nor turns auto-merge off, ` +
+  `or the pull request has merged or closed and this is other work, make the very same command again: it goes on, ` +
+  `and nothing more is asked until auto-merge is turned on again. Otherwise leave the pull request as it stands and ` +
+  `answer a finding that does not block with a line saying why. Asked once.`;
 const MARK = EDITS.slice(0, EDITS.indexOf(":"));
 
 const short = name => (typeof name === "string" ? name.split("__").pop() : "");
@@ -168,7 +168,8 @@ function entryOf(line) {
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the steps
 // those calls and the shell calls that have their result, in order, as { kind, pr, failed, command, refused }, a
 // shell's `refused` where its result holds EDITS's mark; or null, read no further, once `clock` passes BUDGET ms, as
-// it is asked before each line and each block of a message, so one line's parse is the most it runs past.
+// it is asked before each line and each block of a message. What it runs past that is one line's parse and walk,
+// then the passes over the calls gathered (here, in refusal() and in clearedOf()), each one step a call.
 export function read(record, clock = Date.now) {
   const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET, late = () => clock() > until;
   let brief = null;
