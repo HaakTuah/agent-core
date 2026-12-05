@@ -1,8 +1,8 @@
 # Antigravity's part
 
 Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. Taken from its
-documentation's pages on rules (antigravity.google, read on 15 November 2026) and skills (read on 30 November 2026)
-and nothing else, until it passes the
+documentation's pages on rules (antigravity.google, read on 15 November 2026), skills (read on 30 November 2026), and
+hooks and condensing (read on 5 December 2026), and nothing else, until it passes the
 staged cases (`tasks/tools.md`).
 
 Its reviews by each way:
@@ -24,5 +24,11 @@ With none of these, a project asks in its editor, a new conversation given the r
   description in the prompt a second time, so none is written.
 - **Handed a task:** in its editor, the brief as a new conversation's first message; the core knows no command line of
   its.
-- **Hooks:** its documentation names none.
+- **Hooks:** in `.agents/hooks.json`, at a conversation's start, before and after a tool and a model call, and at a
+  stop (its page "Hooks", read on 5 December 2026); the starter kit writes none yet (#681).
+- *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
+  limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
+  a conversation's first model call, and the input of the one before each model call names none, so none gives the
+  hand-off again. Its pages "Compact command (/compact)", "Context command (/context)" and "Hooks"
+  (antigravity.google), read on 5 December 2026.
 - **Its folders:** .agents and .agent, with GEMINI.md, which floor rule 3 protects.
