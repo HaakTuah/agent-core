@@ -9,8 +9,6 @@ import crypto from "node:crypto";
 export const SETUPS = /^(?:[A-D]|A2)$/u;
 /** The noise's build's name. */
 export const NOISE = "A2";
-/** Whether a setup reads its base's own reading, with no list applied: A and its second build. */
-export const ownReading = setup => setup === "A" || setup === NOISE;
 /** A tool's, a model's or an effort's name. */
 export const WORD = /^[A-Za-z][\w.-]{0,39}$/u;
 const NUMBER = /^[1-9]\d{0,8}$/u;
@@ -29,7 +27,7 @@ export const sha256 = text => crypto.createHash("sha256").update(text).digest("h
 const SHA256 = /^[0-9a-f]{64}$/u;
 
 /** replay.json: what the reading of a replay or a queue line's build needs; `start` the copy's start, its setup's list
- *  committed on the base (replay.mjs's applySetup), the base itself where it has none. */
+ *  of changes committed on the base (replay-start.mjs's applySetup), the base itself where it changes nothing. */
 export const recordOf = r => ({ pr: r.pr ?? null, line: r.line ?? null, part: r.part ?? null, brief: r.brief ?? null, issue: r.issue, kind: r.kind ?? null, base: r.base, start: r.start ?? r.base,
   merged: r.merged ?? null, setup: r.setup, tool: r.tool, model: r.model, effort: r.effort ?? null, made: r.made });
 
