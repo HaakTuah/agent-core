@@ -25,8 +25,8 @@ export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
 const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
 // (whether a part of a shell command, as its words, reads the folders it names through: grep with a recursive flag, or
 // rg, ag or ack, recursive by default)
-const reads = ([command, ...rest]) => ["rg", "ag", "ack"].includes(command)
-  || ["grep", "egrep", "fgrep"].includes(command) && rest.some(w => w === "--recursive" || /^-[a-zA-Z]+$/u.test(w) && /[rR]/u.test(w));
+const reads = (/** @type {string[]} */ words) => ["rg", "ag", "ack"].includes(words[0])
+  || ["grep", "egrep", "fgrep"].includes(words[0]) && words.slice(1).some(w => w === "--recursive" || /^-[a-zA-Z]+$/u.test(w) && /[rR]/u.test(w));
 
 /** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
  *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
