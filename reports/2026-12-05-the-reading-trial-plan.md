@@ -187,8 +187,10 @@ tools run from one `main` commit outside the copies (gap 8), so a copy's reader 
   `QUEUE.md` at *S* from top to bottom and take the first lines of each kind that are (i) not among the ten queue lines
   above, (ii) not held for files or a wait in the orchestrator's hand-off (#1551), (iii) not a line of this trial or of
   release 9's own work, nor one that changes the reading itself, and (iv) buildable from *S* without another open
-  line's result. Each line's kind is forecast, before any build, as the one `replay.mjs --pick` would give its merged
-  pull request, a line about a script and its test, such as a split of both, by the script. Where the queue
+  line's result. Each line's kind is forecast before any build, as near as the line's
+  text lets, to the one `replay.mjs --pick` would give its merged pull request (tests where over half its changed lines
+  would be under `tests/`); a line about a script and tests, such as a split of a script and of a test, is forecast a
+  script, the plan's own tie-break. Where the queue
   holds none of a kind, the queue lines' fallback above fills it: open bugs filed by the *owner's account*. Where a kind
   still runs short, the record names it. They are, as the orchestrator checked them before any build:
   - bug fix: #636, by the fallback, since the queue's bug lines are each out (#355 waits on #530; #1966, #1969 and
@@ -200,8 +202,10 @@ tools run from one `main` commit outside the copies (gap 8), so a copy's reader 
 
   #1391, #1326, #1283 and #1064 ask whether a split lets anyone read less, so each may end in a small diff, an answer
   of no split with its reasons; that is a known limit, and no line is swapped for it. #485 changes the floor, and the
-  line of #1161, #1176 and #1178 changes `SECURITY.md`, both protected (floor rule 3): no build of them in the trial
-  merges, and each line's own pull request, after the record merges, takes that rule's yes and reviews.
+  line of #1161, #1176 and #1178 changes `SECURITY.md`, both protected (floor rule 3): the pull request "A queue line's
+  merge" opens for each passes that rule's gates, a code review for both, two security reviews where it changes what
+  runs with power, and for #485, a change to the floor, the owner's yes, which its queued issue gives (`AGENTS.md`,
+  "Queued means wanted").
 - **Wave 2: up to 20 more lines,** only where a comparison of wave 1 reads "too few to tell": five of each kind, the
   next added queue lines by the same rule in its order, those already taken skipped, since no other base the seed picks
   holds step 4. They are named in the record before wave 2's first build, and built in all four setups so every
@@ -331,9 +335,9 @@ recent pull requests of the core), so the per-line difference of two builds abou
 three reviews summed; A against A' measures it. At 1.65 an X truly equal to Y reads "no worse" about three times in
 five at 22 lines and four in five at 42, as 0.55 × √n / 1.65 − 1.282 gives, so quality alone may call wave 2; where A
 against A' measures a wider spread, the record states the power it leaves. Blocking findings are rarer than costs vary,
-so quality is read for loss only, never as a gain. The later-fault test has two replays at most, and two pairs that
-differ give a one-sided p of 0.25 at best, so it never reads worse alone; it is reported, and the other three carry
-quality.
+so quality is read for loss only, never as a gain. The later-fault test stays among the four Holm's method takes
+together, but with two replays at most, two pairs that differ give a one-sided p of 0.25 at best, so it never reads
+worse; it is reported, and the other three decide quality.
 
 ## The cost, estimated
 
@@ -351,7 +355,7 @@ build in all.
 | The noise, A' | 8 | $8 | $65 |
 | Blind judges, wave 1 | 22 lines | $2 | $45 |
 | Staged cases | 4 setups × 23 cases | $2 | $185 |
-| Later faults judged | 2 replays × 4 setups | $1 | $8 |
+| Later faults judged | 2 replays × 5 builds (4 setups and A') | $1 | $10 |
 | **Wave 1** | | | **about $1,000 (range $600 to $1,700)** |
 | Wave 2, where called | 4 setups × 20 lines, and their judges | $8, $2 | $680 |
 | **At most** | | | **about $1,700 (range $1,000 to $2,800)** |
