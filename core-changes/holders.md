@@ -63,8 +63,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   where it would today. Reason: a rule learned from a check after the work comes too late where it shapes the work, and
   a check of an issue's text fires once the text is public, the host keeping it. Held, in part, by `scripts/holders.mjs`, which
   fails a moment in no form and a check's firing where none of the rule's holders is a check of the core's own, held
-  whole, that can run before the act (no workflow, no setting of the host's); which moment a rule is given, by nothing
-  yet.
+  whole, that can run before the act (before the push, no workflow nor setting of the host's; before the post, a hook on
+  the tool that posts); which moment a rule is given, and that its check teaches in seconds, by nothing yet.
 - **A rule is given whole, never the check** (#692, point 9). By default a session finds a rule in the file that holds
   it and looks each placeholder up in the manifest. Where a session is given one rule rather than its file (a check's
   failure that names the rule it holds, as #692's point 12 asks, or a rule given when a task touches its ground, once

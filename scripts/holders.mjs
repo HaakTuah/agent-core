@@ -24,7 +24,7 @@
 // And the moment each rule names: it fails a key that is no rule, a moment in no form, and a check's firing where no
 // holder is a check, held whole, that can run before the act (momentsWrong).
 // The list's form, read as the one list the entries make (each part an object, a holder a string or a list of them, a list behind a rule of keys in the
-// archive's form, a number a string) is its schema's, scripts/schemas/holders.json, read by ajv (schemas.mjs; #530);
+// archive's form, a number and a moment a string) is its schema's, scripts/schemas/holders.json, read by ajv (schemas.mjs; #530);
 // where ajv is not installed the form goes unchecked, said as a warning, and what holds its form is read as ever.
 // The core's own repository alone; its tests workflow runs it on every pull request here, after the core's install.
 // In a project, --own reads the project's own rules the same way (#662); that reader is holders-own.mjs, beside this
@@ -53,7 +53,7 @@ import { own as ownMend } from "./own-mend.mjs";
 // (what a project's own list reads, and the shared pieces, stay importable from here, as they were before the split)
 export { FILE, HOOKS, OWN, counts, entryFile, ownHolders, ownReport, writeOwn };
 const ENTRY_FIELDS = ["rule", "holder", "behind", "number", "moment"];
-// What the entries of FILE/ name, merged as the one list they make ({ holders, behind, numbers }, each keyed by the rule),
+// What the entries of FILE/ name, merged as the one list they make ({ holders, behind, numbers, moments }, each keyed by the rule),
 // and the items behind each rule, or the line of why they cannot be read (reasons.mjs, beside this file, reads it too).
 // `faults`: each entry that is no file of its form, with its mend.
 export function named(root) {
@@ -124,19 +124,21 @@ function stillNumbers(numbers, of) {
 // act; a task that touches its path or kind of work; or its check's firing, with when the check runs, before the push
 // for what is committed or before the post for what a session writes to the host or sends another session.
 export const MOMENTS = ["start", "task", "fires before the push", "fires before the post"];
-// A holder that can teach before the act: a check held whole whose file is the core's own script, test or setup file,
-// which a session or a tool's hook runs, never a workflow nor the host's setting, which fire first on the host.
-const before = x => x.kind === "check" && !x.part && /^(?:scripts|tests|setup)\//u.test(x.by);
+// A holder that can teach before the act, by when the moment names: before the push, a check held whole whose file is
+// the core's own script, test or setup file, which a session or a tool's hook runs, never a workflow nor the host's
+// setting, which fire first on the host; before the post, a check held whole that is a tool's hook (HOOKS), the rule's
+// "hook on the tool that posts".
+const before = (m, x) => x.kind === "check" && !x.part && (m === "fires before the post" ? hook(x) : /^(?:scripts|tests|setup)\//u.test(x.by));
 
 // What is wrong with the moment each rule names ("moments"), each a line with its mend: keyed as "number" is, a moment
 // of MOMENTS (one that is no string the schema says), and a check's firing only where one of the rule's holders (`of`,
-// as stillNumbers reads them) is `before`.
+// as stillNumbers reads them) is `before` it.
 function momentsWrong(root, moments, of) {
   const keys = new Set(rules(root, { agents: true }).map(r => r.key)), wrong = [];
   for (const [key, m] of Object.entries(moments)) {
     if (!keys.has(key)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
     else if (typeof m === "string" && m && !MOMENTS.includes(m)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment"): "${m}" is in no form it reads. Mend: write ${MOMENTS.map(x => `"${x}"`).join(", ").replace(/, (?=[^,]*$)/u, " or ")}, the latest moment early enough for the rule to reach a session (core-changes/holders.md, "A rule reaches a session at the latest moment early enough")`);
-    else if (typeof m === "string" && m.startsWith("fires") && !(of(key) ?? []).some(before)) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "${key}" the moment "${m}", but none of its holders is a check that holds it whole and can run before the act, so no session is given the rule before it acts. Mend: name under "holder" that check, a script, test or hook of the core's own that fails where the rule is broken, or give the rule the moment "start", where it stays shown, or "task"`);
+    else if (typeof m === "string" && m.startsWith("fires") && !(of(key) ?? []).some(x => before(m, x))) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "${key}" the moment "${m}", but none of its holders is a check that holds it whole and can run before the act, so no session is given the rule before it acts. Mend: name under "holder" that check, held whole and not ", in part": before the push, a script, test or setup file of the core's own, or a hook, that fails where the rule is broken; before the post, a hook on the tool that posts; or give the rule the moment "start", where it stays shown, or "task"`);
   }
   return wrong;
 }
