@@ -294,8 +294,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      words; a key's letters U to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
      are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setups A
      and A2 and for any other the one its setup's list makes on that base, made again outside every copy from the core's
-     clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, and the copy's
-     origin/main, on its branch's line and the one that branch holds; a setup whose list is not given or does not apply
+     clone (`scripts/replay-start.mjs`), so no copy's own refs, which its session can move, decide it, its replace refs
+     never honoured (they would swap the start's tree), and the copy's origin/main, on its branch's line and the one that branch holds; a setup whose list is not given or does not apply
      is not read; and every build of one pull request or queue line on one base and
      briefed with one text (its SHA-256), else named not read and left out of the blind packets, a folder's name printed
      with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which

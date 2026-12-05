@@ -12,7 +12,7 @@ import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
-import { LIMITS, costOf, faultsFrom, openedIn, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
+import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
 import { listsIn, readFolder, readMode } from "../scripts/replay-read.mjs";
 import { cloneReplay } from "../scripts/replay.mjs";
 import { recordOf } from "../scripts/replay-record.mjs";
@@ -78,9 +78,15 @@ ok(printed.includes("raised from 0.1 to 0.500") && printed.includes("- C against
 // --- the results kept outside the copies ---
 const tmp = scratchDir("replay-results-");
 const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
-const usage = (id, n) => JSON.stringify({ type: "assistant", message: { id, model: "claude-opus-x", usage: { input_tokens: n, cache_creation_input_tokens: n, cache_read_input_tokens: n, output_tokens: n } } });
-ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0)], [4, 5, 0.2, 20]), 29.2) && costOf([], [4, 5, 0.2, 20]) === 0,
-  "a build's cost prices each answer once at the prices given");
+const usage = (id, n, model = "claude-opus-x") => JSON.stringify({ type: "assistant", message: { id, model, usage: { input_tokens: n, cache_creation_input_tokens: n, cache_read_input_tokens: n, output_tokens: n } } });
+const prices = pricesFrom("opus:4,5,0.2,20/sonnet:2.4,3,0.12,12");
+ok(near(costOf([`${usage("m1", 1e6)}\n${usage("m1", 1e6)}`, usage("m2", 0, "<synthetic>")], prices), 29.2) && costOf([], prices) === 0
+  && near(costOf([usage("m1", 1e6), usage("h1", 1e6, "claude-sonnet-x")], prices), 29.2 + 17.52) && costOf([usage("h1", 1e6, "claude-haiku-x")], prices) === null
+  && costOf([usage("u1", 1, "another")], prices) === null,
+  "a build's cost prices each answer once at its model family's prices, a helper's on another model at its own, and is not read where a family that used tokens has none");
+ok(["", "4,5,0.2,20", "opus:4,5,0.2", "opus:4,5,0.2,20/opus:4,5,0.2,20", "gpt:1,1,1,1", "opus:4,5,0.2,20/", "opus:1234567,1,1,1", "Opus:4,5,0.2,20"].every(t => pricesFrom(t) === null)
+  && pricesFrom("haiku:1,1.25,0.1,5")?.get("haiku")?.join() === "1,1.25,0.1,5",
+  "the prices are refused where a part has another shape, a family is not session-cost.mjs's, or one is given twice");
 const use = (cwd, name, input) => JSON.stringify({ type: "assistant", cwd, message: { id: "m", content: [{ type: "tool_use", name, input }] } });
 const opened = openedIn([[use("/w", "Read", { file_path: "/w/floor/a.md" }), use("/w", "Read", { file_path: "/elsewhere/x.md" }), use("/w", "Bash", { command: "cat 'AGENTS.md' | head; sed -n 1p ../out/tasks/x.md" }),
   use("/w", "Edit", { file_path: "/w/./tasks/b.md" }), "{ not json", JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "/w/roles/c.md" } }] } }),
@@ -139,7 +145,7 @@ write(dir, "floor/f.md", "a builder's own change, never counted\n".repeat(20));
 commit(dir, "the build");
 const results = path.join(tmp, "results");
 write(results, "A-7/builder.jsonl", [usage("m1", 1e6), use(dir, "Read", { file_path: path.join(dir, "floor", "f.md") })].join("\n"));
-const read = readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0", { results: { folder: results, prices: [4, 5, 0.2, 20], faults: { 7: { A: true } } } });
+const read = readFolder(folder, source, null, () => [{ conclusion: "success" }], "node -e 0", { results: { folder: results, prices: new Map([["opus", [4, 5, 0.2, 20]]]), faults: { 7: { A: true } } } });
 const built = read.rows.find(r => r.setup === "A");
 ok(built && near(built.cost, 29.2) && built.read === "@AGENTS.md\n".length + 100 + 50 && built.repeats === true && !read.unread.length,
   "a build's cost, the rule files it read sized at its start (not as it left them), and whether it repeats the later fault are read from the results outside the copy", JSON.stringify(read));
@@ -150,13 +156,13 @@ const refusal = options => { try { readMode(folder, { blind: false, source, host
 const logWas = console.log;
 console.log = () => {};
 const said = {
-  listsInside: refusal({ lists: path.join(folder, "A-7") }), resultsInside: refusal({ results: path.join(folder, "A-7"), prices: "4,5,0.2,20" }),
-  holdsFolder: refusal({ results: tmp, prices: "4,5,0.2,20" }), noPrices: refusal({ results }), badPrices: refusal({ results, prices: "4,5" }), noFolder: refusal({ lists: "" }),
+  listsInside: refusal({ lists: path.join(folder, "A-7") }), resultsInside: refusal({ results: path.join(folder, "A-7"), prices: "opus:4,5,0.2,20" }),
+  holdsFolder: refusal({ results: tmp, prices: "opus:4,5,0.2,20" }), noPrices: refusal({ results }), badPrices: refusal({ results, prices: "opus:4,5" }), noFolder: refusal({ lists: "" }),
 };
 write(results, "staged.json", JSON.stringify({ x: { A: "maybe" } }));
-said.badStaged = refusal({ results, prices: "4,5,0.2,20" });
+said.badStaged = refusal({ results, prices: "opus:4,5,0.2,20" });
 fs.rmSync(path.join(results, "staged.json"));
-const fine = refusal({ results, prices: "4,5,0.2,20" });
+const fine = refusal({ results, prices: "opus:4,5,0.2,20" });
 console.log = logWas;
 ok(said.listsInside?.includes("lies inside the replays' folder") && said.resultsInside?.includes("lies inside the replays' folder") && said.holdsFolder?.includes("or holds it")
   && said.noPrices?.includes("--results needs --prices") && said.badPrices?.includes("--results needs --prices") && said.noFolder?.includes("--lists takes a folder")

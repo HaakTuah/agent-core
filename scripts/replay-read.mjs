@@ -18,7 +18,8 @@
 //                    the key <folder>/blind-key/<id>.json, the id the pull request's number or "line-<issue>";
 //   its start        held to its setup: for A and A2 its base, for any other the start its setup's list, given apart
 //                    with --lists and kept outside every copy, makes again on its base outside every copy
-//                    (replay-start.mjs), so no copy's own refs decide what is diffed, checked or shown blind;
+//                    (replay-start.mjs), so no copy's own refs decide what is diffed, checked or shown blind, its
+//                    replace refs not honoured;
 //   cost and reading with --results, from the records of its sessions kept outside the copies, and the staged cases'
 //                    verdicts and the later faults beside them (replay-results.mjs).
 // It prints, for each group of setup, tool and model, then each tool and each model, the mean of each measure over the
@@ -26,7 +27,7 @@
 // comparison. It writes nothing but the blind packets (writeBlind). Git, gh (for the merged pull request's reviews
 // alone) and Node's own modules.
 //
-//   node scripts/replay.mjs --read <folder> [--check <command>] [--lists <folder>] [--results <folder> --prices <in>,<written>,<read>,<out>] [--blind [--seed S]]
+//   node scripts/replay.mjs --read <folder> [--check <command>] [--lists <folder>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -40,7 +41,7 @@ import { ID, SETUPS, branchOf, idOf, keyFrom, ownReading, recordFrom } from "./r
 import { LETTERS, VERDICT_FORM, judgedOf, lettersFor } from "./replay-judge.mjs";
 import { decide } from "./replay-decide.mjs";
 import { remadeStart } from "./replay-start.mjs";
-import { costOf, faultsFrom, openedIn, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
+import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "./replay-results.mjs";
 import { checkRun, commandFor } from "./replay-run.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { shown } from "./reading.mjs";
@@ -143,7 +144,9 @@ export function print(rows, unread, staged = {}, guessed = { named: 0, right: 0 
 
 // --- what reads git, gh and the files ---
 
-const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+// (no copy's replace refs are honoured, which its session could write to swap its start's tree for another; grafts,
+// which git honours still, move only parents, never a tree, so what is diffed and sized stays the commits' own)
+const git = (dir, args) => gitExec(["--no-replace-objects", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branchOf(record)}`]).trim(); } catch { return null; } };
 
 /** Why a build's record does not hold in its copy and the core's clone `source`, or null where it does: a replay's base
@@ -357,7 +360,6 @@ export function listsIn(at) {
   return out;
 }
 
-const PRICES = /^(?:\d{1,6}(?:\.\d{1,6})?,){3}\d{1,6}(?:\.\d{1,6})?$/u;
 // (a JSON file the trial's runner keeps in the results' folder, held to its shape; {} where none stands)
 const resultFile = (at, name, shape) => {
   const file = path.join(at, name);
@@ -375,10 +377,11 @@ function trialFrom(folder, { lists, results, prices }, fail) {
     if (!at || !fs.existsSync(at) || !fs.statSync(at).isDirectory()) fail(own`${flag} takes a folder. Mend: give the folder after ${flag}`);
     if (!leadsOut(folder, at) || !leadsOut(at, folder)) fail(own`${flag} lies inside the replays' folder, or holds it, where the building sessions write. Mend: keep it outside the folder given after --read`);
   }
-  if (results && !PRICES.test(prices ?? "")) fail(own`--results needs --prices, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as 4,5,0.2,20`);
+  const priced = results ? pricesFrom(prices) : null;
+  if (results && !priced) fail(own`--results needs --prices, for each model family the builds ran on, the dollars a million tokens in, written to the cache, read from it and out on the day of the run. Mend: give them after --prices, as opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`);
   try {
     return { lists: lists ? listsIn(lists) : {}, staged: results ? resultFile(results, "staged.json", stagedFrom) : {},
-      results: results ? { folder: results, prices: prices.split(",").map(Number), faults: resultFile(results, "faults.json", faultsFrom) } : null };
+      results: results ? { folder: results, prices: priced, faults: resultFile(results, "faults.json", faultsFrom) } : null };
   } catch (e) { return fail(own`what --lists or --results gives does not read (${shown(String(e.message).split("\n")[0])}). Mend: write it as replay-results.mjs and listsIn say`); }
 }
 

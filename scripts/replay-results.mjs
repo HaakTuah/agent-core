@@ -2,18 +2,18 @@
 // measures"): the folder the reading's --results names, which the trial's runner fills, outside the replays' folder.
 // For each build, a folder <setup>-<id> holding the records of its sessions as Claude Code keeps them (its builder's,
 // its helpers' and its fix round's, *.jsonl, in it or one folder below), from which its cost (measure 7, its answers
-// priced at the prices the reading is given, a million tokens each: in, cache written, cache read, out) and what it
-// read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read; staged.json, each
-// staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose merged change brought
-// a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it has its shape and
-// lies within LIMITS, else it is not read, never taken as none. Node's own modules, and session-cost.mjs's reader of a
-// session's record.
+// each priced at its model family's prices the reading is given, a million tokens each: in, cache written, cache read,
+// out) and what it read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read;
+// staged.json, each staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose
+// merged change brought a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it
+// has its shape and lies within LIMITS, else it is not read, never taken as none. Node's own modules, and
+// session-cost.mjs's reader of a session's record.
 //
-//   import { costOf, faultsFrom, openedIn, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
+//   import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { MIB, ownText } from "./own-read.mjs";
-import { answersIn } from "./session-cost.mjs";
+import { FAMILIES, answersIn } from "./session-cost.mjs";
 import { ID, SETUPS, WORD } from "./replay-record.mjs";
 
 /** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/
@@ -39,11 +39,34 @@ export function recordsIn(dir) {
   return texts.every(t => t !== null) ? texts : null;
 }
 
-/** The dollars the answers in `records` cost, each counted once (session-cost.mjs's answersIn), at `prices`: the
- *  dollars a million tokens in, written to the cache, read from it and out. */
+// (one family's four prices, each of at most six digits before and after the point)
+const PRICE = String.raw`\d{1,6}(?:\.\d{1,6})?`, PRICED = new RegExp(String.raw`^(${FAMILIES.join("|")}):(${PRICE}(?:,${PRICE}){3})$`, "u");
+
+/** The prices --prices gives, as `opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`: for each model family session-cost.mjs names
+ *  (lower case), the dollars a million tokens in, written to the cache, read from it and out, as a Map; null where any
+ *  part has another shape or a family is given twice. */
+export function pricesFrom(text) {
+  if (typeof text !== "string" || !text) return null;
+  const prices = new Map();
+  for (const part of text.split("/")) {
+    const m = PRICED.exec(part);
+    if (!m || prices.has(m[1])) return null;
+    prices.set(m[1], m[2].split(",").map(Number));
+  }
+  return prices;
+}
+
+/** The dollars the answers in `records` cost, each counted once (session-cost.mjs's answersIn), each at the prices
+ *  of its model's family in `prices` (pricesFrom), as a build's helpers may run on another model than its builder;
+ *  null where an answer that used tokens has a family with no price given, or none, never priced at another's. */
 export function costOf(records, prices) {
   let dollars = 0;
-  for (const counts of answersIn(records).values()) dollars += counts.slice(0, 4).reduce((s, n, i) => s + n * prices[i], 0) / 1e6;
+  for (const [...counts] of answersIn(records).values()) {
+    const family = counts.pop().toLowerCase(), tokens = counts;
+    if (tokens.every(n => n === 0)) continue;
+    if (!prices.has(family)) return null;
+    dollars += tokens.reduce((s, n, i) => s + n * prices.get(family)[i], 0) / 1e6;
+  }
   return dollars;
 }
 

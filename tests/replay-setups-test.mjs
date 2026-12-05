@@ -301,6 +301,16 @@ git(dirB, "branch", "-q", "-D", "forged");
 git(dirB, "update-ref", MAIN_REF, start);
 ok(copyAlone === null && heldToList === "its start is not the one its setup's list makes on its base, made again outside every copy" && faultOf(dirB, recordFrom(recordB), copyB, starts) === null,
   "a start forged by the fixed name, the copy's origin/main and branch moved to match, passes every check of the copy's own and is named by the start made again", JSON.stringify([copyAlone, heldToList]));
+// (a replace ref on the true start, swapping in the base's tree by the fixed name, would show the setup's change in the
+// diff and size the rules from the base: the reader honours no copy's replace refs, so what it diffs is the start's own)
+const swapped = gitExec(["commit-tree", git(dirB, "rev-parse", `${base}^{tree}`), "-p", base, "-m", "The copy's start"],
+  { cwd: dirB, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "replay" }, stdio: ["ignore", "pipe", "pipe"] }).trim();
+git(dirB, "replace", start, swapped);
+const replacedRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0", { lists });
+const replacedBlind = writeBlind(lines, "seed", copyB, lists), replacedTexts = fs.readdirSync(path.join(lines, "blind", "line-12")).map(f => fs.readFileSync(path.join(lines, "blind", "line-12", f), "utf8"));
+git(dirB, "replace", "-d", start);
+ok(!replacedRead.unread.length && replacedRead.rows.find(r => r.setup === "B")?.added === 1 && same(replacedBlind, ["line-12"]) && replacedTexts.length === 2 && replacedTexts.every(t => !/tasks\//u.test(t)),
+  "a replace ref a build writes on its start is not honoured: its diff and blind packet are the build's own work, the setup's change not in it", JSON.stringify([replacedRead.unread, replacedTexts]));
 git(dirB, "merge", "-q", "--no-ff", "--no-edit", beside);
 const throughMerge = faultOf(dirB, recordFrom(recordB), copyB, starts);
 git(dirB, "reset", "-q", "--hard", tipB);
