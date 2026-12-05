@@ -236,7 +236,7 @@ function measuredIn(dir, record, results) {
 }
 const readOf = (dir, start, records) => {
   const sizes = new Map(git(dir, ["ls-tree", "-r", "-l", "-z", "--full-tree", start]).split("\0").filter(Boolean)
-    .map(l => { const [meta, file] = l.split("\t"); return [file, Number(meta.trim().split(/\s+/u)[3])]; }).filter(([, size]) => Number.isSafeInteger(size)));
+    .map(l => { const [meta, file] = l.split("\t"); return /** @type {[string, number]} */ ([file, Number(meta.trim().split(/\s+/u)[3])]); }).filter(([, size]) => Number.isSafeInteger(size)));
   const textAt = f => sizes.has(f) ? git(dir, ["cat-file", "blob", `${start}:${f}`]) : null;
   return readBytes(startReading(textAt), openedIn(records), sizes);
 };
