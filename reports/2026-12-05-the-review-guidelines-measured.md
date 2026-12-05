@@ -26,3 +26,16 @@ Empty: no block is a candidate, so nothing is asked of the owner.
 | Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `5375857b08` | 660 | - **Every reviewer** lists everything that keeps the wor… | `review-marks.mjs`, in part: whether the score line stands where it is asked; the list and the score, none | the list and the score are the review itself; no check can read | stays |
+
+## Measured again, for #692's step 5, group (b) (5 December 2026)
+
+Four blocks change in their pointer alone: the rules they name moved, word for word, from the core's
+`core-changes/rules.md` to `tasks/rules.md`. Each is put to the same question, and each answer is that of its row
+under its old key (`d9ee0fbc0c`, `95de9ec147`, `16143eb7dd`, `b404faebf1`), which a pointer does not change.
+
+| Key | Bytes | First words | Held whole, with its mend, before the review, by | What a reviewer keeps | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `39f294e36e` | 334 | - Blocking: a rule, the core's or the project's own, wri… | none (whether a form a check reads exists) | no check can read | stays |
+| `f65627e8d6` | 305 | - Blocking: a rule written or changed that fails the cor… | none | no check can read | stays |
+| `42b59a523f` | 206 | - Blocking: a rule or a slot that takes a fact about a p… | none | no check can read | stays |
+| `b52ede4c2c` | 128 | - A finding: proof asked beyond what a thing costs other… | none | no check can read | stays |
