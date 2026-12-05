@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RECORD, due, main, record, said } from "../scripts/core-reading.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { ROOT, rulesAt, takenRules, rules } from "../scripts/rules.mjs";
+import { ROOT, rulesAt, rulesWithHidden, takenRules, rules } from "../scripts/rules.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -111,6 +111,16 @@ const commits = {
         `${where}: a hidden item is back in its parent's text where it stood, one whose parent stands nowhere read apart: ${now.map(r => r.lead)}`);
     }
   } finally { fs.rmSync(made, { recursive: true, force: true }); }
+}
+{
+  // (a last item that stood after a blank line goes back where it stood, the parent's lines bounding its line as they
+  // stand, blank lines kept: #2136)
+  const before = "1. **Parent.** Opens.\n\n   - **Child.** a.\n2. **Next.** z.\n";
+  const after = "1. **Parent.** Opens.\n\n2. **Next.** z.\n";
+  const moved = "<!-- under \"Parent\", line 3 -->\n   - **Child.** a.\n";
+  const was = rulesWithHidden("tasks/b.md", before, null), now = rulesWithHidden("tasks/b.md", after, moved);
+  ok(was.map(r => r.lead).join() === "Parent,Child,Next" && now.map(r => r.lead).join() === "Parent,Child,Next" && was.every((r, i) => r.text === now[i].text),
+    `a last item that stood after a blank line is back in its parent's text: ${now.map(r => r.lead)}`);
 }
 {
   const other = repository({ [A]: { [one]: "- **Elsewhere.** Another repository, the same id.\n" } });
