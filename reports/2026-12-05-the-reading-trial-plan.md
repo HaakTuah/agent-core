@@ -69,7 +69,7 @@ with its reviews.
 | 5 | the trial's record opened, into `main`: the reading's branch brought up to date with `main`, that commit named *S*; the ten queue lines and gap 7's count taken there (gap 8) | steps 2 to 4; the queue's lines "#692, points 1 to 6 and 8 to 12" and #1796, built on that branch | $5 to $10 |
 | 6 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* moved to step 4's place, given whole when its check fires; the list in its description (gap 4) | step 5 | $15 to $20 |
 | 7 | `trial/692-C`: the reading's branch at *S* with step 6's hiding merged onto it; the list of its changes in its description (gap 1) | step 6 | $10 to $15 |
-| 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, the kit's entry templates kept as *S*'s (gap 4; "D's kit templates") | step 7 | $15 to $20 |
+| 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, `AGENTS.md` keeping a sentence pointing to the floor and the slots *S*'s code reads there ("D's `AGENTS.md`"), the kit's entry templates kept as *S*'s (gap 4; "D's kit templates") | step 7 | $15 to $20 |
 | 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
 | 10 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 9 | "The cost, estimated" |
 | 11 | the trial's record completed, into `main`, reporting the result on #692 | step 10 | in step 10 |
@@ -130,12 +130,22 @@ session on D still reads at its start no rule but the floor's. `git diff --stat 
 kit's templates, and step 8's pull request lists the choice beside its mends; its design check confirms that the
 frames on D hold no rule.
 
+**D's `AGENTS.md`** (a correction of 5 December 2026, on #692's point 13, taken as obvious:
+https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7444460679). Beside its title and `@floor/security.md`,
+D's `AGENTS.md` keeps one plain sentence pointing to the floor alone, for the tools that import no `@` line (Codex and
+Copilot read `AGENTS.md` as text), and each slot *S*'s code reads from `AGENTS.md` without the hidden place, in the
+form that code reads, with none of its neighbouring slots or prose: today the *quick check* alone, which the Stop hook
+reads from `main`'s `AGENTS.md` (`scripts/tool-hooks.mjs`, `quickOf`). Reduced to the import alone, *S*'s Stop hook
+skipped the quick check on D only, and those tools started with no floor. A slot is a value a hook reads, no rule: the
+rule to run the quick check stays hidden. Step 8's pull request names each kept slot with its reader, its design check
+confirms none is a rule, and the record lists them.
+
 | Setup | What it holds | Its rules read at a start | Built by |
 | --- | --- | --- | --- |
 | A | *S* as it stands, with step 4's two readers: `main`'s reading when the trial starts | as `node scripts/reading.mjs <role>` prints at *S* | that patch alone (step 9) |
 | B | *S*, each rule `scripts/holders.mjs` names held whole by a check at *S* hidden, given whole when its check fires (#692, points 9 and 12); nothing else moved | A's, less the hidden rules | step 6 |
 | C | the reading's branch at *S*: B's hiding; point 8's moves (each rule at its moment, a session's start keeping point 7's three kinds); #1778's splits (point 5); #1796's move of the floor's start-file candidates to its topics (point 6); and every other change on that branch, each listed in the trial's record | point 7's three kinds, the floor's start file as #1796 leaves it | step 7 |
-| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, the kit's entry templates kept as *S*'s, the files they import holding no rule but the floor's ("D's kit templates"); the checks, hooks that refuse and scripts *S*'s, save the mends and step 4's two readers above, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
+| D | *S* with every rule file but `floor/` as C holds it hidden; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, `AGENTS.md` keeping a sentence pointing to the floor and the slots *S*'s code reads there ("D's `AGENTS.md`"), the kit's entry templates kept as *S*'s, the files they import holding no rule but the floor's ("D's kit templates"); the checks, hooks that refuse and scripts *S*'s, save the mends and step 4's two readers above, so a check that fires gives what *S*'s code gives | the floor's start file alone | step 8 |
 
 D keeps the floor whole, its topics and threat model with its start file, because every session under the owner's
 account is bound by it and the trial's sessions hold the owner's sign-ins; its rules guard against rare and severe harm,
