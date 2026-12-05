@@ -53,6 +53,7 @@ import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
 import { SETUPS, WORD, recordOf } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
 import { applyOps, parseOps } from "./replay-ops.mjs";
+import { MIB, ownText } from "./own-read.mjs";
 guardProcess();
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
@@ -207,13 +208,13 @@ export function cloneReplay(source, dest, { branch, base }) {
   } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); throw e; }
 }
 
-// (a file of the copy as an operation reads it: its text, or null where none stands; through no link, and no folder)
+// (a file of the copy as an operation reads it, through the one reader: its text, or null where nothing stands there;
+// a link out of the copy, a folder or a file past the bound is refused)
 const readIn = dest => f => {
-  const at = path.join(dest, f);
-  if (leadsOut(dest, at)) throw new Error(own`${f} leads out of the copy through a link. Mend: leave that base out`);
-  if (!fs.existsSync(at)) return null;
-  if (!fs.statSync(at).isFile()) throw new Error(own`${f} is no file. Mend: name a file in the setup's list`);
-  return fs.readFileSync(at, "utf8");
+  const at = path.join(dest, f), text = ownText(at, { root: dest, bound: 16 * MIB });
+  if (text !== null) return text;
+  if (fs.existsSync(at) || leadsOut(dest, at)) throw new Error(own`${f} is no file of the copy's own (a folder, a link out of it, or past 16 MiB). Mend: leave that base out`);
+  return null;
 };
 
 /** The setup's list `text` (replay-ops.mjs) applied to the copy at `dest`, made by cloneReplay: the files it changes
@@ -316,9 +317,6 @@ function pick(args) {
   console.log(pickLines(repo, since, seed, count, mergedHere(root, repo, since, before), before));
 }
 
-/** The most a setup's list may hold. */
-const OPS_MAX = 1 << 20;
-
 // (the options --setup and --line share, each checked: the setup's letter, tool, model, effort, folder and list)
 function buildOptions(args, mode) {
   const o = { setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir"), ops: null };
@@ -328,7 +326,8 @@ function buildOptions(args, mode) {
   if (!o.dir) fail(own`${mode} needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
   if (args.includes("--ops")) {
     const file = value(args, "--ops");
-    try { if (!fs.statSync(file).isFile() || fs.statSync(file).size > OPS_MAX) throw new Error(); o.ops = fs.readFileSync(file, "utf8"); } catch { fail(own`--ops takes the setup's list, a file of at most a MiB. Mend: give its path after --ops`); }
+    o.ops = file ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
+    if (o.ops === null) fail(own`--ops takes the setup's list, a file of at most a MiB. Mend: give its path after --ops`);
     const { bad } = parseOps(o.ops);
     if (bad.length) fail(own`the setup's list holds lines that are no operation: ${bad.map(b => `${b.line} (${b.why})`).join("; ")}. Mend: write each as replay-ops.mjs says`);
   }

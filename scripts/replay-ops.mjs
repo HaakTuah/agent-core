@@ -75,7 +75,8 @@ function split(op, read) {
   if (read(op.to) !== null) return { why: `${op.to} stands already` };
   const lines = linesOf(text), headings = [];
   let fence = false;
-  lines.forEach((l, i) => { if (/^ *```/u.test(l)) fence = !fence; const m = !fence && /^(#{1,6}) +(.+?) *#* *$/u.exec(l); if (m) headings.push({ i, level: m[1].length, title: m[2] }); });
+  // (a heading's title is the rest of its line, its spaces at the end left out; no repeat of the pattern can read what another reads, so it runs in time in step with the line)
+  lines.forEach((l, i) => { if (/^ *```/u.test(l)) fence = !fence; const m = !fence && /^(#{1,6}) +(\S.*)$/u.exec(l); if (m) headings.push({ i, level: m[1].length, title: m[2].trimEnd() }); });
   const found = headings.filter(h => h.title === op.heading);
   if (found.length !== 1) return { why: found.length ? `two headings of ${op.file} read ${op.heading}` : `no heading of ${op.file} reads ${op.heading}` };
   const [h] = found, end = headings.find(x => x.i > h.i && x.level <= h.level)?.i ?? lines.length;
