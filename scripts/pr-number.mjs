@@ -23,7 +23,7 @@ export function partOf(body) {
   return lines.slice(at + 1, end < 0 ? undefined : end).map(l => l.trim()).filter(Boolean);
 }
 // What each line "Number:" of a part names, as written.
-const namedIn = part => part.map(l => /(?:^|[\s*-])Number: (.*[^.\s])[.\s]*$/u.exec(l)?.[1]).filter(Boolean);
+const namedIn = part => part.map(l => /(?:^|[\s*-])Number: ([^]*[^.\s])[.\s]*$/u.exec(l)?.[1]).filter(Boolean);
 
 // The mend where the part HOLDS holds more than "None" and no line "Number: <the count>; outcome: <the outcome>" in
 // NUMBER's form; null where it does, or where the part is not there (missing() names that).
