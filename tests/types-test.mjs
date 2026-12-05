@@ -327,7 +327,9 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 // as the check runs a checker (a stand-in for Pyright that tries each call and gives what it got as its report): a file
 // outside the project, by its path (as text, a file URL or bytes) or through a link inside it, reads as not there to each (existsSync false, statSync
 // and lstatSync told not to throw giving none, the rest failing as ENOENT, so no openSync gives readSync a descriptor),
-// and a file of the project's as it stands (the security review of 74f1874).
+// sync, by callback, by promise and by stream, and a file of the project's as it stands (the security review of
+// 74f1874); and, walking node:fs and node:fs/promises, none of their functions is left unwrapped but one that takes no
+// path (#2075, point 4).
 {
   const dir = scratchDir("types-calls-"), proj = path.join(dir, "proj"), out = path.join(dir, "outside.txt"), own = path.join(proj, "own.txt");
   const bin = path.join(proj, ".packages/types/node_modules/pyright");
@@ -337,29 +339,60 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   fs.writeFileSync(out, "LEAK1110CALLS\n");
   fs.writeFileSync(own, "own\n");
   fs.symlinkSync(out, path.join(proj, "link.txt"));
-  fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), r = {};
-const t = (name, f) => { try { r[name] = f(); } catch (e) { r[name] = e.code; } };
-for (const [k, p] of [["out", ${JSON.stringify(out)}], ["link", ${JSON.stringify(path.join(proj, "link.txt"))}], ["own", ${JSON.stringify(own)}]]) {
-  t(k + ".exists", () => fs.existsSync(p));
-  t(k + ".stat", () => fs.statSync(p).isFile());
-  t(k + ".lstat", () => fs.lstatSync(p).isFile() || fs.lstatSync(p).isSymbolicLink());
-  t(k + ".quiet", () => [fs.statSync(p, { throwIfNoEntry: false }), fs.lstatSync(p, { throwIfNoEntry: false })].map(x => x === undefined ? "none" : "some").join());
-  t(k + ".open", () => { const fd = fs.openSync(p, "r"), b = Buffer.alloc(3); fs.readSync(fd, b, 0, 3, 0); fs.closeSync(fd); return b.toString(); });
-  t(k + ".read", () => fs.readFileSync(p, "utf8").slice(0, 3));
-  t(k + ".url", () => [fs.existsSync(require("node:url").pathToFileURL(p)), fs.readFileSync(require("node:url").pathToFileURL(p), "utf8").slice(0, 3)].join());
-  t(k + ".bytes", () => [fs.existsSync(Buffer.from(p)), fs.readFileSync(Buffer.from(p), "utf8").slice(0, 3)].join());
-}
-process.stdout.write(JSON.stringify({ generalDiagnostics: [{ file: process.cwd() + "/src/a.py", severity: "error", rule: "probe", message: JSON.stringify(r), range: { start: { line: 0 } } }], summary: { filesAnalyzed: 1 } }));
-process.exit(1);
+  // (a link named by one byte that is no text, where the volume takes such a name)
+  const odd = Buffer.concat([Buffer.from(proj + path.sep), Buffer.from([0xff])]);
+  let oddMade = true;
+  try { fs.symlinkSync(out, odd); } catch { oddMade = false; }
+  fs.writeFileSync(path.join(bin, "index.js"), `const fs = require("node:fs"), { pathToFileURL } = require("node:url"), r = {};
+const t = async (name, f) => { try { r[name] = await f(); } catch (e) { r[name] = e.code; } };
+const streamed = p => new Promise((done, failed) => { let s = ""; fs.createReadStream(p, "utf8").on("data", c => { s += c; }).on("end", () => done(s.slice(0, 3))).on("error", failed); });
+const called = p => new Promise((done, failed) => fs.readFile(p, "utf8", (e, s) => (e ? failed(e) : done(s.slice(0, 3)))));
+// (a function that takes no path refuses one by its type, given alone and with a callback)
+const throws = (g, ...args) => { try { const v = g(...args); v?.catch?.(() => {}); v?.on?.("error", () => {}); v?.close?.(); return null; } catch (e) { return e; } };
+(async () => {
+  for (const [k, p] of [["out", ${JSON.stringify(out)}], ["link", ${JSON.stringify(path.join(proj, "link.txt"))}], ["own", ${JSON.stringify(own)}]]) {
+    await t(k + ".exists", () => fs.existsSync(p));
+    await t(k + ".stat", () => fs.statSync(p).isFile());
+    await t(k + ".lstat", () => fs.lstatSync(p).isFile() || fs.lstatSync(p).isSymbolicLink());
+    await t(k + ".quiet", () => [fs.statSync(p, { throwIfNoEntry: false }), fs.lstatSync(p, { throwIfNoEntry: false })].map(x => x === undefined ? "none" : "some").join());
+    await t(k + ".open", () => { const fd = fs.openSync(p, "r"), b = Buffer.alloc(3); fs.readSync(fd, b, 0, 3, 0); fs.closeSync(fd); return b.toString(); });
+    await t(k + ".read", () => fs.readFileSync(p, "utf8").slice(0, 3));
+    await t(k + ".urlExists", () => fs.existsSync(pathToFileURL(p)));
+    await t(k + ".urlRead", () => fs.readFileSync(pathToFileURL(p), "utf8").slice(0, 3));
+    await t(k + ".bytesExists", () => fs.existsSync(Buffer.from(p)));
+    await t(k + ".bytesRead", () => fs.readFileSync(Buffer.from(p), "utf8").slice(0, 3));
+    await t(k + ".stream", () => streamed(p));
+    await t(k + ".promise", async () => (await fs.promises.readFile(p, "utf8")).slice(0, 3));
+    await t(k + ".callback", () => called(p));
+    await t(k + ".native", () => typeof fs.realpathSync.native(p));
+  }
+  if (${oddMade}) await t("odd.read", () => fs.readFileSync(Buffer.from(${JSON.stringify([...odd])}), "utf8").slice(0, 3));
+  // (every function node:fs and node:fs/promises export, and each it carries, wrapped, or one that takes no path)
+  const left = [], none = ${JSON.stringify(path.join(dir, "none"))};
+  for (const [w, o] of [["fs", fs], ["promises", fs.promises]]) for (const name of Object.getOwnPropertyNames(o)) {
+    const f = o[name];
+    if (typeof f !== "function") continue;
+    for (const [key, g] of [[name, f], ...Reflect.ownKeys(f).filter(x => x !== "prototype" && typeof f[x] === "function").map(x => [name + "." + String(x), f[x]])]) {
+      if (g[Symbol.for("types-hidden")] === true || (throws(g, none) instanceof TypeError && throws(g, none, () => {}))) continue;
+      left.push(w + "." + key);
+    }
+  }
+  r.left = left.join();
+  process.stdout.write(JSON.stringify({ generalDiagnostics: [{ file: process.cwd() + "/src/a.py", severity: "error", rule: "probe", message: JSON.stringify(r), range: { start: { line: 0 } } }], summary: { filesAnalyzed: 1 } }));
+  process.exit(1);
+})();
 `);
   const real = fs.realpathSync(proj), ran = compile(real, { ...CONFIG, language: "python", paths: ["src"] }, () => ({ files: ["src/a.py"] }), path.join(real, ".packages/types"));
   const said = ran.result?.by["src/a.py"]?.probe?.[0]?.message ?? JSON.stringify(ran);
   let got = {};
   try { got = JSON.parse(said); } catch { /* (said below) */ }
-  const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT", url: "ENOENT", bytes: "ENOENT" };
-  ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && !said.includes("LEA"),
-    "each call of node:fs the checkers reach a file by, existsSync, statSync, lstatSync, openSync and readSync among them, reads a file outside the project, by its path, a link, a file URL or its bytes, as not there", said);
-  ok(got["own.exists"] === true && got["own.open"] === "own" && got["own.read"] === "own" && got["own.quiet"] === "some,some" && got["own.url"] === "true,own" && got["own.bytes"] === "true,own", "and a file of the project's as it stands, by its path, a file URL or its bytes", said);
+  const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT", urlExists: false, urlRead: "ENOENT",
+    bytesExists: false, bytesRead: "ENOENT", stream: "ENOENT", promise: "ENOENT", callback: "ENOENT", native: "ENOENT" };
+  ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && (!oddMade || got["odd.read"] === "ENOENT") && !said.includes("LEA"),
+    "each call of node:fs the checkers reach a file by, sync, by callback, by promise or by stream, reads a file outside the project, by its path, a link, a file URL or its bytes, as not there", said);
+  ok(Object.entries({ exists: true, open: "own", read: "own", quiet: "some,some", urlExists: true, urlRead: "own", bytesExists: true, bytesRead: "own", stream: "own", promise: "own", callback: "own", native: "string" }).every(([c, v]) => got[`own.${c}`] === v),
+    "and a file of the project's as it stands, by each of them", said);
+  ok(got.left === "", "every function node:fs and node:fs/promises export, and each it carries, is wrapped, or takes no path and refuses one by its type", `left unwrapped: ${got.left}`);
 }
 
 // The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file

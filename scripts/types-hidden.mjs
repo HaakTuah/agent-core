@@ -6,48 +6,106 @@
 // - every path that leads outside the project's root (TYPES_ROOT) and the install, every link followed and no name's
 //   case folded, reads as not there, so that no file outside the project, a private one on a developer's machine above all, reaches
 //   the compiler, whose error in a project's file can print a value it read there (floor rule 1; SECURITY.md).
-// The checkers at their pins reach the file system by path through these calls of node:fs (statSync, lstatSync,
-// existsSync, readFileSync, openSync, whose descriptor readSync reads, readdirSync, realpathSync and its native), each
-// wrapped here before they load; tests/types-test.mjs holds each call, and both on the pinned checkers where installed.
+// Every function node:fs and node:fs/promises export, and each function it carries (realpathSync.native among them), is
+// wrapped here before the checkers load, by walking the exports, so that a call of the file system a checker reaches,
+// sync, by callback, by promise or by stream, is held whichever it is; only those that take a descriptor alone are left
+// as they are (NO_PATH), since only a wrapped call gives one. tests/types-test.mjs walks them all, and holds the reads
+// on the pinned checkers where installed.
 import childProcess from "node:child_process";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { guardProcess } from "./revision.mjs";
 
 guardProcess();
 
 const install = process.env.TYPES_INSTALL, root = process.env.TYPES_ROOT;
 if (!install || !root) throw new Error("types-hidden.mjs: TYPES_INSTALL or TYPES_ROOT names nothing; it runs only as types.mjs runs it");
-const { statSync, lstatSync, existsSync, readFileSync, openSync, readdirSync, realpathSync } = fs;
+const native = fs.realpathSync.native;
 // (each path compared as the file system names it, every link followed and, where the system gives it, in the case its
 // names are stored in, never folded, since a volume may hold names apart by case alone; a path that is not there is
 // compared as written, and refused where that leaves the project)
-const real = p => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+const real = p => { try { return native(p); } catch { return path.resolve(p); } };
 // (and the folder of the check's own config for Pyright, made for the run, where TYPES_CONFIG names one)
 const shown = [install, ...(process.env.TYPES_CONFIG ? [process.env.TYPES_CONFIG] : [])].map(f => real(f) + path.sep), inside = [real(root) + path.sep, ...shown];
 const within = (at, folders) => folders.some(s => (at + path.sep).startsWith(s));
 const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path.sep).includes("node_modules"));
 // (a path is hidden where what it leads to lies outside the project and the install, or in a node_modules folder but
-// the install's; one given as a file URL or as bytes read as the path it names, a descriptor let through, since only
-// the wrapped openSync gives one, and one in any other form hidden)
-const named = p => { try { return p instanceof URL ? fileURLToPath(p) : Buffer.isBuffer(p) ? p.toString("utf8") : p; } catch { return null; } };
+// the install's; one given as a file URL read as the path it names, as bytes only where they are text that encodes back
+// to the same bytes, a descriptor let through, and one in any other form hidden)
+const named = p => {
+  try {
+    if (p instanceof URL) return fileURLToPath(p);
+    if (!Buffer.isBuffer(p)) return p;
+    const text = p.toString("utf8");
+    return Buffer.from(text, "utf8").equals(p) ? text : null;
+  } catch { return null; }
+};
 const hidden = p => { const at = named(p); return typeof at !== "number" && (typeof at !== "string" || !allowed(real(path.resolve(at)))); };
-const gone = p => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT", errno: -2, path: p });
+const gone = p => {
+  let as = "a path";
+  try { as = String(named(p) ?? p); } catch { /* (named as a path) */ }
+  return Object.assign(new Error(`ENOENT: no such file or directory, '${as}'`), { code: "ENOENT", errno: -2, path: as });
+};
 
-// (each call as node:fs gives it, a hidden path refused as one that is not there; statSync or lstatSync told not to
-// throw gives none, and existsSync says it is not there)
-const refused = through => (p, ...rest) => { if (hidden(p)) throw gone(p); return through(p, ...rest); };
-const stat = through => (p, o) => (hidden(p) && o?.throwIfNoEntry === false ? undefined : refused(through)(p, o));
-Object.assign(fs, {
-  statSync: stat(statSync),
-  lstatSync: stat(lstatSync),
-  existsSync: p => !hidden(p) && existsSync(p),
-  readFileSync: refused(readFileSync),
-  openSync: refused(openSync),
-  readdirSync: refused(readdirSync),
-  realpathSync: Object.assign(refused(realpathSync), { native: refused(realpathSync.native) }),
-});
+// Those that take a descriptor alone (or a time), by their names without "Sync"; each refuses a path by its type.
+const NO_PATH = new Set(["close", "fchmod", "fchown", "fdatasync", "fstat", "fsync", "ftruncate", "futimes", "read", "readv", "write", "writev", "_toUnixTimestamp"]);
+// (those that take two paths, both held, a link's target as written, since it is in any case followed when read; and a
+// search by pattern, whose matches no path can bound, refused whatever it is given)
+const TWO_PATHS = new Set(["rename", "copyFile", "cp", "link", "symlink"]);
+const SEARCH = new Set(["glob"]);
+const MARK = Symbol.for("types-hidden");
+
+// (a hidden path refused as one that is not there, as each kind of call gives it: by promise rejected, by callback
+// called with the error, else thrown; a call told not to throw where there is none (statSync's throwIfNoEntry) gives
+// none, and exists and existsSync say it is not there)
+const refusal = (name, kind) => (p, args) => {
+  if (kind === "promise") return Promise.reject(gone(p));
+  if (kind === "callback") {
+    const done = args.findLast(a => typeof a === "function");
+    if (!done) throw gone(p);
+    process.nextTick(done, name === "exists" ? false : gone(p));
+    return undefined;
+  }
+  if (name === "existsSync") return false;
+  if (args[1]?.throwIfNoEntry === false) return undefined;
+  throw gone(p);
+};
+const done = new Map();
+const wrap = (f, name, kind) => {
+  if (done.has(f)) return done.get(f);
+  const base = name.replace(/Sync$/u, ""), refuse = refusal(name, kind), paths = TWO_PATHS.has(base) ? 2 : 1;
+  const held = function (...args) {
+    const at = SEARCH.has(base) ? 0 : Array.from({ length: paths }, (_, i) => i).find(i => hidden(args[i])) ?? -1;
+    if (at >= 0) { if (new.target) throw gone(args[at]); return refuse(args[at], args); }
+    return new.target ? Reflect.construct(f, args, new.target) : Reflect.apply(f, this, args);
+  };
+  done.set(f, held);
+  // (what it carries kept, each function among it wrapped too, once however often it is reached: realpathSync.native as
+  // realpathSync, a promised form as by promise; a class's instances still its own)
+  for (const key of Reflect.ownKeys(f)) {
+    if (typeof key === "string" && ["length", "name", "arguments", "caller"].includes(key)) continue;
+    const d = Object.getOwnPropertyDescriptor(f, key);
+    if (key !== "prototype" && typeof d.value === "function") d.value = wrap(d.value, name, key === promisify.custom ? "promise" : kind);
+    Object.defineProperty(held, key, d);
+  }
+  Object.defineProperties(held, { name: { value: f.name }, length: { value: f.length }, [MARK]: { value: true } });
+  return held;
+};
+for (const [where, isPromises] of [[fs, false], [fs.promises, true]]) {
+  for (const name of Object.getOwnPropertyNames(where)) {
+    const d = Object.getOwnPropertyDescriptor(where, name), f = d.get ? where[name] : d.value;
+    if (typeof f !== "function" || NO_PATH.has(name.replace(/Sync$/u, ""))) continue;
+    const kind = isPromises ? "promise" : !name.endsWith("Sync") && typeof where[`${name}Sync`] === "function" ? "callback" : "sync";
+    const held = wrap(f, name, kind);
+    // (a stream's class set through its setter, so that node:fs makes its streams by the wrapped one too)
+    if (d.set || d.writable) where[name] = held;
+    else Object.defineProperty(where, name, { value: held, enumerable: d.enumerable, configurable: true, writable: true });
+  }
+}
+syncBuiltinESMExports();
 // (and no program started, so that neither checker runs an interpreter of the project's, Python's above all, whose
 // search paths Pyright would ask, nor anything else: each call refused as a program that is not there)
 const none = name => () => { throw Object.assign(new Error(`${name}: types-hidden.mjs starts no program`), { code: "ENOENT" }); };
