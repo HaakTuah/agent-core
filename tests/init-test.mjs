@@ -228,7 +228,7 @@ if (p.status === 0) {
   ok(raised.status === 0 && /big\.md: this PR raises its mark under "past" .* from \d+ to \d+, so the question is asked again/.test(raised.stdout + raised.stderr), "a mark this pull request raises on a line that stood is noted, so the reviews read its why again", `${raised.stdout}${raised.stderr}`);
   // (a copy the project adds fails the copies check, and each failure says its mend)
   undo = grow("AGENTS.md", 0);
-  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
+  fs.appendFileSync(path.join(p.dir, "AGENTS.md"), `\n${fs.readFileSync(path.join(p.dir, "core/floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- A leak or loss of users' data is told/u.test(l))}\n`);
   const copy = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/copies.json"], { cwd: p.dir, env, encoding: "utf8" });
   const noConfig = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/none.json"], { cwd: p.dir, env, encoding: "utf8" });
   undo();
@@ -310,7 +310,7 @@ if (p.status === 0) {
   git(core, "commit", "-q", "-m", "without the core's tests and the scripts the copies check does not import");
   const coreRun = run(core, "scripts/copies.mjs", ".github/copies.json");
   const how = path.join(core, "roles/shared/how-to-work.md"), howWas = fs.readFileSync(how, "utf8");
-  fs.appendFileSync(how, `\n${fs.readFileSync(path.join(core, "floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- It is never pushed to/u.test(l))}\n`);
+  fs.appendFileSync(how, `\n${fs.readFileSync(path.join(core, "floor/security.md"), "utf8").split(/\r?\n/u).find(l => /^- A leak or loss of users' data is told/u.test(l))}\n`);
   const ownCopy = run(core, "scripts/copies.mjs", ".github/copies.json");
   fs.writeFileSync(how, howWas);
   fs.rmSync(path.join(core, ".github/copies-baseline.json"));

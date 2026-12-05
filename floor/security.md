@@ -97,13 +97,6 @@ saved data; a weakened check).
 - The owner's archived words leave such details out as "[…]".
 - The check `personal-terms.yml` fails a PR holding a term from the Actions secret `PERSONAL_TERMS`.
 
-**12. `main` is the owners'.**
-- It is never pushed to, and changes only by a merged pull request, its checks passed and the approvals the host asks
-  given.
-- What users get is published only from a green `main`'s newest commit or a release cut there, never on a merge
-  alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
-  request is brought up to date first.
-
 **13. Each project's files stay in its own repository,** never written into another's.
 
 **14. Nothing waits for the owner but the yeses the floor names.**
