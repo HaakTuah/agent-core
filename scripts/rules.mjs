@@ -94,10 +94,10 @@ export function rulesWithHidden(file, own, hidden) {
   // (one placed may be the rule another names, so each pass places what it can, until a pass places nothing)
   for (let placed = true; left.length && placed;) {
     placed = false;
-    for (const b of [...left]) {
-      const at = placeOf(file, lines, b);
-      if (at < 0) continue;
-      lines.splice(at, 0, ...b.text); left.splice(left.indexOf(b), 1); placed = true;
+    for (let i = 0; i < left.length;) {
+      const at = placeOf(file, lines, left[i]);
+      if (at < 0) { i++; continue; }
+      lines.splice(at, 0, ...left[i].text); left.splice(i, 1); placed = true;
     }
   }
   return [...rulesOf(file, lines.join("\n")), ...rulesOf(file, [...rest, ...left.flatMap(b => b.text)].join("\n"))];
