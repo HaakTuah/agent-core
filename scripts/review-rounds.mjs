@@ -94,7 +94,7 @@ export function loopLines(loops, clean = String) {
     ...read.map(l => `  #${l.number} (${clean(l.title)}): ${l.rounds} rounds; files a finding of round ${LOOP} or later names, unchanged since an earlier round: ${l.files.length ? l.files.map(f => `${clean(f.file)} (since round ${f.round}, ${f.sha.slice(0, 12)})`).join(", ") : "none read"}${l.unread.length ? `; the changes since round${l.unread.length > 1 ? "s" : ""} ${l.unread.join(", ")} could not be read` : ""}`),
     ...not.map(l => `  #${l.number} (${clean(l.title)}): its rounds could not be read (${clean(l.problem)})`),
   ];
-  if (after.length) out.push(`Asked again after a round that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews end the edits"): ${after.length} open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main or a failing check's mend; the orchestrator asks its builder which, and escalates one that does not say.`,
+  if (after.length) out.push(`Asked again after a round that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews end the edits"): ${after.length} open. A cleared pull request takes no push but a nit's fix that needs no review, an update from main, a failing check's mend or the fix of a blocking finding made after it cleared; the orchestrator asks its builder which it was.`,
     ...after.map(l => `  #${l.number} (${clean(l.title)}): round${l.after.length > 1 ? "s" : ""} ${l.after.join(", ")} of ${l.rounds}`));
   return out.join("\n");
 }
