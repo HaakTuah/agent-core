@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { check, found, LANGUAGES, pyrightFound, run as compile, types } from "../scripts/types.mjs";
+import { check, found, LANGUAGES, PYRIGHT, pyrightFound, run as compile, types } from "../scripts/types.mjs";
 import { project as stepsProject } from "../scripts/steps.mjs";
 import { pathsOf } from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
@@ -180,6 +180,29 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
   ok(r.code === 1 && /there is no config at \.github\/types\.json/u.test(r.text) && mended(r.text, { from: root }), "in the core, no config fails", r.text);
 }
 
+// In a project with no config named: where git tracks Python of the project's own (outside its copy) and no config of
+// Python's stands, Pyright's check is said not to have run, naming its config and the sync's step that writes it;
+// where it tracks none, nothing is said of Python; a project of Python alone is told of each step by its own name.
+{
+  const dir = project({ tests: false, installed: false }), copy = path.join(dir, "core/.packages/types");
+  fs.mkdirSync(path.join(dir, "core"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "core/c.py"), "c = 1\n");
+  fs.rmSync(path.join(dir, ".github/types.json"));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.invalid" };
+  const git = (...args) => gitExec(args, { cwd: dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-q"); git("add", "-A");
+  let r = types([], { root: dir, env: {}, own: false, install: copy });
+  ok(r.code === 0 && r.out.length === 1 && !/Pyright|python/iu.test(r.out.join("\n")), "a project whose only Python is its copy's is told nothing of Python's check", r.out.join("\n"));
+  fs.mkdirSync(path.join(dir, "app"));
+  fs.writeFileSync(path.join(dir, "app/m.py"), "m = 1\n");
+  git("add", "-A");
+  r = types([], { root: dir, env: {}, own: false, install: copy });
+  const said = r.out.join("\n");
+  ok(r.code === 0 && /the type check did not run[^\n]*no \.github\/types\.json \(the sync's step "the project's own code has its types checked"/u.test(said)
+    && /the type check of Pyright did not run, and decides nothing: the project holds no \.github\/types-python\.json \(the sync's step "the project's own Python has its types checked" writes it/u.test(said),
+  "a project with Python of its own and no config of Python's is told that Pyright's check did not run, each line naming its own step", said);
+}
+
 // In a project, code git tracks outside the config's paths and outside the copy, which the paths written at the sync
 // left out: a pull request that adds a file of it fails, naming it, where the branch it merges into does not hold it;
 // one that stands there is named in a note, and passes; the copy's own code is no such file.
@@ -266,7 +289,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     ok(r.code === 1 && /"language", where it names one, as typescript or python/u.test(r.text) && mended(r.text, { from: root }), `a config whose "language" is ${JSON.stringify(language)} fails, naming the languages it may name`, r.text);
   }
   let r = py(python({ standIn: "process.stderr.write(\"Config file could not be read\\n\"); process.exit(3);\n" }));
-  ok(r.code === 1 && /refused its setup[^\n]*Config file could not be read/u.test(r.text) && mended(r.text, { from: root }), "an error of Pyright's setup (its status 3) fails, naming it", r.text);
+  ok(r.code === 1 && /Pyright refused its setup[^\n]*Config file could not be read[^\n]*mend PYRIGHT in scripts\/types\.mjs/u.test(r.text) && mended(r.text, { from: root }), "an error of Pyright's setup (its status 3) fails, naming it, Pyright and its settings", r.text);
   r = py(python({ standIn: "process.exit(4);\n" }));
   ok(r.code === 1 && /refused its setup[^\n]*status 4/u.test(r.text), "and so does its status 4, said by its status where it printed nothing", r.text);
   const noReport = "process.stdout.write(\"not a report\"); process.exit(0);\n";
@@ -491,6 +514,14 @@ const byDescriptor = new Set(["close", "fchmod", "fchown", "fdatasync", "fstat",
     process.env.PATH = `${bin}${path.delimiter}${was}`;
     try { compile(fs.realpathSync(dir), PY, () => ({ files: ["src/a.py"] })); } finally { process.env.PATH = was; }
     ok(!fs.existsSync(mark), "the pinned Pyright starts no interpreter, a Python first on PATH left unstarted");
+    // (valid code of Python 3.14, a template string and exceptions unparenthesised, and a module of Windows alone, used
+    // with no guard: none counted, since the version is the newest the pin knows and the platform every one)
+    fs.writeFileSync(path.join(dir, "src/a.py"), "import winreg\n\nname = \"x\"\ntry:\n    pass\nexcept ValueError, TypeError:\n    pass\ns = t\"hi {name}\"\nk = winreg.HKEY_CURRENT_USER\n");
+    const newer = compile(fs.realpathSync(dir), PY, () => ({ files: ["src/a.py"] }));
+    ok(newer.result && Object.keys(newer.result.by).length === 0 && newer.result.bare.length === 0, "valid code of a newer Python, and a module of one platform, counts no error", JSON.stringify(newer));
+    const known = [...fs.readFileSync(path.join(root, ".packages/types/node_modules/pyright/dist/pyright-internal.js"), "utf8").matchAll(/\bpythonVersion3_(\d+)\b/gu)].map(m => Number(m[1]));
+    const newest = known.length ? `3.${Math.max(...known)}` : "none read";
+    ok(PYRIGHT.pythonVersion === newest, `Pyright's settings name the newest Python the pinned Pyright knows (${newest}); mend: set pythonVersion in PYRIGHT in scripts/types.mjs to it`, PYRIGHT.pythonVersion);
   } else if (process.env.CI) ok(false, "the pinned Pyright is installed in the job that runs this test", ran.none);
   else console.log(`(Pyright was not tried: ${ran.none}; install.mjs types)`);
 }

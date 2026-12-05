@@ -2,7 +2,7 @@
   compiler, with Node's types, tools that only run, over the core's scripts, and over a project's own code where it
   holds `.github/types.json` (a sync's step writes it, its baseline in `checks/types-baseline.json`), and Pyright over a
   project's own Python where it holds `.github/types-python.json` (step 833's, its baseline in
-  `checks/types-python-baseline.json`; `standard`, Python 3.13 on Linux, by the check's own config written for the run,
+  `checks/types-python-baseline.json`; `standard`, the newest Python the pinned Pyright knows, on every platform, by the check's own config written for the run,
   so no `pyproject.toml` loosens it, no child process started, so no interpreter; a `# type: ignore` hides nothing, and
   a `# pyright:` comment that does more than tighten it, or `no_type_check`, fails), with no output,
   JavaScript checked as written with types, a package a file imports that cannot be found not counted, the compiler shown no `node_modules` but its own install, nor any file outside the project and that install (`types-hidden.mjs`, loaded before it), so that its count does not hang on what the project installed and no value of a file outside reaches its report, and fails an

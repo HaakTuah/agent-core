@@ -168,8 +168,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reader, as JSON nested no deeper than 200, each path inside the project and its `"tool"` the install beside the
      script alone; the compiler shown no file outside the project's root and its own install, by its path or by what a
      link leads to, nor a package of the project's (`scripts/types-hidden.mjs`), so that no value of one reaches its
-     report; Pyright run by a config of the check's own, written into a folder made for the run and removed after, Python
-     3.13 on Linux fixed for it so that its count does not hang on the Python the runner or the project holds, and no
+     report; Pyright run by a config of the check's own, written into a folder made for the run and removed after, the
+     newest Python the pinned Pyright knows and every platform fixed for it, so that its count does not hang on the
+     Python the runner or the project holds and no valid code of a newer Python or of one platform counts, and no
      project's `pyproject.toml` or `pyrightconfig.json` read; no child process started in either checker's process, so
      that Pyright starts no interpreter; a `# pyright:` comment that does more than tighten the check, and
      `no_type_check`, in the files the paths hold, failing; that report counted and printed

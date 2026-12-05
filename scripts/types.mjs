@@ -19,9 +19,10 @@
 //   copy, a file of code git tracks outside the paths and the copy that the branch a pull request merges into does not
 //   hold, since the paths, written at the sync, would leave new code unchecked (one that stands is named in a note);
 // - a run that read nothing (no config at .github/types.json where none is named, the checker not installed, no file
-//   read) says so and why; with no config named, each language's default is read in turn, Python's only where it
-//   stands, and fails in the core, whose jobs name what they install; in a copy it says the check did
-//   not run and passes ("nothing locks a project"), save where TYPES_BASE's branch holds the config this one took out.
+//   read) says so and why; with no config named, each language's default is read in turn, Python's said only where it
+//   stands or, in a copy, where git tracks Python of the project's own, and fails in the core, whose jobs name what
+//   they install; in a copy it says the check did not run and passes ("nothing locks a project"), save where
+//   TYPES_BASE's branch holds the config this one took out.
 //
 //   node core/scripts/types.mjs [<config>] [--write]       (in the core: node scripts/types.mjs .github/types.json)
 //
@@ -88,13 +89,18 @@ const TIGHT = String.raw`\s*(?:strict|standard|report\w+\s*=\s*(?:error|true))\s
 class Normalized extends RegExp { test(/** @type {string} */ line) { return super.test(String(line).normalize("NFKC")); } }
 const PY_DIRECTIVE = new Normalized(String.raw`#\s*pyright\s*:(?!${TIGHT}(?:,${TIGHT})*$)|\bno_type_check`, "u");
 export const PYTHON_DEFAULT = ".github/types-python.json";
-const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.13", pythonPlatform: "Linux" };
+// (Pyright's settings, the check's own: the newest Python the pinned Pyright knows, moved with its pin, and every
+// platform, so that no valid code of a newer Python or of one platform counts as an error; an older Python's error of
+// newer syntax is missed, which only fails less; tests/types-test.mjs holds the version to the pin's newest)
+export const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.15", pythonPlatform: "All" };
 /** Each language's checker: its config where none is named, the endings it reads, the lines that turn it off, its
- *  name, and those lines as its failure counts them. A config names its language ("language"; TypeScript where it
+ *  name, the name of its settings here, the sync's step that writes its config, and those lines as its failure counts
+ *  them. A config names its language ("language"; TypeScript where it
  *  names none). */
 export const LANGUAGES = {
-  typescript: { config: DEFAULT, code: CODE, directive: DIRECTIVE, name: "TypeScript's compiler", off: n => (n === 1 ? "comment turns" : "comments turn") },
-  python: { config: PYTHON_DEFAULT, code: PYTHON, directive: PY_DIRECTIVE, name: "Pyright",
+  typescript: { config: DEFAULT, code: CODE, directive: DIRECTIVE, name: "TypeScript's compiler", settings: "OPTIONS", step: "the project's own code has its types checked",
+    off: n => (n === 1 ? "comment turns" : "comments turn") },
+  python: { config: PYTHON_DEFAULT, code: PYTHON, directive: PY_DIRECTIVE, name: "Pyright", settings: "PYRIGHT", step: "the project's own Python has its types checked",
     off: n => `${n === 1 ? "line" : "lines"} (a \`# pyright:\` comment that does more than tighten it, or no_type_check) ${n === 1 ? "turns" : "turn"}` },
 };
 const languageOf = c => LANGUAGES[c.language ?? "typescript"];
@@ -193,12 +199,12 @@ function readNothing(own, ran) {
 
 const lines = (by, worse) => worse.flatMap(w => by[w.file][w.rule].map(e => `  ${w.file}:${e.line} ${w.rule}: ${e.message}`));
 
-// A Failed where something kept errors out of the count: an error of the compiler's setup, a file it was given and did
+// A Failed where something kept errors out of the count: an error of the checker's setup, a file it was given and did
 // not list as read, or a line that turns it off.
 function unhidden(real, { files, hits }, { bare, listed }, language) {
-  if (bare.length) fail(ownMend`the compiler refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend OPTIONS in scripts/types.mjs to what the pinned compiler takes, in a pull request of its own`);
+  if (bare.length) fail(ownMend`${language.name} refused its setup, so its count cannot be read: ${bare.map(b => b.message).join("; ")}. Mend: install it again (${installStep("types")}); where it still refuses, mend ${language.settings} in scripts/types.mjs to what the pinned checker takes, in a pull request of its own`);
   const unread = files.filter(f => !listed.has(path.resolve(real, f)));
-  if (unread.length) fail(ownMend`the compiler did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text the compiler reads, in a pull request of its own`);
+  if (unread.length) fail(ownMend`${language.name} did not read ${unread.length} of the ${files.length} files it was given, so its count is not the walk's: ${unread.join(", ")}. Mend: write each as UTF-8 text ${language.name} reads, in a pull request of its own`);
   if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each out and mend the error it hid, in a pull request of its own`);
 }
 
@@ -240,29 +246,37 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
     ...(debt ? [`the baseline stands ${debt} errors above what is left; node scripts/types.mjs ${config} --write lowers it`] : [])];
 }
 
-// In a copy, the files of code git tracks outside the config's paths and outside the copy (the folder two above the
-// install), which the paths written at the sync left out since they came later: a Failed where the branch a pull
+// The files of code of a language (`code`) that git tracks in a copy outside the copy (the folder two above the
+// install); where git reads nothing, none.
+function ownCode(real, install, code) {
+  const copy = path.relative(real, path.resolve(real_(install), "..", "..")).split(path.sep).join("/");
+  let tracked;
+  try { tracked = gitExec([...SAFE, "ls-files", "-z"], { cwd: real, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0"); } catch { return []; }
+  return tracked.filter(f => f && code.test(f) && !under(f, copy));
+}
+const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+|\/+$/gu, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
+
+// In a copy, the files of code git tracks outside the config's paths and outside the copy, which the paths written at the sync left out since they came later: a Failed where the branch a pull
 // request merges into (`from`) does not hold one, so that new code is never left unchecked; else their names, for a
 // note. Where git reads nothing, none.
 function unpathed(real, c, install, from, config) {
-  const copy = path.relative(real, path.resolve(real_(install), "..", "..")).split(path.sep).join("/");
-  const under = (f, p) => { const q = p.replace(/\\/gu, "/").replace(/^(?:\.\/)+|\/+$/gu, ""); return !q || q === "." || f === q || f.startsWith(`${q}/`); };
-  let tracked;
-  try { tracked = gitExec([...SAFE, "ls-files", "-z"], { cwd: real, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).split("\0"); } catch { return []; }
-  const left = tracked.filter(f => f && languageOf(c).code.test(f) && !under(f, copy) && !c.paths.some(p => under(f, p)));
+  const left = ownCode(real, install, languageOf(c).code).filter(f => !c.paths.some(p => under(f, p)));
   const added = from ? left.filter(f => typeof atCommit(from, f, real) !== "string") : [];
   if (added.length) fail(ownMend`${added.length} ${added.length === 1 ? "file" : "files"} of code this branch adds ${added.length === 1 ? "stands" : "stand"} outside the type check's paths, so ${added.length === 1 ? "it is" : "they are"} not checked: ${added.join(", ")}. Mend: add each, or a folder that holds it, to "paths" in ${config}, and mend the type errors the check then finds there`);
   return left;
 }
 
-// Where no config is named and none stands at a language's default (`file`): in a copy, the check did not run, save
-// where the branch a pull request merges into (`from`) holds one, which no pull request takes out; in the core, a Failed
-// for TypeScript's, and nothing for Python's, which it does not hold.
-function unwritten(root, from, own, file) {
+// Where no config is named and none stands at a language's default (`language.config`): in a copy, the check did not
+// run, said for TypeScript's always and for Python's where git tracks Python of the project's own, save where the
+// branch a pull request merges into (`from`) holds one, which no pull request takes out; in the core, a Failed for
+// TypeScript's, and nothing for Python's, which it does not hold.
+function unwritten(root, from, own, language, install) {
+  const file = language.config;
   if (own && file !== DEFAULT) return [];
   if (own) fail(ownMend`there is no config at ${file}. Mend: take it back as main holds it (git checkout origin/main -- ${file})`);
   if (from && typeof atCommit(from, file, root) === "string") fail(ownMend`${file} is gone, and ${from} holds it: no pull request takes the type check's config out. Mend: take it back as ${from} holds it (git checkout ${from} -- ${file})`);
-  return [`the type check did not run, and decides nothing: the project holds no ${file} (the sync's step "the project's own code has its types checked" writes it; nothing locks a project)`];
+  if (file !== DEFAULT && !ownCode(fs.realpathSync(root), install, language.code).length) return [];
+  return [`${file === DEFAULT ? "the type check" : `the type check of ${language.name}`} did not run, and decides nothing: the project holds no ${file} (the sync's step "${language.step}" writes it; nothing locks a project)`];
 }
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of
@@ -272,9 +286,9 @@ export function types(argv, { root = process.cwd(), env = process.env, own = isC
   try {
     if (named !== undefined && !inProject(named)) fail(ownMend`${named} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);
     const out = [];
-    for (const file of named === undefined ? Object.values(LANGUAGES).map(l => l.config) : [named]) {
-      // (Python's, where it stands not, says nothing, save where the branch merged into holds it)
-      if (named === undefined && !fs.existsSync(path.resolve(root, file))) { if (file === DEFAULT || (!own && from && typeof atCommit(from, file, root) === "string")) out.push(...unwritten(root, from, own, file)); }
+    for (const language of named === undefined ? Object.values(LANGUAGES) : [null]) {
+      const file = language?.config ?? named;
+      if (language && !fs.existsSync(path.resolve(root, file))) out.push(...unwritten(root, from, own, language, install));
       else out.push(...check(root, configOf(root, file), { write, from, config: file, own, install }));
     }
     return { code: 0, out, err: [] };
