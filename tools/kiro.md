@@ -32,6 +32,4 @@ With none of these, a new chat in its editor is handed the brief.
   (its pages on hooks, kiro.dev, read on 30 November 2026: before a tool, an exit other than 0 blocks it, its stderr
   sent to the agent); what Kiro does with a stop
   hook's exit and words, its documentation does not say, so #400's run shows it.
-- **Its includes:** `#[[file:<path>]]` pulls in a whole file; one with a line range pulls in part, and counts for
-  nothing where a file is read whole (`scripts/entry-files.mjs`).
 - **Its folder:** .kiro (steering, hooks, its agents), which floor rule 3 protects.

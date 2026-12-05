@@ -60,7 +60,6 @@ owner creates from any device to stop its agents and deletes to let them go on.
 
 The calls from a cloud session: `tasks/github-calls.md`.
 
-- **Work from `main`:** each task on a branch of its own with a PR into `main` (floor rule 12).
 - **Each PR has the headings** "What the owner can try" (with whether the README is current) and "Readings taken", and ends, above its attribution line, with the line `scripts/session-cost.mjs` prints, never
   worked out by hand.
 - **An exemption leaves a mark** (#302): where a rule lets a PR leave a thing out, its builder says so
