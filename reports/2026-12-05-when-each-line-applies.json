@@ -83,6 +83,7 @@
    "19c1c27cfd": "core",
    "16cd4f105d": "core",
    "56a1ebb8ba": "core",
+   "9cea2d030d": "core",
    "2a667f3665": "core",
    "7e03fda28a": "core"
   },
@@ -699,7 +700,8 @@
    "c270634b82": "always",
    "b74f5ca4c9": "always",
    "7ddf2d206c": "core",
-   "5371b1ce54": "core"
+   "5371b1ce54": "core",
+   "0a71bd4b57": "core"
   },
   "tasks/code-shape.md": {
    "b6bbaa1cdc": "always",
@@ -927,7 +929,8 @@
    "6bfdc91e4c": "kind:repositories",
    "43af9417dc": "kind:repositories",
    "f7eac1808b": "kind:repositories",
-   "79e3f68a2e": "kind:repositories"
+   "79e3f68a2e": "kind:repositories",
+   "c1354b842b": "kind:repositories"
   },
   "tasks/reviews.md": {
    "0d81a5d9d6": "always",
@@ -1123,7 +1126,8 @@
    "9dfcf5293e": "always",
    "73527d4b39": "always",
    "12727ded74": "always",
-   "14303d182a": "core"
+   "14303d182a": "core",
+   "6bd73b69d9": "core"
   },
   "tasks/updates.md": {
    "db1a9bfc72": "always",
@@ -1203,7 +1207,8 @@
    "3eb6d42b0e": "fact:claude",
    "7f3d09d467": "fact:claude",
    "87e98d1f9b": "fact:claude",
-   "94128001a2": "fact:claude"
+   "94128001a2": "fact:claude",
+   "2aef7e2571": "fact:claude"
   },
   "tools/claude.md": {
    "2d09dc4615": "fact:claude",
@@ -1346,6 +1351,25 @@
    "ba39bb98ac": "project",
    "7023db8627": "project",
    "935486e4f3": "project"
+  },
+  "core-changes/cleaning.md": {
+   "8e2fb8fb94": "core",
+   "6c3711d27a": "core",
+   "ab6059f73d": "core",
+   "5371b1ce54": "core"
+  },
+  "core-changes/tools.md": {
+   "3c304f3a55": "core",
+   "acabbd563d": "core",
+   "685af3aad6": "core",
+   "3bc145abf6": "core"
+  },
+  "core-changes/ways.md": {
+   "1076040ca9": "core",
+   "1812ff5791": "core",
+   "39bdd98cce": "core",
+   "b52b72c9fe": "core",
+   "23a8d00d26": "core"
   }
  }
 }

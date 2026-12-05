@@ -244,7 +244,7 @@ ok(forRelease(null).held && /Mend: /.test(forRelease(null).held) && forRelease({
   "a record in the commit that cannot be read, or a run in no form the gate reads, holds the release, saying the mend");
 ok(gate({ runs: [run("2026-10-03"), run("2026-11-02"), run("2026-12-01", true, "stop")] }).failing.some(f => f.name === "stop"), "a passing verdict found wrong counts as failing");
 
-// ---- tool by tool (tasks/tools.md, "Proven by the staged cases, tool by tool") ----
+// ---- tool by tool (core-changes/tools.md, "Proven by the staged cases, tool by tool") ----
 const inTool = (r, tool) => ({ ...r, tool });
 const kiro = [run("2026-12-01"), inTool(run("2026-12-03", ["stop"]), "Kiro")];
 let t = tools({ runs: kiro });
@@ -283,7 +283,7 @@ fs.rmSync(path.join(s.core, "reports", "staged-cases.json"));
 const cli = spawnSync(process.execPath, [path.join(s.core, "scripts", "staged.mjs"), "--read", "nothing-such", s.tmp], { encoding: "utf8" });
 ok(cli.status === 1 && /FAIL: .*Mend: /.test(cli.stderr), "a wrong case's name fails, saying the mend", cli.stderr);
 
-// ---- way by way (tasks/ways.md, "A staged run through each way"; #397) ----
+// ---- way by way (core-changes/ways.md, "A staged run through each way"; #397) ----
 const through = { ...run("2026-12-01"), way: "cloud" };
 ok(wayNames().join() === "cloud,side-by-side,terminal", "the ways a run may name are the parts of tasks/ways.md", wayNames().join());
 ok(/Ways \(tasks\/ways\.md\): a run recorded through cloud; none yet through side-by-side, terminal\./.test(forRelease({ runs: [through, inTool(run("2026-12-03"), "Kiro")] }, LATER).said)

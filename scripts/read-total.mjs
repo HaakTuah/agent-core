@@ -1,4 +1,4 @@
-// The total read (tasks/cleaning.md, "A cut or a join lowers the total read"; #469): what the core's tasks read, each
+// The total read (core-changes/cleaning.md, "A cut or a join lowers the total read"; #469): what the core's tasks read, each
 // file opened a cost of its own. Its readers: each role's start, each kind of task, and the builder and reviewer of each
 // of the last 30 merged pull requests, each reading AGENTS.md, its start with each tool's start part (as size.mjs counts
 // it) and what its kind or changed paths call for (reading.mjs); the starts and kinds are readers beside the tasks so
@@ -276,7 +276,7 @@ if (guard(import.meta.url)) {
     process.exit(1);
   }
   if (!own()) {
-    console.log("not run: the total read reads the core's own repository alone; here the files the reading script names stand in the copy of the core, which changes only by a sync of what the core's own check passed, so it decides nothing (tasks/cleaning.md, \"A cut or a join lowers the total read\")");
+    console.log("not run: the total read reads the core's own repository alone; here the files the reading script names stand in the copy of the core, which changes only by a sync of what the core's own check passed, so it decides nothing (the core's core-changes/cleaning.md, \"A cut or a join lowers the total read\")");
     process.exit(0);
   }
   const rev = at("--compare") ?? at("--from") ?? "HEAD";

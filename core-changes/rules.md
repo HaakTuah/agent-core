@@ -104,7 +104,7 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   place's lines into a file of that place's folder, read by those who read them before and at the same moment, where
   what the core's readers and a project's read together goes down, each file opened counted, even where a reader opens
   one file more, and no reader loses a file it read before: the core's half as "A cut or a join lowers the total read"
-  (`tasks/cleaning.md`) sums it, a project's by the same sum taken as a project's copy reads it (`read-total.mjs`;
+  (`core-changes/cleaning.md`) sums it, a project's by the same sum taken as a project's copy reads it (`read-total.mjs`;
   #1778). It does not mean a template language in the rules, nor a split for a
   kind's or a fact's lines, which point 3's mark decides ("A fact earns a module of its own by the measure"), nor a
   split of the floor or the review guidelines but on the owner's yes to the list the measure gives (floor rule 3; #692,
