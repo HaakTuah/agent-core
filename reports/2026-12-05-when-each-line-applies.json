@@ -82,7 +82,9 @@
    "45a06c2606": "core",
    "19c1c27cfd": "core",
    "16cd4f105d": "core",
-   "56a1ebb8ba": "core"
+   "56a1ebb8ba": "core",
+   "2a667f3665": "core",
+   "7e03fda28a": "core"
   },
   "floor/security.md": {
    "2451206218": "always",
@@ -553,7 +555,11 @@
    "f29e7a61f7": "always",
    "f2249ff80d": "always",
    "adf783cc56": "always",
-   "724bd73039": "always"
+   "724bd73039": "always",
+   "39f294e36e": "always",
+   "f65627e8d6": "always",
+   "42b59a523f": "always",
+   "b52ede4c2c": "always"
   },
   "roles/shared/teams.md": {
    "d6b936bbfb": "kind:team",
@@ -820,7 +826,8 @@
    "c1ef02c508": "kind:game",
    "6a5ca90a9d": "kind:game",
    "2af22b5c64": "kind:game",
-   "0b08f5830e": "kind:game"
+   "0b08f5830e": "kind:game",
+   "a1f079563d": "kind:game"
   },
   "tasks/github-calls.md": {
    "c5a19b1ad0": "fact:claude",
