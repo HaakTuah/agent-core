@@ -22,7 +22,7 @@ const OPENS = /^( *)(?:(?:[-*]|\d+\.) +)?\*\*(.+?)\*\*/u;
 const ITEM = /^( *)(?:[-*]|\d+\.) /u;
 
 // The lead as a rule is named by it: the bold text, its closing stop, colon or comma left out.
-export const leadOf = bold => bold.replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").trim();
+export const leadOf = bold => bold.replace(/\s+/gu, " ").trim().replace(/(?<![.:,;])[.:,;]+$/u, "").trim();
 
 export const ruleKey = (file, lead) => `${file}: ${lead}`;
 

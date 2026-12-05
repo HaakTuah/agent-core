@@ -131,7 +131,7 @@ export function reviewEvents(issueComments, inline, owner) {
 // characters taken out. A quoted line, and one in an HTML comment or a fence, names none: what a person reading it sees.
 const RULE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Rule:(?:\*\*)?[ \t]+(\S.*)$/u;
 export const ruleOf = text => String(text).slice(0, 300).replace(/[\p{Cc}\p{Cf}`*"\u201c\u201d]/gu, "").replace(/\s+/gu, " ").trim()
-  .replace(/[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
+  .replace(/(?<![.:,;])[.:,;]+$/u, "").trim().replace(/^core\//u, "").toLowerCase();
 export const rulesIn = body => lines(seen(body)).map(l => RULE.exec(l)?.[1]).filter(Boolean).map(ruleOf).filter(Boolean);
 // (the comments whose findings are read: Codex's finds, and the reviews the owner's account posted)
 const findsOf = (issueComments, inline) => [...inline, ...issueComments].filter(c => codexFind(c));
