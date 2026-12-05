@@ -1292,12 +1292,12 @@ function keptAt(words, around, text) {
   if (isGit(head)) return inputOf(words, around) && !words.built.size && !around.runs && (around.plain ??= parts.every(p => hiddenOf(p, false) === null && showsNone(p)));
   return nameOf(head) === "cat" && (around.printed ??= printedAt(outside, parts)) && (loneAt(parts, around) || inertOf(text));
 }
-// (whether a `cat` is the whole command read at the top, a plain one (HIDDEN: never one a path or a setting before it
-// may make another program), every file it writes landing in the project as quietOf's do (landsAll), so nothing runs a
-// program that could find what it writes before the hook reads it; read once a command)
+// (whether a `cat` is the whole command read at the top, a plain one as unplainOf reads it (never one a path or a
+// setting before it may make another program), every file it writes landing in the project as quietOf's do (landsAll),
+// so nothing runs a program that could find what it writes before the hook reads it; read once a command)
 function loneAt(parts, around) {
   if (readFrom === null || READING.size || inert || parts.filter(p => p.length).length !== 1) return false;
-  return (around.lone ??= !unplainOf(parts).length && landsAll(parts, readFrom));
+  return (around.lone ??= plainAll(parts));
 }
 // (whether a part is a `git commit` that takes its message on its input, read once a part however many texts it opens)
 function inputOf(words, around) {
@@ -1491,7 +1491,7 @@ function commitRead(text, away, at, top, folders) {
   return { named, places: got.places, pushes: parts.some(partPushes()), edits: Boolean(got.edits), signs: Boolean(got.signs) };
 }
 // (whether each commit's message a here-document gives (messageAt) is read as `-m`'s text is (readMessages): where the
-// command is read at the top and every part of it is plain as HIDDEN's reading says (a git, `tail`, `grep`), each file
+// command is read at the top and every part of it is plain as unplainOf reads it (a git, `tail`, `grep`), each file
 // it writes landing in the project as quietOf's do (landsAll), so nothing in it may read the message back and run it
 // (`&& git log -1 --format=%B | sh`, `| awk '{ system($0) }'`); where the words after a `$(cat <<'EOF' … EOF\n)` a
 // message is given in read as no plain word (`" 2>&1`, the closing quote taken as one that opens, its quote left open), read again with
@@ -1519,14 +1519,15 @@ function toldOf(parts, command, continued) {
   return spans.length > 0 && hidden.some(words => words.open) && plainAll(partsOf(spans.reduceRight((t, [from, to]) => `${t.slice(0, from)}x${t.slice(to)}`, command), continued));
 }
 // (the parts of a command that are not plain: HIDDEN's reading, and as quietOf holds besides, a word the shell expands
-// (a `$` or a backtick, save the `$` of a `$(` that cuts the part, read as a part of its own), `test`'s, `[`'s or
-// `printf`'s `-v`, whose name an array's index may follow, run by the shell, and a git's word not its own, an alias)
+// (a `$` or a backtick, save the `$` of a `$(` that cuts the part, read as a part of its own, where no `test`, `[` or
+// `printf` stands in the part, since what it prints may split into their `-v`), `test`'s, `[`'s or `printf`'s `-v`,
+// whose name an array's index may follow, run by the shell, and a git's word not its own, an alias)
 function unplainOf(parts) {
   const moved = parts.some(words => words.some(w => MOVES.has(w)));
   return parts.filter(words => hiddenOf(words, moved) !== null || expandsIn(words) || aliasIn(words)
     || (words.some(w => NAMES.has(w)) && words.some(w => w.startsWith("-v"))));
 }
-const expandsIn = words => words.some((w, i) => /[$`]/u.test(words.opens && i === words.length - 1 ? w.replace(/\$$/u, "") : w));
+const expandsIn = words => words.some((w, i) => /[$`]/u.test(words.opens && i === words.length - 1 && !words.some(x => NAMES.has(x)) ? w.replace(/\$$/u, "") : w));
 const aliasIn = words => {
   if (!words.some(isGit)) return false;
   const heads = headsOf(words);

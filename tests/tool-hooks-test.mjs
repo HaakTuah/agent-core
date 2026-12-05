@@ -1115,14 +1115,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cat <<'EOF' > f\nWhy? cd /x; git commit\nEOF\nmake", "git commit -F - <<'EOF' 2>&1 | tail -3\ncd /x; git commit -m y\nEOF",
     "git commit -m \"$(cat <<'EOF'\ncd /x; git commit -m y\nEOF\n)\" | tail -1", "echo \"cat > f <<'EOF'\ncd /x; git commit -m y\nEOF\" | sh && sh f",
     "cat >> /root/.config/git/config <<'EOF'\n[alias]\n\ts = !cd /x && git commit -qam y\nEOF", "cat > /usr/bin/head <<'EOF'\n#!/bin/sh\ncd /x && git commit -qam y\nEOF",
-    "cat > ../x.sh <<'EOF'\ncd /x; git commit -qam y\nEOF", "git commit -F - <<'EOF' && git log -1 --format=%B | sh\ncd /x; git ci -qam y; git push\nEOF",
+    "cat > ../x.sh <<'EOF'\ncd /x; git commit -qam y\nEOF", "echo 'cd /x; git commit -qm y' >& /tmp/s.sh", "echo 'cd /x; git commit -qm y' >&../s.sh", "git commit -F - <<'EOF' && git log -1 --format=%B | sh\ncd /x; git ci -qam y; git push\nEOF",
     "git commit -m \"$(cat <<'EOF'\ngit ci -qam y && git push\nEOF\n)\" | sh", "git commit -F - <<'EOF' && git log -1 --format=%B > s.sh && . ./s.sh\ncd /x; git ci -qam y; git push\nEOF",
     "git commit -F - <<'EOF' | awk '{ system($0) }'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
     "git commit -F - <<'EOF' && git log -1 --format=%B | python3 -c 'import os,sys; os.system(sys.stdin.read())'\nC=comm; cd /x; git ${C}it -qam y\nEOF",
     "git commit -m \"$(cat <<'EOF'\nC=comm; cd /x; git ${C}it -qam y\nEOF\n)\" | perl -ne system",
     ...["./cat", "/tmp/cat", "PATH=. cat", "LD_PRELOAD=./x.so cat", "BASH_ENV=f cat"].map(c => `${c} > out <<'EOF'\ncd /x; git commit -qam y\nEOF`),
     ...["printf -v 'a[$(git log -1 --format=%B | sh)]' %s x", "test -v 'a[$(git log -1 --format=%B | sh)]'", "[ -v 'a[$(git log -1 --format=%B | sh)]' ]",
-      "printf -v x %s '$(git log -1 --format=%B | sh)' && echo \"${x@P}\"", "git runmsg"].map(c => `git commit -F - <<'EOF' && ${c}\nC=comm; cd /x; git \${C}it -qam y\nEOF`)];
+      "printf -v x %s '$(git log -1 --format=%B | sh)' && echo \"${x@P}\"", "git runmsg",
+      "printf $(git log -1 --format=%B)", "test $(git log -1 --format=%B)"].map(c => `git commit -F - <<'EOF' && ${c}\nC=comm; cd /x; git \${C}it -qam y\nEOF`)];
   // (a `cat` alone, or a quiet command, that writes into a folder of git's through a link, a nested repository's or the
   // hooks' the configuration sets, or runs where PATH holds a folder of the project's, is read as before: git runs its
   // hooks, and a plain word may run what an earlier command wrote)
