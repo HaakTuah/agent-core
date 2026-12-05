@@ -1430,7 +1430,7 @@ const through = (dir, d) => d.split(/[\\/]/u).includes("..") ? physical(path.isA
 const twoWays = (dir, d) => { const p = through(dir, d); return p !== null && p !== physical(path.resolve(dir, d)); };
 function foldersOf(input, places) {
   if (places.length > FOLDERS) return null;
-  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), seen = new Set([start]);
+  const start = startOf(input), seen = new Set([start]);
   for (const dirs of places) {
     let dir = start;
     for (const d of dirs) {
@@ -1554,11 +1554,13 @@ function pathShown(file, terms) {
 }
 const blobAt = (root, sha, file) => { const r = git(root, ["--no-replace-objects", "show", `${sha}:${file}`], 4 * 1024 * 1024); return r.status === 0 ? r.stdout : null; };
 
+// (the folder the command starts in: the tool's, else the hook's own)
+const startOf = input => path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd());
 // (whether the command starts where a file it writes may lie in git's files: anywhere but the project's work tree,
 // outside git's folder, as an earlier command may have left the shell there, a repository made inside git's folder
 // counted as away)
 function away(input, root) {
-  const start = path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd()), r = git(start, ["rev-parse", "--is-inside-work-tree", "--show-toplevel"]);
+  const r = git(startOf(input), ["rev-parse", "--is-inside-work-tree", "--show-toplevel"]);
   return r.status !== 0 || r.stdout.trim() !== `true\n${root}`;
 }
 function commit(input) {
@@ -1568,7 +1570,7 @@ function commit(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input, early), path.resolve((typeof input.cwd === "string" && input.cwd) || process.cwd())) : null;
+  const made = typeof command === "string" ? commitOf(command, command.includes(">") && away(input, early), startOf(input)) : null;
   if (made === null) return;
   const root = early;
   if (root === null) return;
