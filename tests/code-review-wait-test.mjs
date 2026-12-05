@@ -240,6 +240,16 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
     && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z", undefined, { login: "someone", type: "User" })], [olderP2]), false, "found something blocking in")
     && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2, moved]), false, "found something blocking in"),
     "Codex's receipt that its review of the head found nothing, posted after its findings, settles the summary's flags of an earlier finding; one of another commit, older than a finding, with findings, by another account, or beside a blocking finding moved onto the head does not");
+  // (#2094's security review: what the flags stand for, none of it read anywhere, may apply to the head, so no receipt
+  // settles it, only a posted review; and a receipt must name the head alone among the pull request's commits, by ten
+  // characters at least, so an older one counts for no commit made to share its first characters)
+  const TWIN = HEAD.slice(0, 10) + "a".repeat(30), twins = [commit(OLD, "8".repeat(40)), commit(TWIN, OLD), commit(HEAD, TWIN)];
+  ok(is(on([unresolved(false)], []), false, "found something blocking in") && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: false })], []), false, "found something blocking in") &&is(on([unresolved(false), receipt(HEAD, "2026-11-14T11:25:00Z")], []), false, "found something blocking in")
+    && is(on([unresolved(false), at(clean(HEAD), "2026-11-14T11:40:00Z")], []), true, "a code review has run"),
+    "a summary holding something unresolved, none of it read anywhere, holds whatever Codex's receipt says, till a code review of the head is posted after it");
+  const short = { ...receipt(HEAD, "2026-11-14T11:25:00Z"), body: receipt(HEAD, "2026-11-14T11:25:00Z").body.replace(HEAD.slice(0, 10), HEAD.slice(0, 7)) };
+  ok(is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2], twins), false, "found something blocking in") && is(on([unresolved(true), short], [olderP2]), false, "found something blocking in"),
+    "nor does a receipt whose first characters another commit of the pull request shares, or that names fewer than ten");
   // (#2092: while Codex's code review runs again on the head, a blocking finding posted as an issue comment after a
   // clean review of the head holds, as it does once the run completes)
   ok(is(on([summary(running), at(clean(HEAD), "2026-11-14T11:40:00Z"), unnamed("2026-11-14T12:00:00Z")], []), false, `found something blocking in ${HEAD.slice(0, 7)}`)
