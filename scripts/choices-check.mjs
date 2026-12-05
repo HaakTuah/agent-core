@@ -59,8 +59,8 @@ export function baseRecords(base, root = ".") {
   const manifest = atCommit(base, "core-manifest.md", root);
   if (manifest === undefined || manifest === LINK) return manifest;
   // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs; a link kept as one)
-  const own = manifest === null ? atCommit(base, "AGENTS.md", root) : null, at = f => { const t = atCommit(base, f, root); return t === LINK ? null : t; };
-  const rules = manifest ?? (own === LINK ? own : andHidden(root, "AGENTS.md", own, at));
+  const agents = manifest === null ? atCommit(base, "AGENTS.md", root) : null, at = f => { const t = atCommit(base, f, root); return t === LINK ? null : t; };
+  const rules = manifest ?? (agents === LINK ? agents : andHidden(root, "AGENTS.md", agents, at));
   const file = where(rules === LINK ? "" : rules ?? "");
   const text = file ? atCommit(base, file, root) : null;
   if (typeof text !== "string") return text;
