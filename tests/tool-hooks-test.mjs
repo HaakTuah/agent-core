@@ -576,6 +576,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     run(t.edit, { session_id: { toString: 1 }, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "docs", "AGENTS.md") } })];
   ok(odd[0].status === 2 && /stopped on a fault of its own/u.test(odd[0].stderr) && odd[1].status === 0 && odd[2].status === 2 && /docs\/AGENTS\.md is a protected file/u.test(odd[2].stderr),
     "a folder with a NUL in it, which git cannot start in, is asked once; a session's id that is no string is read as none, and a protected file is still asked", odd.map(x => `${x.status} ${x.stderr}`).join(" / "));
+  // (a fault in the work around the guarded run, where no mark is kept, refuses every time; a session's id that is a
+  // number is its own session, as a string's is, never the day's that every session shares)
+  const outer = copyOf("outer", [["function guarded(which, bytes) {", "function guarded(which, bytes) { throw new Error(\"a fault\");"]]);
+  const around = outer ? [direct(outer, "edit", edited), direct(outer, "edit", edited)] : [];
+  const guide = path.join(dir, "sub", "CLAUDE.md"), numbered = n => run(t.edit, { session_id: n, cwd: dir, tool_name: "Edit", tool_input: { file_path: guide } });
+  const counted = [numbered(7), numbered(7), numbered(8)];
+  ok(around.length === 2 && around.every(x => x.status === 2 && /^The core's edit hook stopped on a fault of its own outside its work/u.test(x.stderr))
+    && counted[0].status === 2 && counted[1].status === 0 && counted[2].status === 2,
+    "a fault around a safety hook's guarded work refuses every time; a session's id that is a number keeps its marks to that session", [...around, ...counted].map(x => `${x.status} ${x.stderr}`).join(" / "));
   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
@@ -817,6 +826,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   && commits("git --git-dir .git --work-tree . commit -m x") && commits("/usr/bin/git commit -m x") && !commits("git --git-dir commit status")
   && !commits("echo git commit-tree") && !commits(slow) && commits('git -C "a b" commit -m x') && commits("{ cd x; git commit; }")
   && !commits("pushd x; popd") && !commits("bash -c 'npm test'") && commits("bash -c 'git commit -m x'") && commits(`watch "git commit -m x"`) && commits('watch "eval x commit"') && !commits("git add . && npm test") && !commits("source x") && commits("git add . && git commit -m x") && commitOf("git add . && git commit -m x").named === null && commitOf("bash build.sh -c && git commit -m x").named === "bash's script given arguments"
+  && commitOf("sh <<<'' s.sh x; git commit -m y")?.named === "sh's script given arguments"
   && commitOf("git {b..d} -m x")?.named === commitOf("git {commit,-m,x}").named && !commits("git log --format=$'%h\\t%s'") && commitOf("git commit -m $'a\\nb'").named === null && commits("git.exe commit -m x") && commits("C:/Git/bin/Git.EXE commit -m x") && !commits("ls *.js && [ -f x ] && wc x?a=b") && commitOf("[ -f x ] && git add src/*.js && git commit -m \"why?\"").named === null && !commits("git add src/{a,b}.js") && !commits("mkdir -p a/{b,c} && printf $'\\n'") && !commits("git '{a,b}'") && commits("git c\\\nommit -m x") && commitOf("git -C sub \\").named === "a quote or a backslash the hook cannot read whole" && commits("git $'commit' -m x") && commits("git co$\"mmit\" -m x") && commitOf("git -C sub \\\ncommit -m x").named === null
   && commitOf("git commit -m x && ".repeat(100)).places.length === 33 && commitOf(`git commit -e -m '${"git commit -m x && ".repeat(100)}'`).places.length === 33,
   "a commit is read in each part of a command, its options skipped, a quoted one read again, and a long run of options read word by word; a command that moves the folder in a way the hook does not follow, with no commit, is none");
@@ -938,7 +948,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit --ed -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -eF- <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --interac -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --reedit=HEAD -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     // (a program, or a git that opens an editor, behind a redirection)
-    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null ./x.sh", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null git commit -e"];
+    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null ./x.sh", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null git commit -e",
+    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n<<<'' ./x.sh"];
   // (and its text is cut as a script's where the source stands, not only named: each place it may move to is read)
   const unread = sourced.filter(c => !commitOf(c).places.some(p => p.includes("/x")));
   ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
@@ -946,7 +957,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
   ok(!wrong.length, "text no shell can reach, a quoted word given to what only prints, a commit's message on its input or what cat prints, is data; where anything may hand it to a shell, it is read as before", wrong.join(" | "));
   // (a `.` or `source` that may be its command's word, behind what may stand before one, is named as a script run
   // before the commit; one that is an argument of a command, `git add .`'s, is not (#2090))
-  const behind = ["", "A=1 ", "A='1 2' ", "<f ", "< f ", "0<f ", "time ", "time -p ", "coproc ", "noglob ", "nocorrect ", "repeat 1 ", "command ", "command -p ", "builtin ", "exec ",
+  const behind = ["", "A=1 ", "A='1 2' ", "<f ", "< f ", "0<f ", "<<<'' ", "<<<\"\" ", "<<<$'' ", "time ", "time -p ", "coproc ", "noglob ", "nocorrect ", "repeat 1 ", "command ", "command -p ", "builtin ", "exec ",
     "nice -n 5 ", "{ ", "! ", "if ", "x; then ", "(", "case a in a) "].flatMap(b => [".", "source"].map(w => `${b}${w} x; git commit -m y`))
     .filter(c => commitOf(c)?.named !== c.match(/(?:^|[ ({])(\.|source) x/u)[1]);
   const argument = ["git add . && git commit -m y", "git add -- . ; git commit -m y", "echo source x; git commit -m y", "ls . && git commit -m y", "git -C sub add . x; git commit -m y"]
@@ -1081,7 +1092,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "if true; then alias g=git; fi; g commit",
     // (behind `builtin`, `command` or `exec`, with `env` wherever it stands, a PATH a builtin reads into or a name
     // reaches, an entry empty or from the working folder; a library, git's programs or a setting that runs one)
-    "builtin alias g=git; g commit", "command alias g=git; g commit -m x", "builtin enable -n echo; echo commit", "command export PATH=.:$PATH; grep x commit",
+    "builtin alias g=git; g commit", "command alias g=git; g commit -m x", "<<<'' alias g=git; g commit -m x", "builtin enable -n echo; echo commit", "command export PATH=.:$PATH; grep x commit",
     "builtin hash -p ./s.sh grep; grep x commit", "sudo -u me env PATH=. grep commit", "nice env PATH=. grep x commit", "exec env PATH=. grep x commit",
     "printf -v PATH %s .; grep x commit", "read PATH <<< .; grep x commit", "IFS= read -r PATH < p; grep x commit", "mapfile -t PATH < p; grep x commit",
     "declare -n p=PATH; p=.; grep x commit", "PATH=$PWD/bin:$PATH grep x commit", "PATH=bin:$PATH grep x commit", "export PATH=:$PATH; grep commit", "PATH+=:. ; grep x commit",
@@ -1200,7 +1211,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // for every reading of it, a program, a setting of git's, an alias and a move among them)
     "</dev/null ./s.sh; git push", "< /dev/null ./s.sh; git push", "<f sh ./s; git push", "</dev/null node s.mjs; git push", "2>/dev/null ./s.sh; git push",
     ">out ./s.sh && git push", "0</dev/null npm test && git push", "<f git -c core.sshCommand=sh push", "<f alias p=x; git push",
-    "<f cd .git && echo x > config && git push"]
+    "<f cd .git && echo x > config && git push",
+    // (and one joined to an empty quoted target, a here-string's or a here-document's, which takes no word after it)
+    "<<<'' ./s.sh; git push", "<<<\"\" ./s.sh cat; git push", "<<<$'' ./s.sh cat; git push", "<<<'' npm test && git push", "<<'' ./s.sh\n\ngit push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -1242,7 +1255,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git log --oneline -3 && git push",
     "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push",
     // (a plain command behind a redirection)
-    "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push"].filter(c => commitOf(c)?.pushed);
+    "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push"].filter(c => commitOf(c)?.pushed);
   // (where the environment sets CDPATH, a move to a folder not written from `/` or `./` before a write beside a push;
   // one written from `./` goes through)
   const had = process.env.CDPATH;

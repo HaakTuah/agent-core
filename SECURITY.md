@@ -349,7 +349,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      its way (`LONGEST`, `FOLDERS`), a commit in a longer or wider command refused; 64 MB of git's output, past which
      what it gives is unread; 4 MB of a file read beside git, no link, opened without waiting and checked as a regular
      file on the descriptor it is read through, no further than a byte past that (`heldText`), an untracked file past
-     it, or no such file, skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
+     it, or one that is no regular file, skipped, which the pull request's checks read, and a copy of LICENSE or NOTICE past it read
      as none; 32 made commits a call (`MADE`), the rest at the next; 1 MB of the terms file, read the same way, a link
      followed, else one it cannot read; 15 s of a safety hook's own work before an edit and 25 s before a command
      (`BUDGET`), each at least 5 s inside every tool's timeout for the hook, a test holding them there, past which,

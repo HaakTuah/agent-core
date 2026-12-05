@@ -34,8 +34,8 @@
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
 // where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
-// past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2. A hook of quality fails open: where the fault is
-// the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
+// past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2, and where
+// the work around it ends on a fault, it refuses every time. A hook of quality fails open: where the fault is the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
 // of the session (the tool's id for it, else the day), never opened or written through. What a hook holds is held too where the tool
@@ -220,6 +220,9 @@ const REDIRECT = /^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>|>\||<|>)/u;
 // (the redirection a word of a part starts with, read from its unquoted start alone (wordsOf's `plain`), as the shell
 // reads one: a quoted or escaped sign is a word's text, never an operator's)
 const redirectOf = (words, i) => REDIRECT.exec((words[i] ?? "").slice(0, words.plain?.get(i)));
+// (a redirection standing alone, which takes the word after it as its target: the word is its operator and nothing in
+// it is quoted or escaped, since one joined to an empty quoted word (`<<<''`, `<<""`) has that word as its target)
+const aloneAt = (words, i, r = redirectOf(words, i)) => r !== null && r[0] === words[i] && !(words.plain?.get(i) < Infinity);
 function givenAt(words, k, input) {
   for (let w = words, operands = 0; ; ) {
     const lead = leadsOf(w)[k];
@@ -242,7 +245,7 @@ function leadsIn(w, next) {
   leads[w.length] = next?.[0] ?? { ends: false };
   leads[w.length + 1] = next?.[1] ?? { ends: false };
   for (let k = w.length - 1; k >= 0; k--) {
-    const r = redirectOf(w, k), alone = r?.[0] === w[k];
+    const r = redirectOf(w, k), alone = aloneAt(w, k, r);
     if (startsAt(w, k)) leads[k] = { ends: false };
     else if (alone && k + 1 === w.length && !w.then) leads[k] = { ends: r[0] === "<" };
     else if (r) leads[k] = leads[k + (alone ? 2 : 1)];
@@ -309,7 +312,7 @@ function headsOf(words) {
   const heads = Object.assign([], { wrapped: new Set() });
   for (let i = 0, head = -1, wrapped = false, target = !!words.before; i < words.length; i++) {
     const w = words[i], r = head < 0 ? redirectOf(words, i) : null, aimed = target;
-    target = r?.[0] === w;
+    target = aloneAt(words, i, r);
     const free = head < 0 && !aimed && r === null && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
     if (startsAt(words, i)) [head, wrapped] = [-1, false];
     else if (free && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
@@ -460,8 +463,8 @@ const writesAt = (words, i, sub) => { const opt = /^--[^=]+/u.exec(words[i])?.[0
 // (whether a redirection, or its target, keeps out of git's files, `moved` as hiddenOf reads it; undefined for any
 // other word)
 function redirectAt(words, i, moved) {
-  const r = redirectOf(words, i), alone = i > 0 && redirectOf(words, i - 1)?.[0] === words[i - 1];
-  if (r) return INPUT.test(r[0]) || keptOut(words[i].slice(r[0].length) || words[i + 1], moved, DUPS.test(r[0]));
+  const r = redirectOf(words, i), alone = i > 0 && aloneAt(words, i - 1);
+  if (r) return INPUT.test(r[0]) || keptOut(aloneAt(words, i, r) ? words[i + 1] : words[i].slice(r[0].length), moved, DUPS.test(r[0]));
   if (alone || (words.before && i === 0)) return (alone && INPUT.test(words[i - 1])) || keptOut(words[i], moved, alone ? DUPS.test(words[i - 1]) : words.dups);
   return undefined;
 }
@@ -765,7 +768,7 @@ function runsOf(run, words, i) {
   run.value = null;
   if (value === "sure") return false;
   if (r) {
-    if (r[0] === w) run.value = "sure";
+    if (aloneAt(words, i, r)) run.value = "sure";
     return false;
   }
   if (run.want === "loose") return true;
@@ -1142,7 +1145,7 @@ function writesOf(parts) {
   const out = [], given = [];
   for (const p of parts) {
     for (let k = 0; k < p.length; k++) {
-      const r = redirectOf(p, k), target = r && (p[k].slice(r[0].length) || p[++k]);
+      const r = redirectOf(p, k), target = r && (aloneAt(p, k, r) ? p[++k] : p[k].slice(r[0].length));
       if (!r) given.push(p[k]);
       if (r && /^\d*<>?$/u.test(r[0])) given.push(target ?? "");
       if (r && !INPUT.test(r[0]) && !another(target ?? "", DUPS.test(r[0]))) out.push(target ?? "");
@@ -1433,7 +1436,7 @@ function guardedOf(root, ours) {
 
 // The session a call belongs to, as the tool names it (Claude Code's and Codex's session_id, else the transcript's
 // path); where it names none, the day, so a mark outlives no session by more than that.
-const sessionOf = input => [input.session_id, input.transcript_path].find(v => typeof v === "string" && v) ?? `day-${new Date().toISOString().slice(0, 10)}`;
+const sessionOf = input => [input.session_id, input.transcript_path].map(v => (Number.isFinite(v) ? String(v) : v)).find(v => typeof v === "string" && v) ?? `day-${new Date().toISOString().slice(0, 10)}`;
 
 function edit(input) {
   const root = rootOf(input);
@@ -1989,13 +1992,15 @@ function guarded(which, bytes) {
   if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
   const root = rootOf({}), why = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
   const [session, call] = callOf(bytes ?? Buffer.alloc(0));
-  askOnce(marks(root), ["fault", which, root, session, call],`The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+  askOnce(marks(root), ["fault", which, root, session, call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
 }
 
 const HOOKS = { edit, commit, stop };
 const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
-if (which && which !== "stop" && !process.argv.includes("--within")) guarded(which, inputBytes());
-else if (which) {
+if (which && which !== "stop" && !process.argv.includes("--within")) {
+  try { guarded(which, inputBytes()); }
+  catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
+} else if (which) {
   const bytes = inputBytes(), raw = bytes?.toString("utf8") ?? "";
   let input = null, why = "no JSON object";
   if (bytes !== null && bytes.length > HOOK_BYTES) why = "one past 64 MB";
