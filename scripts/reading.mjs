@@ -469,10 +469,13 @@ const MAIN = "refs/remotes/origin/main";
 // The paths of a change that are the project's own: in a project, not those of the core's copy, which a sync moves and
 // the core's own pull request held to its reading.
 export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWith(prefix)) : paths);
+// The commit a change is read from: `base`, left out where the branch left the remote's main; undefined where git
+// gives none.
+const baseOf = (dir, base) => base || git(dir, "merge-base", MAIN, "HEAD")?.trim() || undefined;
 // The paths changed since `base` (a commit; left out, where the branch left the remote's main): committed or not, new
 // files too, a renamed file by both its names, each as it is spelled (-z: git quotes none of them).
 export function changed(dir, base) {
-  const from = base || git(dir, "merge-base", MAIN, "HEAD")?.trim();
+  const from = baseOf(dir, base);
   if (!from) return null;
   const diff = git(dir, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from), fresh = git(dir, "ls-files", "--others", "--exclude-standard", "-z");
   return diff === null ? null : [...new Set(`${diff}\0${fresh ?? ""}`.split("\0").filter(Boolean))];
@@ -500,7 +503,7 @@ function issue(dir, which) {
 
 const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
-function taskOf(argv, dir, lib, self) {
+async function taskOf(argv, dir, lib, self) {
   const kinds = kindsOf(lib), notes = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${k.kind}" (${self} --kinds lists them)`);
   for (const which of many(argv, "--issue")) {
@@ -515,12 +518,30 @@ function taskOf(argv, dir, lib, self) {
     }
   }
   const paths = many(argv, "--path");
+  let base;
   if (argv.includes("--changed")) {
     const got = changed(dir, many(argv, "--changed")[0]);
     if (got === null) notes.push("the changed paths could not be read from git: give each with --path");
-    else paths.push(...got);
+    else { paths.push(...got); base = baseOf(dir, many(argv, "--changed")[0]); }
   }
-  return { kinds: given, named, paths: ownOf(paths, coreAt(dir)), notes };
+  const prefix = coreAt(dir), own = ownOf(paths, prefix);
+  return { kinds: [...given, ...await powered(dir, prefix, own, base)], named, paths: own, notes };
+}
+// The kind `power` (floor/topics/protected-files.md): [{ kind, why }] where a path given is in what runs with power, as
+// scripts/power.mjs, beside this file, reads the set from the checkout on disk and, where the paths are those changed
+// since `base`, from that commit's tree too, as the pull request's check reads both, so that a file of power deleted
+// or moved out of the set counts; the core's copy left out. A base git cannot resolve to a commit adds nothing.
+// The command line's alone: the start hook, handed this file on its input, can import nothing beside it, and names
+// what the paths call for by their patterns alone.
+export const POWER = "power";
+async function powered(dir, prefix, paths, base) {
+  if (!paths.length) return [];
+  const { setOf, diskTree, gitTree } = await import("./power.mjs");
+  const copy = prefix || undefined, sets = [setOf({ ...diskTree(dir), copy })];
+  const at = base === undefined ? null : git(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`)?.trim();
+  if (at && /^[0-9a-f]{40,64}$/u.test(at)) sets.push(setOf({ ...gitTree(at, dir), copy }));
+  const hit = paths.find(p => sets.some(set => set.has(p)));
+  return hit === undefined ? [] : [{ kind: POWER, why: `the path ${shown(hit)}, which runs with power (scripts/power.mjs)` }];
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
 // of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
@@ -589,7 +610,7 @@ function located(dir) {
   return { prefix, all, manifest };
 }
 
-function main(argv) {
+async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
   const core = located(dir);
@@ -598,10 +619,10 @@ function main(argv) {
   const lib = taken(all, leftOut(manifest), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
-  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
+  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = await taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
   if (argv.includes("--line")) {
-    const called = calledByPaths(lib, task.paths, own);
+    const called = lineCalled(lib, task, own);
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
@@ -612,6 +633,12 @@ function main(argv) {
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   print(role, got, at, tools.length > 0, notes);
   return 0;
+}
+// The modules `--line` names: what the task's paths call for, and what the kind `power` calls for, which those paths give.
+function lineCalled(lib, task, own) {
+  const called = calledByPaths(lib, task.paths, own);
+  for (const c of calledByKinds(lib, task.kinds.filter(k => k.kind === POWER))) if (!called.some(d => d.file === c.file)) called.push(c);
+  return called;
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
 function print(role, got, at, tool, notes) {
@@ -631,5 +658,5 @@ if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
   if (process.argv[1] !== "-") (await import("./mend.mjs")).guard(import.meta.url);
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

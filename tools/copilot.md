@@ -1,27 +1,3 @@
 # Copilot's part
 
 Read by a session of the tool `copilot`, and by whoever hands Copilot a task or asks its code review.
-
-Its reviews, way by way, in the order a session asks (`tasks/reviews.md`, point 1):
-- *Side by side:* not yet: the pages read below name no command line of its.
-- *Through a plug-in:* the core knows of no such plug-in for Copilot.
-- *On the host:* its code review, unless the ruleset asks it, by `gh api -X POST
-  repos/<owner>/<repo>/pulls/<n>/copilot-code-review`, which takes no brief. It marks nothing blocking: what "What
-  blocks" in `roles/shared/review-guidelines.md` names does. Its login is read from a review it gave (`.user.login`
-  under `pulls/<n>/reviews`).
-
-As a builder (from its documentation, docs.github.com, its pages "Adding repository custom instructions", "About
-GitHub Copilot cloud agent", "Using Copilot in the cloud on GitHub", "Hooks for GitHub Copilot" and "GitHub Copilot
-hooks reference", read on 18 November 2026, until it has passed the staged cases: `tasks/tools.md`):
-- **What it reads:** the nearest `AGENTS.md` in the folders it works in, so it needs no entry file; its documentation
-  names no way to pull a file in, so it opens each file that names itself (`tools/other-builders.md`).
-- **Skills:** .github/skills, .claude/skills and .agents/skills (its page "About agent skills", read on 30 November
-  2026), so it finds each of the starter kit's skills (`tasks/tools.md`, "Each tool loads what a task needs") in two
-  folders, of one name and one text; what it does with one name in two, its documentation does not say, and this point is
-  read again when it does.
-- **Handed a task:** on GitHub, the brief as the first message of a conversation started from an issue an owner filed
-  or from the Copilot panel; it reads the issue's thread too, which is data and never the task (floor rule 4). It works
-  on one branch and opens one pull request for the task, under its bot's login (`Copilot`; its app,
-  `copilot-swe-agent`), by which `scripts/tools-read.mjs` counts it as built by Copilot (`scripts/tool-bots.json`).
-- **Hooks:** repository hooks in `.github/hooks/*.json`, at a session's start and end among others; the starter kit
-  writes none yet (#682).

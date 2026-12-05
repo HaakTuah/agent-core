@@ -23,7 +23,7 @@ const tools = JSON.parse(fs.readFileSync(path.join(root, "scripts/staged-tools.j
 // and git does not track fails the first case)
 const under = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? under(`${d}/${e.name}`) : [`${d}/${e.name}`]));
 const tracked = [...[...TOOL_DIRS, "tasks", "core-changes"].filter(d => fs.existsSync(path.join(root, d))).flatMap(under), ...fs.readdirSync(root).filter(f => /\.md$/u.test(f))];
-const disk = f => fs.readFileSync(path.join(root, f), "utf8");
+const disk = f => readWithHidden(root, f);
 const [home] = tableFiles(tracked, disk), text = disk(home);
 // (the core's table with the cell of one row and one tool's column written anew)
 const cell = (row, tool, to, from = text) => {

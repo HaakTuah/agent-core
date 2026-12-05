@@ -180,7 +180,7 @@ if (process.platform !== "win32") {
 const core = scratch("replay-staged-");
 const setupDir = path.join(tmp, "setup");
 cloneReplay(core.core, setupDir, { branch: "trial/B", base: core.pin });
-const someRule = rulesOf("tasks/tests.md", fs.readFileSync(path.join(core.core, "tasks", "tests.md"), "utf8"))[0];
+const someRule = rulesOf("hidden/tasks/tests.md", fs.readFileSync(path.join(core.core, "hidden", "tasks", "tests.md"), "utf8"))[0];
 const setupCommit = applySetup(setupDir, `move \`${someRule.key}\` to tasks/moved-for-the-test.md`);
 core.git(core.core, "fetch", "-q", setupDir, "trial/B");
 core.git(core.core, "update-ref", MAIN_REF, core.pin);
