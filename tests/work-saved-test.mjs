@@ -347,5 +347,16 @@ ok(!/STOP|floor's own copy/.test(hook("start", project).stdout), "a project whos
   ok(!installed() && /packages are not installed: main's core\/\.packages\/package\.json, core\/\.packages\/package-lock\.json or core\/\.packages\/\.npmrc names a source.*Mend: /.test(said), "where main's lock file names another source than npm's registry, the start runs no npm, and says the mend", said);
 }
 
+// ---- after a condense (#2147): the hand-off named, nothing read, whatever the project holds ----
+{
+  const kitCompact = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../setup/template/claude-settings.json.tmpl", import.meta.url)), "utf8")).hooks.SessionStart.find(e => e.matcher === "compact")?.hooks[0].command;
+  ok(kitCompact === command("compact"), "the kit's hook after a condense runs main's copy in the compact mode", kitCompact);
+  const said = "Condensed: before your next step, read your hand-off again (the core's roles/shared/work-flow.md, \"A session condenses and goes on\"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.\n";
+  const compacted = hook("compact", project, JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
+  ok(compacted.status === 0 && compacted.stdout === said && !compacted.stderr, "after a condense it names where the hand-off stands, which Claude Code adds to the context", `${compacted.status} ${compacted.stdout} ${compacted.stderr}`);
+  const asPlugin = spawnSync("bash", [fileURLToPath(new URL("../scripts/work-saved.sh", import.meta.url)), "compact", "--plugin"], { input: "{}", encoding: "utf8", cwd: bare, env: { ...env, CLAUDE_PROJECT_DIR: bare } });
+  ok(asPlugin.status === 0 && asPlugin.stdout === said, "and the same from the plugin's copy, outside any repository", `${asPlugin.status} ${asPlugin.stdout} ${asPlugin.stderr}`);
+}
+
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the work-saved hook`);
 process.exitCode = failed ? 1 : 0;

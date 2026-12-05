@@ -18,7 +18,8 @@
 //
 //   node core/scripts/session-cost.mjs
 //   node core/scripts/session-cost.mjs --context [--condenses <tokens>]
-//        the tokens of context the session's newest answer was given, against the hand-over mark (`markOf`): given where
+//        the tokens of context the session's newest answer was given: against the point the project sets for Claude
+//        Code to condense at (`setPoint`), where it sets one, and else against the hand-over mark (`markOf`): given where
 //        the session's tool shows it condenses (in a cloud session of Claude Code, the session tool's record gives it as
 //        `autocompact_state.threshold`), the mark sits MARGIN below that where it is lower than MARK
 import fs from "node:fs";
@@ -176,7 +177,7 @@ export function records(home, session) {
 }
 
 /** The tokens of context the newest answer in a session's own record was given (its input, cache written and cache
- *  read), which "A builder hands over by its context" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
+ *  read), which "A session condenses and goes on" reads (roles/shared/work-flow.md, "Sessions"); 0 where it holds
  *  none. */
 export function context(text) {
   let last = 0;
@@ -184,15 +185,36 @@ export function context(text) {
   return last;
 }
 
-/** The hand-over mark of "A builder hands over by its context" (roles/shared/work-flow.md; #1505, point 2): MARK, or
+/** The hand-over mark of "A session condenses and goes on" (roles/shared/work-flow.md; #1505, point 2), where the
+ *  project sets no point to condense at: MARK, or
  *  MARGIN below `condenses`, where the session's tool shows it condenses and that is lower, but never under MIN_MARK, since a fresh builder's first answer stood at about 64,000 tokens (27 November 2026) and its first gates come after, a lower mark would have each fresh one hand over again at its first gate; MARK where it shows none (the command refuses a `condenses` that would give less than MIN_MARK). */
 export const MARK = 200_000, MARGIN = 20_000, MIN_MARK = 100_000;
 export const markOf = (condenses) => (Number.isSafeInteger(condenses) && condenses >= MIN_MARK + MARGIN ? Math.min(MARK, condenses - MARGIN) : MARK);
 
-/** The line --context prints: the context now, against the mark. */
-export function contextLine(now, mark) {
+/** The line --context prints: the context now, against the point the project sets to condense at, where it sets one
+ *  (a session that condenses there goes on, and hands nothing over), else against the mark. */
+export function contextLine(now, mark, point = 0) {
+  if (point) return `Context now: ${n(now)} tokens; the session condenses at about ${n(point)}, as its project sets, and goes on: no hand-over.`;
   return now > mark ? `Context now: ${n(now)} tokens, past the hand-over mark of ${n(mark)}: hand over at the next passed gate.`
     : `Context now: ${n(now)} tokens, under the hand-over mark of ${n(mark)}.`;
+}
+
+/** The point the project sets for Claude Code to condense at (#2147): the variable CLAUDE_CODE_AUTO_COMPACT_WINDOW,
+ *  which Claude Code reads first, else `autoCompactWindow` in the committed .claude/settings.json at git's top level
+ *  (or `cwd` outside git), each only as a whole number of tokens, 100,000 or more as Claude Code takes it (the
+ *  variable's suffix k for thousands); 0 where neither sets one, as where it is "auto" or cannot be read. */
+export function setPoint(env = process.env, cwd = process.cwd()) {
+  const tokens = (v) => {
+    const m = typeof v === "number" ? /^([1-9]\d{0,8})()$/u.exec(String(v)) : /^([1-9]\d{0,8})(k?)$/iu.exec(typeof v === "string" ? v.trim() : "");
+    const t = m ? Number(m[1]) * (m[2] ? 1000 : 1) : 0;
+    return t >= MIN_MARK ? t : 0;
+  };
+  const fromEnv = tokens(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
+  if (fromEnv) return fromEnv;
+  let top = "";
+  try { top = gitExec(["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* (outside git: cwd) */ }
+  const root = top || cwd;
+  try { return tokens(JSON.parse(ownText(path.join(root, ".claude", "settings.json"), { root, bound: MIB }) ?? "null")?.autoCompactWindow); } catch { return 0; }
 }
 
 /** A session's own record under Claude Code's folder, without its helpers', or "". */
@@ -251,7 +273,7 @@ if (started(import.meta.url)) {
         process.exitCode = 2;
       } else {
         const now = context(ownRecord(home, process.env.CLAUDE_CODE_SESSION_ID));
-        if (now) console.log(contextLine(now, markOf(at >= 0 ? Number(given) : undefined)));
+        if (now) console.log(contextLine(now, markOf(at >= 0 ? Number(given) : undefined), setPoint()));
       }
     } else if (file) {
       const text = tallyText(file), made = new Map();

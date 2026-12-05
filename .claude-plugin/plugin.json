@@ -18,6 +18,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/plugin-aside.mjs\" SessionStart 'compact' work-saved.sh compact || bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-saved.sh\" compact --plugin",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreToolUse": [
