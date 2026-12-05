@@ -24,6 +24,8 @@
 // own run, and is listed in a project's, so that a sync never fails a project's check over a citation of its own
 // (core-changes/projects.md of the core, "Nothing locks a project").
 // The files an agent tool takes its instructions from are rule files too, read since #405 (rule-files.mjs, `toolFiles`).
+// A file of the core's is read with what a trial's setup moved of it to the hidden place after it (hidden.mjs), so a
+// pointer to a heading, lead-in or point standing there leads somewhere, as it did before the move.
 // Nothing locks a project: with POINTERS_BASE set to the pull request's base (as the copies workflow sets it), a broken
 // pointer in one of those files that the base held, in the same file and the same words, is noted and fails nothing,
 // and one it did not hold fails; with no base, as on a push to main, each is noted. So is a link lychee finds broken in
@@ -48,6 +50,7 @@ import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.m
 import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
+import { HIDDEN, mirrored } from "./hidden.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -58,6 +61,19 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 // (a listing of the project's tracked paths grows with it, so git's output is read into a buffer of 256 MB, the bound the
 // core's other checks of a project's listing keep, and not Node's default 1 MB, which a project of about 20,000 files
 // passes: #1204)
+// The destinations of a text's links, as matchAll(/\]\(([^)\s]+)\)/g) gives them, read in one pass: from each "](" the
+// run to the first ")" or white space, which each later "](" inside that run reaches too, so the search goes on from there
+function linksOf(text) {
+  const out = [];
+  for (let at = 0, i; (i = text.indexOf("](", at)) >= 0;) {
+    let j = i + 2;
+    while (j < text.length && text[j] !== ")" && !/\s/.test(text[j])) j++;
+    const read = text[j] === ")" && j > i + 2;
+    if (read) out.push(text.slice(i + 2, j));
+    at = read ? j + 1 : j;
+  }
+  return out;
+}
 const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
@@ -80,12 +96,20 @@ const BOUND = 1 << 20, place = AT ? placeAt(AT) : null, atCommit = AT ? readAt(A
 // SECURITY.md gives an agent tool's files, a link inside the project followed; anything else reads as empty, and a rule
 // file so is failed below)
 const own = f => ownText(f, { bound: BOUND });
-const text = f => (AT ? atBounded(f) ?? "" : own(f) ?? "");
+const text = f => (ALONE.has(f) ? "" : AT ? atBounded(f) ?? "" : own(f) ?? "");
 // (a submodule's files too, at their paths from here: a library that carries the core brings its copy so; core-path.mjs)
 let tracked;
 try { tracked = (AT ? git(['ls-tree', '-r', '-z', '--name-only', AT]) : git(['ls-files', '-z', '--recurse-submodules'])).split('\0').filter(Boolean); }
 catch (e) { console.error(ownMend`FAIL: ${logged(`git could not list the tracked paths${AT ? ` at ${AT}` : ""} (${e.code ?? e.message.split("\n")[0]})`)}. Mend: run \`git ls-files\` here and mend what it reports (an unreadable index, a submodule not set up, more paths than the 256 MB the check reads), then run this again`); process.exit(1); }
 const CORE = process.argv.includes("--core");
+// the floor's files and the archive's item files, the core's own here or a project's copy of them, at the path its
+// manifest names (core-path.mjs)
+const HOME = CORE ? "" : corePath(".") || "core/";
+// (a file of the core's that a trial's setup moved whole to the hidden place is listed by the path it mirrors, its own
+// text read as nothing and its hidden part after it (parse), so that a pointer to it leads somewhere and its own
+// pointers are read, as before the move; hidden.mjs)
+const ALONE = new Set(tracked.map(f => mirrored(f, HOME)).filter(f => !tracked.includes(f)));
+tracked.push(...ALONE);
 // The pull request's base as a commit (POINTERS_BASE, as the copies workflow sets it), or null where none is set.
 function baseCommit() {
   const from = process.env.POINTERS_BASE;
@@ -110,7 +134,7 @@ for (const rf of RULES.filter(f => !tracked.includes(f))) { console.error(ownMen
 // compares it with the work tree, a link by its text, stood before the check read it: noted, as "Nothing locks a
 // project" asks; one the pull request brings or changes fails)
 const stoodAtBase = f => { const sha = process.env.POINTERS_BASE ? baseCommit() : null; if (!sha) return false; try { git(["diff", "--quiet", sha, "--", `:(literal)${f}`]); return true; } catch { return false; } };
-for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null)) {
+for (const rf of RULES.filter(f => !AT && tracked.includes(f) && !ALONE.has(f) && own(f) === null)) {
   const said = `the rule file ${rf} is no regular file of the project's own of at most ${BOUND >> 20} MiB (a link that leads out of the project or to no file, or a file past that size)`, mend = `make it a file of the project's own, or a link to one inside the project, and keep it under ${BOUND >> 20} MiB`;
   if (stoodAtBase(rf)) { console.log(`note ${logged(said)} (the pull request's base held it as it stands, so it fails nothing: ${mend})`); continue; }
   console.error(ownMend`FAIL: ${logged(said)}, so its pointers cannot be read. Mend: ${mend}`); process.exitCode = 1;
@@ -118,9 +142,6 @@ for (const rf of RULES.filter(f => !AT && tracked.includes(f) && own(f) === null
 if (process.exitCode) process.exit(1);
 const files = new Set(tracked), dirs = new Set(tracked.flatMap(f => f.split('/').slice(0, -1).map((_, i, p) => p.slice(0, i + 1).join('/') + '/')));
 const plain = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
-// the floor's files and the archive's item files, the core's own here or a project's copy of them, at the path its
-// manifest names (core-path.mjs)
-const HOME = CORE ? "" : corePath(".") || "core/";
 const FLOOR = tracked.filter(f => f.startsWith(`${HOME}floor/`) && f.endsWith(".md"));
 const ITEMS = tracked.filter(f => new RegExp(`^${HOME}archive/instructions/(?:items-\\d+|issue-\\d+(?:\\.\\d+)?)\\.md$`).test(f));
 
@@ -130,10 +151,13 @@ const ITEMS = tracked.filter(f => new RegExp(`^${HOME}archive/instructions/(?:it
 const parsed = new Map();
 function parse(file) {
   if (parsed.has(file)) return parsed.get(file);
-  const lines = text(file).split(/\r\n?|\n/u); // (lines end as the lexer ends them, a Windows checkout's too)
+  // (with its hidden part after it, where the core's file has one tracked; hidden.mjs)
+  const hidden = file.startsWith(HOME) && !file.startsWith(`${HOME}${HIDDEN}/`) ? `${HOME}${HIDDEN}/${file.slice(HOME.length)}` : null;
+  const whole = hidden && tracked.includes(hidden) ? `${text(file)}\n\n${text(hidden)}` : text(file);
+  const lines = whole.split(/\r\n?|\n/u); // (lines end as the lexer ends them, a Windows checkout's too)
   let md;
   // (a file nested deeper than the lexer can follow, thousands of quotes or lists, fails, saying so, never in silence)
-  try { md = readMarkdown(text(file)); } catch (e) { console.error(ownMend`FAIL: ${logged(`${file} could not be read as Markdown (${e.message})`)}. Mend: nest its quotes and lists less deep`); process.exit(1); }
+  try { md = readMarkdown(whole); } catch (e) { console.error(ownMend`FAIL: ${logged(`${file} could not be read as Markdown (${e.message})`)}. Mend: nest its quotes and lists less deep`); process.exit(1); }
   const heads = md.heads.map(h => ({ level: h.level, i: h.i }));
   const anchors = [...md.heads.map(h => ({ title: plain(h.text), level: h.level, from: h.i })), ...md.bolds.map(b => ({ title: plain(b.text.replace(/[.:,]$/u, "")), level: 9, from: b.i }))]
     .sort((a, b) => a.from - b.from || a.level - b.level);
@@ -223,11 +247,11 @@ for (const rf of RULES) {
   for (const b of parse(rf).blocks) {
     const own = parse(rf).heads.filter(h => h.i <= b.i).pop();
     // a link's destination, when it is in this repository, must be a tracked file or folder too
-    for (const m of byTool.has(rf) ? [] : b.text.matchAll(/\]\(([^)\s]+)\)/g)) {
-      if (/^([a-z]+:|#)/i.test(m[1])) continue;
+    for (const to of byTool.has(rf) ? [] : linksOf(b.text)) {
+      if (/^([a-z]+:|#)/i.test(to)) continue;
       count++;
-      const p = posix.normalize(posix.join(posix.dirname(rf), m[1].split('#')[0])).replace(/\/$/, '');
-      if (!files.has(p) && !dirs.has(p + '/')) broken.push(`${rf}:${b.i + 1}: the link to ${m[1]} leads to no tracked file or folder`);
+      const p = posix.normalize(posix.join(posix.dirname(rf), to.split('#')[0])).replace(/\/$/, '');
+      if (!files.has(p) && !dirs.has(p + '/')) broken.push(`${rf}:${b.i + 1}: the link to ${to} leads to no tracked file or folder`);
     }
     const all = atoms(b.text);
     // a floor rule and an archive item stand alone: each is looked for in its own files

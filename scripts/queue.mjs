@@ -92,10 +92,10 @@ export function linesOf(text) {
   return all.map((plain, at) => {
     const row = ROW.exec(plain), item = row ? null : ITEM.exec(plain);
     const { span, wraps } = item ? wrapped(all, at, item[1].replace(/\t/gu, "    ").length) : { span: 1, wraps: 1 }, whole = all.slice(at, at + wraps).join(" ");
-    const head = row ? (/^\s*#\d/u.test(row[1]) ? named(row[1], true) : null) : item ? named(whole.replace(/\bwaits\s+on\b.*$/iu, ""), false) : null;
+    const head = row ? (/^\s*#\d/u.test(row[1]) ? named(row[1], true) : null) : item ? named(whole.replace(/\bwaits\s+on\b[^]*$/iu, ""), false) : null;
     if (!head?.issues.length) return null;
     const cells = row ? plain.split("|").slice(1, -1) : [];
-    const words = (row ? cells.at(-1) ?? "" : /\bwaits\s+on\b(.*)$/iu.exec(whole)?.[1] ?? "").trim();
+    const words = (row ? cells.at(-1) ?? "" : /\bwaits\s+on\b([^]*)$/iu.exec(whole)?.[1] ?? "").trim();
     return { at, span, text: raw[at], issues: head.issues, kept: head.kept, ...waitsOf(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
   }).filter(Boolean);
 }

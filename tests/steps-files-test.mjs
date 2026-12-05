@@ -12,6 +12,7 @@ import { MOVED_GLOB, NEW_GLOBS, moved } from "../scripts/step-checks-moved.mjs";
 import { STEPS, notDone, project, report } from "../scripts/steps.mjs";
 import { PIN, kitIn } from "../scripts/steps-kit.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { withHidden } from "../scripts/hidden.mjs";
 
 const { ok, done } = tally();
 const tmp = scratchDir("steps-files-");
@@ -124,7 +125,7 @@ for (const f of ["tests/hostile/link.test.mjs", "src/peer.mjs"]) fs.rmSync(path.
 // stands elsewhere than the rest of it stands there
 const coreRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const there = to => fs.existsSync(path.join(coreRoot, to)) && fs.statSync(path.join(coreRoot, to)).isDirectory() === to.endsWith("/");
-ok(Object.keys(moved()).length > 0 && Object.values(moved()).every(there) && Object.values(moved.apart()).flat().every(a => there(a.to) && fs.readFileSync(path.join(coreRoot, a.to), "utf8").includes(`**${a.lead}**`)),
+ok(Object.keys(moved()).length > 0 && Object.values(moved()).every(there) && Object.values(moved.apart()).flat().every(a => there(a.to) && withHidden(coreRoot, a.to).includes(`**${a.lead}**`)),
   "each file at a path the rules left names a file or a folder that stands, and a rule it says stands elsewhere stands there", JSON.stringify([moved(), moved.apart()]));
 
 done("steps-files");

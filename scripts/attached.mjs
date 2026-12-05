@@ -111,7 +111,7 @@ function pointers(root, at, whole, said) {
   if (r.status !== 0 && !fails.length) return said.unread("the pointers", `${shown(`${at}scripts/pointers.mjs`)} stopped: ${firstLine(r.stderr || r.stdout)}`);
   for (const l of fails) said.way("a pointer", l.slice("FAIL: ".length));
   for (const l of lines.filter(l => /^note a broken pointer in an agent tool's file: |^note .*\(read, and not found: /u.test(l)))
-    said.way("a pointer", own`${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^)]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
+    said.way("a pointer", own`${l.slice("note ".length).replace(/ \((the pull request's base held it|with no base to read against)[^()]*\)$/u, "")}. Mend: point it at the file, heading or numbered point that holds what it means, or take it out where that is gone`);
 }
 
 // The steps not done (steps.mjs): the owner's advised, the project's agents' own work said, each in the way of nothing,
@@ -145,7 +145,7 @@ function freshStart(root, said) {
     // (the wording of an issue form, its paragraphs, which an earlier kit wrote otherwise and the project keeps
     // as its own: advised, counted neither way; a file, a workflow's or the hooks' line and a config's key wire the core,
     // and count)
-    else if (/: (lacks the paragraph |still holds )/u.test(d) && !/: lacks .*\bthe (line|key) /u.test(d)) said.wording(d);
+    else if (/: (lacks the paragraph |still holds )/u.test(d) && !d.split(/[\n\r\u2028\u2029]/u).some(l => l.includes(": lacks ") && /\bthe (?:line|key) /u.test(l.slice(l.indexOf(": lacks ") + ": lacks ".length)))) said.wording(d);
     else said.way("beside a fresh start", own`${d}. Mend: make it as the starter kit writes it, or declare it in ${MANIFEST}'s "Differences", on the owner's word, by a line that quotes the file's path`);
   }
 }

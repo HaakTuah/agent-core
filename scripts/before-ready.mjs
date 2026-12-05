@@ -46,6 +46,7 @@ export const EXPRESSIONS = {
   "github.token": () => process.env.GH_TOKEN ?? "",
   "github.event_name == 'pull_request' && 'HEAD^1' || ''": () => "HEAD^1",
   "github.event_name == 'pull_request'": () => "true",
+  "github.base_ref == 'main'": () => "true", // (a pull request of the core's, into main: hidden.mjs's emptiness step)
   "always()": () => "true", // (the host runs a step that says so whatever came before, on a pull request too: #1890)
 };
 // A step the host alone can run: it reads the pull request's comments, through files its first step puts by, or

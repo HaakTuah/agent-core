@@ -36,9 +36,16 @@ import { parseYaml } from "./parse-yaml.mjs";
 
 // The core's entries that run a project's own code: its checks as a pipeline runs them (check.mjs), and the daily
 // try's run of one project (daily-try.mjs --run).
-export const RUNS_PROJECT = [/(?:^|[\s/"'])check\.mjs\b/u, /(?:^|[\s/"'])daily-try\.mjs\b.*\s--run\b/u];
+// (as /start.*then/u tests a text, each line read once from the first place start holds in it: the line's rest, and
+// the next line where then opens on the line's end)
+const thenOnLine = (start, then) => ({ test: c => {
+  const lines = String(c).split(/(?<=[\n\r\u2028\u2029])/u);
+  return lines.some((l, k) => { const m = start.exec(l), from = m ? m.index + m[0].length : 0, h = m && then.exec(l.slice(from) + (lines[k + 1] ?? "")); return !!h && h.index < l.length - from; });
+} });
+const DAILY_TRY = /(?:^|[\s/"'])daily-try\.mjs\b/u;
+export const RUNS_PROJECT = [/(?:^|[\s/"'])check\.mjs\b/u, thenOnLine(DAILY_TRY, /\s--run\b/u)];
 // The entry that brings a project's code into a job: from it on, nothing runs as the runner's own user.
-export const CLONES_PROJECT = /(?:^|[\s/"'])daily-try\.mjs\b.*\s--clone\b/u;
+export const CLONES_PROJECT = thenOnLine(DAILY_TRY, /\s--clone\b/u);
 // The jobs that run a project's code where they hold something, each with the sha256 of its reviewed form (pinOf), which
 // must keep doing so by the names above, so that a rename cannot take one out of the check's reading.
 export const RUNS_PROJECT_IN = { "own-look.yml/try": "1d3786144cf4b002c0c2f7cbe9976170b84930a594c70b75e6f4a94d2cbaa014" };
@@ -62,7 +69,7 @@ const CALL = /uses:\s*(?:\{\{core\}\}|\.)\/\.github\/workflows\/([\w.-]+\.ya?ml)
 const CALLED = /\.github\/workflows\/([\w.-]+\.ya?ml)/u;
 // The runner's home closed, and a later command that may open it again.
 const CLOSE = /^chmod\s+0?7[05]0\s+(?:"\$HOME"|\$HOME|~)$/u;
-const OPEN = /\b(?:chmod|chown|chgrp|setfacl)\b.*(?:\$HOME|\$\{HOME\}|~|\/home\/runner)/u;
+const OPEN = thenOnLine(/\b(?:chmod|chown|chgrp|setfacl)\b/u, /\$HOME|\$\{HOME\}|~|\/home\/runner/u);
 // What puts a user in a group, in sudoers or under another's id, or hands any user root by a file: a capability, the
 // container daemon's socket, the defaults of a user made, or (a mode chmod sets, read word by word) a setuid or setgid bit.
 const WIDENS = /\b(?:usermod|gpasswd|adduser|newgrp|visudo|setcap)\b|\/etc\/(?:group|gshadow|passwd|shadow|sudoers|default\/useradd|login\.defs|adduser\.conf)|docker\.sock/u;

@@ -1,5 +1,5 @@
 // Tests rules.mjs (what counts as a rule, and its text) and holders.mjs (what holds each and what fails: the entries'
-// files, the bound on reading, the list's form, the numbers), on rule files and holders written in a scratch folder, and
+// files, the bound on reading, the list's form, the numbers, a rule moved to the hidden place), on rule files and holders written in a scratch folder, and
 // on the core's own; the script as a check is run once on a copy with no packages. Its tests workflow runs it on every
 // pull request here, after the core's install: the file's form is read by ajv (schemas.mjs). Split by the part of
 // holders.mjs each case tests (#852): the archive's cases are in holders-archive-test.mjs, a project's own rules and the
@@ -55,6 +55,15 @@ ok(JSON.stringify(hooked.hooked) === JSON.stringify(["tasks/x.md: 1. A rule of a
 const bad = holders(project({ "tasks/x.md: Gone": "check: scripts/a-check.mjs", "tasks/x.md: Numbered": "check: scripts/missing.mjs", "tasks/x.md: A last item": "case: a-case", "tasks/x.md: The second numbered": "reviews" }), []);
 ok(bad.wrong.length === 4 && bad.wrong.every(w => /Mend: /.test(w)), "a key that names no rule, a check not there, a staged case named here and a holder in no form each fail, saying the mend", bad.wrong.join("\n"));
 ok(holders(project("{ not json"), []).wrong.length === 1, "an entry that cannot be read fails");
+{
+  // (the hidden place, #692 point 13's plan, step 4: a rule a trial's setup moved there keeps its key, its entry and its
+  // holder, a whole file moved there among them, and its text is read for a pointer to the archive as its file's is)
+  const moved = holders(project({ "tasks/x.md: Numbered": "check: scripts/a-check.mjs", "tasks/y.md: Moved whole": "check: scripts/a-check.mjs" }, {
+    "tasks/x.md": text.replace(/^1\. \*\*Numbered[\s\S]*?(?=^2\.)/mu, ""), "hidden/tasks/x.md": "1. **Numbered** and its text.\n   - **Its own item,** indented.\n",
+    "hidden/tasks/y.md": "# Y\n\n- **Moved whole** (core archive 1).\n" }), []);
+  ok(moved.wrong.length === 1 && moved.wrong[0].startsWith("hidden/tasks/y.md:3 points to the archive") && counts(moved).check === 2 && moved.rules.some(r => r.key === "tasks/x.md: Its own item"),
+    "a rule moved to the hidden place keeps its key and its holder, and its text is read for a pointer to the archive", JSON.stringify({ ...counts(moved), wrong: moved.wrong }));
+}
 ok(report(root).length >= 1 && /^- Of \d+ rules/.test(report(root)[0]), "the state report's lines begin with the counts");
 
 // ---- each rule's entry stands in a file of its own, named from the rule (#750, point 1; #853) ----
@@ -92,11 +101,11 @@ ok(report(root).length >= 1 && /^- Of \d+ rules/.test(report(root)[0]), "the sta
 // ---- the list's form, its schema's (#530) ----
 const formOf = j => shapeFaults("holders", j, "", "scripts/holders");
 const shapes = [null, [], { holders: [] }, { behind: "a" }, { numbers: 3 }, { holders: { a: 5 } }, { holders: { a: "" } }, { holders: { a: ["audit", ""] } }, { holders: { a: [4] } },
-  { behind: { a: [] } }, { behind: { a: [0] } }, { behind: { a: [LAST_NUMBERED + 1] } }, { behind: { a: ["#"] } }, { behind: { a: ["#9.x"] } }, { behind: { a: [null] } }, { numbers: { a: "" } }, { numbers: { a: 3 } }];
+  { behind: { a: [] } }, { behind: { a: [0] } }, { behind: { a: [LAST_NUMBERED + 1] } }, { behind: { a: ["#"] } }, { behind: { a: ["#9.x"] } }, { behind: { a: [null] } }, { numbers: { a: "" } }, { numbers: { a: 3 } }, { moments: "start" }, { moments: { a: "" } }, { moments: { a: 3 } }];
 const refused = shapes.map(j => formOf(j));
 ok(refused.every(f => f.length === 1 && /^scripts\/holders.* Mend: \S/u.test(f[0])), "each part in no form the file holds is refused once, said of the file and where in it, with its mend",
   refused.map((f, i) => `${JSON.stringify(shapes[i])}: ${JSON.stringify(f)}`).join("\n"));
-ok(JSON.stringify(formOf(named(root).json)) === "[]" && JSON.stringify(formOf({ holders: { a: [] }, behind: { a: [1, LAST_NUMBERED, "#9", "#9.2"] }, numbers: { a: "x" }, other: 1 })) === "[]",
+ok(JSON.stringify(formOf(named(root).json)) === "[]" && JSON.stringify(formOf({ holders: { a: [] }, behind: { a: [1, LAST_NUMBERED, "#9", "#9.2"] }, numbers: { a: "x" }, moments: { a: "x" }, other: 1 })) === "[]",
   "the core's own file holds its form, as do a number up to the last numbered item and keys by an issue or one point of it; a key the file does not name is let be, as the script let it");
 const keyRule = JSON.parse(fs.readFileSync(path.join(root, "scripts", "schemas", "holders.json"), "utf8")).properties.behind.additionalProperties.items;
 ok(keyRule.pattern === KEY.source && keyRule.maximum === LAST_NUMBERED && keyRule.mend.includes(`up to ${LAST_NUMBERED} `), "the schema's form of a key is the archive's own (archive.mjs's KEY and LAST_NUMBERED), its mend naming the last numbered item", JSON.stringify(keyRule));
@@ -106,6 +115,22 @@ const own = spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs
 const numbersBad = holders(project({ "tasks/x.md: Its own item": "check: scripts/a-check.mjs" }, { numbers: { "tasks/x.md: Gone": "findings; outcome: robust", "tasks/x.md: Numbered": "findings", "tasks/x.md: Its own item": "check fires; outcome: fast" } }), []);
 ok(numbersBad.wrong.length === 2 && numbersBad.wrong.some(w => w.includes("(\"number\") names \"tasks/x.md: Gone\"")) && numbersBad.wrong.some(w => w.includes("tasks-x-md--numbered.json (\"number\"): \"findings\" is in no form")) && numbersBad.wrong.every(w => /Mend: /.test(w)),
   "numbers: a key that is no rule, and a number with no outcome, each fail, saying the mend; one in its form passes", numbersBad.wrong.join("\n"));
+// (#692, point 8: the moment each rule reaches a session, and a check's firing only where a check can teach before the act)
+const momentsBad = holders(project({ "tasks/x.md: Its own item": "check: scripts/a-check.mjs", "tasks/x.md: 2. The next one": "check: .github/workflows/x.yml", "tasks/x.md: The second numbered": "check: scripts/a-check.mjs, in part", "tasks/x.md: A last item": ["audit", "check: GitHub's ruleset"], "tasks/x.md: A rule inside it": ["describes", "check: scripts/tool-hooks.mjs"] },
+  { "scripts/tool-hooks.mjs": "", ".github/workflows/x.yml": "", moments: { "tasks/x.md: Gone": "start", "tasks/x.md: Numbered": "later", "tasks/x.md: 1. A rule of a paragraph": "task", "tasks/x.md: Its own item": "fires before the push", "tasks/x.md: A rule inside it": "fires before the post", "tasks/x.md: 2. The next one": "fires before the push", "tasks/x.md: The second numbered": "fires before the post", "tasks/x.md: A last item": "fires before the push" } }), []);
+const firesOf = key => momentsBad.wrong.filter(w => w.includes(`gives "${key}" the moment "fires before the p`) && w.includes("none of its holders is a check that holds it whole and can run before the act") && /Mend: name under "holder" that check/.test(w));
+ok(momentsBad.wrong.length === 5 && momentsBad.wrong.some(w => w.includes("(\"moment\") names \"tasks/x.md: Gone\"")) && momentsBad.wrong.some(w => w.includes("tasks-x-md--numbered.json (\"moment\"): \"later\" is in no form") && w.includes("\"fires before the push\" or \"fires before the post\""))
+  && ["2. The next one", "The second numbered", "A last item"].every(k => firesOf(`tasks/x.md: ${k}`).length === 1) && mended(momentsBad.wrong.map(w => `FAIL ${w}`).join("\n")),
+  "moments: a key that is no rule, a moment in no form, and a check's firing held by a workflow, by a check in part or by the host's setting beside the audit each fail, saying the mend; \"task\", and a firing held whole by the core's own script or test, pass", momentsBad.wrong.join("\n"));
+const momentsNone = holders(project({}, { moments: { "tasks/x.md: Numbered": "fires before the post" } }), []);
+ok(momentsNone.wrong.length === 1 && momentsNone.wrong[0].includes("moment \"fires before the post\", but none of its holders"), "a check's firing fails for a rule with no holder at all", momentsNone.wrong.join("\n"));
+const momentsWhen = holders(project({ "tasks/x.md: Numbered": "check: tests/a-test.mjs", "tasks/x.md: Its own item": "check: setup/a-check.mjs", "tasks/x.md: A last item": "audit" },
+  { "tests/a-test.mjs": "", "setup/a-check.mjs": "", moments: { "tasks/x.md: Numbered": "fires before the post", "tasks/x.md: Its own item": "fires before the push", "tasks/x.md: A last item": "start" } }), []);
+ok(momentsWhen.wrong.length === 1 && momentsWhen.wrong[0].includes("gives \"tasks/x.md: Numbered\" the moment \"fires before the post\""),
+  "before the post only a hook on the tool that posts teaches, so a test alone fails there; before the push a setup file's check passes, and \"start\" passes whatever holds the rule", momentsWhen.wrong.join("\n"));
+let momentsOdd;
+try { momentsOdd = holders(project({}, { moments: { "tasks/x.md: Numbered": null, "tasks/x.md: Its own item": 3, "tasks/x.md: A last item": false } }), []); } catch (e) { momentsOdd = { wrong: [], threw: e }; }
+ok(!momentsOdd.threw && momentsOdd.wrong.length === 3 && momentsOdd.wrong.every(w => /"moments", ".*" must be string\. Mend: /u.test(w)), "a moment that is no string, on a rule that stands, is refused once by the schema with its mend, and the check goes on", momentsOdd.threw ?? momentsOdd.wrong.join("\n"));
 // (#1138, part 1: "check fires" where no holder is a check, a number the pruning can never move)
 const fires = "check fires; outcome: robust";
 const still = holders(project({ "tasks/x.md: 1. A rule of a paragraph": "audit", "tasks/x.md: A rule inside it": "describes", "tasks/x.md: Numbered": "check: scripts/a-check.mjs, in part", "tasks/x.md: Its own item": ["audit", "check: GitHub's ruleset"] },
@@ -117,7 +142,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ 
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
