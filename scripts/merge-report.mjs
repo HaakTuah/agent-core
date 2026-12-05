@@ -89,12 +89,26 @@ const words = content => (typeof content === "string" ? content : Array.isArray(
 // What one command of a shell's line does to auto-merge: "on", "off", "merge", or null. gh's own (`gh pr merge
 // --auto`, `--disable-auto`, or a merge with neither), and the REST calls a cloud session makes through its proxy
 // (tasks/github-calls.md): PUT or DELETE on `pulls/<n>/ccr/auto_merge`, and PUT on `pulls/<n>/merge`, a merge.
-// Text inside quotes, blanked to "_" with the quotes kept, so a message that names a command is not one.
-const unquoted = command => command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/gu, q => q[0] + "_".repeat(q.length - 2) + q[0]);
+// Text inside quotes, blanked to "_" with the quotes kept, so a message that names a command is not one. A double quote
+// left open runs to the end of the command, as the shell reads it, rather than failing to match and being tried again from
+// each quote inside it, which read a long line once for each (#2086); a backslash outside quotes takes the character
+// after it, so an escaped quote opens none.
+const unquoted = command => command.replace(/\\[^]|"(?:\\[^]|[^"\\])*("?)|'[^']*'/gu, (q, closed) => (q[0] === "\\" ? q : q[0] + "_".repeat(q.length - (closed === "" ? 1 : 2)) + (closed === "" ? "" : q[0])));
+// Of the first line of a command that holds `gh api` with a path `pulls/<n>/` after it, the last such path's end,
+// "auto_merge" or "merge", or undefined: `gh api` found once on each line, then each path after it, so no start reads
+// on to the line's end, as a pattern of both tried from each `gh api` did (#2086).
+const apiPath = command => {
+  for (const line of command.split(/[\n\r\u2028\u2029]/u)) {
+    const api = /\bgh\s+api\b/u.exec(line);
+    const last = api ? [...line.slice(api.index + api[0].length).matchAll(/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu)].pop() : null;
+    if (last) return last[1];
+  }
+  return undefined;
+};
 function one(command) {
   // gh must be the command itself (after any `VAR=value`), not the argument of another program.
   if (/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+merge\b/u.test(unquoted(command))) return /--auto\b/u.test(unquoted(command)) ? "on" : /--disable-auto\b/u.test(unquoted(command)) ? "off" : "merge";
-  const at = /\bgh\s+api\b.*\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/u.exec(command)?.[1];
+  const at = apiPath(command);
   const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u.exec(command)?.[1]?.toUpperCase();
   if (!at) return null;
   if (at === "merge") return method === "PUT" ? "merge" : null;
