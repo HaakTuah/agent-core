@@ -15,7 +15,8 @@ const topic = "floor/topics/licences.md";
 const made = scratchDir("licences-hidden-");
 fs.cpSync(path.join(CORE_ROOT, "scripts"), path.join(made, "scripts"), { recursive: true });
 const from = path.join(made, "scripts/licences.mjs");
-const load = async () => (await import(`${pathToFileURL(from).href}?${Date.now()}`)).floorList();
+let loads = 0;
+const load = async () => (await import(`${pathToFileURL(from).href}?${++loads}`)).floorList();
 
 const stands = path.join(made, topic);
 fs.mkdirSync(path.dirname(stands), { recursive: true });
