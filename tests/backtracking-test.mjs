@@ -226,8 +226,6 @@ const LEFT = [
   { file: "scripts/test-record.mjs", pattern: "/(#\\d+\\b|[\\w./-]+\\.md\\b)/u", why: "outside input: first line of a project's test file; core is copied into other projects; mended under #2100" },
   { file: "scripts/tests-named.mjs", pattern: "/(?:^|[\\s;&|(])node\\s+(?:-\\S+\\s+)*[\"']?scripts\\/tests-run\\.mjs(?=$|[\"'\\s;&|)])/u", why: "outside input: Tests workflow lines of a project that may copy the core; mended under #2100" },
   { file: "scripts/tests-run.mjs", pattern: "/(?:^|[\\s;&|(])node\\s+(?:-\\S+\\s+)*[\"']?(tests\\/[\\w.-]+-test\\.mjs)(?=$|[\"'\\s;&|)])/gu", why: "outside input: workflow file text of a project that copies this core; mended under #2100" },
-  { file: "scripts/tool-hooks.mjs", pattern: "/\\{[^}]*(?:,|\\.\\.)|[*?]|\\[[^\\]]*\\]/u", why: "outside input: Shell command words from agent tool hook configs of a project; mended under #2100 once #2089, which changes this file, merges" },
-  { file: "scripts/tool-hooks.mjs", pattern: "/\\$\\{[^}]*\\}|\\$\\([^)]*\\)|`[^`]*`/gu", why: "outside input: Shell command words from agent tool hook configs of a project; mended under #2100 once #2089, which changes this file, merges" },
   { file: "scripts/tools-offer.mjs", pattern: "/\\s*\\(.*\\)\\s*$/u", why: "outside input: Table header cell of a tools file, read for any project; mended under #2100" },
   { file: "scripts/twice.mjs", pattern: "/\\/+$/u", why: "outside input: Library address from a project's manifest core line; mended under #2100" },
   { file: "scripts/types.mjs", pattern: "/^(?:\\.\\/)+|\\/+$/gu", why: "outside input: Path strings from a project's type-check config and its copy location; mended under #2100" },

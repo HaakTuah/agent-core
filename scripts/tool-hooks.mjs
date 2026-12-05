@@ -33,7 +33,8 @@
 //   on the machine where agents run side by side the wrappers put it in the test box (setup/server.md, point 7).
 // A safety hook fails closed: where it cannot read what it guards (the tool's input, the files an edit names, a diff,
 // the terms file), it refuses, saying why, and the same call made again goes through, so a fault never locks a session;
-// where no mark can be kept, it refuses every time, naming the mend. A hook of quality fails open: where the fault is
+// where no mark can be kept, it refuses every time, naming the mend; so too where its own work ends on a fault or runs
+// past its budget, inside the tool's timeout (BUDGET), since the tool lets a call through on any exit but 2. A hook of quality fails open: where the fault is
 // the core's (no quick check named, its command not found, past its time), it lets the reply end, saying why, on
 // stdout, which Claude Code shows in its transcript view alone. A mark is an empty file in a private folder of the
 // user's own (under the temp folder, else its runtime or home folder, else the checkout's git folder), named by a hash
@@ -50,6 +51,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The owner's file of personal terms: one term a line, blanks around it and a Windows line end not part of it.
 export const TERMS = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "agent-core", "personal-terms");
@@ -110,7 +112,7 @@ const escapes = (part, k, quote) => part[k] === "\\" && quote !== "'" && (quote 
 // (an fd's `--exec=` or `--exec-batch=` joined to its command, and a `-x` or `-X` among its short options or joined to
 // its command (`-Hx`, `-xgit`), read as the words fd reads: the option, then its command where it is joined)
 const FD_JOINED = /^(--exec(?:-batch)?)=(.+)$|^-[A-WYZa-wyz]*([xX])=?(.*)$/su;
-const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
+const OPENS = /^\$?(['"])/u, BRACES = /\{[^{}]*(?:,|\.\.)|[*?]|\[[^[\]]*\]/u;
 // (a word that holds a redirection after its start (`x>f`, `"|">f`), marked where it is pushed: one whose text before
 // the `<` or `>` holds anything but a redirection's own fd and signs, or anything quoted or escaped)
 function innerAt(words, inner, rest) {
@@ -299,12 +301,16 @@ const homed = w => /^(?:HOME|XDG_CONFIG_HOME)\+?=/u.test(w);
 const planted = (plus, value) => (plus ? value.replace(/^:/u, "") : value).split(":")
   .some(e => !/^[/~$`]/u.test(e) || /^(?:\$\{?(?:OLD)?PWD\b|\$\(pwd\)|`pwd`|~(?:[+-]|\d))/u.test(e));
 // (for each word of a part, where its command's word stands: past the assignments and the words that run the next
-// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers); -1 for a word before it; and
-// `wrapped`, the command words reached past such a word, where one may be a value of its option (`sudo -u me env …`))
+// (WRAPS, `builtin`, `command` and `exec` among them, with their options and numbers) and the redirections before it,
+// each with its target (`</dev/null`, `< f`, the first word of a part a redirection's cut leaves its target in), as the
+// shell reads them wherever they stand; -1 for a word before it; and `wrapped`, the command words reached past such a
+// word, where one may be a value of its option (`sudo -u me env …`))
 function headsOf(words) {
   const heads = Object.assign([], { wrapped: new Set() });
-  for (let i = 0, head = -1, wrapped = false; i < words.length; i++) {
-    const w = words[i], free = head < 0 && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
+  for (let i = 0, head = -1, wrapped = false, target = !!words.before; i < words.length; i++) {
+    const w = words[i], r = head < 0 ? redirectOf(words, i) : null, aimed = target;
+    target = r?.[0] === w;
+    const free = head < 0 && !aimed && r === null && !ASSIGNS.test(w) && !PATH_SET.test(w) && !TABLES.test(w);
     if (startsAt(words, i)) [head, wrapped] = [-1, false];
     else if (free && (WRAPS.has(nameOf(w)) || (wrapped && /^[-+\d]/u.test(w)))) wrapped = true;
     else if (free) {
@@ -360,7 +366,7 @@ const PLAIN_SUBS = new Set(["add", "commit", "push", "status", "log", "diff", "s
 // `${S:-bash}`, `$S$T` and `/usr/bin/$S` among them; never a path whose last part is written out (`"$X"/scripts/c.sh`),
 // nor a `$` alone, a substitution's start whose rest partsOf parts)
 const FILLS = /\$[{\w@*]|`/u;
-const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
+const bareFilled = w => FILLS.test(w.slice(w.replace(/\$\{(?:[^$}]|\$(?!\{))*\}|\$\((?:[^$)]|\$(?!\())*\)|`[^`]*`/gu, m => " ".repeat(m.length)).lastIndexOf("/") + 1));
 const WRAPS = new Set(["exec", "command", "builtin", "env", "nohup", "nice", "sudo", "doas", "time", "timeout", "stdbuf", "ionice", "setsid"]);
 const PROGRAM_VARS = /^(?:GIT_(?:SSH(?:_COMMAND)?|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TEMPLATE_DIR|ALLOW_PROTOCOL|PROTOCOL_FROM_USER)|SSH_ASKPASS|EDITOR|VISUAL|PAGER)\+?=/u;
 const SETTING = /^(?:alias\..+|include(?:if\..+)?\.path|protocol\..*allow|core\.(?:sshcommand|askpass|hookspath|fsmonitor|gitproxy|editor|pager|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|.+\.(?:helper|program|command|cmd|textconv|clean|smudge|process|driver|receivepack|uploadpack|packobjectshook|difffilter|path))$/iu;
@@ -1304,8 +1310,34 @@ function privateFolder(dir, uid) {
 }
 const marked = (dir, name) => { try { fs.lstatSync(path.join(dir, name)); return true; } catch { return false; } };
 const mark = (dir, name) => { try { fs.closeSync(fs.openSync(path.join(dir, name), "wx")); return true; } catch (e) { return e.code === "EEXIST"; } };
+// A file read through the one descriptor it is checked on, never by its path again, so a file put in its place between
+// the look and the read is never read: a link refused (looked at first, then refused as it opens where the system can),
+// followed only where `linked`; opened without waiting, so a pipe or a device in its place never holds the hook;
+// checked on that descriptor as a regular file of at most `limit` bytes; and read no further than one byte past it, so
+// one that grew since is past it. Its text; null where it is no such file; undefined where it is not there; a fault of
+// any other kind thrown.
+function heldText(file, limit, linked = false) {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  let fd;
+  try {
+    if (!linked && fs.lstatSync(file).isSymbolicLink()) return null;
+    fd = fs.openSync(file, O_RDONLY | (linked ? 0 : O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
+  } catch (e) { if (e.code === "ENOENT") return undefined; if (e.code === "ELOOP" || e.code === "EMLINK") return null; throw e; }
+  try {
+    const s = fs.fstatSync(fd);
+    if (!s.isFile() || s.size > limit) return null;
+    const chunks = [];
+    let got = 0;
+    for (let n = 1; n > 0 && got <= limit; got += n) {
+      const chunk = Buffer.alloc(Math.min(1 << 16, limit + 1 - got));
+      n = fs.readSync(fd, chunk, 0, chunk.length, null);
+      chunks.push(chunk.subarray(0, n));
+    }
+    return got > limit ? null : Buffer.concat(chunks).toString("utf8");
+  } finally { fs.closeSync(fd); }
+}
 // (a mark that holds a value, the stop hook's: written whole to a new name, then moved over the old, never through it)
-const recordOf = (dir, name) => { try { const p = path.join(dir, name); return fs.lstatSync(p).isFile() ? fs.readFileSync(p, "utf8") : null; } catch { return null; } };
+const recordOf = (dir, name) => { try { return heldText(path.join(dir, name), 1024 * 1024) ?? null; } catch { return null; } };
 function record(dir, name, value) {
   const fresh = path.join(dir, `${name}.${process.pid}`);
   try { fs.writeFileSync(fresh, value, { flag: "wx" }); fs.renameSync(fresh, path.join(dir, name)); } catch { try { fs.unlinkSync(fresh); } catch {} }
@@ -1401,7 +1433,7 @@ function guardedOf(root, ours) {
 
 // The session a call belongs to, as the tool names it (Claude Code's and Codex's session_id, else the transcript's
 // path); where it names none, the day, so a mark outlives no session by more than that.
-const sessionOf = input => String(input.session_id ?? input.transcript_path ?? `day-${new Date().toISOString().slice(0, 10)}`);
+const sessionOf = input => [input.session_id, input.transcript_path].find(v => typeof v === "string" && v) ?? `day-${new Date().toISOString().slice(0, 10)}`;
 
 function edit(input) {
   const root = rootOf(input);
@@ -1457,20 +1489,17 @@ function unquoted(name) {
   return name.slice(1, -1).replace(/(?:\\[0-7]{3})+|\\(.)/gu, (all, c) => c === undefined
     ? Buffer.from(all.split("\\").slice(1).map(o => parseInt(o, 8))).toString("utf8") : esc[c] ?? c);
 }
-// The lines of each file git does not track yet, read whole, but a link, a large file or one that is not text, which
-// the pull request's checks read; null where one cannot be read.
+// The lines of each file git does not track yet, read whole, but a link, a large file, one that is no regular file or
+// one that is not text, which the pull request's checks read; null where one cannot be read or is gone.
 function untrackedLines(root) {
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (others.status !== 0 || others.error) return null;
   const out = [];
   for (const file of others.stdout.split("\0").filter(Boolean)) {
     let text;
-    try {
-      const at = path.join(root, file), s = fs.lstatSync(at);
-      if (!s.isFile() || s.size > 4 * 1024 * 1024) continue;
-      text = fs.readFileSync(at, "utf8");
-    } catch { return null; }
-    if (!text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
+    try { text = heldText(path.join(root, file), 4 * 1024 * 1024); } catch { return null; }
+    if (text === undefined) return null;
+    if (text !== null && !text.includes("\0")) text.split("\n").forEach((t, i) => out.push({ file, line: i + 1, text: t }));
   }
   return out;
 }
@@ -1484,12 +1513,13 @@ const shownTerms = () => process.env.XDG_CONFIG_HOME ? "$XDG_CONFIG_HOME/agent-c
 export function termsOf(text) {
   return String(text ?? "").split("\n").map(t => t.replace(/\r$/u, "").trim().toLowerCase()).filter(Boolean);
 }
-// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook)
+// (a file alone, of 1 MB at most, so a pipe or a device in its place never holds the hook; a link to one followed, as
+// the owner may keep it among files of their own)
 function readTerms() {
   try {
-    const s = fs.statSync(TERMS());
-    return s.isFile() && s.size <= 1024 * 1024 ? termsOf(fs.readFileSync(TERMS(), "utf8")) : null;
-  } catch (e) { return e.code === "ENOENT" ? [] : null; }
+    const text = heldText(TERMS(), 1024 * 1024, true);
+    return text === undefined ? [] : text === null ? null : termsOf(text);
+  } catch { return null; }
 }
 
 // The text a command's words hold once the shell reads them, so a secret spelt in quotes, escapes or a $'…' quote's
@@ -1556,7 +1586,7 @@ export const heldLine = (file, text, core = "core/", copies = [text]) => holderF
 function copiesFor(root, file) {
   const r = git(root, ["show", `:${file}`], 4 * 1024 * 1024);
   let tree = null;
-  try { const at = path.join(root, file), s = fs.lstatSync(at); if (s.isFile() && s.size <= 4 * 1024 * 1024) tree = fs.readFileSync(at, "utf8"); } catch {}
+  try { tree = heldText(path.join(root, file), 4 * 1024 * 1024) ?? null; } catch {}
   return [r.status === 0 ? r.stdout : null, tree];
 }
 
@@ -1940,9 +1970,24 @@ const tooDeep = bytes => {
 // (which of the three it was, so the message and the tests tell them apart)
 const unread = why => `could not read what the tool passed it (${why})`;
 
+// A safety hook's own time, inside the tool's timeout for it (20 seconds for edit, 30 for commit, as the kit's settings
+// give every tool), since a run past that timeout, as any exit but 2, lets the call through: its work runs in a
+// process of its own (`--within`), ended at its budget, and one that passes it or ends on a fault of the hook's (an
+// error thrown, any exit but 0 or 2) is asked about once, as an input the hook cannot read is. The stop hook, one of
+// quality that fails open, runs as it is.
+export const BUDGET = { edit: 15_000, commit: 25_000 };
+function guarded(which, bytes) {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), which, "--within"], { input: bytes ?? Buffer.alloc(0), timeout: BUDGET[which], killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024, stdio: "pipe" });
+  if (!r.error && (r.status === 0 || r.status === 2)) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exitCode = r.status; return; }
+  const root = rootOf({}), why = r.error?.code === "ETIMEDOUT" ? `ran past its ${BUDGET[which] / 1000} seconds` : "stopped on a fault of its own";
+  const call = createHash("sha256").update(bytes ?? Buffer.alloc(0)).digest("hex");
+  askOnce(marks(root), ["fault", which, root, sessionOf({}), call], `The core's ${which} hook ${why}, so it could not check this call (floor rules 1, 3 and 11): check it yourself, then make the same call again, which goes through; say so to whoever started you`);
+}
+
 const HOOKS = { edit, commit, stop };
 const which = process.argv.slice(1).find(a => Object.hasOwn(HOOKS, a));
-if (which) {
+if (which && which !== "stop" && !process.argv.includes("--within")) guarded(which, inputBytes());
+else if (which) {
   const bytes = inputBytes(), raw = bytes?.toString("utf8") ?? "";
   let input = null, why = "no JSON object";
   if (bytes !== null && bytes.length > HOOK_BYTES) why = "one past 64 MB";

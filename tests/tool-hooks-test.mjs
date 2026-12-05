@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { floorCopyIn, readCore } from "../scripts/core-path.mjs";
-import { CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
+import { BUDGET, CHECK_FILES, DEEPEST, HOOK_BYTES, commitOf, commits, copiesOf, editedPaths, endedBy, found, heard, heldLine, manifestOf, protectedPath, quickOf, termsOf } from "../scripts/tool-hooks.mjs";
 import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { STDIN } from "../scripts/own-read.mjs";
 import { tableFiles } from "../scripts/tools-offer.mjs";
@@ -539,11 +539,42 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   // by side, each closing bracket a level back)
   const deep = [raw(t.edit, plain({}, nest(DEEPEST - 1))), raw(t.edit, plain({}, nest(DEEPEST))), raw(t.edit, plain({}, nest(DEEPEST))),
     raw(t.edit, plain({}, JSON.stringify(`"${"[{".repeat(DEEPEST)}`))), raw(t.edit, plain({}, `[${nest(DEEPEST - 2)},${nest(DEEPEST - 2)}]`))];
+  // (a string that ends in an escaped backslash closes at its quote, so lists nested after it count: past DEEPEST
+  // refused once, at it read)
+  const slashed = [raw(t.edit, plain({}, `["a\\\\",${nest(DEEPEST)}]`)), raw(t.edit, plain({}, `["a\\\\",${nest(DEEPEST - 2)}]`))];
+  ok(slashed[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(slashed[0].stderr) && slashed[1].status === 0,
+    "lists nested past DEEPEST after a string that ends in an escaped backslash are refused once; at DEEPEST they are read", slashed.map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
   const unnamedDeep = JSON.stringify({ session_id: id, cwd: dir, tool_name: "Edit", tool_input: { x: "" } }).replace('"x":""', `"x":${nest(100_000)}`);
   const deeper = [raw(t.edit, unnamedDeep), raw(t.edit, unnamedDeep)];
   ok(deep[0].status === 0 && deep[1].status === 2 && /passed it \(one nested past 200 deep\)/.test(deep[1].stderr) && deep[2].status === 0 && deep[3].status === 0 && deep[4].status === 0 && DEEPEST === GUARDS_DEEPEST
     && deeper[0].status === 2 && /passed it \(one nested past 200 deep\)/.test(deeper[0].stderr) && deeper[1].status === 0,
     "an input nested DEEPEST deep is read, one nested deeper is refused once, however deep, brackets in a string count for nothing, a closing one goes a level back, and DEEPEST is the core's own (scripts/guards.mjs)", [...deep, ...deeper].map(x => `${x.status} ${x.stderr.slice(0, 300)}`).join(" / "));
+  // (a safety hook whose own work ends on a fault, an error thrown or a run past its budget, asks once, as one it cannot
+  // read, never letting the call through as any exit but 2 would: copies of the hook made to throw and to run without
+  // end, its budget cut to a second, each run as the tools run it, from a file of its own; the budgets stand inside
+  // every tool's timeout; and two inputs that threw before: a session that is no string, and a folder git cannot start in)
+  const copyOf = (name, swaps) => {
+    let text = fs.readFileSync(fileURLToPath(new URL("../scripts/tool-hooks.mjs", import.meta.url)), "utf8");
+    for (const [from, to] of swaps) { if (!text.includes(from)) return null; text = text.replace(from, to); }
+    const file = path.join(scratchDir(`tool-hooks-${name}-`), "tool-hooks.mjs");
+    fs.writeFileSync(file, text);
+    return file;
+  };
+  const thrower = copyOf("throws", [["function edit(input) {", "function edit(input) { throw new Error(\"a fault\");"]]);
+  const looper = copyOf("loops", [["function commit(input) {", "function commit(input) { for (;;);"], ["commit: 25_000 }", "commit: 1_000 }"]]);
+  const direct = (file, h, input) => spawnSync(process.execPath, [file, h], { cwd: dir, input: JSON.stringify(input), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+  const edited = { session_id: `${id}-thrown`, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "app.js") } };
+  const shelled = { session_id: `${id}-looped`, cwd: dir, tool_name: "Bash", tool_input: { command: "ls" } };
+  const ended = thrower && looper ? [direct(thrower, "edit", edited), direct(thrower, "edit", edited), direct(looper, "commit", shelled), direct(looper, "commit", shelled)] : [];
+  ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
+    && ended[2].status === 2 && /^The core's commit hook ran past its 1 seconds, so it could not check this call/u.test(ended[2].stderr) && ended[3].status === 0,
+    "a safety hook whose work throws, or runs past its budget, refuses once, then lets the same call through, ended at its budget", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
+  const timeouts = Object.values(TOOLS).flatMap(tool => ["edit", "commit"].map(h => [h, tool[h].hooks?.[0]?.timeout ?? tool[h].timeout ?? tool[h].action?.timeout]));
+  ok(timeouts.every(([h, s]) => Number.isFinite(s) && BUDGET[h] <= (s - 5) * 1000), "each safety hook's budget stands at least 5 seconds inside every tool's timeout for it", JSON.stringify(timeouts));
+  const odd = [run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }), run(t.commit, { session_id: `${id}-nul`, cwd: `${dir}\0x`, tool_name: "Bash", tool_input: { command: "git commit -m x" } }),
+    run(t.edit, { session_id: { toString: 1 }, cwd: dir, tool_name: "Edit", tool_input: { file_path: path.join(dir, "docs", "AGENTS.md") } })];
+  ok(odd[0].status === 2 && /stopped on a fault of its own/u.test(odd[0].stderr) && odd[1].status === 0 && odd[2].status === 2 && /docs\/AGENTS\.md is a protected file/u.test(odd[2].stderr),
+    "a folder with a NUL in it, which git cannot start in, is asked once; a session's id that is no string is read as none, and a protected file is still asked", odd.map(x => `${x.status} ${x.stderr}`).join(" / "));
   const unnamed = { session_id: id, cwd: dir, tool_name: "Edit", tool_input: {} };
   const named = [run(t.edit, unnamed), run(t.edit, unnamed)];
   ok(named[0].status === 2 && /names no file/.test(named[0].stderr) && named[1].status === 0, "an edit that names no file is refused once, then goes through", named.map(x => `${x.status} ${x.stderr}`).join(" / "));
@@ -591,6 +622,16 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(r.status === 0, "a file git does not track yet is skipped where it is past 4 MB or not text, which the pull request's checks read", `${r.status} ${r.stderr}`);
   fs.rmSync(path.join(dir, "big.bin"));
   fs.rmSync(path.join(dir, "nul.bin"));
+  if (process.platform !== "win32") {
+    // (a pipe, and a link to a device that never ends, among the files git does not track are no regular files, read
+    // through the descriptor they are checked on: skipped, never waited on or read to the hook's time)
+    execFileSync("mkfifo", [path.join(dir, "pipe.txt")]);
+    fs.symlinkSync("/dev/zero", path.join(dir, "zero.txt"));
+    r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git add -A && git commit -m x" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+    ok(r.status === 0 && !r.signal, "a pipe, and a link to a device that never ends, that git does not track are skipped in a moment", `${r.status} ${r.signal} ${r.stderr}`);
+    fs.rmSync(path.join(dir, "pipe.txt"));
+    fs.rmSync(path.join(dir, "zero.txt"));
+  }
   // (many copyright lines, in any file or in a NOTICE, are read in a moment, never past the hook's time unscanned)
   const holders = Array.from({ length: 20_000 }, (_, n) => `${C} 2026 Holder ${n}`).join("\n");
   fs.writeFileSync(path.join(dir, "many.txt"), `${holders}\n`);
@@ -615,6 +656,19 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     r = commit("git commit --allow-empty -m 'piped'");
     ok(r.status === 2 && /could not read the owner's file of personal terms/.test(r.stderr), "a pipe in the terms file's place is refused once, never waited on", `${r.status} ${r.signal} ${r.stderr}`);
     fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+    // (a link in its place is followed: to a device that never ends, refused once as no file, never read to the hook's
+    // time; to a file of the owner's, read, its term found)
+    fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
+    fs.symlinkSync("/dev/zero", path.join(home, "agent-core", "personal-terms"));
+    r = spawnSync("bash", ["-c", commandOf(t.commit)], { cwd: dir, input: JSON.stringify({ session_id: id, cwd: dir, tool_name: "Bash", tool_input: { command: "git commit --allow-empty -m 'zeros'" } }), encoding: "utf8", timeout: 10_000, env: { ...env, CLAUDE_PROJECT_DIR: dir } });
+    fs.rmSync(path.join(home, "agent-core", "personal-terms"));
+    fs.writeFileSync(path.join(home, "terms-kept"), "lindqvistbay\n");
+    fs.symlinkSync(path.join(home, "terms-kept"), path.join(home, "agent-core", "personal-terms"));
+    const kept = commit("git commit --allow-empty -m 'near lindqvistbay'");
+    ok(r.status === 2 && !r.signal && /could not read the owner's file of personal terms/.test(r.stderr) && kept.status === 2 && /personal term/.test(kept.stderr),
+      "a terms file that links to a device that never ends is refused once in a moment; one that links to a file is read", `${r.status} ${r.signal} ${r.stderr} / ${kept.status} ${kept.stderr}`);
+    fs.rmSync(path.join(home, "agent-core"), { recursive: true });
+    fs.rmSync(path.join(home, "terms-kept"));
   }
   // (nor does a terms file past 1 MB: it is refused once as one it cannot read)
   fs.mkdirSync(path.join(home, "agent-core"), { recursive: true });
@@ -844,7 +898,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cd sub && git ls-remote origin refs/heads/agents-stop; git add QUEUE.md && git commit -q -F - <<'EOF'\nfix the hook\n. it was\nEOF",
     "git commit -F - <<EOF\nfix bash and the thing (see #1\nEOF", "git commit -a -s --no-verify --author=A -F - <<'EOF'\n* item\nEOF",
     "git -C sub commit -q --file - -- a.txt <<'EOF'\nfix bash\nEOF", "git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF",
-    "git add -- . && git commit -q -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git -C sub add .; git commit -F - <<'EOF'\nfix bash\nEOF",
+    "git add -- . && git commit -q -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git -C sub add .; git commit -F - <<'EOF'\nfix bash\nEOF", "git commit -F - <<'EOF'\nfix bash\nEOF\n</dev/null git status",
     "/usr/bin/git add . && git commit -F - <<'EOF'\nrun bash to commit it\nEOF"];
   // (a `.` that is an argument of a command sources nothing (#2090); one that may be a command, as a source stands, is
   // read as one wherever it stands, beside a `git add .` too)
@@ -881,7 +935,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "git commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -eF - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -p -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit --edit --file=- <<'EOF'\ncd /x; git commit -m y\nEOF", "git stash push <<'EOF'\ncd /x; git commit -m y\nEOF",
     "git commit --ed -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -eF- <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --interac -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit --reedit=HEAD -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
-    "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF"];
+    "git commit -F - {-e,x} <<'EOF'\ncd /x; git commit -m y\nEOF", "git commit -F - -qe <<'EOF'\ncd /x; git commit -m y\nEOF", "git -c core.editor=sh commit -e -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git tag -a t --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF", "git merge x --edi -F - <<'EOF'\ncd /x; git commit -m y\nEOF",
+    // (a program, or a git that opens an editor, behind a redirection)
+    "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null ./x.sh", "git commit -F - <<'EOF'\ncd /x; git commit -m y\nEOF\n</dev/null git commit -e"];
   // (and its text is cut as a script's where the source stands, not only named: each place it may move to is read)
   const unread = sourced.filter(c => !commitOf(c).places.some(p => p.includes("/x")));
   ok(!unread.length, "a here-document's text beside a `.` that may be its command's word is read as a script's, its moves followed", unread.join(" | "));
@@ -1138,7 +1194,12 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "echo x>.git/config && git push", "cd .git && echo x>config && git push", "echo x 2>.git/config && git push",
     // (a quoted or escaped sign before a redirection with no space before it)
     "echo \"|\">.git/config && git push", "echo '|'>.git/config && git push", "echo \\|>.git/config && git push",
-    "echo \"1|\">.git/config && git push", "echo 1\\|>.git/config && git push", "printf 'x %s' \"|\">.git/config && git push"]
+    "echo \"1|\">.git/config && git push", "echo 1\\|>.git/config && git push", "printf 'x %s' \"|\">.git/config && git push",
+    // (a redirection before the command's word, joined to its target or alone, is no command word: the word after it is,
+    // for every reading of it, a program, a setting of git's, an alias and a move among them)
+    "</dev/null ./s.sh; git push", "< /dev/null ./s.sh; git push", "<f sh ./s; git push", "</dev/null node s.mjs; git push", "2>/dev/null ./s.sh; git push",
+    ">out ./s.sh && git push", "0</dev/null npm test && git push", "<f git -c core.sshCommand=sh push", "<f alias p=x; git push",
+    "<f cd .git && echo x > config && git push"]
     .filter(c => !commitOf(c)?.pushed);
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
@@ -1178,7 +1239,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cd .. && echo x >&2 && git push", "cd .. && git log --oneline -3 2>&1 && git push", "cd .. && git status 2>&1 | tail -3 && git push",
     "echo \\>x && git push",
     "git log --oneline -3 && git push",
-    "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push"].filter(c => commitOf(c)?.pushed);
+    "git commit -m --output=x && git push", "git commit -m 'a>b' && git push", "echo \"x>y\" && git push",
+    // (a plain command behind a redirection)
+    "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push"].filter(c => commitOf(c)?.pushed);
   // (where the environment sets CDPATH, a move to a folder not written from `/` or `./` before a write beside a push;
   // one written from `./` goes through)
   const had = process.env.CDPATH;
