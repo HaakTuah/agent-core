@@ -12,18 +12,29 @@
 // moves a file's item rules before its paragraph rules, and none onto a file that ends in a paragraph rule) is named
 // with why, and the rest still apply,
 // so a base left out of the trial is left out for each reason at once. Pure: it reads through the function it is given
-// and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs beside it.
+// and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs and
+// kit-skills.mjs beside it.
 //
 //   import { applyOps, parseOps } from "./replay-ops.mjs";
+import { FORMS } from "./kit-skills.mjs";
 import { rulesOf } from "./rules.mjs";
 
-/** A path an operation names: a Markdown file (".md"), relative, of letters, digits and . _ / - alone, no part empty
- *  or opening with a dot, so no operation reaches out of the copy, into its repository (".git", or ".git." as Windows
- *  reads it) or into what runs by itself there (.claude, .github, an agent tool's folder), nor writes code. */
+/** A path an operation names, of letters, digits and . _ / - alone, at most 200, relative, no part empty, "." or "..":
+ *  a Markdown file (".md") in no folder that opens with a dot; or one of the other Markdown the plan's setups change
+ *  ("The setups"), each by its whole shape: a skill's SKILL.md in an agent tool's skills folder, as kit-skills.mjs
+ *  writes them (".claude/skills/<name>/SKILL.md"), and a kit's entry template ("setup/template/<name>.md.tmpl"). So no
+ *  operation reaches out of the copy, into its repository (".git", or ".git." as Windows reads it), into what runs by
+ *  itself there (a tool's settings or hooks, .github) or into code: an operation writes only a rule's text and headings,
+ *  never a skill's front matter. What else a setup changes, code and data (scripts/reading.mjs with its data, the keys of
+ *  scripts/holders/), is no operation by rule key: step 9 carries it as the plan carries step 4's change, a patch every
+ *  copy takes ("A replay's setup"), and proves the list and the patch together give the setup's tree. */
 export function pathFit(p) {
-  if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+\.md$/u.test(p)) return false;
-  return p.split("/").every(part => part !== "" && !part.startsWith("."));
+  if (typeof p !== "string" || p.length > 200 || !/^[A-Za-z0-9._/-]+$/u.test(p)) return false;
+  if (SKILL.test(p) || TEMPLATE.test(p)) return true;
+  return p.endsWith(".md") && p.split("/").every(part => part !== "" && !part.startsWith("."));
 }
+const SKILL = new RegExp(`^(?:${FORMS.map(f => f.folder.replaceAll(".", "\\.")).join("|")})/[a-z0-9-]{1,64}/SKILL\\.md$`, "u");
+const TEMPLATE = /^setup\/template\/[A-Za-z0-9_-]+\.md\.tmpl$/u;
 
 const bare = s => s.trim().replace(/^`(.*)`$/u, "$1").trim();
 // (a key may hold backticks of its own, as "floor/security.md: 12. `main` is the owners'" does: it runs to the last "` to ")

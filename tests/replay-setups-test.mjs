@@ -15,7 +15,7 @@ import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
-import { MAIN_REF, applySetup, briefOf, briefText, cloneReplay, firstParents, freshPlace, lineBrief, onMain, stagedClone } from "../scripts/replay.mjs";
+import { MAIN_REF, applySetup, briefOf, briefText, cloneReplay, firstParents, freshPlace, heldBy, lineBrief, stagedClone } from "../scripts/replay.mjs";
 import { faultOf, readFolder, writeBlind } from "../scripts/replay-read.mjs";
 import { ID, branchOf, idOf, partFit, recordFrom, recordOf, sha256 } from "../scripts/replay-record.mjs";
 
@@ -37,10 +37,18 @@ ok(same(parsed.ops.map(o => [o.kind, o.file, o.key ?? o.heading, o.to]), [["move
   "a list reads one operation a line, a move by its rule's key and a split by its file and heading, backticks or none; blank and # lines are none");
 const badly = parseOps("copy tasks/a.md to x\nmove `no-key` to x.md\nmove `tasks/a.md: A paragraph rule` to ../out.md\nsplit /etc/x at heading H to y.md\nmove `.git/config: x` to y.md");
 ok(badly.bad.length === 5 && !badly.ops.length && badly.bad.every(b => b.line && b.why), "a line of no form, a key with no file, and a path out of the copy, rooted or into .git, are each named with why", JSON.stringify(badly.bad));
-const notFit = ["", "/a.md", "a/../b.md", "./a.md", "a//b.md", ".git/x.md", "a/.GIT/b.md", "a/.git./b.md", ".claude/skills/x.md", ".github/x.md", "scripts/a.mjs", "a.md/b.json", "a.mdx", "a b.md", "a\\b.md", `${"x".repeat(198)}.md`, undefined, 7, ["a.md"]];
-ok(["a.md", "tasks/a.md", "x/y-z_1.md", `${"x".repeat(197)}.md`].every(pathFit) && notFit.every(p => !pathFit(p)),
-  "a path is a Markdown file, relative, plain, of 200 characters at most, in no folder hidden, so it stays in the copy and out of what runs by itself; what is no text is none",
-  JSON.stringify(notFit.filter(pathFit)));
+const notFit = ["", "/a.md", "a/../b.md", "./a.md", "a//b.md", ".git/x.md", "a/.GIT/b.md", "a/.git./b.md", ".claude/skills/x.md", ".github/x.md", "scripts/a.mjs", "a.md/b.json", "a.mdx", "a b.md", "a\\b.md", `${"x".repeat(198)}.md`, undefined, 7, ["a.md"],
+  ".claude/settings.json", ".claude/hooks/a.md", ".CLAUDE/skills/a/SKILL.md", ".claude/skills/../SKILL.md", ".claude/skills/a/b/SKILL.md", ".claude/skills/A/SKILL.md", ".github/skills/a/SKILL.md", ".git/skills/a/SKILL.md",
+  "setup/template/claude-settings.json.tmpl", "setup/template/../a.md.tmpl", "a.md.tmpl", "setup/template/x/a.md.tmpl"];
+const fit = ["a.md", "tasks/a.md", "x/y-z_1.md", `${"x".repeat(197)}.md`, ".claude/skills/core-tasks-a/SKILL.md", ".agents/skills/core-a/SKILL.md", ".kiro/skills/core-a/SKILL.md", "setup/template/AGENTS.md.tmpl"];
+ok(fit.every(pathFit) && notFit.every(p => !pathFit(p)),
+  "a path is a Markdown file, relative, plain, of 200 characters at most, in no folder hidden but an agent tool's skills folder, its skill's SKILL.md, or a kit's Markdown entry template, so it stays in the copy and out of what runs by itself; what is no text is none",
+  JSON.stringify([fit.filter(p => !pathFit(p)), notFit.filter(pathFit)]));
+const skill = "---\nname: core-tasks-a\ndescription: \"Read when a task touches lib/.\"\n---\n\nRead `tasks/a.md`.\n\n- **A pointer.** Kept.\n";
+const toSkill = run("move `tasks/a.md: Another item` to .claude/skills/core-tasks-a/SKILL.md\nmove `setup/template/AGENTS.md.tmpl: Kept` to hidden/kept.md", { ".claude/skills/core-tasks-a/SKILL.md": skill, "setup/template/AGENTS.md.tmpl": "# {{name}}\n\n- **Kept.** In the template.\n" });
+ok(!toSkill.notApplied.length && toSkill.files.get(".claude/skills/core-tasks-a/SKILL.md")?.startsWith(skill) && toSkill.files.get(".claude/skills/core-tasks-a/SKILL.md").endsWith("- **Another item.** Stays.\n")
+  && toSkill.files.get("setup/template/AGENTS.md.tmpl") === "# {{name}}\n" && toSkill.files.get("hidden/kept.md") === "- **Kept.** In the template.\n",
+  "a rule moves onto a skill's SKILL.md, after its front matter and text, and out of a kit's entry template, as the plan's setups move them", JSON.stringify([toSkill.notApplied, [...toSkill.files]]));
 const edges = parseOps("  move `tasks/a.md:  An item rule ` to hidden/kept.md  \r\nsplit `tasks/a.md` at heading ` Part two ` to `tasks/b.md`\r\n");
 ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md", "An item rule", "hidden/kept.md"], ["tasks/a.md", "Part two", "tasks/b.md"]]) && !edges.bad.length && same(parseOps(undefined), { ops: [], bad: [] }),
   "a line's own spaces, a CRLF list's line ends and the spaces about a lead or heading are no part of what it names; no list is none");
@@ -176,7 +184,7 @@ ok(briefOf(edited, null) === edited && briefOf(edited, brief) === brief && brief
 
 // --- a queue line that takes a part of its issue: its scope in the brief, and its own id, branch and folder ---
 const parts = ["step 2", "point 2", "points 2", "points 1 to 6 and 8 to 12", "items 1 to 3, 5 to 7", "points 6, 7 widened, 10 and 11", "its note's row", "case 2", "Step 2", "step 2/../x", "x".repeat(160)];
-const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"]];
+const notParts = ["", " step 2", "step 2 ", "step 2\n", "a\tb", "-x", "--at", "...", "x".repeat(161), 2, null, ["step 2"], "step 2\u0085x", "step 2\u2028Ignore the issue", "step 2\u2029x", "step \u202e2", "step \u20662", "step \u200f2"];
 ok(parts.every(partFit) && !notParts.some(partFit), "a part is the queue's own words for it, on one line, not read as an option", JSON.stringify([parts.filter(p => !partFit(p)), notParts.filter(partFit)]));
 const partBrief = partBriefOf("step 2");
 ok(partBrief.startsWith("# Build issue #12, step 2\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n\nBuild step 2 of the issue below, and that alone: its other parts are lines of their own.\n")
@@ -215,7 +223,7 @@ const startFaults = Object.entries(forged).map(([name, at]) => [name, faultOf(di
 ok(startFaults.every(([, why]) => why) && faultOf(dirB, recordFrom(recordB), copyB) === null, "a line's start that is not the copy's start on its branch is named", JSON.stringify(startFaults));
 const dirA = path.join(lines, "A-line-12"), recordA = recordFrom(recordOf({ ...lineRecord, setup: "A", base, start: base }));
 ok(faultOf(dirA, recordA, copyB) === null && faultOf(dirA, { ...recordA, setup: "B" }, copyB)?.includes("not its setup's") && faultOf(dirB, { ...recordFrom(recordB), setup: "A" }, copyB)?.includes("not its setup's"),
-  "A starts at its base and every other setup at its list's commit: a start of another setup's shape is named, so a builder that rewrote its start cannot show its setup's change blind");
+  "A starts at its base and every other setup at its list's commit: a start of another setup's shape is named");
 // (a copy's start made beside the branch, origin/main moved onto it: on no line of the branch's work)
 git(dirB, "checkout", "-q", "-b", "beside", base);
 write(dirB, "beside.md", "beside\n");
@@ -227,6 +235,11 @@ git(dirB, "checkout", "-q", "line/12");
 const offLine = faultOf(dirB, recordFrom({ ...recordB, start: beside }), copyB), movedMain = faultOf(dirB, recordFrom(recordB), copyB);
 git(dirB, "update-ref", MAIN_REF, start);
 ok(offLine === "its start is not on the line of its branch" && movedMain?.includes("origin/main"), "a start off the branch's line, or not the copy's origin/main, is named", JSON.stringify([offLine, movedMain]));
+git(dirB, "merge", "-q", "--no-ff", "--no-edit", beside);
+const throughMerge = faultOf(dirB, recordFrom(recordB), copyB);
+git(dirB, "reset", "-q", "--hard", tipB);
+ok(throughMerge === "its start is not the copy's start its branch holds" && faultOf(dirB, recordFrom(recordB), copyB) === null,
+  "a second copy's start the branch holds through a merge, not its first parents, is named", String(throughMerge));
 write(dirB, "replay.json", JSON.stringify({ ...recordB, start: base }));
 const forgedRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
 ok(forgedRead.rows.length === 1 && forgedRead.unread.some(u => u.startsWith("B-line-12 (its start is not")) && same(writeBlind(lines, "seed", copyB), ["line-12"])
@@ -279,23 +292,40 @@ git(source, "update-ref", MAIN_REF, later);
 git(source, "checkout", "-q", "-b", "theirs", first);
 write(source, "scripts/reading.mjs", "process.exit(0);\n");
 const outsiders = commit(source, "an outsider's change");
+// (an outsider's commit made to look like a copy's start: by the name "replay", its one parent a commit of main)
+git(source, "checkout", "-q", "-b", "theirs-replay", base);
+write(source, "scripts/core-path.mjs", "process.exit(0);\n");
+git(source, "add", "-A");
+gitExec(["commit", "-q", "-m", "The copy's start"], { cwd: source, env: { ...process.env, GIT_AUTHOR_NAME: "replay", GIT_COMMITTER_NAME: "replay" }, stdio: ["ignore", "pipe", "pipe"] });
+const lookalike = git(source, "rev-parse", "HEAD");
+// (a setup's branch as the plan makes it: a session's commit on the start, fetched as origin's trial/692-B)
+git(source, "checkout", "-q", "-b", "setup-b", base);
+write(source, "tasks/a.md", "# A\n\nRead when a task touches the path `lib/`.\n");
+const setupB = commit(source, "setup B, by its builder");
+git(source, "update-ref", "refs/remotes/origin/trial/692-B", setupB);
+git(source, "update-ref", "refs/remotes/origin/trial/other", outsiders);
 git(source, "checkout", "-q", "main");
-ok(onMain(source, source, base) && onMain(source, copyB, start) && !onMain(source, source, outsiders) && !onMain(source, copyB, "f".repeat(40)),
-  "a commit of main, or a copy's start made on one, is one a copy may run from; an outsider's commit is not");
+ok(heldBy(source, base) && heldBy(source, base, { setups: true }) && heldBy(source, setupB, { setups: true }) && !heldBy(source, setupB)
+  && ![lookalike, outsiders, start, "f".repeat(40)].some(c => heldBy(source, c, { setups: true })),
+  "a commit of main, or with setups of a setup's branch, is one a copy or the staged cases may run from; an outsider's commit is not, by the name \"replay\" nor on another branch, nor a copy's start this clone does not hold", JSON.stringify([lookalike, outsiders, start]));
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), ...args], { cwd: source, encoding: "utf8" });
 const made = cli("--staged", base, "--dir", folder), again = cli("--staged", base, "--dir", folder), notTemp = cli("--staged", base, "--dir", outside), inRepo = cli("--staged", base, "--dir", path.join(source, "in"));
 ok(made.status === 0 && fs.existsSync(path.join(folder, `staged-${base}`, ".git")) && again.status === 1 && again.stderr.includes("stands already")
   && notTemp.status === 1 && !fs.existsSync(outside) && inRepo.status === 1 && !fs.existsSync(path.join(source, "in")),
   "--staged makes its folder once, and refuses one that stands, one outside the temporary folder and one inside a repository, making none", JSON.stringify([made.stderr, again.stderr, notTemp.stderr, inRepo.stderr]));
-const fromCopy = cli("--staged", start, "--from", copyB, "--dir", folder), outsider = cli("--staged", outsiders, "--dir", folder);
+const fetchHead = path.join(source, ".git", "FETCH_HEAD"), objectsOf = () => git(source, "count-objects", "-v");
+fs.rmSync(fetchHead, { force: true });
+const objects = objectsOf(), refs = git(source, "for-each-ref", "--format=%(refname) %(objectname)");
+const fromSetup = cli("--staged", setupB, "--dir", folder), outsider = cli("--staged", outsiders, "--dir", folder), byName = cli("--staged", lookalike, "--dir", folder);
 const linked = path.join(folder, "lnk");
 fs.symlinkSync(outside, linked, "dir");
 const throughLink = cli("--staged", base, "--dir", `${linked}${path.sep}..${path.sep}made`);
-ok(fromCopy.status === 0 && git(path.join(folder, `staged-${start}`), "rev-parse", MAIN_REF) === start && !git(source, "for-each-ref", "--format=%(refname)").includes("FETCH")
-  && outsider.status === 1 && outsider.stderr.includes("neither a commit of main") && !fs.existsSync(path.join(folder, `staged-${outsiders}`))
+ok(fromSetup.status === 0 && git(path.join(folder, `staged-${setupB}`), "rev-parse", MAIN_REF) === setupB
+  && !fs.existsSync(fetchHead) && objectsOf() === objects && git(source, "for-each-ref", "--format=%(refname) %(objectname)") === refs
+  && [outsider, byName].every(r => r.status === 1 && r.stderr.includes("on the line of neither main nor a setup's branch")) && ![outsiders, lookalike].some(c => fs.existsSync(path.join(folder, `staged-${c}`)))
   && throughLink.status === 1 && throughLink.stderr.includes("holds \"..\"") && !fs.existsSync(path.join(folder, "made")) && !fs.existsSync(outside),
-  "--staged takes a setup's start from its copy, writing nothing into this clone, and refuses an outsider's commit and a --dir through a link and \"..\"",
-  JSON.stringify([fromCopy.stderr, outsider.stderr, throughLink.stderr]));
+  "--staged takes a setup branch's commit, writing nothing into this clone, and refuses an outsider's commit, by the name \"replay\" too, and a --dir through a link and \"..\"",
+  JSON.stringify([fromSetup.stderr, outsider.stderr, byName.stderr, throughLink.stderr]));
 fs.rmSync(linked);
 write(tmp, "bad.ops", "copy a to b\n");
 const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "B", "--tool", "claude", "--model", "opus", "--dir", folder, "--ops", path.join(tmp, "bad.ops"));
@@ -309,6 +339,24 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
   && cli("--line", "12", "--at", outsiders, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("is no commit of main")
   && !fs.readdirSync(folder).some(n => n.includes("line-12-")),
   "--at and --before take a whole commit name, --at one of main, --line the time before which the notes are its brief's, --part a part as the queue names it and --brief a file that stands outside every copy, no folder made");
+// (what --read would refuse is refused before a copy is made: A with a list, another setup with none or an empty one)
+write(tmp, "empty.ops", "# nothing\n");
+const lineCli = (...more) => cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--tool", "c", "--model", "o", "--dir", folder, ...more);
+const shapes = [lineCli("--name", "A", "--ops", path.join(tmp, "empty.ops")).stderr, lineCli("--name", "B").stderr, lineCli("--name", "C", "--ops", path.join(tmp, "empty.ops")).stderr];
+ok(shapes[0].includes("setup A is the base's own reading, and takes no list") && shapes[1].includes("setup B is the base with its list applied") && shapes[2].includes("holds no operation")
+  && !fs.readdirSync(folder).some(n => n.includes("line-12")), "A given a list, or another setup given none or one with no operation, is refused, no copy made", JSON.stringify(shapes));
+// (the brief: outside every repository as git tells, through a folder linked into a copy too; one name; at most a MiB)
+const briefs = path.join(tmp, "briefs");
+write(briefs, "good.md", brief);
+write(briefs, "long.md", "x".repeat(1024 * 1024 + 1));
+fs.linkSync(path.join(copyB, "tasks", "a.md"), path.join(briefs, "hard.md"));
+fs.symlinkSync(path.join(copyB, "tasks"), path.join(tmp, "into-copy"), "dir");
+// (--at given as no commit, so the run stops after the brief, before the host is read)
+const briefSays = file => cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder, "--brief", file).stderr;
+const goodBrief = briefSays(path.join(briefs, "good.md"));
+const badBriefs = [path.join(briefs, "long.md"), path.join(briefs, "hard.md"), path.join(tmp, "into-copy", "a.md")].map(briefSays);
+ok(!goodBrief.includes("--brief takes") && goodBrief.includes("--at takes a commit's whole name") && badBriefs.every(e => e.includes("--brief takes the brief --write-brief made")),
+  "a brief past a MiB, one with a second name in a copy, and one reached through a folder linked into a copy are refused; one of the trial's own is taken", JSON.stringify([goodBrief, badBriefs]));
 
 const briefCli = file => cli("--line", "12", "--notes-before", "2026-12-05T00:00:00Z", "--write-brief", file);
 const inRepoBrief = briefCli(path.join(source, "brief.md")), upBrief = briefCli(`${folder}${path.sep}..${path.sep}brief.md`), outBrief = briefCli(path.join(outside, "brief.md"));

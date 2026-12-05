@@ -293,12 +293,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
      are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base for setup A
      and for any other the one commit made on it by the name "replay", the copy's origin/main, on its branch's line and
-     the one that branch holds, and every build of one pull request or queue line on one base and briefed with one
-     text (its SHA-256), else named not read and left out of the blind packets, a folder's
-     name printed with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
-     `--write-brief` makes once for every setup: a file of at most 1 MB outside every git repository, so never a copy's
-     own, read through the one reader and taken only where its first line is the build's; a review and
-     a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
+     the one that branch holds (each checked against the copy's own refs, which its session can move, so a session that
+     forges its start and moves them too can still show its setup's change blind, until step 3's reader makes each
+     start again from its base and its setup's list), and every build of one pull request or queue line on one base and
+     briefed with one text (its SHA-256), else named not read and left out of the blind packets, a folder's name printed
+     with its control characters written out; the brief that `--brief` gives `--setup` or `--line`, which
+     `--write-brief` makes once for every setup: a file of at most 1 MiB with no second name, outside every git
+     repository as git itself tells, so never a copy's own, read through the one reader and taken only where its first
+     line is the build's; the commit `--staged` gives the staged cases' clone as its origin/main: one on the line of
+     main or of a setup's branch (`trial/692-A` to `-D`) as the trial's clone knows them, never one trusted by its
+     author's name; a review and a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
      only the environment names `scripts/replay-run.mjs` keeps, its packages installed from that home, so no program
      of the folder's starts for it, npm given empty global and user settings, and only where their folder leads

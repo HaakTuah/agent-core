@@ -179,7 +179,10 @@ const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify",
 export function faultOf(dir, record, source) {
   const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
   if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
-  // (A is the base's own reading, and every other setup a list's change: a start another setup's shape would show its change blind)
+  // (A is the base's own reading, and every other setup a list's change: a start another setup's shape would show its change
+  // blind. Once step 4's patch is a commit of every copy, A's too, this holds A to that commit, not its base. Every value
+  // compared here is one the copy holds, which its session can move: step 3's reader makes each start again from its base
+  // and its setup's list, kept outside every copy)
   if ((record.setup === "A") !== (record.start === record.base)) return "its start is not its setup's: A starts at its base, and every other setup at its list's commit on it";
   if (said(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]) !== record.start) return "its start is not the copy's origin/main, where the copy was made to start";
   if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
