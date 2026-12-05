@@ -12,12 +12,12 @@ Release 8 is these lines, the pull requests open now and the bugs found before i
 
 ## After release 8
 
-Release 9's aim: #692's plan, #1118 its main line; its measure, the rules held whole by a check (`scripts/holders.mjs`).
+Release 9's aim: #692's plan, #1118 its main line; its measure, #692's objective, the lowest total cost of a merged
+change at no loss of quality; the rules held whole by a check (`scripts/holders.mjs`) a diagnostic beside it (#2043).
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2048 | rule builder on Opus at high; floor rule 3, the owner's yes relayed | |
-| #2043, the two rows its note of 4 December names | rule builder on Opus at high; one PR a row | after #2048 |
+| #2043, its note's row "Stop paying for finished reviews" | rule builder on Opus at high | |
 | #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; two security reviews (floor rule 3) | after #692 |
 | #1758 | builder on Opus at high; its four steps in its order, a PR each; two security reviews for the install and the check (floor rule 3) | |
 | #692, points 1 to 6 and 8 to 12 | rule builder; one PR a point, in order, merged as built, save the reading's change (#692, 28 November), on a branch till 13's trial finds it ahead | |
