@@ -23,6 +23,8 @@ export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]
 export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
 // (the tools whose input names a file the session opened)
 const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
+// (a shell command that reads a folder through: grep with a recursive flag, or a tool recursive by default)
+const RECURSIVE = /(?:^|[\s;|&(])(?:(?:e|f)?grep\b[^;|&]*?\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s)|(?:rg|ag|ack)\b)/u;
 
 /** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
  *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
@@ -79,14 +81,16 @@ function inside(rel) {
 /** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
  *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
  *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
- *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+ *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. A folder a
+ *  tool read through is named too, with a trailing "/" ("./" for the copy's root): the one Grep searches (its `path`,
+ *  the session's folder where it has none) and each a recursive shell search names. */
 export function openedIn(records, roots) {
   const out = new Set();
   for (const text of records) for (const row of text.split("\n")) {
     const { cwd, uses } = usesIn(row);
-    for (const n of uses.flatMap(namedBy)) {
+    for (const [n, folder] of uses.flatMap(namedBy)) {
       const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
-      if (rel) out.add(rel);
+      if (rel) { out.add(rel); if (folder) out.add(rel === "." ? "./" : `${rel}/`); }
     }
   }
   return out;
@@ -102,9 +106,14 @@ function usesIn(row) {
   return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
 }
 
-// (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
-const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
-  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
+// (the paths a tool's use names, each with whether it may be a folder read through: the file a tool that opens one
+// names, the path Grep searches, or each word of a shell command)
+const namedBy = use => {
+  const { input } = use, shell = use.name === "Bash" && typeof input.command === "string";
+  const names = OPENS.has(use.name) ? [input.file_path ?? input.notebook_path] : use.name === "Grep" ? [input.path ?? "."]
+    : shell ? input.command.split(/[\s'"`;|&<>()]+/u) : [];
+  return names.filter(n => typeof n === "string" && n).map(n => [n, use.name === "Grep" || (shell && RECURSIVE.test(input.command))]);
+};
 
 /** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
  *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
@@ -121,9 +130,11 @@ export function startReading(textAt) {
 }
 
 /** Measure 9: the bytes, at the copy's start (`sizes`, a path's size there), of the rule files read at the start
- *  (`start`) and opened after (`opened`), each counted once. */
+ *  (`start`) and opened after (`opened`, a name ending "/" a folder read through, every file below it), each counted
+ *  once. */
 export function readBytes(start, opened, sizes) {
-  return [...new Set([...start, ...opened])].filter(f => RULE_FILES.test(f) && sizes.has(f)).reduce((s, f) => s + sizes.get(f), 0);
+  const folders = [...opened].filter(f => f.endsWith("/")), through = f => folders.some(d => d === "./" || f.startsWith(d));
+  return [...sizes.keys()].filter(f => RULE_FILES.test(f) && (start.has(f) || opened.has(f) || through(f))).reduce((s, f) => s + sizes.get(f), 0);
 }
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);

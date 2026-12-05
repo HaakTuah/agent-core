@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
+import { RULE, compare, costVerdict, decide, holm, linesOf, noiseOf, qualityOf, ratioOf, signP, streamOf, wilcoxonP } from "../scripts/replay-decide.mjs";
 import { LIMITS, costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom, startReading } from "../scripts/replay-results.mjs";
 import { listsIn, readFolder, readMode } from "../scripts/replay-read.mjs";
 import { cloneReplay } from "../scripts/replay.mjs";
@@ -78,6 +78,30 @@ const startKept = decide(build(10, (id, i) => [row(id, "B", { cost: 7 + i % 3 })
 ok(startKept.includes("- B against C: AHEAD") && startKept.includes("- C against B: BEHIND"),
   "B is read against C on its own, so the plan's \"B ahead\" (keep the rules at the start) can be read, not only C behind", startKept);
 
+// --- the plan's numbers, each held by a case worked by hand that fails where it changes ---
+// (qualityOf over four lines whose blocking differences are `diffs`; no judge, fault or staged case speaks, and four
+// differences of one sign give the signed-rank test no p below 1/16, over the 0.1 / 4 its first step asks, so it never rejects)
+const boundOf = diffs => qualityOf(key => key === "blocking" ? diffs.map(d => [d, 0]) : [], {}, "C", "A");
+const steady = boundOf([0.54, 0.54, 0.54, 0.54]), over = boundOf([0.56, 0.56, 0.56, 0.56]);
+ok(steady.quality === "no worse" && over.quality === "too few to tell" && !steady.tests.some(t => t.rejected) && !over.tests.some(t => t.rejected),
+  "the bound on the excess of blocking findings reads no worse below 0.55 and not above it: four lines each 0.54 over give a bound of 0.54, each 0.56 over one of 0.56",
+  JSON.stringify([steady.bound, over.bound]));
+const spread = boundOf([0, 0, 0, 1]);
+ok(near(spread.bound, 0.5705) && spread.quality === "too few to tell",
+  "the bound is the mean plus 1.282 standard errors: differences 0, 0, 0 and 1 have mean 0.25, sample standard deviation 0.5, standard error 0.5 / 2 = 0.25, so 0.25 + 1.282 * 0.25 = 0.5705", String(spread.bound));
+// (twenty-six pairs, 13 of them x 1 over y 1 and 13 x 0 over y 1: a resample's total is the number of the first kind over
+// 26, a Binomial(26, 1/2), whose cumulative chance is 0.038 up to 8, 0.084 up to 9 and 0.163 up to 10, and 0.837 up to 15,
+// 0.916 up to 16 and 0.962 up to 17: the 5th percentile is 9 / 26, the 95th 17 / 26, and the 2.5th (8 / 26), 10th
+// (10 / 26), 90th (16 / 26) and 97.5th (18 / 26) each another)
+const halves = ratioOf(Array.from({ length: 26 }, (_, i) => ({ x: i < 13 ? 1 : 0, y: 1 })));
+ok(near(halves.low, 9 / 26) && near(halves.high, 17 / 26) && near(halves.estimate, 0.5),
+  "the interval is the bootstrap's 5th and 95th percentile of 10,000 resamples", JSON.stringify(halves));
+const raisedAt = (blocking, cost) => noiseOf(linesOf(build(8, id => [row(id, "A"), row(id, "A2", { blocking, cost })])), {});
+const slight = raisedAt(2, 9.5), plain = raisedAt(2, 8);
+ok(slight.comparison.verdict === "behind" && !slight.raised && slight.cost === RULE.cost && plain.comparison.verdict === "behind" && plain.raised && near(plain.cost, 0.2),
+  "the noise raises the smallest cost difference only where the cost A2 against A showed is above 0.10: a ratio of 0.95 is not, a ratio of 0.8 raises it to 0.2",
+  JSON.stringify([slight.cost, plain.cost]));
+
 // --- the results kept outside the copies ---
 const tmp = scratchDir("replay-results-");
 const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
@@ -100,6 +124,16 @@ const below = openedIn([[use("/w/tasks", "Read", { file_path: "/w/tasks/reviews.
 ok(opened.has("floor/a.md") && opened.has("AGENTS.md") && opened.has("tasks/b.md") && !opened.has("x.md") && ![...opened].some(f => f.includes("..") || f.startsWith("/")) && !opened.has("roles/c.md") && !opened.has("roles/d.md")
   && same([...below].filter(f => f.endsWith(".md")).sort(),["floor/z.md", "roles/e.md", "tasks/reviews.md", "tasks/roles.md"]),
   "the files a session opened are those its tools named inside the copy, through Read, Edit or a shell command, each from the copy's root wherever in it, or in a link to it, the tool ran; a record with no whole folder, or a line that does not read, names none", JSON.stringify([...opened, ...below]));
+// (the Grep tool reads the file or folder its path names, the session's folder where it has none; a recursive shell search
+// reads a folder through, and a command that only names a folder, as a `cd` does, reads none)
+const searched = openedIn([[use("/w", "Grep", { pattern: "x", path: "/w/tasks/reviews.md" }), use("/w/tasks", "Grep", { pattern: "x" }), use("/w", "Grep", { pattern: "x", path: "/elsewhere" }),
+  use("/w", "Bash", { command: "grep -rn foo floor/" }), use("/w", "Bash", { command: "rg foo roles" }), use("/w", "Bash", { command: "cd /w/tools && grep foo x.md" })].join("\n")], ["/w"]);
+ok(searched.has("tasks/reviews.md") && searched.has("tasks/") && searched.has("floor/") && searched.has("roles/") && !searched.has("./") && !searched.has("tools/") && !searched.has("/elsewhere/"),
+  "Grep's path counts as read, a file or a folder, and so does a folder a recursive shell search names; a folder only named, or searched outside the copy, none", JSON.stringify([...searched]));
+const folderSizes = new Map([["tasks/a.md", 4], ["tasks/sub/b.md", 8], ["tasks/c.mjs", 16], ["taskz/d.md", 32], ["roles/e.md", 64], ["AGENTS.md", 128]]);
+ok(readBytes(new Set(), new Set(["tasks/"]), folderSizes) === 12 && readBytes(new Set(["AGENTS.md"]), new Set(["./"]), folderSizes) === 4 + 8 + 64 + 128
+  && readBytes(new Set(), new Set(["tasks"]), folderSizes) === 0,
+  "a folder read through counts every rule file below it, once, and no file of another folder of a like name or that is code");
 const texts = { "CLAUDE.md": "@AGENTS.md\n@tools/claude.md\n", "AGENTS.md": "@floor/security.md\n@AGENTS.md\n", "floor/security.md": "", "tools/claude.md": "@../../etc/passwd\n", "chain/0.md": "" };
 for (let i = 1; i <= 7; i++) texts[`chain/${i}.md`] = `@${i - 1}.md\n`;
 const start = startReading(f => texts[f] ?? null), deep = startReading(f => f === "CLAUDE.md" ? "@chain/7.md\n" : texts[f] ?? null);
