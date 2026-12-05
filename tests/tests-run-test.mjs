@@ -47,6 +47,9 @@ ok(names(plan({ map, files, own, parts: "rest", platform: "win32" })) === "tests
   "a part not given runs none of its tests, and a test of \"linux\" runs on Linux alone");
 ok(names(plan({ map, files, own, parts: "cores score", platform: "linux" })) === "" && names(plan({ map, files, own, parts: "places core", platform: "linux" })) === "tests/k-test.mjs:core",
   "a part is a word of those given, never part of a longer one");
+// (the runner is the core's alone, as its header says: the files every project takes read the mark of a test that did not run from not-run.mjs, never from it; #2019, point 4)
+for (const f of ["scripts/shape-survey.mjs", "scripts/weakened.mjs", "scripts/test-record.mjs"])
+  ok(!/from\s+["']\.\/tests-run\.mjs["']/u.test(fs.readFileSync(path.join(root, f), "utf8")), `${f} does not import the core's own test runner`);
 const run = r => names(plan({ map, files, own, parts: "rest third", platform: "linux", run: r }));
 ok(run("all") === run(undefined) && run("") === run(undefined) && run("none") === "" && run(" tests/a-test.mjs tests/o-test.mjs ") === "tests/o-test.mjs:rest,tests/a-test.mjs:third" && run(" tests/a-test.mjsx ") === "",
   "of them it runs those RUN names, each between spaces, every one where it says all or is unset, and none where it says none");
@@ -67,7 +70,7 @@ ok(problems(readMap(fs.readFileSync(path.join(root, MAP), "utf8")), fs.readdirSy
 // ---- what holds it: a test added runs, in its part, with no change under .github/ ----
 const made = scratchDir("tests-run-");
 try {
-  for (const f of ["scripts/tests-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/own-mend.mjs", "scripts/mend.mjs", "scripts/own-read.mjs", "scripts/revision.mjs", "scripts/git-entry.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
+  for (const f of ["scripts/tests-run.mjs", "scripts/not-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/own-mend.mjs", "scripts/mend.mjs", "scripts/own-read.mjs", "scripts/revision.mjs", "scripts/git-entry.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
     fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(made, f));
   }
@@ -88,6 +91,11 @@ try {
   const partly = runner(defaultPart, { RUN: " tests/zz-scratch-not-run-test.mjs tests/zz-scratch-added-test.mjs " });
   ok(partly.status === 0 && /---- tests\/zz-scratch-not-run-test\.mjs ran in [\d.]+ s, but not whole: 1 line "not run:"/u.test(partly.stdout) && !/zz-scratch-not-run-test\.mjs passed/u.test(partly.stdout) && /: 1 passed, 0 failed, 1 not run whole$/mu.test(partly.stdout),
     "a test that exits 0 having printed a line that opens \"not run:\" is counted not run whole, never passed, and fails nothing (#457, point 3)", partly.stdout + partly.stderr);
+  // (a test that leaves a child behind holding its streams: the runner counts on the test's exit, with a short drain, and does not wait for the child; #2019, point 2)
+  fs.writeFileSync(path.join(made, "tests/zz-scratch-child-test.mjs"), "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit', detached: true }).unref();\nconsole.log('ok   the child is left running');\nconsole.log('not run: the last line before the exit');\nprocess.exit(0);\n");
+  const began = Date.now(), left = runner(defaultPart, { RUN: " tests/zz-scratch-child-test.mjs " }), took = Date.now() - began;
+  ok(left.status === 0 && took < 4000 && /the child is left running/u.test(left.stdout) && /but not whole: 1 line "not run:"/u.test(left.stdout),
+    "a test that leaves a child holding its streams does not hold the runner, and its last lines, a \"not run:\" one among them, are still read (#2019, point 2)", `${took} ms\n${left.stdout}${left.stderr}`);
   fs.writeFileSync(path.join(made, "tests/zz-scratch-fails-test.mjs"), "console.error('FAIL one case');\nprocess.exit(1);\n");
   const fails = runner(defaultPart, { RUN: " tests/zz-scratch-fails-test.mjs tests/zz-scratch-added-test.mjs " });
   const out = fails.stdout + fails.stderr;
