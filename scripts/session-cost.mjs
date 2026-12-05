@@ -32,7 +32,7 @@ import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 const FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
-const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
+export const FAMILIES = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
 const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const NAMES = FAMILIES.map((name) => name[0].toUpperCase() + name.slice(1));

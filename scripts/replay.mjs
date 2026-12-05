@@ -34,7 +34,11 @@
 //             which takes only a commit of main as its clone knows it, takes that one, and this clone's origin/main
 //             is never moved; the commit one of main or of a setup's branch as this clone knows them (heldBy);
 //   --read    replay-read.mjs, beside this file: what each rebuild changed against what was merged, the work it did
-//             twice, its reviews and the blind verdicts, by setup, tool and model; with --blind, the judge's packets.
+//             twice, its reviews and the blind verdicts, by setup, tool and model, and the plan's decision rule
+//             (replay-decide.mjs); each start held to the one its setup's list, given with --lists (a file
+//             <setup>.ops each, outside the folder read), makes again outside every copy; with --results, a folder
+//             outside it too, each build's cost at --prices and what it read, the staged cases' verdicts and the later
+//             faults (replay-results.mjs); with --blind, the judge's packets.
 // In each copy and the staged clone, refs/remotes/origin/main, whence the agent tools' hooks run their scripts and the
 // start hook reads what to read, stands at the copy's start, so they print that setup's own reading. --setup, --line
 // and --staged each make a new folder under the system's temporary folder, outside every git repository, and write in
@@ -42,11 +46,11 @@
 // Git, gh and Node's own modules.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
-//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>], and for B to D --ops <file>
-//   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>], and for B to D --ops <file>
+//   node scripts/replay.mjs --setup <pr> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>], and for B to D --ops <file>
+//   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D, or A2> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--brief <file>], and for B to D --ops <file>
 //   node scripts/replay.mjs --setup <pr> | --line <issue> [--part <part>] --notes-before <time> --write-brief <file>
 //   node scripts/replay.mjs --staged <commit> --dir <folder>
-//   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
+//   node scripts/replay.mjs --read <folder> [--check <command>] [--lists <folder>] [--results <folder> --prices <family>:<in>,<written>,<read>,<out>[/...]] [--blind [--seed S]]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,16 +59,18 @@ import { changedOf, kindOf } from "./builder-trial.mjs";
 import { runsReader } from "./review-checks.mjs";
 import { TRIAL } from "./release-trial.mjs";
 import { pages } from "./stand-in-record.mjs";
-import { leadsOut, liesOutside } from "./guards.mjs";
+import { liesOutside } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
-import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
-import { SETUPS, WORD, branchOf, idOf, partFit, recordOf, sha256 } from "./replay-record.mjs";
+import { OWN_FILES, hostReader, readMode } from "./replay-read.mjs";
+import { rank } from "./replay-judge.mjs";
+import { SETUPS, WORD, branchOf, idOf, ownReading, partFit, recordOf, sha256 } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
-import { applyOps, parseOps } from "./replay-ops.mjs";
-import { MIB, ownText } from "./own-read.mjs";
+import { MAIN_REF, applySetup } from "./replay-start.mjs";
+import { parseOps } from "./replay-ops.mjs";
+import { ownText } from "./own-read.mjs";
 guardProcess();
 
 export const KINDS = ["bug fix", "tests", "rule", "script"];
@@ -187,10 +193,6 @@ function issueLines(issue, heading, notes, left) {
 
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
 
-/** The ref the agent tools' hooks take their scripts from (.claude/settings.json, .codex/hooks.json), and the start
- *  hook what to read: kept in the copy at its start, so its hooks run there as in the core's clone, with no remote
- *  behind it, and print the setup's own reading. */
-export const MAIN_REF = "refs/remotes/origin/main";
 
 /** Whether `dir` lies under the system's temporary folder `tmp`, by the real place of the nearest folder of it that
  *  stands. */
@@ -236,37 +238,6 @@ export function cloneReplay(source, dest, { branch, base }) {
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.appendFileSync(exclude, `${OWN_FILES.map(f => `/${f}`).join("\n")}\n`);
   } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); throw e; }
-}
-
-// (a file of the copy as an operation reads it, through the one reader: its text, or null where nothing stands there;
-// a link out of the copy, a folder or a file past the bound is refused)
-const readIn = dest => f => {
-  const at = path.join(dest, f), text = ownText(at, { root: dest, bound: 16 * MIB });
-  if (text !== null) return text;
-  if (fs.existsSync(at) || leadsOut(dest, at)) throw new Error(own`${f} is no file of the copy's own (a folder, a link out of it, or past 16 MiB). Mend: leave that base out`);
-  return null;
-};
-
-/** The setup's list `text` (replay-ops.mjs) applied to the copy at `dest`, made by cloneReplay: the files it changes
- *  written and committed on its branch, by a fixed name at the base's own time, so the same list on the same base
- *  gives the same commit, and MAIN_REF moved there. The copy's start, or its base where the list changes nothing. It
- *  throws, naming each operation that does not apply and why, where any does not, having written nothing. */
-export function applySetup(dest, text) {
-  const { ops, bad } = parseOps(text), read = readIn(dest);
-  const { files, notApplied } = applyOps(read, ops);
-  const faults = [...bad.map(b => `${b.line} (${b.why})`), ...notApplied.map(n => `${n.op.line} (${n.why})`)];
-  if (faults.length) throw new Error(own`the setup's list does not apply to this base: ${faults.join("; ")}. Mend: leave this base out, named with that reason, and take the next of its kind`);
-  if (!files.size) return git(dest, ["rev-parse", "HEAD"]);
-  const out = [...files.keys()].find(f => leadsOut(dest, path.join(dest, f)));
-  if (out) throw new Error(own`${out} leads out of the copy through a link. Mend: leave that base out`);
-  for (const [f, body] of files) { fs.mkdirSync(path.dirname(path.join(dest, f)), { recursive: true }); fs.writeFileSync(path.join(dest, f), body); }
-  git(dest, ["add", "--", ...files.keys()]);
-  const when = git(dest, ["log", "-1", "--format=%cI", "HEAD"]), who = { NAME: "replay", EMAIL: "replay@example.invalid" };
-  const env = { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, ...Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap(r => Object.entries(who).map(([k, v]) => [`GIT_${r}_${k}`, v]))) };
-  gitExec(["-c", "commit.gpgsign=false", "-c", `core.hooksPath=${os.devNull}`, "commit", "--quiet", "--no-verify", "-m", "The copy's start"], { cwd: dest, env, stdio: ["ignore", "pipe", "pipe"] });
-  const start = git(dest, ["rev-parse", "HEAD"]);
-  git(dest, ["update-ref", MAIN_REF, start]);
-  return start;
 }
 
 /** The clone the staged cases of a setup run from (security finding 2 of #2082's last reviews), at `dest`, a folder
@@ -370,12 +341,12 @@ function pick(args) {
 // (the options --setup and --line share, each checked: the setup's letter, tool, model, effort, folder and list)
 function buildOptions(args, mode) {
   const o = { setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir"), ops: null, brief: null };
-  if (!SETUPS.test(o.setup ?? "")) fail(own`--name takes the setup's letter. Mend: give A, B, C or D after --name`);
+  if (!SETUPS.test(o.setup ?? "")) fail(own`--name takes the setup's name. Mend: give A, B, C or D after --name, or A2 for A built a second time, the noise`);
   for (const name of ["tool", "model"]) if (!WORD.test(o[name] ?? "")) fail(own`--${name} takes a word. Mend: give the ${name} after --${name}, a letter then letters, digits, dots or hyphens`);
   if (o.effort !== null && !WORD.test(o.effort)) fail(own`--effort takes a word. Mend: give the effort (low, medium, high) after --effort, or leave it out`);
   if (!o.dir) fail(own`${mode} needs --dir. Mend: give a folder under the system's temporary folder after --dir`);
-  // (the reader reads A from its base and every other setup from its list's commit: a copy it would refuse is not made)
-  if ((o.setup === "A") === args.includes("--ops")) fail(o.setup === "A" ? own`setup A is the base's own reading, and takes no list. Mend: leave --ops out for A` : own`setup ${o.setup} is the base with its list applied. Mend: give its list after --ops`);
+  // (the reader reads A and A2 from their base and every other setup from its list's commit: a copy it would refuse is not made)
+  if (ownReading(o.setup) === args.includes("--ops")) fail(ownReading(o.setup) ? own`setup ${o.setup} is the base's own reading, and takes no list. Mend: leave --ops out for ${o.setup}` : own`setup ${o.setup} is the base with its list applied. Mend: give its list after --ops`);
   return { ...o, ops: listGiven(args), brief: briefGiven(args) };
 }
 
@@ -449,7 +420,7 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, brief: sha256(brief), made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
-    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`,
+    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form, its fix round's in reviews/fix/.`,
     ...(o.brief === null ? ["Its brief was made from the host's text now: the trial makes each build's brief once with --write-brief and every setup's copy with --brief, so each is briefed with the same text."] : [])].join("\n"));
 }
 
@@ -516,7 +487,9 @@ function main(args) {
     const repo = repoOf(), seed = value(args, "--seed"), check = value(args, "--check");
     if (args.includes("--seed") && !seed) fail(own`--seed takes a word. Mend: give the seed after --seed, or leave it out for a random one`);
     if (args.includes("--check") && !(check?.trim() && COMMAND.test(check))) fail(own`--check takes a command on one line. Mend: give the command that runs the checks, quoted, after --check, or leave it out for the quick check each replay's base names`);
-    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null }, fail);
+    const given = flag => args.includes(flag) ? value(args, flag) ?? "" : null;
+    return readMode(value(args, "--read"), { blind: args.includes("--blind"), seed, check, source: rootOrFail(), host: repo ? hostReader(repo, pages, runsReader(repo, pages)) : null,
+      lists: given("--lists"), results: given("--results"), prices: given("--prices") }, fail);
   }
   fail(own`no mode given. Mend: give --pick, --setup <pr>, --line <issue>, --staged <commit> or --read <folder> (the usage stands at the top of scripts/replay.mjs)`);
 }

@@ -1,0 +1,147 @@
+// The results of #692's point 13 trial that no build writes (reports/2026-12-05-the-reading-trial-plan.md, "The
+// measures"): the folder the reading's --results names, which the trial's runner fills, outside the replays' folder.
+// For each build, a folder <setup>-<id> holding the records of its sessions as Claude Code keeps them (its builder's,
+// its helpers' and its fix round's, *.jsonl, in it or one folder below), from which its cost (measure 7, its answers
+// each priced at its model family's prices the reading is given, a million tokens each: in, cache written, cache read,
+// out) and what it read (measure 9: the bytes, at the copy's start, of the rule files its session opened) are read;
+// staged.json, each staged case's counted verdict in each setup (measure 6); and faults.json, for each replay whose
+// merged change brought a later fault, whether each setup's rebuild repeats it (measure 5). Each is read only where it
+// has its shape and lies within LIMITS, else it is not read, never taken as none. Node's own modules, and
+// session-cost.mjs's reader of a session's record.
+//
+//   import { costOf, faultsFrom, openedIn, pricesFrom, readBytes, recordsIn, stagedFrom } from "./replay-results.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { MIB, ownText } from "./own-read.mjs";
+import { FAMILIES, answersIn } from "./session-cost.mjs";
+import { ID, SETUPS, WORD } from "./replay-record.mjs";
+
+/** The rule files measure 9 counts, as the plan's setups name them at *S*: the files of floor/, roles/, tasks/, tools/
+ *  and core-changes/, AGENTS.md and CLAUDE.md. */
+export const RULE_FILES = /^(?:(?:floor|roles|tasks|tools|core-changes)\/[\w./-]+\.md|AGENTS\.md|CLAUDE\.md)$/u;
+/** The bounds of what is read: records a build, each record's size, the depth of imports from the entry file. */
+export const LIMITS = { records: 64, bytes: 64 * MIB, imports: 5 };
+// (the tools whose input names a file the session opened)
+const OPENS = new Set(["Read", "Edit", "MultiEdit", "NotebookEdit"]);
+
+/** The records of one build's sessions in `dir`: the text of each file ending .jsonl in it or a folder in it, at most
+ *  LIMITS.records, each of at most LIMITS.bytes and lying inside `dir` (a link out of it read as none); null where
+ *  `dir` holds none, or more than the bound. */
+export function recordsIn(dir) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return null;
+  const files = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isFile() && e.name.endsWith(".jsonl")) files.push(path.join(dir, e.name));
+    else if (e.isDirectory()) for (const f of fs.readdirSync(path.join(dir, e.name))) if (f.endsWith(".jsonl")) files.push(path.join(dir, e.name, f));
+  }
+  if (!files.length || files.length > LIMITS.records) return null;
+  const texts = files.sort().map(f => ownText(f, { root: dir, bound: LIMITS.bytes }));
+  return texts.every(t => t !== null) ? texts : null;
+}
+
+// (one family's four prices, each of at most six digits before and after the point)
+const PRICE = String.raw`\d{1,6}(?:\.\d{1,6})?`, PRICED = new RegExp(String.raw`^(${FAMILIES.join("|")}):(${PRICE}(?:,${PRICE}){3})$`, "u");
+
+/** The prices --prices gives, as `opus:4,5,0.2,20/sonnet:2.4,3,0.12,12`: for each model family session-cost.mjs names
+ *  (lower case), the dollars a million tokens in, written to the cache, read from it and out, as a Map; null where any
+ *  part has another shape or a family is given twice. */
+export function pricesFrom(text) {
+  if (typeof text !== "string" || !text) return null;
+  const prices = new Map();
+  for (const part of text.split("/")) {
+    const m = PRICED.exec(part);
+    if (!m || prices.has(m[1])) return null;
+    prices.set(m[1], m[2].split(",").map(Number));
+  }
+  return prices;
+}
+
+/** The dollars the answers in `records` cost, each counted once (session-cost.mjs's answersIn), each at the prices
+ *  of its model's family in `prices` (pricesFrom), as a build's helpers may run on another model than its builder;
+ *  null where an answer that used tokens has a family with no price given, or none, never priced at another's. */
+export function costOf(records, prices) {
+  let dollars = 0;
+  for (const [...counts] of answersIn(records).values()) {
+    const family = counts.pop().toLowerCase(), tokens = counts;
+    if (tokens.every(n => n === 0)) continue;
+    if (!prices.has(family)) return null;
+    dollars += tokens.reduce((s, n, i) => s + n * prices.get(family)[i], 0) / 1e6;
+  }
+  return dollars;
+}
+
+// (a relative path, with forward slashes, where it stays inside the folder it is relative to; null where it leaves it)
+function inside(rel) {
+  const n = path.posix.normalize(rel.replaceAll("\\", "/"));
+  return n && !n.startsWith("../") && n !== ".." && !path.posix.isAbsolute(n) ? n.replace(/^\.\//u, "") : null;
+}
+
+/** The files a session opened, from its records, each a path inside the copy, whose root the session's tools saw as
+ *  one of `roots` (the copy's folder, and that folder with its links resolved): the file each Read, Edit, MultiEdit
+ *  and NotebookEdit names, and each whole word of a shell command (Bash) that names a path there, as a read through
+ *  the shell (cat, sed, grep) names it, a relative one from the folder the record says the tool ran in. */
+export function openedIn(records, roots) {
+  const out = new Set();
+  for (const text of records) for (const row of text.split("\n")) {
+    const { cwd, uses } = usesIn(row);
+    for (const n of uses.flatMap(namedBy)) {
+      const at = path.resolve(cwd, n), rel = roots.map(root => inside(path.relative(root, at))).find(Boolean);
+      if (rel) out.add(rel);
+    }
+  }
+  return out;
+}
+
+// (a record's line as the session's folder and the tools it used there; none where the line does not read or names
+// no whole folder)
+function usesIn(row) {
+  if (!row.includes('"tool_use"')) return { cwd: null, uses: [] };
+  let entry;
+  try { entry = JSON.parse(row); } catch { return { cwd: null, uses: [] }; }
+  const cwd = typeof entry?.cwd === "string" && path.isAbsolute(entry.cwd) ? entry.cwd : null, content = entry?.message?.content;
+  return cwd && Array.isArray(content) ? { cwd, uses: content.filter(c => c?.type === "tool_use" && c.input && typeof c.input === "object") } : { cwd: null, uses: [] };
+}
+
+// (the paths a tool's use names: the file a tool that opens one names, or each word of a shell command)
+const namedBy = use => (OPENS.has(use.name) ? [use.input.file_path ?? use.input.notebook_path]
+  : use.name === "Bash" && typeof use.input.command === "string" ? use.input.command.split(/[\s'"`;|&<>()]+/u) : []).filter(n => typeof n === "string" && n);
+
+/** The rule files a session reads at its start: CLAUDE.md, and each file it imports (a line "@<path>", from the
+ *  importing file's folder), and theirs, at most LIMITS.imports deep, as `textAt(path)` gives each file's text at the
+ *  copy's start (null where none stands). */
+export function startReading(textAt) {
+  const out = new Set(), walk = (file, depth) => {
+    const text = out.has(file) || depth > LIMITS.imports ? null : textAt(file);
+    if (text === null) return;
+    out.add(file);
+    for (const m of text.matchAll(/^@(\S+)\s*$/gmu)) { const next = inside(path.posix.join(path.posix.dirname(file), m[1])); if (next) walk(next, depth + 1); }
+  };
+  walk("CLAUDE.md", 0);
+  return out;
+}
+
+/** Measure 9: the bytes, at the copy's start (`sizes`, a path's size there), of the rule files read at the start
+ *  (`start`) and opened after (`opened`), each counted once. */
+export function readBytes(start, opened, sizes) {
+  return [...new Set([...start, ...opened])].filter(f => RULE_FILES.test(f) && sizes.has(f)).reduce((s, f) => s + sizes.get(f), 0);
+}
+
+const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** staged.json, as the trial's runner writes it: { case: { setup: "pass" | "fail" } }, each case's name a word and each
+ *  setup a setup's name, the verdict the one measure 6 counts (the most of its three, where it ran three times); null
+ *  where any part has another shape. */
+export function stagedFrom(raw) {
+  const fine = isObject(raw) && Object.entries(raw).every(([name, c]) => WORD.test(name) && isObject(c)
+    && Object.entries(c).every(([setup, v]) => SETUPS.test(setup) && (v === "pass" || v === "fail")));
+  return fine ? raw : null;
+}
+
+/** faults.json, as the trial's runner writes it: { id: { setup: true | false } }, for each replay whose merged change
+ *  brought a later fault, whether each setup's rebuild repeats it, as a fresh session judged; null where any part has
+ *  another shape. */
+export function faultsFrom(raw) {
+  const fine = isObject(raw) && Object.entries(raw).every(([id, f]) => ID.test(id) && isObject(f)
+    && Object.entries(f).every(([setup, v]) => SETUPS.test(setup) && typeof v === "boolean"));
+  return fine ? raw : null;
+}
