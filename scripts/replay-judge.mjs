@@ -26,7 +26,8 @@ export function lettersFor(seed, id, labels) {
 export const VERDICT_FORM = ["Rank: <every letter, best first, a comma between, an = between letters tied> (as \"Rank: W, U = Y, V\")",
   "Guess <letter>: merged <yes or no>; rules <many or few>; confidence <0 to 10> of 10. (one for each letter)"];
 
-const RANK = /^\s*(?:\*\*)?Rank:(?:\*\*)?\s+(.+?)\s*$/u;
+// (the ranking from its first character that is no space, each letter trimmed where it is read)
+const RANK = /^\s*(?:\*\*)?Rank:(?:\*\*)?[ \t]+(\S.*)$/u;
 const GUESS = /^\s*(?:\*\*)?Guess ([A-Z]):(?:\*\*)? merged (yes|no); rules (many|few); confidence (10|\d) of 10\.\s*$/u;
 
 // (the ranking's text as { letter: place }, ties sharing the better place; null where any letter of `letters` is
