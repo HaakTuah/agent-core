@@ -577,15 +577,15 @@ const pushFile = (w, moved) => {
 };
 const BUILDS = /[$`*?[{]/u, OPENERS = /^(?:\w+=)?(?:\$\(|`|\()+/u;
 const mayBeGit = w => isGit(w) || (!/^\w+=/u.test(w) && (bareFilled(w) || (/[*?[{\\]/u.test(w) && couldBeGit(w))));
-// (whether a command may lead a folder written out to git's own program folder, where its push programs lie: a word
-// that holds a fill, which may build any path, or, in some reading, git's exec path by name, a path part `git` or
-// `git-…`, or a pattern or braces in a folder part, or in a last part that may be `git` or `git-core` (`*` alone is no
-// such part: `dist/*`). A move, a link, a copy or a mount must name its source, so none is listed; a folder a command
+// (whether a command may lead a folder written out to git's own program folder, where its push programs lie: a part
+// that opens a substitution, cut from its words, or a word that holds a fill, either of which may build any path, or,
+// in some reading, git's exec path by name, a path part `git` or `git-…`, or a pattern or braces in a folder part, or
+// in a last part that may be `git` or `git-core` (`*` alone is no such part: `dist/*`). A move, a link, a copy or a mount must name its source, so none is listed; a folder a command
 // before this one left (`~-`, the folder it starts in) is not read here)
 const FILL = /\$[\w{(@*#?!$-]|`/u;
 const dirPart = (p, k, ps) => (/^git(?:-|$)/iu.test(p) ? ps.length > 1 || p.toLowerCase() !== "git"
   : /(?<!\\)[*?[{]/u.test(p) && (k < ps.length - 1 || (!/^\*+$/u.test(p) && couldBeGit(p, ["git", "git-core"]))));
-const leads = words => words.some(w => FILL.test(w)
+const leads = words => Boolean(words.opens) || words.some(w => FILL.test(w)
   || (/["'\\]/u.test(w) ? readsAs(w) : [w]).some(r => /exec-path|EXEC_PATH/u.test(r) || r.split(/[/=:\\]+/u).some(dirPart)));
 const builtPushes = (t, around = false) => {
   const raws = t.split(/[\s;&|<>]+/u).filter(w => w.replace(OPENERS, "") !== ""), ws = raws.map(w => w.replace(OPENERS, "")), moved = around || leads(ws);
