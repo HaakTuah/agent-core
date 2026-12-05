@@ -70,7 +70,7 @@ with its reviews.
 | 6 | `trial/692-B` from *S*: each rule `scripts/holders.mjs` names held whole at *S* moved to step 4's place, given whole when its check fires; the list in its description (gap 4) | step 5 | $15 to $20 |
 | 7 | `trial/692-C`: the reading's branch at *S* with step 6's hiding merged onto it; the list of its changes in its description (gap 1) | step 6 | $10 to $15 |
 | 8 | `trial/692-D` from *S*: every rule file but `floor/` as step 7 holds it moved to step 4's place; `AGENTS.md`, `CLAUDE.md` and the core's other entry files reduced to the floor's import, `AGENTS.md` keeping a sentence pointing to the floor and the slots *S*'s code reads there ("D's `AGENTS.md`"), the kit's entry templates kept as *S*'s (gap 4; "D's kit templates") | step 7 | $15 to $20 |
-| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, each copy taking *S*'s files for step 4's paths, the record naming per base which files they replace, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
+| 9 | the setups as operations, into `main` as a record: B's, C's and D's lists of operations by rule key, C's with a patch of its own for its other paths, and the patch of step 4's two readers that all four take, each proven by a test to give the tree of `trial/692-B`, `-C` or `-D`, and A's (*S* with that patch alone), byte for byte from *S*; run on the replays the record picks, the bases left out named with their reasons and the replacements of their kind in the seed's order (gap 4) | steps 2 and 8 | $15 to $25 |
 | 10 | the run, as this plan says: the noise first, then wave 1, then wave 2 only where called | steps 2 to 9 | "The cost, estimated" |
 | 11 | the trial's record completed, into `main`, reporting the result on #692 | step 10 | in step 10 |
 
@@ -115,8 +115,7 @@ are read knowing that C also runs the branch's pointer and reading code.
 *S*'s scripts read rule text without step 4's hidden place: `scripts/ways.mjs` (`waysOf`, `tasks/ways.md`) and
 `scripts/staged/adviser-starts.mjs` (`strongest()`, the tools' parts), so on D, which hides that text, the staged cases
 break. Both read it with the hidden place (`readWithHidden` and `filesWithHidden` of `scripts/hidden.mjs`), step 4's
-kind of change, carried as a patch of its own in every setup, A's included (a replay's copy takes them as *S*'s files: "A
-replay's setup"), so the four share
+kind of change, carried as a patch of its own in every setup, A's included, and in every replay's copy, so the four share
 one code; where nothing is hidden each reads the file's own text, so A does just what *S* does. `git diff --stat
 S..<setup>` names those two paths in all four setups, each listed in the setup's pull request and the record. The same
 reading on `main` is a bug of step 4's (#2174); *S* does not move for it.
@@ -155,20 +154,13 @@ which point 13 judges by the staged cases alone, so D's result on them is read f
 
 **A replay's setup:** A is the base's own reading, as `core-changes/trials.md` and `replay.mjs --setup` make it, holding
 nothing after the base. B, C and D are the base with that setup's change applied to the base's own reading by step 9's
-lists: B's hiding of each rule the base's own checks hold whole, as the copy's own `holders.mjs` names them once it holds *S*'s files (*S*'s script, reading the base's
-`scripts/holders/`); C's, with the
+lists: B's hiding of each rule the base's own checks hold whole, as `holders.mjs` at the base names them; C's, with the
 reading branch's splits and moves applied where the base's text takes them; D's, every rule file hidden but the base's
-floor with C's move applied. Every copy of a replay, A's too, takes *S*'s own files for the paths step 4 changes (the
-44 files #2088's and #2137's merges change, by their diffs from their first parents, and its two readers), the same files in all four setups, so its four setups share one code
-save C's other paths, and the record names, for each base, which of its files they replace; B's, C's and D's copies take
-their setup's mends, and C's its other paths, as a patch of their own. Step 4's paths alone are taken so, by step 9's builder's finding
-(https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7445176726): as a patch, step 4's change would not apply to 11 of wave 1's 12 bases, and of the 447 bases in the seed's order only 18, all of 5
-December, took it or held it already, too few for three of each kind (the stand-in's verdict, sure, taken as obvious:
-https://github.com/HaakTuah/agent-core/issues/692#issuecomment-7444917353). A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
+floor with C's move applied. Every copy of a replay, A's too, takes step 4's change to the scripts, its two readers among them, as a patch of its
+own, never as *S*'s files, so its four setups share one code save C's other paths; B's, C's and D's copies take their
+setup's mends, and C's its other paths, the same way, a patch of their own. A replay whose base will not take a setup's change or those patches whole (an operation that does not apply, a check that fails on the result), or whose merged pull request
 changed a file step 4 changes, is left out in all four setups before any build, named in the record with its reason,
-and the next of its kind in the seed's order takes its place, named before the first build; where a kind still holds
-fewer than three, wave 1 takes every base of that kind that qualifies, and the record names the shortfall before the
-first build. Replays are picked from
+and the next of its kind in the seed's order takes its place, named before the first build. Replays are picked from
 merges since 20 November 2026 and before *S*, so the code stands close to *S*.
 
 ## The lines (design point 4)
@@ -181,12 +173,11 @@ merges since 20 November 2026 and before *S*, so the code stands close to *S*.
   named in the trial's record when *S* is (step 5), and the orchestrator gives none of them a lane from then until the
   record merges.
 - **Replays, wave 1: 12,** `node scripts/replay.mjs --pick --count 3 --since 2026-11-20 --before <S> --seed 692` on a
-  full clone, three of each kind (fewer where a kind has fewer that qualify: "A replay's setup"), named in the record by
-  step 9, before the first build.
+  full clone, three of each kind, named in the record by step 9, before the first build.
 - **Replays, wave 2: up to 20 more,** only where a comparison of wave 1 reads "too few to tell": `--pick --count 8` with
   the same seed and bounds, those already built skipped, named in the record before wave 2's first build, built in all
   four setups so every comparison stays paired.
-- **The same start:** each setup builds each line on a copy holding *S*'s code with step 4's two readers (a replay's base with *S*'s files for step 4's paths, for a
+- **The same start:** each setup builds each line on a copy holding *S*'s code with step 4's two readers (a replay's base, for a
   replay; C's with its other paths), its `refs/remotes/origin/main` the commit holding its setup's change, so the hooks print that setup's reading, with no
   remote, on a branch of its own, from one brief: the issue as it stands, the notes the owner's account posted before
   the work began, and one fixed line ("Build this in this repository; commit on this branch; push nowhere; post
