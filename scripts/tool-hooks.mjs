@@ -102,8 +102,8 @@ export const SECRETS = [
 const VALUED = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"]);
 const ELSEWHERE = /^(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE))\+?=/iu;
 const PARTS = /[;&|()`\n]/u;
-// (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break, never
-// other white space, which the shell keeps in the word), a quoted run kept whole with its quotes taken off, a backslash
+// (a part's words: split at a blank outside quotes, as the shell splits them (`BLANK`: a space, tab or line break,
+// never other white space, which the shell keeps in the word), a quoted run kept whole with its quotes taken off, a backslash
 // taking the next character as itself, in double quotes only one of $, `, " and \; read character by character,
 // `open` where the part ends inside a quote or on a backslash; a $'…' quote read as a '…' one and a $"…" quote as a
 // "…" one; `built`, the words the shell builds, by a $'…' quote in a part with a backslash, whose escapes it does not
@@ -790,12 +790,22 @@ function place(got, dirs) {
   if (got.places.length <= FOLDERS) got.places.push([...got.moves, ...dirs]);
 }
 // (a quoted word, or a shell's `-c` script, read again as a command of its own; none in a command where nothing can run
-// it (quietOf), which no shell is part of)
+// it (quietOf), which no shell is part of. It is read twice: as the shell splits it, and split at any white space, as
+// a program that runs it may (`env -S`, a script's own split), each finding kept; a word already being read as it
+// stands, which the shell's split gave back whole, is not read so again)
+const READING = new Set();
 function quotedAt(word, got) {
-  const inner = got.quiet ? null : commitOf(word);
-  if (inner === null) return;
-  got.named ??= inner.named;
-  for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
+  if (got.quiet) return;
+  const wide = word.replace(/[^\S \t\n]/gu, " ");
+  for (const text of new Set([word, wide]).values()) {
+    if (READING.has(text)) continue;
+    READING.add(text);
+    let inner;
+    try { inner = commitOf(text); } finally { READING.delete(text); }
+    if (inner === null) continue;
+    got.named ??= inner.named;
+    for (const dirs of inner.places.length ? inner.places : [[]]) place(got, dirs);
+  }
 }
 // (whether anything but `&&` joins a command's parts, outside quotes: a `;`, a `||` or `|`, a lone `&`, a subshell or
 // a line; read character by character)

@@ -1221,6 +1221,15 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     ...["\u00a0", "\r", "\v", "\f", "\u2003", "\u3000", "\ufeff"].map(w => `<<<''${w}cat ./s.sh; git push`), "<<<''\u00a0git status ./s.sh; git push",
     "<<<''\u00a0echo cd .git && echo x > config && git push", "<<<x\u00a0cat ./s.sh; git push"]
     .filter(c => !commitOf(c)?.pushed);
+  // (a word read again as a command is read as the shell splits it and as a program may, at any white space: one the
+  // shell's split gives back whole is read once, never again without end, and one `env -S` or a script splits at a
+  // character the shell keeps is read as that program runs it; a comment starts only after a blank)
+  const again = ["git commit -m x; : 'commit\u00a0'", "git commit -m x; : 'commit\r'", "./s.sh; git push; : 'commit\u00a0'", "sh -c 'x\u00a0commit'",
+    "bash -c 'git\u00a0commit'", "echo 'commit\u00a0' > f; git commit -m x", "env -S 'git\v-C\v/x\vcommit -m y'", "env -S 'git\f-C\f/x\fcommit -m y'",
+    "env -S 'git\r-C\r/x\rcommit -m y'", "echo\u00a0#$[x]; git push"].filter(c => { try { return commitOf(c) === null; } catch { return true; } });
+  const split = ["env -S 'git\v-C\v/x\vcommit -m y'", "env -S 'git\u00a0-C\u00a0/x\u00a0commit -m y'"].filter(c => !commitOf(c).places.some(d => d.includes("/x")));
+  ok(!again.length && !split.length && commitOf("sh -c 'x\u00a0commit'").named === "sh -c",
+    "a word read again as a command is read as the shell splits it and as a program may, once each; a comment starts only after a blank", [...again, ...split].join(" | "));
   const plain = ["git push -u origin b", "git add -A && git commit -m x && git push -u origin b", "git commit -m 'run bash' && git push",
     "[ -f bash ] && git push", "pushd sub; popd; git push", "sh < s.sh", "sort --compress-program=sh f", "git push origin feature/bash",
     // (a value that is a commit's text, not a program: a message, a trailer, an author)
