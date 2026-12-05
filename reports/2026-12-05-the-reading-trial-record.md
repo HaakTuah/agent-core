@@ -23,7 +23,7 @@ record"), on the owner's design of 30 November 2026 on #692. Opened by step 5; e
 | C | step 7 | step 7, from the changes of the reading's branch below |
 | D | step 8 | step 8 |
 
-The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, newest first): 0811792
+The reading's branch at *S* holds these changes over *S* (`git log --no-merges S..cef70df`, grouped by issue): 0811792
 (#1796's move, #2140); 977bd0e, 020275e, 0d293ee and c71f54f (#692, point 8); abffa9e (after #2109); 4f32ff7, 97fc6e0,
 5599479, 3c7193d, 2271d33, efe1d14, eecfd1c, 079defb, defb385 and dfd0f98 (#1778); 8a926ce, 73d1a1f, 7f1ff89 and
 0ef3c15 (#692, step 5, group b). `git diff --stat S cef70df`: 133 files.
@@ -33,8 +33,8 @@ The reading's branch at *S* holds these changes over *S* (`git log --no-merges S
 The first ten of `QUEUE.md` at *S* that a session can take, in its order, each one pull request's work. A line of
 several issues built one PR each counts as one line per issue, and a line built in steps by its first step alone. The
 kinds of the first ten were eight rules, one script, one test and no bug fix, so the last four rules (#484's points 8
-to 10, #485, #650, #679) gave way to the next of each kind short: the queue's one bug, #355, waits on #530, so the two
-oldest open bugs of the *owner's account* a session can take, then #884 and #685.
+to 10, #485, #650, #679) gave way to the next of each kind short: #1970, the one bug of the queue a session can take, and #522, the
+oldest open bug of the *owner's account* outside it a session can take, then #884 and #685.
 
 | # | Line | Kind |
 | --- | --- | --- |
@@ -46,15 +46,17 @@ oldest open bugs of the *owner's account* a session can take, then #884 and #685
 | 6 | #457 | rule |
 | 7 | #884 | script |
 | 8 | #685 | test |
-| 9 | #522 | bug fix |
-| 10 | #636 | bug fix |
+| 9 | #1970 | bug fix |
+| 10 | #522 | bug fix |
 
 Passed over, each for its reason:
 - the reading itself: #1796; #692's points 1 to 6 and 8 to 12, and point 13 then 7; #1118's sweep (#1118, #1113 to
   #1116, #1119 to #1121, #1110); #441 with #484's points 6 and 7, a split of a module's file; #502's case 2, #593's
   points 4 and 12, #204 and #943, each changing what a role reads at its start or splitting a module;
-- being built: #2147 (pull request #2149), #767 (pull request #2038);
-- waiting: #587 and #355 on #530; #542 on #457; #486 on the types record; #416 after #441;
+- being built: #2147 (pull request #2149), #767 (pull request #2038), and the queue's bugs #1969 (#2032), #1966
+  (#2029) and #2019 (#2031);
+- waiting: #587 and #355 on #530; #542 on #457; #486 on the types record; #416 after #441; #555 to #558 on #534's
+  tools; #449 on #1118's open batches;
 - #438, whose mend is in the host's required checks of `main`, no session's to change.
 
 The orchestrator gives none of the ten a lane until this record's last step merges.
