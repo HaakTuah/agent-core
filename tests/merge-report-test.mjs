@@ -102,6 +102,8 @@ ok(["git status", "git log --oneline -3", "git commit-tree x", 'echo "git push"'
   "a command that neither commits nor pushes, or names them only in quotes, is let through");
 ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -c a.b=c --no-pager push") && !commits("git commit-tree x") && !commits(null),
   "a commit or push is read in any command of the line, git's options before it skipped");
+ok(!commits(`git${"\t-C\t--".repeat(20000)}x`) && !commits(`git\t-${"--\t-".repeat(20000)}`) && commits(`git${" -C a".repeat(20000)} push`),
+  "a long line of options is read word by word, at once, never by a pattern that backtracks (CodeQL's alert on 81ed5c0)");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), COMMIT) === null, "the very same command made again at once goes on");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), PUSH) === EDITS && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh("git status")), COMMIT) === EDITS
   && editRefusal(record(ORCH, ON, refusedAs(COMMIT), call("Read"), refusedAs(PUSH)), COMMIT) === EDITS,

@@ -87,9 +87,17 @@ const piecesOf = command => {
 const acting = command => typeof command !== "string" ? null : piecesOf(command).filter(one).pop() ?? null;
 const shell = command => { const c = acting(command); return c && one(c); };
 // Whether a shell's line commits or pushes: one of its commands is git itself (after any `VAR=value`), its options
-// before the subcommand skipped, running `commit` or `push`; text inside quotes is none.
-export const commits = command => typeof command === "string" && piecesOf(command).some(p =>
-  /^\s*(?:\w+=\S*\s+)*git(?:\s+(?:-[Cc]\s+\S+|--?[\w.-]+(?:=\S+)?))*\s+(?:commit|push)(?![\w-])/u.test(unquoted(p)));
+// before the subcommand skipped (`-C` and `-c` with the word after them), running `commit` or `push`; text inside
+// quotes is none. Read word by word, never by a pattern that can backtrack on a long line.
+const subcommand = piece => {
+  const words = unquoted(piece).split(/\s+/u).filter(Boolean);
+  let i = 0;
+  while (i < words.length && /^\w+=/u.test(words[i])) i++;
+  if (words[i++] !== "git") return null;
+  while (i < words.length && words[i].startsWith("-")) i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;
+  return words[i] ?? null;
+};
+export const commits = command => typeof command === "string" && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
 
 // What a call does, by its tool's name and input: "on", "off", "checkin", "subscribe", "unsubscribe", or null.
 export function kind(name, input) {
@@ -111,6 +119,16 @@ export function pullOf(name, input) {
   return /^\d+$/u.test(String(n ?? "")) ? Number(n) : null;
 }
 
+// One block of a message's content, into read()'s lists: a call, a shell's command, or a result and whether it failed.
+function block(b, { calls, failed, shells, results }) {
+  if (b?.type === "tool_use") {
+    calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input) });
+    if (short(b.name) === "Bash") shells.push({ id: b.id, command: b.input?.command });
+  } else if (b?.type === "tool_result") {
+    if (b.is_error === true) failed.add(b.tool_use_id);
+    results.set(b.tool_use_id, words(b.content));
+  }
+}
 // The record's text (JSON lines) read: { brief, calls, shells }, the brief the first message's words (null where
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the shell
 // calls that have their result, in order, as { command, refused }, refused where that result holds EDITS's mark.
@@ -124,15 +142,7 @@ export function read(record) {
     const content = e.message?.content;
     if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
-    for (const b of content) {
-      if (b?.type === "tool_use") {
-        calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input) });
-        if (short(b.name) === "Bash") shells.push({ id: b.id, command: b.input?.command });
-      } else if (b?.type === "tool_result") {
-        if (b.is_error === true) failed.add(b.tool_use_id);
-        results.set(b.tool_use_id, words(b.content));
-      }
-    }
+    for (const b of content) block(b, { calls, failed, shells, results });
   }
   return {
     brief,
