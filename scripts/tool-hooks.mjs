@@ -1797,13 +1797,15 @@ const startOf = input => path.resolve((typeof input.cwd === "string" && input.cw
 // folder, the one its work trees share and its hooks', wherever the configuration sets that), each as the disk holds
 // it; `away` wherever the start lies in no work tree, in another repository than its tree's, outside that tree or
 // inside one of those folders, as an earlier command may have left the shell there. Read against the work tree the
-// start lies in, so another work tree of the project's repository is read as its own.)
+// start lies in, so another work tree of the project's repository is read as its own. Read only where the command
+// holds a `>`, the one way a plain word writes.)
 const revParse = (dir, args) => { const r = git(dir, ["rev-parse", "--path-format=absolute", ...args]); return r.status === 0 ? r.stdout.split("\n") : []; };
 function gitFolders(top) {
   const [own, common] = revParse(top, ["--absolute-git-dir", "--git-common-dir"]);
   return own && common ? [own, common, hooksOf(top, common)].map(d => real(d)) : [];
 }
-function placeOf(input, root) {
+function placeOf(input, root, command) {
+  if (typeof command !== "string" || !command.includes(">")) return { away: false, folders: [] };
   const start = startOf(input), at = real(start), [inTree, top, dir] = revParse(start, ["--is-inside-work-tree", "--show-toplevel", "--absolute-git-dir"]);
   const own = inTree === "true" && top && dir ? gitFolders(top) : [], folders = [...own, ...(root === null || root === top ? [] : gitFolders(root))];
   return { away: !own.length || real(dir) !== own[0] || !within(real(top), at) || folders.some(d => within(d, at)), folders };
@@ -1824,7 +1826,7 @@ function commit(input) {
   if (typeof command === "string" && command.length > LONGEST && command.replace(/[\\'"\n]/gu, "").includes("commit")) {
     return say(2, `Not committed: the command is longer than the ${LONGEST / 1024} KB the hook reads in its time, so a commit in it could go unread (floor rules 1 and 11). Commit with a shorter command, a long message from a file (\`git commit -F <file>\`).`);
   }
-  const { away, folders } = typeof command === "string" && command.includes(">") ? placeOf(input, early) : { away: false, folders: [] };
+  const { away, folders } = placeOf(input, early, command);
   const made = typeof command === "string" ? commitOf(command, away, startOf(input), early, folders) : null;
   if (made === null) return;
   const root = early;
