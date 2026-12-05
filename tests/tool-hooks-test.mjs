@@ -1257,7 +1257,8 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cd hooks && echo x > pre-push && git push", "pushd hooks && echo x > pre-push && git push", "cd sub && echo x > n.txt && git push",
     "./s.sh; env -S'git push'", "./s.sh; env -vS'git push'", "./s.sh; env -S'git\\_push'", "./s.sh; env -S 'git\\_push'", "./s.sh; env --split-string='git push'",
     "./s.sh; env -S' git push'", "./s.sh; env -S'\\_git push'", "./s.sh; env -iS'\\_git\\_push'", "./s.sh; env --split-string=' git push'",
-    "./s.sh; env --s='git push'", "./s.sh; env --spl='git\\_push'",
+    "./s.sh; env --s='git push'", "./s.sh; env --spl='git\\_push'", "./s.sh; script -q --command='git push' /dev/null", "./s.sh; su x --command='git push'",
+    "./s.sh; script --com='git push' /dev/null",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",

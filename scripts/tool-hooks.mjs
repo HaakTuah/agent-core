@@ -517,11 +517,13 @@ function pushesIn(words) {
   return false;
 }
 // (a script joined to `env`'s `-S` (`-S'…'`, `-vS'…'`, a cluster whose `S` comes before any `m`, getopt's cut) or to
-// `--split-string=` or a prefix of it env takes (`--s=…`), read as one given apart, `env`'s `\_` as the space it splits
-// at; any other option's joined text (`--body=…`, `-m…`) is a message's)
+// any long option's `=` (`--split-string=…`, `--command=…`), read as one given apart, `env`'s `\_` as the space it
+// splits at; only a message's or a title's joined text (`--body=…`, `--message=…`, `-m…`) is data, so an option of text
+// missing from that list is refused, never a script let through)
 const scriptPushes = (words, i) => {
-  const w = words[i].replace(/\\_/gu, " ");
-  return /\s/u.test(w) && !w.replace(/^-[A-RT-Za-ln-z]*S|^--s(?:p(?:l(?:i(?:t(?:-(?:s(?:t(?:r(?:i(?:n(?:g)?)?)?)?)?)?)?)?)?)?)?=/u, "").startsWith("-")
+  const w = words[i].replace(/\\_/gu, " "), opt = /^--[a-z][\w-]*(?==)/u.exec(w)?.[0];
+  const text = opt !== undefined && (TEXTS.test(opt) || TEXT_OPTS.test(opt) || opt === "--description");
+  return /\s/u.test(w) && !w.replace(/^-[A-RT-Za-ln-z]*S/u, "").replace(opt === undefined || text ? "" : `${opt}=`, "").startsWith("-")
     && !TEXT_OPTS.test(words[i - 1] ?? "") && !TEXTS.test(words[i - 1] ?? "") && /(?:^|[\s;|&(])(?:push|send-pack)(?:[\s;|&)]|$)/u.test(w);
 };
 // (a word the shell fills from a variable or a substitution where git could stand, a command's word or one after a
