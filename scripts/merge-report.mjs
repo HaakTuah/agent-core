@@ -15,8 +15,11 @@
 //   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
 // lines in the record (`isSidechain`) are not the builder's and are skipped.
-// It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot read
-// (no input, no record, a record past MAX bytes) lets the turn end too; a line that is no JSON is skipped.
+// It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot
+// read (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
+// too, and a command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell
+// line past LONGEST does nothing in the record, while the hook's own command past it is asked about as one that may
+// commit or push.
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
@@ -25,10 +28,10 @@
 // point 5; #2043, point 2) from the same record, in any session but a helper's (the hook's input names one by
 // `agent_id`; its own calls are not in the record, so it is never asked): where the head stands cleared, it refuses
 // once a command that commits or pushes (a plain git call's `commit` or `push`, read as gh's commands are) or turns
-// auto-merge off, naming what the rule lets through; the very same command made again at once, the last shell call
-// before it refused so, goes on. The head stands cleared from the call that turned auto-merge on until a merge of that
-// pull request, or a command so made again, ends it; a call that turns auto-merge off does not, since
-// roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
+// auto-merge off, or is too long to read (LONGEST), naming what the rule lets through; the very same command made
+// again at once, the last shell call before it refused so, goes on. The head stands cleared from the call that turned
+// auto-merge on until a merge of that pull request, or a command so made again, ends it; a call that turns auto-merge
+// off does not, since roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
 //
 //   node core/scripts/merge-report.mjs --command [commit]   prints the hook's command as .claude/settings.json holds it (JSON)
 //   echo '{"transcript_path":"<the record>","stop_hook_active":false}' | node core/scripts/merge-report.mjs
@@ -42,8 +45,22 @@ export const COMMAND = `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-rep
 // The hook's command before a shell command: COMMAND, given the word "commit".
 export const COMMIT_COMMAND = COMMAND.replace(`-e "$f"'`, `-e "$f" commit'`);
 
-// A record larger than this is not read: the turn ends.
-export const MAX = 64 * 1024 * 1024;
+// A record larger than this is not read: the turn ends. Past BUDGET ms of reading it, the turn ends, or the command
+// goes on, too; a shell line longer than LONGEST characters is read as doing nothing; a line of the record longer than
+// LINE characters, whose parse alone could pass BUDGET many times over, or a line or the hook's input nested deeper
+// than DEEPEST objects and lists, is read as no JSON, as the core's scripts/guards.mjs holds every JSON the core reads
+// (written again here, since the hook runs as text and loads none of the core's files).
+export const MAX = 64 * 1024 * 1024, BUDGET = 3000, LONGEST = 10000, LINE = 4 * 1024 * 1024, DEEPEST = 200;
+// (only objects and lists are kept on its stack, a list's items read in place, so a long flat list costs one pass)
+const tooDeep = value => {
+  const stack = value && typeof value === "object" ? [[value, 0]] : [];
+  while (stack.length) {
+    const [v, d] = stack.pop();
+    if (d >= DEEPEST) return true;
+    for (const x of Array.isArray(v) ? v : Object.values(v)) if (x && typeof x === "object") stack.push([x, d + 1]);
+  }
+  return false;
+};
 
 export const WHY = `This session's record shows its pull request put on auto-merge and no check-in set since: ` +
   `the session that started you hears of the merge only at its next wake (the core's roles/builder.md, ` +
@@ -59,10 +76,11 @@ export const EDITS = `This session's record shows its pull request put on auto-m
   `"Cleared reviews end the edits"). Only these go on: a nit's fix that point 3 lets go unreviewed, an update from ` +
   `main, the mend of a check that failed after, or the fix of a blocking finding made on the head after it cleared, ` +
   `each pushed with auto-merge turned off first, save the update, which keeps it on (the core's ` +
-  `roles/shared/work-flow.md, point 1). Where this is one of them, or the pull request has merged or closed and this ` +
-  `is other work, make the very same command again: it goes on, and nothing more is asked until auto-merge is turned ` +
-  `on again. Otherwise leave the pull request as it stands and answer a finding that does not block with a line ` +
-  `saying why. Asked once.`;
+  `roles/shared/work-flow.md, point 1). A shell line longer than ${LONGEST} characters is not read, so it is asked ` +
+  `about too. Where this is one of them, or a line so long that it neither commits, pushes nor turns auto-merge off, ` +
+  `or the pull request has merged or closed and this is other work, make the very same command again: it goes on, ` +
+  `and nothing more is asked until auto-merge is turned on again. Otherwise leave the pull request as it stands and ` +
+  `answer a finding that does not block with a line saying why. Asked once.`;
 const MARK = EDITS.slice(0, EDITS.indexOf(":"));
 
 const short = name => (typeof name === "string" ? name.split("__").pop() : "");
@@ -71,12 +89,26 @@ const words = content => (typeof content === "string" ? content : Array.isArray(
 // What one command of a shell's line does to auto-merge: "on", "off", "merge", or null. gh's own (`gh pr merge
 // --auto`, `--disable-auto`, or a merge with neither), and the REST calls a cloud session makes through its proxy
 // (tasks/github-calls.md): PUT or DELETE on `pulls/<n>/ccr/auto_merge`, and PUT on `pulls/<n>/merge`, a merge.
-// Text inside quotes, blanked to "_" with the quotes kept, so a message that names a command is not one.
-const unquoted = command => command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/gu, q => q[0] + "_".repeat(q.length - 2) + q[0]);
+// Text inside quotes, blanked to "_" with the quotes kept, so a message that names a command is not one. A quote left
+// open opens nothing, since a heredoc's body or a comment may hold one and the commands after it still run. A backslash
+// outside quotes takes the character after it, so an escaped quote is never where a quote starts, and a quote left open
+// is read once, not again from each escaped quote inside it, which read a long line once for each (#2086).
+const unquoted = command => command.replace(/\\[^]|"(?:\\[^]|[^"\\])*"|'[^']*'/gu, q => (q[0] === "\\" ? q : q[0] + "_".repeat(q.length - 2) + q[0]));
+// Of the first line of a command that holds `gh api` with a path `pulls/<n>/` after it, the last such path's end,
+// "auto_merge" or "merge", or undefined: `gh api` found once on each line, then each path after it, so no start reads
+// on to the line's end, as a pattern of both tried from each `gh api` did (#2086).
+const apiPath = command => {
+  for (const line of command.split(/[\n\r\u2028\u2029]/u)) {
+    const api = /\bgh\s+api\b/u.exec(line);
+    const last = api ? [...line.slice(api.index + api[0].length).matchAll(/\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/gu)].pop() : null;
+    if (last) return last[1];
+  }
+  return undefined;
+};
 function one(command) {
   // gh must be the command itself (after any `VAR=value`), not the argument of another program.
   if (/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+merge\b/u.test(unquoted(command))) return /--auto\b/u.test(unquoted(command)) ? "on" : /--disable-auto\b/u.test(unquoted(command)) ? "off" : "merge";
-  const at = /\bgh\s+api\b.*\/pulls\/\d+\/(?:ccr\/)?(auto_merge|merge)(?![\w/])/u.exec(command)?.[1];
+  const at = apiPath(command);
   const method = /(?:^|\s)(?:-X\s*|--method[=\s]\s*)["']?([A-Za-z]+)/u.exec(command)?.[1]?.toUpperCase();
   if (!at) return null;
   if (at === "merge") return method === "PUT" ? "merge" : null;
@@ -91,7 +123,7 @@ const piecesOf = command => {
   pieces.push(command.slice(from));
   return pieces;
 };
-const acting = command => typeof command !== "string" ? null : piecesOf(command).filter(one).pop() ?? null;
+const acting = command => typeof command !== "string" || command.length > LONGEST ? null : piecesOf(command).filter(one).pop() ?? null;
 const shell = command => { const c = acting(command); return c && one(c); };
 // Whether a shell's line commits or pushes: one of its commands is a plain git call (after any `VAR=value`; one inside
 // brackets, or behind `env` or `command`, is not read), its options before the subcommand skipped (`-C` and `-c` with
@@ -105,7 +137,7 @@ const subcommand = piece => {
   while (i < words.length && words[i].startsWith("-")) i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;
   return words[i] ?? null;
 };
-export const commits = command => typeof command === "string" && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
+export const commits = command => typeof command === "string" && command.length <= LONGEST && piecesOf(command).some(p => ["commit", "push"].includes(subcommand(p)));
 
 // What a call does, by its tool's name and input: "on", "off", "merge", "checkin", "subscribe", "unsubscribe", or null.
 export function kind(name, input) {
@@ -125,36 +157,45 @@ export function kind(name, input) {
 // or in a shell the acting command's `pulls/<n>/` or `gh pr merge <n>`.
 export function pullOf(name, input) {
   const n = short(name) === "Bash" ? /\/pulls\/(\d+)\/|\bgh\s+pr\s+merge\s+#?(\d+)\b/u.exec(acting(input?.command) ?? "")?.slice(1).find(Boolean) : input?.pullNumber;
-  return /^\d+$/u.test(String(n ?? "")) ? Number(n) : null;
+  return /^\d+$/u.test(String(n ?? "")) && Number.isSafeInteger(Number(n)) ? Number(n) : null;
 }
 
-// One block of a message's content, into read()'s lists: a call, or a result and whether it failed.
+// One block of a message's content, into read()'s lists: a call, or a result, whether it failed and whether it holds
+// EDITS's mark, read here once, so read()'s steps cost one look a call however many calls share a result.
 function block(b, { calls, failed, results }) {
   if (b?.type === "tool_use") {
     calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input), command: short(b.name) === "Bash" ? b.input?.command : undefined });
   } else if (b?.type === "tool_result") {
     if (b.is_error === true) failed.add(b.tool_use_id);
-    results.set(b.tool_use_id, words(b.content));
+    results.set(b.tool_use_id, words(b.content).includes(MARK));
   }
+}
+// One line of the record as an object, or null where it is longer than LINE, no JSON, nests past DEEPEST or is a
+// helper's.
+function entryOf(line) {
+  let e;
+  if (line.length > LINE) return null;
+  try { e = JSON.parse(line); } catch { return null; }
+  return e && typeof e === "object" && e.isSidechain !== true && !tooDeep(e) ? e : null;
 }
 // The record's text (JSON lines) read: { brief, calls, steps }, the brief the first message's words (null where
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the steps
 // those calls and the shell calls that have their result, in order, as { kind, pr, failed, command, refused }, a
-// shell's `refused` where its result holds EDITS's mark.
-export function read(record) {
-  const calls = [], failed = new Set(), results = new Map();
+// shell's `refused` where its result holds EDITS's mark; or null, read no further, once `clock` passes BUDGET ms, as
+// it is asked before each line and each block of a message. What it runs past that is one line's parse and walk,
+// then the passes over the calls gathered (here, in refusal() and in clearedOf()), each one step a call.
+export function read(record, clock = Date.now) {
+  const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET, late = () => clock() > until;
   let brief = null;
   for (const line of String(record).split("\n")) {
-    let e;
-    try { e = JSON.parse(line); } catch { continue; }
-    if (!e || typeof e !== "object" || e.isSidechain === true) continue;
-    const content = e.message?.content;
-    if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
+    if (late()) return null;
+    const e = entryOf(line), content = e?.message?.content;
+    if (e?.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
-    for (const b of content) block(b, { calls, failed, results });
+    for (const b of content) { if (late()) return null; block(b, { calls, failed, results }); }
   }
   const steps = calls.filter(c => c.command !== undefined ? results.has(c.id) : c.kind)
-    .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id).includes(MARK) }));
+    .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id) }));
   return { brief, calls: steps.filter(s => s.kind && !s.failed).map(({ kind: k, pr }) => ({ kind: k, pr })), steps };
 }
 
@@ -171,10 +212,10 @@ function autoMerge(calls) {
   return { on, pr };
 }
 
-// Why the turn may not end, given the record's text, or null where it may. A subscription is to the pull request
-// auto-merge went on for where both name one, else to any.
-export function refusal(record) {
-  const { brief, calls } = read(record);
+// Why the turn may not end, given the record's text, or null where it may (read() past BUDGET too). A subscription is
+// to the pull request auto-merge went on for where both name one, else to any.
+export function refusal(record, clock = Date.now) {
+  const { brief, calls } = read(record, clock) ?? {};
   if (!brief || !/\borchestrator\b/iu.test(brief)) return null;
   const { on, pr } = autoMerge(calls), subscribed = new Map();
   calls.forEach(c => { if (c.kind === "subscribe" || c.kind === "unsubscribe") subscribed.set(c.pr, c.kind === "subscribe"); });
@@ -182,8 +223,9 @@ export function refusal(record) {
   return on < 0 || woken || calls.slice(on + 1).some(c => c.kind === "checkin") ? null : WHY;
 }
 
-// Whether a shell's line is one the cleared head asks about: it commits, pushes or turns auto-merge off.
-const edits = command => commits(command) || shell(command) === "off";
+// Whether a shell's line is one the cleared head asks about: it commits, pushes or turns auto-merge off, or is longer
+// than LONGEST, so not read, and may do either: asked once like the rest, never let through unread.
+const edits = command => (typeof command === "string" && command.length > LONGEST) || commits(command) || shell(command) === "off";
 // Of the steps (read()'s), the pull request whose head stands cleared at their end: { cleared, pr }. Auto-merge turned
 // on clears it; a merge of that pull request, or a shell command made again at once after it was refused so, ends it.
 function clearedOf(steps) {
@@ -199,11 +241,11 @@ function clearedOf(steps) {
 }
 
 // Why a shell command may not run, given the record's text and the command, or null where it may: one that commits,
-// pushes or turns auto-merge off for the pull request while its head stands cleared, save where the last shell call
-// before it was the very same command, refused so.
-export function editRefusal(record, command) {
+// pushes or turns auto-merge off for the pull request, or one past LONGEST, while its head stands cleared, save where
+// the last shell call before it was the very same command, refused so, or where read() passes BUDGET.
+export function editRefusal(record, command, clock = Date.now) {
   if (!edits(command)) return null;
-  const { cleared, pr, last } = clearedOf(read(record).steps);
+  const { cleared, pr, last } = clearedOf(read(record, clock)?.steps ?? []);
   if (!cleared || (!commits(command) && !same(pullOf("Bash", { command }), pr))) return null;
   return last?.refused && last.command === command ? null : EDITS;
 }
@@ -214,9 +256,10 @@ export function editRefusal(record, command) {
 export function verdict(text, read = file => fs.readFileSync(file, "utf8"), mode = "") {
   try {
     const input = JSON.parse(text);
-    if (input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
+    if (tooDeep(input) || input?.stop_hook_active === true || typeof input?.transcript_path !== "string") return null;
     if (mode === "commit" && (input.agent_id || !edits(input.tool_input?.command))) return null;
-    if (fs.statSync(input.transcript_path).size > MAX) return null;
+    const s = fs.statSync(input.transcript_path);
+    if (!s.isFile() || s.size > MAX) return null;
     const record = read(input.transcript_path);
     return mode === "commit" ? editRefusal(record, input.tool_input?.command) : refusal(record);
   } catch { return null; }

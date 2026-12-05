@@ -95,6 +95,15 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
     "nor where its summary says it found something and none of it on that commit is read here; one whose findings read here block nothing stands");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, MAIN, OLD), commit(HEAD, M)];
   ok(is(had([said(`Code review: of ${OLD}\nBlocking findings: 0.\nOther findings: 0.`)], merged), false, "no code review"), "a merge of the pull request's own commit into another line is no fix it stands across");
+  // (Codex's code review of the commit a posted review passed is read as anchorsOf reads it for a nit's fix: #2074)
+  const passed = said(`Code review: of ${OLD}\nBlocking findings: 0.\nOther findings: 0.`);
+  const carried = (state, findings) => judge({ commits: line.length, changed_files: 1, ...pull }, [ofOld(summary({ ...state, commit_sha: OLD })), passed, ...checks], line, code, [], true, undefined, null, { findings });
+  ok(is(carried(done, []), true, "only checked fixes") && is(carried(running, []), false, "no code review") && is(carried(done, codexFinds("P1")), false, "no code review") && is(carried(done, undefined), false, "no code review"),
+    "a posted review that found nothing blocking stands across a checked fix only where Codex's code review of its commit is neither running, blocking nor unread (#2074)");
+  const B = "b".repeat(40), viaB = [commit(OLD, "8".repeat(40)), commit(B, OLD), commit(HEAD, B)];
+  const across = (state, findings) => judge({ commits: viaB.length, changed_files: 1, ...pull }, [ofOld(summary({ ...state, commit_sha: B })), passed, said(`Security review: of ${B}\nBlocking findings: 0.\nOther findings: 0.`), ...checks], viaB, code, [], true, undefined, null, { findings });
+  ok(is(across(done, []), true, "only checked fixes") && is(across(running, []), false, "no code review") && is(across(done, codexFinds("P1", { commit_id: B })), false, "no code review"),
+    "nor across a fix a posted review checked while Codex's code review of that fix is running or blocking (#2074)");
 }
 // A nit's fix needs no review (#2048, point 3): a note that opens "Code review: none needed" and holds the line
 // nit-fix.mjs printed lets a code review of the commit it names, that found nothing blocking, stand across the fix
@@ -134,6 +143,148 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
     "and a note that none is needed, its lines written or not, checks no commit: it declares nothing (point 3, \"What a posted review declares\")");
   const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];
   ok(is(had([reviewed(), note()], merged), false, "no code review"), "nor is a merge part of a nit's fix");
+}
+// Codex's code-review verdict is read commit by commit, on every path (#2074): no commit a blocking finding of it names
+// counts as reviewed, on the head or before it, save where a code review posted after that finding, naming the head or
+// a commit only updates from main lead from to it, declares none blocking, as a security review after Codex's newest
+// security finding settles that; and while one is open on the head or such a commit, nothing else passes it
+{
+  const p1 = (on, at) => ({ id: 1, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-red?style=flat)</sub></sub>  A finding**", commit_id: on, original_commit_id: on, created_at: at });
+  const codexOn = (state) => ({ ...summary(), body: summary(state).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) });
+  const on = (comments, findings, commits = line) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, undefined, null, { findings });
+  const clean = (sha) => said(`Code review: ${sha}\nBlocking findings: 0.\nOther findings: 0.`);
+  ok(is(on([summary(done)], []), true, "a code review has run") && is(on([summary(done)], [p1(HEAD, "2026-11-14T11:20:00Z")]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: true })], []), false, "found something blocking in"),
+    "Codex's completed code review of the head does not settle it where it holds a blocking finding on the head, or says it found something none of which is read here");
+  ok(is(on([summary(done), clean(HEAD)], [p1(HEAD, "2026-11-14T11:40:00Z")]), true, "a code review has run") && is(on([summary(done), clean(HEAD)], [p1(HEAD, "2026-11-14T12:00:00Z")]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: true }), clean(HEAD)], []), true, "a code review has run")
+    && is(on([summary(done), said(`Code review: ${HEAD}\nBlocking findings: 1.\nOther findings: 0.`)], [p1(HEAD, "2026-11-14T11:40:00Z")]), false, "found something blocking in"),
+    "a code review of the head posted after the finding, or after the summary last changed, that declares none blocking settles it; one posted before, or that blocks, does not");
+  ok(is(on([codexOn({ ...done, commit_sha: OLD })], [p1(OLD, "2026-11-14T11:20:00Z")], updated), false, `found something blocking in ${OLD.slice(0, 7)}`) && is(on([codexOn({ ...done, commit_sha: OLD })], [], updated), true, "nothing but updates from main"),
+    "nor does one of an earlier commit with a blocking finding stand across updates from main, as a clear one does");
+  // (a settle stands across updates from main: a clean code review posted after the finding, naming the commit it was
+  // made on or any other commit only updates from main lead from to the head, settles it; one naming a commit off that
+  // line does not)
+  const Z0 = "2".repeat(40);
+  ok(is(on([codexOn({ ...done, commit_sha: OLD }), clean(OLD)], [p1(OLD, "2026-11-14T11:20:00Z")], updated), true, "nothing but updates from main")
+    && is(on([codexOn({ ...done, commit_sha: OLD }), clean(HEAD)], [p1(OLD, "2026-11-14T11:20:00Z")], updated), true, "a code review has run")
+    && is(on([codexOn({ ...done, commit_sha: OLD }), clean(Z0)], [p1(OLD, "2026-11-14T11:20:00Z")], updated), false, `found something blocking in ${OLD.slice(0, 7)}`)
+    && is(on([summary(done), clean(Z0)], [p1(HEAD, "2026-11-14T11:20:00Z")]), false, "found something blocking in"),
+    "a settle of a finding on a commit only updates from main lead from to the head is not lost by them, and a review of another commit settles nothing");
+  // (the head's open finding holds on every path: a clean code review of an earlier commit carried across the head,
+  // which a review of another kind, a posted one or Codex's clean security review, declared none blocking in, passes
+  // nothing while Codex's code review of the head has a blocking finding open)
+  const at = (comment, time) => ({ ...comment, created_at: time, updated_at: time });
+  const security = at(said(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 0.`), "2026-11-14T11:10:00Z");
+  ok(is(on([codexOn(done), at(clean(OLD), "2026-11-14T11:00:00Z"), security], [p1(HEAD, "2026-11-14T12:00:00Z")]), false, `found something blocking in ${HEAD.slice(0, 7)}`)
+    && is(on([summary(done), at(clean(OLD), "2026-11-14T11:00:00Z")], [p1(HEAD, "2026-11-14T12:00:00Z")]), false, `found something blocking in ${HEAD.slice(0, 7)}`)
+    && is(on([codexOn(done), at(clean(OLD), "2026-11-14T11:00:00Z"), security], []), true, "a code review has run"),
+    "a blocking finding open on the head holds though a clean review of an earlier commit would carry across the head as a checked fix");
+  // (nor does a posted review end the wait on Codex's running review of the head while a finding on it is open)
+  ok(is(on([summary(running), clean(HEAD)], [p1(HEAD, "2026-11-14T11:20:00Z")]), true, "is posted") && is(on([summary(running), clean(HEAD)], [p1(HEAD, "2026-11-14T12:00:00Z")]), false, `found something blocking in ${HEAD.slice(0, 7)}`)
+    && is(on([summary(running), clean(HEAD)], [p1(OLD, "2026-11-14T12:00:00Z")], updated), false, `found something blocking in ${OLD.slice(0, 7)}`),
+    "a posted review of the head ends the wait on Codex's running one only where no finding of Codex's on the head, or on a commit only updates from main lead from to it, is open; where one is, the status names it, since Codex's run ending settles it not");
+  // (a pull request from before the check is told of an open finding, never held by it)
+  ok(is(judge({ commits: line.length, changed_files: 1, ...pull }, [summary(done)], line, code, [], false, undefined, null, { findings: [p1(HEAD, "2026-11-14T11:20:00Z")] }), true, "before this check came, so not waited for: Codex's code review found something blocking in"),
+    "a pull request from before the check is told of an open finding of Codex's, never held");
+  // (a finding posted as an issue comment, naming no commit, counts at its own time on the summary's commit, beside an
+  // inline one on it: one posted after a settle unsettles it)
+  const unnamed = (time) => ({ ...p1(undefined, time), commit_id: undefined, original_commit_id: undefined });
+  const found = { ...summary({ ...done, has_any_findings: true, has_unresolved_findings: true }), updated_at: "2026-11-14T12:00:00Z" };
+  ok(is(on([found, at(clean(HEAD), "2026-11-14T12:10:00Z"), unnamed("2026-11-14T12:00:00Z")], [p1(HEAD, "2026-11-14T11:20:00Z")]), true, "a code review has run")
+    && is(on([found, at(clean(HEAD), "2026-11-14T11:40:00Z"), unnamed("2026-11-14T12:00:00Z")], [p1(HEAD, "2026-11-14T11:20:00Z")]), false, "found something blocking in"),
+    "a blocking finding posted as an issue comment, naming no commit, counts at its own time on the summary's commit, beside an inline finding there");
+  // (a summary that holds something unresolved on its commit, none of it read there, is not read as clear)
+  ok(is(on([summary({ ...done, has_any_findings: false, has_unresolved_findings: true })], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), original_commit_id: OLD }]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: false, has_unresolved_findings: false })], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), original_commit_id: OLD }]), true, "a code review has run"),
+    "Codex's summary holding something unresolved on the head, none of it read there, holds; one holding nothing unresolved does not");
+  // (a finding counts on the commit it was made on, original_commit_id, where given: GitHub moves commit_id forward to
+  // each later head while its line stands; with no original_commit_id, commit_id; with no time, nothing settles it)
+  const moved = { ...p1(HEAD, "2026-11-14T11:20:00Z"), original_commit_id: OLD };
+  ok(is(on([summary(done)], [moved]), true, "a code review has run") && is(on([summary(done)], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), original_commit_id: undefined }]), false, "found something blocking in")
+    && is(on([summary(done)], [{ ...p1(OLD, "2026-11-14T11:20:00Z"), commit_id: HEAD }]), true, "a code review has run")
+    && is(on([codexOn({ ...done, commit_sha: OLD }), clean(OLD), security], [moved]), false, "no code review"),
+    "a finding counts on the commit it was made on, not on the later head GitHub moved it to, and bars a carry from that commit");
+  ok(is(on([summary(done), clean(HEAD)], [p1(HEAD, undefined)]), false, "found something blocking in"), "a finding whose time cannot be read is settled by no review");
+  // (the summary's last change is a finding's time only where no finding read gives one: a later change to it, Codex's
+  // security review finishing, unsettles nothing)
+  const later = { ...summary(done), updated_at: "2026-11-14T12:30:00Z" };
+  ok(is(on([later, clean(HEAD)], [p1(HEAD, "2026-11-14T11:20:00Z")]), true, "a code review has run")
+    && is(on([{ ...summary({ ...done, has_any_findings: true, has_unresolved_findings: true }), updated_at: "2026-11-14T12:30:00Z" }, clean(HEAD)], []), false, "found something blocking in"),
+    "a finding's own time settles it, whatever later changed the summary; with none read, only a review after the summary's last change does");
+  const Z = "1".repeat(40);
+  ok(is(on([codexOn({ ...done, commit_sha: Z }), clean(OLD), said(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 0.`)], [p1(OLD, "2026-11-14T11:20:00Z")]), false, "no code review")
+    && is(on([codexOn({ ...done, commit_sha: Z }), clean(OLD), said(`Security review: ${HEAD}\nBlocking findings: 0.\nOther findings: 0.`)], []), true, "only checked fixes"),
+    "and a blocking finding on an earlier commit bars a carry from it though Codex's summary has moved to a commit off the pull request's line");
+  // (#2092: a finding GitHub moved onto the head counts there only where the summary says something is unresolved on
+  // it, a finding of another kind there or not; a moved one that blocks nothing holds nothing, and its own time, not
+  // the summary's last change, is what a later review settles)
+  const unresolved = (any) => summary({ ...done, has_any_findings: any, has_unresolved_findings: true });
+  const p2 = (finding) => ({ ...finding, body: finding.body.replace(/P1/gu, "P2") });
+  ok(is(on([unresolved(true)], [moved, p2(p1(HEAD, "2026-11-14T11:20:00Z"))]), false, "found something blocking in")
+    && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: false })], [moved, p2(p1(HEAD, "2026-11-14T11:20:00Z"))]), true, "a code review has run"),
+    "a blocking finding GitHub moved onto the head holds where the summary says something is unresolved there, though another finding is read on the head");
+  ok(is(on([unresolved(false)], [p2(moved)]), true, "a code review has run")
+    && is(on([{ ...unresolved(false), updated_at: "2026-11-14T12:30:00Z" }, at(clean(HEAD), "2026-11-14T11:40:00Z")], [moved]), true, "a code review has run"),
+    "a moved finding that blocks nothing holds nothing, and a later change to the summary unsettles no review posted after a moved one that blocks");
+  // (#2092: the summary's two fields are the whole pull request's, so a finding on an earlier commit keeps them true
+  // after a run that found nothing; Codex's own receipt for the head, posted after every finding of its code review and
+  // saying it found nothing, is read as clear there, but never over a blocking finding that counts on the head)
+  const receipt = (sha, time, words = "Codex Review: Didn't find any major issues. Keep them coming!", who = summary(done).user) => ({ user: who, author_association: "NONE", created_at: time, updated_at: time,
+    body: `<!-- codex-review-receipt:v1 -->\n\n${words}\n\n**Reviewed commit:** \`${sha.slice(0, 10)}\`\n\n<details>about</details>` });
+  const olderP2 = p2(p1(OLD, "2026-11-14T11:20:00Z"));
+  ok(is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2]), true, "a code review has run")
+    && is(on([unresolved(true), receipt(OLD, "2026-11-14T11:25:00Z")], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:15:00Z")], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z", "Here are some automated review suggestions for this pull request.")], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z", undefined, { login: "someone", type: "User" })], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2, moved]), false, "found something blocking in"),
+    "Codex's receipt that its review of the head found nothing, posted after its findings, settles the summary's flags of an earlier finding; one of another commit, older than a finding, with findings, by another account, or beside a blocking finding moved onto the head does not");
+  // (#2094's security review: what the flags stand for, none of it read anywhere, may apply to the head, so no receipt
+  // settles it, only a posted review; and a receipt must name the head alone among the pull request's commits, by ten
+  // characters at least, so an older one counts for no commit made to share its first characters)
+  const TWIN = HEAD.slice(0, 10) + "a".repeat(30), twins = [commit(OLD, "8".repeat(40)), commit(TWIN, OLD), commit(HEAD, TWIN)];
+  ok(is(on([unresolved(false)], []), false, "found something blocking in") && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: false })], []), false, "found something blocking in") &&is(on([unresolved(false), receipt(HEAD, "2026-11-14T11:25:00Z")], []), false, "found something blocking in")
+    && is(on([unresolved(false), at(clean(HEAD), "2026-11-14T11:40:00Z")], []), true, "a code review has run"),
+    "a summary holding something unresolved, none of it read anywhere, holds whatever Codex's receipt says, till a code review of the head is posted after it");
+  const short = { ...receipt(HEAD, "2026-11-14T11:25:00Z"), body: receipt(HEAD, "2026-11-14T11:25:00Z").body.replace(HEAD.slice(0, 10), HEAD.slice(0, 7)) };
+  ok(is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2], twins), false, "found something blocking in") && is(on([unresolved(true), short], [olderP2]), false, "found something blocking in"),
+    "nor does a receipt whose first characters another commit of the pull request shares, or that names fewer than ten");
+  const receiptOf = (change) => { const r = receipt(HEAD, "2026-11-14T11:25:00Z"); return { ...r, body: change(r.body) }; };
+  ok(is(on([unresolved(true), receiptOf((b) => b.replace("<!-- codex-review-receipt:v1 -->\n\n", ""))], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receiptOf((b) => b.replace("Codex Review:", "> Codex Review:"))], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), { ...receipt(HEAD, "2026-11-14T11:25:00Z"), updated_at: "2026-11-14T11:26:00Z" }], [olderP2]), false, "found something blocking in")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [{ ...olderP2, created_at: undefined }]), false, "found something blocking in"),
+    "nor one without its opening mark, whose words do not open a line, edited since it was posted, or beside a finding whose time cannot be read");
+  // (#2094's reviews: a blocking finding GitHub moved forward stands on the commit it moved it to, the newest its line
+  // stands on, wherever Codex's summary is: an update from main moves it to the new head, where Codex may never run)
+  const C1 = "3".repeat(40), upd = [commit(OLD, "8".repeat(40)), commit(C1, OLD), commit(HEAD, C1, MAIN)];
+  const onC1 = (unresolvedToo) => summary({ ...done, commit_sha: C1, has_any_findings: true, has_unresolved_findings: unresolvedToo });
+  const carried = { ...p1(HEAD, "2026-11-14T11:20:00Z"), original_commit_id: OLD };
+  const receiptC1 = { ...receipt(C1, "2026-11-14T11:25:00Z") };
+  ok(is(on([onC1(true), receiptC1], [carried], upd), false, `found something blocking in ${HEAD.slice(0, 7)}`) && is(on([onC1(true)], [carried, p2(p1(C1, "2026-11-14T11:20:00Z"))], upd), false, `found something blocking in ${HEAD.slice(0, 7)}`)
+    && is(on([onC1(true), receiptC1, at(clean(HEAD), "2026-11-14T11:40:00Z")], [carried], upd), true, "a code review has run")
+    && is(on([onC1(false), receiptC1], [carried], upd), true, "nothing but updates from main"),
+    "a blocking finding GitHub moved onto a head an update from main made holds there while the summary holds something unresolved, though Codex's summary and receipt name the commit before; a code review of the head posted after it settles it, and nothing unresolved lets it go");
+  // (while Codex's code review runs, the summary's last change marks nothing: only a finding read does)
+  ok(is(on([{ ...summary(running), updated_at: "2026-11-14T12:30:00Z" }, at(clean(HEAD), "2026-11-14T11:40:00Z")], []), true, "is posted"),
+    "a posted review of the head ends the wait on Codex's running one though the summary changed after it, nothing found");
+  // (#2092: while Codex's code review runs again on the head, a blocking finding posted as an issue comment after a
+  // clean review of the head holds, as it does once the run completes)
+  ok(is(on([summary(running), at(clean(HEAD), "2026-11-14T11:40:00Z"), unnamed("2026-11-14T12:00:00Z")], []), false, `found something blocking in ${HEAD.slice(0, 7)}`)
+    && is(on([summary(running), at(clean(HEAD), "2026-11-14T11:40:00Z"), unnamed("2026-11-14T11:20:00Z")], []), true, "is posted"),
+    "a blocking finding naming no commit, posted after a clean review of the head, holds while Codex's code review runs on it again; one posted before does not");
+  // (#2092: a blocking badge on a finding of Codex's security review is no code-review finding; and from before the
+  // check, a running review is waited for, an open finding or a posted review of the head notwithstanding)
+  const security1 = { ...p1(HEAD, "2026-11-14T11:20:00Z"), body: `<!-- codex-security-review-finding:v1 -->\n${p1(HEAD).body}` };
+  ok(is(on([summary(done)], [security1]), true, "a code review has run")
+    && is(on([unresolved(true), receipt(HEAD, "2026-11-14T11:25:00Z")], [olderP2, { ...security1, created_at: "2026-11-14T11:30:00Z" }]), true, "a code review has run"),
+    "a blocking finding of Codex's security review holds no code review, nor bars its receipt");
+  ok(is(on([summary(done)], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), body: p1(HEAD).body.replace(/P1/gu, "P3") }]), true, "a code review has run")
+    && is(on([summary(done)], [{ ...p1(HEAD, "2026-11-14T11:20:00Z"), in_reply_to_id: 7 }]), true, "a code review has run"),
+    "nor does a P3 finding, or a reply of Codex's under a finding, its badge quoted");
+  ok(is(judge({ commits: line.length, changed_files: 1, ...pull }, [summary(running), clean(HEAD)], line, code, [], false, undefined, null, { findings: [p1(HEAD, "2026-11-14T12:00:00Z")] }), false, "still running"),
+    "from before the check, Codex's running code review of the head is waited for while a finding of it is open there, though a review of the head is posted");
 }
 ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates from main") && is(had([said(`Code review: of ${OLD}`)], updated), true, "nothing but updates"), "one of an earlier commit followed only by merges from main stands");
 // Given the merges clean-merges.mjs proved (#323), only those carry a review past them; the status names the one that
@@ -182,7 +333,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   // (a round of fixes: A blocks, its fix OLD is reviewed clean, and HEAD, OLD's fix, is checked clean)
   const A = "e".repeat(40), round = [commit(A, "8".repeat(40)), commit(OLD, A), commit(HEAD, OLD)];
   const fixed = [summary({ ...done, commit_sha: OLD }), now(`Code review: of ${A}\n${blocked}`), later(`Code review: of ${OLD}\n${lines}`), later(`Security review: ${HEAD}\n${lines}`)];
-  ok(is(had(fixed, round), true, "only checked fixes") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
+  // (Codex's findings given, as the workflow gives them: unread, its review of OLD would bar the carry, #2074)
+  ok(is(had(fixed, round, code, owned, [], true, null, { findings: [] }), true, "only checked fixes") && is(had(fixed, round), false, "no code review") && is(had([summary(done), fixed[1], later(`Security review: ${HEAD}\n${lines}`)], round), false, BLOCKS),
     "a review that blocks is settled by a later one of its fix, and the review then stands across the checked fixes after it; with no review of its fix it holds");
   ok(is(had([...ran, now(`Code review: of ${HEAD}\n${blocked}`)], line, code, owned, [], false), true, `before this check came, so not waited for: ${BLOCKS}`), "a pull request from before the check is told of a review that blocks, never held");
   ok(is(had([...ran, now(`Design check: ${OLD}\n${lines}`), now(`Code review: of ${HEAD}\n${lines}`)], line, tasks, core), true, "a code review has run")

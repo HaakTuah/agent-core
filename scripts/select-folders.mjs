@@ -123,8 +123,8 @@ function places(all, own, pace) {
 // The folders a string `s` of `line`, in a file of the folder `own`, names: by its path from the root or from `own`, or
 // by its last parts. A pattern names the folder before its first wildcard.
 function named(s, line, own, by, under, pace) {
-  const wild = s.search(/[*?[{]/u), plain = wild < 0 ? s : s.slice(0, wild).replace(/[^/]*$/u, "");
-  const name = path.posix.normalize(plain || ".").replace(/^(?:\.\/|\/)+|\/+$/gu, "");
+  const wild = s.search(/[*?[{]/u), plain = wild < 0 ? s : s.slice(0, wild).replace(/(?<![^/])[^/]*$/u, "");
+  const name = path.posix.normalize(plain || ".").replace(/^(?:\.\/|\/)+/u, "").replace(/(?<!\/)\/+$/u, "");
   const near = path.posix.join(own, name);
   if (name === ".." || name.startsWith("../")) {
     // (a folder the file lies in, the root among them, counts only where the line lists: `ROOT = join(__dirname, "..")` names no folder it lists)

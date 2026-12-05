@@ -26,6 +26,7 @@ import path from "node:path";
 import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
+import { andHidden } from "./hidden.mjs";
 import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -172,10 +173,10 @@ export function auditBody(r, at, home) {
 }
 
 // The rules a project's dose is read from, and where its copy of the core lies: its manifest, else the core's own
-// AGENTS.md.
+// AGENTS.md with its part in the hidden place (hidden.mjs).
 export function rulesOf(manifest, root) {
   if (manifest !== null && manifest !== undefined) return { rules: manifest, home: "core/" };
-  return { rules: manifestText(path.join(root, "AGENTS.md")) ?? "", home: "" };
+  return { rules: andHidden(root, "AGENTS.md", manifestText(path.join(root, "AGENTS.md")), f => manifestText(path.join(root, f))) ?? "", home: "" };
 }
 
 // The scheduled look's readers (look.mjs, DUE): each the issue it keeps, its body null where nothing is due, so the

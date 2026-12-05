@@ -17,10 +17,10 @@ export const text = [
 ].join("\n");
 
 // (the list as its entries stand: a file for each rule, named as entryFile names it)
-export const writeList = (dir, { holders: h = {}, behind: b = {}, numbers: n = {} }) => {
+export const writeList = (dir, { holders: h = {}, behind: b = {}, numbers: n = {}, moments: m = {} }) => {
   fs.mkdirSync(path.join(dir, "scripts", "holders"), { recursive: true });
-  for (const key of new Set([...Object.keys(h), ...Object.keys(b), ...Object.keys(n)])) {
-    fs.writeFileSync(path.join(dir, "scripts", "holders", entryFile(key)), JSON.stringify({ rule: key, ...(key in h ? { holder: h[key] } : {}), ...(key in b ? { behind: b[key] } : {}), ...(key in n ? { number: n[key] } : {}) }));
+  for (const key of new Set([...Object.keys(h), ...Object.keys(b), ...Object.keys(n), ...Object.keys(m)])) {
+    fs.writeFileSync(path.join(dir, "scripts", "holders", entryFile(key)), JSON.stringify({ rule: key, ...(key in h ? { holder: h[key] } : {}), ...(key in b ? { behind: b[key] } : {}), ...(key in n ? { number: n[key] } : {}), ...(key in m ? { moment: m[key] } : {}) }));
   }
 };
 /** A function that makes a scratch project under `tmp`: the rule file above, an empty check, the list `holdersJson` as
@@ -31,8 +31,8 @@ export const projectIn = tmp => (holdersJson, extra = {}) => {
   fs.writeFileSync(path.join(dir, "tasks", "x.md"), text);
   fs.writeFileSync(path.join(dir, "scripts", "a-check.mjs"), "");
   if (typeof holdersJson === "string") { fs.mkdirSync(path.join(dir, "scripts", "holders")); fs.writeFileSync(path.join(dir, "scripts", "holders", "broken.json"), holdersJson); }
-  else writeList(dir, { holders: holdersJson, behind: extra.behind, numbers: extra.numbers });
-  delete extra.behind; delete extra.numbers;
+  else writeList(dir, { holders: holdersJson, behind: extra.behind, numbers: extra.numbers, moments: extra.moments });
+  delete extra.behind; delete extra.numbers; delete extra.moments;
   for (const [f, t] of Object.entries(extra)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }
   return dir;
 };

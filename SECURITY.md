@@ -53,7 +53,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      comments proof, the selection and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
      reported unread), and
      none in count, since every changed path is read, save the total read's 1 MB of a file's text, past which its size
-     alone is counted, and 8 MB of all their text, 200 rule files, 100 kinds of task, 300 names they give and 16
+     alone is counted, and 8 MB of all their text, 200 rule files (the only files of the core's own folder a project's
+     half follows from a file it reads, each file scanned once a tree), 100 kinds of task, 300 names they give and 16
      million steps of each tree's tries, past which it fails with its mend; and of each file of Python or C# the
      selection reads through the shape check's readers (`scripts/shape-readers.mjs`), 500,000 characters of Python
      and 200,000 of C#, past which the parser reads none of it (neither functions, imports nor tokens), 2 s for the
@@ -330,6 +331,19 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      three times at most) and once sent counted by the API's own count, or by its bytes and its output's limit where
      its answer gives none, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - a Claude Code session's own record, the transcript whose path the hook's input gives, with tool results and so
+     outsiders' text in it, and that input, which Claude Code writes: read by the merge-report hook
+     (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
+     `scripts/one-reader.mjs` lets a hook's script read past; only a call's tool name, a shell line's commands, a pull
+     request's number, whether a result failed or holds the hook's own mark, and the brief's words are taken, nothing
+     in them run or followed, and whatever it cannot read lets the turn end and the command go on, save the hook's own
+     shell line past its limit, which the cleared head asks about once as one that may commit or push; limits: 64 MB of
+     the record (`MAX`), past which it is not read, 3 s of reading it, asked before each line (`BUDGET`), past which it
+     is read no further, 4,194,304 characters of a line (`LINE`), 10,000 characters of a shell line (`LONGEST`), past
+     which a shell line in the record is read as doing nothing, and a line of the record or the input nested past 200
+     deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
+     as no JSON; none of its own on the input's size, which Claude Code writes for one call and hands whole, its one
+     long field, the shell line, held by `LONGEST`; hostile tests: `tests/merge-report-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

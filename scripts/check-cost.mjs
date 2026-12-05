@@ -48,7 +48,7 @@ export function stepLines(text, steps) {
   const keyAt = d => /^\s*-\s+/u.exec(lines[d])[0].length, named = new Map(), open = [];
   const unquote = v => { // a plain, '…' or "…" scalar, a comment after it dropped
     const t = v.trim(), d = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/u.exec(t), q = /^'((?:[^']|'')*)'\s*(?:#.*)?$/u.exec(t);
-    return d ? d[1].replace(/\\(.)/gu, "$1") : q ? q[1].replace(/''/gu, "'") : t.replace(/\s#.*$/u, "").trim();
+    return d ? d[1].replace(/\\(.)/gu, "$1") : q ? q[1].replace(/''/gu, "'") : t.replace(/\s#[^]*$/u, "").trim();
   };
   for (let i = 0; i < lines.length; i++) { // each `name:` with the list item that holds it, in one pass
     if (idle(lines[i])) continue;

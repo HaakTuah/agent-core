@@ -76,7 +76,7 @@ export const RULE_PATHS = /^(?:floor|roles|tasks|tools|core-changes)\/|^AGENTS\.
  *  list's "- "), so a close named in passing ("Dependabot closes #1749 by itself", "does not close #460") is none;
  *  null where neither names one. */
 export function issueOf(title, body) {
-  const titled = /\(#([1-9]\d{0,8})(?:, points? [^)]*)?\)/u.exec(String(title ?? ""));
+  const titled = /\(#([1-9]\d{0,8})(?:, points? (?:[^()]|\((?!#))*)?\)/u.exec(String(title ?? ""));
   const fixed = /^[ \t]*(?:[-*][ \t]+)?(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/imu.exec(String(body ?? ""));
   return titled ? Number(titled[1]) : fixed ? Number(fixed[1]) : null;
 }

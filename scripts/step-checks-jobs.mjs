@@ -18,7 +18,7 @@ export const INLINED_MOST = 5000, ACTION_MOST = 1 << 20;
 
 function inlined(list, read, unread, budget, chain = []) {
   return list.flatMap(st => {
-    const uses = typeof st?.uses === "string" && st.uses.startsWith("./") ? path.posix.normalize(st.uses.slice(2)).replace(/\/+$/u, "") : null;
+    const uses = typeof st?.uses === "string" && st.uses.startsWith("./") ? path.posix.normalize(st.uses.slice(2)).replace(/(?<!\/)\/+$/u, "") : null;
     const steps = uses && uses !== ".." && !uses.startsWith("../") && !chain.includes(uses) && chain.length < 10 ? compositeSteps(uses, read, unread) : null;
     if (!steps) return [st];
     if ((budget.left -= steps.length) < 0) { unread.push(uses); return [st]; }

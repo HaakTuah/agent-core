@@ -28,6 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { tokens } from "./code-shape.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
+import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { started } from "./started.mjs";
@@ -317,7 +318,7 @@ export function takeAway(copies, scratch, links = linked, root = ".") {
 // The project's code and tests, as the shape check's config (where shape.mjs finds it) reads them: the config, each
 // file's text, the tests, the files of code that are no test, and each test's text.
 export function projectOf() {
-  const rules = [path.join(".", "core-manifest.md"), path.join(".", "AGENTS.md")].map(f => ownText(f)).find(t => t !== null);
+  const rules = ownText(path.join(".", "core-manifest.md")) ?? andHidden(".", "AGENTS.md", ownText(path.join(".", "AGENTS.md")), ownText);
   const configAt = where(rules);
   try { notLinked(configAt); } catch (e) { refuse(String(e.message).split(". Mend: ")[0], "make the shape check's config a plain file of the project's own"); }
   const config = parseConfig(readOwn(configAt), configAt);

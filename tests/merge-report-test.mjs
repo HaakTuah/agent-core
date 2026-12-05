@@ -11,7 +11,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMAND, COMMIT_COMMAND, EDITS, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
+import { pipe, quick } from "../scripts/hostile.mjs";
+import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, LINE, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -114,8 +116,54 @@ ok(["git status", "git log --oneline -3", "git commit-tree x", 'echo "git push"'
   "a command that neither commits nor pushes, or names them only in quotes, is let through");
 ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -c a.b=c --no-pager push") && !commits("git commit-tree x") && !commits(null),
   "a commit or push is read in any command of the line, git's options before it skipped");
-ok(!commits(`git${"\t-C\t--".repeat(20000)}x`) && !commits(`git\t-${"--\t-".repeat(20000)}`) && commits(`git${" -C a".repeat(20000)} push`),
+ok(!commits(`git${"\t-C\t--".repeat(1600)}x`) && !commits(`git\t-${"--\t-".repeat(2400)}`) && commits(`git${" -C a".repeat(1900)} push`),
   "a long line of options is read word by word, at once, never by a pattern that backtracks (CodeQL's alert on 81ed5c0)");
+ok(commits('echo \\"; git push') && commits("echo \\'; git push") && commits('git commit -m "a \\"b\\" c"') && !commits('echo "a \\" git push"') && commits('echo "open; git push')
+  && commits("cat > f <<'EOF'\nsay \"hi\nEOF\ngit push") && kind("Bash", { command: "echo hi # a \"note\ngh pr merge 7 --auto" }) === "on",
+  "a quote escaped outside quotes opens none, one escaped inside closes none, and a quote left open opens none, as in a heredoc's body or a comment (#2086)");
+ok(kind("Bash", { command: "gh api x\rgh api -X PUT repos/o/r/pulls/7/ccr/auto_merge" }) === "on" && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge?x=/pulls/8/merge" }) === "merge"
+  && kind("Bash", { command: "echo /pulls/7/merge; gh api -X PUT x" }) === null,
+  "a REST call's path is read after gh api on the same line, the last on it, and none before gh api (#2086)");
+
+// Hostile records and commands (SECURITY.md, rule 5): each read within its limits and answered within 5 s.
+const nested = n => { let v = 1; for (let i = 0; i < n; i++) v = [v]; return v; };
+ok(refusal(record(ORCH, call("x__enable_pr_auto_merge", { pullNumber: 7, x: nested(DEEPEST) }))) === null
+  && refusal(record(ORCH, call("x__enable_pr_auto_merge", { pullNumber: 7, x: nested(DEEPEST - 10) }))) === WHY
+  && verdict(JSON.stringify({ transcript_path: file, x: nested(DEEPEST) })) === null,
+  "a line of the record, or the hook's input, nested deeper than DEEPEST is read as no JSON");
+const long = ";".repeat(LONGEST);
+ok(kind("Bash", { command: `${long}${AUTO}` }) === null && !commits(`${long}git push`) && kind("Bash", { command: `${long.slice(AUTO.length)}${AUTO}` }) === "on",
+  "a shell line longer than LONGEST is read as doing nothing");
+const late = (after = 1) => { let t = 0; return () => (t++ < after ? 0 : BUDGET + 1); };
+ok(refusal(record(ORCH, ON), late()) === null && editRefusal(record(ORCH, ON), PUSH, late()) === null && refusal(record(ORCH, ON[0]), late(2)) === null,
+  "a record still read past BUDGET, asked before each line as well as each block, lets the turn end and the command go on");
+const longPush = `${";".repeat(LONGEST)} git push`;
+ok(editRefusal(record(ORCH, ON), longPush) === EDITS && editRefusal(record(ORCH, ON, refusedAs(longPush)), longPush) === null && editRefusal(record(ORCH), longPush) === null,
+  "the hook's own command past LONGEST, unread, is asked once while the head stands cleared, and made again goes on");
+const huge = path.join(tmp, "huge.jsonl");
+fs.writeFileSync(huge, record(ORCH, ON));
+fs.truncateSync(huge, MAX + 1);
+ok(verdict(JSON.stringify({ transcript_path: huge })) === null && GUARDS_DEEPEST === DEEPEST, "a record past MAX is not read; DEEPEST is the core's own (scripts/guards.mjs)");
+const padded = n => call("x__enable_pr_auto_merge", { pullNumber: 7, pad: "x".repeat(n) });
+ok(refusal(record(ORCH, padded(LINE))) === null && refusal(record(ORCH, padded(LINE - 200))) === WHY, "a line of the record longer than LINE is read as no JSON");
+const flat = record(ORCH, ON, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: new Array(LINE / 2 - 100).fill(0) }] } });
+ok(flat.split("\n").every(l => l.length <= LINE) && quick(() => refusal(flat) === WHY), "a line holding a long flat list, within LINE, is parsed, walked and read within 5 s");
+// (many calls of one id, a line of them within LINE, and one long result for that id: each call looks it up once)
+const shared = { type: "tool_use", id: "s", name: "Bash", input: { command: "ls" } };
+const sharing = record(ORCH, ON, { type: "assistant", message: { content: new Array(Math.floor(LINE / 80)).fill(shared) } },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "s", content: "x".repeat(LINE - 200) }] } });
+ok(quick(() => refusal(sharing) === WHY && editRefusal(sharing, PUSH) === EDITS), "many calls sharing one long result are answered within 5 s");
+const hostile = record(ORCH, ON, ...['"\\', "gh api ", ";", "git -C "].flatMap(u => [sh(u.repeat(5 * LONGEST)), sh(u.repeat(LONGEST / u.length - 1))]));
+ok(quick(() => refusal(hostile) === WHY && editRefusal(hostile, PUSH) === EDITS), "shell lines that would backtrack, long or many-piece, are answered within 5 s");
+const fifo = path.join(tmp, "fifo");
+ok(verdict(JSON.stringify({ transcript_path: tmp })) === null && (!pipe(fifo) || quick(() => verdict(JSON.stringify({ transcript_path: fifo })) === null)),
+  "a record's path that is a folder or a pipe is not read, and nothing waits on it");
+ok(pullOf("x__enable_pr_auto_merge", { pullNumber: "9".repeat(20) }) === null && pullOf("Bash", { command: `gh pr merge ${"9".repeat(20)} --auto` }) === null
+  && pullOf("x__enable_pr_auto_merge", { pullNumber: Number.MAX_SAFE_INTEGER }) === Number.MAX_SAFE_INTEGER,
+  "a pull request's number past a safe integer names none");
+ok(refusal(record(ORCH, call("Bash", { command: 7 }), { type: "assistant", message: { content: 7 } }, call(["x"], { pullNumber: {} }))) === null
+  && refusal(record(ORCH, ON, call("Read", { file_path: "<img src=x onerror=alert(1)>" }))) === WHY && refusal("") === null && editRefusal("", PUSH) === null,
+  "a field of the wrong type, markup (the hook's fixed reason given, nothing of it) or nothing at all does nothing");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), COMMIT) === null, "the very same command made again at once goes on");
 ok(editRefusal(record(ORCH, ON, refusedAs(COMMIT)), PUSH) === EDITS && editRefusal(record(ORCH, ON, refusedAs(COMMIT), sh("git status")), COMMIT) === EDITS
   && editRefusal(record(ORCH, ON, refusedAs(COMMIT), call("Read"), refusedAs(PUSH)), COMMIT) === EDITS,
