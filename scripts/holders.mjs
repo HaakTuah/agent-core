@@ -6,8 +6,9 @@
 // one holder or a list of them; "behind": the keys of the core archive's items behind it ("a rule file names no item
 // itself": core-changes/holders.md, "The archive is pointed to from the list"; a number up to 262, or "#N" or "#N.P" for one keyed by
 // its issue); "number": "<findings | check fires | correction: <kind>>; outcome: <asked | fast | readable | usable |
-// robust>", the count it is meant to lower and the outcome it stands for, which pruning.mjs reads}, each but "rule"
-// only where the rule has one. A holder is "check: <the script, test, workflow or hook that fails a pull request or a
+// robust>", the count it is meant to lower and the outcome it stands for, which pruning.mjs reads; "moment": when the
+// rule reaches a session, one of MOMENTS (core-changes/holders.md, "A rule reaches a session at the latest moment early
+// enough"; #692, point 8)}, each but "rule" only where the rule has one. A holder is "check: <the script, test, workflow or hook that fails a pull request or a
 // step where the rule is broken, or opens an issue by itself; or GitHub's setting that refuses it>", "audit" (the
 // scheduled audit reads it) or "describes" (it only points elsewhere or says what is protected, and binds no one), each
 // with ", in part" where it holds some of the rule and the rest has none.
@@ -20,8 +21,10 @@
 // itself, and the archive's two forms out of step (archive.mjs, beside this file). And the number each rule names
 // ("number" in an entry; #303): it fails a key that is no rule, a number in no form outcomes.mjs's NUMBER reads, and
 // "check fires" where none of the rule's holders is a check, a number that could never move (#1138, part 1).
+// And the moment each rule names: it fails a key that is no rule, a moment in no form, and a check's firing where no
+// holder is a check, held whole, that can run before the act (momentsWrong).
 // The list's form, read as the one list the entries make (each part an object, a holder a string or a list of them, a list behind a rule of keys in the
-// archive's form, a number a string) is its schema's, scripts/schemas/holders.json, read by ajv (schemas.mjs; #530);
+// archive's form, a number and a moment a string) is its schema's, scripts/schemas/holders.json, read by ajv (schemas.mjs; #530);
 // where ajv is not installed the form goes unchecked, said as a warning, and what holds its form is read as ever.
 // The core's own repository alone; its tests workflow runs it on every pull request here, after the core's install.
 // In a project, --own reads the project's own rules the same way (#662); that reader is holders-own.mjs, beside this
@@ -49,16 +52,16 @@ import { own as ownMend } from "./own-mend.mjs";
 
 // (what a project's own list reads, and the shared pieces, stay importable from here, as they were before the split)
 export { FILE, HOOKS, OWN, counts, entryFile, ownHolders, ownReport, writeOwn };
-const ENTRY_FIELDS = ["rule", "holder", "behind", "number"];
-// What the entries of FILE/ name, merged as the one list they make ({ holders, behind, numbers }, each keyed by the rule),
+const ENTRY_FIELDS = ["rule", "holder", "behind", "number", "moment"];
+// What the entries of FILE/ name, merged as the one list they make ({ holders, behind, numbers, moments }, each keyed by the rule),
 // and the items behind each rule, or the line of why they cannot be read (reasons.mjs, beside this file, reads it too).
 // `faults`: each entry that is no file of its form, with its mend.
 export function named(root) {
-  const json = { holders: {}, behind: {}, numbers: {} };
-  const { entries, faults, error } = readEntries(root, FILE, ENTRY_FIELDS, `{"rule": "<the rule's file and lead>", "holder": ..., "behind": [...], "number": "..."}, each but "rule" only where the rule has one`);
-  if (error) return { named: {}, behind: {}, numbers: {}, faults, wrong: ownMend`${FILE}/ cannot be read (${error.message}). Mend: write one file for each rule in it, as the ones that stand there are written` };
-  for (const entry of entries) for (const [from, to] of [["holder", "holders"], ["behind", "behind"], ["number", "numbers"]]) if (from in entry) json[to][entry.rule] = entry[from];
-  return { json, named: json.holders, behind: json.behind, numbers: json.numbers, faults };
+  const json = { holders: {}, behind: {}, numbers: {}, moments: {} };
+  const { entries, faults, error } = readEntries(root, FILE, ENTRY_FIELDS, `{"rule": "<the rule's file and lead>", "holder": ..., "behind": [...], "number": "...", "moment": "..."}, each but "rule" only where the rule has one`);
+  if (error) return { named: {}, behind: {}, numbers: {}, moments: {}, faults, wrong: ownMend`${FILE}/ cannot be read (${error.message}). Mend: write one file for each rule in it, as the ones that stand there are written` };
+  for (const entry of entries) for (const [from, to] of [["holder", "holders"], ["behind", "behind"], ["number", "numbers"], ["moment", "moments"]]) if (from in entry) json[to][entry.rule] = entry[from];
+  return { json, named: json.holders, behind: json.behind, numbers: json.numbers, moments: json.moments, faults };
 }
 
 // (a part of the file as it holds its form, an object, else none: the schema says what it is)
@@ -116,6 +119,30 @@ function stillNumbers(numbers, of) {
     .map(([key]) => ownMend`${FILE}/${entryFile(key)} gives "${key}" the number "check fires", but none of its holders is a check, so the pruning counts no fire of it and the number never moves. Mend: give the rule a number a holder of its own can move ("findings", or "correction: <kind>") in its entry's "number", or name under "holder" the check that fails where it is broken`);
 }
 
+// The moments a rule may reach a session at ("moment" in an entry; #692, point 8): its start, only for what cannot be
+// undone, what lies in what a session does and what a product is for, or for a rule whose check can run only after the
+// act; a task that touches its path or kind of work; or its check's firing, with when the check runs, before the push
+// for what is committed or before the post for what a session writes to the host or sends another session.
+export const MOMENTS = ["start", "task", "fires before the push", "fires before the post"];
+// A holder that can teach before the act, by when the moment names: before the push, a check held whole whose file is
+// the core's own script, test or setup file, which a session or a tool's hook runs, never a workflow nor the host's
+// setting, which fire first on the host; before the post, a check held whole that is a tool's hook (HOOKS), the rule's
+// "hook on the tool that posts".
+const before = (m, x) => x.kind === "check" && !x.part && (m === "fires before the post" ? hook(x) : /^(?:scripts|tests|setup)\//u.test(x.by));
+
+// What is wrong with the moment each rule names ("moments"), each a line with its mend: keyed as "number" is, a moment
+// of MOMENTS (one that is no string the schema says), and a check's firing only where one of the rule's holders (`of`,
+// as stillNumbers reads them) is `before` it.
+function momentsWrong(root, moments, of) {
+  const keys = new Set(rules(root, { agents: true }).map(r => r.key)), wrong = [];
+  for (const [key, m] of Object.entries(moments)) {
+    if (!keys.has(key)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment") names "${key}", which is no rule as they stand. Mend: write the key as the rule's file and bold lead now read, and rename the file to match, or take it out where the rule has gone`);
+    else if (typeof m === "string" && m && !MOMENTS.includes(m)) wrong.push(ownMend`${FILE}/${entryFile(key)} ("moment"): "${m}" is in no form it reads. Mend: write ${MOMENTS.map(x => `"${x}"`).join(", ").replace(/, (?=[^,]*$)/u, " or ")}, the latest moment early enough for the rule to reach a session (core-changes/holders.md, "A rule reaches a session at the latest moment early enough")`);
+    else if (typeof m === "string" && m.startsWith("fires") && !(of(key) ?? []).some(x => before(m, x))) wrong.push(ownMend`${FILE}/${entryFile(key)} gives "${key}" the moment "${m}", but none of its holders is a check that holds it whole and can run before the act, so no session is given the rule before it acts. Mend: name under "holder" that check, held whole and not ", in part": before the push, a script, test or setup file of the core's own, or a hook, that fails where the rule is broken; before the post, a hook on the tool that posts; or give the rule the moment "start", where it stays shown, or "task"`);
+  }
+  return wrong;
+}
+
 // The rules whose entries would stand in one file, each set a line with its mend.
 function sharedFiles(all) {
   const files = new Map();
@@ -139,7 +166,7 @@ export function holders(root = ROOT, cases = CASES) {
   }
   for (const c of cases) for (const key of c.holds) mapOf(key)?.push({ kind: "case", by: c.name, part: c.inPart.includes(key) });
   wrong.push(...sharedFiles(every));
-  if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf));
+  if (!read.wrong) wrong.push(...behindWrong(root, read.behind), ...numbersWrong(root, read.numbers), ...stillNumbers(read.numbers, mapOf), ...momentsWrong(root, read.moments, mapOf));
   return { rules: all, by, wrong, own: { rules: mine, by: ownBy } };
 }
 

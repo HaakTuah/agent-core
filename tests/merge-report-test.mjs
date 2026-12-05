@@ -118,6 +118,12 @@ ok(commits("cd a && git add -A && git commit -q -m x") && commits("GIT_X=1 git -
   "a commit or push is read in any command of the line, git's options before it skipped");
 ok(!commits(`git${"\t-C\t--".repeat(1600)}x`) && !commits(`git\t-${"--\t-".repeat(2400)}`) && commits(`git${" -C a".repeat(1900)} push`),
   "a long line of options is read word by word, at once, never by a pattern that backtracks (CodeQL's alert on 81ed5c0)");
+ok(commits('echo \\"; git push') && commits("echo \\'; git push") && commits('git commit -m "a \\"b\\" c"') && !commits('echo "a \\" git push"') && commits('echo "open; git push')
+  && commits("cat > f <<'EOF'\nsay \"hi\nEOF\ngit push") && kind("Bash", { command: "echo hi # a \"note\ngh pr merge 7 --auto" }) === "on",
+  "a quote escaped outside quotes opens none, one escaped inside closes none, and a quote left open opens none, as in a heredoc's body or a comment (#2086)");
+ok(kind("Bash", { command: "gh api x\rgh api -X PUT repos/o/r/pulls/7/ccr/auto_merge" }) === "on" && kind("Bash", { command: "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge?x=/pulls/8/merge" }) === "merge"
+  && kind("Bash", { command: "echo /pulls/7/merge; gh api -X PUT x" }) === null,
+  "a REST call's path is read after gh api on the same line, the last on it, and none before gh api (#2086)");
 
 // Hostile records and commands (SECURITY.md, rule 5): each read within its limits and answered within 5 s.
 const nested = n => { let v = 1; for (let i = 0; i < n; i++) v = [v]; return v; };
