@@ -118,7 +118,7 @@ function npmrcRefusal(at) {
 // retry, in Python's words, of a connection it could not make or a read that timed out, where pip refused no wheel for
 // its hash, since a retry that later got through ends in another failure.
 const NPM_UNANSWERED = /^npm (?:ERR!|error) code (?:ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|E5\d\d)$/mu;
-const PIP_UNANSWERED = /^WARNING: Retrying \(Retry\([^)]*\)\) after connection broken by '(?:NewConnectionError|ConnectTimeoutError|ReadTimeoutError|ProtocolError)\(/mu;
+const PIP_UNANSWERED = /^WARNING: Retrying \(Retry\([^)\n\r\u2028\u2029]*\)\) after connection broken by '(?:NewConnectionError|ConnectTimeoutError|ReadTimeoutError|ProtocolError)\(/mu;
 const PIP_REFUSED = /^ERROR: THESE PACKAGES DO NOT MATCH THE HASHES/mu;
 const unanswered = text => NPM_UNANSWERED.test(String(text ?? "")) || (PIP_UNANSWERED.test(String(text ?? "")) && !PIP_REFUSED.test(String(text ?? "")));
 

@@ -82,7 +82,7 @@ export function stepsOf(top, values) {
 // The repository's owner and name, as the host names it, from the address of origin, for the checks that read the host.
 function repoOf(top) {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
-  try { return /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
+  try { return /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
 }
 
 // Whether gh can read the repository the description's line checks ask the host about.
