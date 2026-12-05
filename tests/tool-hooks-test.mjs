@@ -1204,7 +1204,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cmd /c s.bat && git push", "$SHELL s.sh && git push",
     // (git's other commands that push, and a command word that may be an alias the repository sets)
     "bash s.sh && git send-pack origin HEAD:refs/heads/x", "bash s.sh && git-push origin", "bash s.sh && /usr/lib/git-core/git-push origin HEAD",
-    "bash s.sh && git up", "bash s.sh && sh -c 'git push'", "PATH=/tmp/x:.:$PATH grep y && git push", "builtin hash -p ./s.sh grep; grep x && git push",
+    "bash s.sh && git up", "bash s.sh && sh -c 'git push'", "env -S'sh s.sh;git http-push x'", "env -S'sh s.sh;git-http-push x'", "PATH=/tmp/x:.:$PATH grep y && git push", "builtin hash -p ./s.sh grep; grep x && git push",
     "read PATH < f; grep x && git push",
     // (a program option after rebase's `-m`, which takes no text; git filled by the shell; a setting `git config` writes;
     // a home or a PATH from the working folder)
