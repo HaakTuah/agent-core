@@ -325,7 +325,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 
 // Each call of node:fs by which the checkers reach a file by its path, in the wrapper types.mjs loads before them, run
 // as the check runs a checker (a stand-in for Pyright that tries each call and gives what it got as its report): a file
-// outside the project, by its path or through a link inside it, reads as not there to each (existsSync false, statSync
+// outside the project, by its path (as text, a file URL or bytes) or through a link inside it, reads as not there to each (existsSync false, statSync
 // and lstatSync told not to throw giving none, the rest failing as ENOENT, so no openSync gives readSync a descriptor),
 // and a file of the project's as it stands (the security review of 74f1874).
 {
@@ -346,6 +346,8 @@ for (const [k, p] of [["out", ${JSON.stringify(out)}], ["link", ${JSON.stringify
   t(k + ".quiet", () => [fs.statSync(p, { throwIfNoEntry: false }), fs.lstatSync(p, { throwIfNoEntry: false })].map(x => x === undefined ? "none" : "some").join());
   t(k + ".open", () => { const fd = fs.openSync(p, "r"), b = Buffer.alloc(3); fs.readSync(fd, b, 0, 3, 0); fs.closeSync(fd); return b.toString(); });
   t(k + ".read", () => fs.readFileSync(p, "utf8").slice(0, 3));
+  t(k + ".url", () => [fs.existsSync(require("node:url").pathToFileURL(p)), fs.readFileSync(require("node:url").pathToFileURL(p), "utf8").slice(0, 3)].join());
+  t(k + ".bytes", () => [fs.existsSync(Buffer.from(p)), fs.readFileSync(Buffer.from(p), "utf8").slice(0, 3)].join());
 }
 process.stdout.write(JSON.stringify({ generalDiagnostics: [{ file: process.cwd() + "/src/a.py", severity: "error", rule: "probe", message: JSON.stringify(r), range: { start: { line: 0 } } }], summary: { filesAnalyzed: 1 } }));
 process.exit(1);
@@ -354,10 +356,10 @@ process.exit(1);
   const said = ran.result?.by["src/a.py"]?.probe?.[0]?.message ?? JSON.stringify(ran);
   let got = {};
   try { got = JSON.parse(said); } catch { /* (said below) */ }
-  const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT" };
+  const hiddenAs = { exists: false, stat: "ENOENT", lstat: "ENOENT", quiet: "none,none", open: "ENOENT", read: "ENOENT", url: "ENOENT", bytes: "ENOENT" };
   ok(["out", "link"].every(k => Object.entries(hiddenAs).every(([c, v]) => got[`${k}.${c}`] === v)) && !said.includes("LEA"),
-    "each call of node:fs the checkers reach a file by, existsSync, statSync, lstatSync, openSync and readSync among them, reads a file outside the project, by its path or a link, as not there", said);
-  ok(got["own.exists"] === true && got["own.open"] === "own" && got["own.read"] === "own" && got["own.quiet"] === "some,some", "and a file of the project's as it stands", said);
+    "each call of node:fs the checkers reach a file by, existsSync, statSync, lstatSync, openSync and readSync among them, reads a file outside the project, by its path, a link, a file URL or its bytes, as not there", said);
+  ok(got["own.exists"] === true && got["own.open"] === "own" && got["own.read"] === "own" && got["own.quiet"] === "some,some" && got["own.url"] === "true,own" && got["own.bytes"] === "true,own", "and a file of the project's as it stands, by its path, a file URL or its bytes", said);
 }
 
 // The pinned compiler, where it is installed, reads nothing outside the project but its own install: a value of a file

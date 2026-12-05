@@ -12,6 +12,7 @@
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { guardProcess } from "./revision.mjs";
 
 guardProcess();
@@ -28,8 +29,10 @@ const shown = [install, ...(process.env.TYPES_CONFIG ? [process.env.TYPES_CONFIG
 const within = (at, folders) => folders.some(s => (at + path.sep).startsWith(s));
 const allowed = at => within(at, inside) && (within(at, shown) || !at.split(path.sep).includes("node_modules"));
 // (a path is hidden where what it leads to lies outside the project and the install, or in a node_modules folder but
-// the install's)
-const hidden = p => typeof p === "string" && !allowed(real(path.resolve(p)));
+// the install's; one given as a file URL or as bytes read as the path it names, a descriptor let through, since only
+// the wrapped openSync gives one, and one in any other form hidden)
+const named = p => { try { return p instanceof URL ? fileURLToPath(p) : Buffer.isBuffer(p) ? p.toString("utf8") : p; } catch { return null; } };
+const hidden = p => { const at = named(p); return typeof at !== "number" && (typeof at !== "string" || !allowed(real(path.resolve(at)))); };
 const gone = p => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT", errno: -2, path: p });
 
 // (each call as node:fs gives it, a hidden path refused as one that is not there; statSync or lstatSync told not to
