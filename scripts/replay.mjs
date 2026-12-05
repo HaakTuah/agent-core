@@ -340,12 +340,12 @@ export function pickLines(repo, since, seed, count, read, before = null) {
 
 const SHA = /^[0-9a-f]{40}$/u;
 // (a whole commit name given after `name`, checked to be a commit of the repository at `dir`, this clone where none is
-// given; with `main`, also one onMain takes, and with `main` "strict", a commit of main alone, no copy's start)
-function commitOrFail(root, args, name, { dir = root, main = false } = {}) {
+// given; with `main`, also one onMain takes, and with `strict`, a commit of main alone, no copy's start)
+function commitOrFail(root, args, name, { dir = root, main = false, strict = false } = {}) {
   const sha = value(args, name);
   if (!SHA.test(sha ?? "")) fail(own`${name} takes a commit's whole name. Mend: give its 40 hex characters after ${name}`);
   try { git(dir, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]); } catch { fail(own`${sha} is no commit of ${dir === root ? "this clone" : dir}. Mend: fetch it (\`git fetch origin <its branch>\`, or \`git fetch --unshallow\`), or give the copy that holds it, and run this again`); }
-  if (main === "strict" && !onMain(root, root, sha, false)) fail(own`${sha} is no commit of main as this clone knows it, and each setup's copy of a line is made from one, its own change committed on it by --ops. Mend: give the trial's start, a commit of main, after ${name}`);
+  if (strict && !onMain(root, root, sha, false)) fail(own`${sha} is no commit of main as this clone knows it, and each setup's copy of a line is made from one, its own change committed on it by --ops. Mend: give the trial's start, a commit of main, after ${name}`);
   if (main && !onMain(root, dir, sha)) fail(own`${sha} is neither a commit of main as this clone knows it nor a copy's start made on one, and a copy's hooks would run its scripts. Mend: give the trial's start, a commit of main, or a setup's start, after ${name}`);
   return sha;
 }
@@ -472,7 +472,7 @@ function line(args) {
   if (part !== null && !partFit(part)) fail(own`--part takes the part of the issue the queue line names, in its words ("step 2", "items 1 to 3"), one line of at most 160 characters. Mend: give it after --part, quoted, or leave it out where the line takes the whole issue`);
   if (!TIME.test(before ?? "")) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
   if (args.includes("--write-brief")) { return writeBrief(args, () => { const read = issueFromHost(repoOrFail(), Number(issue), before); return lineBrief(read.issue, read.notes, read.left, part); }); }
-  const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at", { main: "strict" }), repo = repoOrFail();
+  const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at", { main: true, strict: true }), repo = repoOrFail();
   const record = { pr: null, line: Number(issue), issue: Number(issue), part };
   const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
   const read = issueFromHost(repo, Number(issue), before);

@@ -196,7 +196,7 @@ export function faultOf(dir, record, source) {
 // more than one text: the same line is built from one start and one brief in every setup)
 const splitBases = replays => {
   const seen = new Map();
-  for (const { dir, record } of replays.filter(r => r.record && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}`)) {
+  for (const { record } of replays.filter(r => r.record && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}`)) {
     seen.set(idOf(record), [...(seen.get(idOf(record)) ?? []), `${record.base} ${record.brief}`]);
   }
   return new Set([...seen].filter(([, b]) => new Set(b).size > 1).map(([id]) => id));
