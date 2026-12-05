@@ -26,9 +26,10 @@ it is archived: the kind `way` (the rule this line answers: `tasks/tools.md`, #4
   at the window less 33,000, as its documentation gives it (400,000 at about 367,000; not measured here), so 270,000
   makes about 237,000, which `session-cost.mjs` names as the point; a window of 233,000 would make 200,000 there and
   170,400 in the cloud, so the kit keeps 270,000 and a project outside the cloud reads its own point from a
-  session's record. A `SessionStart` hook with the matcher `compact`, which its
-  documentation says fires after automatic and manual condensing alike (the first real one checks it: #2154), puts its
-  hand-off back in its context (`roles/shared/work-flow.md`, "A
+  session's record. One earlier reading fits neither: a window of 100,000 condensed at about 79,000 (#2154), not
+  reconciled here. A `SessionStart` hook with the matcher `compact`, which fires after an
+  automatic condense (checked on Claude Code 2.1.337, three in a row: #2154), puts its hand-off back in its context
+  (`roles/shared/work-flow.md`, "A
   session condenses and goes on"). A session no repository's settings reach, as one with several repositories (the
   adviser, a release's trial), takes it from the cloud environment's variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
   which Claude Code reads before the setting: set once per account, it holds no secret. Its point is not the
