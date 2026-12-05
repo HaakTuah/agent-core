@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      `tasks/reviews.md`, point 7, and the side-by-side way in `tools/claude.md`.
      The owner asked for an audit of every review the rules ask for, to find what could be removed so the work
      costs less and goes faster, and agreed to the points as the issue sets them out.
+     Changed by: #2048.

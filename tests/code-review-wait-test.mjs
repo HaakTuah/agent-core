@@ -96,6 +96,34 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const merged = [commit(OLD, "8".repeat(40)), commit(M, MAIN, OLD), commit(HEAD, M)];
   ok(is(had([said(`Code review: of ${OLD}\nBlocking findings: 0.\nOther findings: 0.`)], merged), false, "no code review"), "a merge of the pull request's own commit into another line is no fix it stands across");
 }
+// A nit's fix needs no review (#2048, point 3): a note that opens "Code review: none needed" and holds the line
+// nit-fix.mjs printed lets a code review of the commit it names, that found nothing blocking, stand across the fix
+{
+  const reviewed = (blocking = 0) => said(`Code review: ${OLD}\nBlocking findings: ${blocking}.\nOther findings: 1.`);
+  const note = (proved = `Nit fix proved: ${HEAD} on ${OLD}, each change within src/x.js:1.`, assoc = "OWNER", first = `Code review: none needed, a nit's fix: ${HEAD}`) => said(`${first}\n\n${proved}`, assoc);
+  const MID = "a".repeat(40), two = [commit(OLD, "8".repeat(40)), commit(MID, OLD), commit(HEAD, MID)];
+  ok(is(had([reviewed(), note()]), true, "only checked fixes") && is(had([reviewed(), note()], two), true, "only checked fixes"), "a review that found nothing blocking stands across a nit's fix the note proves, in one commit or more");
+  ok(is(had([reviewed(), note("")]), false, "no code review") && is(had([reviewed(), note(`Nit fix proved: ${HEAD} on ${"1".repeat(40)}, x.`)]), false, "no code review") && is(had([reviewed(), note(`Nit fix proved: ${MID} on ${OLD}, x.`)], two), false, "no code review"),
+    "but not where the note holds no proof, or its proof leads back to another commit or from another head");
+  ok(is(had([reviewed(1), note()]), false, "no code review") && is(had([note()]), false, "no code review"), "nor where the review of that commit found something blocking, or none ran");
+  ok(is(had([reviewed(), note(undefined, "NONE")]), false, "no code review") && is(had([reviewed(), note(undefined, "OWNER", `Security review: none needed, ${HEAD}`)]), false, "no code review"), "nor from another account, or in a note of another kind");
+  ok(is(had([said(`Code review: none needed, ${HEAD}`)]), false, "no code review"), "and a note that none is needed is no code review of the head it names");
+  const X = "b".repeat(40), H1 = "0".repeat(40), three = [commit(OLD, "8".repeat(40)), commit(X, OLD), commit(H1, X), commit(HEAD, H1)];
+  const proof = (head, on) => note(`Nit fix proved: ${head} on ${on}, each change within src/x.js:1.`);
+  ok(is(had([reviewed(), proof(H1, OLD), proof(HEAD, H1)], three), true, "only checked fixes") && is(had([reviewed(), proof(H1, OLD), proof(HEAD, X)], three), false, "no code review"),
+    "two proofs chain where one starts at the other's head, but not where it starts inside the other's run, a commit neither compared (#2067's review)");
+  const B = "b".repeat(40), onB = [commit(OLD, "8".repeat(40)), commit(B, OLD), commit(HEAD, B)];
+  ok(is(had([reviewed(), said(`Security review: ${B}\nBlocking findings: 0.\nOther findings: 0.`), proof(HEAD, B)], onB), false, "no code review"),
+    "nor where its commit passed a review of another kind alone, no code review finding nothing blocking in it (#2067's review)");
+  const onBy = (more) => judge({ commits: onB.length, changed_files: code.length, ...pull }, [reviewed(), said(`Code review: ${B}\nBlocking findings: 0.\nOther findings: 0.`), { ...summary(), body: summary({ ...done, commit_sha: B }).body.replace(`"security_review":${JSON.stringify(secDone)}`, `"security_review":${JSON.stringify({ ...secDone, commit_sha: OLD })}`) }, proof(HEAD, B)], onB, code, [], true, undefined, null, more);
+  const p1OnB = [{ id: 1, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-red?style=flat)</sub></sub>  A finding**", commit_id: B }];
+  ok(is(onBy({ findings: [] }), true, "only checked fixes") && is(onBy({ findings: p1OnB }), false, "no code review"),
+    "nor where Codex's code review of its commit holds a blocking finding, though a posted review passed it (#2067's review)");
+  ok(is(had([reviewed(), said(`Security review: none needed, ${HEAD}\nNo blocking finding.\nNo other finding.`)]), false, "no code review"),
+    "and a note that none is needed, its lines written or not, checks no commit: it declares nothing (point 3, \"What a posted review declares\")");
+  const merged = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M)];
+  ok(is(had([reviewed(), note()], merged), false, "no code review"), "nor is a merge part of a nit's fix");
+}
 ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates from main") && is(had([said(`Code review: of ${OLD}`)], updated), true, "nothing but updates"), "one of an earlier commit followed only by merges from main stands");
 // Given the merges clean-merges.mjs proved (#323), only those carry a review past them; the status names the one that
 // stops it, with its mend

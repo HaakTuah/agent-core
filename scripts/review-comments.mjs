@@ -18,16 +18,21 @@ const BADGE = /!\[(P[0-3]) Badge\]/u;
 // (the first line that is not blank: a posted review's, which names its kind and the commit it read)
 export const firstLine = body => lines(body).find(l => l.trim()) ?? "";
 
+/** The line a nit's fix's note carries, which scripts/nit-fix.mjs prints and code-review-wait.mjs reads: [the line,
+ * HEAD, the commit the findings were made on] (tasks/reviews.md, "A fix of a nit gets no new review"; #2048). */
+export const PROVED = /^Nit fix proved: ([0-9a-f]{40}) on ([0-9a-f]{40})\b/mu;
+
 // Which posted review a comment is, from its first line unquoted: security, code, design, or none-needed (a note that
-// no security review is needed), or null where it is none.
+// no security review is needed, or that a nit's fix needs no code review: tasks/reviews.md, point 3; #2048), or null
+// where it is none.
 export function postedKind(body) {
   const first = firstLine(body);
   if (/^\s*>/.test(first)) return null;
   const m = /^\s*(?:\*\*)?(Security review|Code review|Design check):\s*(?!\s)(.*)$/su.exec(first); // (s: a line separator left in the line still matches, so the pattern never goes back over the spaces)
   if (!m) return null;
   if (m[1] === "Design check") return "design";
-  if (m[1] === "Code review") return "code";
-  return /^(?:\*\*)?\s*none needed\b/iu.test(m[2]) ? "none-needed" : "security";
+  if (/^(?:\*\*)?\s*none needed\b/iu.test(m[2])) return "none-needed";
+  return m[1] === "Code review" ? "code" : "security";
 }
 
 

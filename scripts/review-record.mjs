@@ -52,7 +52,7 @@ guardProcess();
 export { blockingOf, broughtBy, codexFind, firstLine, jobsIn, jobsNamed, otherOf, perPull, postedKind, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, stanceOf } from "./review-comments.mjs";
 
 export const REVIEWS = [
-  ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the fallback's)"],
+  ["codexCode", "Codex's code review"], ["postedCode", "Code review posted (the next reviewer's or the revision's)"],
   ["postedAdversarial", "of those, its stance adversarial"], ["postedRegular", "of those, its stance regular"],
   ["codexSecurity", "Codex's security review"], ["postedSecurity", "Security review posted (the second)"],
   ["postedDesign", "Design check posted"],

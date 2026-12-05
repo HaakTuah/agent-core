@@ -14,7 +14,9 @@
 // commit, or one that only updates from `main` follow (merges whose second parent is no commit of the pull request's,
 // as GitHub's "Update branch" makes; floor rule 8: nothing is reviewed twice), and, given the merges
 // scripts/clean-merges.mjs proved, only through merges whose tree is the one git makes of their parents (#323), the
-// status naming the one where that stops it. None is needed where every changed file
+// status naming the one where that stops it; a review that found nothing blocking stands too across a nit's fix that a
+// note opening "Code review: none needed" proves with the line scripts/nit-fix.mjs printed (#2048, point 3), a note
+// that is no review of its own. None is needed where every changed file
 // is a Markdown file outside the rule files (docs alone; the rule files: floor rule 3's names in any folder, such as
 // CLAUDE.local.md too, the copy under core/ or the path the default branch's manifest names, .github/, .claude/ and
 // each agent tool's own folder (.agents/, .agent/, .kiro/, .codex/ and the like: rule-files.mjs, RULES), each link on
@@ -55,7 +57,7 @@ import path from "node:path";
 import { CORE } from "./core-address.mjs";
 import { copyHeld, coreItself } from "./core-path.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { blockingOf, codexFind } from "./review-comments.mjs";
+import { PROVED, blockingOf, codexFind, postedKind } from "./review-comments.mjs";
 import { formOf, marksWait } from "./review-marks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { RUNNING, UNREAD, codexState } from "./review-codex.mjs";
@@ -81,7 +83,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
   if (pull?.state !== "open" || pull.draft !== false || typeof pull.head?.sha !== "string" || !SHA.test(pull.head.sha)) return undefined;
   const sha = pull.head.sha;
   const read = codexState(flat(comments));
-  const checked = checkedOf(flat(comments), read.state, pull, bound, more);
+  const checked = new Set([...checkedOf(flat(comments), read.state, pull, bound, more), ...nitFixes(flat(comments), commits, pull, bound, more, anchorsOf(flat(comments), read.state?.code_review, pull, bound, more))]);
   const verdict = withMarks(judgeWith(sha, flat(comments), read.state?.code_review, pull, commits, files, rules, bound, merges, copy, more, checked), pull, flat(comments), commits, files, bound, merges, more, checked);
   // (a summary whose state cannot be read is no review of Codex's, running or done: the check warns, and goes on)
   return read.unread ? { ...verdict, warning: UNREAD } : verdict;
@@ -103,10 +105,11 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // the whole SHAs a posted code review names, never a prefix: an old review naming the first characters of another
 // commit must not stand for this one; only from an account security-review.mjs counts (more: the accounts the
 // project names, and the host's rights read); and, where the pull request is held (bound), only as it was first posted
-// (clear: only those of a review that declares no blocking finding, review-record.mjs's reading)
+// (clear: only those of a review that declares no blocking finding, review-record.mjs's reading); a note that none is
+// needed is no review (a nit's fix counts only as nitFixes reads it)
 function postedShas(list, pull, bound, more, clear = false, kind = POSTED) {
   const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
-  return new Set(list.filter((comment) => typeof comment.body === "string" && kind.test(comment.body) && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)) && (!clear || blockingOf(comment.body) === 0))
+  return new Set(list.filter((comment) => typeof comment.body === "string" && kind.test(comment.body) && postedKind(comment.body) !== "none-needed" && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)) && (!clear || blockingOf(comment.body) === 0))
     .flatMap((comment) => (comment.body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/giu) ?? []).map((found) => found.toLowerCase())));
 }
 // the commits a review checked and found nothing blocking in (#1134, point 1: a commit that answers a blocking finding
@@ -123,6 +126,53 @@ function checkedOf(list, state, pull, bound, more) {
   if (code !== null && typeof code === "object" && code.status === "completed" && typeof code.commit_sha === "string" && codexClear(code, list, more?.findings)) checked.add(code.commit_sha);
   if (security !== null && typeof security === "object" && security.status === "completed" && clean(security) && typeof security.commit_sha === "string") checked.add(security.commit_sha);
   return checked;
+}
+// the commits of a nit's fix (tasks/reviews.md, "A fix of a nit gets no new review"; #2048, point 3): those a note
+// proves, one that opens "Code review: none needed" (review-comments.mjs's postedKind), from an account
+// security-review.mjs counts and, where the pull request is held, as first posted, holding the line nit-fix.mjs prints
+// ("Nit fix proved: <head> on <the commit>"): each commit of the pull request's own from that head back to that
+// commit, one parent each; none where the line does not lead back to it so, or that commit is neither one a code
+// review found nothing blocking in (`reviewed`, clearOf's: a review of another kind that passed it is not enough) nor
+// the head of a proof that counts: a commit inside another
+// proof's run was never itself compared, so a proof on it carries nothing. A review of that commit stands across
+// them only where it found nothing blocking (fixesOf, reviewRan), as across a checked fix
+function nitFixes(list, commits, pull, bound, more, reviewed = new Set()) {
+  const whose = counted(pull, more?.reviewers, writersOf(more?.rights));
+  const by = new Map(flat(commits).filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
+  const proofs = list.filter((comment) => typeof comment.body === "string" && postedKind(comment.body) === "none-needed" && /^\s*(?:\*\*)?Code review:/u.test(comment.body)
+    && WRITERS.includes(comment.author_association) && whose(comment.user) && (!bound || asPosted(comment)))
+    .map((comment) => PROVED.exec(comment.body)).filter(Boolean)
+    .map((proved) => ({ head: proved[1], base: proved[2], walked: walkedOf(proved[1], proved[2], by) })).filter((proof) => proof.walked.length > 0);
+  const out = new Set(), anchors = new Set(reviewed);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const proof of proofs) {
+      if (proof.counted || !anchors.has(proof.base)) continue;
+      proof.counted = grew = true;
+      anchors.add(proof.head);
+      for (const sha of proof.walked) out.add(sha);
+    }
+  }
+  return out;
+}
+// the commits a nit's fix may start from: those a code review found nothing blocking in (clearOf's), save the one
+// Codex's completed code review holds a blocking finding on, whatever a posted review said of it
+function anchorsOf(list, review, pull, bound, more) {
+  const anchors = clearOf(list, review, pull, bound, more);
+  if (review !== null && typeof review === "object" && review.status === "completed" && typeof review.commit_sha === "string" && !codexClear(review, list, more?.findings)) anchors.delete(review.commit_sha);
+  return anchors;
+}
+// the commits from `head` back to `base`, `base` left out, each of one parent among `by` (the pull request's own);
+// none where the run does not reach `base` so
+function walkedOf(head, base, by) {
+  const walked = [];
+  for (let at = head; at !== base;) {
+    const parents = by.get(at)?.parents;
+    if (!Array.isArray(parents) || parents.length !== 1 || typeof parents[0]?.sha !== "string" || walked.length >= by.size) return [];
+    walked.push(at);
+    at = parents[0].sha;
+  }
+  return walked;
 }
 // the commits of the pull request's own after which a review that found nothing blocking still stands (#1134, point 1):
 // each with one parent, a commit of the pull request's, that a review checked (`checked`, checkedOf's); any other asks
