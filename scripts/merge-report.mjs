@@ -16,8 +16,9 @@
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
 // lines in the record (`isSidechain`) are not the builder's and are skipped.
 // It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot read
-// (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end too, and a command go on;
-// a line that is no JSON, or nests past DEEPEST, is skipped, and a shell line past LONGEST does nothing.
+// (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end too, and a
+// command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell line past LONGEST does nothing
+// in the record, while the hook's own command past it is asked about as one that may commit or push.
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
@@ -26,7 +27,7 @@
 // point 5; #2043, point 2) from the same record, in any session but a helper's (the hook's input names one by
 // `agent_id`; its own calls are not in the record, so it is never asked): where the head stands cleared, it refuses
 // once a command that commits or pushes (a plain git call's `commit` or `push`, read as gh's commands are) or turns
-// auto-merge off, naming what the rule lets through; the very same command made again at once, the last shell call
+// auto-merge off, or is too long to read (LONGEST), naming what the rule lets through; the very same command made again at once, the last shell call
 // before it refused so, goes on. The head stands cleared from the call that turned auto-merge on until a merge of that
 // pull request, or a command so made again, ends it; a call that turns auto-merge off does not, since
 // roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
@@ -44,17 +45,18 @@ export const COMMAND = `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-rep
 export const COMMIT_COMMAND = COMMAND.replace(`-e "$f"'`, `-e "$f" commit'`);
 
 // A record larger than this is not read: the turn ends. Past BUDGET ms of reading it, the turn ends, or the command
-// goes on, too; a shell line longer than LONGEST characters is read as doing nothing; a line of the record, or the
-// hook's input, nested deeper than DEEPEST objects and lists is read as no JSON, as the core's scripts/guards.mjs holds
-// every JSON the core reads (written again here, since the hook runs as text and loads none of the core's files).
-export const MAX = 64 * 1024 * 1024, BUDGET = 3000, LONGEST = 10000, DEEPEST = 200;
+// goes on, too; a shell line longer than LONGEST characters is read as doing nothing; a line of the record longer than
+// LINE characters, whose parse alone could pass BUDGET many times over, or a line or the hook's input nested deeper
+// than DEEPEST objects and lists, is read as no JSON, as the core's scripts/guards.mjs holds every JSON the core reads
+// (written again here, since the hook runs as text and loads none of the core's files).
+export const MAX = 64 * 1024 * 1024, BUDGET = 3000, LONGEST = 10000, LINE = 4 * 1024 * 1024, DEEPEST = 200;
+// (only objects and lists are kept on its stack, a list's items read in place, so a long flat list costs one pass)
 const tooDeep = value => {
-  const stack = [[value, 0]];
+  const stack = value && typeof value === "object" ? [[value, 0]] : [];
   while (stack.length) {
     const [v, d] = stack.pop();
-    if (!v || typeof v !== "object") continue;
     if (d >= DEEPEST) return true;
-    for (const x of Object.values(v)) stack.push([x, d + 1]);
+    for (const x of Array.isArray(v) ? v : Object.values(v)) if (x && typeof x === "object") stack.push([x, d + 1]);
   }
   return false;
 };
@@ -151,26 +153,28 @@ function block(b, { calls, failed, results }) {
     results.set(b.tool_use_id, words(b.content));
   }
 }
-// One line of the record as an object, or null where it is no JSON, nests past DEEPEST or is a helper's.
+// One line of the record as an object, or null where it is longer than LINE, no JSON, nests past DEEPEST or is a
+// helper's.
 function entryOf(line) {
   let e;
+  if (line.length > LINE) return null;
   try { e = JSON.parse(line); } catch { return null; }
   return e && typeof e === "object" && e.isSidechain !== true && !tooDeep(e) ? e : null;
 }
 // The record's text (JSON lines) read: { brief, calls, steps }, the brief the first message's words (null where
 // none), the calls those that did something, in order, each with no error, as { kind, pr } (pullOf()), and the steps
 // those calls and the shell calls that have their result, in order, as { kind, pr, failed, command, refused }, a
-// shell's `refused` where its result holds EDITS's mark; or null, read no further, once `clock` passes BUDGET ms.
+// shell's `refused` where its result holds EDITS's mark; or null, read no further, once `clock` passes BUDGET ms, as
+// it is asked before each line and each block of a message, so one line's parse is the most it runs past.
 export function read(record, clock = Date.now) {
-  const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET;
+  const calls = [], failed = new Set(), results = new Map(), until = clock() + BUDGET, late = () => clock() > until;
   let brief = null;
   for (const line of String(record).split("\n")) {
-    const e = entryOf(line);
-    if (!e) continue;
-    const content = e.message?.content;
-    if (e.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
+    if (late()) return null;
+    const e = entryOf(line), content = e?.message?.content;
+    if (e?.type === "user" && brief === null && !e.isMeta && words(content).trim()) brief = words(content);
     if (!Array.isArray(content)) continue;
-    for (const b of content) { if (clock() > until) return null; block(b, { calls, failed, results }); }
+    for (const b of content) { if (late()) return null; block(b, { calls, failed, results }); }
   }
   const steps = calls.filter(c => c.command !== undefined ? results.has(c.id) : c.kind)
     .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id).includes(MARK) }));
@@ -201,8 +205,9 @@ export function refusal(record, clock = Date.now) {
   return on < 0 || woken || calls.slice(on + 1).some(c => c.kind === "checkin") ? null : WHY;
 }
 
-// Whether a shell's line is one the cleared head asks about: it commits, pushes or turns auto-merge off.
-const edits = command => commits(command) || shell(command) === "off";
+// Whether a shell's line is one the cleared head asks about: it commits, pushes or turns auto-merge off, or is longer
+// than LONGEST, so not read, and may do either: asked once like the rest, never let through unread.
+const edits = command => (typeof command === "string" && command.length > LONGEST) || commits(command) || shell(command) === "off";
 // Of the steps (read()'s), the pull request whose head stands cleared at their end: { cleared, pr }. Auto-merge turned
 // on clears it; a merge of that pull request, or a shell command made again at once after it was refused so, ends it.
 function clearedOf(steps) {
@@ -218,7 +223,7 @@ function clearedOf(steps) {
 }
 
 // Why a shell command may not run, given the record's text and the command, or null where it may: one that commits,
-// pushes or turns auto-merge off for the pull request while its head stands cleared, save where the last shell call
+// pushes or turns auto-merge off for the pull request, or one past LONGEST, while its head stands cleared, save where the last shell call
 // before it was the very same command, refused so, or where read() passes BUDGET.
 export function editRefusal(record, command, clock = Date.now) {
   if (!edits(command)) return null;

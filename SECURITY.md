@@ -317,11 +317,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      (`scripts/merge-report.mjs`; #1181, #2073), run from `main`'s copy as text, so past the shared reader below, which
      `scripts/one-reader.mjs` lets a hook's script read past; only a call's tool name, a shell line's commands, a pull
      request's number, whether a result failed or holds the hook's own mark, and the brief's words are taken, nothing
-     in them run or followed, and whatever it cannot read lets the turn end and the command go on; limits: 64 MB of the
-     record (`MAX`), past which it is not read, 3 s of reading it (`BUDGET`), past which it is read no further, 10,000
-     characters of a shell line (`LONGEST`), past which it is read as doing nothing, and a line of the record or the
-     input nested past 200 deep (`DEEPEST`, written again from `scripts/guards.mjs`) read as no JSON; none of its own on
-     the input; hostile tests: `tests/merge-report-test.mjs`.
+     in them run or followed, and whatever it cannot read lets the turn end and the command go on, save the hook's own
+     shell line past its limit, which the cleared head asks about once as one that may commit or push; limits: 64 MB of
+     the record (`MAX`), past which it is not read, 3 s of reading it, asked before each line (`BUDGET`), past which it
+     is read no further, 4,194,304 characters of a line (`LINE`), 10,000 characters of a shell line (`LONGEST`), past
+     which a shell line in the record is read as doing nothing, and a line of the record or the input nested past 200
+     deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
+     as no JSON; none of its own on the input's size, which Claude Code writes for one call and hands whole, its one
+     long field, the shell line, held by `LONGEST`; hostile tests: `tests/merge-report-test.mjs`.
    - every file the core's scripts read, beneath each reader above: read through one shared reader alone
      (`scripts/own-read.mjs`, which `scripts/one-reader.mjs` holds every script of `scripts/` to, counted from the
      folder itself; #1579), and only where it lies inside the folder its reader names (the project's, the core's own,

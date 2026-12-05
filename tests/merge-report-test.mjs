@@ -11,8 +11,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEEPEST as GUARDS_DEEPEST } from "../scripts/guards.mjs";
 import { pipe, quick } from "../scripts/hostile.mjs";
-import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
+import { BUDGET, COMMAND, COMMIT_COMMAND, DEEPEST, EDITS, LINE, LONGEST, MAX, WHY, commits, editRefusal, kind, pullOf, refusal, verdict } from "../scripts/merge-report.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
@@ -127,9 +128,20 @@ ok(refusal(record(ORCH, call("x__enable_pr_auto_merge", { pullNumber: 7, x: nest
 const long = ";".repeat(LONGEST);
 ok(kind("Bash", { command: `${long}${AUTO}` }) === null && !commits(`${long}git push`) && kind("Bash", { command: `${long.slice(AUTO.length)}${AUTO}` }) === "on",
   "a shell line longer than LONGEST is read as doing nothing");
-const late = () => { let t = 0; return () => (t++ ? BUDGET + 1 : 0); };
-ok(refusal(record(ORCH, ON), late()) === null && editRefusal(record(ORCH, ON), PUSH, late()) === null,
-  "a record still read past BUDGET lets the turn end and the command go on");
+const late = (after = 1) => { let t = 0; return () => (t++ < after ? 0 : BUDGET + 1); };
+ok(refusal(record(ORCH, ON), late()) === null && editRefusal(record(ORCH, ON), PUSH, late()) === null && refusal(record(ORCH, ON[0]), late(2)) === null,
+  "a record still read past BUDGET, asked before each line as well as each block, lets the turn end and the command go on");
+const longPush = `${";".repeat(LONGEST)} git push`;
+ok(editRefusal(record(ORCH, ON), longPush) === EDITS && editRefusal(record(ORCH, ON, refusedAs(longPush)), longPush) === null && editRefusal(record(ORCH), longPush) === null,
+  "the hook's own command past LONGEST, unread, is asked once while the head stands cleared, and made again goes on");
+const huge = path.join(tmp, "huge.jsonl");
+fs.writeFileSync(huge, record(ORCH, ON));
+fs.truncateSync(huge, MAX + 1);
+ok(verdict(JSON.stringify({ transcript_path: huge })) === null && GUARDS_DEEPEST === DEEPEST, "a record past MAX is not read; DEEPEST is the core's own (scripts/guards.mjs)");
+const padded = n => call("x__enable_pr_auto_merge", { pullNumber: 7, pad: "x".repeat(n) });
+ok(refusal(record(ORCH, padded(LINE))) === null && refusal(record(ORCH, padded(LINE - 200))) === WHY, "a line of the record longer than LINE is read as no JSON");
+const flat = record(ORCH, ON, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: new Array(5e6).fill(0) }] } });
+ok(quick(() => refusal(flat) === WHY), "a line holding a long flat list is read within 5 s");
 const hostile = record(ORCH, ON, ...['"\\', "gh api ", ";", "git -C "].flatMap(u => [sh(u.repeat(5 * LONGEST)), sh(u.repeat(LONGEST / u.length - 1))]));
 ok(quick(() => refusal(hostile) === WHY && editRefusal(hostile, PUSH) === EDITS), "shell lines that would backtrack, long or many-piece, are answered within 5 s");
 const fifo = path.join(tmp, "fifo");
