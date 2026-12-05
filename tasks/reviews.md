@@ -197,10 +197,10 @@ changes a check that asks a model, for point 11: the kind `review`; the paths `s
      mend of a check that fails after. The one condition that changes it: a blocking finding made on the head after
      that, fixed and reviewed as any. It does not mean a required security review, or a correctness blocker a test or
      a run reproduces, is waived. Reason: on #1907 a test label's nit, nothing blocking open and the behaviour
-     unchanged, cost a fresh code review and two security reviews. Held, in part, in Claude Code by its hook before a
-     shell command (`scripts/merge-report.mjs`), which asks once before a commit or push where the session's record
-     shows auto-merge on; and in any tool by `scripts/stalled.mjs`, which names at the orchestrator's wake each round
-     asked after one that found nothing blocking, for it to ask the builder which of these it was.
+     unchanged, cost a fresh code review and two security reviews. Held, in part, by Claude Code's hook before a shell
+     command (`scripts/merge-report.mjs`), which asks once before a commit or push where the session's record shows
+     auto-merge on, and, in any tool, by `scripts/stalled.mjs`, which names at the orchestrator's wake each round asked
+     after one that found nothing blocking, for it to ask the builder which of these it was.
 6. **Rounds end:** after a fix, one request to its reviewer and a security check only as point 3 says; a PR is never
    marked draft and ready again to rerun its reviews.
    - **Loops end by themselves** (#1134, point 5). By default a blocking finding holds the merge. The one condition
