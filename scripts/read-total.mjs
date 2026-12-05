@@ -133,6 +133,14 @@ const theirs = (t, files) => { const own = files.filter(f => f !== ENTRY); retur
 // core alone, a project alone, or every project and the core.
 export const placeOf = f => (f.startsWith(`${HERE}/`) ? "core" : f.startsWith("setup/") ? "project" : "shared");
 
+// Each role's start and each kind of task on a library, by name after `who`, its files as `seen` gives them.
+function starts(t, lib, roles, kinds, who = "", seen = files => files) {
+  const out = new Map();
+  for (const role of roles) out.set(`${who}the role ${role}, at its start`, cost(t, seen(filesOf(lib, { ...reading(lib, { role }), task: [] }))));
+  for (const kind of kinds) out.set(`${who}a builder's task of the kind ${kind}`, cost(t, seen(filesOf(lib, reading(lib, { role: "builder", kinds: [kind] })))));
+  return out;
+}
+
 // The total on a tree for the tasks given: { sum, readers: Map(name → { files, bytes, opens, cost }), project: { sum,
 // readers, kinds }, named: Set, read, roles, kinds }, `sum` and `readers` the core's half. `like`, a total of the other
 // side, adds its roles and kinds, so that one either side lacks is read on both, as what it reads where its file or its
@@ -140,7 +148,7 @@ export const placeOf = f => (f.startsWith(`${HERE}/`) ? "core" : f.startsWith("s
 // the path patterns within `steps`, a budget the tree spends alone, whatever another tree spent; past them it fails,
 // since a reading that takes every pattern left as matching weighs no cut or join.
 export function total(t, given, like = null, steps = LIMITS.steps) {
-  const all = gather(t.read, t.list), lib = taken(all, new Set()), mine = taken(all, new Set(), COPY), readers = new Map();
+  const all = gather(t.read, t.list), lib = taken(all, new Set()), mine = taken(all, new Set(), COPY);
   // (the names the rule files give, the files a role's start line names and each module's kinds, paths and tools,
   // counted before any is read, since the reading script's work grows with them beyond a straight line)
   const names = Object.values(all.roles).reduce((n, r) => n + (r.start?.length ?? 0), 0) + Object.values(all.modules).reduce((n, w) => n + (w ? w.kinds.length + w.paths.length + w.tools.length + w.others.length : 0), 0);
@@ -149,15 +157,12 @@ export function total(t, given, like = null, steps = LIMITS.steps) {
   if (files > LIMITS.files || many > LIMITS.kinds) throw new Error(ownMend`the rule files name ${files} files and ${many} kinds of task, past the ${LIMITS.files} files and ${LIMITS.kinds} kinds the total read reads. Mend: keep the rule files to what the core holds, a module for each subject, each naming the few kinds of task that read it`);
   const roles = [...new Set([...Object.values(lib.roles).map(r => r.name), ...(like?.roles ?? [])])].sort();
   const kinds = [...new Set([...kindsOf(lib).keys(), ...(like?.kinds ?? [])])].sort();
-  for (const role of roles) readers.set(`the role ${role}, at its start`, cost(t, filesOf(lib, { ...reading(lib, { role }), task: [] })));
-  for (const kind of kinds) readers.set(`a builder's task of the kind ${kind}`, cost(t, filesOf(lib, reading(lib, { role: "builder", kinds: [kind] }))));
-  const within = budget(steps);
+  const readers = starts(t, lib, roles, kinds), within = budget(steps);
   for (const task of given) for (const role of READERS.filter(r => roles.includes(r))) readers.set(`the ${role} of ${task.id}`, cost(t, filesOf(lib, reading(lib, { role, paths: task.paths, within }))));
   if (within.over) throw new Error(ownMend`the rule files' path patterns, tried on the paths of the ${given.length} merged pull requests read, take more than the ${steps} steps the total read gives one tree. Mend: keep each module's opening to the few path patterns that call it; where the merged pull requests' own paths take the base past them too, raise LIMITS.steps in scripts/read-total.mjs in this pull request`);
   // (a project's half: the same roles, and the kinds its modules name, with the other side's)
-  const project = { readers: new Map(), kinds: [...new Set([...kindsOf(mine).keys(), ...(like?.project.kinds ?? [])])].sort() };
-  for (const role of roles) project.readers.set(`a project's role ${role}, at its start`, cost(t, theirs(t, filesOf(mine, { ...reading(mine, { role }), task: [] }))));
-  for (const kind of project.kinds) project.readers.set(`a project's builder's task of the kind ${kind}`, cost(t, theirs(t, filesOf(mine, reading(mine, { role: "builder", kinds: [kind] })))));
+  const theirKinds = [...new Set([...kindsOf(mine).keys(), ...(like?.project.kinds ?? [])])].sort();
+  const project = { readers: starts(t, mine, roles, theirKinds, "in a project, ", files => theirs(t, files)), kinds: theirKinds };
   const sumOf = m => [...m.values()].reduce((s, c) => s + c.cost, 0);
   project.sum = sumOf(project.readers);
   const named = new Set([ENTRY, FLOOR, ...Object.keys(FLOOR_WHEN), ...Object.keys(all.roles), ...Object.keys(all.modules)].filter(f => t.size(f) !== null));
@@ -191,8 +196,11 @@ export function cuts(base, head) {
   const renamed = new Set(added.flatMap(a => sharing(a).filter(g => rename(a, g)).flatMap(g => [a, g])));
   const baseAll = allOf([...base.named].map(f => base.read(f))), headAll = allOf([...head.named].map(f => head.read(f)));
   const cut = added.filter(a => !renamed.has(a) && moved(standIn(of.get(`+${a}`), baseAll)));
-  // (the base's file that held the most of an added file's sentences, the first by name where two hold as many)
-  const from = a => [...base.named].sort().map(f => [f, standIn(of.get(`+${a}`), linesOf(base.read(f))).hit]).reduce((m, x) => (x[1] > m[1] ? x : m), [null, 0])[0];
+  // (the base's file that held the most of an added file's sentences, the first by name where two hold as many: each
+  // base file's sentences indexed once, so that many files added read the base once)
+  const where = new Map();
+  for (const f of [...base.named].sort()) for (const l of linesOf(base.read(f))) { if (!where.has(l)) where.set(l, []); where.get(l).push(f); }
+  const from = a => { const n = new Map(); for (const l of of.get(`+${a}`)) for (const f of where.get(l) ?? []) n.set(f, (n.get(f) ?? 0) + 1); return [...n].reduce((m, x) => (x[1] > m[1] || (x[1] === m[1] && x[0] < m[0]) ? x : m), [null, 0])[0]; };
   return {
     added: cut,
     gone: gone.filter(g => !renamed.has(g) && moved(standIn(of.get(`-${g}`), headAll))),

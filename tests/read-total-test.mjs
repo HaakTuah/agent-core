@@ -108,7 +108,7 @@ ok(ranked.length === 1 && ranked[0][0] === "tasks/screens.md" && JSON.stringify(
 const placed = { ...core, "AGENTS.md": text("# A", "agents", 10),
   "roles/shared/work.md": text("# W\n\nRead at the start of every task. The rules of a rule: `core-changes/rules.md`.", "work", 40),
   "core-changes/rules.md": text("# R\n\nRead in the core by a builder of a rule: the kind `rule`.", "rules", 60) };
-const placedBefore = total(memory(placed), given), start = placedBefore.project.readers.get("a project's role builder, at its start");
+const placedBefore = total(memory(placed), given), start = placedBefore.project.readers.get("in a project, the role builder, at its start");
 ok(start.files.includes("core-changes/rules.md") && !start.files.includes("AGENTS.md") && placedBefore.readers.get("the role builder, at its start").files.includes("AGENTS.md")
   && !placedBefore.project.kinds.includes("rule") && placedBefore.kinds.includes("rule") && ![...placedBefore.project.readers.keys()].some(n => / of [0-9a-f]{7}$/.test(n)),
   "a project's half reads the core's own folder where a file it reads sends it there, not the core's entry file, no kind the core's own folder alone names, and no merged pull request", JSON.stringify(start.files));
@@ -122,7 +122,7 @@ ok(got.cut && got.split && !got.failures.length && splitHead.readers.get("a buil
   && splitHead.sum + splitHead.project.sum < splitBase.sum + splitBase.project.sum && splitHead.sum > splitBase.sum,
   "a split by place, a project's lines moved out of the core's own folder, passes where the two halves' sum goes down, though the core's half and a reader of it read more", got.failures.join("\n"));
 got = conditions(...afterOf(split("tasks/rules.md")));
-ok(got.split && got.failures.some(f => /a project's role builder, at its start no longer reads core-changes\/rules\.md/.test(f)) && said(got.failures),
+ok(got.split && got.failures.some(f => /in a project, the role builder, at its start no longer reads core-changes\/rules\.md/.test(f)) && said(got.failures),
   "a split by place is still held to the third condition: a project's reader that loses a file it read fails, saying the mend", got.failures.join("\n"));
 got = conditions(...afterOf(split("core-changes/more.md")), NEVER);
 ok(got.cut && !got.split && got.failures.some(f => /a builder's task of the kind rule reads more/.test(f)),
