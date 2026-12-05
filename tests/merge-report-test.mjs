@@ -140,8 +140,17 @@ fs.truncateSync(huge, MAX + 1);
 ok(verdict(JSON.stringify({ transcript_path: huge })) === null && GUARDS_DEEPEST === DEEPEST, "a record past MAX is not read; DEEPEST is the core's own (scripts/guards.mjs)");
 const padded = n => call("x__enable_pr_auto_merge", { pullNumber: 7, pad: "x".repeat(n) });
 ok(refusal(record(ORCH, padded(LINE))) === null && refusal(record(ORCH, padded(LINE - 200))) === WHY, "a line of the record longer than LINE is read as no JSON");
-const flat = record(ORCH, ON, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: new Array(5e6).fill(0) }] } });
-ok(quick(() => refusal(flat) === WHY), "a line holding a long flat list is read within 5 s");
+const flat = record(ORCH, ON, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: new Array(LINE / 2 - 100).fill(0) }] } });
+// (its time set beside the parse's alone, the best of five each: the walk keeps no item that is no object or list)
+const best = fn => Math.min(...Array.from({ length: 5 }, () => { const t = performance.now(); fn(); return performance.now() - t; }));
+ok(flat.split("\n").every(l => l.length <= LINE) && quick(() => refusal(flat) === WHY)
+  && best(() => refusal(flat)) < 3.5 * best(() => flat.trim().split("\n").forEach(l => JSON.parse(l))),
+  "a line holding a long flat list, within LINE, is read within 5 s, in under 3.5 times its parse alone");
+// (many calls of one id, a line of them within LINE, and one long result for that id: each call looks it up once)
+const shared = { type: "tool_use", id: "s", name: "Bash", input: { command: "ls" } };
+const sharing = record(ORCH, ON, { type: "assistant", message: { content: new Array(Math.floor(LINE / 80)).fill(shared) } },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "s", content: "x".repeat(LINE - 200) }] } });
+ok(quick(() => refusal(sharing) === WHY && editRefusal(sharing, PUSH) === EDITS), "many calls sharing one long result are answered within 5 s");
 const hostile = record(ORCH, ON, ...['"\\', "gh api ", ";", "git -C "].flatMap(u => [sh(u.repeat(5 * LONGEST)), sh(u.repeat(LONGEST / u.length - 1))]));
 ok(quick(() => refusal(hostile) === WHY && editRefusal(hostile, PUSH) === EDITS), "shell lines that would backtrack, long or many-piece, are answered within 5 s");
 const fifo = path.join(tmp, "fifo");

@@ -15,10 +15,11 @@
 //   does not is one no orchestrator started, with no one to report to, and nothing is refused in it.
 // A tool's name is read by its last part after `__`, so the same tool under another server's name counts. A helper's
 // lines in the record (`isSidechain`) are not the builder's and are skipped.
-// It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot read
-// (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end too, and a
-// command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell line past LONGEST does nothing
-// in the record, while the hook's own command past it is asked about as one that may commit or push.
+// It never traps a session: at the second ask in a row (`stop_hook_active`) the turn ends, and whatever it cannot
+// read (no input, no record, a record no regular file, past MAX bytes or still read past BUDGET) lets the turn end
+// too, and a command go on; a line that is no JSON, longer than LINE or nested past DEEPEST is skipped, and a shell
+// line past LONGEST does nothing in the record, while the hook's own command past it is asked about as one that may
+// commit or push.
 // Exit 0 lets the turn end; exit 2 refuses it once, the reason on stderr, which Claude Code gives the session. Run by a
 // Stop hook in .claude/settings.json from the copy merged into main, its command COMMAND below, as the starter kit
 // writes it (setup/template/claude-settings.json.tmpl; the core's own reads scripts/). Node's own modules.
@@ -27,10 +28,10 @@
 // point 5; #2043, point 2) from the same record, in any session but a helper's (the hook's input names one by
 // `agent_id`; its own calls are not in the record, so it is never asked): where the head stands cleared, it refuses
 // once a command that commits or pushes (a plain git call's `commit` or `push`, read as gh's commands are) or turns
-// auto-merge off, or is too long to read (LONGEST), naming what the rule lets through; the very same command made again at once, the last shell call
-// before it refused so, goes on. The head stands cleared from the call that turned auto-merge on until a merge of that
-// pull request, or a command so made again, ends it; a call that turns auto-merge off does not, since
-// roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
+// auto-merge off, or is too long to read (LONGEST), naming what the rule lets through; the very same command made
+// again at once, the last shell call before it refused so, goes on. The head stands cleared from the call that turned
+// auto-merge on until a merge of that pull request, or a command so made again, ends it; a call that turns auto-merge
+// off does not, since roles/shared/work-flow.md, point 1, has every push after auto-merge turn it off first.
 //
 //   node core/scripts/merge-report.mjs --command [commit]   prints the hook's command as .claude/settings.json holds it (JSON)
 //   echo '{"transcript_path":"<the record>","stop_hook_active":false}' | node core/scripts/merge-report.mjs
@@ -75,8 +76,9 @@ export const EDITS = `This session's record shows its pull request put on auto-m
   `"Cleared reviews end the edits"). Only these go on: a nit's fix that point 3 lets go unreviewed, an update from ` +
   `main, the mend of a check that failed after, or the fix of a blocking finding made on the head after it cleared, ` +
   `each pushed with auto-merge turned off first, save the update, which keeps it on (the core's ` +
-  `roles/shared/work-flow.md, point 1). Where this is one of them, or the pull request has merged or closed and this ` +
-  `is other work, make the very same command again: it goes on, and nothing more is asked until auto-merge is turned ` +
+  `roles/shared/work-flow.md, point 1). A shell line longer than ${LONGEST} characters is not read, so it is asked ` +
+  `about too. Where this is one of them, or a line so long that neither commits, pushes nor turns auto-merge off, or ` +
+  `the pull request has merged or closed and this is other work, make the very same command again: it goes on, and nothing more is asked until auto-merge is turned ` +
   `on again. Otherwise leave the pull request as it stands and answer a finding that does not block with a line ` +
   `saying why. Asked once.`;
 const MARK = EDITS.slice(0, EDITS.indexOf(":"));
@@ -144,13 +146,14 @@ export function pullOf(name, input) {
   return /^\d+$/u.test(String(n ?? "")) && Number.isSafeInteger(Number(n)) ? Number(n) : null;
 }
 
-// One block of a message's content, into read()'s lists: a call, or a result and whether it failed.
+// One block of a message's content, into read()'s lists: a call, or a result, whether it failed and whether it holds
+// EDITS's mark, read here once, so read()'s steps cost one look a call however many calls share a result.
 function block(b, { calls, failed, results }) {
   if (b?.type === "tool_use") {
     calls.push({ id: b.id, kind: kind(b.name, b.input), pr: pullOf(b.name, b.input), command: short(b.name) === "Bash" ? b.input?.command : undefined });
   } else if (b?.type === "tool_result") {
     if (b.is_error === true) failed.add(b.tool_use_id);
-    results.set(b.tool_use_id, words(b.content));
+    results.set(b.tool_use_id, words(b.content).includes(MARK));
   }
 }
 // One line of the record as an object, or null where it is longer than LINE, no JSON, nests past DEEPEST or is a
@@ -177,7 +180,7 @@ export function read(record, clock = Date.now) {
     for (const b of content) { if (late()) return null; block(b, { calls, failed, results }); }
   }
   const steps = calls.filter(c => c.command !== undefined ? results.has(c.id) : c.kind)
-    .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id).includes(MARK) }));
+    .map(c => ({ kind: c.kind, pr: c.pr, failed: failed.has(c.id), command: c.command, refused: c.command !== undefined && results.get(c.id) }));
   return { brief, calls: steps.filter(s => s.kind && !s.failed).map(({ kind: k, pr }) => ({ kind: k, pr })), steps };
 }
 
@@ -223,8 +226,8 @@ function clearedOf(steps) {
 }
 
 // Why a shell command may not run, given the record's text and the command, or null where it may: one that commits,
-// pushes or turns auto-merge off for the pull request, or one past LONGEST, while its head stands cleared, save where the last shell call
-// before it was the very same command, refused so, or where read() passes BUDGET.
+// pushes or turns auto-merge off for the pull request, or one past LONGEST, while its head stands cleared, save where
+// the last shell call before it was the very same command, refused so, or where read() passes BUDGET.
 export function editRefusal(record, command, clock = Date.now) {
   if (!edits(command)) return null;
   const { cleared, pr, last } = clearedOf(read(record, clock)?.steps ?? []);
