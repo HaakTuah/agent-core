@@ -38,3 +38,5 @@ The aim: as much finished work of full quality as the week's usage allows, at th
 - **A project's own rules add to the core's:** one that replaces a module's yields unless its
   manifest lists it under "Differences", on its owner's word; never against who reviews or merges, or the
   review guidelines, which hold it to the core's test for a rule.
+- **The smallest setup that tests the rule:** each test sets up only what it needs; what the tests
+  cost and when they run: `tasks/tests.md`.
