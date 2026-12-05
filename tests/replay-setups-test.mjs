@@ -15,9 +15,9 @@ import { root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { applyOps, parseOps, pathFit } from "../scripts/replay-ops.mjs";
-import { MAIN_REF, applySetup, cloneReplay, firstParents, freshPlace, lineBrief, stagedClone } from "../scripts/replay.mjs";
-import { readFolder, writeBlind } from "../scripts/replay-read.mjs";
-import { idOf, recordFrom, recordOf } from "../scripts/replay-record.mjs";
+import { MAIN_REF, applySetup, briefOf, briefText, cloneReplay, firstParents, freshPlace, lineBrief, stagedClone } from "../scripts/replay.mjs";
+import { faultOf, readFolder, writeBlind } from "../scripts/replay-read.mjs";
+import { ID, PART, branchOf, idOf, recordFrom, recordOf } from "../scripts/replay-record.mjs";
 
 const { ok, done } = tally();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -45,12 +45,19 @@ ok(same(edges.ops.map(o => [o.file, o.lead ?? o.heading, o.to]), [["tasks/a.md",
 const loose = ["xmove `tasks/a.md: A` to b.md", "move `tasks/a.md: A` to b.md and more", "xsplit a.md at heading H to b.md", "split a.md at heading H to b.md and", "move `tasks/a.md` to b.md", "move `: A` to b.md", "move `tasks/a.md: ` to b.md"];
 ok(parseOps(loose.join("\n")).bad.length === loose.length && !parseOps(loose.join("\n")).ops.length, "a line with more before or after its operation, or a key with no file or no lead, is no operation");
 
-const moved = run("move `tasks/a.md: A paragraph rule` to hidden/kept.md\nmove `tasks/a.md: An item rule` to hidden/kept.md\nmove `tasks/a.md: `main` is kept` to hidden/kept.md");
+const moved = run("move `tasks/a.md: An item rule` to hidden/kept.md\nmove `tasks/a.md: `main` is kept` to hidden/kept.md\nmove `tasks/a.md: A paragraph rule` to hidden/kept.md");
 const a = moved.files.get("tasks/a.md"), kept = moved.files.get("hidden/kept.md");
 ok(!moved.notApplied.length && !a.includes("A paragraph rule") && !a.includes("An item rule") && !a.includes("Its own item") && !a.includes("is kept") && a.includes("- **Another item.** Stays.") && !/\n\n\n/u.test(a) && a.endsWith("Stays here.\n"),
   "a move takes the rule's text out of its file, its own items with it, a lead holding backticks too, and leaves the rest as it was", JSON.stringify([...moved.notApplied, a]));
-ok(kept === "**A paragraph rule.** Its text,\non two lines.\n\n- **An item rule.** Its text.\n  - **Its own item.** Held in it.\n\n- **`main` is kept.** A lead with backticks.\n",
-  "and adds it at the end of its new file, made where none stood, an item's indent taken off its lines", JSON.stringify(kept));
+ok(kept === "- **An item rule.** Its text.\n  - **Its own item.** Held in it.\n\n- **`main` is kept.** A lead with backticks.\n\n**A paragraph rule.** Its text,\non two lines.\n"
+  && same(rulesOf("hidden/kept.md", kept).map(r => r.text), ["- **An item rule.** Its text.\n  - **Its own item.** Held in it.", "  - **Its own item.** Held in it.", "- **`main` is kept.** A lead with backticks.", "**A paragraph rule.** Its text,\non two lines."]),
+  "and adds it at the end of its new file, made where none stood, an item's indent taken off its lines, each rule reading there as it read", JSON.stringify(kept));
+// (a paragraph rule runs to the next line that opens with a bold lead, so a rule moved after one would be read as its text)
+const runOn = run("move `tasks/a.md: A paragraph rule` to hidden/kept.md\nmove `tasks/a.md: An item rule` to hidden/kept.md");
+const endsInParagraph = run("move `tasks/a.md: Another item` to tasks/para.md", { "tasks/para.md": "# P\n\n**A rule.** Its text.\n" });
+ok(same(runOn.notApplied.map(n => [n.op.lead, n.why]), [["An item rule", "after it, the rules of hidden/kept.md would read otherwise than before"]]) && !runOn.files.get("hidden/kept.md").includes("An item rule")
+  && same(endsInParagraph.notApplied.map(n => n.why), ["after it, the rules of tasks/para.md would read otherwise than before"]) && !endsInParagraph.files.size,
+  "a move after which a rule would read otherwise, run into a paragraph rule before it, is named and changes nothing", JSON.stringify([runOn.notApplied, endsInParagraph.notApplied]));
 const nested = run("move `tasks/a.md: Its own item` to tasks/other.md");
 ok(nested.files.get("tasks/other.md") === "# Other\n\nRead when asked.\n\n- **Its own item.** Held in it.\n" && nested.files.get("tasks/a.md").includes("- **An item rule.** Its text.\n- **`main` is kept.**"),
   "an item's own item moves alone, its indent taken off, onto the end of a file that stands", JSON.stringify([...nested.files]));
@@ -145,20 +152,46 @@ ok(whole.has(later) && whole.has(base) && !bounded.has(later) && !bounded.has(ba
 
 // --- a queue line: its brief, record, reading and blind packets ---
 const issue = { number: 12, title: "A queue line", body: "Do the thing.\r\n" };
+const partBriefOf = part => lineBrief(issue, [], 0, part);
 const brief = lineBrief(issue, [{ login: "owner", at: "2026-12-01T00:00:00Z", body: "A note." }], 1);
 ok(brief.startsWith("# Build issue #12\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n") && brief.includes("## Issue #12: A queue line\n\nDo the thing.\n") && brief.includes("### owner, 2026-12-01T00:00:00Z") && brief.includes("1 notes by other accounts left out")
   && !/replay|pull request|setup/iu.test(brief) && lineBrief(issue, [], 0) === lineBrief({ ...issue }, [], 0),
   "a queue line's brief is the issue as it stands, the owner's notes and the plan's one fixed line, naming no setup, the same text from the same input", brief);
 const lineRecord = recordOf({ line: 12, issue: 12, base, setup: "A", tool: "claude", model: "opus", made: "x" });
-ok(same(recordFrom(lineRecord), { pr: null, line: 12, base, start: base, merged: null, setup: "A", tool: "claude", model: "opus", effort: null }) && idOf(recordFrom(lineRecord)) === "line-12"
+ok(same(recordFrom(lineRecord), { pr: null, line: 12, part: null, base, start: base, merged: null, setup: "A", tool: "claude", model: "opus", effort: null }) && idOf(recordFrom(lineRecord)) === "line-12"
   && [{ pr: 7 }, { merged: base }, { line: "12" }, { line: 0 }].every(change => recordFrom({ ...lineRecord, ...change }) === null),
   "a line's record reads with no pull request and no merge; one with either, or a number of another shape, does not");
+
+// --- the same brief in every setup: the first copy's, given to the others byte for byte ---
+const edited = lineBrief({ ...issue, body: "Do the thing, edited since." }, [], 0);
+ok(briefOf(edited, null) === edited && briefOf(edited, brief) === brief && briefOf(lineBrief(issue, [], 0, "step 2"), lineBrief(issue, [], 0, "step 3")) === null
+  && briefOf(edited, lineBrief({ ...issue, number: 13 }, [], 0)) === null && briefOf(edited, partBriefOf("step 2")) === null && briefOf(edited, "") === null
+  && briefOf(briefText(issue, [], 0, "point 2"), briefText({ ...issue, body: "Old." }, [], 0, "point 2")).includes("Old.") && briefOf(briefText(issue, [], 0), edited) === null,
+  "a copy takes the brief given where it opens as this build's does, whatever the issue's text now, and refuses one of another issue, part or mode");
+
+// --- a queue line that takes a part of its issue: its scope in the brief, and its own id, branch and folder ---
+const parts = ["step 2", "point 13", "points 1 to 6 and 8 to 12", "points 4 and 12", "points 1, 2, and 3", "steps 1, 2 and 3"];
+const notParts = ["", "step", "step 0", "step 02", "Step 2", "step 2 ", " step 2", "step 2\n", "step 1234", "part 2", "point 2 then 7", "points 1 to", "step 2/../x", "points 1,2"];
+ok(parts.every(p => PART.test(p)) && !notParts.some(p => PART.test(p)), "a part is a point or step and its numbers as the queue names them, nothing else",
+  JSON.stringify([parts.filter(p => !PART.test(p)), notParts.filter(p => PART.test(p))]));
+const partBrief = partBriefOf("step 2");
+ok(partBrief.startsWith("# Build issue #12, step 2\n\nBuild this in this repository; commit on this branch; push nowhere; post nothing.\n\nBuild step 2 of the issue below, and that alone: its other parts are lines of their own.\n")
+  && partBrief.includes("## Issue #12: A queue line") && !lineBrief(issue, [], 0).includes("that alone"),
+  "a part's brief names it and says the issue's other parts are lines of their own; a whole issue's says nothing of parts", partBrief);
+const partRecords = parts.map(part => recordFrom(recordOf({ ...lineRecord, part })));
+const partIds = partRecords.map(r => r && idOf(r));
+ok(partRecords.every((r, i) => r?.part === parts[i]) && same(partIds.slice(0, 2), ["line-12-step-2", "line-12-point-13"]) && partIds[2] === "line-12-points-1-to-6-and-8-to-12"
+  && partIds.every(id => ID.test(id)) && new Set(partIds).size === parts.length && !partIds.includes(idOf(recordFrom(lineRecord)))
+  && branchOf(partRecords[0]) === "line/12-step-2" && branchOf(recordFrom(lineRecord)) === "line/12",
+  "each part of a line has an id and a branch of its own, apart from the whole issue's, that the reader takes", JSON.stringify(partIds));
+ok(["step 2/../x", "points 1,2", 2, ["step 2"]].every(part => recordFrom({ ...lineRecord, part }) === null) && !ID.test("line-12-step-2-..") && !ID.test("line-12-x"),
+  "a record whose part is of another shape is not read, nor an id with anything but a part's words and numbers");
 const lines = path.join(tmp, "lines");
 fs.mkdirSync(lines);
 for (const [setup, at, from] of [["A", base, source], ["B", start, copyB]]) {
   const dir = path.join(lines, `${setup}-line-12`);
   cloneReplay(from, dir, { branch: "line/12", base: at });
-  write(dir, "replay.json", JSON.stringify(recordOf({ ...lineRecord, setup, base: at, start: at })));
+  write(dir, "replay.json", JSON.stringify(recordOf({ ...lineRecord, setup, base, start: at })));
   write(dir, "brief.md", brief);
   write(dir, "src/built.js", `built in ${setup}\n`);
   commit(dir, "the build, SECRET-MESSAGE");
@@ -171,6 +204,20 @@ const lineKey = JSON.parse(fs.readFileSync(path.join(lines, "blind-key", "line-1
 const lineTexts = fs.readdirSync(path.join(lines, "blind", "line-12")).map(f => fs.readFileSync(path.join(lines, "blind", "line-12", f), "utf8"));
 ok(same(Object.values(lineKey).sort(), ["A", "B"]) && lineTexts.length === 2 && lineTexts.every(t => t.includes("+++ b/src/built.js") && !/tasks\/|hidden\/|SECRET-MESSAGE|brief|replay\.json/u.test(t)),
   "its packet holds each setup's diff from its own start alone, the setup's change and the brief not in it, and no merged letter", JSON.stringify(lineTexts));
+// (the record is the building session's to write: a start it chose, or a base apart from the others', is not read)
+const dirB = path.join(lines, "B-line-12"), tipB = git(dirB, "rev-parse", "line/12"), recordB = recordOf({ ...lineRecord, setup: "B", base, start });
+const forged = { "the base, which shows the setup's change": base, "the tip, which shows nothing": tipB, "a commit that is not there": "f".repeat(40) };
+const startFaults = Object.entries(forged).map(([name, at]) => [name, faultOf(dirB, recordFrom({ ...recordB, start: at }), copyB)]);
+ok(startFaults.every(([, why]) => why) && faultOf(dirB, recordFrom(recordB), copyB) === null, "a line's start that is not the copy's start on its branch is named", JSON.stringify(startFaults));
+write(dirB, "replay.json", JSON.stringify({ ...recordB, start: base }));
+const forgedRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
+ok(forgedRead.rows.length === 1 && forgedRead.unread.some(u => u.startsWith("B-line-12 (its start is not")) && same(writeBlind(lines, "seed", copyB), ["line-12"])
+  && fs.readdirSync(path.join(lines, "blind", "line-12")).length === 1, "such a build is not read, nor shown in the blind packet", JSON.stringify(forgedRead.unread));
+write(dirB, "replay.json", JSON.stringify({ ...recordB, base: start, start }));
+const splitRead = readFolder(lines, copyB, null, () => [{ conclusion: "success" }], "node -e 0");
+ok(!splitRead.rows.length && splitRead.unread.length === 2 && splitRead.unread.every(u => u.includes("stand on more than one base")) && !writeBlind(lines, "seed", copyB).length,
+  "the builds of one line on more than one base are none of them read, and no packet is written for it", JSON.stringify(splitRead.unread));
+write(dirB, "replay.json", JSON.stringify(recordB));
 
 // --- a replay built from a setup's start: the setup's change is never the rebuild's ---
 const withOps = path.join(tmp, "with-ops");
@@ -213,7 +260,11 @@ const refusedOps = cli("--line", "12", "--at", base, "--notes-before", "2026-12-
 ok(refusedOps.status === 1 && refusedOps.stderr.includes("copy a to b") && !fs.existsSync(path.join(folder, "B-line-12")), "a list with a line that is no operation is refused before any copy is made", refusedOps.stderr);
 ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("--at takes a commit's whole name")
   && cli("--line", "12", "--at", base, "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("--notes-before")
-  && cli("--pick", "--before", "main").stderr.includes("--before takes a commit's whole name"),
-  "--at and --before take a whole commit name, and --line the time before which the notes are its brief's");
+  && cli("--pick", "--before", "main").stderr.includes("--before takes a commit's whole name")
+  && ["step 2/../x", "--at"].every(part => cli("--line", "12", "--part", part, "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder).stderr.includes("--part takes the part"))
+  && cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder, "--part").stderr.includes("--part takes the part")
+  && [[], [path.join(tmp, "no-such-brief.md")]].every(file => cli("--line", "12", "--at", base, "--notes-before", "2026-12-05T00:00:00Z", "--name", "A", "--tool", "c", "--model", "o", "--dir", folder, "--brief", ...file).stderr.includes("--brief takes the brief.md"))
+  && !fs.readdirSync(folder).some(n => n.includes("line-12-")),
+  "--at and --before take a whole commit name, --line the time before which the notes are its brief's, --part a part as the queue names it and --brief a file that stands, no folder made");
 
 done("the setups' copies");

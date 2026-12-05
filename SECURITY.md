@@ -285,12 +285,15 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      written), 16 MB of a runner's log, 4 KB of its line and 10,000 of each count (past them, it said nothing), 256
      runners, 25 minutes a run of a project's checks or sync, 10 a clone, 120 a runner's job, 10 the list's and
      filing's; hostile tests: `tests/daily-try-test.mjs`, `tests/daily-try-file-test.mjs`.
-   - a replay's folder, which the session that rebuilds a merged pull request writes in, and the blind packets' folder,
+   - a replay's folder, which the session that rebuilds a merged pull request or builds a queue line writes in, and the
+     blind packets' folder,
      which the judge writes in (#1121): `replay.json`, the reviews in `reviews/`, each key in `blind-key/` and each
      `verdict.md`, read by the reader of the replays (`scripts/replay-read.mjs`); a record and a key only where each
      field read has its shape (`scripts/replay-record.mjs`: a number, whole commit names, a setup's letter, words; a
      key's letters V to Z, each mapped to the merged change or a setup, none twice) and a record's setup and number
-     are its folder's name and its base its merge's first parent in the core's clone, else named not read, a folder's
+     are its folder's name, a replay's base its merge's first parent in the core's clone, its start the base or the one
+     commit made on it by the name "replay", on its branch's line and the one that branch holds, and every build of one
+     pull request or queue line on one base, else named not read and left out of the blind packets, a folder's
      name printed with its control characters written out; a review and
      a verdict as text, only their count lines taken; no command of the folder's is run: the check command is the one
      given to the reading, else the base's quick check, and it runs in a detached worktree on a home of its own, with
@@ -303,7 +306,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      keeps the reader's sign-ins out by accident alone and is no isolation: the checks run as the reader's own account,
      so they can read what it can, reach the network and leave a process running past their limit, and `--read` runs
      only where the rebuild's code may run with whatever that account holds (floor rule 18); hostile tests:
-     `tests/replay-test.mjs`.
+     `tests/replay-test.mjs`, `tests/replay-setups-test.mjs`.
    - a model's answer to a check that asks it of the lines a pull request adds (`scripts/model-check.mjs`; #1119): only
      a JSON object whose one field `answer` is `yes` or `no`, in the one text block of a finished answer, is read, and
      anything else, a refusal, a cut answer or a count of tokens out of range among them, is said as unread and fails

@@ -7,7 +7,8 @@
 //                                         F into G, a new file, its heading G's title and the headings under it raised
 //                                         by as many levels
 // Blank lines and lines opening with # are none. Each operation applies to what those before it left; one that does not
-// apply (a rule or heading not there, or there twice, a file made already) is named with why, and the rest still apply,
+// apply (a rule or heading not there, or there twice, a file made already, a move after which a rule of either file
+// would read otherwise than before, as rules.mjs reads it) is named with why, and the rest still apply,
 // so a base left out of the trial is left out for each reason at once. Pure: it reads through the function it is given
 // and writes nothing; replay.mjs writes what it gives into a replay's copy. Node's own modules, and rules.mjs beside it.
 //
@@ -63,9 +64,27 @@ function move(op, read) {
   const at = lines.flatMap((_, i) => lines.slice(i, i + own.length).join("\n").trimEnd() === found[0].text ? [i] : []);
   if (at.length !== 1) return { why: `the text of ${op.key} stands twice in ${op.file}` };
   const indent = /^ */u.exec(own[0])[0].length, moved = own.map(l => l.slice(Math.min(indent, /^ */u.exec(l)[0].length)));
-  const target = read(op.to);
-  return { files: [[op.file, tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)])],
-    [op.to, tidy([...(target === null ? [] : linesOf(target)), "", ...moved])]] };
+  const target = read(op.to), from = tidy([...lines.slice(0, at[0]), ...lines.slice(at[0] + own.length)]);
+  const to = tidy([...(target === null ? [] : linesOf(target)), "", ...moved]);
+  const otherwise = readsOtherwise(op, { was: found[0].text, moved: moved.join("\n").trimEnd() }, { text, from }, { target, to });
+  return otherwise.length ? { why: `after it, ${otherwise.join(" and ")} would read otherwise than before` } : { files: [[op.file, from], [op.to, to]] };
+}
+
+// (each rule as its lead and text, so a rule reads the same in any file)
+const readOf = (file, text) => text === null ? [] : rulesOf(file, text).map(r => `${r.lead}\n${r.text}`);
+const sameRules = (a, b) => a.length === b.length && [...a].sort().every((r, i) => r === [...b].sort()[i]);
+
+// (what of the two files a move changes would read otherwise after it, as rules.mjs reads them, [] where nothing: in
+// its file, every rule but the one moved and those it stood inside, which lose its text, as before; in `to`, its rules
+// before and the rule moved, its indent taken off, with nothing run into it or it into another)
+function readsOtherwise(op, { was, moved }, { text, from }, { target, to }) {
+  const leadOf = r => r.slice(0, r.indexOf("\n")), textOf = r => r.slice(r.indexOf("\n") + 1);
+  // (the rules the moved one stood inside lose its text; its own items go with it)
+  const before = readOf(op.file, text), inside = before.filter(r => textOf(r).includes(was)), own = before.filter(r => was.includes(textOf(r)));
+  const parents = new Set(inside.map(leadOf));
+  const kept = before.filter(r => !inside.includes(r) && !own.includes(r)), after = readOf(op.file, from).filter(r => !parents.has(leadOf(r)));
+  return [...(sameRules(kept, after) ? [] : [`the rules left in ${op.file}`]),
+    ...(sameRules([...readOf(op.to, target), ...readOf(op.to, `${moved}\n`)], readOf(op.to, to)) ? [] : [`the rules of ${op.to}`])];
 }
 
 // (a split: the heading found once outside a fence; its section, to the next heading of its level or above, into `to`)

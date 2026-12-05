@@ -172,6 +172,30 @@ export function print(rows, unread) {
 const git = (dir, args) => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
 const tipOf = (dir, record) => { try { return git(dir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branchOf(record)}`]).trim(); } catch { return null; } };
 
+/** Why a build's record does not hold in its copy and the core's clone `source`, or null where it does: a replay's base
+ *  the first parent of its merge there; the start the base, or the one commit replay.mjs's applySetup makes on it (its
+ *  one parent the base, by the name "replay"); and the start on the line of the build's branch, where one stands. The
+ *  record is the building session's to write, and its start decides what is diffed, checked and shown blind. */
+export function faultOf(dir, record, source) {
+  const said = (args, at = dir) => { try { return git(at, args).trim(); } catch { return null; } };
+  if (record.merged && said(["rev-parse", "--verify", "--quiet", `${record.merged}^1`], source) !== record.base) return "its base is not the first parent of its merge in the core's clone";
+  if (record.start !== record.base && (said(["rev-list", "--parents", "-n", "1", record.start]) !== `${record.start} ${record.base}`
+    || said(["log", "-1", "--format=%an", record.start]) !== "replay")) return "its start is not the copy's start made on its base";
+  const tip = tipOf(dir, record);
+  if (tip && said(["merge-base", "--is-ancestor", record.start, tip]) === null) return "its start is not on the line of its branch";
+  // (where the branch's first commit after the base is the copy's start, the record names it: never the base, which would show the setup's change)
+  const first = tip ? said(["rev-list", "--reverse", "--first-parent", `${record.base}..${tip}`])?.split("\n")[0] : null;
+  if (first && first !== record.start && said(["log", "-1", "--format=%an%n%P", first]) === `replay\n${record.base}`) return "its start is not the copy's start its branch holds";
+  return null;
+}
+
+// (the ids whose builds in `folder` stand on more than one base: the same line is built from one start in every setup)
+const splitBases = replays => {
+  const bases = new Map();
+  for (const { record } of replays.filter(r => r.record)) bases.set(idOf(record), new Set([...(bases.get(idOf(record)) ?? []), record.base]));
+  return new Set([...bases].filter(([, b]) => b.size > 1).map(([id]) => id));
+};
+
 /** The rebuild's commits after `base`, oldest first, as checksOn takes them: { sha, parents: [{ sha }] }. */
 export const commitsOf = (dir, base, tip) => git(dir, ["rev-list", "--reverse", "--parents", `${base}..${tip}`]).split("\n").filter(Boolean)
   .map(l => { const [sha, ...parents] = l.split(" "); return { sha, parents: parents.map(p => ({ sha: p })) }; });
@@ -237,11 +261,14 @@ export function readFolder(folder, source, host, runsOf = checkRun, check = null
   const rows = [], unread = [], mergedOf = new Map();
   // (each printed through reading.mjs's shown, since a folder's name and an error that holds it are the rebuilding
   // session's to choose, and a control character would reach the reader's terminal)
-  for (const { dir, name, record } of replaysIn(folder)) {
+  const replays = replaysIn(folder), split = splitBases(replays);
+  for (const { dir, name, record } of replays) {
     if (!record) { unread.push(shown(`${name} (its replay.json does not read)`)); continue; }
     if (name !== `${record.setup}-${idOf(record)}`) { unread.push(shown(`${name} (its replay.json names another setup, pull request or line than its folder)`)); continue; }
+    if (split.has(idOf(record))) { unread.push(shown(`${name} (the builds of ${idOf(record)} stand on more than one base)`)); continue; }
     try {
-      if (record.merged && git(source, ["rev-parse", "--verify", "--quiet", `${record.merged}^1`]).trim() !== record.base) throw new Error("its base is not the first parent of its merge in the core's clone");
+      const fault = faultOf(dir, record, source);
+      if (fault) throw new Error(fault);
       const { mergedLines, ...row } = readReplay(dir, record, source, runsOf, check);
       rows.push(row);
       if (mergedLines && !mergedOf.has(record.pr)) mergedOf.set(record.pr, mergedLines);
@@ -259,8 +286,11 @@ const inside = (folder, at) => { if (leadsOut(folder, at)) throw new Error(`${pa
  *  for the merged change, a replay's alone (read in `source`, the core's clone, from its base), and each setup's build,
  *  `git diff` alone from the copy's start, and the key in <folder>/blind-key/<id>.json, the letters shuffled from `seed`. The ids written. */
 export function writeBlind(folder, seed, source) {
-  const byId = new Map();
-  for (const r of replaysIn(folder).filter(r => r.record)) byId.set(idOf(r.record), [...(byId.get(idOf(r.record)) ?? []), r]);
+  const byId = new Map(), replays = replaysIn(folder), split = splitBases(replays);
+  // (only a build whose record holds, as readFolder reads it, so no start the building session chose unblinds its packet)
+  for (const r of replays.filter(r => r.record && r.dir && !split.has(idOf(r.record)) && path.basename(r.dir) === `${r.record.setup}-${idOf(r.record)}` && !faultOf(r.dir, r.record, source))) {
+    byId.set(idOf(r.record), [...(byId.get(idOf(r.record)) ?? []), r]);
+  }
   const written = [];
   for (const [id, builds] of byId) {
     const { record } = builds[0];

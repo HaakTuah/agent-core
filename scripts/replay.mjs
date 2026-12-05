@@ -18,7 +18,12 @@
 //             which replay.json records beside the base, so the reading counts the rebuild from it alone;
 //   --line    the same for a queue line (#692's point 13 plan, "The lines"), makes <dir>/<name>-line-<issue>/ at the
 //             commit given, on a branch line/<issue>, its brief the issue as it stands, the owner's notes on it posted
-//             before the time given and one fixed line, the same text in every setup;
+//             before the time given and one fixed line, the same text in every setup; with --part, the part of the
+//             issue the line takes as the queue names it ("step 2"), that part alone briefed, and named after the
+//             issue in the folder, the branch and the record (<name>-line-<issue>-step-2, line/<issue>-step-2);
+//   --brief   with --setup or --line, the brief.md of the same build's first copy, taken byte for byte in place of one
+//             made from the host's text now, so every setup is briefed with the same text however the issue or its
+//             notes change between copies; one whose first line is not the one this build's brief opens with is refused;
 //   --staged  makes <dir>/staged-<commit>/, the clone the staged cases of a setup run from: this clone's HEAD, the
 //             trial's tools, checked out on a branch tools, with the setup's commit as its origin/main, so init.mjs,
 //             which takes only a commit of main as its clone knows it, takes that one, and this clone's origin/main
@@ -32,8 +37,8 @@
 // Git, gh and Node's own modules.
 //
 //   node scripts/replay.mjs --pick [--count N] [--since YYYY-MM-DD] [--before <commit>] [--seed S]
-//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>]
-//   node scripts/replay.mjs --line <issue> --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>]
+//   node scripts/replay.mjs --setup <pr> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
+//   node scripts/replay.mjs --line <issue> [--part <part>] --at <commit> --notes-before <YYYY-MM-DDTHH:MM:SSZ> --name <A to D> --tool <tool> --model <model family> [--effort <e>] --dir <folder> [--ops <file>] [--brief <file>]
 //   node scripts/replay.mjs --staged <commit> --dir <folder>
 //   node scripts/replay.mjs --read <folder> [--check <command>] [--blind [--seed S]]
 import fs from "node:fs";
@@ -50,7 +55,7 @@ import { own } from "./own-mend.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { guardProcess } from "./revision.mjs";
 import { OWN_FILES, hostReader, rank, readMode } from "./replay-read.mjs";
-import { SETUPS, WORD, recordOf } from "./replay-record.mjs";
+import { PART, SETUPS, WORD, branchOf, idOf, recordOf } from "./replay-record.mjs";
 import { COMMAND } from "./replay-run.mjs";
 import { applyOps, parseOps } from "./replay-ops.mjs";
 import { MIB, ownText } from "./own-read.mjs";
@@ -141,10 +146,21 @@ export function briefText(issue, notes, left, point = null) {
     ...issueLines(issue, "## Notes on it, posted before the work's pull request opened", notes, left)].join("\n");
 }
 
+/** The brief a copy is made with: `made`, from the host's text now, where none is `given`; else `given`, the same
+ *  build's first copy's brief.md, byte for byte, where its first line is `made`'s (the same issue, and the same point or
+ *  part); null where it is not, so a brief of another build is never taken. */
+export function briefOf(made, given) {
+  if (given === null) return made;
+  const head = text => text.slice(0, text.indexOf("\n") + 1);
+  return head(made) && head(given) === head(made) ? given : null;
+}
+
 /** brief.md for a queue line (the plan's "The lines"): the issue as it stands, the owner's notes on it posted before the
- *  work began, and one fixed line, the same text in every setup. `left` as briefText's. */
-export function lineBrief(issue, notes, left) {
-  return [`# Build issue #${issue.number}`, "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
+ *  work began, and one fixed line, the same text in every setup. `left` as briefText's; `part` the part of the issue
+ *  the line takes (PART), its scope said after the fixed line, or none. */
+export function lineBrief(issue, notes, left, part = null) {
+  return [`# Build issue #${issue.number}${part ? `, ${part}` : ""}`, "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
+    ...(part ? [`Build ${part} of the issue below, and that alone: its other parts are lines of their own.`, ""] : []),
     ...issueLines(issue, "## Notes on it, posted before the work began", notes, left)].join("\n");
 }
 
@@ -319,7 +335,7 @@ function pick(args) {
 
 // (the options --setup and --line share, each checked: the setup's letter, tool, model, effort, folder and list)
 function buildOptions(args, mode) {
-  const o = { setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir"), ops: null };
+  const o = { setup: value(args, "--name"), tool: value(args, "--tool"), model: value(args, "--model"), effort: value(args, "--effort"), dir: value(args, "--dir"), ops: null, brief: null };
   if (!SETUPS.test(o.setup ?? "")) fail(own`--name takes the setup's letter. Mend: give A, B, C or D after --name`);
   for (const name of ["tool", "model"]) if (!WORD.test(o[name] ?? "")) fail(own`--${name} takes a word. Mend: give the ${name} after --${name}, a letter then letters, digits, dots or hyphens`);
   if (o.effort !== null && !WORD.test(o.effort)) fail(own`--effort takes a word. Mend: give the effort (low, medium, high) after --effort, or leave it out`);
@@ -330,6 +346,11 @@ function buildOptions(args, mode) {
     if (o.ops === null) fail(own`--ops takes the setup's list, a file of at most a MiB. Mend: give its path after --ops`);
     const { bad } = parseOps(o.ops);
     if (bad.length) fail(own`the setup's list holds lines that are no operation: ${bad.map(b => `${b.line} (${b.why})`).join("; ")}. Mend: write each as replay-ops.mjs says`);
+  }
+  if (args.includes("--brief")) {
+    const file = value(args, "--brief");
+    o.brief = file ? ownText(path.resolve(file), { root: path.dirname(path.resolve(file)) }) : null;
+    if (o.brief === null) fail(own`--brief takes the brief.md of this build's first copy, a file of at most a MiB. Mend: give its path after --brief, or leave it out for the first copy`);
   }
   return o;
 }
@@ -378,7 +399,8 @@ function makeCopy(root, dest, o, { branch, base, brief, record, what }) {
   fs.writeFileSync(path.join(dest, "brief.md"), brief);
   fs.writeFileSync(path.join(dest, "replay.json"), `${JSON.stringify(recordOf({ ...o, ...record, base, start, made: new Date().toISOString() }), null, 2)}\n`);
   console.log([`Made ${dest}: a copy with no remote, on ${branch} at ${what}${start === base ? "" : `, the setup's list committed on it as ${start}`}; origin/main at ${start}, so its hooks print the setup's reading; brief.md and replay.json in it.`,
-    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`].join("\n"));
+    `Start the builder of setup ${o.setup} (${o.tool}, ${o.model}${o.effort ? ` at ${o.effort}` : ""}) in it, briefed with brief.md alone; its reviews go in reviews/ there, a file each in the posted form.`,
+    ...(o.brief === null ? [`Make this build's other setups with --brief ${path.join(dest, "brief.md")}, so each is briefed with this text.`] : [])].join("\n"));
 }
 
 function setup(args) {
@@ -388,19 +410,22 @@ function setup(args) {
   let base;
   try { base = git(root, ["rev-parse", "--verify", "--quiet", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
   const kind = kindOfPull(pull.body, new Set(issue.labels.includes("bug") ? [issue.number] : []), git(root, ["diff", "--numstat", "--no-renames", base, pull.merge_commit_sha]));
-  makeCopy(root, dest, o, { branch: `replay/${o.pr}`, base, brief: briefText(issue, notes, left, point), record: { issue: issue.number, kind, merged: pull.merge_commit_sha }, what: `the commit before #${o.pr}'s merge` });
+  makeCopy(root, dest, o, { branch: `replay/${o.pr}`, base, brief: briefOrFail(briefText(issue, notes, left, point), o.brief), record: { issue: issue.number, kind, merged: pull.merge_commit_sha }, what: `the commit before #${o.pr}'s merge` });
 }
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
+const briefOrFail = (made, given) => briefOf(made, given) ?? fail(own`the brief given is another build's: its first line is not "${made.slice(0, made.indexOf("\n"))}". Mend: give the brief.md of this build's first copy, the same issue and point or part, after --brief`);
 
 function line(args) {
-  const issue = value(args, "--line"), before = value(args, "--notes-before");
+  const issue = value(args, "--line"), before = value(args, "--notes-before"), part = args.includes("--part") ? value(args, "--part") ?? "" : null;
   if (!/^[1-9]\d{0,8}$/u.test(issue ?? "")) fail(own`--line takes the queue line's issue number. Mend: give it after --line`);
+  if (part !== null && !PART.test(part)) fail(own`--part takes the part of the issue the queue line names, as "step 2" or "points 1 to 6 and 8 to 12". Mend: give it so after --part, quoted, or leave it out where the line takes the whole issue`);
   if (!TIME.test(before ?? "")) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
   const o = buildOptions(args, "--line"), root = rootOrFail(), at = commitOrFail(root, args, "--at"), repo = repoOrFail();
-  const dest = placeOrFail(o, `${o.setup}-line-${issue}`, root);
+  const record = { pr: null, line: Number(issue), issue: Number(issue), part };
+  const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
   const read = issueFromHost(repo, Number(issue), before);
-  makeCopy(root, dest, o, { branch: `line/${issue}`, base: at, brief: lineBrief(read.issue, read.notes, read.left), record: { line: Number(issue), issue: Number(issue) }, what: `the commit given, ${at}` });
+  makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(lineBrief(read.issue, read.notes, read.left, part), o.brief), record, what: `the commit given, ${at}` });
 }
 
 function staged(args) {

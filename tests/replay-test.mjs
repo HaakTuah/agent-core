@@ -63,13 +63,13 @@ ok(quickCheckOf("the *quick check*: `node a.mjs && node b.mjs`; the rest") === "
 
 // --- the record, read from a folder the rebuilding session can write in ---
 const good = { pr: 7, issue: 3, kind: "script", base: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high", made: "x" };
-ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, line: null, base: "a".repeat(40), start: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
+ok(same(recordFrom({ ...good, checks: "node -e 0" }), { pr: 7, line: null, part: null, base: "a".repeat(40), start: "a".repeat(40), merged: "b".repeat(40), setup: "A", tool: "claude", model: "opus", effort: "high" })
   && recordFrom({ ...good, effort: undefined }).effort === null && recordFrom({ ...good, effort: null }).effort === null,
   "a record of the right shape gives the fields the reader reads, and nothing else: no command it holds");
 const refused = {
   "a number held as text": { pr: "7" }, "a number with a path": { pr: "../7" }, "a path": { pr: "../../outside" }, "no number": { pr: 0 }, "a number below none": { pr: -7 }, "a fraction": { pr: 7.5 }, "a number past nine digits": { pr: 1e10 },
   "a base read as an option": { base: "--output=written" }, "a short base": { base: "abc1234" }, "a base in capitals": { base: "A".repeat(40) }, "a merge named by a ref": { merged: "HEAD" }, "a merge read as an option": { merged: `-${"b".repeat(39)}` },
-  "a setup past D": { setup: "E" }, "a setup of two letters": { setup: "AB" }, "a tool that is no word": { tool: "-x" }, "a model with a space": { model: "o pus" }, "an effort read as an option": { effort: "--x" },
+  "a setup past D": { setup: "E" }, "a setup of two letters": { setup: "AB" }, "a tool that is no word": { tool: "-x" }, "a model with a space": { model: "o pus" }, "an effort read as an option": { effort: "--x" }, "a replay with a queue line's part": { part: "step 2" },
 };
 const through = Object.entries(refused).filter(([, change]) => recordFrom({ ...good, ...change }) !== null).map(([name]) => name);
 ok(!through.length && [null, [], "text", 7].every(r => recordFrom(r) === null), "a record with any field the reader reads of another shape is not read", through.join(", "));
