@@ -797,7 +797,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   git(dir, "init", "-q", inner); git(inner, "config", "core.hooksPath", "h2"); fs.mkdirSync(path.join(inner, "h2"));
   git(dir, "init", "-q", "--bare", path.join(dir, "m")); fs.mkdirSync(path.join(dir, "q")); fs.renameSync(inner, path.join(dir, "q", "r"));
   const elsewhere = ["echo x > m/hooks/pre-push && git -C m push", "cd ./m && echo x > hooks/pre-push && git push", "echo x > m/config && git --git-dir=m push",
-    "echo x > q/r/h2/pre-push && git -C q -C r push"].map(c => from(dir, c));
+    "echo x > q/r/h2/pre-push && git -C q -C r push", "echo x > m/hooks/pre-push && git -C ~+/m push", "echo x > m/hooks/pre-push && git -C $PWD/m push",
+    "echo x > m/hooks/pre-push && git -C \"$PWD/m\" push", "echo x > m/hooks/pre-push && git -C ~/m push"].map(c => from(dir, c));
   fs.renameSync(path.join(dir, "q", "r"), inner); fs.rmSync(path.join(dir, "q"), { recursive: true }); fs.rmSync(path.join(dir, "m"), { recursive: true });
   elsewhere.push(...["cd ./inner && echo x > h2/pre-push && git push", "echo x > inner/h2/pre-push && git -C inner push",
     "git checkout HEAD~1 -- lk && echo x > lk/pre-push && git push", "git restore --source=HEAD~1 lk && echo x > lk/pre-push && git push", "git co HEAD~1 -- lk && echo x > lk/pre-push && git push",
@@ -813,7 +814,7 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   const other = from(tree2, "echo x > notes.txt && git push");
   git(dir, "worktree", "remove", "--force", tree2);
   ok([pointed, worked, ...linked, hooked, into, ...elsewhere, meta].every(r => r.status === 2 && /^Not run: the command pushes/u.test(r.stderr)) && unhooked.status === 0 && other.status === 0,
-    "a file written beside a push where git names the work tree from inside git's folder, or through a link or another name into a folder of git's, is refused; from another work tree of the repository it goes through",
+    "a file written beside a push where git names the work tree from inside git's folder, through a link, a hard link or another name into a folder of git's, into another repository's, bare too, that a move, a chained -C, a -C the shell expands or --git-dir leads to, beside a git or an alias that puts files back, or past the folders the hook reads, is refused; from another work tree of the repository it goes through",
     [pointed, worked, ...linked, hooked, into, ...elsewhere, meta, unhooked, other].map(r => `${r.status} ${r.stderr}`).join(" / "));
   const promisor = path.join(tmp, "promisor"), partial = path.join(tmp, "partial");
   fs.mkdirSync(promisor);
@@ -1256,6 +1257,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "cd hooks && echo x > pre-push && git push", "pushd hooks && echo x > pre-push && git push", "cd sub && echo x > n.txt && git push",
     "./s.sh; env -S'git push'", "./s.sh; env -vS'git push'", "./s.sh; env -S'git\\_push'", "./s.sh; env -S 'git\\_push'", "./s.sh; env --split-string='git push'",
     "./s.sh; env -S' git push'", "./s.sh; env -S'\\_git push'", "./s.sh; env -iS'\\_git\\_push'", "./s.sh; env --split-string=' git push'",
+    "./s.sh; env --s='git push'", "./s.sh; env --spl='git\\_push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1313,7 +1315,10 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "bash build.sh && git commit -am 'fix git push'", "git -c user.name='Bash Bot' commit -m x && git push", "git commit --template=sh -m x && git push",
     "git commit --fixup=sh && git push", "git -c user.name=sh commit -m x && git push", "git push --push-option=sh", "GIT_EDITOR=true git rebase --continue && git push",
     "GIT_PAGER=cat git log && git push", "GIT_TERMINAL_PROMPT=0 git push", "git cherry-pick -x abc && git push", "git rebase -X theirs main && git push",
-    "bash s.sh && git status", 
+    "bash s.sh && git status",
+    // (`push` in a text joined to another option than env's script, or to an `-m` before any `S`)
+    "./s.sh; gh pr comment 1 --body=\"the push failed\"", "./s.sh; gh pr create --title=\"fix the push gate\"",
+    "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",
     // (a helper emptied, a variable no shell here reads, git's own commands, a program called by a path built from a
     // variable, a branch's name filled)
@@ -1343,7 +1348,7 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // (a plain command behind a redirection)
     "</dev/null cat f; git push", "< f git status; git push", "2>/dev/null git push", "</dev/null git push", "<<< '' cat f; git push"].filter(c => commitOf(c)?.pushed);
   const wrong = [...under, ...alike, ...pushed, ...plain];
-  ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike and a plain push are read as before", wrong.join(" | "));
+  ok(!wrong.length, "a command under another's name the command sets up is named where a commit word may reach it, and where it pushes, so is a shell's script the hook does not read; the forms alike, a plain push and `push` in a message's or another option's joined text are read as before", wrong.join(" | "));
 }
 ok(["echo commit -m x | xargs git", "ls | xargs -n1 git -C sub", "parallel git ::: commit", "parallel git :::: cmds", "parallel git ::: status", "echo commit | xargs -I{} git {} -m x",
   "echo commit | xargs -I % git % -m x", "echo commit | xargs -i git {} -m x", "echo commit | xargs --replace git {} -m x", "echo commit | xargs -0I add git add -m x",
