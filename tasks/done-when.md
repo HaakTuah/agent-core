@@ -18,6 +18,9 @@ or under "What to read"; the idea template asks its filer to.
   builder writes that are not in this form, and by the idea template's heading; a proof that is a test written first,
   read against a run (#1109), by `scripts/bug-fails-first.mjs`, which runs the test files the pull request that closes
   the issue adds or changes on its base and fails where none fails there, as `tasks/bugs.md` says of a bug's.
+- **A need is stated in numbers where there is one:** whoever writes a task for a feature whose users will feel its
+  speed, size or memory writes that need as a number. It does not mean a number made up where users feel none.
+  Reason: a need nobody wrote down never shows a miss.
 - **Where an entry has none, the builder writes them before any code.** By default the builder of a feature whose issue
   has no "Done when" lines in that form writes them, in that form and with its readings, under "Done when" in its draft
   pull request's description before its first commit of code, and hands them to the stand-in (`roles/stand-in.md`),

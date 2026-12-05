@@ -1,0 +1,6 @@
+{
+  "rule": "tasks/rules.md: Rule files state rules",
+  "holder": "check: scripts/size.mjs, in part",
+  "behind": [74],
+  "moment": "task"
+}
