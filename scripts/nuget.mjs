@@ -179,8 +179,9 @@ const xmlValue = (value) => value.replace(/\r\n?|[\t\n]/gu, " ").replace(/&(?:#(
   const code = dec ? Number(dec) : parseInt(hex, 16);
   return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
-// (the blanks .NET trims from each name of a list, as MSBuild does: a byte-order mark is no blank there)
-const TRIM = /^[\p{Zs}\p{Zl}\p{Zp}\t-\r\u0085]+|[\p{Zs}\p{Zl}\p{Zp}\t-\r\u0085]+$/gu;
+// (a name of a list with the blanks .NET trims taken off its ends, as MSBuild does: a byte-order mark is no blank
+// there; the end's run is read from its first blank alone)
+const trimmed = (name) => name.replace(/^[\p{Zs}\p{Zl}\p{Zp}\t-\r\u0085]+/u, "").replace(/(?<![\p{Zs}\p{Zl}\p{Zp}\t-\r\u0085])[\p{Zs}\p{Zl}\p{Zp}\t-\r\u0085]+$/u, "");
 // (a property's text as XML gives it to MSBuild: a line break written CR LF is one, a reference to a character is that
 // character; tabs and line breaks stay, and MSBuild trims each name of the list it is read as)
 const xmlText = (text) => text.replace(/\r\n?/gu, "\n").replace(/&(?:#([0-9]{1,7})|#x([0-9A-Fa-f]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
@@ -335,12 +336,12 @@ function tagEnd(text, from) {
 const ATTRIBUTE = /(?<![A-Za-z0-9_.:-])([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu;
 function importsIn(attributeText, found) {
   const attributes = [...attributeText.matchAll(ATTRIBUTE)], sdk = attributes.some((a) => a[1].toLowerCase() === "sdk");
-  for (const a of attributes) if (a[1].toLowerCase() === "project") for (const x of xmlValue(a[2] ?? a[3]).split(";")) { const n = x.replace(TRIM, ""); if (n) found.push({ project: n, sdk }); }
+  for (const a of attributes) if (a[1].toLowerCase() === "project") for (const x of xmlValue(a[2] ?? a[3]).split(";")) { const n = trimmed(x); if (n) found.push({ project: n, sdk }); }
 }
 // (a property's value, a list parted by ";": each name of one on the list, and of any other property each that starts at
 // its own file's folder, which says only what brings in a project read for what it is)
 function pieces(found, value, via, known) {
-  for (const x of value.split(";")) { const name = x.replace(TRIM, ""); if (name && (known || /^\$\(MSBuildThisFileDirectory\)/iu.test(name))) found.push({ project: name, sdk: false, via, loose: !known }); }
+  for (const x of value.split(";")) { const name = trimmed(x); if (name && (known || /^\$\(MSBuildThisFileDirectory\)/iu.test(name))) found.push({ project: name, sdk: false, via, loose: !known }); }
 }
 // (an element's value, read from `i` past its tag, taken into `found` where it is a property's: where the reading goes
 // on, at its next tag, or -1 where the text ends first)
@@ -778,8 +779,9 @@ function withoutNonElements(text) {
 // the manifest gives where it is read no further)
 function elementsOf(plain) {
   const walk = { plain, stack: [], licences: [], prefixes: new Set(["xml"]), url: false, last: 0, open: null, roots: 0, metadatas: 0 };
-  // (a name ends at XML's own blanks, a slash or the tag's end, and at nothing else)
-  const tags = /<(\/?)([^ \t\r\n/<>]+)(?![^ \t\r\n/<>])((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/gu;
+  // (a name ends at XML's own blanks, a slash or the tag's end, and at nothing else; a quoted value holds no "<", as
+  // XML allows none there, so no tag is read past the next "<")
+  const tags = /<(\/?)([^ \t\r\n/<>]+)(?![^ \t\r\n/<>])((?:"[^"<]*"|'[^'<]*'|[^'"<>])*?)(\/?)>/gu;
   for (const tag of plain.matchAll(tags)) {
     const fault = tagFault(walk, tag) ?? (tag[1] ? closed(walk, tag) : opened(walk, tag));
     if (fault) return { fault };
@@ -800,7 +802,7 @@ function tagFault(walk, tag) {
   // (a plain name, with no prefix; and no namespace declared below the root, so every element is in the root's)
   if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/u.test(name) || (attributes && !/^[ \t\r\n]/u.test(attributes))) return { other: UNREAD };
   // (no attribute twice, by its local name; a prefix only one the root declares, to a namespace, or xml)
-  const pairs = [...attributes.matchAll(/([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/gu)].map((m) => [m[1], m[2] ?? m[3]]);
+  const pairs = [...attributes.matchAll(/(?<=[ \t\r\n])([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/gu)].map((m) => [m[1], m[2] ?? m[3]]);
   if (!ATTRIBUTES.test(attributes)) return { other: MALFORMED };
   if (!closing && !walk.stack.length && !rootPrefixes(walk.prefixes, pairs)) return { other: UNREAD };
   if (attributeTwice(pairs, walk.prefixes)) return { other: MALFORMED };
@@ -844,7 +846,7 @@ function licenceOf(licences, url) {
   const type = /^[ \t\r\n]+type[ \t\r\n]*=[ \t\r\n]*(?:"(expression|file)"|'(expression|file)')(?:[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))?[ \t\r\n]*$/u.exec(licences[0].attributes);
   const kind = type?.[1] ?? type?.[2];
   if (kind === "file") return { other: "a licence file" };
-  const expression = licences[0].body.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
+  const expression = licences[0].body.replace(/^[ \t\r\n]+/u, "").replace(/(?<![ \t\r\n])[ \t\r\n]+$/u, "");
   // (plain printable ASCII alone, its words parted by spaces: XML reads a line's end otherwise than it stands, and SPDX
   // parts words by spaces alone)
   if (kind !== "expression" || !expression || /[<&]/u.test(expression) || !/^[\x20-\x7e]+$/u.test(expression)) return { other: "a licence it cannot read" };

@@ -88,8 +88,60 @@ export function fromJobs(jobs, steps) {
 
 // A case's body with what it printed taken out (its <system-out> and <system-err>, and any CDATA), so that a case
 // whose output holds "<skipped/>" or "<failure>" is read by its own elements alone.
-const statusOf = body => String(body ?? "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/gu, "").replace(/<(system-out|system-err)\b[\s\S]*?(?:<\/\1>|\/>)/gu, "");
-const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
+// Each is read in one pass (#2100): where the end of a part is searched for from each of its starts, `firstAfter`
+// finds it, reading the text once for each end, since an end that stands nowhere after one start stands nowhere after
+// a later one.
+const statusOf = body => withoutOutput(withoutRuns(String(body ?? ""), "<![CDATA[", "]]>"));
+const attrs = tag => Object.fromEntries([...tag.matchAll(/(?<![\w:-])([\w:-]+)="([^"]*)"/gu)].map(m => [m[1], m[2]]));
+// (where `end` first stands at or after `from`, for `from`s that only grow)
+const firstAfter = text => {
+  const found = new Map();
+  return (end, from) => {
+    const at = found.get(end);
+    if (at === undefined || (at >= 0 && at < from)) found.set(end, text.indexOf(end, from));
+    return found.get(end);
+  };
+};
+// (the text with each part from `open` to the next `close` after it taken out; one never closed stays)
+function withoutRuns(text, open, close) {
+  let out = "", at = 0;
+  for (let from = text.indexOf(open); from >= 0; from = text.indexOf(open, at)) {
+    const to = text.indexOf(close, from + open.length);
+    if (to < 0) break;
+    out += text.slice(at, from);
+    at = to + close.length;
+  }
+  return out + text.slice(at);
+}
+// (the text with each <system-out> and <system-err> taken out, from its start to its own end tag or the next "/>")
+function withoutOutput(text) {
+  const first = firstAfter(text);
+  let out = "", at = 0;
+  for (let from = text.indexOf("<system-"); from >= 0;) {
+    const kind = text.slice(from + 8, from + 11), after = from + 11;
+    const ends = ["out", "err"].includes(kind) && !/\w/u.test(text[after] ?? "") ? [first(`</system-${kind}>`, after), first("/>", after)].filter(e => e >= 0) : [];
+    if (!ends.length) { from = text.indexOf("<system-", from + 1); continue; }
+    const to = Math.min(...ends);
+    out += text.slice(at, from);
+    at = to + (text.startsWith("/>", to) ? 2 : 13);
+    from = text.indexOf("<system-", at);
+  }
+  return out + text.slice(at);
+}
+// (each <testcase>: its attributes' text and, where it is not empty, its body to the next </testcase>)
+function* testcases(text) {
+  const first = firstAfter(text);
+  for (let from = text.indexOf("<testcase"); from >= 0; from = text.indexOf("<testcase", from + 1)) {
+    const tagEnd = text.indexOf(">", from + 9);
+    if (tagEnd < 0) return;
+    if (/\w/u.test(text[from + 9])) continue;
+    if (text[tagEnd - 1] === "/") { yield { attributes: text.slice(from + 9, tagEnd - 1) }; from = tagEnd; continue; }
+    const close = first("</testcase>", tagEnd + 1);
+    if (close < 0) continue;
+    yield { attributes: text.slice(from + 9, tagEnd), body: text.slice(tagEnd + 1, close) };
+    from = close + 10;
+  }
+}
 
 // The runs of each test file from JUnit reports ({ name: text }, each one run, in the order given): one observation for
 // each file of tests in each report, its cases' seconds summed and counted passed, failed (a failure or an error) and
@@ -98,10 +150,10 @@ export function fromJunit(reports) {
   const out = [];
   for (const [name, text] of Object.entries(reports)) {
     const files = new Map();
-    for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gu)) {
-      const a = attrs(m[1]), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
+    for (const c of testcases(text)) {
+      const a = attrs(c.attributes), file = a.file || a.classname || "(unnamed)", f = files.get(file) ?? { seconds: 0, cases: { passed: 0, failed: 0, notRun: 0 } };
       f.seconds += Number(a.time) || 0;
-      const status = statusOf(m[3]);
+      const status = statusOf(c.body);
       f.cases[/<(failure|error)\b/u.test(status) ? "failed" : /<skipped\b/u.test(status) ? "notRun" : "passed"]++;
       files.set(file, f);
     }
@@ -167,7 +219,7 @@ export function table(rows) {
 // says it guards (tasks/tests.md, "A new test says what it guards").
 export const saysWhatItGuards = text => {
   const first = String(text).split(/\r?\n/u).find(l => l.trim()) ?? "";
-  return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /(#\d+\b|[\w./-]+\.md\b)/u.test(first);
+  return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /#\d+\b|(?<![\w./-])[\w./-]+\.md\b/u.test(first);
 };
 
 // The tests that guard a rule the project states: each test file whose path stands in its rule files or its holders'

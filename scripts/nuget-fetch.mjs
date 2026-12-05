@@ -108,10 +108,25 @@ export function named(nuspec) {
   if (/<!\[CDATA\[|<!DOCTYPE/iu.test(nuspec)) return null;
   const plain = cut(nuspec, "<!--", "-->");
   if (plain === null) return null;
-  const parts = [...plain.matchAll(/<metadata\b[^>]*>([\s\S]*?)<\/metadata>/gu)];
+  const parts = metadataParts(plain);
   if (parts.length !== 1) return null;
-  const ids = [...parts[0][1].matchAll(/<id>([^<>]*)<\/id>/gu)], versions = [...parts[0][1].matchAll(/<version>([^<>]*)<\/version>/gu)];
+  const ids = [...parts[0].matchAll(/<id>([^<>]*)<\/id>/gu)], versions = [...parts[0].matchAll(/<version>([^<>]*)<\/version>/gu)];
   return ids.length === 1 && versions.length === 1 ? { id: ids[0][1].trim(), version: versions[0][1].trim() } : null;
+}
+// (what each metadata part holds, from "<metadata" and the end of its tag to the next "</metadata>", read in one pass:
+// once no ">" or "</metadata>" stands after one start, none stands after a later one)
+function metadataParts(text) {
+  const parts = [];
+  for (let at = text.indexOf("<metadata"); at >= 0; at = text.indexOf("<metadata", at)) {
+    const tagEnd = text.indexOf(">", at + 9);
+    if (tagEnd < 0) break;
+    if (/\w/u.test(text[at + 9])) { at++; continue; }
+    const end = text.indexOf("</metadata>", tagEnd);
+    if (end < 0) break;
+    parts.push(text.slice(tagEnd + 1, end));
+    at = end + 11;
+  }
+  return parts;
 }
 
 const sha512 = (bytes) => createHash("sha512").update(bytes).digest("base64");
