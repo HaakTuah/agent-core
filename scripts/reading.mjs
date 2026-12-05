@@ -44,11 +44,16 @@ export const READ_LINE = "Read for it:";
 export const textOf = body => (typeof body === "string" ? body : "");
 // The folders of the units a task calls for or a role's file names, each file saying when it is read: who (a role's
 // shared files, a tool's part) or when (a kind of task, a topic of the floor).
-export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes"];
+export const UNITS = ["roles/shared", "tasks", "tools", "floor/topics", "core-changes", "setup/rules"];
 // Of those, the folder of the core's own rules for one kind of change, read in the core's own repository alone: a
 // project's copy carries them as the core's text until none holds a line a project reads, and a project's session is
 // never called to them (#1202; #692, point 2).
 export const HERE = "core-changes";
+// Of those, the folder of the core's lines that a project reads and the core does not, read in a project alone, as HERE
+// is in the core alone: a file there holds a module's lines for a project and shares its name, so that a project that
+// leaves the module out leaves it out too (core-changes/rules.md, "Where a file stands says whom it is for"; #692,
+// points 2 and 5).
+export const THERE = "setup/rules";
 // Of those, the folders of the modules: the units a project takes or leaves out by name, each name standing once.
 export const MODULES = ["roles/shared", "tasks", "tools"];
 // What a path any project may hold is of, whatever its folders: a lock file of any package manager is an update, pip's by its name: a hashed `requirements.txt` or PEP 751's `pylock.toml` and `pylock.<name>.toml`, not a `requirements-*.txt` a hand writes; Gradle's `gradle.lockfile` and SwiftPM's `Package.resolved`, each by its whole name, and Gradle's `settings-` and `buildscript-` ones by their ending `-gradle.lockfile`. The
@@ -266,8 +271,9 @@ export function leftOut(manifest) {
   return new Set(taken.size ? names(/^Not taken:\s*(?!\s)(.*)$/mu.exec(text)?.[1] ?? "", "(?:\\s*\\([^)]*\\))?").filter(n => !taken.has(n)) : []);
 }
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
-// project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too.
-export const taken = (lib, out, prefix = "") => ({ roles: lib.roles, modules: Object.fromEntries(Object.entries(lib.modules).filter(([f]) => !(prefix && f.startsWith(`${HERE}/`)) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))))) });
+// project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
+// (THERE).
+export const taken = (lib, out, prefix = "") => ({ roles: lib.roles, modules: Object.fromEntries(Object.entries(lib.modules).filter(([f]) => !f.startsWith(`${prefix ? HERE : THERE}/`) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))))) });
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];

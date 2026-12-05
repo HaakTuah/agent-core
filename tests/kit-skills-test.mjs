@@ -20,7 +20,7 @@ import { faults, read as ownRead, write as ownWrite } from "../scripts/own-skill
 import { kitSkills } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
-const list = folder => fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`);
+const list = folder => (fs.existsSync(path.join(root, folder)) ? fs.readdirSync(path.join(root, folder)).filter(n => n.endsWith(".md")).map(n => `${folder}/${n}`) : []);
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 
 // ---- which modules ----
