@@ -5,7 +5,8 @@
 // comment that turns the checker off fails, naming where it stands; a file given that the compiler did not list, and an
 // error of its setup, fail; the baseline is written and only ever lowered, and a branch's own baseline is no larger
 // than the one it merges into; a run that read nothing says so, failing in the core and passing in a copy; a config
-// that leaves the project or runs past 1 MiB fails; a package the compiler cannot find is not counted; and in a project, as checks.mjs
+// that leaves the project, runs past 1 MiB or names a "language" that is no string the check knows fails; Pyright's run
+// is held as the compiler's (its setup refused, no report, past its bound, no Python); a package the compiler cannot find is not counted; and in a project, as checks.mjs
 // runs it with no config named, .github/types.json is read, a project with none passes saying so, a pull request that
 // takes it out fails, and the core with none fails. The options the script gives are taken by the pinned compiler
 // where it is installed, which reads no file outside the project and its install.
@@ -260,7 +261,7 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
     return dir;
   };
   const py = dir => run(dir, [".github/types-python.json"]);
-  for (const language of [["python"], { python: 1 }, 1, "rust", "Python", "__proto__"]) {
+  for (const language of [["python"], { python: 1 }, 1, null, "", "rust", "Python", "__proto__", "../python", "<b>python</b>"]) {
     const r = py(python({ config: { ...PY, language } }));
     ok(r.code === 1 && /"language", where it names one, as typescript or python/u.test(r.text) && mended(r.text, { from: root }), `a config whose "language" is ${JSON.stringify(language)} fails, naming the languages it may name`, r.text);
   }
