@@ -1275,6 +1275,21 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     "./s.sh; x --description --command='git push'", "./s.sh; gh x --description --command='git push'", "./s.sh; script --command='git${IFS}push'",
     "./s.sh; su x --command='git`:`push'", "./s.sh; git rebase --exec='git${IFS}push' main", "./s.sh; env -S 'git pu\"\"sh'", "./s.sh; sh -c 'git \"pu\"sh'",
     "./s.sh; su x -c'git pu\\sh'", "./s.sh; su x -c 'git pu${E}sh'",
+    // (a script that starts with the options of the program it is given to; a push word the shell fills from a special
+    // parameter, an arithmetic or a nested substitution, decodes from an escape or matches as a pattern; git or another
+    // program that runs a joined script past a wrapper's value or a runner; another program's joined short option)
+    "./s.sh; env -S'-i git push'", "./s.sh; env -vS'-i git push'", "./s.sh; env -S '-i git push'", "./s.sh; env --split-string='-i git push'",
+    "./s.sh; env -S'-C / git push'", "./s.sh; env -S'-u X git push'",
+    "./s.sh; script -qc'git pu$1sh' /dev/null", "./s.sh; script -qc'git pu$-sh' /dev/null", "./s.sh; script -qc'git pu$@sh' /dev/null",
+    "./s.sh; script -qc'git pu$((0))sh' /dev/null", "./s.sh; script -qc'git pu$(echo $(:))sh' /dev/null",
+    "./s.sh; script -qc'git pu`echo \\`:\\``sh' /dev/null", "./s.sh; script -qc'git pu{,}sh' /dev/null", "./s.sh; script -qc'git pus?' /dev/null",
+    "./s.sh; su x -c\"git pu$'\\x73'h\"", "./s.sh; runuser -u x -c'git pu$@sh'", "./s.sh; flock l -c'git pu{,}sh'", "./s.sh; git rebase -x'git pus?' main",
+    "./s.sh; ssh -oProxyCommand='git pu$1sh' h", "./s.sh; rsync -e'git pu$((0))sh' a b",
+    "./s.sh; sudo -u x git rebase -x'git push' main", "./s.sh; xargs git rebase -x'git push' main", "./s.sh; sudo -u x script -qc'git push' /dev/null",
+    "./s.sh; env -u X script -qc'git push' /dev/null", "./s.sh; env -C / script -qc'git push' /dev/null", "./s.sh; timeout -s KILL 5 script -qc'git push' /dev/null",
+    "./s.sh; sudo -u x su y -c'git push'", "./s.sh; env -u X flock l -c'git push'", "./s.sh; echo a | xargs -I{} script -qc'git push' /dev/null",
+    "./s.sh; find . -exec script -qc'git push' /dev/null \\;", "./s.sh; timeout -s KILL 5 rsync -e'git push' a b", "./s.sh; sudo -g g ssh -oProxyCommand='git push' h",
+    "./s.sh; python3 -c'import os; os.system(\"git push\")'", "./s.sh; perl -e'system \"git push\"'", "./s.sh; tar -I'git push' -cf a b", "./s.sh; busybox sh -c'git push'",
     // (stash's flags before the option that writes; a write a loop runs again after its move)
     "git stash show -m --output=.git/config && git push", "git stash show -b --output=.git/config && git push",
     "git stash show -pm --output=.git/config && git push", "git stash list -m --output=.git/config && git push",
@@ -1342,6 +1357,9 @@ ok(commits("git commit -m x") && commits("cd a && git -C b -c user.name=n --no-p
     // a text given apart after git's or gh's own option of text)
     "./s.sh; git log -S'the push'", "./s.sh; git grep -e'the push'", "./s.sh; npm test -- --grep 'pre-push hook'", "./s.sh; gh pr create -t 'fix the push'",
     "./s.sh; git commit -m '-; a push'", "./s.sh; rsync -e'ssh -p 2' a b",
+    // (gh's text past a wrapper's value or a runner; a pattern, a fill or a parameter in a script that spells no push)
+    "./s.sh; sudo -u r gh pr create --body 'the push'", "./s.sh; xargs gh pr create --body 'the push'", "./s.sh; grep -rn 'pu* x' .",
+    "./s.sh; echo \"the $x done\"", "./s.sh; ls 'a b?'", "./s.sh; python3 -c'print(1)'", "./s.sh; ssh -oProxyCommand='nc %h %p' h",
     "git commit -m\"Stop a push refusal\" && npm test", "git commit -am\"Stop a push refusal\" && npm test",
     "git constructor && git push", "git __proto__ x && git push",
     // (a helper emptied, a variable no shell here reads, git's own commands, a program called by a path built from a
@@ -1432,21 +1450,26 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   RegExp.prototype.exec = exec;
   ok(counted.every(([named, n, words]) => named === null && n <= 2 * words), "many shells each a lone redirection's target, at the longest the hook reads, are read with each word read about once", JSON.stringify(counted));
   // (many here-documents a `cat` gives a commit's message in a substitution, one among many others in parts of their
-  // own, or one before many opened sixteen to a line, the most bash lets a line open, at the longest the hook reads: each character is read as a word's a few
+  // own, or one before many opened sixteen to a line, the most bash lets a line open, or all in one line, as dash runs
+  // them, at the longest the hook reads: each character is read as a word's a few
   // times, counted, where reading the command again once a text, each time with all the others, read them 160,000
   // times at 14 KB, and reading a part's words once a text it opens read the last 800 times a character at 6 KB, each
   // past the hook's 30 seconds at the longest, after which the tool runs the command unread)
   const sub = " -m \"$(cat <<'EOF'\ncommit it\nEOF\n)\"", other = "cat <<'E'\nx\nE\n", head = `git commit${sub} && cat`;
-  let n = 0;
+  let [n, m] = [0, 0];
   for (let size = head.length + 1; size + 2 * String(n).length + 7 <= 65_000; n++) size += 2 * String(n).length + 4 + (n % 16 ? 0 : 3);
+  for (let size = head.length + 1; size + 2 * String(m).length + 4 <= 65_000; m++) size += 2 * String(m).length + 4;
   const names = Array.from({ length: n }, (_, k) => k), lined = Array.from({ length: Math.ceil(n / 16) }, (_, k) => names.slice(16 * k, 16 * k + 16));
+  const all = Array.from({ length: m }, (_, k) => k);
+  // (the last opened all in one line, as shells without bash's cap of sixteen, dash among them, run it)
   const docs = [`git commit${sub.repeat(Math.floor(65_000 / sub.length))}`, `git commit${sub} && ${other.repeat(Math.floor(64_900 / other.length))}true`,
-    `${head}${lined.map(line => `${line.map(k => ` <<${k}`).join("")}\n${line.map(k => `${k}\n`).join("")}`).join("cat")}`];
+    `${head}${lined.map(line => `${line.map(k => ` <<${k}`).join("")}\n${line.map(k => `${k}\n`).join("")}`).join("cat")}`,
+    `${head}${all.map(k => ` <<${k}`).join("")}\n${all.map(k => `${k}\n`).join("")}`];
   let chars = 0;
   RegExp.prototype.exec = function (text) { if (this.source === "^\\$?(['\"])") chars++; return exec.call(this, text); };
   const heres = docs.map(c => { chars = 0; commitOf(c); return [chars, c.length]; });
   RegExp.prototype.exec = exec;
-  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own or opened sixteen to a line, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
+  ok(heres.every(([read, length]) => length > 60_000 && read <= 8 * length), "many here-documents beside a commit's message in a substitution, in parts of their own, opened sixteen to a line or all in one, at the longest the hook reads, are read with each character read a few times", JSON.stringify(heres));
   // (many lines of a commit's message on its input, each opening the most here-documents bash lets a line open, at the
   // longest the hook reads: whether the command's parts are plain is read once a command, where reading them once a
   // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
