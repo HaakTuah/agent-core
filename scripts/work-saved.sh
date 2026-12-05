@@ -4,7 +4,8 @@
 # and says in a line where Node is not on the path, so the helper hook is off, what the branch's changed paths call
 # for (core archive 234), and whether the owner's stop switch is set (core archive 201);
 # stop keeps the reply from ending while any is, once: a second stop in a row goes through, so a push that cannot be
-# made never traps a session. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
+# made never traps a session. After the session condenses ("compact"), it says where the session's hand-off stands, to be
+# read again before its next step ("A session condenses and goes on"; #2147), and reads nothing. At the start it installs the core's packages from main's own npm files where what is installed is not what they name (below); else it only reads the repository, with the git settings that run commands (fsmonitor, hooks)
 # turned off; the start asks origin for the switch with the user's own SSH and sign-in setup, never a prompt, and with
 # origin's settings that run commands set aside. Claude Code runs the copy merged into main (the project's
 # .claude/settings.json; floor rule 3), never the working tree's, so an edit runs once it is reviewed.
@@ -27,6 +28,10 @@ export LC_ALL=C
 { input=$(head -c $((bound + 1)) 2>/dev/null | tr '\000' ' '; printf x); } 2>/dev/null
 input=${input%x} bytes=${#input}
 if [ -n "$had" ]; then LC_ALL=$was; else unset LC_ALL; fi
+if [ "$mode" = compact ]; then
+  echo 'Condensed: before your next step, read your hand-off again (the core'"'"'s roles/shared/work-flow.md, "A session condenses and goes on"): an orchestrator, the current text of its lease issue; a builder, the description of its pull request and the newest Next: line of its branch.'
+  exit 0
+fi
 [ "$mode" = stop ] && [ "$bytes" -gt "$bound" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 g() { git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c submodule.recurse=false "$@"; }
