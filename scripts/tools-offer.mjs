@@ -81,9 +81,9 @@ export function ways(part, text) {
 // ISSUES ("#<n>", "none", or "" where there is no such row), which is no row of what is offered; or null where `text`
 // holds none.
 // A heading's tool name: the cell with what stands from its first "(" left out where the cell ends in ")" (read in one
-// pass, since a pattern tried from each "(" would read on to the end of a cell with no ")" at its end)
+// pass, from the first "(" after the cell's last line end, since a pattern tried from each "(" would read on to the end of a cell with no ")" at its end)
 const nameOf = h => {
-  const t = h.trimEnd(), cut = t.endsWith(")") ? t.indexOf("(", Math.max(...["\r", "\n", " ", " "].map(c => t.lastIndexOf(c))) + 1) : -1;
+  const t = h.trimEnd(), cut = t.endsWith(")") ? t.indexOf("(", Math.max(...["\r", "\n", "\u2028", "\u2029"].map(c => t.lastIndexOf(c))) + 1) : -1;
   return cut < 0 ? h : h.slice(0, cut).trimEnd();
 };
 export function table(text) {
