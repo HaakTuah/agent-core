@@ -500,7 +500,7 @@ function issue(dir, which) {
 
 const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
-function taskOf(argv, dir, lib, self) {
+async function taskOf(argv, dir, lib, self) {
   const kinds = kindsOf(lib), notes = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${k.kind}" (${self} --kinds lists them)`);
   for (const which of many(argv, "--issue")) {
@@ -520,7 +520,19 @@ function taskOf(argv, dir, lib, self) {
     if (got === null) notes.push("the changed paths could not be read from git: give each with --path");
     else paths.push(...got);
   }
-  return { kinds: given, named, paths: ownOf(paths, coreAt(dir)), notes };
+  const prefix = coreAt(dir), own = ownOf(paths, prefix);
+  return { kinds: [...given, ...await powered(dir, prefix, own)], named, paths: own, notes };
+}
+// The kind `power` (floor/topics/protected-files.md): [{ kind, why }] where a path given is in what runs with power, as
+// scripts/power.mjs, beside this file, reads the set from the checkout on disk, the core's copy left out (a path no
+// longer there runs nothing). The command line's alone: the start hook, handed this file on its input, can import
+// nothing beside it, and names what the paths call for by their patterns alone.
+export const POWER = "power";
+async function powered(dir, prefix, paths) {
+  if (!paths.length) return [];
+  const { setOf, diskTree } = await import("./power.mjs");
+  const set = setOf({ ...diskTree(dir), copy: prefix || undefined }), hit = paths.find(p => set.has(p));
+  return hit === undefined ? [] : [{ kind: POWER, why: `the path ${shown(hit)}, which runs with power (scripts/power.mjs)` }];
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
 // of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
@@ -589,7 +601,7 @@ function located(dir) {
   return { prefix, all, manifest };
 }
 
-function main(argv) {
+async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
   const core = located(dir);
@@ -598,10 +610,12 @@ function main(argv) {
   const lib = taken(all, leftOut(manifest), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
-  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
+  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = await taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
   if (argv.includes("--line")) {
     const called = calledByPaths(lib, task.paths, own);
+    // (and what the kind `power` calls for, which the changed paths give)
+    for (const c of calledByKinds(lib, task.kinds.filter(k => k.kind === POWER))) if (!called.some(d => d.file === c.file)) called.push(c);
     console.log(`${READ_LINE} ${called.length ? called.map(c => `\`${at(c.file)}\``).join(", ") : "nothing its paths call for"}`);
     return 0;
   }
@@ -631,5 +645,5 @@ if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
   if (process.argv[1] !== "-") (await import("./mend.mjs")).guard(import.meta.url);
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

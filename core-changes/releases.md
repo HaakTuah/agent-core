@@ -7,7 +7,8 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
 - **A release is cut on the owner's word:** another owner's project takes the core only from a release (`README.md`,
   "How a project takes the core", point 1), so one is cut when the owner says the core as it stands may be handed on,
   never by a session's own choice: the owner's standing word is that it may for each batch whose trial is due ("One
-  batch, then one release"). The owner tags nothing by hand: the owner, or a session the owner tells and whose own
+  batch, then one release"). A release of the core is the core's owner's own choice, which no task waits on (floor
+  rule 14). The owner tags nothing by hand: the owner, or a session the owner tells and whose own
   limits let it, starts the `release` workflow on `main` (its page under Actions has the button;
   `.github/workflows/release.yml`), and the workflow cuts it only where every check on the commit it stands on has passed
   and, once the staged cases hold a release ("Staged cases hold what no check reads"), no case failed in its last run:

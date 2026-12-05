@@ -1,0 +1,12 @@
+{
+  "rule": "floor/topics/protected-files.md: 3. The protected files: how they are changed",
+  "holder": [
+    "check: .github/workflows/security-review.yml, in part",
+    "check: setup/template/claude-settings.json.tmpl, in part"
+  ],
+  "behind": [
+    "#1134.4",
+    "#2048",
+    "#1796"
+  ]
+}
