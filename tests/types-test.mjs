@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { check, found, pyrightFound, run as compile, types } from "../scripts/types.mjs";
+import { check, found, LANGUAGES, pyrightFound, run as compile, types } from "../scripts/types.mjs";
 import { project as stepsProject } from "../scripts/steps.mjs";
 import { pathsOf } from "../scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
@@ -322,6 +322,11 @@ const two = ["scripts/a.mjs(4,2): error TS2339: Property 'x' does not exist.", "
 // turns it off loosens nothing and a `# type: ignore` hides nothing; a comment of Pyright's own that turns it off fails;
 // and a value of a file outside the project, reached through a link, never reaches its report.
 {
+  const off = LANGUAGES.python.directive;
+  ok(["x = 1  # pyright: ignore", "# pyright: basic", "# pyright: reportAssignmentType=false", "# pyright: strict, reportAssignmentType=false",
+    "#pyright:strict,reportGeneralTypeIssues = warning", "# pyright: reportUnusedImport=true, basic"].every(l => off.test(l))
+    && !["# pyright: strict", "# pyright: strict, reportAssignmentType=error", "# pyright: standard, reportUnusedImport=true"].some(l => off.test(l)),
+    "a `# pyright:` comment that turns a check off is found among any of its settings, and one that only tightens is not");
   const dir = scratchDir("types-python-"), outside = scratchDir("types-python-out-");
   fs.mkdirSync(path.join(dir, "src"));
   fs.mkdirSync(path.join(outside, "leak"));

@@ -79,7 +79,9 @@ export const DEFAULT = ".github/types.json";
 // `# type: ignore` comment hides nothing (its errors counted), and a comment of Pyright's own that turns a check off
 // fails, as TypeScript's do.
 export const PYTHON = /\.pyi?$/u;
-const PY_DIRECTIVE = /#\s*pyright\s*:\s*(?:ignore|basic|report\w+\s*=\s*(?:false|none|information|warning))/iu;
+// (each of a comment's settings read, its comma-separated modes and rules in any order: `# pyright: strict,
+// reportAssignmentType=false` turns a check off as a lone setting would)
+const PY_DIRECTIVE = /#\s*pyright\s*:(?:[^,]*,)*\s*(?:ignore|basic|report\w+\s*=\s*(?:false|none|information|warning))/iu;
 export const PYTHON_DEFAULT = ".github/types-python.json";
 const PYRIGHT = { typeCheckingMode: "standard", enableTypeIgnoreComments: false, pythonVersion: "3.13", pythonPlatform: "Linux" };
 /** Each language's checker: its config where none is named, the endings it reads, the comments that turn it off, and
