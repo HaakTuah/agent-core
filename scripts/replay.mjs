@@ -131,14 +131,14 @@ export function underGit(dir) {
 
 /** Whether `dir` lies inside a git repository, as its folders (by its letters and by the real place of the nearest
  *  folder of it that stands) or git tell, or inside `root` (liesOutside). Outside only where git, run there and
- *  looking up every folder to the top (no ceiling, across file systems), says it finds no repository in any: a git
+ *  looking up every folder to the top (no ceiling, whatever the case of its name, across file systems), says it finds no repository in any: a git
  *  that fails otherwise (a refusal, as of a repository another account owns, one a GIT_DIR names, or a look that stops
  *  it) refuses, since it found none only by failing to look. */
 export function insideRepository(dir, root) {
   let at = path.resolve(dir);
   while (!fs.existsSync(at)) at = path.dirname(at);
   if (underGit(dir) || underGit(fs.realpathSync(at)) || !liesOutside(root, dir)) return true;
-  const env = Object.fromEntries(Object.entries({ ...process.env, GIT_DISCOVERY_ACROSS_FILESYSTEM: "1", LC_ALL: "C", LANGUAGE: "C" }).filter(([name]) => name !== "GIT_CEILING_DIRECTORIES"));
+  const env = Object.fromEntries(Object.entries({ ...process.env, GIT_DISCOVERY_ACROSS_FILESYSTEM: "1", LC_ALL: "C", LANGUAGE: "C" }).filter(([name]) => !/^GIT_CEILING_DIRECTORIES$/iu.test(name)));
   let probe;
   try { probe = gitSync(["rev-parse", "--git-dir"], { cwd: at, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }); } catch { return true; }
   return !(probe.status === 128 && /^fatal: not a git repository \(or any of the parent directories\): /mu.test(probe.stderr ?? ""));
@@ -206,7 +206,7 @@ function underTemp(dir, tmp) {
 export function freshPlace(dir, name, root, tmp = os.tmpdir(), flag = "--dir") {
   if (String(dir).split(/[\\/]/u).includes("..")) return { why: own`${flag} holds "..", which a link before it would lead elsewhere than its letters say. Mend: give the path without ".."` };
   if (!underTemp(dir, tmp)) return { why: own`${flag} lies outside the system's temporary folder. Mend: give a place under ${tmp}` };
-  if (insideRepository(dir, root)) return { why: own`${flag} lies inside a git repository, where a copy would mix with it. Mend: give a place outside every git repository, under ${tmp}` };
+  if (insideRepository(dir, root)) return { why: own`${flag} lies inside a git repository, or git could not tell that it does not (git's own line above says why, where it ran), and a copy there could mix with one. Mend: give a place outside every git repository, under ${tmp}, where git runs` };
   const dest = path.join(dir, name);
   return fs.existsSync(dest) ? { why: own`${dest} stands already, and a mode writes only in a folder it made. Mend: remove it, or give another --dir` } : { dest };
 }

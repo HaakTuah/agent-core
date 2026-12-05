@@ -101,15 +101,24 @@ if (process.platform !== "win32") {
   fs.mkdirSync(path.join(source, "sub"));
   fs.mkdirSync(outside);
   fs.symlinkSync(path.join(source, "sub"), linked);
-  const withGit = (name, says, dirs) => {
-    const bin = path.join(tmp, name), PATH = process.env.PATH;
+  // (`script` the stand-in's body; what the look says on the error stream kept, so a refusal it explains is seen)
+  const withGit = (name, script, dirs) => {
+    const bin = path.join(tmp, name), PATH = process.env.PATH, error = console.error, said = [];
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" rev-parse "*) echo '${says}' >&2; exit 128;; esac\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
     process.env.PATH = `${bin}${path.delimiter}${PATH}`;
-    try { return dirs.map(dir => insideRepository(dir, bin)); } finally { process.env.PATH = PATH; }
+    console.error = (...line) => { said.push(line.join(" ")); };
+    try { return [...dirs.map(dir => insideRepository(dir, bin)), said.some(l => l.includes("git was not started"))]; } finally { process.env.PATH = PATH; console.error = error; }
   };
-  const found = withGit("git-finds-none", "fatal: not a git repository (or any of the parent directories): .git", [linked, path.join(linked, "new"), outside]);
-  const failed = withGit("git-refuses", "fatal: detected dubious ownership in repository", [outside]);
+  const atProbe = (code, says) => `case " $* " in *" rev-parse "*) echo '${says}' >&2; exit ${code};; esac\nexit 0`;
+  const none = "fatal: not a git repository (or any of the parent directories): .git";
+  const found = withGit("git-finds-none", atProbe(128, none), [linked, path.join(linked, "new"), outside]);
+  const failed = withGit("git-refuses", atProbe(128, "fatal: detected dubious ownership in repository"), [outside]);
+  const odd = withGit("git-ends-otherwise", atProbe(1, none), [outside]);
+  // (a git that fails at its settings read, so the look before the probe stops it: a folder of its own, read afresh)
+  const unread = path.join(tmp, "unread");
+  fs.mkdirSync(unread);
+  const stopped = withGit("git-stops", "exit 3", [unread]);
   fs.rmSync(path.join(source, "sub"), { recursive: true });
   // (a bare repository, which holds no .git, above a ceiling the caller sets: git looks past it, up to the top)
   const bare = path.join(tmp, "bare.git"), under = path.join(bare, "inner", "x"), CEILING = process.env.GIT_CEILING_DIRECTORIES;
@@ -118,8 +127,9 @@ if (process.platform !== "win32") {
   process.env.GIT_CEILING_DIRECTORIES = path.join(bare, "inner");
   let ceiled;
   try { ceiled = insideRepository(under, outside); } finally { if (CEILING === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = CEILING; }
-  ok(JSON.stringify([found, failed, ceiled]) === JSON.stringify([[true, true, false], [true], true]),
-    "a folder linked into a repository is refused by its real place where git finds none there; where git fails but by finding no repository, a folder is refused, not taken as outside; and git looks past a ceiling the caller sets");
+  ok(JSON.stringify([found, failed, odd, stopped, ceiled]) === JSON.stringify([[true, true, false, false], [true, false], [true, false], [true, true], true]),
+    "a folder linked into a repository is refused by its real place where git finds none there; where git fails but by finding no repository (a refusal, an exit of another code, a look that stops it, which says why), a folder is refused, not taken as outside; and git looks past a ceiling the caller sets",
+    JSON.stringify([found, failed, odd, stopped, ceiled]));
 }
 const dest = path.join(folder, "A-7");
 fs.mkdirSync(folder);
