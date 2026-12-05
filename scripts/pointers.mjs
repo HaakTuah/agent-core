@@ -58,6 +58,19 @@ guard(import.meta.url); // (an error it does not catch fails with its mend: mend
 // (a listing of the project's tracked paths grows with it, so git's output is read into a buffer of 256 MB, the bound the
 // core's other checks of a project's listing keep, and not Node's default 1 MB, which a project of about 20,000 files
 // passes: #1204)
+// The destinations of a text's links, as matchAll(/\]\(([^)\s]+)\)/g) gives them, read in one pass: from each "](" the
+// run to the first ")" or white space, which each later "](" inside that run reaches too, so the search goes on from there
+function linksOf(text) {
+  const out = [];
+  for (let at = 0, i; (i = text.indexOf("](", at)) >= 0;) {
+    let j = i + 2;
+    while (j < text.length && text[j] !== ")" && !/\s/.test(text[j])) j++;
+    const read = text[j] === ")" && j > i + 2;
+    if (read) out.push(text.slice(i + 2, j));
+    at = read ? j + 1 : j;
+  }
+  return out;
+}
 const git = args => gitExec(args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 process.chdir(projectAt(process.cwd()).root || git(["rev-parse", "--show-toplevel"]).trim()); // (a carried core's project too: core-path.mjs)
@@ -223,11 +236,11 @@ for (const rf of RULES) {
   for (const b of parse(rf).blocks) {
     const own = parse(rf).heads.filter(h => h.i <= b.i).pop();
     // a link's destination, when it is in this repository, must be a tracked file or folder too
-    for (const m of byTool.has(rf) ? [] : b.text.matchAll(/\]\(([^)\s\]]+)\)/g)) {
-      if (/^([a-z]+:|#)/i.test(m[1])) continue;
+    for (const to of byTool.has(rf) ? [] : linksOf(b.text)) {
+      if (/^([a-z]+:|#)/i.test(to)) continue;
       count++;
-      const p = posix.normalize(posix.join(posix.dirname(rf), m[1].split('#')[0])).replace(/\/$/, '');
-      if (!files.has(p) && !dirs.has(p + '/')) broken.push(`${rf}:${b.i + 1}: the link to ${m[1]} leads to no tracked file or folder`);
+      const p = posix.normalize(posix.join(posix.dirname(rf), to.split('#')[0])).replace(/\/$/, '');
+      if (!files.has(p) && !dirs.has(p + '/')) broken.push(`${rf}:${b.i + 1}: the link to ${to} leads to no tracked file or folder`);
     }
     const all = atoms(b.text);
     // a floor rule and an archive item stand alone: each is looked for in its own files
