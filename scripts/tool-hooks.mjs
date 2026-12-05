@@ -441,11 +441,10 @@ function redirectAt(words, i, moved) {
   return undefined;
 }
 // (where a redirection writes: nowhere yet (its target in the part after the cut), another output, /dev/null, or a file
-// of the working folder's by a path written out, none of git's own, and no file once a move may have left that folder;
-// a `moved` of null, quietOf's where no git runs and no move may leave the folder, letting the path start at the root)
+// of the working folder's by a path written out, none of git's own, and no file once a move may have left that folder)
 const OUTPUTS = /^(?:\d+-?|-|\/dev\/(?:null|stdout|stderr))$/u;
 const keptOut = (t, moved) => t === undefined || OUTPUTS.test(t)
-  || (!moved && /^[\w./-]+$/u.test(t) && (moved === null || !t.startsWith("/")) && !t.split("/").some(p => p === ".." || /^\.git/iu.test(p)));
+  || (!moved && /^[\w./-]+$/u.test(t) && !t.startsWith("/") && !t.split("/").some(p => p === ".." || /^\.git/iu.test(p)));
 // (a word before a command's that sets nothing up: one that starts a command (`if`, `{`, `!`), an editor or pager that
 // does nothing, or `GIT_TERMINAL_PROMPT=0`)
 function quietSet(words, i) {
@@ -958,14 +957,16 @@ function printedAt(outside, parts) {
   return !given.some(w => isGit(w) || BRACES.test(w) || files.some(t => w.includes(t.slice(t.lastIndexOf("/") + 1))));
 }
 // (the files a command's parts write by a redirection, another output and /dev/null aside, a target the part does not
-// hold read as none written out; and its other words, each redirection and its target left out)
+// hold read as none written out; and its other words, a file a redirection reads among them (`node < x.js`, `<>`), a
+// here-document's or here-string's word and any other redirection with its target left out)
 function writesOf(parts) {
   const out = [], given = [];
   for (const p of parts) {
     for (let k = 0; k < p.length; k++) {
       const r = REDIRECT.exec(p[k]), target = r && (p[k].slice(r[0].length) || p[++k]);
       if (!r) given.push(p[k]);
-      else if (!INPUT.test(r[0])) out.push(target ?? "");
+      if (r && /^\d*<>?$/u.test(r[0])) given.push(target ?? "");
+      if (r && !INPUT.test(r[0])) out.push(target ?? "");
     }
   }
   return { files: out.filter(t => !OUTPUTS.test(t)), given };
@@ -975,8 +976,9 @@ function writesOf(parts) {
 // file runs no commit or push written out in it, as were the text cut as a script's; one that commits by a means no
 // reading sees, as any program may, commits where it would were the text read. A `* ` at a line's start, a list's
 // mark, is taken off first: a shell would run it as a pattern only where a file is handed to a shell, which printedAt
-// refuses, and make takes it as a recipe's mark where `.RECIPEPREFIX` makes it one. A text within such a text is read
-// as a script's, not again.)
+// refuses, and make takes it as a recipe's mark where `.RECIPEPREFIX` makes it one. Every quoted word in it is read
+// again, quietOf's reading off (`inert`), since the text's own language may run one (a Python f-string, Perl's `@{[…]}`,
+// Ruby's `#{…}`). A text within such a text is read as a script's, not again.)
 let inert = false;
 function inertOf(text) {
   if (inert) return false;
@@ -1027,7 +1029,7 @@ export function commitOf(text, away = false) {
   const command = joined(text);
   const parts = partsOf(command, command !== text);
   const set = parts.flat().find(w => ELSEWHERE.test(w));
-  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts) };
+  const got = { moves: [], places: [], named: set ? /^[^+=]*/u.exec(set)[0] : null, loose: looseOf(command), quiet: quietOf(parts, away) };
   for (const words of parts) readPart(words, got);
   const unsure = parts.map(unsureOf).find(Boolean) ?? parts.map(disguiseOf).find(Boolean);
   const hides = unsure !== undefined && parts.some(words => words.some((w, i) => w.includes("commit") || builtCommit(words, i) || execFills(w)));
@@ -1044,17 +1046,18 @@ function windowOf(parts, unsure, away) {
 const hiddenIn = (parts, away) => { const moved = away || parts.some(movesOut); return parts.map(words => hiddenOf(words, moved)).find(Boolean); };
 // (whether nothing in a command can run a text it holds: no git anywhere in it, whose aliases may run what it reads, and
 // every part plain as HIDDEN's reading says, so it runs no program, script, shell, wrapper or runner, sets nothing up
-// and pipes only into what prints, reads or tests, a file it writes by a path written out with none of git's own names
-// in it, from the root too (keptOut's null), since nothing in it reads that file, and none once a move may have left the
-// folder; no word, quoted or not, holding a `$` or backtick, nor one the shell builds (a $'…' with a backslash may spell
-// either), nor a `-v` given to `test`, `[` or `printf`: bash runs a `$(…)` in an array's subscript where these name a
-// variable (`test -v 'a[$(…)]'`), or in the value of one a subscript names (`[ -v 'b[x]' ]`), and in a value it expands
-// as a prompt (`${x@P}`). A quoted word in such a command is
-// data, as the program given it reads it (`printf '…' >> log`), never read again as a command of its own)
+// and pipes only into what prints, reads or tests, a file it writes only in the project's own folder, as keptOut reads
+// it, never from the root, where it might overwrite a program a plain word runs (`> /usr/bin/wc`), and none where the
+// command starts outside the project (`away`) or moves at all; no word, quoted or not, holding a `$` or backtick, nor
+// one the shell builds (a $'…' with a backslash may spell either), nor a `-v` given to `test`, `[` or `printf`: bash runs
+// a `$(…)` in an array's subscript where these name a variable (`test -v 'a[$(…)]'`), or in the value of one a subscript
+// names (`[ -v 'b[x]' ]`), and in a value it expands as a prompt (`${x@P}`). A quoted word in such a command is data,
+// as the program given it reads it (`printf '…' >> log`), never read again as a command of its own. Never so in a text
+// inertOf reads, whose own language may run a quoted word.)
 const NAMES = new Set(["test", "[", "printf"]);
-const quietOf = parts => {
-  const moved = parts.some(movesOut) || null;
-  return parts.every(words => !words.some(w => isGit(w) || /[$`]/u.test(w)) && !words.built.size
+const quietOf = (parts, away) => {
+  const moved = away || parts.some(words => words.some(w => MOVES.has(w)));
+  return !inert && parts.every(words => !words.some(w => isGit(w) || /[$`]/u.test(w)) && !words.built.size
     && !(words.some(w => NAMES.has(w)) && words.some(w => w.startsWith("-v"))) && hiddenOf(words, moved) === null);
 };
 export const commits = command => commitOf(command) !== null;
