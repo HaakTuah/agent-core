@@ -116,6 +116,9 @@ const OPENS = /^\$?(['"])/u, BRACES = /\{[^}]*(?:,|\.\.)|[*?]|\[[^\]]*\]/u;
 function innerAt(words, inner, rest) {
   if (inner && rest) words.inner.add(words.length);
 }
+// (the word being pushed's unquoted start, `plain`, from where it first holds something quoted or escaped (`bare`) and
+// what a joined fd option took off its front)
+const bareAt = (words, bare, cut) => void words.plain.set(words.length, Math.max(0, bare - cut));
 // (`bare`: where the word so far first holds something quoted or escaped, Infinity where nothing is)
 const innerOf = (ch, word, bare) => /[<>]/u.test(ch) && (/[^\d&<>|]/u.test(word) || (bare < Infinity && word !== ""));
 function wordsOf(part) {
@@ -127,7 +130,7 @@ function wordsOf(part) {
     if (joins) words.push(joins[1] ?? `-${joins[3]}`);
     if ((built || (braced && BRACES.test(word))) && (rest || (quoted && !joins))) words.built.add(words.length);
     innerAt(words, inner, rest);
-    words.plain.set(words.length, Math.max(0, bare - (word.length - rest.length)));
+    bareAt(words, bare, word.length - rest.length);
     if (rest || (quoted && !joins)) words.push(rest);
     fd ||= FD.has(nameOf(word));
     word = "";
